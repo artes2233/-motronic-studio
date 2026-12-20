@@ -51,23 +51,36 @@ function Trend({samples}:{samples:Reading[]}){
  function path(k:'rpm'|'pedal'){
   return rows.map((a,i)=>(!i||a.tick-rows[i-1].tick>6800000?'M':'L')+((1+(a.tick/8e6-end)/span)*800).toFixed(1)+' '+(75-a[k]*70/(k==='rpm'?7000:100)).toFixed(1)).join(' ')
  }
- return <div className="engineChart"><div><span>Обороты · 0–7000</span><span>Газ · 0–100 %</span><small>12 с</small></div><svg viewBox="0 0 800 80" preserveAspectRatio="none">{(['rpm','pedal'] as const).map((k,i)=><path key={k} d={path(k)} stroke={i?'#f4bd65':'#5dd8ed'} strokeWidth="1.6" fill="none" vectorEffect="non-scaling-stroke"/>)}</svg></div>
+ return <div className="engineChart"><div><span>Обороты · 0–7000</span><span>Газ · 0–100 %</span><small>{samples.at(-1)?.model.holdRpm?'Пунктир — цель　·　':''}12 с</small></div><svg viewBox="0 0 800 80" preserveAspectRatio="none"><path d={rows.map((a,i)=>a.model.holdRpm?((!i||!rows[i-1].model.holdRpm||a.tick-rows[i-1].tick>6800000?'M':'L')+((1+(a.tick/8e6-end)/span)*800).toFixed(1)+' '+(75-a.model.holdRpm*.01)):'').join(' ')} stroke="#6fe1ac" strokeDasharray="6 4" fill="none" vectorEffect="non-scaling-stroke"/>{(['rpm','pedal'] as const).map((k,i)=><path key={k} d={path(k)} stroke={i?'#f4bd65':'#5dd8ed'} strokeWidth="1.6" fill="none" vectorEffect="non-scaling-stroke"/>)}</svg></div>
 }
 type Props={vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:()=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
 export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Props){
  const {view,running,busy,call}=vm
  const [solo,local]=useState(!linked),[on,start]=useState(!linked),[paused,freeze]=useState(false),[rate,speed]=useState(1)
- const [input,change]=useState([0,11,20]),[sim,adjust]=useState<Conditions>({}),[last,update]=useState<Reading|null>(null)
+ const [input,change]=useState([0,11,20,3000]),[sim,adjust]=useState<Conditions>({}),[last,update]=useState<Reading|null>(null)
  const [hint,hintText]=useState(''),[snap,flash]=useState(false)
  const plant=useRef(warmPlant()),log=useRef<Reading[]>([]),crank=useRef(false)
  const timer=useRef(0),prior=useRef(0)
  const only=solo&&!running,live=only?on:running,f=only?last:view.frame,m=f?.model
  const cfg=only?input:staged,buf=only?log.current:vm.samples
+ const hold=cfg[3]||0
+ const [target,setTarget]=useState(hold||3000)
+ const [draft,write]=useState(String(hold||3000))
+ function goal(v:number){
+  const a=Math.min(6400,Math.max(800,Math.round(v)))
+  setTarget(a);write(String(a))
+  if(hold)set(3,a)
+ }
+ function applyGoal(){
+  if(!draft.trim()||!Number.isFinite(+draft)){write(String(target));return}
+  goal(+draft)
+ }
+ useEffect(()=>{if(hold){setTarget(hold);write(String(hold))}},[hold])
  const settings=useRef({cfg,sim});settings.current={cfg,sim}
  const activeRun=useRef(view.run);activeRun.current=view.run
  function advance(){
-  const {cfg:[gas,load,air],sim}=settings.current
-  const x=plant.current(gas,load,air,crank.current,sim)
+  const {cfg:[gas,load,air,hold],sim}=settings.current
+  const x=plant.current(gas,load,air,crank.current,sim,hold)
   crank.current=false;log.current.push(x);if(log.current.length>12000)log.current.shift();update(x)
  }
  useEffect(()=>{
@@ -97,7 +110,7 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
   cancel()
   if(!only){power();return}
   if(!on){plant.current=warmPlant();log.current=[];crank.current=false}
-  change([0,input[1],input[2]]);update(null);freeze(false);start(!on)
+  change([0,input[1],input[2],input[3]]);update(null);freeze(false);start(!on)
  }
  useEffect(()=>{
   if(!popup)return
@@ -116,7 +129,7 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  function save(){
   if(!only){vm.save();return}
   const rows=log.current.map(x=>['M50_MODEL',x.tick/8e6,x.rpm,x.pedal,x.load,x.air,x.ect,...keys.map(k=>x.model[k]),...flags.map(k=>+x.model[k])].join(','))
-  download('M50_model.csv',['source,time_s,model_rpm,pedal_pct,load_pct,air_C,model_ect_C,'+[...keys,...flags].join(','),...rows].join('\r\n'))
+  download('M50_model.csv',['source,time_s,model_rpm,pedal_pct,manual_load_pct,air_C,model_ect_C,'+[...keys,...flags].join(','),...rows].join('\r\n'))
  }
  const disabled=!only&&!running
  function slider(name:string,v:number,unit:string,min:number,max:number,fn?:(n:number)=>void,reset?:()=>void,step=1){
@@ -135,7 +148,7 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  {linked&&<select aria-label="Источник стенда" value={only?'local':'vm'} disabled={live||busy} onChange={e=>{cancel();local(e.target.value==='local')}}><option value="vm">Виртуальный 405</option><option value="local">Только модель</option></select>}
  <button className={'ignition '+(live?'fired':'')} disabled={!only&&busy} onClick={switchPower}><i/>{live?'Зажигание':only?'Пуск модели':'Пуск VM'}</button>
  <button className="starter" title="Прокрутка при оборотах ниже 500" disabled={!live||(!only&&busy)||!!f&&f.rpm>=500} onClick={()=>{if(only)crank.current=true;else call('crank/'+view.run)}}>↻ Стартер</button>
- <button className="engStop" disabled={!live||(!only&&busy)} onClick={switchPower}>■ Стоп</button>
+ <button className="engStop" aria-label="Стоп" disabled={!live||(!only&&busy)} onClick={switchPower}>■ Стоп</button>
  {only?<><button disabled={!on} onClick={()=>freeze(!paused)}>{paused?'Продолжить':'Пауза'}</button><button disabled={!on||!paused} onClick={advance}>Шаг 40 мс</button>
  {[1,2].map(r=><button key={r} className={r===rate?'picked':''} onClick={()=>speed(r)}>{r}×</button>)}</>:<span className="dataState">{view.state}</span>}
  <div className="space"/><small>{only?'Модель без ЭБУ':'Bosch M3.1 · 405 · 7951.bin'}</small><code>{f?(f.tick/8e6).toFixed(2):'—'} с</code>
@@ -144,8 +157,13 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  <div className="engLeft">
  <div className="engBox env"><div className="engHead">Условия и нагрузка</div>
  <Pedal value={cfg[0]} disabled={disabled} f={f} snap={snap} change={setGas} blip={blip}/>
+ <div className="dynoHold">
+ <div><button className={hold?'picked':''} aria-pressed={!!hold} disabled={disabled} onClick={()=>set(3,hold?0:target)}>{hold?'✓ ':''}Удержание</button>
+ <input aria-label="Предел оборотов" type="number" min={800} max={6400} step={1} value={draft} onChange={e=>write(e.target.value)} onBlur={applyGoal} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/><span>об/мин</span></div>
+ <input aria-label="Целевые обороты" type="range" min={800} max={6400} step={50} value={target} onChange={e=>goal(+e.target.value)}/>
+ </div>
  <div className="engineSliders">
- {slider('Нагрузка стенда',cfg[1],'%',0,60,v=>set(1,v))}
+ {hold?<div className="brakeRead"><span>Тормоз стенда</span><b data-id="brake">{num(m?.brakeNm)} Н·м</b></div>:slider('Нагрузка стенда',cfg[1],'%',0,60,v=>set(1,v))}
  {only||f?slider('Температура ОЖ',only?sim.coolant??f?.ect??82:f!.ect,'°C',0,122,only?v=>adjust({...sim,coolant:v}):undefined,only&&sim.coolant!==undefined?()=>adjust({...sim,coolant:undefined}):undefined):<div>ОЖ модели　—</div>}
  {slider('Воздух на впуске',cfg[2],'°C',0,50,v=>set(2,v))}
  {only||f?slider('Напряжение',only?sim.volts??m?.battery??12.6:m!.battery,'В',9,16,only?v=>adjust({...sim,volts:v}):undefined,only&&sim.volts!==undefined?()=>adjust({...sim,volts:undefined}):undefined,.1):<div>Напряжение　—</div>}
@@ -170,13 +188,13 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  </div>
  <div className="engBox engRight"><div className="engHead">Телеметрия модели</div>
  <div className="metrics">
- <div className="engineRPM">Обороты двигателя<b data-id="rpm">{num(f?.rpm,0)} <small>об/мин</small></b><div className="revbar"><i style={{width:(f?f.rpm/68:0)+'%'}}/></div></div>
+ <div className="engineRPM"><div className="rpmTitle">Обороты <span data-id="setpoint">{m?.holdRpm?'Цель '+m.holdRpm:hold?'Запрос '+hold:'Ручной режим'}</span></div><b data-id="rpm">{num(f?.rpm,0)} <small>об/мин</small></b><div className="revbar"><i style={{width:(f?f.rpm/68:0)+'%'}}/>{!!hold&&<b className="revMarker" style={{left:hold/68+'%'}}/>}</div></div>
  <div className="split"><div>Момент<b>{num(m?.torque)} <small>Н·м</small></b></div><div>Мощность<b>{num(kw===undefined?undefined:kw/.73549875)} <small>л.с.</small></b></div></div>
  <div className="engineAfr">Состав смеси<b>{m?.fuelCut?'—':num(m?.afr,2)} <small>AFR</small></b><span>λ　{m&&!m.fuelCut?num(m.afr/14.7,3):'—'}　·　{!m?'—':m.fuelCut?'Подача отключена':'Подача топлива'}</span></div>
  <div>Впрыск и регулятор ХХ<div className="engPair"><strong>{num(m?.injector,2)} мс</strong><strong>{num(m?.idle)} %</strong></div></div>
  <div>УОЗ и накопление<div className="engPair"><strong>{num(m?.spark)}°</strong><strong>{num(m?.dwell,2)} мс</strong></div></div>
  <div>ОЖ и впуск<div className="engPair"><strong>{num(f?.ect)} °C</strong><strong>{num(f?.air,0)} °C</strong></div></div>
- <div className="engLow"><span>Нагрузка　{num(f?.load,0)} %</span><span>{num(m?.battery)} В</span></div>
+ <div className="engLow"><span data-id="holdState">{!m?'—':m.holdRpm?(f!.rpm>m.holdRpm+2?'Торможение':Math.abs(f!.rpm-m.holdRpm)<=2&&m.brakeNm>0?'Удержание':m.brakeNm>0?'Подвод':'Ниже цели'):'Нагрузка '+f!.load+' %'}</span><span>{num(m?.battery)} В</span></div>
  </div></div>
  </div>
  <div className="engFoot"><span>{hint||(only?'Автономная модель · без прошивки':'VM 405 · '+(view.run?.slice(0,8)||'нет сеанса'))}</span>

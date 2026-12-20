@@ -22,7 +22,7 @@ function App(){
  const [id,select]=useState(27),[open,tabs]=useState([27,58,57]),[page,setPage]=useState(0),[query,search]=useState('')
  const [start,anchor]=useState(0),[end,point]=useState(0),[mode,show]=useState('Вместе'),[delta,showDelta]=useState(false)
  const [note,notify]=useState(''),[follow,auto]=useState(false),[tools,panel]=useState(''),[known,setKnown]=useState(false)
- const [staged,stage]=useState([0,11,20]),[resize,layout]=useState(0)
+ const [staged,stage]=useState([0,11,20,0]),[resize,layout]=useState(0)
  const [op,action]=useState('='),[input,enter]=useState('128'),[inspect,scope]=useState(0)
  const [saved,mark]=useState(stock as Uint8Array)
  const file=useRef<HTMLInputElement>(null),purpose=useRef(''),table=useRef<HTMLDivElement>(null),lastFollow=useRef(0)
@@ -163,7 +163,7 @@ function App(){
  function power(){
   if(!linked){openEngine();return}
   queued.current=null
-  if(!running){stage([0,11,20]);setPage(2);search('');setKnown(false)}
+  if(!running){stage([0,11,20,0]);setPage(2);search('');setKnown(false)}
   call(running?'stop/'+view.run:'start')
  }
  const active=!!view.run
@@ -242,9 +242,9 @@ function App(){
    <div className="pair">ОЖ модели <code>{f?f.ect.toFixed(1)+' °C':'—'}</code></div>
    <div className="pair">Время VM <code>{f?(f.tick/8e6).toFixed(2)+' с':'—'}</code></div></div>
    <div className="controls">
-    {['Педаль','Нагрузка','Впуск'].map((name,k)=><label key={name}><div className="pair">{name} <code>{staged[k]}{k===2?' °C':' %'}</code></div><input aria-label={name} type="range" min={0} max={[100,60,50][k]} value={staged[k]} disabled={!running} onChange={e=>stage(staged.map((v,j)=>k===j?+e.target.value:v))} onPointerUp={e=>send(staged.map((v,j)=>k===j?+e.currentTarget.value:v))} onKeyUp={()=>send(staged)}/></label>)}
-    <div className="applied">Применено · {f?f.pedal+'% / '+f.load+'% / '+f.air+' °C':'—'}</div>
-    <div className="seg"><button disabled={!running||busy} onClick={()=>send([0,staged[1],staged[2]])}>Газ 0%</button><button disabled={!running||busy} onClick={()=>call('crank/'+view.run)}>Стартер</button></div>
+    {['Педаль','Нагрузка','Впуск'].map((name,k)=><label key={name}><div className="pair">{name} <code>{k===1&&staged[3]?'Авто · '+staged[3]:staged[k]+(k===2?' °C':' %')}</code></div><input aria-label={name} type="range" min={0} max={[100,60,50][k]} value={staged[k]} disabled={!running||k===1&&staged[3]>0} onChange={e=>stage(staged.map((v,j)=>k===j?+e.target.value:v))} onPointerUp={e=>send(staged.map((v,j)=>k===j?+e.currentTarget.value:v))} onKeyUp={()=>send(staged)}/></label>)}
+    <div className="applied">Применено · {f?f.pedal+'% / '+(f.model.holdRpm?f.model.brakeNm.toFixed(1)+' Н·м':f.load+'%')+' / '+f.air+' °C':'—'}</div>
+    <div className="seg"><button disabled={!running||busy} onClick={()=>send([0,staged[1],staged[2],staged[3]])}>Газ 0%</button><button disabled={!running||busy} onClick={()=>call('crank/'+view.run)}>Стартер</button></div>
     <label><input type="checkbox" disabled={!running} checked={follow} onChange={e=>auto(e.target.checked)}/> Следовать за картой</label>
    </div>
    <div className="bar"><strong>RAM · HEX</strong><span className="space"/><small>405 VM</small></div>

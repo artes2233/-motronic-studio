@@ -57,7 +57,7 @@ export function useMonitor(){
  },[])
  function save(){
   const rows=samples.current.map(f=>[view.run,f.slot,f.tick,f.rpm,f.pedal,f.load,f.air,f.ect,...f.ram,...keys.map(k=>f.model[k]),...flags.map(k=>Number(f.model[k]))].join(','))
-  download('VM_'+view.run+'.csv',['run_id,slot,tick,model_rpm,pedal_pct,load_pct,air_C,model_ect_C,'+[...ram.map(z=>'RAM_'+z+'_decimal'),...[...keys,...flags].map(k=>'model_'+k)].join(','),...rows].join('\r\n'))
+  download('VM_'+view.run+'.csv',['run_id,slot,tick,model_rpm,pedal_pct,manual_load_pct,air_C,model_ect_C,'+[...ram.map(z=>'RAM_'+z+'_decimal'),...[...keys,...flags].map(k=>'model_'+k)].join(','),...rows].join('\r\n'))
  }
  return {view,busy,call,save,samples:samples.current,running:!!view.run&&!view.done}
 }

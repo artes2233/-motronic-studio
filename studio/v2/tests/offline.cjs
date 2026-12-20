@@ -69,9 +69,10 @@ assert.throws(()=>L.dyno(log,0,.5,.01))
 console.log('PASS dyno reference acceleration, decimal comma, missing speed, gaps, mixed gear, invalid mass')
 const plant=box.window.test('src/plant'),advance=plant.warmPlant()
 const refs=fs.existsSync('WebFixture.exe')?JSON.parse(require('child_process').execFileSync(require('path').resolve('WebFixture.exe'),['model'],{encoding:'utf8'})):null
-if(refs)assert.equal(refs.length,400)
-for(let i=0;i<400;i++){
- const r=advance(i<100||i>=200?0:18,i>=275?44:11,i>=300?28:20)
+if(refs)assert.equal(refs.length,800)
+for(let i=0;i<800;i++){
+ const throttle=i<400?(i<100||i>=200?0:18):(i<500?25:i<600?50:i<700?100:0)
+ const r=advance(throttle,i>=275?44:11,i>=300?28:20,false,{},i<400?0:i<600?3000:1800)
  assert.ok(plant.validReading(r))
  if(refs)[r.rpm,r.ect,...plant.keys.map(k=>r.model[k])].forEach((n,j)=>assert.ok(Math.abs(n-refs[i][j])<(j===0?.00051:1e-7),'model difference '+i+' / '+j))
  if(i===99)assert.ok(r.rpm>830&&r.rpm<860)
@@ -83,4 +84,18 @@ assert.equal(forced.ect,77);assert.equal(forced.model.battery,11.5);assert.equal
 assert.ok(!plant.validReading({...forced,pedal:50}))
 assert.ok(!plant.validReading({...forced,model:{...forced.model,afr:NaN}}))
 console.log('PASS M50 model warm idle, pedal, load, intake, overrides and incomplete frame rejection')
-if(refs)console.log('PASS TS vs C# M50 model over 400 frames x 12 channels')
+if(refs)console.log('PASS TS vs C# M50 model over 800 frames x 14 channels incl. dyno and lowered target')
+for(const target of [800,1000,1500,2000,2500,3000,3500,4500,5500,6400]){
+ const step=plant.warmPlant()
+ for(const gas of [0,25,50,75,100,0]){
+  let f
+  for(let j=0;j<150;j++){
+   f=step(gas,11,20,false,{},target)
+   assert.ok(f.rpm<=target&&f.model.brakeNm>=0&&f.model.brakeNm<=320)
+  }
+  if(gas)assert.ok(Math.abs(f.rpm-target)<.01&&f.model.brakeNm>0)
+  else if(target>900)assert.ok(f.rpm<target&&f.model.brakeNm===0)
+ }
+}
+for(const invalid of [NaN,700,7000,3000.4,-1])assert.throws(()=>plant.warmPlant()(15,5,15,false,{},invalid))
+console.log('PASS 10 dyno setpoints x 6 pedal stages, 9000 frames, no fixed target overshoot, coasting and invalid inputs')

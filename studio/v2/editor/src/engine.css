@@ -93,3 +93,19 @@
 }
 @media(max-width:1200px){.engHead{font-size:11px}.engCut .badge{padding:4px 6px;font-size:10px}.engCut .badge b{font-size:11px}.engBar{gap:5px;padding:0 7px}.engBar button{padding:0 7px}.engBar small{display:none}.engHead span{display:none}.engineBody{gap:6px}.engCut img{width:83%;left:17%}}
 @media(max-width:1420px){header .profile{display:none}}
+.engCut{background:radial-gradient(ellipse at 50% 35%,#1e2b39,#121b28 75%)}
+.dynoHold{background:#12202d;border-bottom:1px solid #344150;padding:8px 10px}
+.dynoHold>div,.brakeRead,.rpmTitle{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.dynoHold button{flex:1;font-size:12px;height:26px;padding:0 4px}
+.dynoHold input[type=number]{width:71px;height:26px;font-weight:600;padding:0 4px;text-align:center}
+.dynoHold input[type=range]{accent-color:#64d7b8;display:block;cursor:pointer;width:100%;height:14px;padding:0;margin:6px 0 0}
+.dynoHold span,.rpmTitle span{font-size:11px;color:#9ce5d3}
+.brakeRead{font-size:12px}.brakeRead b{color:#75e4c1}
+.revbar{position:relative;mask-image:none}.revbar i{mask-image:repeating-linear-gradient(90deg,black 0 4px,transparent 4px 6px)}
+.revMarker{position:absolute;top:0;bottom:0;width:2px;background:#8bf8c9}
+@media(max-height:770px){
+.gasFace{height:90px}
+.dynoHold{padding:4px 9px}.dynoHold input[type=range]{margin-top:2px}
+.engSlider input{margin:5px 0 3px;height:5px}
+.env .engineSliders{padding-top:3px;padding-bottom:4px}
+}

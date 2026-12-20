@@ -2,22 +2,23 @@
 // This mode never starts a processor or synthesizes ECU map reads.
 export type Gauges={
  mafV:number,tpsV:number,battery:number,o2:number,afr:number,spark:number,injector:number,
- torque:number,idle:number,dwell:number,fuelCut:boolean,fan:boolean,starter:boolean,running:boolean
+ brakeNm:number,holdRpm:number,torque:number,idle:number,dwell:number,fuelCut:boolean,fan:boolean,starter:boolean,running:boolean
 }
 export type Reading={slot:number;tick:number;rpm:number;ect:number;pedal:number;load:number;air:number;model:Gauges}
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
-export const keys=['mafV','tpsV','battery','o2','afr','spark','injector','torque','idle','dwell'] as const
+export const keys=['mafV','tpsV','battery','o2','afr','spark','injector','torque','idle','dwell','brakeNm','holdRpm'] as const
 export const flags=['fuelCut','fan','starter','running'] as const
 export function validReading(f:Reading){
  const m=f.model
  return Number.isSafeInteger(f.slot)&&f.slot>=0&&Number.isFinite(f.rpm)&&f.rpm>=0&&f.rpm<=6800&&Number.isFinite(f.ect)&&f.ect>=0&&f.ect<=122&&
  [f.pedal,f.load,f.air].every((x,i)=>Number.isInteger(x)&&x>=0&&x<=[100,60,50][i])&&!!m&&
- keys.every(k=>Number.isFinite(m[k]))&&flags.every(k=>typeof m[k]==='boolean')&&Math.abs(m.tpsV-f.pedal*.05)<1e-6
+ keys.every(k=>Number.isFinite(m[k]))&&m.brakeNm>=0&&m.brakeNm<=320&&Number.isInteger(m.holdRpm)&&(m.holdRpm===0||m.holdRpm>=800&&m.holdRpm<=6400)&&flags.every(k=>typeof m[k]==='boolean')&&Math.abs(m.tpsV-f.pedal*.05)<1e-6
 }
 export type Conditions={coolant?:number,volts?:number,fan?:boolean,leak?:boolean,noLambda?:boolean,retard?:boolean}
 export function warmPlant(){
  let rpm=0,ect=82,airflow=0,battery=12.6,o2=.45,afr=14.7,trim=1,integral=0,time=0,fan=false,slot=0,until=50
- return (pedal:number,load:number,air:number,crank=false,sim:Conditions={}):Reading=>{
+ return (pedal:number,load:number,air:number,crank=false,sim:Conditions={},holdRpm=0):Reading=>{
+  if(!Number.isInteger(holdRpm)||holdRpm!==0&&(holdRpm<800||holdRpm>6400))throw Error('Цель от 800 до 6400 об/мин')
   if(sim.coolant!==undefined)ect=sim.coolant
   if(sim.volts!==undefined)battery=sim.volts
   if(crank&&rpm<500)until=slot+50
@@ -62,7 +63,10 @@ export function warmPlant(){
    const eff=Math.max(.65,1-((spark-24)/45)**2)+(running&&pedal<3&&rpm<target-40?.14:0)
    const torque=fuelCut?0:Math.min(245,(airflow*5.2+8.5)*eff)
    const drag=load/100*(load<=50?18:58+(load-50)*1.55)*Math.min(1,(rpm/900)**1.2)
-   const omega=rpm*(2*3.14159265/60)+((starter&&rpm<550?68:0)+torque-(8+.016*rpm)-drag)/.22*dt
+   // Absorption only. Limit angular acceleration using the torque balance, as in ApproxM50.cs.
+   const drive=(starter&&rpm<550?68:0)+torque-(8+.016*rpm)
+   const brakeNm=holdRpm?clamp(drive-(holdRpm-rpm)*(2*3.14159265/60)*.22/Math.max(.08,dt),0,320):drag
+   const omega=rpm*(2*3.14159265/60)+(drive-brakeNm)/.22*dt
    rpm=clamp(omega*(60/(2*3.14159265)),0,6800)
    if(sim.fan||ect>=97)fan=true
    else if(ect<=91)fan=false
@@ -70,7 +74,7 @@ export function warmPlant(){
    const stat=ect>=88?1:ect<82?.35:.35+.65*(ect-82)/6
    ect=sim.coolant??clamp(ect+(heat-(fan?.028:.0085)*stat*(ect-air))*dt,air,122)
    if(sim.volts===undefined)battery+=((starter&&rpm<450?10.1:rpm>650?14-(fan?.35:0):12.6)-battery)*dt*8
-   model={mafV,tpsV,battery,o2,afr,spark,injector,torque,idle,dwell,fan,starter,running,fuelCut}
+   model={holdRpm,brakeNm,mafV,tpsV,battery,o2,afr,spark,injector,torque,idle,dwell,fan,starter,running,fuelCut}
   }
   return {slot:slot++,tick:slot*320000,rpm:Math.round(rpm*1000)/1000,ect,pedal,load,air,model}
  }
