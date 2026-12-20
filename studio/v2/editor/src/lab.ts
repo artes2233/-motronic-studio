@@ -1,10 +1,11 @@
 import {Table,maps,stock,project,restore,check,readNames} from './project'
 import {exportXdf} from '../server/xdf'
 import {scanMaps} from './mapFinder'
+import {XdfScale,xdfMath} from './mapUnits'
 
 export type Def={title:string,description:string,unit:string,k:number,b:number,decimals:number}
 export type Defs=Record<number,Def>
-export type Book={defs:Defs,notes:string,versions:{name:string,data:string}[]}
+export type Book={defs:Defs,xdf?:Record<number,XdfScale>,notes:string,versions:{name:string,data:string}[]}
 export type View={id:number,open:number[],mode:string,end:number}
 export const newBook=():Book=>({defs:{},notes:'',versions:[]})
 export function initial(m:Table):Def{return {title:m.title,description:m.description,unit:'RAW',k:1,b:0,decimals:0}}
@@ -26,8 +27,38 @@ export function linearXdf(defs:Defs){
   return {...m,...d,eq:'X*'+d.k+(a<0?'':'+')+a,min:Math.min(a,z),max:Math.max(a,z),outputType:'dec' as const}
  }),title,0x6a00,0x799b,0x799c)
 }
-// Other XDF dialects can only supply names. Never evaluate expressions or move a table.
-export function importXdf(s:string,old:Defs){
+function exactScale(d:XdfScale):XdfScale {
+ const equation=clean(d.equation,120,true).trim()
+ check(xdfMath(equation)&&Number.isInteger(d.decimals)&&d.decimals>=0&&d.decimals<=6,'Неподдерживаемая формула XDF')
+ return {equation,source:clean(d.source,120,true).trim(),unit:clean(d.unit,28,true).trim(),decimals:d.decimals}
+}
+function unsigned(a:string|null,empty:number){return a===null?empty:/^(0x[0-9a-f]+|[0-9]+)$/i.test(a.trim())?Number(a):NaN}
+// XDF display only: match the existing RAW body and accept simple unsigned byte tables.
+function externalXdf(xml:Document,source:string){
+ const out:Record<number,XdfScale>={},seen=new Set<number>()
+ const offset=xml.querySelector('BASEOFFSET')
+ if(offset&&unsigned(offset.getAttribute('offset'),NaN)!==0)return out
+ const tables=Array.from(xml.querySelectorAll('XDFTABLE'))
+ for(const t of tables){
+  const axis=t.querySelector('XDFAXIS[id="z"]'),a=axis?.querySelector('EMBEDDEDDATA')
+  if(!a||!axis)continue
+  const m=maps.find(x=>x.dataAddr===unsigned(a.getAttribute('mmedaddress'),NaN)&&x.rows===unsigned(a.getAttribute('mmedrowcount'),1)&&x.cols===unsigned(a.getAttribute('mmedcolcount'),1)&&x.bits===unsigned(a.getAttribute('mmedelementsizebits'),NaN))
+  if(!m)continue
+  if(seen.has(m.index)){delete out[m.index];continue}
+  seen.add(m.index)
+  if(m.bits!==8||![0,2].includes(unsigned(a.getAttribute('mmedtypeflags'),0))||
+    unsigned(a.getAttribute('mmedmajorstridebits'),0)!==0||unsigned(a.getAttribute('mmedminorstridebits'),0)!==0)continue
+  const math=axis.querySelector('MATH'),formula=math?.getAttribute('equation')
+  const variables=Array.from(math?.querySelectorAll('VAR')||[])
+  if(!formula||variables.length>1||variables.some(v=>v.getAttribute('id')?.toUpperCase()!=='X'))continue
+  const decimals=unsigned(axis.querySelector('decimalpl')?.textContent?.trim()??null,3)
+  try{out[m.index]=exactScale({equation:formula,source,unit:axis.querySelector('units')?.textContent?.trim()||'ед. XDF',decimals})}catch{/* RAW stays available */}
+ }
+ return out
+}
+
+export function importXdf(s:string,old:Defs,source="XDF"){
+ check(s.length<=3000000,"Слишком большой XDF")
  const names=readNames(s),defs={...old}
  const xml=new DOMParser().parseFromString(s,'application/xml')
  const full=xml.querySelector('XDFHEADER deftitle')?.textContent===title
@@ -41,7 +72,8 @@ export function importXdf(s:string,old:Defs){
    defs[m.index]=definition({title:table.querySelector('title')!.textContent!,description:table.querySelector('description')?.textContent||'',unit:axis.querySelector('units')?.textContent||'',k:+eq[1],b:+eq[2],decimals:Number(axis.querySelector('decimalpl')?.textContent??-1)})
   }
  }else for(const m of maps)if(names[m.index])defs[m.index]=definition({...defs[m.index]||initial(m),title:names[m.index]})
- return {defs,count:Object.keys(names).length,full}
+ const xdf=full?{}:externalXdf(xml,source.slice(0,120))
+ return {defs,count:Object.keys(names).length,full,xdf}
 }
 export function workspace(bytes:Uint8Array,book:Book,view:View){
  return JSON.stringify({...JSON.parse(project(bytes)),workspace:2,book,view})
@@ -62,6 +94,14 @@ export function unpack(s:string){
  for(const [key,d] of Object.entries(p.book.defs)){
   check(/^[1-9]\d?$/.test(key),'Неверный номер карты')
   book.defs[+key]=definition(d as Def)
+ }
+ if(p.book.xdf!==undefined){
+  check(p.book.xdf&&typeof p.book.xdf==='object'&&!Array.isArray(p.book.xdf),'Ошибка файла шкал XDF')
+  book.xdf={}
+  for(const [key,scale] of Object.entries(p.book.xdf)){
+   check(/^[1-9]\d?$/.test(key),'Неверный номер карты XDF')
+   book.xdf[+key]=exactScale(scale as XdfScale)
+  }
  }
  check(Array.isArray(p.book.versions)&&p.book.versions.length<=12,'Максимум 12 снимков')
  for(const v of p.book.versions){

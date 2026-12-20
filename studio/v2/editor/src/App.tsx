@@ -123,8 +123,10 @@ function App(){
   try{
    check(item.size<=3000000,'Слишком большой файл')
    if(p==='xdf'){
-    const {defs,count,full}=importXdf(await item.text(),book.defs)
-    update({...book,defs});notify((full?'Подписи и шкалы Studio':'Только подписи XDF')+' · '+count);return
+    const {defs,count,full,xdf}=importXdf(await item.text(),book.defs,item.name)
+    const scales=Object.keys(xdf).length
+    update({...book,defs,xdf});if(!full&&scales)chooseView('xdf-file')
+    notify(full?'Подписи и шкалы Studio · '+count:'XDF: совпало карт '+count+' · импортировано шкал '+scales);return
    }
    const info=item.name.toLowerCase().endsWith('.json')?unpack(await item.text()):null
    const b=info?info.bytes:bytesOf(new Uint8Array(await item.arrayBuffer()))
@@ -136,7 +138,7 @@ function App(){
    if(dirty&&!confirm('Заменить несохранённый проект?'))return
    b[0x799c]=stock[0x799c];b[0x799d]=stock[0x799d]
    const next=info?.book||newBook(),v=info?.view||{id:27,open:[27,58,57],mode:'Вместе',end:0}
-   update(next);remember(next);select(v.id);tabs(v.open);show(v.mode);point(v.end);anchor(v.end);action('=')
+   update(next);remember(next);chooseView(Object.keys(next.xdf||{}).length?'xdf-file':'verified');select(v.id);tabs(v.open);show(v.mode);point(v.end);anchor(v.end);action('=')
    auto(false);search('');setPage(0);setKnown(false);showDelta(false);toggle(false);setCmp(stock);setCompare('Сток B25');panel('')
    setBytes(b);undo([]);redo([]);mark(b);enter(String(b[maps[v.id-1].dataAddr+v.end]));notify('Открыт проект B25 • '+item.name)
   }catch(e){notify((e as Error).message)}
@@ -190,8 +192,8 @@ function App(){
   if(mode==='3D'||mode==='2D')show('Вместе')
   panel('')
  }
- const modes=choices(m.tag,book.defs[id]),scaleMode=modes.includes(viewMode)?viewMode:'verified'
- const scale=cellView(m.tag,scaleMode,book.defs[id])
+ const xdfScale=book.xdf?.[id],modes=choices(m.tag,book.defs[id],xdfScale),scaleMode=modes.includes(viewMode)?viewMode:'verified'
+ const scale=cellView(m.tag,scaleMode,book.defs[id],xdfScale,scaleMode==='xdf-file'?[...bytes.slice(offset,offset+rows*n),...cmp.slice(offset,offset+rows*n)]:[])
  const yAxis=axisView(m.yAxis.varId,m.yAxis.raw,scaleMode),xAxis=axisView(m.xAxis.varId,m.xAxis.raw,scaleMode)
  const showValue=(v:number)=>shown(v,scale)
  const valueUnit=scale?.unit||'RAW'
@@ -242,7 +244,7 @@ function App(){
     <small className="trackLegend">{trailCells.size?(f?'История сеанса: ':'История · VM не активна: ')+trailCells.size:'История: —'}</small>
    </div>
    <div className="mapUnits"><label>Отображение <select aria-label="Шкала карты" value={scaleMode} onChange={e=>chooseView(e.target.value as ViewMode)}>{modes.map(k=><option key={k} value={k}>{viewLabel[k]}</option>)}</select></label>
-    <small>{scale?.label||(scaleMode==='raw'?'Отображение байтов без пересчёта':'Ось CD в об/мин; ячейки и остальные оси без доказанной шкалы остаются кодами.')}</small></div>
+    <small>{scale?.label||(scaleMode==='xdf-file'?'Формула XDF не определена для текущих значений: показаны RAW.':scaleMode==='raw'?'Отображение байтов без пересчёта':'Ось CD в об/мин; ячейки и остальные оси без доказанной шкалы остаются кодами.')}</small></div>
    <div className="editing bar"><select value={op} aria-label="Операция" onChange={e=>action(e.target.value)}><option>=</option><option>+</option><option>%</option></select>
    <input aria-label="Значение RAW" value={input} onChange={e=>enter(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')edit('change')}}/><button className="apply" onClick={()=>edit('change')}>Применить</button>
    <button onClick={()=>edit('interp')}>Интерполяция</button><button onClick={()=>edit('smooth')}>Сгладить</button>
@@ -295,7 +297,7 @@ function App(){
  {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className="dialog">
   <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={()=>panel('')}>Закрыть ×</button></div><div className="inside">
   {tools==='Подключение VM'&&<><h3>Открыт автономный редактор</h3><p>Для работы с виртуальным 405 запустите MotronicStudio2.exe из распакованного комплекта Windows. Нажмите «Пуск VM» в открывшейся вкладке. Проект можно перенести через «Сохранить» и «Открыть».</p></>}
-  {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 3</h3><p>Редактор профиля 7951. Подтверждённая ось CD показана в об/мин. Для отдельных карт шкалы XDF доступны как гипотезы; редактирование и буфер обмена используют только RAW. Исторические подписи и названия из XDF требуют проверки. Studio XDF сохраняет линейные шкалы, единицы, названия и описания. Из стороннего XDF импортируются только названия для совпавшей геометрии. В проект JSON входят также снимки RAW и заметки.</p>
+  {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 3</h3><p>Редактор профиля 7951. Подтверждённая ось CD показана в об/мин. Для отдельных карт шкалы XDF доступны как гипотезы; редактирование и буфер обмена используют только RAW. Исторические подписи и названия из XDF требуют проверки. Studio XDF сохраняет линейные шкалы, единицы, названия и описания. Из стороннего XDF импортируются названия и поддерживаемые формулы ячеек для совпавших карт. Шкала из файла помечена как неподтверждённая и не меняет RAW и работу ЭБУ. В проект JSON входят также снимки RAW и заметки.</p>
   <p>Выделите прямоугольник мышью или с Shift. Ctrl+C и Ctrl+V работают с таблицами. Двойной щелчок переводит фокус на ввод RAW. Доступны замена, прибавление, процент, интерполяция и сглаживание. Ctrl+Z и Ctrl+Y отменяют и повторяют правки.</p>
   <p>Кнопка «Сохранить» выгружает JSON. «Экспорт BIN» создаёт копию 32 КБ с пересчётом CAL. Сравнение и счётчик правок работают до пересчёта. Все изменения остаются в проекте. Подключения к автомобилю нет.</p>
   <p>Янтарная рамка обозначает выделение, бирюзовая — чтение байта из штатного B25. Стенд не получает изменения редактора. До первого пуска график воспроизводит архив DME31. В режиме VM график показывает данные модели. CSV содержит до 12 000 наблюдений интерфейса. Для остановки закройте локальный сервер.</p>
