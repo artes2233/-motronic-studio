@@ -10,6 +10,18 @@
 #include <bitset>
 namespace fs=std::filesystem;
 using namespace std;
+#ifndef MOTRONIC_MODEL_HZ
+#define MOTRONIC_MODEL_HZ 8000000ull
+#endif
+constexpr u64 MODEL_HZ=MOTRONIC_MODEL_HZ;
+static_assert(MODEL_HZ==8000000ull || MODEL_HZ==12000000ull,"Use a supported VM clock");
+constexpr u64 SLOT_TICKS=MODEL_HZ/25;
+constexpr u64 scale8(u64 ticks){return ticks*MODEL_HZ/8000000ull;}
+constexpr unsigned half_period(unsigned rpm_milli) {
+ return unsigned((MODEL_HZ*500ull+rpm_milli/2)/rpm_milli);
+}
+static_assert(half_period(6000000)==(MODEL_HZ==8000000ull?667u:1000u));
+static_assert(SLOT_TICKS*25==MODEL_HZ);
 static vector<u8> readfile(fs::path p){
  ifstream in(p,ios::binary|ios::ate);if(!in||in.tellg()>65536)throw runtime_error("file missing or too large");
  vector<u8> v((size_t)in.tellg());in.seekg(0);in.read((char*)v.data(),v.size());
@@ -46,11 +58,11 @@ static void apply_event(mcs96_device& c,const Change& e){
  else if(e.kind=="BUS")c.input_bus[0x40]=e.v+1;  // fixed digital model wake only
 }
 struct ModelCrank {
- std::deque<std::pair<u64,unsigned>> edges; u64 next=183000,rise=0,events=0; unsigned rev=0,slot=1,half=3000;bool phase_present=true,reference_phase_clock=false,relative_phase_active=false;
+ std::deque<std::pair<u64,unsigned>> edges; u64 next=scale8(183000),rise=0,events=0; unsigned rev=0,slot=1,half=scale8(3000);bool phase_present=true,reference_phase_clock=false,relative_phase_active=false;
  void set(mcs96_device& d,unsigned rpm){
   if(reference_phase_clock)return;
   if(rpm<40000){half=0;slot=1;rev=0;rise=0;d.external_p23=1;return;}
-  const auto new_half=unsigned((4000000000ull+rpm/2)/rpm);
+  const auto new_half=half_period(rpm);
   if(half==0)next=d.cycles+new_half;
   half=new_half;
  }
@@ -59,7 +71,7 @@ struct ModelCrank {
   while(next<=d.cycles||(rise&&rise<=d.cycles)){
    if(rise&&rise<=next){ d.external_p23=1;rise=0;continue; }
    if(slot<=116){ d.hsi_pin(1,slot%2);++events;edges.emplace_back(d.cycles,slot%2);if(edges.size()>126)edges.pop_front(); }
-   if(phase_present&&slot==((reference_phase_clock||relative_phase_active)?43u:3u)&&(rev%2)){ d.external_p23=0;rise=next+(reference_phase_clock?5000u:relative_phase_active?(half*10u+1u)/3u:7500u); }
+   if(phase_present&&slot==((reference_phase_clock||relative_phase_active)?43u:3u)&&(rev%2)){ d.external_p23=0;rise=next+(reference_phase_clock?scale8(5000):relative_phase_active?(half*10u+1u)/3u:scale8(7500)); }
    if(++slot>120){slot=1;++rev;}
    next+=half;
   }
@@ -143,14 +155,14 @@ int main(int argc,char** argv){
   }
   c.analog[0]=v[0];c.analog[2]=v[1];c.analog[3]=v[2];c.analog[6]=v[3];
   c.mux_analog[0]=v[4];c.mux_analog[1]=v[5];crank.set(c,rpm);
-  const u64 start=c.cycles,until=(slot+1)*320000ull;
+  const u64 start=c.cycles,until=(slot+1)*SLOT_TICKS;
   c.data_read=(slot>=25&&rpm>=40000)?record:nullptr;
 #ifndef PIPE_TEST
-  const auto max_steps=steps+180000;
+  const auto max_steps=steps+scale8(180000);
   while(c.cycles<until){
    if(++steps>max_steps)return 6;
    step(c);c.board.advance(c.cycles);
-   if(c.resets||c.wd_resets||c.capture_drops||c.overruns||c.collisions)return 3;
+   if(c.resets||c.wd_resets||c.capture_drops||c.overruns||c.collisions){std::cerr<<"VM_FAULT cycle="<<c.cycles<<" pc=0x"<<std::hex<<c.reset_pc<<std::dec<<" reset="<<c.resets<<" watchdog="<<c.wd_resets<<" drops="<<c.capture_drops<<" overruns="<<c.overruns<<" collisions="<<c.collisions<<'\n';return 3;}
   }
   c.output.clear();c.output9.clear();
 #else
@@ -159,7 +171,7 @@ int main(int argc,char** argv){
    c.any_r8(r.begin+slot%(r.end-r.begin));
   }
   c.mem[0xcd]=u8(rpm/40000);c.mem[0xd2]=v[0]&255;
-  steps+=22000;c.cycles=until;
+  steps+=scale8(22000);c.cycles=until;
 #endif
   unsigned count=0;
   for(unsigned i=1;i<=99;i++)if(seen[i].count){

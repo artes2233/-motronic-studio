@@ -48,7 +48,7 @@ internal sealed class MapMonitor {
  }
  internal volatile bool Crank=true;
  internal volatile bool Stop;
- readonly VmFailureTape diagnostic=new VmFailureTape();
+ readonly VmFailureTape diagnostic=new VmFailureTape(MapClock.NativeHz);
  string requestedStop="none";
  internal void RequestStop(string origin){lock(sync){if(!Stop){requestedStop=origin;Stop=true;}}}
  bool done;
@@ -80,7 +80,7 @@ internal sealed class MapMonitor {
  internal void Publish(ReadBlock b){
   lock(sync){
    Data.Need(b.Slot==(latest==null?0:latest.Slot+1)&&b.Steps>(latest==null?0:latest.Steps)
-    &&b.End>=(b.Slot+1)*320000&&b.End<(b.Slot+1)*320000+200
+    &&b.End>=(b.Slot+1)*MapClock.NativeSlotTicks&&b.End<(b.Slot+1)*MapClock.NativeSlotTicks+200
     &&b.Ram.Length==8&&b.Hits.Length<=99&&b.Hits.Select(x=>x.Id).Distinct().Count()==b.Hits.Length
     &&b.Hits.All(x=>x.Tick>=(latest==null?0:latest.End)&&x.Tick<b.End&&b.Slot>=25&&b.Rpm>=40),"Пропуск или повтор в потоке VM");
    b.Received=clock.ElapsedMilliseconds;
@@ -150,7 +150,7 @@ internal sealed class MapMonitor {
    var meta=Data.Obj(Data.Json().DeserializeObject(Data.Utf8.GetString(profileBytes)));
    var ntc=Data.Arr(meta["ntc"]).Select(Data.Int).ToArray();
    Data.Need(ntc.Length==1024,"Некорректная шкала NTC");
-   var exe=Data.Bounded(Path.Combine(assets,"MotronicMapWorker.exe"),8000000);
+   var exe=Data.Bounded(Path.Combine(assets,"MotronicMapWorker12.exe"),8000000);
    var boot=Data.Bounded(Path.Combine(assets,"stand_zero.boot.csv"),4096);
    pins[2]=Data.Sha(exe);pins[3]=Data.Sha(boot);
    Data.Need(pins[2]==MonitorPin.Sha&&pins[3]=="416c503e269afee9b76a0995add82b8be6dce378fbaf6ba2fc8c5375ad69eb83","Проверка сборки наблюдателя не пройдена");

@@ -7,6 +7,11 @@ using System.Text.RegularExpressions;
 namespace MotronicNative {
 internal sealed class VmFailureTape {
  internal const int Capacity=32768;
+ readonly int tickHz;
+ internal VmFailureTape(int hz=8000000){
+  if(hz!=8000000&&hz!=12000000)throw new ArgumentOutOfRangeException("hz");
+  tickHz=hz;
+ }
  readonly string[] rows=new string[Capacity];
  static readonly Regex FaultLine=new Regex(@"\AVM_FAULT cycle=[0-9]{1,20} pc=0x[0-9A-Fa-f]{1,4} reset=[0-9]{1,10} watchdog=[0-9]{1,10} drops=[0-9]{1,10} overruns=[0-9]{1,10} collisions=[0-9]{1,10}\z",RegexOptions.CultureInvariant);
  long next,lastSlot=-1;
@@ -48,8 +53,8 @@ internal sealed class VmFailureTape {
     w.WriteLine("requested_stop="+requestedStop);
     w.WriteLine("worker_stop_requested="+(exit==null?"none_observed":exit.Item1));
     w.WriteLine("exit_before_cleanup="+(exit!=null&&exit.Item2.HasValue?exit.Item2.Value.ToString(Data.Invariant):"UNAVAILABLE"));
-    w.WriteLine("tick_hz=8000000");
-    w.WriteLine("slot_nominal_ticks=320000");
+    w.WriteLine("tick_hz="+tickHz.ToString(Data.Invariant));
+    w.WriteLine("slot_nominal_ticks="+(tickHz/25).ToString(Data.Invariant));
     w.WriteLine("first_sent_slot="+first.ToString(Data.Invariant));
     w.WriteLine("sent_slot_count="+next.ToString(Data.Invariant));
     w.WriteLine("truncated_prefix="+(first>0));
