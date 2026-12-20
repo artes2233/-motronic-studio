@@ -1,0 +1,54 @@
+name: Studio 2 desktop bridge
+on:
+  push:
+    branches: [studio/v2-desktop]
+    paths:
+      - "studio/v2/**"
+      - ".github/workflows/studio-v2.yml"
+permissions:
+  contents: read
+concurrency:
+  group: desktop-2-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  session:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: studio/v2
+        shell: cmd
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Fetch pinned B25 reference for read-only comparison
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 034db16d92f68a85df650e1e2410a45cee4139fb
+          path: b25-profile
+          sparse-checkout: firmware/stock
+          persist-credentials: false
+      - name: Compile host and isolated synthetic test
+        run: |
+          call Build.cmd test
+          if errorlevel 1 exit /b 1
+          certutil -hashfile MotronicStudio2.exe SHA256
+          mkdir fixture
+          mkdir runtime-win
+          xcopy /E /I /Q ..\windows\v1.3.6\tests\fixtures\data data
+          copy ..\windows\v1.3.6\tests\fixtures\normal_dme31.json normal_dme31.json
+          copy "%GITHUB_WORKSPACE%\b25-profile\firmware\stock\7951_B25.bin" runtime-win\7951.bin
+          copy runtime-win\7951.bin fixture\7951.bin
+          echo test>fixture\boot.csv
+          echo test>fixture\mask.bin
+          g++ -std=c++17 -O1 -static -DPIPE_TEST ..\windows\v1.3.6\monitor\engine.cpp -o fixture\MotronicStockR3Worker.exe
+          if errorlevel 1 exit /b 1
+      - name: Local HTTP and synthetic session
+        run: Check.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Studio2-host
+          path: studio/v2/MotronicStudio2.exe
+          if-no-files-found: error
+          retention-days: 14

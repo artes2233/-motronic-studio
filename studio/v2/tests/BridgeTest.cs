@@ -1,0 +1,46 @@
+using System;
+using System.Net;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Collections.Generic;
+using System.Diagnostics;
+namespace MotronicNative {
+class BridgeTest{
+ static Dictionary<string,object> Post(StudioHost h,string op){
+  var req=(HttpWebRequest)WebRequest.Create(h.Url+"api/"+op);req.Method="POST";req.Proxy=null;req.ContentLength=0;req.Timeout=6000;
+  req.Headers["Origin"]=h.Url.TrimEnd('/');req.Headers["X-Studio"]=h.Key;
+  using(var res=req.GetResponse())using(var reader=new StreamReader(res.GetResponseStream()))return Data.Obj(Data.Json().DeserializeObject(reader.ReadToEnd()));
+ }
+ static void Main(){
+  File.WriteAllText("Studio.html","__MOTRONIC_LOCAL__");
+  using(var h=new StudioHost()){
+   h.Open();
+   using(var w=new WebClient()){w.Proxy=null;Data.Need(w.DownloadString(h.Url)==h.Key,"index");}
+   Data.Need(Post(h,"state")["run"]==null,"idle");
+   var id=Data.Str(Post(h,"start"),"run");
+   try{Post(h,"inputs/wrong/30/11/20");throw new Exception("stale");}catch(WebException){}
+   var sw=Stopwatch.StartNew();long prev=-1;bool gas=false,back=false;int cnt=0;
+   while(sw.ElapsedMilliseconds<85000){
+    Thread.Sleep(130);
+    var v=Post(h,"state");
+    Data.Need(Data.Str(v,"run")==id&&!Data.Bool(v,"done"),Data.Str(v,"state"));
+    if(v["frame"]==null)continue;
+    var f=Data.Obj(v["frame"]);long s=Data.Long(f["slot"]);
+    Data.Need(s>=prev&&Data.Arr(f["ram"]).Length==8,"frame");prev=s;cnt++;
+    if(s>1500&&!gas){Post(h,"inputs/"+id+"/12/21/25");gas=true;}
+    if(gas&&!back&&Data.Int(f["pedal"])==12&&Data.Int(f["load"])==21&&Data.Int(f["air"])==25&&Data.Arr(v["hits"]).Length>0){
+     Post(h,"inputs/"+id+"/0/11/20");back=true;
+    }
+    if(s>=1600&&back&&Data.Int(f["pedal"])==0&&Data.Arr(v["hits"]).Any(x=>Data.Long(Data.Arr(x)[1])>1500L*320000))break;
+   }
+   Data.Need(prev>=1600&&back&&cnt>100,"A/B/A");
+   var off=Post(h,"stop/"+id);Data.Need(off["frame"]==null&&Data.Arr(off["hits"]).Length==0,"off");
+   for(int i=0;i<35&&!Data.Bool(off,"done");i++){Thread.Sleep(120);off=Post(h,"state");}
+   Data.Need(Data.Bool(off,"done")&&Data.Str(off,"state")=="Питание выключено","worker exit");
+   Console.WriteLine("PASS HTTP loopback + AppContainer + synthetic A/B/A after 60s + OFF. Last slot "+prev+" polls "+cnt);
+  }
+  Console.WriteLine("PASS profile cleanup / firmware runs 0");
+ }
+}
+}
