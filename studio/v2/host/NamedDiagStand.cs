@@ -34,6 +34,9 @@ internal sealed class StandSnapshot {
  internal StandFrame Model;
  internal StandReadPoint[] Points;
  internal long[][] Edges;
+ internal bool FaultDone;
+ internal long FaultTick;
+ internal byte[][] FaultRecords;
 }
 internal sealed class NamedDiagStand {
  internal const long Hz=8000000L, ModelCap=281000000L, ControlClock=320000L, FastGap=1630000L, StandardGap=1850000L;
@@ -47,7 +50,7 @@ internal sealed class NamedDiagStand {
  readonly List<string[]> wire=new List<string[]>();
  readonly Dictionary<long,StandFrame> pendingModel=new Dictionary<long,StandFrame>();
  readonly int[] selectors,ntc,order;
- readonly bool pace, fast;
+ readonly bool pace, fast, shortTest;
  readonly int initialTemp;
  readonly string runId;
  NamedDiagPlant plant;
@@ -68,10 +71,10 @@ internal sealed class NamedDiagStand {
  uint worker;
  StreamWriter events;
  int eventIndex;
- internal NamedDiagStand(string id,int[] ids,int[] table,bool faster,bool paced,int initialCoolant){
+ internal NamedDiagStand(string id,int[] ids,int[] table,bool faster,bool paced,int initialCoolant,bool readFaultMemory=false){
   Data.Need(Data.ShaText(id.PadRight(64,'0'))&&id.Length==32,"Неверный идентификатор стенда");
   Data.Need(initialCoolant>=0&&initialCoolant<=100,"Начальная ОЖ вне модели");
-  selectors=(int[])ids.Clone();ntc=(int[])table.Clone();order=faster?FastOrder:StandardOrder;pace=paced;fast=faster;initialTemp=initialCoolant;runId=id;
+  selectors=(int[])ids.Clone();ntc=(int[])table.Clone();order=faster?FastOrder:StandardOrder;pace=paced;fast=faster;initialTemp=initialCoolant;runId=id;shortTest=readFaultMemory;
  }
  internal string Id {get{return runId;}}
  internal bool HasFinished{get{return haltCompleted;}}
@@ -86,7 +89,8 @@ internal sealed class NamedDiagStand {
    long now=HostNs();
    return new StandSnapshot{Id=runId,Status=failed?"UNKNOWN · "+error:terminal?(stopped?"Питание выключено":"Закрыто"):stop?"Закрытие":diagnosticReady?"Текущие данные":linked!=null?"Инициализация":connect?"Ожидание разрешённого модельного режима":"Виртуальное зажигание включено",
      Identity=!failed&&!stop&&connect?identity:null,IdentityTick=identityTick,IdentityLine=identityLine,Stopping=stop,Valid=diagnosticReady&&!failed&&!stop,Failed=failed,Stopped=stopped,DesiredDiagnostic=connect,Epoch=epoch,Count=points.Count,Pid=worker,
-     ClosingTick=lastEpochClose,HostNs=now,ModelTick=applied!=null?applied.ModelTick:0,Model=applied,Points=points.ToArray(),Edges=lastEdges};
+     ClosingTick=lastEpochClose,HostNs=now,ModelTick=applied!=null?applied.ModelTick:0,Model=applied,Points=points.ToArray(),Edges=lastEdges,
+     FaultDone=shortTest&&linked!=null&&linked.FaultDone&&!failed&&!stop&&connect,FaultTick=linked==null?0:linked.FaultTick,FaultRecords=linked==null?new byte[0][]:linked.Faults};
   }
  }
  long HostNs(){return (long)(watch.ElapsedTicks*(1e9/Stopwatch.Frequency));}
@@ -188,10 +192,13 @@ internal sealed class NamedDiagStand {
     }else if(msg=="RX"){
      Data.Need(a.Length==3&&linked!=null,"Ответ вне диагностической эпохи");
      t=Val(a[1]); var b=(int)Val(a[2]);Data.Need(t>expectedWire&&t<ModelCap&&b<=255,"Неверный такт/байт провода");expectedWire=t;
-     Point p;int send=linked.ReadByte(t,b,out p);bool finishing=linked.State==5&&send>=0;long delay=3200;
+     Point p;int send;bool finishing;long delay=3200;
+     lock(gate){send=linked.ReadByte(t,b,out p);finishing=linked.State==5&&send>=0;}
      if(linked.State==4){
       lock(gate){
-       if(p==null){
+       if(linked.LastWasFault){
+        Record("FAULT_READ",P("epoch",epoch),P("response_tick",t),P("complete",linked.FaultDone),P("records",linked.Faults.Length));
+       }else if(p==null){
         identity=linked.Identity;identityTick=t;identityLine=wire.Count+2;
         Record("IDENTITY",P("epoch",epoch),P("identity",identity),P("native_model_tick",t),P("native_wire_line",wire.Count+2),P("current_valid",false));
        }else{
@@ -203,10 +210,11 @@ internal sealed class NamedDiagStand {
         Record("POINT",P("epoch",p.Epoch),P("slot",p.Slot),P("native_wire_line",row.WireLine),P("native_worker_alive",true),
          P("sequence",p.Sequence),P("job",p.Channel.Job),P("raw",p.Raw),P("request_tick",p.Request),P("response_tick",p.Response),P("diagnostic_display",p.Display),P("unit",p.Channel.Unit));
        }
-       bool end=stop||!connect||linked.Count>=127||IssueTime(linked.Count)>277000000L||(fast?false:linked.Count>=108);
-       long ta=IssueTime(linked.Count);delay=ta-t;
+       bool end=stop||!connect||linked.Transactions>=127||IssueTime(linked.Transactions)>277000000L||(fast?false:linked.Count>=108);
+       long ta=IssueTime(linked.Transactions);delay=ta-t;
        Data.Need(delay>320000&&delay<=2000000,"Не хватает окна до следующего штатного опроса");
-       send=linked.Issue(end?-1:order[linked.Count%order.Length],end);
+       if(!end&&shortTest&&linked.Count==8&&!linked.FaultDone)send=linked.IssueFault(linked.LastWasFault);
+       else send=linked.Issue(end?-1:order[linked.Count%order.Length],end);
       }
      }
      wire.Add(new[]{runId,F(epoch),G(t),F(b),F(send),G(send>=0?delay:0)});

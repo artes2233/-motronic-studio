@@ -1,0 +1,56 @@
+name: Studio 2 DIS-style short test
+on:
+  push:
+    branches: [dot/studio-v2-dis-shorttest]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: studio/v2
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Build 12 MHz observer with ROM-independent index test
+        run: |
+          g++ -std=c++17 -O2 -static -DMOTRONIC_MODEL_HZ=12000000ULL -DINDEX_TEST ../windows/v1.3.6/monitor/engine.cpp -o ClockIndex.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./ClockIndex.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          g++ -std=c++17 -O2 -static -DMOTRONIC_MODEL_HZ=12000000ULL ../windows/v1.3.6/monitor/engine.cpp -o MotronicMapWorker12.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash -Algorithm SHA256 MotronicMapWorker12.exe).Hash.ToLowerInvariant()
+          "namespace MotronicNative { internal static class MonitorPin { internal const string Sha=`"$hash`"; } }" | Set-Content -Encoding ascii host/MonitorPin.cs
+      - name: Build host and check native/UI clock and fault journal
+        run: |
+          cmd.exe /d /c Build.cmd test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $test = (Resolve-Path tests/MapClockTest.cs).Path
+          $hostSources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.MapClockTest /out:MapClockTest.exe @hostSources $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./MapClockTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check read-only DME31 short test parser
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $test = (Resolve-Path tests/Dme31ShortTest.cs).Path
+          $hostSources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.Dme31ShortTest /out:Dme31ShortTest.exe @hostSources $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./Dme31ShortTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Studio2-dis-short-test-Windows
+          path: |
+            studio/v2/MotronicStudio2.exe
+            studio/v2/MotronicMapWorker12.exe
+          if-no-files-found: error
+          retention-days: 14

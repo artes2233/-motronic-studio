@@ -34,7 +34,7 @@ internal sealed class Dme31WinSession {
    var field=Data.Obj(matrix[rows[j]]);string sel=Data.Str(field,"ZELLE");ids[j]=Data.Hex(sel.StartsWith("0x",StringComparison.Ordinal)?sel.Substring(2):sel);
    Data.Need(ids[j]==want[j]&&Data.Str(field,"EINH")==NamedDiagChannels.Channels[j].Unit,"Несовместимая шкала DME31");
   }
-  stand=new NamedDiagStand(Id,ids,ntc,false,true,82);
+  stand=new NamedDiagStand(Id,ids,ntc,false,true,82,true);
   stand.StartCranking();stand.RequestDiagnostic(true);
   execute=Task.Factory.StartNew(()=>{
    var log=Path.Combine(Path.GetTempPath(),"MotronicStudio2DME31_"+Id);var work=Path.Combine(log,"isolated");
@@ -52,11 +52,17 @@ internal sealed class Dme31WinSession {
  internal void Dispose(){End();if(!execute.Wait(1800)){cancel.Cancel();execute.Wait();}cancel.Dispose();}
  internal static object Unavailable(string reason){return new{run=(string)null,status="UNAVAILABLE",reason,kind="NONE",source="NONE",identity=(object)null,samples=new object[0],dtc=Dtc(),nativeCloseTick=(long?)null};}
  static object Dtc(){return new{status="UNAVAILABLE",reason="NO_VERIFIED_LIVE_DTC_PROVIDER",records=new object[0]};}
+ object FaultView(StandSnapshot s,bool open){
+  if(!open)return Dtc();
+  if(!s.FaultDone)return new{status="PENDING",reason="Ожидается полный ответ короткого теста",records=new object[0],run=Id,epoch=s.Epoch};
+  var records=s.FaultRecords.Select(x=>new{code=x[0],raw=String.Join(" ",x.Select(b=>b.ToString("X2",Data.Invariant)))}).ToArray();
+  return new{status=records.Length==0?"VERIFIED_EMPTY":"READ",reason=(string)null,records=records,run=Id,epoch=s.Epoch,responseTick=s.FaultTick,readId=Id+":"+s.Epoch};
+ }
  internal object View(){
   var s=stand.Snapshot();bool ended=s.Stopped;bool failed=s.Failed||error!=null||(!Active&&!ended);bool open=!failed&&!ended&&!s.Stopping&&Active;
   var pts=open&&s.Valid?s.Points.Where(x=>x.RunId==Id&&x.Native.Epoch==s.Epoch&&x.AppliedTick>=0&&x.Native.Request-x.AppliedTick<=640000&&x.AppliedTick<x.Native.Request&&x.Native.Request<x.Native.Response&&s.HostNs-x.HostNs>=0&&s.HostNs-x.HostNs<850000000L).GroupBy(x=>x.Native.Channel.Job).Select(g=>g.Last()).ToArray():new StandReadPoint[0];
-  return new{run=Id,status=failed?"FAILED":ended?"CLOSED":s.Stopping?"CLOSING":pts.Length>0?"LIVE":s.Identity!=null?"IDENTIFIED":"OPENING",reason=failed?error??s.Status:null,kind="DME31_VM",source="STOCK_B25_DME31_WINDOWS",identity=open&&s.Identity!=null?new{value=s.Identity,modelTick=s.IdentityTick,wireLine=s.IdentityLine}:null,
-   samples=pts.Select(x=>new{job=x.Native.Channel.Job,run=Id,slot=x.AppliedSlot,sequence=x.Native.Slot,epoch=x.Native.Epoch,appliedTick=x.AppliedTick,requestTick=x.Native.Request,responseTick=x.Native.Response,wireLine=x.WireLine,raw=x.Native.Raw,encoding=x.Native.Channel.Encoding,display=x.Native.Display,unit=x.Native.Channel.Unit,fresh=true}).ToArray(),dtc=Dtc(),nativeCloseTick=ended&&s.ClosingTick>0?(long?)s.ClosingTick:null};
+  return new{run=Id,status=failed?"FAILED":ended?"CLOSED":s.Stopping?"CLOSING":pts.Length>0?"LIVE":s.Identity!=null?"IDENTIFIED":"OPENING",reason=failed?error??s.Status:null,capabilities=new{readDtc=open,readDtcMode="AUTOMATIC"},kind="DME31_VM",source="STOCK_B25_DME31_WINDOWS",identity=open&&s.Identity!=null?new{value=s.Identity,modelTick=s.IdentityTick,wireLine=s.IdentityLine}:null,
+   samples=pts.Select(x=>new{job=x.Native.Channel.Job,run=Id,slot=x.AppliedSlot,sequence=x.Native.Slot,epoch=x.Native.Epoch,appliedTick=x.AppliedTick,requestTick=x.Native.Request,responseTick=x.Native.Response,wireLine=x.WireLine,raw=x.Native.Raw,encoding=x.Native.Channel.Encoding,display=x.Native.Display,unit=x.Native.Channel.Unit,fresh=true}).ToArray(),dtc=FaultView(s,open),nativeCloseTick=ended&&s.ClosingTick>0?(long?)s.ClosingTick:null};
  }
 }
 }
