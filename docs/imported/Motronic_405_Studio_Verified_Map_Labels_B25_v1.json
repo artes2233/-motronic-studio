@@ -1,0 +1,585 @@
+{
+  "schema": "motronic405.studio.verified-map-labels.v1",
+  "scope": "EXACT_B25_7951_AT_ARCHIVED_STOCK_VM_READ_ONLY",
+  "profile": {
+    "id": "bosch-0261200405-b25-7951-at",
+    "profile_sha": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+    "mask_sha256": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8"
+  },
+  "apply_gate": {
+    "require_all": [
+      "profile_sha",
+      "mask_sha256",
+      "map_id",
+      "map_header",
+      "table_body_sha256"
+    ],
+    "on_no_exact_match": "KEEP_RAW_UNLABELED",
+    "prefer_native_raw": true,
+    "diagnostic_scale_is_not_map_engineering_scale": true
+  },
+  "status_counts": {
+    "stock_structures": 99,
+    "verified_native_calculation_role": 4,
+    "verified_lookup_and_geometry_only": 1,
+    "not_labeled_by_this_overlay": 94,
+    "physical_calibrations_verified": 0,
+    "writable_maps": 0
+  },
+  "not_map_ids": {
+    "F482": "Ячейка таблицы F425; не самостоятельный заголовок."
+  },
+  "axis_definitions": {
+    "CD": {
+      "role_name_ru": "Код оборотов двигателя (CD)",
+      "quantity_level": "NATIVE_CALCULATION_RAW",
+      "display_unit": "RAW8",
+      "display_scale": null,
+      "native_relation": "CD=min(255,floor(WORD_4472/160))",
+      "diagnostic_display": {
+        "job": "STATUS_MOTORDREHZAHL",
+        "producer": "DME31 Diolum 1.1, non-ratio",
+        "prg_sha256": "e92eeb2b994374e2b6621f5ae73211724488f38ccac21206eea9a2353e5ee47b",
+        "matrix_row": "9F55",
+        "unit": "об/мин",
+        "factor": 40,
+        "offset": 0,
+        "quantity_level": "DIAGNOSTIC_DISPLAY_ONLY",
+        "map_axis_default": false
+      },
+      "knowledge_limits": "Квантованный код и отдельная шкала диагностического отображения, не измерение оборотов/частоты кварца и не скорость автомобиля.",
+      "source": [
+        {
+          "id": "p05_rpm",
+          "member": "report.json",
+          "anchor": "diolum.DME31.definitions.Motordrehzahl"
+        },
+        {
+          "id": "p05_rpm",
+          "member": "README.md",
+          "anchor": "§ Speed, строки 3–8"
+        },
+        {
+          "id": "dme31_identity",
+          "member": null,
+          "anchor": "variants.DME31"
+        }
+      ]
+    },
+    "D2": {
+      "role_name_ru": "Код фильтрованной нагрузки (D2)",
+      "quantity_level": "NATIVE_CALCULATION_RAW",
+      "display_unit": "RAW8",
+      "display_scale": null,
+      "native_relation": "D2=floor(WORD_44CE/50) mod 256 при штатной публикации BEB9",
+      "diagnostic_display": {
+        "job": "STATUS_LAST",
+        "producer": "DME31 Diolum 1.1, non-ratio",
+        "prg_sha256": "e92eeb2b994374e2b6621f5ae73211724488f38ccac21206eea9a2353e5ee47b",
+        "matrix_row": "A03E",
+        "unit": "ms",
+        "factor": 0.05,
+        "offset": 0,
+        "quantity_level": "DIAGNOSTIC_DISPLAY_ONLY",
+        "map_axis_default": false
+      },
+      "knowledge_limits": "Нагрузка, не Ti. «ms» из Lastsignal только подпись диагностической шкалы, не длительность импульса форсунки. D3, 44D8 и DME31_R/D5 не взаимозаменяемы с D2. Текущий 44CE не заменяет предыдущую публикацию D2.",
+      "source": [
+        {
+          "id": "p04_load",
+          "member": "agent_load_semantics/README.md",
+          "anchor": "§ Independent native evidence; § The different downstream variable"
+        },
+        {
+          "id": "p04_load",
+          "member": "agent_load_semantics/evidence/report.json",
+          "anchor": "diolum.DME31 + vm.b25"
+        },
+        {
+          "id": "dme31_identity",
+          "member": null,
+          "anchor": "variants.DME31"
+        }
+      ]
+    },
+    "CB": {
+      "role_name_ru": "Код сигнала дросселя (CB)",
+      "quantity_level": "NATIVE_FUNCTIONAL_CHANNEL_RAW",
+      "display_unit": "RAW8",
+      "display_scale": null,
+      "knowledge_limits": "Привязка к модельному функциональному каналу ADC2 в доказанной ветви. RAW не означает %, градусы или В; физический участок разъём→АЦП не измерен. Не применять шкалу DKP_V к CB.",
+      "source": [
+        {
+          "id": "tps01",
+          "member": "TPS01_witness.json",
+          "anchor": "points.base_A/changed_B/return_A/independent_ADC3, выполненная запись C2B7 и факт чтения CB в 36A9"
+        },
+        {
+          "id": "tps01",
+          "member": "README_RU.md",
+          "anchor": "строки 14–25: цифровой путь и независимые основания функционального обозначения"
+        }
+      ]
+    },
+    "D4": {
+      "role_name_ru": "Внутренний тепловой код (D4)",
+      "quantity_level": "NATIVE_CALCULATION_RAW",
+      "display_unit": "RAW8",
+      "display_scale": null,
+      "knowledge_limits": "Архив подтверждает отклик на модельный MUX1 и публикацию D4, но не физическую тарировку в °C, не выбор шкалы ECT/IAT и не AFR/λ. Снимок не является чтением операнда.",
+      "source": [
+        {
+          "id": "studio18",
+          "member": "examples/B25_MUX1_D4_ARCHIVE_SOURCE.json",
+          "anchor": "дорожки control и mux1: отдельные ADC, запись 91AA и снимки D4"
+        },
+        {
+          "id": "studio18",
+          "member": "evidence/same_run_d4_efb8_proof.json",
+          "anchor": "только EFB8: цепочки write/read_operand/return"
+        }
+      ]
+    },
+    "D0": {
+      "role_name_ru": "Код D0 (структурная ось)",
+      "quantity_level": "VERIFIED_STORAGE_GEOMETRY_ONLY",
+      "display_unit": "RAW8",
+      "display_scale": null,
+      "knowledge_limits": "Для EFB8 задан как регистр оси в каталоге; равнозначного нативного стыка чтения D0 в данном доказательстве нет. Это не слово 44D0 и не °C.",
+      "source": [
+        {
+          "id": "catalog",
+          "member": "catalog.json",
+          "anchor": "variants.b25.maps[13].axes[0]"
+        }
+      ]
+    }
+  },
+  "maps": [
+    {
+      "map_header": "F0FC",
+      "profile_sha": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+      "mask_sha256": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+      "map_id": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822:27",
+      "map_index": 27,
+      "pointer_slot": "F904",
+      "table_body_sha256": "304f74f089f0702982620a57da6fe1419bd84cef9b16f324e3b6380d97327911",
+      "shape": [
+        16,
+        12
+      ],
+      "role_name_ru": "Множитель топливного расчёта",
+      "quantity_level": "VERIFIED_NATIVE_CALCULATION_ROLE",
+      "axis_source": [
+        {
+          "position": "row",
+          "reg": "CD",
+          "axis_header": "F0FC",
+          "role_name_ru": "Код оборотов двигателя (CD)",
+          "display_unit": "RAW8",
+          "display_scale": null,
+          "evidence_at_this_lookup": "NATIVE_OPERAND_READ",
+          "definition_ref": "CD"
+        },
+        {
+          "position": "column",
+          "reg": "D2",
+          "axis_header": "F10E",
+          "role_name_ru": "Код фильтрованной нагрузки (D2)",
+          "display_unit": "RAW8",
+          "display_scale": null,
+          "evidence_at_this_lookup": "NATIVE_OPERAND_READ",
+          "definition_ref": "D2"
+        }
+      ],
+      "display_unit": "RAW8",
+      "display_scale": null,
+      "native_result_encoding": "RAW Q8.8",
+      "observed_flow": "8228 → F904 → F0FC; 9A52/363D → R48 → произведение 9A55 → нормализация 9A59 → цифровая публикация 44D4 в 9B9A. Оси в этом вызове CD и D2, не D3.",
+      "knowledge_limits": [
+        "Только указанный ROM + маска и доказанный нативный путь; не OEM-название и не калибровка физического сигнала.",
+        "Не длительность впрыска, AFR или физическая нагрузка. Универсальная нормировка множителя и более поздний потребитель 44D4 здесь не заявлены."
+      ],
+      "source": [
+        {
+          "id": "m10",
+          "member": "witness.json",
+          "anchor": "native.fresh_observed_call #132, t=18311136: CD33/D2=97 → 32933; native.arithmetic_chain: 44D4=40549"
+        },
+        {
+          "id": "m10",
+          "member": "capture/native/native_access.csv",
+          "anchor": "9A55 seq685–686 и 9B9A seq762–765; один сохранённый run_id"
+        },
+        {
+          "id": "catalog",
+          "member": "catalog.json",
+          "anchor": "variants.b25.maps[27]"
+        }
+      ],
+      "editable": false
+    },
+    {
+      "map_header": "F425",
+      "profile_sha": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+      "mask_sha256": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+      "map_id": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822:58",
+      "map_index": 58,
+      "pointer_slot": "F942",
+      "table_body_sha256": "0fe5ab63f0555d83f236919c6ca85bb692f090962e654dfae64f2f8bd50ced99",
+      "shape": [
+        16,
+        12
+      ],
+      "role_name_ru": "Поправка к расчётной цели зажигания",
+      "quantity_level": "VERIFIED_NATIVE_CALCULATION_ROLE",
+      "axis_source": [
+        {
+          "position": "row",
+          "reg": "CD",
+          "axis_header": "F425",
+          "role_name_ru": "Код оборотов двигателя (CD)",
+          "display_unit": "RAW8",
+          "display_scale": null,
+          "evidence_at_this_lookup": "NATIVE_OPERAND_READ",
+          "definition_ref": "CD"
+        },
+        {
+          "position": "column",
+          "reg": "D2",
+          "axis_header": "F437",
+          "role_name_ru": "Код фильтрованной нагрузки (D2)",
+          "display_unit": "RAW8",
+          "display_scale": null,
+          "evidence_at_this_lookup": "NATIVE_OPERAND_READ",
+          "definition_ref": "D2"
+        }
+      ],
+      "display_unit": "RAW8",
+      "display_scale": null,
+      "native_result_encoding": "RAW Q8.8",
+      "observed_flow": "8254 → F942 → F425; A3DA/363D возвращает R48. A3E6 вычитает высокий байт после отдельного +30; после дальнейшего вклада F337 A386 публикует AD, назначение AD подтверждает его отдельный архивный путь к расписанию зажигания.",
+      "knowledge_limits": [
+        "Только указанный ROM + маска и доказанный нативный путь; не OEM-название и не калибровка физического сигнала.",
+        "Не градусы, не итоговый УОЗ и не показание ZW. Диагностическая формула ZW относится к отдельному RAE; нельзя применять к таблице, R48 или AD.",
+        "Одинаковый R48=17314 при D2=30 и D2=38 не идентифицирует отсчёт или ячейки."
+      ],
+      "source": [
+        {
+          "id": "m13",
+          "member": "witness.json",
+          "anchor": "cases #1/#2, t=5514472/7122494; байт 67, first_r20_chain и ad_sink"
+        },
+        {
+          "id": "m13_raw",
+          "member": "receipt.json",
+          "anchor": "отдельная идентичность точного B25 и исходного прогона f425run-46cbce349aa699a2ef584e9ca954296a"
+        },
+        {
+          "id": "ign_modes",
+          "member": "README.md",
+          "anchor": "строки 5–17: точный B25 step 300 и маршрут RAD → RAF → RAE → расписание; другой сеанс, не сквозная склейка тактов"
+        },
+        {
+          "id": "catalog",
+          "member": "catalog.json",
+          "anchor": "variants.b25.maps[58]"
+        }
+      ],
+      "editable": false
+    },
+    {
+      "map_header": "F20A",
+      "profile_sha": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+      "mask_sha256": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+      "map_id": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822:33",
+      "map_index": 33,
+      "pointer_slot": "F910",
+      "table_body_sha256": "856f5b696702be208252d302891d5eb43ad54d609d421f6b45871dd6b556fe9f",
+      "shape": [
+        6,
+        7
+      ],
+      "role_name_ru": "Коэффициент расчётной нагрузки по оборотам и дросселю",
+      "quantity_level": "VERIFIED_NATIVE_CALCULATION_ROLE",
+      "axis_source": [
+        {
+          "position": "row",
+          "reg": "CD",
+          "axis_header": "F20A",
+          "role_name_ru": "Код оборотов двигателя (CD)",
+          "display_unit": "RAW8",
+          "display_scale": null,
+          "evidence_at_this_lookup": "NATIVE_OPERAND_READ",
+          "definition_ref": "CD"
+        },
+        {
+          "position": "column",
+          "reg": "CB",
+          "axis_header": "F212",
+          "role_name_ru": "Код сигнала дросселя (CB)",
+          "display_unit": "RAW8",
+          "display_scale": null,
+          "evidence_at_this_lookup": "NATIVE_OPERAND_READ",
+          "definition_ref": "CB"
+        }
+      ],
+      "display_unit": "RAW8",
+      "display_scale": null,
+      "native_result_encoding": "RAW Q8.8",
+      "observed_flow": "823A → F910 → F20A; C316/363D читает CD/CB, C319 публикует старший байт R48 в 4663, C56C читает для временной топливной добавки. Отдельный DOT49 наблюдает C356 → 44CC → E0B6/R8C при замещении сигнала расходомера.",
+      "knowledge_limits": [
+        "Только указанный ROM + маска и доказанный нативный путь; не OEM-название и не калибровка физического сигнала.",
+        "Не универсальное имя Alpha-N, не физическая нагрузка, проценты/угол дросселя, масса воздуха, AFR или Ti.",
+        "TPS01 и DOT49 подтверждают разные условия применения, это не один общий журнал."
+      ],
+      "source": [
+        {
+          "id": "tps01",
+          "member": "TPS01_witness.json",
+          "anchor": "CD66 и CB35→102→35: R48 18260→29807→18260, 4663 71→116→71; ADC3 отрицательный контроль"
+        },
+        {
+          "id": "dot49",
+          "member": "coord49/report.json",
+          "anchor": "b25.counts distinct_fallback=103; C356 и подстановка 44CC в E0B6/R8C"
+        },
+        {
+          "id": "studio18",
+          "member": "examples/B25_F20A_TPS01_ARCHIVE_SOURCE.json",
+          "anchor": "точная UI-проекция исходного TPS01, та же квитанция источника"
+        },
+        {
+          "id": "catalog",
+          "member": "catalog.json",
+          "anchor": "variants.b25.maps[33]"
+        }
+      ],
+      "editable": false
+    },
+    {
+      "map_header": "F337",
+      "profile_sha": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+      "mask_sha256": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+      "map_id": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822:51",
+      "map_index": 51,
+      "pointer_slot": "F934",
+      "table_body_sha256": "b34fa7fc33302b4a6a4b88dfacffd270481bce4e17ae5f06ebc96d0a0be1ee72",
+      "shape": [
+        6,
+        1
+      ],
+      "role_name_ru": "Дополнительная поправка к цели зажигания по D4",
+      "quantity_level": "VERIFIED_NATIVE_CALCULATION_ROLE",
+      "axis_source": [
+        {
+          "position": "row",
+          "reg": "D4",
+          "axis_header": "F337",
+          "role_name_ru": "Внутренний тепловой код (D4)",
+          "display_unit": "RAW8",
+          "display_scale": null,
+          "evidence_at_this_lookup": "NATIVE_OPERAND_READ",
+          "definition_ref": "D4"
+        }
+      ],
+      "display_unit": "RAW8",
+      "display_scale": null,
+      "native_result_encoding": "RAW8",
+      "observed_flow": "Отдельный вызов 825A → F934 → F337; в M13 после F425 читает F33F=36 при D4=62. Отдельный +30 −36 в A3E2/A3E6; A386 записывает AD=61 с учётом обоих вкладов.",
+      "knowledge_limits": [
+        "Только указанный ROM + маска и доказанный нативный путь; не OEM-название и не калибровка физического сигнала.",
+        "Не итоговый УОЗ, не поправка в градусах и не таблица °C. Нативно проверен указанный путь; не обобщать на все режимы."
+      ],
+      "source": [
+        {
+          "id": "m13",
+          "member": "witness.json",
+          "anchor": "cases[0].following_F337: PC36F0 seq761, t=5517408; A3E6 t=5517502; ad_sink t=5517702"
+        },
+        {
+          "id": "m13_raw",
+          "member": "native/native_access.csv",
+          "anchor": "тот же нативный F33F seq761, потребление seq779–784, AD seq814"
+        },
+        {
+          "id": "ign_modes",
+          "member": "README.md",
+          "anchor": "отдельное подтверждение контекста расчётной цели зажигания, строки 5–17"
+        },
+        {
+          "id": "catalog",
+          "member": "catalog.json",
+          "anchor": "variants.b25.maps[51]"
+        }
+      ],
+      "editable": false
+    },
+    {
+      "map_header": "EFB8",
+      "profile_sha": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+      "mask_sha256": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+      "map_id": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822:13",
+      "map_index": 13,
+      "pointer_slot": "F8E8",
+      "table_body_sha256": "1845becea6afceaf6917b6bd1064a66bacb1e9cbfffd14a7dc734c7bc2a043ed",
+      "shape": [
+        4,
+        4
+      ],
+      "role_name_ru": "Таблица по кодам D0 и D4",
+      "quantity_level": "VERIFIED_LOOKUP_AND_GEOMETRY_ONLY",
+      "axis_source": [
+        {
+          "position": "row",
+          "reg": "D0",
+          "axis_header": "EFB8",
+          "role_name_ru": "Код D0 (структурная ось)",
+          "display_unit": "RAW8",
+          "display_scale": null,
+          "evidence_at_this_lookup": "CATALOG_AXIS_SOURCE_ONLY",
+          "definition_ref": "D0"
+        },
+        {
+          "position": "column",
+          "reg": "D4",
+          "axis_header": "EFBE",
+          "role_name_ru": "Внутренний тепловой код (D4)",
+          "display_unit": "RAW8",
+          "display_scale": null,
+          "evidence_at_this_lookup": "NATIVE_OPERAND_READ",
+          "definition_ref": "D4"
+        }
+      ],
+      "display_unit": "RAW8",
+      "display_scale": null,
+      "native_result_encoding": "RAW Q8.8",
+      "observed_flow": "9677 → F8E8 → EFB8; в сохранённых дорожках последнее 91AA W(D4) → фактический 36A9 R(D4) → возврат R48. Геометрия D0/D4 из точного каталога; наблюдаемая цепочка чтения подтверждена только для D4.",
+      "knowledge_limits": [
+        "Только указанный ROM + маска и доказанный нативный путь; не OEM-название и не калибровка физического сигнала.",
+        "Функция результата/дальнейший потребитель не установлены: это подпись геометрии и входного потока, не расшифровка назначения карты.",
+        "Не переносить на отдельный EF46; нельзя заменить нативный операнд снимком D4 или строкой другой дорожки."
+      ],
+      "source": [
+        {
+          "id": "studio18",
+          "member": "evidence/same_run_d4_efb8_proof.json",
+          "anchor": "control: D4=69, read t=18221426, R48=6618; mux1: D4=96, read t=18221472, R48=8755; mux0: D4=69, R48=6618; дорожки раздельны"
+        },
+        {
+          "id": "catalog",
+          "member": "catalog.json",
+          "anchor": "variants.b25.maps[13]"
+        }
+      ],
+      "editable": false
+    }
+  ],
+  "sources": {
+    "catalog": {
+      "file": "Motronic_405_RAW_Catalog_99_structural_v1.zip",
+      "sha256": "f9e90b08a6b76292c59e69c9ed991b308cf408b717233bc851d960eeb5b21907",
+      "evidence_role": "PINNED_STORAGE_GEOMETRY_ONLY",
+      "members_sha256": {
+        "catalog.json": "15c46538f3a0f9ddac892ad341e17bf49ec5a4355d49c46788faaa8ea9e76e41"
+      },
+      "library_file_id": "libfile_fde3_f-d82d1ecca96881919c1a5fed2cd8fcdd_95bc02ee52f081919164aa33f980b9a6"
+    },
+    "m10": {
+      "file": "Motronic_405_F0FC_Native_ReadOnly_Forensic_Witness_v1.zip",
+      "sha256": "8b8112d3e0be1b17ee80d57a0ddc86fc024973d3736714bf8d5efeb5fd15eb93",
+      "evidence_role": "NATIVE_STOCK_WITNESS",
+      "members_sha256": {
+        "witness.json": "eb63c6d2c5f2ef4cd0f6b6f30c4ef91019edce653b5c41c88111690c0208e057",
+        "capture/native/native_access.csv": "282598aacbfd7966d4032175bcf4e64fa345077895b112681277d5277c15cb50"
+      },
+      "library_file_id": "libfile_fde3_f-e819d773496c819185780e4cab1b4cd6_95bc02ee52f081919164aa33f980b9a6"
+    },
+    "m13": {
+      "file": "Motronic_405_F425_Stock_ReadOnly_Witness_v1.zip",
+      "sha256": "6644387df876b932b236dc0eddb0842c9d99226259a0e6d42390220e94103169",
+      "evidence_role": "NATIVE_STOCK_WITNESS",
+      "members_sha256": {
+        "witness.json": "18c97afcf6ac29a1d7e2d5e862a2639866607d27c45c6b18983c5a290881cd82"
+      },
+      "library_file_id": "libfile_fde3_f-bfd5fbbd51908191a25c1a8b044465ca_95bc02ee52f081919164aa33f980b9a6"
+    },
+    "m13_raw": {
+      "file": "Motronic_405_F425_Stock_ReadOnly_Capture_v1.zip",
+      "sha256": "6b1b1c52b4f4ff4923dece89e518f2ff6631002d2f062b4f8d9e61a211a1f093",
+      "evidence_role": "NATIVE_STOCK_PRIMARY_CAPTURE",
+      "members_sha256": {
+        "receipt.json": "ae38674509fc4cb9c7be452c30581d184afb1bea04d4e8958d95a62be112b34b",
+        "native/native_access.csv": "02b2d3a1deb5cb56394b5e0c0f6db094379595b1d544f64e2e923425826bfe95"
+      },
+      "library_file_id": "libfile_fde3_f-0960941a80948191becd59f3053b4e34_95bc02ee52f081919164aa33f980b9a6"
+    },
+    "tps01": {
+      "file": "Motronic_405_TPS01_Stock_ADC2_F20A_ABA.zip",
+      "sha256": "09d13fdf095faec0e668fa1f4198a0aaa269c016eb248981427cb771925d7d5f",
+      "evidence_role": "NATIVE_STOCK_CONTROL_TREATMENT_RETURN",
+      "members_sha256": {
+        "TPS01_witness.json": "1348a79733ceaecdaa47685d36571b1e8c1f1128a93271faf9c4b063d5530485",
+        "capture/replay_manifest.json": "feec0c9030366fde099b7eaed1c0777768617ad48f9ef6b873598cb2c5642d24",
+        "README_RU.md": "62863ab8facad741fcabcfb680a6c833dc456991bc405f39cfdeae93ca9663fb",
+        "capture/control_A1/cpu_access.csv": "4b7632506655ecd5f062182643973dc85211c54be3356d46638faef86b78c9cb",
+        "capture/adc2_B/cpu_access.csv": "5a04abf387b7720cc43a82cf095f6fa1d5aecfe5010ad26d9e2adc1f367877ee",
+        "capture/adc3_negative/cpu_access.csv": "7e5b1592187e16272a5ac390cfc38a7922ea750194b835df9173ad041e827c8b"
+      },
+      "library_file_id": "libfile_fde3_f-7e9b65dd1f008191940c1f31c9762de0_95bc02ee52f081919164aa33f980b9a6"
+    },
+    "dot49": {
+      "file": "Motronic_405_DOT49_Native_MAF_Fallback.zip",
+      "sha256": "562c23131ea6e72b30d449ad5f70b9ac1956be9b29dee52c31da5fa7a4c9138b",
+      "evidence_role": "DISTINCT_STOCK_NATIVE_MAF_SUBSTITUTION",
+      "members_sha256": {
+        "coord49/README.md": "1c70341be7ea15dbabbb38aff2399129d709cba2133a71ebf79fde7d9b697654",
+        "coord49/report.json": "7c7f9d909c00c715951420794ec91fd91069c4ab467498aa2f732405b9b46ce0"
+      }
+    },
+    "ign_modes": {
+      "file": "Motronic_405_Native_Ignition_Modes_CAM.zip",
+      "sha256": "b3838331456071a80d2e1c496c17cc955d4e6b6b9883d61f3848451e5cd367ea",
+      "evidence_role": "DISTINCT_STOCK_NATIVE_AD_TO_IGNITION_SCHEDULE",
+      "members_sha256": {
+        "README.md": "ad6dc88f4c686d803315f3123c60ae93981fb05d687a290f61722bbe721c9dfa",
+        "v3-step-b25/native_ign.csv": "bf3e889a25d05bf407ef9e997f251c415e6203e3550ed3830ff95e83fa044136"
+      }
+    },
+    "studio18": {
+      "file": "Motronic_Studio_v1_8_R3_Workbench.zip",
+      "sha256": "82d56b25ee35f4701d971389d8b2f45cdc297cb7f69b2f91e78a37bd319676c6",
+      "evidence_role": "READ_ONLY_ARCHIVE_PROJECTIONS_AND_SAVED_EFB8_WITNESS",
+      "members_sha256": {
+        "examples/B25_F20A_TPS01_ARCHIVE_SOURCE.json": "e92e611d6e62932f0b3c21d83384f826d902e7e72ef1a51e071cd6056ab3a39b",
+        "examples/B25_MUX1_D4_ARCHIVE_SOURCE.json": "a37acdcad78604f0a813552711ab0c4a4b1085b4e994e652bedbcb9bacbe471e",
+        "evidence/same_run_d4_efb8_proof.json": "dfff8d8b0becb2ccef7f5455103c1fad642da24fbe7d67ea3ffbcad3f148ed0a"
+      },
+      "library_file_id": "libfile_fde3_f-cae527d79f808191b6e41b3117de7f8d_95bc02ee52f081919164aa33f980b9a6"
+    },
+    "p04_load": {
+      "file": "Motronic_405_DME31_Load_vs_44D8_P04.zip",
+      "sha256": "61b01b77315edf0b229f4fdf5034b9bd0b7be3b7d81fb37b59d08f82c0aa01df",
+      "evidence_role": "NATIVE_D2_ROLE_AND_DIAGNOSTIC_DISPLAY_DEFINITION",
+      "members_sha256": {
+        "agent_load_semantics/README.md": "f86d3b4422dc62d245321aaf941dc00015ce33128d7714062559911ae2006cc2",
+        "agent_load_semantics/evidence/report.json": "66be3f1f58973f0c9fa5211b93168a32a9226728694e0a7d1453e600c4f27132"
+      }
+    },
+    "p05_rpm": {
+      "file": "Motronic_405_P05_RPM_Angle_Diolum_Native.zip",
+      "sha256": "ab6ac5c7196a85c80ac667031ab483450aebb694c6b746ce4b3d1be21ac460c7",
+      "evidence_role": "NATIVE_CD_ROLE_AND_DIAGNOSTIC_DISPLAY_DEFINITION",
+      "members_sha256": {
+        "README.md": "3049617b76fe9ec265acbe1125c506f1a5b7a9e1c4b588bb2a07a3b261d48d98",
+        "report.json": "1b839a0c3dcc4b707bf9eec17aa02df6cfddd40a3b999e6d1314d1cc7523733c"
+      }
+    },
+    "dme31_identity": {
+      "file": "Motronic_DME31_Source_Review.json",
+      "sha256": "e77f49304d53c309835f7d2cacf815c9a63bd51cbb14d8c43f56abfdd42545ce",
+      "evidence_role": "VERIFIED_HOST_PRG_IDENTITY_ONLY",
+      "library_file_id": "libfile_fde3_f-29477f7826d08191828dc6c025c1b38b_95bc02ee52f081919164aa33f980b9a6"
+    }
+  }
+}
