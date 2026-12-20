@@ -54,7 +54,7 @@ internal static class OwnerBayPaint {
   if(photo!=null){
    g.InterpolationMode=InterpolationMode.HighQualityBicubic;
    g.DrawImage(photo,layout.Photo,new Rectangle(0,0,photo.Width,photo.Height),GraphicsUnit.Pixel);
-  }else g.DrawString("Исходный PNG недоступен",SystemFonts.MenuFont,Brushes.DimGray,layout.Photo.Location);
+  }else g.DrawString("Фото отсутствует или не совпало.\nФайл: data/M50_Owner_Reference.png",SystemFonts.MenuFont,Brushes.DimGray,layout.Photo);
   using(var linePen=new Pen(Color.FromArgb(193,214,227),1.1f)){
    for(int i=0;i<6;i++){
     if(photo==null||layout.SingleRail)continue;

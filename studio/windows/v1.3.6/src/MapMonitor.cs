@@ -67,6 +67,7 @@ internal sealed class MapMonitor {
  internal volatile int Pedal,Load=11,Intake=20;
  internal volatile bool Crank=true,Stop;
  bool done;
+ MapFailureStage failureStage;long pendingSlot=-1,lastBudgetAt=-1;
  string state="Ожидание виртуального ЭБУ";
  ReadBlock latest;
  internal MapMonitor(Stock s,MapBodyIndex ix){
@@ -113,10 +114,13 @@ internal sealed class MapMonitor {
   var model=new ApproxM50(ntc);model.ResetStationary(82);
   var pace=Stopwatch.StartNew();long startUntil=0,previous=0,offset=0;
   for(long slot=0;;slot++){
-   token.ThrowIfCancellationRequested();
+   pendingSlot=slot;failureStage=MapFailureStage.Loop;token.ThrowIfCancellationRequested();
    if(Stop){
-    pipe.Send("0 0 0 0 0 0 0 0");
-    var off=pipe.ReadLine();Data.Need(off=="OFF "+slot+" "+previous&&pipe.Join()==0,"Нет подтверждения выключения"); Record("OFF",off);
+    failureStage=MapFailureStage.SendOff;pipe.Send("0 0 0 0 0 0 0 0");
+    failureStage=MapFailureStage.ReadOff;var off=pipe.ReadLine();
+    failureStage=off==null?MapFailureStage.StdoutEofOff:MapFailureStage.ValidateOff;
+    Data.Need(off=="OFF "+slot+" "+previous,"Нет подтверждения выключения");
+    failureStage=MapFailureStage.JoinOff;Data.Need(pipe.Join()==0,"Нет подтверждения выключения");Record("OFF",off);
     End("Питание выключено");return;
    }
    if(Crank){Crank=false;if(model.Rpm<500)startUntil=slot+50;}
@@ -126,11 +130,12 @@ internal sealed class MapMonitor {
    model.Set(pedal,intake);model.Load=load;
    for(int i=0;i<4;i++)model.Step(.01,null);
    long rpm=(long)Math.Round(model.Rpm*1000);
-   string sent="1 "+rpm+" "+String.Join(" ",model.RawNow().Select(x=>x.ToString(Data.Invariant)));pipe.Send(sent);var rawHits=capture?new List<string>():null;
+   string sent="1 "+rpm+" "+String.Join(" ",model.RawNow().Select(x=>x.ToString(Data.Invariant)));failureStage=MapFailureStage.Send;pipe.Send(sent);var rawHits=capture?new List<string>():null;
    var hits=new List<BodyHit>();
    while(true){
-    string line=pipe.ReadLine();
-    Data.Need(line!=null,"Виртуальный процесс завершился без кадра");
+    failureStage=MapFailureStage.Read;string line=pipe.ReadLine();
+    failureStage=line==null?MapFailureStage.StdoutEof:MapFailureStage.ValidateFrame;
+    Data.Need(line!=null,"Нет следующего кадра виртуального ЭБУ");
     var a=line.Split(' ');
     if(a[0]=="H"&&hits.Count<99){hits.Add(Decode(a));if(capture)rawHits.Add(line);continue;}
     Data.Need(a.Length==15&&a[0]=="S"&&N(a[1],long.MaxValue)==slot&&N(a[2],long.MaxValue)==previous
@@ -139,13 +144,15 @@ internal sealed class MapMonitor {
      Rpm=rpm/1000.0,Ect=model.Ect,Ram=a.Skip(7).Select(x=>(int)N(x,255)).ToArray(),Hits=hits.ToArray()};
     lock(sync){Publish(b);if(capture)Record(new[]{"SLOT",revision.ToString(Data.Invariant),pedal.ToString(Data.Invariant),sent,line,"HITS"}.Concat(rawHits).ToArray());}previous=b.End;break;
    }
-   if(slot%125==124)pipe.ProgressBudget();
+   if(slot%125==124){failureStage=MapFailureStage.Budget;pipe.ProgressBudget();lastBudgetAt=clock.ElapsedMilliseconds;}
+   failureStage=MapFailureStage.Loop;
    long wait=offset+(slot+1)*40-pace.ElapsedMilliseconds;
    if(wait>0&&token.WaitHandle.WaitOne((int)Math.Min(wait,40)))token.ThrowIfCancellationRequested();
    if(wait< -250)offset-=wait;
   }
  }
  internal void Run(string root,string profile,CancellationToken token){
+  string boundary=null;
   try{
    var r=R3Inputs.Open(root,"demo");var assets=Path.Combine(root,"runtime-win");
    var exe=Data.Bounded(Path.Combine(assets,"MotronicMapWorker.exe"),8000000);
@@ -157,10 +164,18 @@ internal sealed class MapMonitor {
     foreach(var f in new[]{Tuple.Create("7951.bin",r.Rom),Tuple.Create("mask.bin",r.Mask),Tuple.Create("boot.csv",boot),Tuple.Create("MotronicStockR3Worker.exe",exe)})
      using(var o=new FileStream(Path.Combine(work,f.Item1),FileMode.CreateNew,FileAccess.Write))o.Write(f.Item2,0,f.Item2.Length);
     using(var pipe=new IsolatedWorker(work,token,profile)){
-     Data.Need(pipe.IsolationConfirmed,"Не подтверждена изоляция VM");if(capture)OpenTrace(Data.Sha(exe));Pump(pipe,r.Ntc,token);
+     try{
+      Data.Need(pipe.IsolationConfirmed,"Не подтверждена изоляция VM");if(capture)OpenTrace(Data.Sha(exe));Pump(pipe,r.Ntc,token);
+     }catch(Exception failure){
+      // Snapshot before Dispose can stop the process. Never revive or continue on failure.
+      var snapshot=pipe.PeekExit();var bad=failure is InvalidDataException;
+      long lastTick;lock(sync){lastTick=latest==null?-1:latest.End;}
+      var row=MapExitEvidence.Fields(failureStage,snapshot,bad,pendingSlot,lastTick,lastBudgetAt<0?-1:clock.ElapsedMilliseconds-lastBudgetAt);
+      boundary=row[2];Record(row);throw;
+     }
     }
    }finally{foreach(string f in new[]{"7951.bin","mask.bin","boot.csv","MotronicStockR3Worker.exe"})File.Delete(Path.Combine(work,f));Directory.Delete(work);}
-  }catch(Exception e){End("Сеанс прерван. "+e.GetBaseException().Message);}
+  }catch(Exception e){End("Сеанс прерван. "+e.GetBaseException().Message+(boundary==null?"":" ["+boundary+"]"));}
  }
 }
 }

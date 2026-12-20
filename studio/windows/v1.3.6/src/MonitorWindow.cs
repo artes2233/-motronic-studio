@@ -10,7 +10,9 @@ namespace MotronicNative {
 internal sealed partial class Studio {
  void OpenMonitor(){
   Data.Need(!StandRunning&&(workerTask==null||workerTask.IsCompleted),"Завершите предыдущий сеанс");
-  Data.Need(mapReadIndex!=null&&mapReadIndex.VerifyB25(Stock),"Откройте data/7951-stock.bin");
+  StandRuntimeAdmission.Require(root,StudioRuntimeMode.MapsVm,Stock==null);
+  Data.Need(mapReadIndex!=null,"data/tracker/body-index.csv: индекс карт отсутствует или не совпал с выпуском");
+  Data.Need(Stock!=null&&mapReadIndex.VerifyB25(Stock),"Карты VM: откройте точный B25 (data/7951-stock.bin)");
   if(isolatedProfile==null){
    if(MessageBox.Show(this,"Создать временный профиль Windows без сети для виртуального 405? При выходе из Studio профиль будет удалён.","Виртуальный стенд B25",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
    isolatedProfile=new R3SandboxProfile();ProfileReceipt=isolatedProfile.Receipt;ProfileCleaned=false;

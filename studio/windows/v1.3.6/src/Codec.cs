@@ -84,7 +84,7 @@ internal sealed class R3Codec {
 }
 internal sealed class R3Inputs {
  internal const string PlanSha="5bb1f2e7e2321a0a8281befa2ed1a063286a20247b7b048233c60a0c8f69e6b9";
- const string MetaSha="fdfaf316ae5ef8a31e0e59ce77fb63403aed41e9385a45f83698edb91124cf60";
+ internal const string MetaSha="fdfaf316ae5ef8a31e0e59ce77fb63403aed41e9385a45f83698edb91124cf60";
  static readonly string[] RowNames={"Motordrehzahl","Motortemperatur","Ansauglufttemp","LMM_V","DKP_V","Ubatt","ZW","L_Sonde"};
  internal string Scenario,SourceHash;
  internal byte[] Boot,Rom,Mask,Exe;
