@@ -30,7 +30,7 @@ async function run(){
   await p.waitForFunction(()=>Math.abs(parseInt(document.querySelector('[data-id=gasActual]').textContent)-50)<=2)
   await gas.press('Home');await actual(0)
   await gas.press('End');await actual(100)
-  const aim=async v=>{const box=eng.getByLabel('Предел оборотов');await box.fill(String(v));await box.press('Enter')}
+  const aim=async v=>{const box=eng.getByLabel('Цель удержания');await box.fill(String(v));await box.press('Enter')}
   const held=async n=>p.waitForFunction(n=>+document.querySelector('[data-id=rpm]').firstChild.textContent===n&&parseFloat(document.querySelector('[data-id=brake]').textContent)>0,n)
   await btn('50%');await actual(50);await held(3000)
   await aim(2100);await held(2100)
@@ -40,7 +40,18 @@ async function run(){
   await eng.getByLabel('Нагрузка стенда').waitFor()
   await eng.locator('.dynoHold button').click()
   await held(3000)
-  console.log('PASS browser RPM brake, typed target down/up, manual and hold switch')
+  await btn('100%');await actual(100);await aim(6400);await held(6400)
+  await aim(800)
+  await p.waitForFunction(()=>document.querySelector('[data-id=holdState]').textContent==='Тормоз на максимуме'&&
+   document.querySelector('[data-id=setpoint]').textContent==='Цель 800'&&
+   Number(document.querySelector('[data-id=rpm]').firstChild.textContent)>802&&
+   parseFloat(document.querySelector('[data-id=brake]').textContent)===320)
+  await held(800)
+  await eng.locator('.dynoHold button').click()
+  await p.waitForFunction(()=>document.querySelector('[data-id=holdState]').textContent==='Нагрузка 11 %')
+  await btn('25%');await actual(25);await aim(3000)
+  await eng.locator('.dynoHold button').click();await held(3000)
+  console.log('PASS browser RPM brake, typed target down/up, saturation, manual and hold switch')
   await btn('Пауза')
   const secs=async()=>eng.locator('.engBar code').innerText()
   const before=await secs();await delay(200);assert.equal(await secs(),before)

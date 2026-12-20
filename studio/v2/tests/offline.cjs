@@ -99,3 +99,21 @@ for(const target of [800,1000,1500,2000,2500,3000,3500,4500,5500,6400]){
 }
 for(const invalid of [NaN,700,7000,3000.4,-1])assert.throws(()=>plant.warmPlant()(15,5,15,false,{},invalid))
 console.log('PASS 10 dyno setpoints x 6 pedal stages, 9000 frames, no fixed target overshoot, coasting and invalid inputs')
+const audio=box.window.test('src/engineSound')
+const idleSound=audio.soundParams({rpm:840,pedal:0,model:{running:true,torque:40}},true,45)
+const loadedSound=audio.soundParams({rpm:3000,pedal:75,model:{running:true,torque:200}},true,45)
+assert.equal(idleSound.hz,42);assert.equal(loadedSound.hz,150)
+assert.ok(loadedSound.exhaust>idleSound.exhaust&&loadedSound.cutoff>idleSound.cutoff)
+const cut=audio.soundParams({rpm:3000,pedal:0,model:{running:true,fuelCut:true,torque:0}},true,45)
+assert.equal(cut.exhaust,0);assert.ok(cut.mechanical>0)
+const startSound=audio.soundParams({rpm:230,pedal:0,model:{starter:true,running:false,torque:0}},true,45)
+assert.equal(startSound.exhaust,0);assert.equal(startSound.mechanical,.25)
+for(const [f,on,v] of [[null,true,70],[{rpm:0},true,70],[{rpm:3000},false,100],[{rpm:3000,pedal:0,model:{}},true,0]])assert.equal(audio.soundParams(f,on,v).gain,0)
+const param=()=>({value:0,cancelScheduledValues(){},setTargetAtTime(x){this.value=x}})
+const nodes=[]
+const node=()=>({connect(n){return n},frequency:param(),Q:param(),gain:param(),setPeriodicWave(){},start(){this.started=true},stop(){this.stopped=true}})
+const fake={destination:{},currentTime:1,createGain:node,createBiquadFilter:node,createOscillator(){const n=node();nodes.push(n);return n},createPeriodicWave(){return {}},close(){this.closed=true;return Promise.resolve()}}
+const soundGraph=new audio.EngineSound(fake);soundGraph.update({rpm:1800,pedal:50,model:{running:true,torque:120}},true,70)
+assert.ok(nodes.every(n=>n.started));assert.equal(nodes[0].frequency.value,90)
+soundGraph.close();soundGraph.close();assert.ok(nodes.every(n=>n.stopped)&&fake.closed)
+console.log('PASS synthetic engine sound: idle/load/crank/fuel cut, mute/stop and Web Audio lifecycle')

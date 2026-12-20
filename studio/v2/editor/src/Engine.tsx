@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom'
 import {maps,hex,download} from './project'
 import {useMonitor,linked} from './runtime'
 import {Reading,Conditions,warmPlant,keys,flags} from './plant'
+import {EngineSound} from './engineSound'
 
 const clamp=(v:number)=>Math.round(Math.max(0,Math.min(100,v)))
 const arc=(v:number,r=70)=>[104-r*Math.cos(v*Math.PI/200),95-r*Math.sin(v*Math.PI/200)]
@@ -62,6 +63,21 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  const plant=useRef(warmPlant()),log=useRef<Reading[]>([]),crank=useRef(false)
  const timer=useRef(0),prior=useRef(0)
  const only=solo&&!running,live=only?on:running,f=only?last:view.frame,m=f?.model
+ const [sound,setSound]=useState(false),[volume,setVolume]=useState(45)
+ const audio=useRef<EngineSound|null>(null),audioRequest=useRef(0)
+ async function toggleSound(){
+  const request=++audioRequest.current
+  if(sound){setSound(false);audio.current?.update(null,false,0);return}
+  try{
+   if(!audio.current)audio.current=new EngineSound(new AudioContext())
+   await audio.current.resume()
+   if(request===audioRequest.current){setSound(true);hintText('')}
+  }catch{
+   if(request===audioRequest.current){setSound(false);hintText('Браузер не разрешил запустить звук')}
+  }
+ }
+ useEffect(()=>{audio.current?.update(f,sound&&live&&!(only&&paused),volume)},[f,sound,live,paused,only,volume])
+ useEffect(()=>()=>{++audioRequest.current;audio.current?.close();audio.current=null},[])
  const cfg=only?input:staged,buf=only?log.current:vm.samples
  const hold=cfg[3]||0
  const [target,setTarget]=useState(hold||3000)
@@ -139,6 +155,13 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  const state=paused&&only?'Пауза':!live?'Выключен':!f?'Ожидание':m?.starter?'Пуск':m?.running?'Работает':'Заглох'
  const hits=view.hits.slice().sort((a,b)=>b[1]-a[1])
  const kw=f?f.model.torque*f.rpm*Math.PI/30000:undefined
+ const appliedHold=m?.holdRpm??0,holdPending=f!==null&&hold!==appliedHold
+ const saturated=!!(live&&f&&hold&&appliedHold&&f.rpm>appliedHold+2&&f.model.brakeNm>=320)
+ const holdState=!f?'—':holdPending&&!hold?'Выход в ручной режим':saturated?'Тормоз на максимуме':
+  !appliedHold?(hold?'Ожидание цели':'Нагрузка '+f.load+' %'):f.rpm>appliedHold+2?'Торможение':
+  Math.abs(f.rpm-appliedHold)<=2&&f.model.brakeNm>0?'Удержание':f.model.brakeNm>0?'Подвод':'Ниже цели'
+ const setpoint=holdPending?'Запрос '+(hold||'ручной')+' · факт '+(appliedHold||'ручной'):
+  appliedHold?'Цель '+appliedHold:hold?'Запрос '+hold:'Ручной режим'
  const ui=<div className="engineShell"><div className="enginePanel">
  <div className="engTop"><div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span></div>
  <button onClick={leave}>← Карты</button><strong>Виртуальный двигатель</strong><div className="space"/>
@@ -151,7 +174,9 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  <button className="engStop" aria-label="Стоп" disabled={!live||(!only&&busy)} onClick={switchPower}>■ Стоп</button>
  {only?<><button disabled={!on} onClick={()=>freeze(!paused)}>{paused?'Продолжить':'Пауза'}</button><button disabled={!on||!paused} onClick={advance}>Шаг 40 мс</button>
  {[1,2].map(r=><button key={r} className={r===rate?'picked':''} onClick={()=>speed(r)}>{r}×</button>)}</>:<span className="dataState">{view.state}</span>}
- <div className="space"/><small>{only?'Модель без ЭБУ':'Bosch M3.1 · 405 · 7951.bin'}</small><code>{f?(f.tick/8e6).toFixed(2):'—'} с</code>
+ <div className="space"/><button type="button" aria-pressed={sound} onClick={toggleSound} title="Синтез по оборотам и нагрузке, не запись двигателя">{sound?'Звук: вкл.':'Звук: выкл.'}</button>
+ {sound&&<input className="soundVolume" type="range" min={0} max={100} value={volume} aria-label="Громкость двигателя" onChange={e=>setVolume(+e.target.value)}/>}
+ <small>{only?'Модель без ЭБУ':'Bosch M3.1 · 405 · 7951.bin'}</small><code>{f?(f.tick/8e6).toFixed(2):'—'} с</code>
  </div>
  <div className="engineBody">
  <div className="engLeft">
@@ -159,7 +184,7 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  <Pedal value={cfg[0]} disabled={disabled} f={f} snap={snap} change={setGas} blip={blip}/>
  <div className="dynoHold">
  <div><button className={hold?'picked':''} aria-pressed={!!hold} disabled={disabled} onClick={()=>set(3,hold?0:target)}>{hold?'✓ ':''}Удержание</button>
- <input aria-label="Предел оборотов" type="number" min={800} max={6400} step={1} value={draft} onChange={e=>write(e.target.value)} onBlur={applyGoal} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/><span>об/мин</span></div>
+ <input aria-label="Цель удержания" type="number" min={800} max={6400} step={1} value={draft} onChange={e=>write(e.target.value)} onBlur={applyGoal} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/><span>об/мин</span></div>
  <input aria-label="Целевые обороты" type="range" min={800} max={6400} step={50} value={target} onChange={e=>goal(+e.target.value)}/>
  </div>
  <div className="engineSliders">
@@ -188,13 +213,13 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  </div>
  <div className="engBox engRight"><div className="engHead">Телеметрия модели</div>
  <div className="metrics">
- <div className="engineRPM"><div className="rpmTitle">Обороты <span data-id="setpoint">{m?.holdRpm?'Цель '+m.holdRpm:hold?'Запрос '+hold:'Ручной режим'}</span></div><b data-id="rpm">{num(f?.rpm,0)} <small>об/мин</small></b><div className="revbar"><i style={{width:(f?f.rpm/68:0)+'%'}}/>{!!hold&&<b className="revMarker" style={{left:hold/68+'%'}}/>}</div></div>
+ <div className="engineRPM"><div className="rpmTitle">Обороты <span data-id="setpoint">{setpoint}</span></div><b data-id="rpm">{num(f?.rpm,0)} <small>об/мин</small></b><div className="revbar"><i style={{width:(f?f.rpm/68:0)+'%'}}/>{!!hold&&<b className="revMarker" style={{left:hold/68+'%'}}/>}</div></div>
  <div className="split"><div>Момент<b>{num(m?.torque)} <small>Н·м</small></b></div><div>Мощность<b>{num(kw===undefined?undefined:kw/.73549875)} <small>л.с.</small></b></div></div>
  <div className="engineAfr">Состав смеси<b>{m?.fuelCut?'—':num(m?.afr,2)} <small>AFR</small></b><span>λ　{m&&!m.fuelCut?num(m.afr/14.7,3):'—'}　·　{!m?'—':m.fuelCut?'Подача отключена':'Подача топлива'}</span></div>
  <div>Впрыск и регулятор ХХ<div className="engPair"><strong>{num(m?.injector,2)} мс</strong><strong>{num(m?.idle)} %</strong></div></div>
  <div>УОЗ и накопление<div className="engPair"><strong>{num(m?.spark)}°</strong><strong>{num(m?.dwell,2)} мс</strong></div></div>
  <div>ОЖ и впуск<div className="engPair"><strong>{num(f?.ect)} °C</strong><strong>{num(f?.air,0)} °C</strong></div></div>
- <div className="engLow"><span data-id="holdState">{!m?'—':m.holdRpm?(f!.rpm>m.holdRpm+2?'Торможение':Math.abs(f!.rpm-m.holdRpm)<=2&&m.brakeNm>0?'Удержание':m.brakeNm>0?'Подвод':'Ниже цели'):'Нагрузка '+f!.load+' %'}</span><span>{num(m?.battery)} В</span></div>
+ <div className="engLow"><span data-id="holdState">{holdState}</span><span>{num(m?.battery)} В</span></div>
  </div></div>
  </div>
  <div className="engFoot"><span>{hint||(only?'Автономная модель · без прошивки':'VM 405 · '+(view.run?.slice(0,8)||'нет сеанса'))}</span>

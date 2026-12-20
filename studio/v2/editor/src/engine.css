@@ -109,3 +109,5 @@
 .engSlider input{margin:5px 0 3px;height:5px}
 .env .engineSliders{padding-top:3px;padding-bottom:4px}
 }
+
+.soundVolume{width:76px;min-width:38px;accent-color:#62d5f4}
