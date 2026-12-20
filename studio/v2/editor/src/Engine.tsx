@@ -1,0 +1,186 @@
+import React,{useState,useEffect,useRef} from 'react'
+import {createPortal} from 'react-dom'
+import {maps,hex,download} from './project'
+import {useMonitor,linked} from './runtime'
+import {Reading,Conditions,warmPlant,keys,flags} from './plant'
+
+const clamp=(v:number)=>Math.round(Math.max(0,Math.min(100,v)))
+const arc=(v:number,r=70)=>[104-r*Math.cos(v*Math.PI/200),95-r*Math.sin(v*Math.PI/200)]
+const num=(x:number|undefined,d=1)=>x===undefined?'—':x.toFixed(d)
+function Pedal({value,change,disabled,snap,blip,f}:{value:number,change:(v:number)=>void,disabled:boolean,snap:boolean,blip:()=>void,f:Reading|null}){
+ const drag=useRef<{y:number,value:number,arc:boolean}|null>(null)
+ function point(e:React.PointerEvent<SVGSVGElement>,start=false){
+  if(disabled)return
+  const el=e.currentTarget,r=el.getBoundingClientRect(),x=(e.clientX-r.left)*170/r.width,y=(e.clientY-r.top)*120/r.height
+  if(start){
+   el.focus();el.setPointerCapture(e.pointerId)
+   drag.current={y,value,arc:x<99&&y<101}
+  }
+  const d=drag.current
+  if(!d)return
+  if(d.arc)change(clamp(Math.atan2(Math.max(0,95-y),Math.max(0,104-x))*200/Math.PI))
+  else if(!start)change(clamp(d.value+(d.y-y)*1.25))
+ }
+ const [nx,ny]=arc(value,66)
+ return <div className="gasZone">
+ <div className="engineLabel">Педаль газа <span>TPS</span></div>
+ <div className="gasFace">
+ <svg className="gas" viewBox="0 0 170 120" preserveAspectRatio="none" role="slider" aria-label="Педаль газа" aria-disabled={disabled} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} tabIndex={disabled?-1:0}
+ onKeyDown={e=>{const delta=e.shiftKey?10:1,move:Record<string,number>={ArrowUp:value+delta,ArrowRight:value+delta,ArrowDown:value-delta,ArrowLeft:value-delta,Home:0,End:100,PageUp:value+10,PageDown:value-10}
+ if(!disabled&&Object.hasOwn(move,e.key)){e.preventDefault();e.stopPropagation();change(clamp(move[e.key]))}}}
+ onPointerDown={e=>{if(e.button===0)point(e,true)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))point(e)}} onLostPointerCapture={()=>drag.current=null}>
+ <title>Нажмите на шкалу или тяните педаль вверх и вниз. Стрелки меняют газ на 1 %, с Shift на 10 %.</title>
+ <defs><linearGradient id="metal"><stop stopColor="#647689"/><stop offset=".43" stopColor="#cad6e0"/><stop offset="1" stopColor="#7a8b9d"/></linearGradient>
+ <linearGradient id="sweep" x2="1" y2="1"><stop stopColor="#27c9d8" stopOpacity=".52"/><stop offset="1" stopColor="#25afca" stopOpacity=".03"/></linearGradient></defs>
+ <path d="M34 95 A70 70 0 0 1 104 25 V95Z" fill="#132a37" stroke="#405563"/>
+ <path d={'M104 95 H34 A70 70 0 0 1 '+arc(value).join(' ')+'Z'} fill="url(#sweep)"/>
+ <path d="M34 95 A70 70 0 0 1 104 25" pathLength="100" stroke="#4cdedb" strokeWidth="3" strokeDasharray={value+' 101'} fill="none"/>
+ {Array.from({length:21},(_,i)=>{const [x,y]=arc(i*5),[a,b]=arc(i*5,i%5?66:62),[u,v]=arc(i*5,83);return <g key={i}><line x1={x} y1={y} x2={a} y2={b} stroke={i%5?'#64818f':'#d0e7f5'}/>{i%5===0&&<text x={u} y={v+3} textAnchor="middle" fontSize="10" fill="#b4cfde">{i*5}%</text>}</g>})}
+ <line x1="104" y1="95" x2={nx} y2={ny} stroke="#74ebff" strokeWidth="2.6"/><circle cx="104" cy="95" r="5" fill="#4ed6dd"/>
+ <path d="M98 108l27-14 34 4-27 16z" fill="#40515e" stroke="#96aab9"/>
+ <g transform={'rotate('+(10+.38*value)+' 117 103)'}><path d="M106 104V35l22-3 5 4v67l-19 5Z" fill="#475865" stroke="#9eb2c4"/><path d="M106 104V35l22-3v68Z" fill="url(#metal)"/>
+ {[110,114,118,122].map(i=><path key={i} d={'M'+i+' 40v22m0 6v28'} stroke="#364955" strokeWidth="2.4"/>)}</g>
+ </svg>
+ <div className="gasRead"><b>{value}<small> %</small></b><span>{num(f?.model.tpsV,2)} В</span><small>Применено</small><strong data-id="gasActual">{f?f.pedal+' %':'—'}</strong></div></div>
+ <div className="presets">{[0,25,50,100].map(v=><button key={v} disabled={disabled} className={v===value?'picked':''} onClick={()=>change(v)}>{v}%</button>)}<button disabled={disabled} className={snap?'picked':''} onClick={blip} title="Газ до 75 % на 0,6 с с возвратом">Перегазовка</button></div>
+ </div>
+}
+function Trend({samples}:{samples:Reading[]}){
+ const end=(samples.at(-1)?.tick||0)/8e6,span=12
+ const rows=samples.slice(-305).filter(q=>q.tick/8e6>=end-span)
+ function path(k:'rpm'|'pedal'){
+  return rows.map((a,i)=>(!i||a.tick-rows[i-1].tick>6800000?'M':'L')+((1+(a.tick/8e6-end)/span)*800).toFixed(1)+' '+(75-a[k]*70/(k==='rpm'?7000:100)).toFixed(1)).join(' ')
+ }
+ return <div className="engineChart"><div><span>Обороты · 0–7000</span><span>Газ · 0–100 %</span><small>12 с</small></div><svg viewBox="0 0 800 80" preserveAspectRatio="none">{(['rpm','pedal'] as const).map((k,i)=><path key={k} d={path(k)} stroke={i?'#f4bd65':'#5dd8ed'} strokeWidth="1.6" fill="none" vectorEffect="non-scaling-stroke"/>)}</svg></div>
+}
+type Props={vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:()=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
+export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Props){
+ const {view,running,busy,call}=vm
+ const [solo,local]=useState(!linked),[on,start]=useState(!linked),[paused,freeze]=useState(false),[rate,speed]=useState(1)
+ const [input,change]=useState([0,11,20]),[sim,adjust]=useState<Conditions>({}),[last,update]=useState<Reading|null>(null)
+ const [hint,hintText]=useState(''),[snap,flash]=useState(false)
+ const plant=useRef(warmPlant()),log=useRef<Reading[]>([]),crank=useRef(false)
+ const timer=useRef(0),prior=useRef(0)
+ const only=solo&&!running,live=only?on:running,f=only?last:view.frame,m=f?.model
+ const cfg=only?input:staged,buf=only?log.current:vm.samples
+ const settings=useRef({cfg,sim});settings.current={cfg,sim}
+ const activeRun=useRef(view.run);activeRun.current=view.run
+ function advance(){
+  const {cfg:[gas,load,air],sim}=settings.current
+  const x=plant.current(gas,load,air,crank.current,sim)
+  crank.current=false;log.current.push(x);if(log.current.length>12000)log.current.shift();update(x)
+ }
+ useEffect(()=>{
+  if(!only||!on||paused)return
+  const id=window.setInterval(()=>{advance();if(rate===2)advance()},40)
+  return ()=>window.clearInterval(id)
+ },[only,on,paused,rate])
+ function cancel(){window.clearTimeout(timer.current);timer.current=0;flash(false)}
+ function setGas(v:number){cancel();set(0,v)}
+ function set(i:number,v:number){
+  const a=settings.current.cfg.slice();a[i]=v;settings.current.cfg=a
+  if(only)change(a);else if(running)send(a)
+ }
+ function blip(){
+  if(!timer.current)prior.current=cfg[0]
+  cancel();flash(true);set(0,Math.max(75,prior.current))
+  const id=view.run
+  timer.current=window.setTimeout(()=>{if(only||id===activeRun.current)setGas(prior.current);else cancel()},600)
+ }
+ function leave(){
+  if(timer.current)setGas(prior.current)
+  close()
+ }
+ useEffect(()=>()=>window.clearTimeout(timer.current),[])
+ useEffect(()=>{if(!only&&!running)cancel()},[only,running,view.run])
+ function switchPower(){
+  cancel()
+  if(!only){power();return}
+  if(!on){plant.current=warmPlant();log.current=[];crank.current=false}
+  change([0,input[1],input[2]]);update(null);freeze(false);start(!on)
+ }
+ useEffect(()=>{
+  if(!popup)return
+  const finished=()=>dock(null),exit=()=>popup.close()
+  popup.addEventListener('pagehide',finished);window.addEventListener('pagehide',exit)
+  return ()=>{popup.removeEventListener('pagehide',finished);window.removeEventListener('pagehide',exit);if(!popup.closed)popup.close()}
+ },[popup])
+ function separate(){
+  if(popup){dock(null);return}
+  const win=window.open('','_blank','popup,width=1344,height=790,resizable=yes,scrollbars=yes')
+  if(!win){hintText('Всплывающее окно заблокировано браузером');return}
+  win.document.title='Motronic Studio · Виртуальный двигатель'
+  document.querySelectorAll('style').forEach(s=>win.document.head.appendChild(s.cloneNode(true)))
+  win.document.documentElement.lang='ru';hintText('');dock(win)
+ }
+ function save(){
+  if(!only){vm.save();return}
+  const rows=log.current.map(x=>['M50_MODEL',x.tick/8e6,x.rpm,x.pedal,x.load,x.air,x.ect,...keys.map(k=>x.model[k]),...flags.map(k=>+x.model[k])].join(','))
+  download('M50_model.csv',['source,time_s,model_rpm,pedal_pct,load_pct,air_C,model_ect_C,'+[...keys,...flags].join(','),...rows].join('\r\n'))
+ }
+ const disabled=!only&&!running
+ function slider(name:string,v:number,unit:string,min:number,max:number,fn?:(n:number)=>void,reset?:()=>void,step=1){
+  return <div className="engSlider"><div><span>{name}</span>{reset&&<button onClick={reset}>Авто</button>}<b>{num(v,step===1?0:1)} {unit}</b></div>
+   <input aria-label={name} type="range" step={step} min={min} max={max} value={v} disabled={disabled||!fn} onChange={e=>fn?.(+e.target.value)}/></div>
+ }
+ const state=paused&&only?'Пауза':!live?'Выключен':!f?'Ожидание':m?.starter?'Пуск':m?.running?'Работает':'Заглох'
+ const hits=view.hits.slice().sort((a,b)=>b[1]-a[1])
+ const kw=f?f.model.torque*f.rpm*Math.PI/30000:undefined
+ const ui=<div className="engineShell"><div className="enginePanel">
+ <div className="engTop"><div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span></div>
+ <button onClick={leave}>← Карты</button><strong>Виртуальный двигатель</strong><div className="space"/>
+ <button onClick={save} disabled={!buf.length}>↓ CSV</button><button onClick={separate}>{popup?'Вернуть в Studio':'Отдельное окно ↗'}</button></div>
+ <div className="engBar">
+ <span className={'engStatus '+(f?'litState':'')}>● {state}</span>
+ {linked&&<select aria-label="Источник стенда" value={only?'local':'vm'} disabled={live||busy} onChange={e=>{cancel();local(e.target.value==='local')}}><option value="vm">Виртуальный 405</option><option value="local">Только модель</option></select>}
+ <button className={'ignition '+(live?'fired':'')} disabled={!only&&busy} onClick={switchPower}><i/>{live?'Зажигание':only?'Пуск модели':'Пуск VM'}</button>
+ <button className="starter" title="Прокрутка при оборотах ниже 500" disabled={!live||(!only&&busy)||!!f&&f.rpm>=500} onClick={()=>{if(only)crank.current=true;else call('crank/'+view.run)}}>↻ Стартер</button>
+ <button className="engStop" disabled={!live||(!only&&busy)} onClick={switchPower}>■ Стоп</button>
+ {only?<><button disabled={!on} onClick={()=>freeze(!paused)}>{paused?'Продолжить':'Пауза'}</button><button disabled={!on||!paused} onClick={advance}>Шаг 40 мс</button>
+ {[1,2].map(r=><button key={r} className={r===rate?'picked':''} onClick={()=>speed(r)}>{r}×</button>)}</>:<span className="dataState">{view.state}</span>}
+ <div className="space"/><small>{only?'Модель без ЭБУ':'Bosch M3.1 · 405 · 7951.bin'}</small><code>{f?(f.tick/8e6).toFixed(2):'—'} с</code>
+ </div>
+ <div className="engineBody">
+ <div className="engLeft">
+ <div className="engBox env"><div className="engHead">Условия и нагрузка</div>
+ <Pedal value={cfg[0]} disabled={disabled} f={f} snap={snap} change={setGas} blip={blip}/>
+ <div className="engineSliders">
+ {slider('Нагрузка стенда',cfg[1],'%',0,60,v=>set(1,v))}
+ {only||f?slider('Температура ОЖ',sim.coolant??f?.ect??82,'°C',0,122,only?v=>adjust({...sim,coolant:v}):undefined,only&&sim.coolant!==undefined?()=>adjust({...sim,coolant:undefined}):undefined):<div>ОЖ модели　—</div>}
+ {slider('Воздух на впуске',cfg[2],'°C',0,50,v=>set(2,v))}
+ {only||f?slider('Напряжение',only?sim.volts??m?.battery??12.6:m!.battery,'В',9,16,only?v=>adjust({...sim,volts:v}):undefined,only&&sim.volts!==undefined?()=>adjust({...sim,volts:undefined}):undefined,.1):<div>Напряжение　—</div>}
+ </div></div>
+ {only?<div className="engBox engFaults"><div className="engHead">Опыты с моделью <button onClick={()=>adjust({})}>Сброс</button></div>
+ {(['leak','noLambda','retard','fan'] as const).map((k,i)=><button key={k} role="switch" aria-checked={!!sim[k]} onClick={()=>adjust({...sim,[k]:!sim[k]})}><i/>{['Дополнительный воздух','Отключить λ-коррекцию','Сдвиг зажигания −6°','Включить вентилятор'][i]}</button>)}</div>:
+ <div className="engBox mapReads"><div className="engHead">Чтения VM · {hits.length} карт</div>
+ <div>{hits.length?hits.map(([id,t,pc,addr,raw,,,rate])=><button key={id} title={maps[id-1].title+' · PC '+hex(pc)+' · '+t} onClick={()=>{pick(addr-32768);if(!popup)leave();else window.focus()}}><b>{maps[id-1].tag}</b><code>{hex(addr)}</code><span>{raw} RAW</span><small>{rate} Б/с</small></button>):<p>Здесь появятся чтения карт виртуального 405 за последнюю секунду.</p>}</div></div>}
+ </div>
+ <div className="engBox engCenter"><div className="engHead">Схема двигателя · BMW M50B25 <span>R6　/　24V</span></div>
+ <div className="engCut">
+ <img src={'data:image/webp;base64,'+window.MO.engine} draggable={false} alt="Иллюстрация рядного шестицилиндрового двигателя в разрезе"/>
+ <svg className="wires" viewBox="0 0 800 500" preserveAspectRatio="none">
+ {[[120,106,189,264,150],[120,225,166,236,191],[120,353,161,260,303],[679,56,635,578,100]].map(([x,y,a,b,c],i)=><g key={i} color={['#62d5f4','#f2b64f','#61debc','#62d5f4'][i]}><path d={'M'+x+' '+y+' H'+a+' L'+b+' '+c} stroke="currentColor" strokeWidth="1.2" fill="none"/><circle cx={b} cy={c} r="3" fill="currentColor"/></g>)}
+ </svg>
+ <div className="badge inj">Впрыск<b>{num(m?.injector,2)} мс</b></div>
+ <div className="badge spark">Зажигание<b>{num(m?.spark)}° · {num(m?.dwell,2)} мс</b></div>
+ <div className="badge lambda">Лямбда-зонд<b>{num(m?.o2,3)} В</b></div>
+ <div className="badge maf">ДМРВ<b>{num(m?.mafV,3)} В</b></div>
+ </div>
+ <Trend samples={buf}/>
+ </div>
+ <div className="engBox engRight"><div className="engHead">Телеметрия модели</div>
+ <div className="metrics">
+ <div className="engineRPM">Обороты двигателя<b data-id="rpm">{num(f?.rpm,0)} <small>об/мин</small></b><div className="revbar"><i style={{width:(f?f.rpm/68:0)+'%'}}/></div></div>
+ <div className="split"><div>Момент<b>{num(m?.torque)} <small>Н·м</small></b></div><div>Мощность<b>{num(kw===undefined?undefined:kw/.73549875)} <small>л.с.</small></b></div></div>
+ <div className="engineAfr">Состав смеси<b>{m?.fuelCut?'—':num(m?.afr,2)} <small>AFR</small></b><span>λ　{m&&!m.fuelCut?num(m.afr/14.7,3):'—'}　·　{!m?'—':m.fuelCut?'Подача отключена':'Подача топлива'}</span></div>
+ <div>Впрыск и регулятор ХХ<div className="engPair"><strong>{num(m?.injector,2)} мс</strong><strong>{num(m?.idle)} %</strong></div></div>
+ <div>УОЗ и накопление<div className="engPair"><strong>{num(m?.spark)}°</strong><strong>{num(m?.dwell,2)} мс</strong></div></div>
+ <div>ОЖ и впуск<div className="engPair"><strong>{num(f?.ect)} °C</strong><strong>{num(f?.air,0)} °C</strong></div></div>
+ <div className="engLow"><span>Нагрузка　{num(f?.load,0)} %</span><span>{num(m?.battery)} В</span></div>
+ </div></div>
+ </div>
+ <div className="engFoot"><span>{hint||(only?'Автономная модель · без прошивки':'VM 405 · '+(view.run?.slice(0,8)||'нет сеанса'))}</span>
+ <div className="space"/>{only?'Тяните педаль вверх или нажмите на шкалу':'Чтения карт из VM · приборы по модели'}<div className="space"/><span>Расчёт M50B25 · шаг 10 мс</span></div>
+ </div></div>
+ return popup?createPortal(ui,popup.document.body):ui
+}

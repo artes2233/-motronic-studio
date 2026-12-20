@@ -1,7 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
+import {validReading,keys,flags,Reading} from './plant'
 import {maps,check,stock,download,hex} from './project'
 export const linked=location.hostname==='127.0.0.1'&&/^[0-9a-f]{32}$/.test(window.STUDIO_KEY)
-export type Frame={slot:number;tick:number;rpm:number;ect:number;pedal:number;load:number;air:number;ram:number[]}
+export type Frame=Reading & {ram:number[]}
 export type View={source:string,run:string|null;state:string;done:boolean;frame:Frame|null;hits:number[][];history:number[][];totals:number[]}
 export const ram=['CD','D2','D4','AE','44D8','44D9','44E2','44E3']
 const empty:View={source:'',run:null,state:linked?'Готов к пуску':'Редактор без VM',done:true,frame:null,hits:[],history:[],totals:[]}
@@ -10,7 +11,7 @@ function validate(v:View){
  check(v.source==='B25_VM'&&/^[0-9a-f]{32}$/.test(v.run),'Профиль VM')
  if(v.done||!v.frame)return {...v,frame:null,hits:[]}
  const f=v.frame
- check(Number.isSafeInteger(f.tick)&&f.tick>=(f.slot+1)*320000&&f.tick<(f.slot+1)*320000+200&&f.ram.length===8&&f.ram.every(x=>Number.isInteger(x)&&x>=0&&x<=255),'Неполный кадр VM')
+ check(validReading(f)&&Number.isSafeInteger(f.tick)&&f.tick>=(f.slot+1)*320000&&f.tick<(f.slot+1)*320000+200&&f.ram.length===8&&f.ram.every(x=>Number.isInteger(x)&&x>=0&&x<=255),'Неполный кадр VM')
  for(const [id,t,,addr,raw,,,rate] of v.hits){
   const m=maps[id-1],i=addr-32768
   check(m&&i>=m.dataAddr&&i<m.dataAddr+m.rows*m.cols&&stock[i]===raw&&rate>0&&t<f.tick&&t>=(f.slot-24)*320000,'Неверное событие чтения')
@@ -55,8 +56,8 @@ export function useMonitor(){
   return ()=>clearInterval(t)
  },[])
  function save(){
-  const rows=samples.current.map(f=>[view.run,f.slot,f.tick,f.rpm,f.pedal,f.load,f.air,f.ect,...f.ram].join(','))
-  download('VM_'+view.run+'.csv',['run_id,slot,tick,model_rpm,pedal_pct,load_pct,air_C,model_ect_C,'+ram.map(z=>'RAM_'+z+'_decimal').join(','),...rows].join('\r\n'))
+  const rows=samples.current.map(f=>[view.run,f.slot,f.tick,f.rpm,f.pedal,f.load,f.air,f.ect,...f.ram,...keys.map(k=>f.model[k]),...flags.map(k=>Number(f.model[k]))].join(','))
+  download('VM_'+view.run+'.csv',['run_id,slot,tick,model_rpm,pedal_pct,load_pct,air_C,model_ect_C,'+[...ram.map(z=>'RAM_'+z+'_decimal'),...[...keys,...flags].map(k=>'model_'+k)].join(','),...rows].join('\r\n'))
  }
  return {view,busy,call,save,samples:samples.current,running:!!view.run&&!view.done}
 }

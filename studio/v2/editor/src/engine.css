@@ -1,0 +1,95 @@
+
+/* Virtual engine workspace */
+.engineShell{position:fixed;inset:0;z-index:20;overflow:auto;background:#0c121a;color:#e5eef7;font:13px "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+.enginePanel{width:100%;height:100dvh;min-width:1010px;min-height:650px;display:grid;grid-template-rows:42px 54px minmax(0,1fr) 26px;gap:9px;padding:0 11px;background:linear-gradient(160deg,#111c27,#0a1119)}
+.engTop,.engBar,.engFoot,.engHead,.engStatus,.engineLabel,.engSlider>div,.engPair,.engLow,.engineChart>div{display:flex;align-items:center;gap:8px}
+.engTop{margin:0 -11px;padding:0 14px;background:#0c141d;border-bottom:1px solid #324050}
+.engTop .brand{margin-right:16px}
+.engTop>strong{border-bottom:2px solid #5ac9df;padding:11px;background:#1a2938}
+.engTop button{border-color:transparent;background:transparent;color:#c7d6e5}
+.engBar,.engBox{border:1px solid #354452;border-radius:6px;background:#18222f;box-shadow:0 2px 4px #0003;overflow:hidden;min-width:0;min-height:0}
+.engBar{padding:0 12px;background:linear-gradient(#202c3a,#15202b)}
+.engStatus,.engBar button,.engBar select{font-size:12px;font-weight:600;height:30px}
+.engStatus{padding:0 10px;color:#b2c6db;background:#14202c;border:1px solid #344958;border-radius:4px}
+.engStatus.litState{color:#55edb2;border-color:#26604f;background:#11332e}
+.engBar code{font-size:13px;color:#a4dcf4;min-width:66px;text-align:right}
+.engBar small{font-size:12px}
+.engBar .engStop{background:#4b252a;border-color:#87353c;color:#ffb2b4}
+.engBar .starter{color:#ffcd78;border-color:#886131;background:#463420}
+.engineShell .picked{background:#244455;color:#8ce5ff;border-color:#4589a5}
+.engBar .ignition,.engFaults>button{display:flex;align-items:center;gap:9px}
+.ignition i,.engFaults i{width:30px;height:15px;background:#405161;border-radius:15px;display:block;padding:2px}
+.ignition i:after,.engFaults i:after{content:"";background:#d1dce5;display:block;width:11px;height:11px;border-radius:50%;transition:transform .12s}
+.ignition.fired i,.engFaults [aria-checked=true] i{background:#21ab76}
+.ignition.fired i:after,.engFaults [aria-checked=true] i:after{transform:translateX(15px);background:white}
+.engineBody{display:grid;grid-template-columns:clamp(253px,20vw,330px) minmax(0,1fr) clamp(225px,20vw,330px);gap:10px;min-height:0}
+.engHead{justify-content:space-between;font-size:12px;text-transform:uppercase;letter-spacing:.4px;font-weight:600;background:linear-gradient(95deg,#2a3746,#222e3b);padding:0 11px;border-bottom:1px solid #344352;min-height:29px}
+.engHead span{color:#92a7ba;font-size:11px}
+.engLeft{display:grid;min-height:0;gap:10px;grid-template-rows:minmax(0,2.35fr) minmax(0,1fr)}
+.env,.engCenter,.engRight,.mapReads{display:flex;flex-direction:column}
+.gasZone{padding:8px 10px 10px;border-bottom:1px solid #344150;background:linear-gradient(120deg,#111c29,#152534)}
+.engineLabel,.engSlider>div{justify-content:space-between;color:#dae5f0;font-size:12px}
+.engineLabel span{color:#7baabd;letter-spacing:1.4px;font-size:10px}
+.gasFace{display:flex;align-items:center;height:clamp(100px,15vh,145px);gap:6px}
+.gas{width:65%;height:100%;cursor:ns-resize;touch-action:none;user-select:none;outline-offset:1px}
+.gas[aria-disabled=true]{cursor:default;opacity:.57}
+.gasRead{flex:1;display:grid;gap:3px}
+.gasRead b{font-size:24px;color:#63dbf4;line-height:1}
+.gasRead b small{color:inherit;font-size:16px}
+.gasRead small{margin-top:4px}
+.gasRead strong{color:#7be3c1}
+.presets{display:flex;gap:3px}
+.presets button,.engHead button,.engSlider button{font-size:11px;height:23px;flex:1;background:#243341;padding:0 3px;border-color:#3b5062}
+.presets button:last-child{color:#7fd7f0;flex:1.9}
+.engineSliders{display:flex;flex-direction:column;justify-content:space-evenly;min-height:0;flex:1;padding:0 11px;font-size:12px}
+.engSlider>div b{margin-left:auto;color:#eef5fc;font-weight:600}
+.engSlider button,.engHead button{flex:0 0 auto;height:18px;color:#86ddef}
+.engSlider input{display:block;appearance:none;background:linear-gradient(90deg,#4096b2,#324458);width:100%;padding:0;margin:9px 0 6px;height:6px;border:none;border-radius:6px;cursor:pointer}
+.engSlider input::-webkit-slider-thumb{appearance:none;width:13px;height:13px;background:#b8cedc;border:1px solid #6a8a9e;border-radius:50%;box-shadow:0 1px 4px #0009}
+.engSlider input:disabled{opacity:.52;cursor:default}
+.engFaults{display:grid;grid-template-rows:29px repeat(4,1fr);padding-bottom:5px}
+.engFaults>button{background:transparent;border:none;text-align:left;color:#cfdeeb;font-size:12px;height:100%;padding-left:12px}
+.engFaults [aria-checked=true]{color:#6eefc0}
+.mapReads>div+div{overflow:auto}
+.mapReads button{display:flex;align-items:center;justify-content:space-between;width:100%;border:none;border-bottom:1px solid #2c3a4b;border-radius:0;background:#16202d}
+.mapReads button b{color:#66d9f2}
+.mapReads p{padding:14px;color:#97abba;line-height:1.5}
+.engCenter{background:radial-gradient(ellipse at 50% 35%,#1e2b39,#121b28 75%)}
+.engCut{flex:1;position:relative;isolation:isolate;min-height:0;overflow:hidden}
+.engCut img{position:absolute;width:84%;height:94%;left:15%;top:5%;object-fit:contain;mix-blend-mode:screen;user-select:none}
+.engCut .wires{position:absolute;inset:0;width:100%;height:100%}
+.engCut .badge{position:absolute;left:2%;transform:translateY(-50%);color:#70d9f6;border-radius:5px;border:1px solid #46879c;padding:6px 9px;text-transform:uppercase;font-size:11px;background:#122b39ed;box-shadow:0 0 15px #4acfff1a;line-height:1.45;min-width:16%;letter-spacing:.4px}
+.engCut .badge b{display:block;font-weight:500;font-size:13px;color:#e6f1f9;text-transform:none;letter-spacing:0}
+.engCut .inj{top:21%}
+.engCut .spark{top:45%;color:#ffc872;border-color:#976d35;background:#32291bef}
+.engCut .lambda{top:70%;color:#63ebbe;border-color:#398570;background:#122c29ed}
+.engCut .maf{top:11%;left:auto;right:2%}
+.engineChart{background:#0d1823;border:1px solid #354352;border-radius:5px;margin:0 12px 11px;height:clamp(70px,12vh,137px);position:relative;overflow:hidden}
+.engineChart>div{height:24px;font-size:11px;gap:22px;padding:0 10px;color:#62d5f4}
+.engineChart>div span+span{color:#fcc677}
+.engineChart small{margin-left:auto}
+.engineChart svg{height:calc(100% - 24px);width:100%;background-image:linear-gradient(#233444 1px,transparent 1px),linear-gradient(90deg,#233444 1px,transparent 1px);background-size:8.3333% 25%}
+.metrics{padding:10px;display:grid;gap:8px;flex:1;grid-template-rows:1.3fr 1fr 1.5fr repeat(3,1fr) .6fr}
+.metrics>div:not(.split),.split>div{border-radius:6px;border:1px solid #303e4c;background:#0e1721;padding:8px 11px;display:flex;justify-content:center;flex-direction:column;gap:6px}
+.metrics{color:#a9bdce;text-transform:uppercase;font-size:11px;letter-spacing:.35px}
+.metrics b,.metrics strong,.metrics span,.metrics small{text-transform:none;letter-spacing:0}
+.metrics .split{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.metrics b{color:#5cd5ef;font-size:clamp(26px,2.45vw,39px);line-height:1.08}
+.metrics b small{color:inherit;font-size:.5em}
+.metrics .split b{color:#ffc36a;font-size:clamp(18px,1.65vw,28px)}
+.metrics .engineAfr b{color:#51dfaf;font-size:clamp(30px,3vw,46px)}
+.metrics .engineAfr span{font-size:12px}
+.metrics .engLow:not(.split){flex-direction:row;justify-content:space-between;font-size:13px}
+.engPair{justify-content:space-between;font-size:clamp(15px,1.2vw,21px);color:#ecf3fc}
+.engPair strong+strong{border-left:1px solid #344459;padding-left:10px}
+.revbar{height:12px;background:#273747;mask-image:repeating-linear-gradient(90deg,black 0 4px,transparent 4px 6px)}
+.revbar i{display:block;height:100%;background:linear-gradient(90deg,#358eaf,#5de0ff)}
+.engFoot{padding:0 10px;font-size:11px;color:#9db3c5;background:#16222e;border-top:1px solid #344554;margin:0 -11px}
+.engFoot span:first-child{color:#75dcc8}
+@media(max-height:760px){
+.enginePanel{grid-template-rows:37px 46px minmax(0,1fr) 23px;gap:6px}
+.gasZone{padding:5px 8px 7px}.gasFace{height:clamp(90px,14.5vh,108px)}.metrics{gap:5px;padding:6px}.metrics>div:not(.split),.split>div{padding:5px 9px;gap:4px}
+.engSlider input{margin:7px 0 4px}.engLeft{gap:7px}.engTop>strong{padding:8px}
+}
+@media(max-width:1200px){.engHead{font-size:11px}.engCut .badge{padding:4px 6px;font-size:10px}.engCut .badge b{font-size:11px}.engBar{gap:5px;padding:0 7px}.engBar button{padding:0 7px}.engBar small{display:none}.engHead span{display:none}.engineBody{gap:6px}.engCut img{width:83%;left:17%}}
+@media(max-width:1420px){header .profile{display:none}}

@@ -1,3 +1,4 @@
+import Engine from './Engine'
 import {Xdf,Versions,Finder,Hex,Dyno,blank} from './Panels'
 import {newBook,workspace,unpack,importXdf,linearXdf,tableAt,scaled} from './lab'
 import React,{useState,useRef,useEffect,useMemo} from 'react'
@@ -11,6 +12,7 @@ import Timeline from './Timeline'
 const base='7951 • B25', side=['Карты','Поля','Активные']
 const tint=(v:number)=>'hsl('+(209-v*44)+' 48% '+(20+v*22)+'%)'
 function App(){
+ const [engine,display]=useState(!linked),[popup,dock]=useState<Window|null>(null)
  const vm=useMonitor(),{view,running,busy,call}=vm,f=view.frame
  const [bytes,setBytes]=useState<Uint8Array>(stock),[cmp,setCmp]=useState<Uint8Array>(stock)
  const [compare,setCompare]=useState('Сток B25')
@@ -128,6 +130,7 @@ function App(){
  const saveBin=()=>{if(confirm('Экспортировать копию B25 для офлайн-анализа с пересчитанной суммой CAL? Работа с реальным ЭБУ не проверялась.'))download('B25_offline_32K.bin',corrected(bytes))}
  useEffect(()=>{
   const key=(e:KeyboardEvent)=>{
+   if(engine&&!popup)return
    if(e.key==='Escape'){panel('');return}
    if(tools||/TEXTAREA|INPUT|SELECT/.test((e.target as HTMLElement).tagName))return
    const cmd=e.ctrlKey||e.metaKey,k=e.key.toLowerCase()
@@ -143,7 +146,26 @@ function App(){
  const q=query.toLowerCase().trim()
  const list=maps.filter(a=>(!q||(h(a)+' '+a.tag+' '+hex(a.dataAddr)+' '+a.index).toLowerCase().includes(q))&&(page!==2||view.hits.some(z=>z[0]===a.index))&&(!known||changed.some(i=>i>=a.dataAddr&&i<a.dataAddr+a.rows*a.cols)))
  const allGroups=Array.from(new Set([...Object.keys(groups),...maps.map(a=>a.category)]))
- const send=(v:number[])=>{stage(v);if(running&&!busy)call('inputs/'+view.run+'/'+v.join('/'))}
+ const queued=useRef<{run:string,v:number[]}|null>(null)
+ const vmNow=useRef(vm);vmNow.current=vm
+ const send=(v:number[])=>{stage(v);if(running&&view.run)queued.current={run:view.run,v}}
+ useEffect(()=>{
+  if(!running){queued.current=null;return}
+  const t=window.setInterval(()=>{
+   const next=queued.current,monitor=vmNow.current
+   if(!next||monitor.busy)return
+   queued.current=null
+   if(monitor.running&&next.run===monitor.view.run)monitor.call('inputs/'+next.run+'/'+next.v.join('/'))
+  },60)
+  return ()=>clearInterval(t)
+ },[running,view.run])
+ const openEngine=()=>{if(popup&&!popup.closed)popup.focus();else display(true)}
+ function power(){
+  if(!linked){openEngine();return}
+  queued.current=null
+  if(!running){stage([0,11,20]);setPage(2);search('');setKnown(false)}
+  call(running?'stop/'+view.run:'start')
+ }
  const active=!!view.run
  const jump=(i:number)=>{scope(i);panel('Сравнение BIN')}
  const openHex=()=>{toggle(false);jump(at)}
@@ -158,12 +180,13 @@ function App(){
  const refCurve=chart.map((_,i)=>cmp[offset+(one?i:row*n+i)])
  const ids=Array.from({length:rows*n},(_,i)=>i)
  const tsv=()=>TableOps.tsv(grid.slice(r0,r1+1).map(g=>g.slice(c0,c1+1).map(String)))
- return <main>
+ return <><main inert={engine&&!popup}>
  <header>
   <div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span><small>2.0</small></div>
   <div className="profile">BOSCH 405 <span>/</span> M50B25 <span>/</span> SW 7951</div>
   <div className="space"/>{['Проект','Редактор XDF','Поиск карт','Диностенд'].map(t=><button className="tool" key={t} onClick={()=>panel(t)}>{t}</button>)}<button className="tool" onClick={()=>panel('О программе')}>Справка</button>
-  <button className={running?'stop':'run'} disabled={busy} onClick={()=>{if(!linked){panel('Подключение VM');return} if(!running){stage([0,11,20]);setPage(2);search('');setKnown(false)}call(running?'stop/'+view.run:'start')}}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>
+  <button className="on" onClick={openEngine}>Двигатель ↗</button>
+  {linked&&<button className={running?'stop':'run'} disabled={busy} onClick={power}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
  </header>
  <nav className="bar">
   <input hidden ref={file} type="file" onChange={e=>{if(e.target.files?.[0])read(e.target.files[0])}}/>
@@ -213,7 +236,7 @@ function App(){
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
   </article>
   <aside className="right">
-   <div className="bar"><strong>Стенд M50B25</strong><span className="space"/><small className={f?'green':''}>{f?'● LIVE':'● OFF'}</small></div>
+   <div className="bar"><button onClick={openEngine}>Стенд M50B25 ↗</button><span className="space"/><small className={f?'green':''}>{f?'● LIVE':'● OFF'}</small></div>
    <div className="scroll"><div className="meter"><small>ОБОРОТЫ МОДЕЛИ</small><div><b>{f?Math.round(f.rpm):'—'}</b> об/мин</div><div className="track"><i style={{width:(f?f.rpm/68:0)+'%'}}/></div>
    <div className="state">{view.state}</div>
    <div className="pair">ОЖ модели <code>{f?f.ect.toFixed(1)+' °C':'—'}</code></div>
@@ -235,7 +258,7 @@ function App(){
  {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className="dialog">
   <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={()=>panel('')}>Закрыть ×</button></div><div className="inside">
   {tools==='Подключение VM'&&<><h3>Открыт автономный редактор</h3><p>Для работы с виртуальным 405 запустите MotronicStudio2.exe из распакованного комплекта Windows. Нажмите «Пуск VM» в открывшейся вкладке. Проект можно перенести через «Сохранить» и «Открыть».</p></>}
-  {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 2</h3><p>Редактор профиля 7951. Строки и столбцы показывают коды осей RAW. Исторические подписи и названия из XDF требуют проверки. Studio XDF сохраняет линейные шкалы, единицы, названия и описания. Из стороннего XDF импортируются только названия для совпавшей геометрии. В проект JSON входят также снимки RAW и заметки.</p>
+  {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 3</h3><p>Редактор профиля 7951. Строки и столбцы показывают коды осей RAW. Исторические подписи и названия из XDF требуют проверки. Studio XDF сохраняет линейные шкалы, единицы, названия и описания. Из стороннего XDF импортируются только названия для совпавшей геометрии. В проект JSON входят также снимки RAW и заметки.</p>
   <p>Выделите прямоугольник мышью или с Shift. Ctrl+C и Ctrl+V работают с таблицами. Двойной щелчок переводит фокус на ввод RAW. Доступны замена, прибавление, процент, интерполяция и сглаживание. Ctrl+Z и Ctrl+Y отменяют и повторяют правки.</p>
   <p>Кнопка «Сохранить» выгружает JSON. «Экспорт BIN» создаёт копию 32 КБ с пересчётом CAL. Сравнение и счётчик правок работают до пересчёта. Все изменения остаются в проекте. Подключения к автомобилю нет.</p>
   <p>Янтарная рамка обозначает выделение, бирюзовая — чтение байта из штатного B25. Стенд не получает изменения редактора. До первого пуска график воспроизводит архив DME31. В режиме VM график показывает данные модели. CSV содержит до 12 000 наблюдений интерфейса. Для остановки закройте локальный сервер.</p>
@@ -250,5 +273,6 @@ function App(){
    <table><thead><tr><th>Карта</th><th>Название</th><th>Байт</th><th>Режимов</th></tr></thead><tbody>{maps.map((a,i)=><tr key={a.tag} onClick={()=>{pick(i+1);panel('')}}><td>{a.tag}</td><td>{h(a)}</td><td>{totals[i].toLocaleString('ru')}</td><td>{evidence.filter(r=>r[8]===a.tag&&+r[11]>0).length}/8</td></tr>)}</tbody></table></>}
   </div></section></div>}
  </main>
+ {engine&&<Engine vm={vm} staged={staged} send={send} power={power} pick={openCell} close={()=>{dock(null);display(false)}} popup={popup} dock={dock}/>}</>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

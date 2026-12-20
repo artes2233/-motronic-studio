@@ -2,7 +2,7 @@ import {MapDef} from '../shared/types'
 import {calcSum16} from '../shared/math'
 import {exportXdf} from '../server/xdf'
 export type Table=MapDef & {tag:string;legacy:boolean}
-declare global {interface Window {MO:{maps:Table[],scalars:[string,string,number,number][],archive:string,coverage:string,sha:string,bin:string}; STUDIO_KEY:string}}
+declare global {interface Window {MO:{engine:string,maps:Table[],scalars:[string,string,number,number][],archive:string,coverage:string,sha:string,bin:string}; STUDIO_KEY:string}}
 export const {maps,scalars,archive,coverage,sha,bin}=window.MO
 export const stock=Uint8Array.from(atob(bin),c=>c.charCodeAt(0))
 export const hex=(x:number,w=4)=>x.toString(16).toUpperCase().padStart(w,'0')
