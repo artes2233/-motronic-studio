@@ -1,0 +1,633 @@
+{
+  "sha256": "e92eeb2b994374e2b6621f5ae73211724488f38ccac21206eea9a2353e5ee47b",
+  "origin": "DIOLUM DME31 normal 1.1 · сторонняя реконструкция, не оригинал BMW",
+  "sourceHashes": {
+    "original": "ccbd7ff229fdb447f364d2f624f28117e210bfdd8978ed367642736dcc67de9f",
+    "normal": "e92eeb2b994374e2b6621f5ae73211724488f38ccac21206eea9a2353e5ee47b",
+    "ratio": "08b6250ef200081d8f3d75f04516f09d4939d10e5610ab055b06d372f8ff386c",
+    "reviewed": "0fcc1c877112b3ebbb6d9fd00a7d42c42a977a0f5f2104660041b9055bef459a",
+    "static": "b13b977070079e120d38965cc2cf85dc427c5a02c07b47d537229fb3f5696311",
+    "eight": "3f26c4d102ceac5c3d58a0cc9fe2c402f6fdff9b4ae7a63bc6ef124947386c50",
+    "speed": "12258e0ec9211858494e7b09ec56b157c17b717b29a5a9a46db92eefb61f46c6",
+    "long": "18ebb3c9231e4fafac09034f7a82c4caf2835892937f8be4a9a31e55614fe358",
+    "rom": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+    "mask": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8"
+  },
+  "jobs": [
+    {
+      "id": "01",
+      "name": "INITIALISIERUNG",
+      "category": "Начало сеанса",
+      "scope": "INIT",
+      "label": "Входная стадия сеанса по описанию PRG",
+      "conditions": "Установление диагностического сеанса; PRG-скрипт в Studio не исполняется.",
+      "evidence": "Архив: стадия виртуального сеанса, не исполнение PRG",
+      "proof": "ARCHIVED_VIRTUAL_SESSION_LIFECYCLE_ONLY_NOT_PRG_EXECUTION",
+      "archiveUnit": null,
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_VIRTUAL_SESSION_LIFECYCLE_ONLY_NOT_PRG_EXECUTION",
+          "archive": "long",
+          "capture": "Primary_Data_Cross_Check.json"
+        }
+      ],
+      "sourceRefs": [
+        "long"
+      ]
+    },
+    {
+      "id": "02",
+      "name": "INFO",
+      "category": "Сервис",
+      "scope": "SERVICE",
+      "label": "Сведения о диагностическом профиле, не параметр двигателя",
+      "conditions": "Справка о файле профиля, не ответ ЭБУ.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "03",
+      "name": "RAM_LESEN",
+      "category": "Сервис",
+      "scope": "SERVICE",
+      "label": "Нецелевое обобщённое чтение, вне именованной телеметрии",
+      "conditions": "Общий адрес или канал вне именованных безопасных показаний; не маршрутизировать из UI.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "04",
+      "name": "ROM_LESEN",
+      "category": "Сервис",
+      "scope": "SERVICE",
+      "label": "Нецелевое обобщённое чтение, вне именованной телеметрии",
+      "conditions": "Общий адрес или канал вне именованных безопасных показаний; не маршрутизировать из UI.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "05",
+      "name": "ADC_LESEN",
+      "category": "Сервис",
+      "scope": "SERVICE",
+      "label": "Нецелевое обобщённое чтение, вне именованной телеметрии",
+      "conditions": "Общий адрес или канал вне именованных безопасных показаний; не маршрутизировать из UI.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "06",
+      "name": "IDENT",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Идентификация блока по описанию PRG",
+      "conditions": "Открытый сеанс; архивом подтверждён первый блок, не все поля идентификации.",
+      "evidence": "Архив: подтверждён только первый блок идентификации",
+      "proof": "ARCHIVED_VIRTUAL_FIRST_IDENTIFICATION_BLOCK_ONLY",
+      "archiveUnit": null,
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_VIRTUAL_FIRST_IDENTIFICATION_BLOCK_ONLY",
+          "archive": "eight",
+          "capture": "captures/receipt.json"
+        }
+      ],
+      "sourceRefs": [
+        "eight"
+      ]
+    },
+    {
+      "id": "07",
+      "name": "FS_LESEN",
+      "category": "Сервис",
+      "scope": "SERVICE",
+      "label": "Чтение памяти неисправностей; не обычный параметр",
+      "conditions": "Открытый сеанс, отдельный обработчик памяти неисправностей; не выводить «ошибок нет» без полноценного ответа.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "08",
+      "name": "FS_LOESCHEN",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Очистка памяти неисправностей",
+      "conditions": "Изменяет память неисправностей; не запускать в панели чтения.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "09",
+      "name": "STEUERN_EV_1",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Тест форсунки цилиндра 1",
+      "conditions": "Изменение состояния; штатный статический предикат требует нулевых оборотов, факт срабатывания узла не подтверждён.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "10",
+      "name": "STEUERN_EV_2",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Тест форсунки цилиндра 2",
+      "conditions": "Изменение состояния; штатный статический предикат требует нулевых оборотов, факт срабатывания узла не подтверждён.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "11",
+      "name": "STEUERN_EV_3",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Тест форсунки цилиндра 3",
+      "conditions": "Изменение состояния; штатный статический предикат требует нулевых оборотов, факт срабатывания узла не подтверждён.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "12",
+      "name": "STEUERN_EV_4",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Тест форсунки цилиндра 4",
+      "conditions": "Изменение состояния; штатный статический предикат требует нулевых оборотов, факт срабатывания узла не подтверждён.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "13",
+      "name": "STEUERN_EV_5",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Тест форсунки цилиндра 5",
+      "conditions": "Изменение состояния; штатный статический предикат требует нулевых оборотов, факт срабатывания узла не подтверждён.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "14",
+      "name": "STEUERN_EV_6",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Тест форсунки цилиндра 6",
+      "conditions": "Изменение состояния; штатный статический предикат требует нулевых оборотов, факт срабатывания узла не подтверждён.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "15",
+      "name": "STEUERN_TEV",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Тест клапана вентиляции бака",
+      "conditions": "Изменение состояния; штатный статический предикат требует нулевых оборотов, факт срабатывания узла не подтверждён.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "16",
+      "name": "STEUERN_LL_STELLER",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Тест регулятора холостого хода",
+      "conditions": "Изменение состояния; штатный статический предикат требует нулевых оборотов, факт срабатывания узла не подтверждён.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "17",
+      "name": "STEUERN_LSH",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Тест обогрева лямбда-зонда",
+      "conditions": "Изменение состояния; штатный статический предикат требует нулевых оборотов, факт срабатывания узла не подтверждён.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "18",
+      "name": "STATUS_LMM_VOLT",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Показание измерителя воздуха, диагностическое напряжение",
+      "conditions": "Открытый сеанс; нужен полный именованный свежий ответ из того же прогона, а не пересчёт моделируемого датчика.",
+      "evidence": "Архивный именованный ответ виртуального B25",
+      "proof": "ARCHIVED_B25_VM_NAMED_REPLY",
+      "archiveUnit": "V",
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_B25_VM_NAMED_REPLY",
+          "archive": "eight",
+          "capture": "captures/step_A1/run.json",
+          "reply_tick": 251005250,
+          "raw": 400
+        }
+      ],
+      "sourceRefs": [
+        "eight"
+      ]
+    },
+    {
+      "id": "19",
+      "name": "STATUS_DKP_VOLT",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Показание потенциометра дросселя, диагностическое напряжение",
+      "conditions": "Открытый сеанс; нужен полный именованный свежий ответ из того же прогона, а не пересчёт моделируемого датчика.",
+      "evidence": "Архивный именованный ответ виртуального B25",
+      "proof": "ARCHIVED_B25_VM_NAMED_REPLY",
+      "archiveUnit": "V",
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_B25_VM_NAMED_REPLY",
+          "archive": "eight",
+          "capture": "captures/step_A1/run.json",
+          "reply_tick": 252998638,
+          "raw": 333
+        }
+      ],
+      "sourceRefs": [
+        "eight"
+      ]
+    },
+    {
+      "id": "20",
+      "name": "STATUS_ZUENDWINKEL",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Угол зажигания по диагностической шкале",
+      "conditions": "Диагностический угол, не непосредственно измеренный момент искры; утверждать свежесть только для полного ответа того же сеанса.",
+      "evidence": "Архивный именованный ответ виртуального B25",
+      "proof": "ARCHIVED_B25_VM_NAMED_REPLY",
+      "archiveUnit": "Grad KW",
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_B25_VM_NAMED_REPLY",
+          "archive": "eight",
+          "capture": "captures/step_A1/run.json",
+          "reply_tick": 257160002,
+          "raw": 95
+        }
+      ],
+      "sourceRefs": [
+        "eight"
+      ]
+    },
+    {
+      "id": "21",
+      "name": "STATUS_L_SONDE",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Показание лямбда-зонда до катализатора, диагностическое напряжение",
+      "conditions": "Открытый сеанс; нужен полный именованный свежий ответ из того же прогона, а не пересчёт моделируемого датчика.",
+      "evidence": "Архивный именованный ответ виртуального B25",
+      "proof": "ARCHIVED_B25_VM_NAMED_REPLY",
+      "archiveUnit": "V",
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_B25_VM_NAMED_REPLY",
+          "archive": "eight",
+          "capture": "captures/step_A1/run.json",
+          "reply_tick": 259002016,
+          "raw": 777
+        }
+      ],
+      "sourceRefs": [
+        "eight"
+      ]
+    },
+    {
+      "id": "22",
+      "name": "STATUS_MOTORDREHZAHL",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Частота вращения двигателя по диагностической шкале",
+      "conditions": "Открытый сеанс; нужен полный именованный свежий ответ из того же прогона, а не пересчёт моделируемого датчика.",
+      "evidence": "Архивный именованный ответ виртуального B25; ARCHIVED_LONG_B25_VM_NAMED_REPLY",
+      "proof": "ARCHIVED_B25_VM_NAMED_REPLY; ARCHIVED_LONG_B25_VM_NAMED_REPLY",
+      "archiveUnit": "1/min",
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_B25_VM_NAMED_REPLY",
+          "archive": "eight",
+          "capture": "captures/step_A1/run.json",
+          "reply_tick": 245158010,
+          "raw": 33
+        },
+        {
+          "code": "ARCHIVED_LONG_B25_VM_NAMED_REPLY",
+          "archive": "long",
+          "capture": "long/RPM_ECT_Native_Responses.csv",
+          "validated_records_per_job": 48
+        }
+      ],
+      "sourceRefs": [
+        "eight",
+        "long"
+      ]
+    },
+    {
+      "id": "23",
+      "name": "STATUS_MOTORTEMPERATUR",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Температура двигателя по диагностической шкале",
+      "conditions": "Открытый сеанс; нужен полный именованный свежий ответ из того же прогона, а не пересчёт моделируемого датчика.",
+      "evidence": "Архивный именованный ответ виртуального B25; ARCHIVED_LONG_B25_VM_NAMED_REPLY",
+      "proof": "ARCHIVED_B25_VM_NAMED_REPLY; ARCHIVED_LONG_B25_VM_NAMED_REPLY",
+      "archiveUnit": "Grad C",
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_B25_VM_NAMED_REPLY",
+          "archive": "eight",
+          "capture": "captures/step_A1/run.json",
+          "reply_tick": 247000108,
+          "raw": 852
+        },
+        {
+          "code": "ARCHIVED_LONG_B25_VM_NAMED_REPLY",
+          "archive": "long",
+          "capture": "long/RPM_ECT_Native_Responses.csv",
+          "validated_records_per_job": 48
+        }
+      ],
+      "sourceRefs": [
+        "eight",
+        "long"
+      ]
+    },
+    {
+      "id": "24",
+      "name": "STATUS_AN_LUFTTEMPERATUR",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Температура воздуха на впуске по диагностической шкале",
+      "conditions": "Открытый сеанс; нужен полный именованный свежий ответ из того же прогона, а не пересчёт моделируемого датчика.",
+      "evidence": "Архивный именованный ответ виртуального B25",
+      "proof": "ARCHIVED_B25_VM_NAMED_REPLY",
+      "archiveUnit": "Grad C",
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_B25_VM_NAMED_REPLY",
+          "archive": "eight",
+          "capture": "captures/step_A1/run.json",
+          "reply_tick": 248998996,
+          "raw": 840
+        }
+      ],
+      "sourceRefs": [
+        "eight"
+      ]
+    },
+    {
+      "id": "25",
+      "name": "STATUS_UBATT",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Напряжение питания по диагностической шкале",
+      "conditions": "Открытый сеанс; нужен полный именованный свежий ответ из того же прогона, а не пересчёт моделируемого датчика.",
+      "evidence": "Архивный именованный ответ виртуального B25",
+      "proof": "ARCHIVED_B25_VM_NAMED_REPLY",
+      "archiveUnit": "V",
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_B25_VM_NAMED_REPLY",
+          "archive": "eight",
+          "capture": "captures/step_A1/run.json",
+          "reply_tick": 254997962,
+          "raw": 444
+        }
+      ],
+      "sourceRefs": [
+        "eight"
+      ]
+    },
+    {
+      "id": "26",
+      "name": "STATUS_GESCHWINDIGKEIT",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Скорость автомобиля по диагностической шкале",
+      "conditions": "Для архивного значения требовались импульсы P22; доказан RAW8, не физическая скорость. В Studio нет доказанного источника.",
+      "evidence": "Архив: RAW8, физическая скорость не подтверждена",
+      "proof": "ARCHIVED_B25_VM_P22_COUNTER_RAW8_ONLY",
+      "archiveUnit": "RAW8",
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_B25_VM_P22_COUNTER_RAW8_ONLY",
+          "archive": "speed",
+          "capture": "evidence/p22_A1/diagnostic.csv",
+          "raw": 19,
+          "control_raw": 0,
+          "reply_tick": 91140932
+        }
+      ],
+      "sourceRefs": [
+        "speed"
+      ]
+    },
+    {
+      "id": "27",
+      "name": "STATUS_DIGITAL",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Статусы входов по описанию PRG; не единая синхронная проба",
+      "conditions": "Нужен источник дискретных входов; не выдавать набор последовательных состояний за синхронный снимок.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "28",
+      "name": "UPROG_EIN",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Служебное переключение состояния",
+      "conditions": "Управление режимом адаптера программирования; не операция чтения. Не доступно в текущем профиле.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "29",
+      "name": "UPROG_AUS",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Служебное переключение состояния",
+      "conditions": "Управление режимом адаптера программирования; не операция чтения. Не доступно в текущем профиле.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "30",
+      "name": "CO_ABGLEICH_LESEN",
+      "category": "Сервис",
+      "scope": "SERVICE",
+      "label": "Сервисное чтение CO; не обычный параметр",
+      "conditions": "Отдельная сервисная процедура CO; не подтверждена этим виртуальным профилем.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "31",
+      "name": "CO_ABGLEICH_VERSTELLEN",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Изменяющая сервисная операция CO",
+      "conditions": "Отдельная сервисная процедура CO; не подтверждена этим виртуальным профилем.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "32",
+      "name": "CO_ABGLEICH_PROGRAMMIEREN",
+      "category": "Изменение состояния",
+      "scope": "MUTATING",
+      "label": "Изменяющая сервисная операция CO",
+      "conditions": "Отдельная сервисная процедура CO; не подтверждена этим виртуальным профилем.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    },
+    {
+      "id": "33",
+      "name": "DIAGNOSE_ENDE",
+      "category": "Сервис",
+      "scope": "SERVICE",
+      "label": "Служебное завершение; нейтральность для состояния не установлена",
+      "conditions": "Открытый сеанс; виртуальное завершение зафиксировано в отдельном архиве. Не очистка ошибок.",
+      "evidence": "Архив: стадия виртуального сеанса, не исполнение PRG",
+      "proof": "ARCHIVED_VIRTUAL_SESSION_LIFECYCLE_ONLY_NOT_PRG_EXECUTION",
+      "archiveUnit": null,
+      "archiveEvidence": [
+        {
+          "code": "ARCHIVED_VIRTUAL_SESSION_LIFECYCLE_ONLY_NOT_PRG_EXECUTION",
+          "archive": "long",
+          "capture": "Primary_Data_Cross_Check.json"
+        }
+      ],
+      "sourceRefs": [
+        "long"
+      ]
+    },
+    {
+      "id": "34",
+      "name": "STATUS_LAST",
+      "category": "Именованное чтение",
+      "scope": "READ_ONLY",
+      "label": "Диагностический сигнал нагрузки, не длительность впрыска",
+      "conditions": "Диагностический сигнал нагрузки в мс по шкале PRG; не длительность импульса форсунки.",
+      "evidence": "Описание PRG, не ответ ЭБУ",
+      "proof": "PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY",
+      "archiveUnit": null,
+      "archiveEvidence": [],
+      "sourceRefs": [
+        "original"
+      ]
+    }
+  ]
+}

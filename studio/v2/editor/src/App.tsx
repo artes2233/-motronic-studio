@@ -14,6 +14,7 @@ import {linked,ram,useMonitor} from './runtime'
 import {Surface3D} from './components/Surface3D'
 import {Curve2D} from './components/Curve2D'
 import Timeline from './Timeline'
+import Dme31 from './Dme31'
 const base='7951 • B25', side=['Карты','Поля','Активные']
 const tint=(v:number)=>'hsl('+(209-v*44)+' 48% '+(20+v*22)+'%)'
 function App(){
@@ -203,7 +204,7 @@ function App(){
  <header>
   <div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span><small>2.0</small></div>
   <div className="profile">BOSCH 405 <span>/</span> M50B25 <span>/</span> SW 7951</div>
-  <div className="space"/>{['Проект','Редактор XDF','Поиск карт','Диностенд'].map(t=><button className="tool" key={t} onClick={()=>panel(t)}>{t}</button>)}<button className="tool" onClick={()=>panel('О программе')}>Справка</button>
+  <div className="space"/>{['Проект','Редактор XDF','Поиск карт','Диностенд','Диагностика DME31'].map(t=><button className="tool" key={t} onClick={()=>panel(t)}>{t}</button>)}<button className="tool" onClick={()=>panel('О программе')}>Справка</button>
   <button className="on" onClick={openEngine}>Двигатель ↗</button>
   {linked&&<button className={running?'stop':'run'} disabled={busy} onClick={power}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
  </header>
@@ -304,6 +305,7 @@ function App(){
   {tools==='Редактор XDF'&&<Xdf m={m} raw={bytes[at]} defs={book.defs} set={defs=>{update({...book,defs});panel('');notify('Описание и шкала обновлены · '+m.tag)}}/>}
   {tools==='Проект'&&<Versions book={book} update={update} bytes={bytes} save={save} revert={b=>{replace(b);panel('');notify('Снимок RAW восстановлен. Доступна отмена.')}}/>}
   {tools==='Поиск карт'&&<Finder {...source} defs={book.defs} jump={jump} pick={openCell}/>}
+  {tools==='Диагностика DME31'&&<Dme31 view={view} linked={linked} catalog={window.MO.dme31Catalog}/>}
   {tools==='Диностенд'&&<Dyno log={log} set={setLog}/>}
   {tools==='Покрытие карт'&&<><h3>Архив виртуального B25 · 662,04 с</h3><p>6 305 111 чтений байтов в 8 режимах. Отсутствие чтений в этом прогоне не исключает работу карты в других условиях.</p><button onClick={()=>download('B25_coverage.csv',coverage)}>↓ CSV · 792 строки</button>
    <table><thead><tr><th>Карта</th><th>Название</th><th>Байт</th><th>Режимов</th></tr></thead><tbody>{maps.map((a,i)=><tr key={a.tag} onClick={()=>{pick(i+1);panel('')}}><td>{a.tag}</td><td>{h(a)}</td><td>{totals[i].toLocaleString('ru')}</td><td>{evidence.filter(r=>r[8]===a.tag&&+r[11]>0).length}/8</td></tr>)}</tbody></table></>}

@@ -12,20 +12,29 @@ class BridgeTest{
   req.Headers["Origin"]=h.Url.TrimEnd('/');req.Headers["X-Studio"]=h.Key;
   using(var res=req.GetResponse())using(var reader=new StreamReader(res.GetResponseStream()))return Data.Obj(Data.Json().DeserializeObject(reader.ReadToEnd()));
  }
+ static void NoNamedDiagnostics(Dictionary<string,object> v,string run){
+  var d=Data.Obj(v["diagnostics"]);
+  Data.Need(Data.Str(d,"status")=="UNAVAILABLE"&&Data.Str(d,"reason")=="BLOCKED_NATIVE_PROFILE"
+   &&Data.Str(d,"kind")=="NONE"&&object.Equals(d["run"],run)&&Data.Arr(d["samples"]).Length==0,
+   "Map-only profile must not impersonate DME31 or leak diagnostic samples");
+ }
  static void Main(){
   File.WriteAllText("Studio.html","__MOTRONIC_LOCAL__");
   using(var h=new StudioHost()){
    h.Open();
    using(var w=new WebClient()){w.Proxy=null;Data.Need(w.DownloadString(h.Url)==h.Key,"index");}
-   Data.Need(Post(h,"state")["run"]==null,"idle");
-   var id=Data.Str(Post(h,"start"),"run");
+   var idle=Post(h,"state");
+   Data.Need(idle["run"]==null,"idle");NoNamedDiagnostics(idle,null);
+   var start=Post(h,"start");
+   var id=Data.Str(start,"run");NoNamedDiagnostics(start,id);
+   try{Post(h,"diagnostics/"+id);throw new Exception("unexpected diagnostic dispatch");}catch(WebException){}
    try{Post(h,"inputs/wrong/30/11/20");throw new Exception("stale");}catch(WebException){}
    try{Post(h,"inputs/"+id+"/30/11/20/6500");throw new Exception("invalid rpm");}catch(WebException){}
    bool requested=false,held=false;
    var sw=Stopwatch.StartNew();long prev=-1;bool gas=false,back=false;int cnt=0;
    while(sw.ElapsedMilliseconds<85000){
     Thread.Sleep(130);
-    var v=Post(h,"state");
+    var v=Post(h,"state");NoNamedDiagnostics(v,id);
     Data.Need(Data.Str(v,"run")==id&&!Data.Bool(v,"done"),Data.Str(v,"state"));
     if(v["frame"]==null)continue;
     var f=Data.Obj(v["frame"]);long s=Data.Long(f,"slot");
@@ -54,6 +63,14 @@ class BridgeTest{
    var off=Post(h,"stop/"+id);Data.Need(off["frame"]==null&&Data.Arr(off["hits"]).Length==0,"off");
    for(int i=0;i<35&&!Data.Bool(off,"done");i++){Thread.Sleep(120);off=Post(h,"state");}
    Data.Need(Data.Bool(off,"done")&&Data.Str(off,"state")=="Питание выключено","worker exit");
+   NoNamedDiagnostics(off,id);
+   var restarted=Post(h,"start");var secondId=Data.Str(restarted,"run");
+   Data.Need(secondId!=id,"new run identity");NoNamedDiagnostics(restarted,secondId);
+   var off2=Post(h,"stop/"+secondId);
+   for(int i=0;i<35&&!Data.Bool(off2,"done");i++){Thread.Sleep(120);off2=Post(h,"state");}
+   Data.Need(Data.Bool(off2,"done")&&Data.Str(off2,"state")=="Питание выключено","second clean exit");
+   NoNamedDiagnostics(off2,secondId);
+   Console.WriteLine("PASS named DME31 unavailable (idle, active fixture, OFF, new run)");
    Console.WriteLine("PASS matched model telemetry incl. TPS, MAF, voltage and flags");
    Console.WriteLine("PASS HTTP loopback + AppContainer + synthetic A/B/A after 60s + OFF. Last slot "+prev+" polls "+cnt);
   }

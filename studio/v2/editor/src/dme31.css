@@ -1,0 +1,12 @@
+.dme31 .dme31Nav{flex-wrap:wrap;row-gap:.4rem}
+.dme31 code{overflow-wrap:anywhere}
+.dme31Status{padding:.6rem .8rem;border-left:3px solid #dfb975;background:#192332}
+.dme31Status[data-source=MODEL],.dme31Status[data-source=ARCHIVE]{border-color:#60a8d7}
+.dme31Status[data-source=DME31_VM]{border-color:#4bcbb0}
+.dme31Functions{max-height:39svh;overflow:auto}
+.dme31 table{border-collapse:collapse;width:100%}
+.dme31 th,.dme31 td{text-align:left;padding:.35rem .45rem;vertical-align:top;border-bottom:1px solid #293649}
+.dme31 th{color:#b9cfdd}
+.dme31Detail{margin-top:.6rem;padding:.45rem .65rem;border:1px solid #43566b}
+.dme31Detail dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.3rem .8rem}
+.dme31Detail dd{margin:0;overflow-wrap:anywhere}

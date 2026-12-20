@@ -3,11 +3,11 @@ import {validReading,keys,flags,Reading} from './plant'
 import {maps,check,stock,download,hex} from './project'
 export const linked=location.hostname==='127.0.0.1'&&/^[0-9a-f]{32}$/.test(window.STUDIO_KEY)
 export type Frame=Reading & {ram:number[]}
-export type View={source:string,run:string|null;state:string;done:boolean;frame:Frame|null;hits:number[][];history:number[][];totals:number[]}
+export type View={diagnostics?:unknown,source:string,run:string|null;state:string;done:boolean;frame:Frame|null;hits:number[][];history:number[][];totals:number[]}
 export const ram=['CD','D2','D4','AE','44D8','44D9','44E2','44E3']
 const empty:View={source:'',run:null,state:linked?'Готов к пуску':'Редактор без VM',done:true,frame:null,hits:[],history:[],totals:[]}
 function validate(v:View){
- if(!v.run)return empty
+ if(!v.run)return {...empty,diagnostics:v.diagnostics}
  check(v.source==='B25_VM'&&/^[0-9a-f]{32}$/.test(v.run),'Профиль VM')
  if(v.done||!v.frame)return {...v,frame:null,hits:[]}
  const f=v.frame
