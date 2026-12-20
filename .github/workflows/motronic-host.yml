@@ -1,0 +1,38 @@
+name: Motronic host tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/motronic-host.yml"
+      - "knowledge/kb44/*.py"
+      - "knowledge/kb44/*.csv"
+      - "studio/p01_session/**"
+      - "studio/b25_contract_fixture/**"
+      - "studio/m50b25_reference/**"
+      - "tools/check_host.py"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/motronic-host.yml"
+      - "knowledge/kb44/*.py"
+      - "knowledge/kb44/*.csv"
+      - "studio/p01_session/**"
+      - "studio/b25_contract_fixture/**"
+      - "studio/m50b25_reference/**"
+      - "tools/check_host.py"
+permissions:
+  contents: read
+concurrency:
+  group: motronic-host-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: KB44, Studio P01, B25 fixture and M50B25 metrics
+        run: python3 -B tools/check_host.py

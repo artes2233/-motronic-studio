@@ -1,0 +1,35 @@
+name: Motronic Windows compile
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/motronic-windows.yml"
+      - "studio/windows/v1.3.4/src/**"
+      - "studio/windows/v1.3.4/Build.cmd"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/motronic-windows.yml"
+      - "studio/windows/v1.3.4/src/**"
+      - "studio/windows/v1.3.4/Build.cmd"
+permissions:
+  contents: read
+concurrency:
+  group: motronic-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Compile WinForms 1.3.4 without starting Studio
+        working-directory: studio/windows/v1.3.4
+        shell: cmd
+        run: |
+          call Build.cmd test
+          if errorlevel 1 exit /b 1
+          if not exist "%TEMP%\MotronicStudio_WinForms_Verification.exe" exit /b 1
