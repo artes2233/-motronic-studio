@@ -1,3 +1,6 @@
+import MafLut from './MafPanel'
+import {advanceMapTrail,trailForMap,MapTrail} from './mapTrail'
+import DeskControls from './DeskControls'
 import {ViewMode,axisView,choices,cellView,convert,shown,label as viewLabel,rpmCd,angleAe} from './mapUnits'
 import Engine from './Engine'
 import {Xdf,Versions,Finder,Hex,Dyno,blank} from './Panels'
@@ -14,6 +17,7 @@ const base='7951 • B25', side=['Карты','Поля','Активные']
 const tint=(v:number)=>'hsl('+(209-v*44)+' 48% '+(20+v*22)+'%)'
 function App(){
  const [engine,display]=useState(!linked),[popup,dock]=useState<Window|null>(null)
+ const [engineMounted,setEngineMounted]=useState(!linked)
  const vm=useMonitor(),{view,running,busy,call}=vm,f=view.frame
  const [bytes,setBytes]=useState<Uint8Array>(stock),[cmp,setCmp]=useState<Uint8Array>(stock)
  const [compare,setCompare]=useState('Сток B25')
@@ -29,7 +33,11 @@ function App(){
  const file=useRef<HTMLInputElement>(null),purpose=useRef(''),table=useRef<HTMLDivElement>(null),lastFollow=useRef(0)
  const [viewMode,chooseView]=useState<ViewMode>('verified')
  const m=maps[id-1],n=m.cols,rows=m.rows,offset=m.dataAddr,at=offset+end,one=n===1
- const vhit=view.hits.find(x=>x[0]===id),lit=vhit?vhit[3]-32768-offset:-1
+ const [trailOn,setTrailOn]=useState(true)
+ const [trailState,setTrailState]=useState<MapTrail|null>(null)
+ useEffect(()=>setTrailState(prev=>advanceMapTrail(prev,view,maps,stock)),[view])
+ const trailCells=new Map((trailState?.run===view.run?trailForMap(trailState,id):[]).map(p=>[p.address-32768-offset,p]))
+ const vhit=f?view.hits.find(x=>x[0]===id):undefined,lit=vhit?vhit[3]-32768-offset:-1
  const row=Math.floor(end/n),col=end%n
  const c0=Math.min(start%n,col),c1=Math.max(start%n,col),r0=Math.min(Math.floor(start/n),row),r1=Math.max(Math.floor(start/n),row)
  const cells=new Set<string>();for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)cells.add(cellKey({r,c}))
@@ -161,7 +169,7 @@ function App(){
   },60)
   return ()=>clearInterval(t)
  },[running,view.run])
- const openEngine=()=>{if(popup&&!popup.closed)popup.focus();else display(true)}
+ const openEngine=()=>{if(popup&&!popup.closed)popup.focus();else{setEngineMounted(true);display(true)}}
  function power(){
   if(!linked){openEngine();return}
   queued.current=null
@@ -207,6 +215,7 @@ function App(){
   <aside><div className="bar"><strong>Каталог B25</strong><span className="space"/><code>{maps.length} карт · {scalars.length} полей</code></div>
    <div className="seg">{side.map((v,i)=><button key={v} className={page===i?'on':''} onClick={()=>{setPage(i);setKnown(false);search('')}}>{v}{i===2?' '+view.hits.length:''}</button>)}</div>
    <div className="find"><input type="search" value={query} placeholder="Карта, адрес, №…" onChange={e=>search(e.target.value)}/>{page!==1&&<label><input type="checkbox" checked={known} onChange={e=>setKnown(e.target.checked)}/> Только изменённые</label>}</div>
+      {page===0&&(!q||['дмрв','maf','lmm','ebfc','6bfc','256','расходомер'].some(x=>x.includes(q)))&&<button className="mafTreeButton" onClick={()=>panel('ДМРВ 256×1')}>ДМРВ · 256×1 <code>EBFC</code></button>}
    <div className="tree">
    {page===1?scalars.filter(a=>(a[0]+a[1]).toLowerCase().includes(q)).map(([a,title,width,v])=><button key={a} title={title+' · '+width+' Б'} onClick={()=>{toggle(false);scope(parseInt(a,16)-32768);panel('Сравнение BIN')}}><code>{a}</code><span>{title}</span><small>{v}</small></button>):
    allGroups.map(group=>{const arr=list.filter(a=>a.category===group);return !!arr.length&&<details key={group} open><summary>{groups[group]||group} <small>{arr.length}</small></summary>
@@ -220,6 +229,12 @@ function App(){
    <div className="tabs">{open.map(i=><div className={id===i?'sel':''} key={i}><button onClick={()=>pick(i)}>{maps[i-1].tag}</button>{open.length>1&&<button aria-label={'Закрыть '+maps[i-1].tag} onClick={()=>{const next=open.filter(a=>a!==i);tabs(next);if(i===id)pick(next.at(-1)!)}}>×</button>}</div>)}</div>
    <div className="caption"><div><h2 title={h(m)}>{h(m)}</h2><small>{labels[id]?'Подпись XDF':m.legacy?'Историческая подпись':'Каталог B25'} · {m.rows} × {n} · 8 бит · {hex(offset+32768)}–{hex(offset+32768+rows*n-1)}</small></div>
     <div className="seg">{['Таблица','2D','3D','Вместе'].map(s=><button key={s} disabled={s==='3D'&&one} className={mode===s?'on':''} onClick={()=>show(s)}>{s}</button>)}</div></div>
+   <div className="trackingBar" aria-label="Трекинг карты">
+    <span className={vhit?'trackLiveBadge':''}>{vhit?'● VM сейчас · '+hex(vhit[3])+' · '+vhit[4]+' RAW':f?'Нет свежего чтения этой карты':'Нет свежих данных VM'}</span>
+    <span className="space"/>
+    <label><input type="checkbox" checked={trailOn} onChange={e=>setTrailOn(e.target.checked)}/> След</label>
+    <small className="trackLegend">{trailCells.size?(f?'История сеанса: ':'История · VM не активна: ')+trailCells.size:'История: —'}</small>
+   </div>
    <div className="mapUnits"><label>Отображение <select aria-label="Шкала карты" value={scaleMode} onChange={e=>chooseView(e.target.value as ViewMode)}>{modes.map(k=><option key={k} value={k}>{viewLabel[k]}</option>)}</select></label>
     <small>{scale?.label||(scaleMode==='raw'?'Отображение байтов без пересчёта':'Ось CD в об/мин; ячейки и остальные оси без доказанной шкалы остаются кодами.')}</small></div>
    <div className="editing bar"><select value={op} aria-label="Операция" onChange={e=>action(e.target.value)}><option>=</option><option>+</option><option>%</option></select>
@@ -232,14 +247,14 @@ function App(){
      <div className="matrix" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
       <div className="axis">{yAxis.short}{one?'':'/'+xAxis.short}</div>
       {Array.from({length:n},(_,k)=><div key={k} className="axis" title={one?valueUnit:xAxis.source}>{one?valueUnit:xAxis.values[k]}</div>)}
-      {ids.map(i=>{const r=Math.floor(i/n),c=i%n,idx=offset+i,v=bytes[idx],d=v-cmp[idx]
+      {ids.map(i=>{const r=Math.floor(i/n),c=i%n,idx=offset+i,v=bytes[idx],d=v-cmp[idx],trailHit=trailOn?trailCells.get(i):undefined
        return <React.Fragment key={i}>{!c&&<div className="axis" title={yAxis.source}>{yAxis.values[r]}</div>}
-       <div role="gridcell" data-i={i} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(lit===i?'lit':'')} style={{background:delta?(d===0?'#1c2837':d<0?'#7f4249':'#126461'):tint((v-lo)/Math.max(1,hi-lo))}}
+       <div role="gridcell" data-i={i} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]+(trailHit?' · История VM; последнее чтение '+(trailHit.tick/8000000).toFixed(3)+' с':'')} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(lit===i?'lit':trailHit?'trailCell':'')} style={{background:delta?(d===0?'#1c2837':d<0?'#7f4249':'#126461'):tint((v-lo)/Math.max(1,hi-lo))}}
         onPointerDown={e=>{if(e.button===0){move(i,e.shiftKey);table.current?.focus()}}} onPointerEnter={e=>{if(e.buttons===1)point(i)}} onDoubleClick={()=>{const el=document.querySelector<HTMLInputElement>('.editing input');el?.focus();el?.select()}}>
-       {delta?(d>0?'+':'')+d:showValue(v)}</div></React.Fragment>})}
+       {delta?(d>0?'+':'')+d:showValue(v)}{lit!==i&&trailHit&&<i className="trailDot" aria-hidden="true"/>}</div></React.Fragment>})}
      </div>
     </div>}
-    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} palette="ocean" selectedCell={{r:row,c:col}} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(row+1))} yUnit={valueUnit} highlightIndex={one?row:col}/>}</div>}
+    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} palette="ocean" selectedCell={{r:row,c:col}} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(row+1))} yUnit={valueUnit} highlightIndex={lit>=0&&(one||Math.floor(lit/n)===row)?(one?lit:lit%n):one?row:col}/>}</div>}
    </div>
    <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit[3])+' · '+vhit[7]+' Б/с':'VM —'}</span></div>
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
@@ -247,17 +262,14 @@ function App(){
   <aside className="right">
    <div className="bar"><button onClick={openEngine}>Стенд M50B25 ↗</button><span className="space"/><small className={f?'green':''}>{f?'● LIVE':'● OFF'}</small></div>
    <div className="scroll"><div className="meter"><small>ОБОРОТЫ МОДЕЛИ</small><div><b>{f?Math.round(f.rpm):'—'}</b> об/мин</div><div className="track"><i style={{width:(f?f.rpm/68:0)+'%'}}/></div>
+   <div className="pair mainMaf" title="Расчётное напряжение датчика, не ответ ЭБУ">ДМРВ модели <code>{f?f.model.mafV.toFixed(3)+' В':'—'}</code></div>
    <div className="state">{view.state}</div>
    <div className="pair">ОЖ модели <code>{f?f.ect.toFixed(1)+' °C':'—'}</code></div>
    <div className="pair">Время VM <code>{f?(f.tick/8e6).toFixed(2)+' с':'—'}</code></div></div>
-   <div className="controls">
-    {['Педаль','Нагрузка','Впуск'].map((name,k)=><label key={name}><div className="pair">{name} <code>{k===1&&staged[3]?'Авто · '+staged[3]:staged[k]+(k===2?' °C':' %')}</code></div><input aria-label={name} type="range" min={0} max={[100,60,50][k]} value={staged[k]} disabled={!running||k===1&&staged[3]>0} onChange={e=>stage(staged.map((v,j)=>k===j?+e.target.value:v))} onPointerUp={e=>send(staged.map((v,j)=>k===j?+e.currentTarget.value:v))} onKeyUp={()=>send(staged)}/></label>)}
-    <div className="applied">Применено · {f?f.pedal+'% / '+(f.model.holdRpm?f.model.brakeNm.toFixed(1)+' Н·м':f.load+'%')+' / '+f.air+' °C':'—'}</div>
-    <div className="seg"><button disabled={!running||busy} onClick={()=>send([0,staged[1],staged[2],staged[3]])}>Газ 0%</button><button disabled={!running||busy} onClick={()=>call('crank/'+view.run)}>Стартер</button></div>
-    <label><input type="checkbox" disabled={!running} checked={follow} onChange={e=>auto(e.target.checked)}/> Следовать за картой</label>
-   </div>
+   <DeskControls running={running} busy={busy} enabled={!engine&&!tools} staged={staged} run={view.run} send={send} frame={f} crank={()=>call('crank/'+view.run)}/>
+   <label className="deskFollow"><input type="checkbox" disabled={!running} checked={follow} onChange={e=>auto(e.target.checked)}/> Следовать за картой</label>
    <div className="bar"><strong>Датчики модели</strong><span className="space"/><small>не ответ ЭБУ</small></div>
-   <div className="sensorValues"><div className="pair">ДМРВ <code>{f?f.model.mafV.toFixed(3)+' В':'—'}</code></div>
+   <div className="sensorValues">
    <div className="pair">ДПДЗ <code>{f?f.model.tpsV.toFixed(3)+' В':'—'}</code></div>
    <div className="pair">Лямбда-зонд <code>{f?f.model.o2.toFixed(3)+' В':'—'}</code></div>
    <div className="pair">Воздух на впуске <code>{f?f.air.toFixed(1)+' °C':'—'}</code></div></div>
@@ -267,7 +279,7 @@ function App(){
    <div className="bar"><strong>RAM · HEX</strong><span className="space"/><small>405 VM</small></div>
    <div className="ram">{ram.map((a,k)=><div key={a}>{a}<b>{f?hex(f.ram[k],2):'—'}</b></div>)}</div>
    <div className="bar"><strong>Чтения VM</strong><span className="space"/><small>{view.hits.length} карт</small></div>
-   <div className="hist">{view.history.length?<><small>{f?'Последние события':'История сеанса'} · {view.run?.slice(0,8)}</small>{view.history.map(([a,t,pc,addr,v],i)=><button key={i} title={'PC '+hex(pc)+' · Такт '+t} onClick={()=>pick(a)}><code>{maps[a-1].tag}</code><span>{hex(addr)}</span><b>{v}</b></button>)}</>:<p>Здесь появятся фактические чтения виртуального 405.</p>}</div></div>
+   <div className="hist">{view.history.length?<><small>{f?'Последние события':'История сеанса'} · {view.run?.slice(0,8)}</small>{view.history.map(([a,t,pc,addr,v],i)=><button key={i} title={'PC '+hex(pc)+' · Такт '+t} onClick={()=>openCell(addr-32768)}><code>{maps[a-1].tag}</code><span>{hex(addr)}</span><b>{v}</b></button>)}</>:<p>Здесь появятся фактические чтения виртуального 405.</p>}</div></div>
   </aside>
  </div>
  <footer><span className="green">●</span> {base} <span>·</span> Только виртуальный стенд <span className="space"/>{running?'VM использует сток':'Проект офлайн'} · {changed.length} изм. <span>│</span> База · {compare.slice(0,28)} <span>│</span> {active?'Сеанс '+view.run?.slice(0,8):'График · архив'}</footer>
@@ -290,6 +302,6 @@ function App(){
    <table><thead><tr><th>Карта</th><th>Название</th><th>Байт</th><th>Режимов</th></tr></thead><tbody>{maps.map((a,i)=><tr key={a.tag} onClick={()=>{pick(i+1);panel('')}}><td>{a.tag}</td><td>{h(a)}</td><td>{totals[i].toLocaleString('ru')}</td><td>{evidence.filter(r=>r[8]===a.tag&&+r[11]>0).length}/8</td></tr>)}</tbody></table></>}
   </div></section></div>}
  </main>
- {engine&&<Engine vm={vm} staged={staged} send={send} power={power} pick={openCell} close={()=>{dock(null);display(false)}} popup={popup} dock={dock}/>}</>
+ {engineMounted&&<Engine visible={engine} vm={vm} staged={staged} send={send} power={power} pick={openCell} close={()=>{dock(null);display(false)}} popup={popup} dock={dock}/>}</>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
