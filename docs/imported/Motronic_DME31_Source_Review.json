@@ -1,0 +1,66 @@
+{
+  "task_id": "DME31-SOURCE-IDENTITY-REVIEW",
+  "scope": "Read-only source identity and prior archive metadata; no new protocol implementation, hardware or VM execution",
+  "source_zip_sha256": "ccbd7ff229fdb447f364d2f624f28117e210bfdd8978ed367642736dcc67de9f",
+  "evidence_zip_sha256": "bb2a042d8e500059f9e4997e76e7dcf62e8e3168464834397bbd4753ba8bb3cb",
+  "checks": "Two ZIP CRC checks, two PRG hashes match archived Online47 report, job counts match report dictionaries",
+  "variants": {
+    "DME31": {
+      "sha256": "e92eeb2b994374e2b6621f5ae73211724488f38ccac21206eea9a2353e5ee47b",
+      "size": 118169,
+      "job_count": 34,
+      "status_job_count": 11,
+      "status_jobs": [
+        "STATUS_LMM_VOLT",
+        "STATUS_DKP_VOLT",
+        "STATUS_ZUENDWINKEL",
+        "STATUS_L_SONDE",
+        "STATUS_MOTORDREHZAHL",
+        "STATUS_MOTORTEMPERATUR",
+        "STATUS_AN_LUFTTEMPERATUR",
+        "STATUS_UBATT",
+        "STATUS_GESCHWINDIGKEIT",
+        "STATUS_DIGITAL",
+        "STATUS_LAST"
+      ],
+      "diagnostic_labels": [
+        "Motordrehzahl",
+        "Motortemperatur",
+        "Ansauglufttemp",
+        "ZW",
+        "DKP_V",
+        "LMM_V",
+        "Lastsignal",
+        "L_Sonde",
+        "Ubatt",
+        "Geschwindigkeit"
+      ]
+    },
+    "DME31_R": {
+      "sha256": "08b6250ef200081d8f3d75f04516f09d4939d10e5610ab055b06d372f8ff386c",
+      "size": 112127,
+      "job_count": 30,
+      "status_job_count": 7,
+      "status_jobs": [
+        "STATUS_ZUENDWINKEL",
+        "STATUS_MOTORDREHZAHL",
+        "STATUS_MOTORTEMPERATUR",
+        "STATUS_AN_LUFTTEMPERATUR",
+        "STATUS_GESCHWINDIGKEIT",
+        "STATUS_DIGITAL",
+        "STATUS_LAST"
+      ],
+      "diagnostic_labels": [
+        "Motordrehzahl",
+        "Motortemperatur",
+        "Ansauglufttemp",
+        "ZW",
+        "Lastsignal",
+        "Geschwindigkeit"
+      ]
+    }
+  },
+  "limitations": "DIOLUM reconstruction, not OEM SGBD. Existing extraction and archive evidence reviewed, no fresh PRG execution or physical calibration. No generic map writer or injector duration status job established. Ratio variant not interchangeable.",
+  "status": "VERIFIED_HOST_IDENTITY; prior diagnostic metadata reviewed; no new empirical evidence",
+  "consumer": "P01/P06, read-only diagnostics documentation and provenance; KB44 unchanged"
+}
