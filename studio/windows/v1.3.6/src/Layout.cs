@@ -76,7 +76,7 @@ internal sealed partial class Studio : Form {
    Unavailable("Чтение и очистка неисправностей"),Unavailable("Тесты исполнительных механизмов"),Unavailable("Сброс адаптаций"),Unavailable("Комплектация и кодирование")));
 
   bar.Items.Add(BuildMapTraceMenu());
-  bar.Items.Add(Group("Справка",MI("О приложении",()=>MessageBox.Show(this,"Нативное приложение Windows. Стоковый BIN: только чтение.\nИсточник DME31: проверенный виртуальный R3; это не физический ADS и не полный BMW DIS.","Motronic Studio"))));
+  bar.Items.Add(Group("Справка",MI("Экспорт справочника KB44 · B25 / 951…",ExportKb44Reference),MI("О приложении",()=>MessageBox.Show(this,"Нативное приложение Windows. Стоковый BIN: только чтение.\nИсточник DME31: проверенный виртуальный R3; это не физический ADS и не полный BMW DIS.","Motronic Studio"))));
   return bar;
  }
  ToolStripMenuItem Group(string text,params ToolStripItem[] children){var p=new ToolStripMenuItem(text);p.DropDownItems.AddRange(children);return p;}

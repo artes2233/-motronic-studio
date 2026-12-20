@@ -1,0 +1,16 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><title>KB44 · Справочник B25 / 951</title>
+<style>*{box-sizing:border-box}body{font:16px/1.45 system-ui,sans-serif;color:#182b37;background:#f4f6f8;margin:0}main{max-width:1050px;margin:auto;padding:1.4rem}header{background:#163b4b;color:white;padding:1.4rem}h1,h2,h3,p{margin:.4em 0}h2{font-size:1.2rem}h3{font-size:.86rem;color:#3b5768}ul{padding-left:1.25rem}article{background:white;border:1px solid #c7d4d9;border-radius:.45rem;margin:1rem 0;padding:1rem}label{display:inline-block;margin:.3rem .6rem .3rem 0}button,select,input{font:inherit;padding:.35rem}input{width:min(19rem,95vw)}output{display:block}small{display:block}article[hidden]{display:none}code{overflow-wrap:anywhere}</style></head>
+<body><header><h1>KB44 · карты B25 / 951</h1><p>99 структур. Справочник только для чтения, не сеанс ЭБУ.</p></header>
+<main><p>Адрес заголовка и тела указан в пространстве CPU; смещение BIN относится к телу карты. Размер не доказывает порядок осей. Имена, формулы и единицы XDF приведены дословно как гипотезы. Ни одна из них не меняет RAW и не разрешает редактировать карту.</p>
+<p><small>Профиль: сток 7951 B25. Цифровые наблюдения относятся только к указанным сравнениям. Источники: KB44 <code>70f23055</code>; матрица трёх XDF 951, Git blob <code>7007bfaba720b8d8713cc1c480de7bebbcf0139d</code>. Это не справочник B20, CFAF или произвольного BIN.</small></p>
+<label for="q">Поиск <input type="search" id="q" placeholder="F838, EVAP, адрес тела…"></label>
+<label for="kind">Показать <select id="kind"><option value="">Все карты</option><option value="role">С цифровым наблюдением</option><option value="none">Без точного XDF</option></select></label><button id="clear" type="button">Сбросить поиск</button>
+<output id="count" aria-live="polite">Карты: 99 из 99</output><p id="empty" hidden>Ничего не найдено. Сбросьте поиск или измените фильтр.</p>
+<section id="maps" aria-label="Каталог"><!--ROWS--></section>
+</main><script>'use strict';const $=id=>document.getElementById(id);const cards=Array.from($('maps').children);
+function refresh(){const s=$('q').value.trim().toLowerCase().replace(/^0x(?=[0-9a-f]{4}$)/,'');const k=$('kind').value;let n=0;
+for(const c of cards){const ok=c.textContent.toLowerCase().includes(s)&&(k!=='role'||c.dataset.role==='yes')&&(k!=='none'||c.dataset.xdf==='no');c.hidden=!ok;if(ok)n++;}
+$('count').textContent='Карты: '+n+' из '+cards.length;$('empty').hidden=n!==0;}
+$('q').addEventListener('input',refresh);$('kind').addEventListener('change',refresh);$('clear').addEventListener('click',()=>{$('q').value='';$('kind').value='';refresh();$('q').focus();});
+</script></body></html>
