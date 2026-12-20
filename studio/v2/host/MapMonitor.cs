@@ -150,7 +150,7 @@ internal sealed class MapMonitor {
    var meta=Data.Obj(Data.Json().DeserializeObject(Data.Utf8.GetString(profileBytes)));
    var ntc=Data.Arr(meta["ntc"]).Select(Data.Int).ToArray();
    Data.Need(ntc.Length==1024,"Некорректная шкала NTC");
-   var exe=Data.Bounded(Path.Combine(assets,"MotronicMapWorker12.exe"),8000000);
+   var exe=Data.Bounded(Path.Combine(assets,"MotronicMapWorker12B25.exe"),8000000);
    var boot=Data.Bounded(Path.Combine(assets,"stand_zero.boot.csv"),4096);
    pins[2]=Data.Sha(exe);pins[3]=Data.Sha(boot);
    Data.Need(pins[2]==MonitorPin.Sha&&pins[3]=="416c503e269afee9b76a0995add82b8be6dce378fbaf6ba2fc8c5375ad69eb83","Проверка сборки наблюдателя не пройдена");

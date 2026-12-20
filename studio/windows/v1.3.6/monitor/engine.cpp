@@ -57,6 +57,38 @@ static void apply_event(mcs96_device& c,const Change& e){
  else if(e.kind=="MUX")c.mux_analog[e.id]=e.v;
  else if(e.kind=="BUS")c.input_bus[0x40]=e.v+1;  // fixed digital model wake only
 }
+// Calibrated VM compatibility mode: the guest's Timer1 scale stays at the
+// stock reference. The crank keeps fractional tooth phase across 40 ms updates.
+#if defined(MOTRONIC_B25_COMPAT)
+static_assert(MODEL_HZ==12000000ull,"B25 compatibility mode requires a 12 MHz host");
+struct ModelCrank {
+ static constexpr u64 unit=1ull<<20;
+ std::deque<std::pair<u64,unsigned>> edges;
+ u64 next=0,rise=0,events=0,half=0;
+ unsigned rev=0,slot=1;
+ bool phase_present=true;
+ void set(mcs96_device& d,unsigned rpm){
+  if(rpm<40000){half=0;slot=1;rev=0;next=rise=0;d.external_p23=1;return;}
+  const u64 updated=(MODEL_HZ*500ull*unit+rpm/2)/rpm,now=d.cycles*unit;
+  if(!half)next=now+updated;
+  else if(next>now&&updated!=half){
+   // Rescale only the untravelled fraction of this tooth when a new shaft velocity applies.
+   next=now+u64((static_cast<unsigned __int128>(next-now)*updated+half/2)/half);
+  }
+  half=updated;
+ }
+ void advance(mcs96_device& d){
+  if(!half)return;
+  while(next<=d.cycles*unit||(rise&&rise<=d.cycles*unit)){
+   if(rise&&rise<=next){ d.external_p23=1;rise=0;continue; }
+   if(slot<=116){ d.hsi_pin(1,slot%2);++events;edges.emplace_back(d.cycles,slot%2);if(edges.size()>126)edges.pop_front(); }
+   if(phase_present&&slot==3&&(rev%2)){ d.external_p23=0;rise=next+scale8(7500)*unit; }
+   if(++slot>120){slot=1;++rev;}
+   next+=half;
+  }
+ }
+};
+#else
 struct ModelCrank {
  std::deque<std::pair<u64,unsigned>> edges; u64 next=scale8(183000),rise=0,events=0; unsigned rev=0,slot=1,half=scale8(3000);bool phase_present=true,reference_phase_clock=false,relative_phase_active=false;
  void set(mcs96_device& d,unsigned rpm){
@@ -77,6 +109,7 @@ struct ModelCrank {
   }
  }
 };
+#endif
 // Operand reads only. CPU instruction fetch uses read_pc directly.
 // Group by map, preserving the last actual byte event in each 40 ms span.
 struct Range { unsigned begin,end; };

@@ -1,3 +1,9 @@
+// This is an emulator compatibility clock, not a different 80C196KB divider.
+#if defined(MOTRONIC_B25_COMPAT)
+static constexpr unsigned VM_TIMER1_OSC_TICKS=24;
+#else
+static constexpr unsigned VM_TIMER1_OSC_TICKS=16;
+#endif
 // Adapted from MAME MCS96, BSD-3-Clause, Olivier Galibert, R. Belmont.
 #include <cstdint>
 #include <cstdio>
@@ -55,7 +61,7 @@ if(hsi_valid&&!extra_hsi){extra_hsi=true;extra_tags=u8(1u<<(2*pin));}else captur
 return;} if(captures.empty()&&!hsi_valid)hsi_due=cycles+16;captures.push_back({t,u8(1u<<(2*pin))});hsi_irq();}
 // VM56: 1 state = 2 oscillator clocks. Slot order and simultaneous priorities
 // are model choices, not measurements. Compare the coming value, act on increment.
-u64 scan_at=2, next_t1=16, reset_due=0, last_edge=0, busy_at=0;
+u64 scan_at=2, next_t1=VM_TIMER1_OSC_TICKS, reset_due=0, last_edge=0, busy_at=0;
 unsigned scan_slot=0, overwritten=0, short_edges=0, short_hsi=0;
 bool edge_seen=false,reset_pin=false,tx_wait=false,ti_raised=false;
 u8 tx_latch=0;u16 last_hso=0,t1=0,adc_sample=0;
@@ -63,7 +69,7 @@ u64 ti_at=0;
 std::array<u64,4> pin_time{};
 u8 seen_pin=0;
 void cold(){
- scan_at=cycles+2;next_t1=cycles+16;scan_slot=0;t1=0;reset_due=busy_at=0;
+ scan_at=cycles+2;next_t1=cycles+VM_TIMER1_OSC_TICKS;scan_slot=0;t1=0;reset_due=busy_at=0;
  edge_seen=false;seen_pin=0;last_hso=0;tx_wait=ti_raised=false;
 }
 void commit(u16 t){
@@ -142,7 +148,7 @@ void events(){
   cycles=scan_at;scan_at+=2;
   if(holding_valid||!cam.empty())scan();else scan_slot=(scan_slot+1)&7;
   if(cycles==next_t1){
-   next_t1+=16;
+   next_t1+=VM_TIMER1_OSC_TICKS;
    if(++t1==0){ios1|=32;if(ioc1&4)pending_irq|=1;}
    bool reset=reset_due&&cycles>=reset_due;
    fire(false,t1);
@@ -172,7 +178,7 @@ u8 any_r8(u16 a){
   return (mem[a]&~64)|(board.high?64:0);
  }
 
-if(a>=0x6000&&a<0x6100){auto v=input_bus[a-0x6000];u8 value=v?v-1:board.enabled&&a==0x6040?board.in0:board.enabled&&a==0x6041?board.in1:mem[a];bus_accesses++;if(observer)observer(cycles,PPC,a,value,false);return value;}if(a<=1)return 0;if(wsr==15||wsr==14){if(a==12||a==13)return t2cap>>(8*(a&1));}if(wsr==15){switch(a){case 2:return adcmd;case 4:return last_hso;case 5:return last_hso>>8;case 10:return wd_armed?u8((65536-(wd_deadline-cycles)/2)>>8):0;case 14:case 15:return 255;case 3:return hsi_mode;case 6:return hcmd;case 7:return tx;case 11:return ioc2|128;case 0x11:return last_spcon_write;case 0x15:return ioc0|2;case 0x16:return ioc1;case 0x17:return pwm;}}if(a==6){hsi_service();return hsi|(hsi_valid?hsi_hold.tags:0); }if(a==0x17){u8 v=ios2;ios2=0;return v;}if(a==0x15)return (ios0&63)|((cam.size()==8||holding_valid)?64:0)|(holding_valid?128:0);if(a==0x16){hsi_service();u8 v=(ios1&63)|(captures.size()>=6?64:0)|(hsi_valid?128:0);ios1&=0xc0;return v;}if(a==0x14)return wsr;if(a==0x12)return pending1;if(a==0x13)return mask1;if(a==8)return PSW; if(a==9)return pending_irq; if(a==2||a==3)return adc_result>>(8*(a-2)); if(a==4||a==5)return any_r16(4)>>(8*(a&1));if(a==10||a==11)return t1>>(8*(a&1));if(a>=12&&a<=13){u16 t=(cycles-(a>=12?timer2_base:timer1_base))/(a>=12?t2div:16);if(external_t2 && a>=12)t=t2count;return t>>(8*(a&1));}if(a==0x11){u8 v=(status&~8)|(busy?0:8);status&=0x80;return v;}if(a==7){rx_unread=false;return rx;}if(a>=0x4000 && a<0x6000){a=0x4000+((a-0x4000)&mirror);if(ram_observer && PPC==0x2d5a)ram_observer(cycles,PPC,a,mem[a],false);}if(a>=0x18 && a<0x100 && ram_observer && PPC==0x2d5a)ram_observer(cycles,PPC,a,mem[a],false);return a==0?0:mem[a];} u16 any_r16(u16 a){a &= 0xfffe; if(a==4){if(wsr==15)return last_hso;hsi_service();if(!hsi_valid)return 0;auto t=hsi_hold.time;hsi_valid=false;hsi_due=cycles+16;return t;} u8 lo=any_r8(a);u8 hi=any_r8(a+1);return lo|(hi<<8);} void any_w8(u16 a,u8 v){if(a>=0x6080&&a<=0x6780&&(a&255)==0x80){mux_sel=(a-0x6080)>>8;if(mux_observer)mux_observer(cycles,PPC,a,v);}if((a==0x1000||a==0xa7||(a==2&&PPC==0x2b83)||(a>=0x6080&&a<=0x6780&&(a&255)==0x80&&PPC==0x2b7d))&&ram_observer)ram_observer(cycles,PPC,a,v,true);
+if(a>=0x6000&&a<0x6100){auto v=input_bus[a-0x6000];u8 value=v?v-1:board.enabled&&a==0x6040?board.in0:board.enabled&&a==0x6041?board.in1:mem[a];bus_accesses++;if(observer)observer(cycles,PPC,a,value,false);return value;}if(a<=1)return 0;if(wsr==15||wsr==14){if(a==12||a==13)return t2cap>>(8*(a&1));}if(wsr==15){switch(a){case 2:return adcmd;case 4:return last_hso;case 5:return last_hso>>8;case 10:return wd_armed?u8((65536-(wd_deadline-cycles)/2)>>8):0;case 14:case 15:return 255;case 3:return hsi_mode;case 6:return hcmd;case 7:return tx;case 11:return ioc2|128;case 0x11:return last_spcon_write;case 0x15:return ioc0|2;case 0x16:return ioc1;case 0x17:return pwm;}}if(a==6){hsi_service();return hsi|(hsi_valid?hsi_hold.tags:0); }if(a==0x17){u8 v=ios2;ios2=0;return v;}if(a==0x15)return (ios0&63)|((cam.size()==8||holding_valid)?64:0)|(holding_valid?128:0);if(a==0x16){hsi_service();u8 v=(ios1&63)|(captures.size()>=6?64:0)|(hsi_valid?128:0);ios1&=0xc0;return v;}if(a==0x14)return wsr;if(a==0x12)return pending1;if(a==0x13)return mask1;if(a==8)return PSW; if(a==9)return pending_irq; if(a==2||a==3)return adc_result>>(8*(a-2)); if(a==4||a==5)return any_r16(4)>>(8*(a&1));if(a==10||a==11)return t1>>(8*(a&1));if(a>=12&&a<=13){u16 t=(cycles-(a>=12?timer2_base:timer1_base))/(a>=12?t2div:VM_TIMER1_OSC_TICKS);if(external_t2 && a>=12)t=t2count;return t>>(8*(a&1));}if(a==0x11){u8 v=(status&~8)|(busy?0:8);status&=0x80;return v;}if(a==7){rx_unread=false;return rx;}if(a>=0x4000 && a<0x6000){a=0x4000+((a-0x4000)&mirror);if(ram_observer && PPC==0x2d5a)ram_observer(cycles,PPC,a,mem[a],false);}if(a>=0x18 && a<0x100 && ram_observer && PPC==0x2d5a)ram_observer(cycles,PPC,a,mem[a],false);return a==0?0:mem[a];} u16 any_r16(u16 a){a &= 0xfffe; if(a==4){if(wsr==15)return last_hso;hsi_service();if(!hsi_valid)return 0;auto t=hsi_hold.time;hsi_valid=false;hsi_due=cycles+16;return t;} u8 lo=any_r8(a);u8 hi=any_r8(a+1);return lo|(hi<<8);} void any_w8(u16 a,u8 v){if(a>=0x6080&&a<=0x6780&&(a&255)==0x80){mux_sel=(a-0x6080)>>8;if(mux_observer)mux_observer(cycles,PPC,a,v);}if((a==0x1000||a==0xa7||(a==2&&PPC==0x2b83)||(a>=0x6080&&a<=0x6780&&(a&255)==0x80&&PPC==0x2b7d))&&ram_observer)ram_observer(cycles,PPC,a,v,true);
 if(wsr==0&&(a==7||a==0x0e||a==0x11)&&serial_observer)serial_observer(cycles,PPC,u8(a),v,con,baud,busy,deadline);
 if(a>=0x6000&&a<0x6100){if(board.enabled)board.write(cycles,a,v);bus_accesses++;if(observer)observer(cycles,PPC,a,v,true);}if(a<=1)return;if((wsr==15||wsr==14)&&(a==12||a==13)){unsigned shift=8*(a&1);t2cap=(t2cap&~(255u<<shift))|(unsigned(v)<<shift);return;}if(wsr==15){switch(a){
  case 2:adc_result=(adc_result&0xff00)|v;return;
