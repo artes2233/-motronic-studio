@@ -111,3 +111,10 @@
 }
 
 .soundVolume{width:76px;min-width:38px;accent-color:#62d5f4}
+
+.engineRecording{padding:6px 7px;color:#b4cfde;font-size:11px;border-bottom:1px solid #355063}
+.engineRecording summary{cursor:pointer;font-weight:600}
+.engineRecording label,.engineRecording small{display:block;margin:5px 0;overflow-wrap:anywhere}
+.engineRecording input{max-width:100%;box-sizing:border-box}
+.recordEditor{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.recordEditor input{width:100%}

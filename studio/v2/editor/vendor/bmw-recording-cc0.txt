@@ -1,0 +1,4 @@
+BMW sample: Dakywo, motor_BMW_SOUND.wav (CC0)
+https://freesound.org/people/Dakywo/sounds/499770/
+https://creativecommons.org/publicdomain/zero/1.0/
+Excerpt 2.68s +0.90s, mono PCM at 16 kHz, band filtered. Engine model unknown; 1180 RPM is a pitch reference, not an observation.

@@ -21,7 +21,7 @@ maps=maps.map((m,i)=>{
  return {...m,index:i+1,title:names[addr]||label,tag:addr,legacy:!names[addr]||addr==='F3AB',description:'B25 • '+addr+' • RAW',kb44Note:'',eq:'X',unit:'RAW',decimals:0,xAxis:{...m.xAxis,phys:m.xAxis.raw,eq:'X',unit:'RAW'},yAxis:{...m.yAxis,phys:m.yAxis.raw,eq:'X',unit:'RAW'}}
 })
 const scalars=file('../data/stock-scalars.json').entries.map(k=>[k.cpu_address_hex,k.role_verified_b25?k.label:'Поле RAW',k.width_bytes,k.variants.b25.raw_bits_unsigned])
-const payload={engine:read("vendor/m50.b64").trim(),maps,scalars,sha,bin:rom.toString('base64'),archive:read('../data/dme31.csv'),coverage:read('../data/coverage.csv')}
+const payload={sample:read('vendor/bmw-recording-cc0.b64').trim(),engine:read("vendor/m50.b64").trim(),maps,scalars,sha,bin:rom.toString('base64'),archive:read('../data/dme31.csv'),coverage:read('../data/coverage.csv')}
 let modules={}
 for(let [name,src] of Object.entries({'react':'react','react-dom':'react-dom','react-dom/client':'react-dom-client','scheduler':'scheduler'}))modules[name]=read('vendor/'+src+'.production.js')
 for(const p of ['server/xdf.ts','shared/math.ts','src/components/Surface3D.tsx','src/components/Curve2D.tsx','src/mac.ts','src/project.ts','src/plant.ts','src/engineSound.ts','src/runtime.ts','src/Engine.tsx','src/Timeline.tsx','src/mapFinder.ts','src/lab.ts','src/Panels.tsx','src/App.tsx'])modules[p.replace(/\.tsx?$/,'')]=comp(p)

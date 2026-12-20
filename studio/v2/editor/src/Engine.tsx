@@ -64,20 +64,51 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  const timer=useRef(0),prior=useRef(0)
  const only=solo&&!running,live=only?on:running,f=only?last:view.frame,m=f?.model
  const [sound,setSound]=useState(false),[volume,setVolume]=useState(45)
- const audio=useRef<EngineSound|null>(null),audioRequest=useRef(0)
+ const audio=useRef<EngineSound|null>(null),audioRequest=useRef(0),recordRequest=useRef(0)
+ const recording=useRef<AudioBuffer|null>(null)
+ const [soundOrigin,origin]=useState(''),[recordDuration,recordLength]=useState(0)
+ const [trimStart,setTrimStart]=useState('0'),[trimLength,setTrimLength]=useState('0.8'),[sampleRpm,setSampleRpm]=useState('850')
+ function audioEngine(){if(!audio.current)audio.current=new EngineSound(new AudioContext());return audio.current}
+ async function loadRecording(file:File|null,preset=false){
+  const request=++recordRequest.current
+  try{
+   if(!preset&&(!file||file.size>20*1024*1024))throw Error('Нужен WAV или MP3 до 20 МБ')
+   const e=audioEngine()
+   // User gesture permits the audio graph to resume; decode async after that.
+   await e.resume()
+   const raw=preset?Uint8Array.from(atob(window.MO.sample),c=>c.charCodeAt(0)).buffer:await file!.arrayBuffer()
+   const decoded=await e.decode(raw)
+   if(request!==recordRequest.current)return
+   const length=Math.min(preset ? .80 : 1,Math.floor(decoded.duration*100)/100)
+   e.useRecording(decoded,0,length,preset?1180:850)
+   recording.current=decoded;recordLength(decoded.duration)
+   setTrimStart('0');setTrimLength(String(length));setSampleRpm(preset?'1180':'850')
+   origin(preset?'Запись BMW · двигатель не указан':file!.name);setSound(true);hintText('')
+  }catch(err){if(request===recordRequest.current)hintText(err instanceof Error?err.message:'Не удалось открыть аудио')}
+ }
+ function applyRecording(){
+  try{
+   if(!recording.current||!audio.current)return
+   audio.current.useRecording(recording.current,+trimStart,+trimLength,+sampleRpm)
+   audio.current.update(f,sound&&live&&!(only&&paused),volume);hintText('')
+  }catch(err){hintText(err instanceof Error?err.message:'Не удалось выбрать фрагмент')}
+ }
+ function useSynth(){
+  ++recordRequest.current;audio.current?.resetRecording();recording.current=null;origin('');recordLength(0)
+  audio.current?.update(f,sound&&live&&!(only&&paused),volume);hintText('')
+ }
  async function toggleSound(){
   const request=++audioRequest.current
   if(sound){setSound(false);audio.current?.update(null,false,0);return}
   try{
-   if(!audio.current)audio.current=new EngineSound(new AudioContext())
-   await audio.current.resume()
+   await audioEngine().resume()
    if(request===audioRequest.current){setSound(true);hintText('')}
   }catch{
    if(request===audioRequest.current){setSound(false);hintText('Браузер не разрешил запустить звук')}
   }
  }
  useEffect(()=>{audio.current?.update(f,sound&&live&&!(only&&paused),volume)},[f,sound,live,paused,only,volume])
- useEffect(()=>()=>{++audioRequest.current;audio.current?.close();audio.current=null},[])
+ useEffect(()=>()=>{++audioRequest.current;++recordRequest.current;audio.current?.close();audio.current=null},[])
  const cfg=only?input:staged,buf=only?log.current:vm.samples
  const hold=cfg[3]||0
  const [target,setTarget]=useState(hold||3000)
@@ -181,6 +212,16 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  <div className="engineBody">
  <div className="engLeft">
  <div className="engBox env"><div className="engHead">Условия и нагрузка</div>
+ <details className="engineRecording"><summary>Источник звука: {soundOrigin||'Синтез'}</summary>
+ <button type="button" onClick={()=>loadRecording(null,true)}>Пример: запись BMW</button>
+ <label>Свой WAV / MP3 <input type="file" accept="audio/wav,audio/mpeg,audio/ogg,audio/mp4,.wav,.mp3,.m4a,.ogg" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void loadRecording(file)}}/></label>
+ {soundOrigin&&<><div>Фрагмент записи · {num(recordDuration,2)} с</div><div className="recordEditor">
+ <label>Сек. начала <input type="number" min={0} step={.05} value={trimStart} onChange={e=>setTrimStart(e.target.value)}/></label>
+ <label>Длина, с <input type="number" min={.2} max={4} step={.05} value={trimLength} onChange={e=>setTrimLength(e.target.value)}/></label>
+ <label>Об/мин записи <input type="number" min={400} max={7000} step={10} value={sampleRpm} onChange={e=>setSampleRpm(e.target.value)}/></label>
+ </div><button type="button" onClick={applyRecording}>Применить фрагмент</button> <button type="button" onClick={useSynth}>Вернуть синтез</button></>}
+ <small>Пример: Dakywo, Freesound (CC0). Мотор не указан; 1180 об/мин — настройка тона, не измерение.</small>
+ </details>
  <Pedal value={cfg[0]} disabled={disabled} f={f} snap={snap} change={setGas} blip={blip}/>
  <div className="dynoHold">
  <div><button className={hold?'picked':''} aria-pressed={!!hold} disabled={disabled} onClick={()=>set(3,hold?0:target)}>{hold?'✓ ':''}Удержание</button>
