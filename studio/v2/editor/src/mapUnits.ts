@@ -5,9 +5,10 @@ export type ViewMode='verified'|'raw'|'user'|'xdf-angle'|'xdf-ratio'|'xdf-offset
 const byte=(x:number)=>Number.isInteger(x)&&x>=0&&x<=255
 export const rpmCd=(x:number)=>byte(x)?x*40:null
 export const angleAe=(x:number)=>byte(x)?78-.75*x:null
-export function axisView(varId:number|undefined,raw:number[],mode:ViewMode){
+export function axisView(varId:number|null|undefined,raw:number[],mode:ViewMode){
  if(mode!=='raw'&&varId===0xcd&&raw.every(byte))return {label:'Обороты, об/мин',short:'об/мин',values:raw.map(x=>rpmCd(x)!),source:'B25 CD × 40 · шкала DME31, подтверждена в архиве VM'}
- const a=varId===undefined?'—':varId.toString(16).toUpperCase().padStart(2,'0')
+ if(varId===null||varId===undefined)return {label:'Без оси',short:'—',values:raw,source:'Ось отсутствует в структуре карты'}
+ const a=varId.toString(16).toUpperCase().padStart(2,'0')
  return {label:'Код '+a,short:a,values:raw,source:'Код оси, физическая шкала не подтверждена'}
 }
 export function choices(tag:string,user?:Scale):ViewMode[]{

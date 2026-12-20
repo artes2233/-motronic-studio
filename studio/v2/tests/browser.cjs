@@ -95,6 +95,16 @@ async function run(){
   assert.equal(await p.locator('.cell').first().innerText(),'128')
   await click('2D');await click('3D');await click('Вместе')
   console.log('PASS 99 maps, 51 fields, 2D 3D')
+  const catalog=await p.evaluate(()=>window.MO.maps.map(({tag,rows,cols})=>({tag,rows,cols})))
+  for(const {tag,rows,cols} of catalog){
+   const item=p.locator('.tree button').filter({has:p.locator('code').getByText(tag,{exact:true})})
+   await item.click()
+   assert.equal(await p.locator('.tabs .sel button').first().textContent(),tag)
+   assert.equal(await p.locator('[role=gridcell]').count(),rows*cols,tag)
+  }
+  await p.locator('.tree button').filter({has:p.locator('code').getByText('F0FC',{exact:true})}).click()
+  console.log('PASS each catalog row opens its own tab and complete matrix (99/99, including EF6A 5×1)')
+
   await p.locator('.cell').first().click()
   await p.getByLabel('Значение RAW').fill('135');await click('Применить')
   assert.equal(await p.locator('.cell').first().innerText(),'135')

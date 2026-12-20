@@ -147,6 +147,9 @@ for(const a of listCD){
  assert.deepEqual(Array.from(units.axisView(a.varId,a.raw,'verified').values),Array.from(a.raw,x=>x*40))
  assert.strictEqual(units.axisView(a.varId,a.raw,'raw').values,a.raw)
 }
+for(const a of [null,undefined])for(const mode of ['raw','verified']){
+ const missing=units.axisView(a,[0],mode);assert.equal(missing.short,'—');assert.equal(missing.label,'Без оси');assert.deepEqual(Array.from(missing.values),[0])
+}
 for(const a of [0xD2,0xD3,0xD4,0xD5,0xCB])assert.deepEqual(Array.from(units.axisView(a,[10,20],'verified').values),[10,20])
 for(const map of P.maps)assert.equal(units.cellView(map.tag,'verified'),null)
 assert.equal(units.cellView('F043','xdf-ratio'),null)
