@@ -41,7 +41,7 @@ internal sealed class StudioHost : IDisposable {
      var client=server.AcceptTcpClient();
      ThreadPool.QueueUserWorkItem(x=>{using(client)try{Serve(client);}catch(IOException){}catch(SocketException){}catch(Exception ex){Debug.WriteLine(ex.Message);}});
     }else Thread.Sleep(12);
-    lock(gate)if(monitor!=null&&worker!=null&&!worker.IsCompleted&&clock.ElapsedMilliseconds-lastPoll>30000)monitor.Stop=true;
+    lock(gate)if(monitor!=null&&worker!=null&&!worker.IsCompleted&&clock.ElapsedMilliseconds-lastPoll>30000)monitor.RequestStop("frontend_inactive_30s");
    }catch(Exception){if(!closing)Thread.Sleep(80);}
   }
  }
@@ -72,7 +72,7 @@ internal sealed class StudioHost : IDisposable {
    if(op=="start")Start();
    else if(op!="state"){
     Data.Need(monitor!=null&&fields.Length>=2&&fields[1]==monitor.Id,"Неверный сеанс");
-    if(fields[0]=="stop"&&fields.Length==2)monitor.Stop=true;
+    if(fields[0]=="stop"&&fields.Length==2)monitor.RequestStop("user_stop");
     else if(fields[0]=="crank"&&fields.Length==2)monitor.Crank=true;
     else if(fields[0]=="inputs"&&(fields.Length==5||fields.Length==6)){
      int[] v=fields.Skip(2).Select(k=>int.Parse(k,NumberStyles.None,CultureInfo.InvariantCulture)).ToArray();
@@ -121,7 +121,7 @@ internal sealed class StudioHost : IDisposable {
  public void Dispose(){
   closing=true;server.Stop();
   lock(gate){
-   if(monitor!=null)monitor.Stop=true;
+   if(monitor!=null)monitor.RequestStop("host_close");
    if(worker!=null&&!worker.Wait(1800)){stop.Cancel();worker.Wait();}
    if(stop!=null)stop.Dispose();
    if(profile!=null)Data.Need(profile.Cleanup(),"Windows не подтвердила удаление временного профиля");

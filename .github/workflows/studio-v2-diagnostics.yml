@@ -1,0 +1,32 @@
+name: Studio 2 fault journal
+on:
+  push:
+    branches: [dot/studio-v2-fault-journal]
+    paths: [studio/v2/host/**, studio/v2/tests/VmFailureTapeTest.cs, .github/workflows/studio-v2-diagnostics.yml]
+permissions:
+  contents: read
+jobs:
+  compile-and-test:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: studio/v2
+        shell: cmd
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Compile production Windows host
+        run: call Build.cmd
+      - name: Compile and run bounded local journal test
+        run: |
+          "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /optimize+ /platform:x64 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.VmFailureTapeTest /out:VmFailureTapeTest.exe host\*.cs tests\VmFailureTapeTest.cs
+          if errorlevel 1 exit /b 1
+          VmFailureTapeTest.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Studio2-fault-journal-host
+          path: studio/v2/MotronicStudio2.exe
+          if-no-files-found: error
+          retention-days: 14

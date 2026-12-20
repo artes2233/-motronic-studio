@@ -46,7 +46,11 @@ internal sealed class MapMonitor {
   Data.Need(p>=0&&p<=100&&l>=0&&l<=60&&a>=0&&a<=50&&(hold==0||hold>=800&&hold<=6400),"Параметр вне диапазона");
   lock(sync){Pedal=p;Load=l;Intake=a;Hold=hold;}
  }
- internal volatile bool Crank=true,Stop;
+ internal volatile bool Crank=true;
+ internal volatile bool Stop;
+ readonly VmFailureTape diagnostic=new VmFailureTape();
+ string requestedStop="none";
+ internal void RequestStop(string origin){lock(sync){if(!Stop){requestedStop=origin;Stop=true;}}}
  bool done;
  string state="Ожидание виртуального ЭБУ";
  ReadBlock latest;
@@ -96,7 +100,7 @@ internal sealed class MapMonitor {
   for(long slot=0;;slot++){
    token.ThrowIfCancellationRequested();
    if(Stop){
-    pipe.Send("0 0 0 0 0 0 0 0");
+    pipe.Send("0 0 0 0 0 0 0 0");diagnostic.SentOff();
     Data.Need(pipe.ReadLine()=="OFF "+slot+" "+previous&&pipe.Join()==0,"Нет подтверждения выключения");
     End("Питание выключено");return;
    }
@@ -107,7 +111,8 @@ internal sealed class MapMonitor {
    model.Set(pedal,intake);model.Load=load;model.HoldRpm=hold;
    for(int i=0;i<4;i++)model.Step(.01,null);
    long rpm=(long)Math.Round(model.Rpm*1000);
-   pipe.Send("1 "+rpm+" "+String.Join(" ",model.RawNow().Select(x=>x.ToString(Data.Invariant))));
+   string input="1 "+rpm.ToString(Data.Invariant)+" "+String.Join(" ",model.RawNow().Select(x=>x.ToString(Data.Invariant)));
+   pipe.Send(input);diagnostic.Sent(slot,input);
    var hits=new List<BodyHit>();
    while(true){
     string line=pipe.ReadLine();
@@ -122,7 +127,7 @@ internal sealed class MapMonitor {
        spark=model.Spark,injector=model.Injector,torque=model.Torque,idle=model.Iacv,dwell=model.Dwell,
        fuelCut=model.FuelCut,fan=model.Fan,starter=model.Starter,running=model.Running},
      Ram=a.Skip(7).Select(x=>(int)N(x,255)).ToArray(),Hits=hits.ToArray()};
-    Publish(b);previous=b.End;break;
+    Publish(b);diagnostic.Confirm(slot,line);previous=b.End;break;
    }
    if(slot%125==124)pipe.ProgressBudget();
    long wait=offset+(slot+1)*40-pace.ElapsedMilliseconds;
@@ -131,28 +136,53 @@ internal sealed class MapMonitor {
   }
  }
  internal void Run(string root,string profile,CancellationToken token){
+  var pins=new string[5];
+  Tuple<string,uint?,string> exit=null;
+  DateTime? failureUtc=null;
+  const string lostFrame="Виртуальный процесс завершился без кадра";
   try{
    var assets=Path.Combine(root,"runtime-win");
    var rom=Data.Bounded(Path.Combine(assets,"7951.bin"),32768);
    var mask=Data.Bounded(Path.Combine(assets,"mask.bin"),8192);
    var profileBytes=Data.Bounded(Path.Combine(assets,"normal_dme31.json"),30000);
-   Data.Need(Data.Sha(rom)==Data.B25&&Data.Sha(mask)==Data.Mask&&Data.Sha(profileBytes)=="fdfaf316ae5ef8a31e0e59ce77fb63403aed41e9385a45f83698edb91124cf60","Несовместимые входные данные B25");
+   pins[0]=Data.Sha(rom);pins[1]=Data.Sha(mask);pins[4]=Data.Sha(profileBytes);
+   Data.Need(pins[0]==Data.B25&&pins[1]==Data.Mask&&pins[4]=="fdfaf316ae5ef8a31e0e59ce77fb63403aed41e9385a45f83698edb91124cf60","Несовместимые входные данные B25");
    var meta=Data.Obj(Data.Json().DeserializeObject(Data.Utf8.GetString(profileBytes)));
    var ntc=Data.Arr(meta["ntc"]).Select(Data.Int).ToArray();
    Data.Need(ntc.Length==1024,"Некорректная шкала NTC");
    var exe=Data.Bounded(Path.Combine(assets,"MotronicMapWorker.exe"),8000000);
    var boot=Data.Bounded(Path.Combine(assets,"stand_zero.boot.csv"),4096);
-   Data.Need(Data.Sha(exe)==MonitorPin.Sha&&Data.Sha(boot)=="416c503e269afee9b76a0995add82b8be6dce378fbaf6ba2fc8c5375ad69eb83","Проверка сборки наблюдателя не пройдена");
+   pins[2]=Data.Sha(exe);pins[3]=Data.Sha(boot);
+   Data.Need(pins[2]==MonitorPin.Sha&&pins[3]=="416c503e269afee9b76a0995add82b8be6dce378fbaf6ba2fc8c5375ad69eb83","Проверка сборки наблюдателя не пройдена");
    var work=Path.Combine(Path.GetTempPath(),"MotronicMaps_"+Id);
    Directory.CreateDirectory(work);
    try{
     foreach(var f in new[]{Tuple.Create("7951.bin",rom),Tuple.Create("mask.bin",mask),Tuple.Create("boot.csv",boot),Tuple.Create("MotronicStockR3Worker.exe",exe)})
      using(var o=new FileStream(Path.Combine(work,f.Item1),FileMode.CreateNew,FileAccess.Write))o.Write(f.Item2,0,f.Item2.Length);
     using(var pipe=new IsolatedWorker(work,token,profile)){
-     Data.Need(pipe.IsolationConfirmed,"Не подтверждена изоляция VM");Pump(pipe,ntc,token);
+     try{Data.Need(pipe.IsolationConfirmed,"Не подтверждена изоляция VM");Pump(pipe,ntc,token);}
+     catch(Exception failure){
+      failureUtc=DateTime.UtcNow;
+      try{exit=pipe.SnapshotBeforeCleanup(failure.GetBaseException().Message==lostFrame);}catch(Exception){}
+      throw;
+     }
     }
-   }finally{foreach(string f in new[]{"7951.bin","mask.bin","boot.csv","MotronicStockR3Worker.exe"})File.Delete(Path.Combine(work,f));Directory.Delete(work);}
-  }catch(Exception e){End("Сеанс прерван. "+e.GetBaseException().Message);}
+   }finally{
+    foreach(string f in new[]{"7951.bin","mask.bin","boot.csv","MotronicStockR3Worker.exe"})try{File.Delete(Path.Combine(work,f));}catch(IOException){}catch(UnauthorizedAccessException){}
+    try{Directory.Delete(work);}catch(IOException){}catch(UnauthorizedAccessException){}
+   }
+  }catch(Exception e){
+   var cause=e.GetBaseException();
+   string message="Сеанс прерван. "+cause.Message;
+   string requested;lock(sync)requested=requestedStop;
+   if(token.IsCancellationRequested&&requested=="host_close"){End(message);return;}
+   var status=exit!=null&&exit.Item2.HasValue?" Код выхода VM: "+exit.Item2.Value.ToString(Data.Invariant)+".":" Код выхода VM недоступен.";
+   string kind=cause.Message==lostFrame?"worker_eof":cause.GetType().Name;
+   End(message+status+" Сохраняется аварийный журнал…");
+   try{diagnostic.QueueSave(Id,pins,failureUtc??DateTime.UtcNow,kind,requested,exit,saved=>End(message+status+
+    (saved?" Журнал: %LOCALAPPDATA%\\MotronicStudio2\\VM-Diagnostics\\VM_"+Id+".txt":" Не удалось сохранить аварийный журнал.")));}
+   catch(Exception){End(message+status+" Не удалось сохранить аварийный журнал.");}
+  }
  }
 }
 }

@@ -58,7 +58,8 @@ internal sealed class IsolatedWorker : IDisposable, IStandWorkerFault {
  Timer wall;
  CancellationTokenRegistration cancelled;
  readonly object sync=new object();readonly Action<string> observer;
- byte[] errorBytes=new byte[0];
+ volatile byte[] errorBytes=new byte[0];
+ string stopOrigin;
  const int ErrorCap=262144;
  public bool ErrorOverflow{get;private set;}
  volatile string observationFailure;
@@ -148,7 +149,7 @@ internal sealed class IsolatedWorker : IDisposable, IStandWorkerFault {
    err=new FileStream(new SafeFileHandle(errR,true),FileAccess.Read,4096,false);errR=IntPtr.Zero;
    tx=new StreamWriter(new FileStream(new SafeFileHandle(inW,true),FileAccess.Write,4096,false),Encoding.ASCII){AutoFlush=true,NewLine="\n"};inW=IntPtr.Zero;
    drain=new Thread(Drain){IsBackground=true};drain.Start();
-   wall=new Timer(_=>Stop(),null,45000,Timeout.Infinite);cancelled=token.Register(()=>Stop());
+   wall=new Timer(_=>StopFor("wall_timeout"),null,45000,Timeout.Infinite);cancelled=token.Register(()=>StopFor("host_cancellation"));
    token.ThrowIfCancellationRequested();
    Windows(ResumeThread(p.Thread)!=UInt32.MaxValue,"ResumeThread");
    ok=true;
@@ -193,12 +194,27 @@ internal sealed class IsolatedWorker : IDisposable, IStandWorkerFault {
   using(var dst=new MemoryStream())try{
    var b=new byte[4096];var parser=observer==null?null:new NativeObserverFramer(observer,false);
    int n;while((n=err.Read(b,0,b.Length))>0){
-    if(dst.Length+n>ErrorCap){observationFailure="Превышен общий объём журнала VM";ErrorOverflow=true;Stop();break;}
+    if(dst.Length+n>ErrorCap){observationFailure="Превышен общий объём журнала VM";ErrorOverflow=true;StopFor("stderr_limit_or_framing");break;}
     dst.Write(b,0,n);if(parser!=null)parser.Push(b,n);
    }
-  }catch(IOException){}catch(ObjectDisposedException){}catch(InvalidDataException x){observationFailure=x.Message;ErrorOverflow=true;Stop();}finally{errorBytes=dst.ToArray();}
+  }catch(IOException){}catch(ObjectDisposedException){}catch(InvalidDataException x){observationFailure=x.Message;ErrorOverflow=true;StopFor("stderr_limit_or_framing");}finally{errorBytes=dst.ToArray();}
  }
- public void Stop(){lock(sync){if(job!=IntPtr.Zero)TerminateJobObject(job,126);}}
+ public void Stop(){StopFor("host_stop");}
+ void StopFor(string origin){lock(sync){if(job!=IntPtr.Zero){
+  if(proc!=IntPtr.Zero&&WaitForSingleObject(proc,0)==258&&stopOrigin==null)stopOrigin=origin;
+  TerminateJobObject(job,126);
+ }}}
+ internal Tuple<string,uint?,string> SnapshotBeforeCleanup(bool afterEof){
+  uint? result=null;string cause;
+  if(afterEof&&proc!=IntPtr.Zero)WaitForSingleObject(proc,80);
+  lock(sync){
+   cause=stopOrigin;
+   uint code;
+   if(proc!=IntPtr.Zero&&WaitForSingleObject(proc,0)==WaitOk&&GetExitCodeProcess(proc,out code))result=code;
+  }
+  if(result.HasValue&&drain!=null)drain.Join(80);
+  return Tuple.Create(cause??"none_observed",result,NativeErrorText);
+ }
  public uint Join(){
   Windows(WaitForSingleObject(proc,3000)==WaitOk,"Worker did not exit");
   uint code;Windows(GetExitCodeProcess(proc,out code),"GetExitCodeProcess");
@@ -207,7 +223,7 @@ internal sealed class IsolatedWorker : IDisposable, IStandWorkerFault {
  }
  public void Dispose(){
   if(wall!=null){wall.Dispose();wall=null;}
-  cancelled.Dispose();Stop();
+  cancelled.Dispose();StopFor("dispose_cleanup");
   if(proc!=IntPtr.Zero)WaitForSingleObject(proc,1500);
   if(drain!=null)drain.Join(1200);
   if(tx!=null){try{tx.Dispose();}catch(IOException){}tx=null;}
