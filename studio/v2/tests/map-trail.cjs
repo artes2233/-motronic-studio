@@ -56,3 +56,14 @@ for(const invalid of [{run:'fake'},{source:'M50_MODEL'},{run:null}]){
 }
 assert.deepEqual(trail(null,1),[])
 console.log('PASS map trail: bounded unique recency, duplicate/count join, 2D/1D cells, malformed/foreign/stale rejection, OFF history only and new-run isolation')
+const {lineSegments,MAP_PATH_SAMPLES}=api
+assert.deepEqual(lineSegments(s,1).map(e=>[e.a.address,e.b.address]),[[cpu,cpu+1],[cpu+1,cpu]])
+assert.equal(lineSegments(duplicate,1).length,2)
+const connected=run(null,{frame:{slot:32,tick:10_560_010},history:[sample(0,10),sample(1,320010),sample(2,960010),sample(3,1_280_010),sample(11,1_280_100)]})
+assert.deepEqual(lineSegments(connected,1).map(e=>[e.a.address-cpu,e.b.address-cpu]),[[0,1],[2,3]])
+assert.ok(lineSegments(connected,1).at(-1).opacity>lineSegments(connected,1)[0].opacity)
+const over=run(null,{history:Array.from({length:30},(_,i)=>sample(i%2,1000+i))})
+assert.equal(over.path.get(1).length,MAP_PATH_SAMPLES)
+assert.equal(lineSegments(run(connected,{done:true,frame:null}),1).length,2)
+assert.deepEqual(lineSegments(run(connected,{run:B,frame:null}),1),[])
+console.log('PASS chronological path A→B→A, hard breaks on gaps and nonadjacent cells, fading, bounded history and run isolation')

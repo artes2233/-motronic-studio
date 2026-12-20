@@ -1,5 +1,6 @@
+import MapTraceLine from './MapTraceLine'
 import MafPanel from './MafPanel'
-import {advanceMapTrail,trailForMap,MapTrail} from './mapTrail'
+import {advanceMapTrail,trailForMap,lineSegments,MapTrail} from './mapTrail'
 import DeskControls from './DeskControls'
 import {ViewMode,axisView,choices,cellView,convert,shown,label as viewLabel,rpmCd,angleAe} from './mapUnits'
 import Engine from './Engine'
@@ -38,6 +39,7 @@ function App(){
  const [trailState,setTrailState]=useState<MapTrail|null>(null)
  useEffect(()=>setTrailState(prev=>advanceMapTrail(prev,view,maps,stock)),[view])
  const trailCells=new Map((trailState?.run===view.run?trailForMap(trailState,id):[]).map(p=>[p.address-32768-offset,p]))
+ const traceSegments=useMemo(()=>trailState?.run===view.run?lineSegments(trailState,id):[],[trailState,view.run,id])
  const vhit=f?view.hits.find(x=>x[0]===id):undefined,lit=vhit?vhit[3]-32768-offset:-1
  const row=Math.floor(end/n),col=end%n
  const c0=Math.min(start%n,col),c1=Math.max(start%n,col),r0=Math.min(Math.floor(start/n),row),r1=Math.max(Math.floor(start/n),row)
@@ -247,14 +249,15 @@ function App(){
    <button className={delta?'on':''} title={compare} onClick={()=>showDelta(!delta)}>Δ RAW</button></div>
    <div className={'work '+(mode==='Вместе'?'dual':'')}>
     {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} tabIndex={0} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
-     <div className="matrix" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
+     <div className="matrix traceMatrix" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
       <div className="axis">{yAxis.short}{one?'':'/'+xAxis.short}</div>
       {Array.from({length:n},(_,k)=><div key={k} className="axis" title={one?valueUnit:xAxis.source}>{one?valueUnit:xAxis.values[k]}</div>)}
       {ids.map(i=>{const r=Math.floor(i/n),c=i%n,idx=offset+i,v=bytes[idx],d=v-cmp[idx],trailHit=trailOn?trailCells.get(i):undefined
        return <React.Fragment key={i}>{!c&&<div className="axis" title={yAxis.source}>{yAxis.values[r]}</div>}
        <div role="gridcell" data-i={i} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]+(trailHit?' · История VM; последнее чтение '+(trailHit.tick/8000000).toFixed(3)+' с':'')} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(lit===i?'lit':trailHit?'trailCell':'')} style={{background:delta?(d===0?'#1c2837':d<0?'#7f4249':'#126461'):tint((v-lo)/Math.max(1,hi-lo))}}
         onPointerDown={e=>{if(e.button===0){move(i,e.shiftKey);table.current?.focus()}}} onPointerEnter={e=>{if(e.buttons===1)point(i)}} onDoubleClick={()=>{const el=document.querySelector<HTMLInputElement>('.editing input');el?.focus();el?.select()}}>
-       {delta?(d>0?'+':'')+d:showValue(v)}{lit!==i&&trailHit&&<i className="trailDot" aria-hidden="true"/>}</div></React.Fragment>})}
+       {delta?(d>0?'+':'')+d:showValue(v)}{lit===i&&<i className="traceHead" aria-hidden="true"/>}{lit!==i&&trailHit&&<i className="trailDot" aria-hidden="true"/>}</div></React.Fragment>})}
+      {trailOn&&<MapTraceLine segments={traceSegments} offset={offset} live={!!f}/>}
      </div>
     </div>}
     {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} palette="ocean" selectedCell={{r:row,c:col}} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(row+1))} yUnit={valueUnit} highlightIndex={lit>=0&&(one||Math.floor(lit/n)===row)?(one?lit:lit%n):one?row:col}/>}</div>}
