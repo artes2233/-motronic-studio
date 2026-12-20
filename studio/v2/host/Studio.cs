@@ -85,7 +85,7 @@ internal sealed class StudioHost : IDisposable {
    var hits=v0.Last.Where(x=>x!=null&&v0.Rates[x.Id]>0).Select(x=>new[]{(long)x.Id,x.Tick,x.PC,x.Address,x.Raw,x.Row,x.Col,v0.Rates[x.Id],v0.Totals[x.Id]}).ToArray();
    var tail=v0.History.Take(50).Select(x=>new[]{(long)x.Id,x.Tick,x.PC,x.Address,x.Raw,x.Count}).ToArray();
    return Data.Json().Serialize(new{run=monitor.Id,state=v0.State,done=v0.Done&&worker.IsCompleted,source="B25_VM",
-    frame=b==null?null:new{slot=b.Slot,tick=b.End,rpm=b.Rpm,ect=b.Ect,pedal=b.Pedal,load=b.Load,air=b.Intake,ram=b.Ram},
+    frame=b==null?null:new{slot=b.Slot,tick=b.End,rpm=b.Rpm,ect=b.Ect,pedal=b.Pedal,load=b.Load,air=b.Intake,ram=b.Ram,model=b.Model},
     hits=hits,history=tail,totals=v0.Totals});
   }
  }

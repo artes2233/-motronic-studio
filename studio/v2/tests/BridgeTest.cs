@@ -28,6 +28,10 @@ class BridgeTest{
     if(v["frame"]==null)continue;
     var f=Data.Obj(v["frame"]);long s=Data.Long(f,"slot");
     Data.Need(s>=prev&&Data.Arr(f["ram"]).Length==8,"frame");prev=s;cnt++;
+    var model=Data.Obj(f["model"]);
+    Data.Need(Math.Abs(Convert.ToDouble(model["tpsV"])-Data.Int(f["pedal"])*.05)<1e-6,"TPS sync");
+    Data.Need(Convert.ToDouble(model["mafV"])>=1.9&&Convert.ToDouble(model["mafV"])<=5.05
+     &&Convert.ToDouble(model["battery"])>0&&model["fan"] is bool&&model["fuelCut"] is bool,"model frame");
     if(s>1500&&!gas){Post(h,"inputs/"+id+"/12/21/25");gas=true;}
     if(gas&&!back&&Data.Int(f["pedal"])==12&&Data.Int(f["load"])==21&&Data.Int(f["air"])==25&&Data.Arr(v["hits"]).Length>0){
      Post(h,"inputs/"+id+"/0/11/20");back=true;
@@ -38,6 +42,7 @@ class BridgeTest{
    var off=Post(h,"stop/"+id);Data.Need(off["frame"]==null&&Data.Arr(off["hits"]).Length==0,"off");
    for(int i=0;i<35&&!Data.Bool(off,"done");i++){Thread.Sleep(120);off=Post(h,"state");}
    Data.Need(Data.Bool(off,"done")&&Data.Str(off,"state")=="Питание выключено","worker exit");
+   Console.WriteLine("PASS matched model telemetry incl. TPS, MAF, voltage and flags");
    Console.WriteLine("PASS HTTP loopback + AppContainer + synthetic A/B/A after 60s + OFF. Last slot "+prev+" polls "+cnt);
   }
   Console.WriteLine("PASS profile cleanup / firmware runs 0");

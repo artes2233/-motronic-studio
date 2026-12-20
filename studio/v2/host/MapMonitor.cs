@@ -16,6 +16,8 @@ internal sealed class ReadBlock {
  internal long Slot,End,Steps,Received;
  internal int Pedal,Load,Intake;
  internal double Rpm,Ect;
+ // A value snapshot at the same model step as Rpm. Never expose the mutable plant.
+ internal object Model;
  internal int[] Ram;
  internal BodyHit[] Hits;
 }
@@ -115,7 +117,11 @@ internal sealed class MapMonitor {
     Data.Need(a.Length==15&&a[0]=="S"&&N(a[1],long.MaxValue)==slot&&N(a[2],long.MaxValue)==previous
      &&N(a[5],6800000)==rpm&&N(a[6],99)==hits.Count,"Повреждён кадр VM");
     var b=new ReadBlock{Slot=slot,End=N(a[3],long.MaxValue),Steps=N(a[4],long.MaxValue),Pedal=pedal,Load=load,Intake=intake,
-     Rpm=rpm/1000.0,Ect=model.Ect,Ram=a.Skip(7).Select(x=>(int)N(x,255)).ToArray(),Hits=hits.ToArray()};
+     Rpm=rpm/1000.0,Ect=model.Ect,
+     Model=new{mafV=model.MAFv,tpsV=model.TpsV,battery=model.Ubatt,o2=model.O2,afr=model.Afr,
+       spark=model.Spark,injector=model.Injector,torque=model.Torque,idle=model.Iacv,dwell=model.Dwell,
+       fuelCut=model.FuelCut,fan=model.Fan,starter=model.Starter,running=model.Running},
+     Ram=a.Skip(7).Select(x=>(int)N(x,255)).ToArray(),Hits=hits.ToArray()};
     Publish(b);previous=b.End;break;
    }
    if(slot%125==124)pipe.ProgressBudget();
