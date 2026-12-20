@@ -1,0 +1,221 @@
+{
+  "task_id": "KB44-PATCH-CLAIM-AUDIT-03",
+  "scope": "Read-only provenance and documentary comparison; no execution, disassembly, patch implementation, physical transport or memory writes.",
+  "inputs": {
+    "kb44_sha256": "d95cf9e9c768a7a85798f5c9a89ca834870e6270599c196945c62e8862577909",
+    "bins_zip_sha256": "26b40454d810c34492d533c148a9bce606ccd3e31cc9790607191e16a0fbe39e",
+    "studio_zip_sha256": "52821afeb9a284b2c1c039099503a42f8114ea3daf86c0daf76b066d2954a2b9",
+    "changelog_sha256": "e56613570502ae6abfa13f99988690415ddec5cdfdde3213d44c9e8791d0e793"
+  },
+  "map_status_counts": {
+    "descriptor_and_full_raw_interpolation_verified": 2,
+    "descriptor_and_raw_axes_verified": 97,
+    "scalar_static_reference_verified_not_structural_map": 51
+  },
+  "ram_status_counts": {
+    "VERIFIED_ARCHIVED_TRACE": 5,
+    "VERIFIED_ARCHIVED_VM_RAW_ONLY": 6,
+    "VERIFIED_BYTES; native tests archived": 1,
+    "documented_unverified": 7
+  },
+  "claims": [
+    {
+      "claim": "RAM relocation of all calibrations",
+      "status": "UNVERIFIED_NEW_REVISION",
+      "assessment": "Stock VM shutdown evidence covers all 8192 external SRAM bytes; no guaranteed free region. Stock behavior is not a demonstration of a collision in the new revision.",
+      "kb44_evidence": [
+        {
+          "finding_id": 211,
+          "status": "VERIFIED_VM",
+          "source_name": "Motronic_405_P05_Stock_XRAM_Union.zip",
+          "source_sha256": "691e999c7b89132aeef30b744262013f7cf06c87b8fcda31afff6fc4633b20f8"
+        },
+        {
+          "finding_id": 233,
+          "status": "VERIFIED_VM",
+          "source_name": "Motronic_405_P05_Stock_Shutdown_XRAM_8192.zip",
+          "source_sha256": "7f68199d19832d34d62253a2e0f6efd2969fea3b57af4a7adcb7f4f1ce6b3c86"
+        }
+      ]
+    },
+    {
+      "claim": "99 maps and 51 constants",
+      "status": "STRUCTURE_CONFIRMED_NOT_RUNTIME_COVERAGE",
+      "assessment": "KB44 contains matching counts of structural records and scalar references. Counts do not establish all consumers use the relocated data.",
+      "kb44_evidence": [
+        {
+          "finding_id": 5,
+          "status": "BLOCKER_MAP_2026-12-16",
+          "source_name": "p951_w27c512_full_online_64k.bin",
+          "source_sha256": "5ca017b7a13fcaa4a693da0e4b378e8b9ae4872778b40ffba22ea45f986b8f7b"
+        },
+        {
+          "finding_id": 6,
+          "status": "BLOCKER_MAP_2026-12-16",
+          "source_name": "p951_w27c512_full_online_64k.bin",
+          "source_sha256": "5ca017b7a13fcaa4a693da0e4b378e8b9ae4872778b40ffba22ea45f986b8f7b"
+        }
+      ]
+    },
+    {
+      "claim": "K-line telemetry and claimed link speed",
+      "status": "AUTHOR_CLAIM_ONLY_FOR_NEW_REVISION",
+      "assessment": "Prior host/archived stock evidence exists, but does not qualify the link or frame coverage of this exact new image.",
+      "kb44_evidence": [
+        {
+          "finding_id": 5,
+          "status": "BLOCKER_MAP_2026-12-16",
+          "source_name": "p951_w27c512_full_online_64k.bin",
+          "source_sha256": "5ca017b7a13fcaa4a693da0e4b378e8b9ae4872778b40ffba22ea45f986b8f7b"
+        },
+        {
+          "finding_id": 193,
+          "status": "VERIFIED_ARCHIVED_VM",
+          "source_name": "Motronic_405_Online47_Diolum_ReadOnly_Metadata.zip",
+          "source_sha256": "bb2a042d8e500059f9e4997e76e7dcf62e8e3168464834397bbd4753ba8bb3cb"
+        },
+        {
+          "finding_id": 195,
+          "status": "VERIFIED_HOST",
+          "source_name": "Motronic_405_Online48_ReadOnly_DME31_Profile.zip",
+          "source_sha256": "14fcdab0ec2c1a8d709b6e49f7077d021a0e44ae4a62c93e7ef9b566b1e9f58f"
+        },
+        {
+          "finding_id": 196,
+          "status": "VERIFIED_HOST",
+          "source_name": "Motronic_405_Online49_ADS_Link_Replay.zip",
+          "source_sha256": "9f622cd005062641c631dba980595529a4a19d0cf46f498a6947d8898efcc0e2"
+        },
+        {
+          "finding_id": 252,
+          "status": "VERIFIED_HOST",
+          "source_name": "Motronic_405_Online56_ReadOnly_Host_Logger.zip",
+          "source_sha256": "0a8d14edafbe1443d4124280a2ea3ef3d22d59473f1d252dbb8410757a3b8833"
+        }
+      ]
+    },
+    {
+      "claim": "All data and variables logged",
+      "status": "NOT_ESTABLISHED",
+      "assessment": "The supplied changelog describes a fixed telemetry frame, not proof of comprehensive variable coverage or coherent snapshots.",
+      "kb44_evidence": [
+        {
+          "finding_id": 47,
+          "status": "VERIFIED_ARCHIVED_TRACE",
+          "source_name": "Motronic_405_DOT43_External_Client.zip",
+          "source_sha256": "f321b56674d9103f95b4d4f8ea02715ff22b8d197e4df9183f3835ef8ebf0883"
+        },
+        {
+          "finding_id": 48,
+          "status": "VERIFIED_ARCHIVED_TRACE",
+          "source_name": "Motronic_405_DOT44_Fresh_Shadow.zip",
+          "source_sha256": "925c4eda9cff6cd8a1f33c2dfd8c93156ac652269dd64bcedc5f0f0837d57d65"
+        },
+        {
+          "finding_id": 117,
+          "status": "VERIFIED_ARCHIVED_EVIDENCE",
+          "source_name": "Motronic_405_Online37_Three_Native_SRAM_Windows.zip",
+          "source_sha256": "c602396caa966ce65ef8b856e9d9e4dc9004436f2d494f2d97270cf50ac16854"
+        },
+        {
+          "finding_id": 118,
+          "status": "VERIFIED_ARCHIVED_EVIDENCE",
+          "source_name": "Motronic_405_Online37_Three_Native_SRAM_Windows.zip",
+          "source_sha256": "c602396caa966ce65ef8b856e9d9e4dc9004436f2d494f2d97270cf50ac16854"
+        },
+        {
+          "finding_id": 126,
+          "status": "VERIFIED_ARCHIVED_EVIDENCE",
+          "source_name": "Motronic_405_Online38_Qualified_Write_Continuity.zip",
+          "source_sha256": "ab2e20c57c09225955323bc4ee939b2c2c05970075abbdc54f5c57d8f49e3605"
+        },
+        {
+          "finding_id": 252,
+          "status": "VERIFIED_HOST",
+          "source_name": "Motronic_405_Online56_ReadOnly_Host_Logger.zip",
+          "source_sha256": "0a8d14edafbe1443d4124280a2ea3ef3d22d59473f1d252dbb8410757a3b8833"
+        }
+      ]
+    },
+    {
+      "claim": "Online calibration and restoration",
+      "status": "MODEL_EVIDENCE_ONLY",
+      "assessment": "Earlier model experiment demonstrates a bounded virtual comparison; it is not a physical K-line write or whole-state rollback.",
+      "kb44_evidence": [
+        {
+          "finding_id": 190,
+          "status": "VERIFIED_ARCHIVED_VM",
+          "source_name": "Motronic_405_Online45_Stock_Write_Audit.zip",
+          "source_sha256": "ea82f6ee94fca4547acefec1dbeafdaad8e0e4fd85a2d8b160a81c332a9389f1"
+        },
+        {
+          "finding_id": 260,
+          "status": "VERIFIED_VM",
+          "source_name": "Motronic_405_F8CC_Continuous_VM_Diagnostics.zip",
+          "source_sha256": "3014777c66493846f590ffd739f9c25489900ee3ee8a2286580629152426792f"
+        }
+      ]
+    },
+    {
+      "claim": "Retaining original diagnostics",
+      "status": "UNVERIFIED_NEW_REVISION",
+      "assessment": "Existing host ownership tests and stock namespace audit cannot validate retention in the new image.",
+      "kb44_evidence": [
+        {
+          "finding_id": 199,
+          "status": "VERIFIED_HOST",
+          "source_name": "Motronic_405_Online50_Exclusive_Factory_Online.zip",
+          "source_sha256": "b8b52c1bb3bd1a660efaca3f1010f716885dc148c524a46f0e91966f4cbd3933"
+        },
+        {
+          "finding_id": 205,
+          "status": "VERIFIED_HOST",
+          "source_name": "Motronic_405_Online51_Stock_Hook_Namespace_Audit.zip",
+          "source_sha256": "fc798963118cd44d68fa15ee60b045278c6624029660a8f60703e73c5ae8bae6"
+        }
+      ]
+    },
+    {
+      "claim": "Physical units and sensor scale",
+      "status": "UNVERIFIED",
+      "assessment": "Stock archived raw observations and tester-authored conversions are not physical calibration.",
+      "kb44_evidence": [
+        {
+          "finding_id": 7,
+          "status": "BLOCKER_MAP_2026-12-16",
+          "source_name": "M50B25_KAT_AT_0261200405_1427750_E34.bin",
+          "source_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822"
+        },
+        {
+          "finding_id": 193,
+          "status": "VERIFIED_ARCHIVED_VM",
+          "source_name": "Motronic_405_Online47_Diolum_ReadOnly_Metadata.zip",
+          "source_sha256": "bb2a042d8e500059f9e4997e76e7dcf62e8e3168464834397bbd4753ba8bb3cb"
+        },
+        {
+          "finding_id": 225,
+          "status": "VERIFIED_VM",
+          "source_name": "Motronic_405_P05_Native_Readonly_Transitions_B25.zip",
+          "source_sha256": "b204d89cf4a9f7f0ae75a4c5b4c90199724104781f02f1c1ff0b318d82a521a7"
+        }
+      ]
+    },
+    {
+      "claim": "Windows Studio application readiness",
+      "status": "SOURCE_PRESENT_NOT_BUILD_ACCEPTANCE",
+      "assessment": "Online951.cs exists in supplied ZIP. No independent compilation or execution performed in this cycle.",
+      "kb44_evidence": []
+    }
+  ],
+  "checks": [
+    "3 source SHA matches",
+    "2 ZIP CRC checks",
+    "Online951.cs inventory present",
+    "150 map records",
+    "19 RAM records",
+    "all referenced findings and source identities exist"
+  ],
+  "status": "VERIFIED_HOST_DOCUMENTARY_COMPARISON_ONLY",
+  "limitations": "No functional acceptance of either patch version, no new VM, no runtime tests. No new firmware or KB migration.",
+  "handoff": "Use these evidence boundaries in the canonical passport and release documentation. Preserve both revisions separately. Do not treat M19 interface progress as functional acceptance of the supplied BIN."
+}
