@@ -149,3 +149,9 @@ header .tool:hover{background:#24354a;color:white}
 .power polyline{fill:none;stroke-width:2.5;stroke-linejoin:round}
 @media(max-width:1230px){header .profile{display:none}header .tool{padding:0 5px}}
 @media(max-height:800px){.dump button{height:19px}.dialog{max-height:94vh}.lab{gap:8px}}
+
+.mapUnits{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:center;padding:4px 8px;font-size:11px;color:#b3c9d6;background:#182733}.mapUnits select{margin-left:4px;max-width:225px}.mapUnits small{color:#bdc9b1}
+
+.sensorValues{padding:3px 10px;background:#151f2b}
+.right>.scroll{flex:0 1 auto}
+.right>.hist{min-height:50px;overflow:auto;flex:1}

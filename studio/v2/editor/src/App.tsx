@@ -1,6 +1,7 @@
+import {ViewMode,axisView,choices,cellView,convert,shown,label as viewLabel,rpmCd,angleAe} from './mapUnits'
 import Engine from './Engine'
 import {Xdf,Versions,Finder,Hex,Dyno,blank} from './Panels'
-import {newBook,workspace,unpack,importXdf,linearXdf,tableAt,scaled} from './lab'
+import {newBook,workspace,unpack,importXdf,linearXdf,tableAt} from './lab'
 import React,{useState,useRef,useEffect,useMemo} from 'react'
 import {createRoot} from 'react-dom/client'
 import {stock,maps,scalars,hex,Table,check,bytesOf,corrected,isProject,download,groups,totals,evidence,coverage,addresses} from './project'
@@ -26,6 +27,7 @@ function App(){
  const [op,action]=useState('='),[input,enter]=useState('128'),[inspect,scope]=useState(0)
  const [saved,mark]=useState(stock as Uint8Array)
  const file=useRef<HTMLInputElement>(null),purpose=useRef(''),table=useRef<HTMLDivElement>(null),lastFollow=useRef(0)
+ const [viewMode,chooseView]=useState<ViewMode>('verified')
  const m=maps[id-1],n=m.cols,rows=m.rows,offset=m.dataAddr,at=offset+end,one=n===1
  const vhit=view.hits.find(x=>x[0]===id),lit=vhit?vhit[3]-32768-offset:-1
  const row=Math.floor(end/n),col=end%n
@@ -163,7 +165,7 @@ function App(){
  function power(){
   if(!linked){openEngine();return}
   queued.current=null
-  if(!running){stage([0,11,20,0]);setPage(2);search('');setKnown(false)}
+  if(!running){stage([0,11,20,0]);setKnown(false)}
   call(running?'stop/'+view.run:'start')
  }
  const active=!!view.run
@@ -175,9 +177,14 @@ function App(){
   if(mode==='3D'||mode==='2D')show('Вместе')
   panel('')
  }
+ const modes=choices(m.tag,book.defs[id]),scaleMode=modes.includes(viewMode)?viewMode:'verified'
+ const scale=cellView(m.tag,scaleMode,book.defs[id])
+ const yAxis=axisView(m.yAxis.varId,m.yAxis.raw,scaleMode),xAxis=axisView(m.xAxis.varId,m.xAxis.raw,scaleMode)
+ const showValue=(v:number)=>shown(v,scale)
+ const valueUnit=scale?.unit||'RAW'
  const plot=mode==='3D'&&!one||mode==='Вместе'&&!one
  const chart=one?grid.map(g=>g[0]):grid[row]
- const refCurve=chart.map((_,i)=>cmp[offset+(one?i:row*n+i)])
+ const refCurve=chart.map((_,i)=>convert(cmp[offset+(one?i:row*n+i)],scale))
  const ids=Array.from({length:rows*n},(_,i)=>i)
  const tsv=()=>TableOps.tsv(grid.slice(r0,r1+1).map(g=>g.slice(c0,c1+1).map(String)))
  return <><main inert={engine&&!popup}>
@@ -197,7 +204,7 @@ function App(){
   <div className="space"/><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
  </nav>
  <div className="desk">
-  <aside><div className="bar"><strong>Каталог B25</strong><span className="space"/><code>99 / 51</code></div>
+  <aside><div className="bar"><strong>Каталог B25</strong><span className="space"/><code>{maps.length} карт · {scalars.length} полей</code></div>
    <div className="seg">{side.map((v,i)=><button key={v} className={page===i?'on':''} onClick={()=>{setPage(i);setKnown(false);search('')}}>{v}{i===2?' '+view.hits.length:''}</button>)}</div>
    <div className="find"><input type="search" value={query} placeholder="Карта, адрес, №…" onChange={e=>search(e.target.value)}/>{page!==1&&<label><input type="checkbox" checked={known} onChange={e=>setKnown(e.target.checked)}/> Только изменённые</label>}</div>
    <div className="tree">
@@ -213,6 +220,8 @@ function App(){
    <div className="tabs">{open.map(i=><div className={id===i?'sel':''} key={i}><button onClick={()=>pick(i)}>{maps[i-1].tag}</button>{open.length>1&&<button aria-label={'Закрыть '+maps[i-1].tag} onClick={()=>{const next=open.filter(a=>a!==i);tabs(next);if(i===id)pick(next.at(-1)!)}}>×</button>}</div>)}</div>
    <div className="caption"><div><h2 title={h(m)}>{h(m)}</h2><small>{labels[id]?'Подпись XDF':m.legacy?'Историческая подпись':'Каталог B25'} · {m.rows} × {n} · 8 бит · {hex(offset+32768)}–{hex(offset+32768+rows*n-1)}</small></div>
     <div className="seg">{['Таблица','2D','3D','Вместе'].map(s=><button key={s} disabled={s==='3D'&&one} className={mode===s?'on':''} onClick={()=>show(s)}>{s}</button>)}</div></div>
+   <div className="mapUnits"><label>Отображение <select aria-label="Шкала карты" value={scaleMode} onChange={e=>chooseView(e.target.value as ViewMode)}>{modes.map(k=><option key={k} value={k}>{viewLabel[k]}</option>)}</select></label>
+    <small>{scale?.label||(scaleMode==='raw'?'Отображение байтов без пересчёта':'Ось CD в об/мин; ячейки и остальные оси без доказанной шкалы остаются кодами.')}</small></div>
    <div className="editing bar"><select value={op} aria-label="Операция" onChange={e=>action(e.target.value)}><option>=</option><option>+</option><option>%</option></select>
    <input aria-label="Значение RAW" value={input} onChange={e=>enter(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')edit('change')}}/><button className="apply" onClick={()=>edit('change')}>Применить</button>
    <button onClick={()=>edit('interp')}>Интерполяция</button><button onClick={()=>edit('smooth')}>Сгладить</button>
@@ -221,18 +230,18 @@ function App(){
    <div className={'work '+(mode==='Вместе'?'dual':'')}>
     {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} tabIndex={0} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
      <div className="matrix" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
-      <div className="axis">{hex(m.yAxis.varId??0,2)}{one?'':'/'+hex(m.xAxis.varId??0,2)}</div>
-      {Array.from({length:n},(_,k)=><div key={k} className="axis">{one?'RAW':m.xAxis.raw[k]}</div>)}
+      <div className="axis">{yAxis.short}{one?'':'/'+xAxis.short}</div>
+      {Array.from({length:n},(_,k)=><div key={k} className="axis" title={one?valueUnit:xAxis.source}>{one?valueUnit:xAxis.values[k]}</div>)}
       {ids.map(i=>{const r=Math.floor(i/n),c=i%n,idx=offset+i,v=bytes[idx],d=v-cmp[idx]
-       return <React.Fragment key={i}>{!c&&<div className="axis">{m.yAxis.raw[r]}</div>}
-       <div role="gridcell" data-i={i} title={'CPU '+hex(idx+32768)+' · RAW '+v+' · '+compare+' '+cmp[idx]} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(lit===i?'lit':'')} style={{background:delta?(d===0?'#1c2837':d<0?'#7f4249':'#126461'):tint((v-lo)/Math.max(1,hi-lo))}}
+       return <React.Fragment key={i}>{!c&&<div className="axis" title={yAxis.source}>{yAxis.values[r]}</div>}
+       <div role="gridcell" data-i={i} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(lit===i?'lit':'')} style={{background:delta?(d===0?'#1c2837':d<0?'#7f4249':'#126461'):tint((v-lo)/Math.max(1,hi-lo))}}
         onPointerDown={e=>{if(e.button===0){move(i,e.shiftKey);table.current?.focus()}}} onPointerEnter={e=>{if(e.buttons===1)point(i)}} onDoubleClick={()=>{const el=document.querySelector<HTMLInputElement>('.editing input');el?.focus();el?.select()}}>
-       {delta?(d>0?'+':'')+d:v}</div></React.Fragment>})}
+       {delta?(d>0?'+':'')+d:showValue(v)}</div></React.Fragment>})}
      </div>
     </div>}
-    {mode!=='Таблица'&&<div key={mode+resize+id} className="chart">{plot?<Surface3D grid={grid} xLabels={m.xAxis.raw} yLabels={m.yAxis.raw} xName={'X • '+hex(m.xAxis.varId??0,2)} yName={'Y • '+hex(m.yAxis.varId??0,2)} zUnit="RAW" palette="ocean" selectedCell={{r:row,c:col}} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D values={chart} compareValues={refCurve} labels={one?m.yAxis.raw:m.xAxis.raw} xLabel={one?'RAW':'Строка '+(row+1)} yUnit="RAW" highlightIndex={one?row:col}/>}</div>}
+    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} palette="ocean" selectedCell={{r:row,c:col}} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(row+1))} yUnit={valueUnit} highlightIndex={one?row:col}/>}</div>}
    </div>
-   <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{book.defs[id]&&<span className="green" title="Шкала пользователя">{scaled(book.defs[id],bytes[at])}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit[3])+' · '+vhit[7]+' Б/с':'VM —'}</span></div>
+   <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit[3])+' · '+vhit[7]+' Б/с':'VM —'}</span></div>
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
   </article>
   <aside className="right">
@@ -247,6 +256,14 @@ function App(){
     <div className="seg"><button disabled={!running||busy} onClick={()=>send([0,staged[1],staged[2],staged[3]])}>Газ 0%</button><button disabled={!running||busy} onClick={()=>call('crank/'+view.run)}>Стартер</button></div>
     <label><input type="checkbox" disabled={!running} checked={follow} onChange={e=>auto(e.target.checked)}/> Следовать за картой</label>
    </div>
+   <div className="bar"><strong>Датчики модели</strong><span className="space"/><small>не ответ ЭБУ</small></div>
+   <div className="sensorValues"><div className="pair">ДМРВ <code>{f?f.model.mafV.toFixed(3)+' В':'—'}</code></div>
+   <div className="pair">ДПДЗ <code>{f?f.model.tpsV.toFixed(3)+' В':'—'}</code></div>
+   <div className="pair">Лямбда-зонд <code>{f?f.model.o2.toFixed(3)+' В':'—'}</code></div>
+   <div className="pair">Воздух на впуске <code>{f?f.air.toFixed(1)+' °C':'—'}</code></div></div>
+   <div className="bar"><strong>Наблюдение VM</strong><span className="space"/><small>RAM → шкала DME31</small></div>
+   <div className="sensorValues"><div className="pair" title="CD × 40; это RAM виртуального ЭБУ, не тахометр модели">Обороты ЭБУ <code>{f&&rpmCd(f.ram[0])!==null?rpmCd(f.ram[0])+' об/мин':'—'}</code></div>
+   <div className="pair" title="AE: 78 − 0,75 × код; расчетное значение ЭБУ, не фронт катушки">Угол ЭБУ по AE <code>{f&&angleAe(f.ram[3])!==null?angleAe(f.ram[3])!.toFixed(2)+'°':'—'}</code></div></div>
    <div className="bar"><strong>RAM · HEX</strong><span className="space"/><small>405 VM</small></div>
    <div className="ram">{ram.map((a,k)=><div key={a}>{a}<b>{f?hex(f.ram[k],2):'—'}</b></div>)}</div>
    <div className="bar"><strong>Чтения VM</strong><span className="space"/><small>{view.hits.length} карт</small></div>
@@ -258,7 +275,7 @@ function App(){
  {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className="dialog">
   <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={()=>panel('')}>Закрыть ×</button></div><div className="inside">
   {tools==='Подключение VM'&&<><h3>Открыт автономный редактор</h3><p>Для работы с виртуальным 405 запустите MotronicStudio2.exe из распакованного комплекта Windows. Нажмите «Пуск VM» в открывшейся вкладке. Проект можно перенести через «Сохранить» и «Открыть».</p></>}
-  {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 3</h3><p>Редактор профиля 7951. Строки и столбцы показывают коды осей RAW. Исторические подписи и названия из XDF требуют проверки. Studio XDF сохраняет линейные шкалы, единицы, названия и описания. Из стороннего XDF импортируются только названия для совпавшей геометрии. В проект JSON входят также снимки RAW и заметки.</p>
+  {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 3</h3><p>Редактор профиля 7951. Подтверждённая ось CD показана в об/мин. Для отдельных карт шкалы XDF доступны как гипотезы; редактирование и буфер обмена используют только RAW. Исторические подписи и названия из XDF требуют проверки. Studio XDF сохраняет линейные шкалы, единицы, названия и описания. Из стороннего XDF импортируются только названия для совпавшей геометрии. В проект JSON входят также снимки RAW и заметки.</p>
   <p>Выделите прямоугольник мышью или с Shift. Ctrl+C и Ctrl+V работают с таблицами. Двойной щелчок переводит фокус на ввод RAW. Доступны замена, прибавление, процент, интерполяция и сглаживание. Ctrl+Z и Ctrl+Y отменяют и повторяют правки.</p>
   <p>Кнопка «Сохранить» выгружает JSON. «Экспорт BIN» создаёт копию 32 КБ с пересчётом CAL. Сравнение и счётчик правок работают до пересчёта. Все изменения остаются в проекте. Подключения к автомобилю нет.</p>
   <p>Янтарная рамка обозначает выделение, бирюзовая — чтение байта из штатного B25. Стенд не получает изменения редактора. До первого пуска график воспроизводит архив DME31. В режиме VM график показывает данные модели. CSV содержит до 12 000 наблюдений интерфейса. Для остановки закройте локальный сервер.</p>
