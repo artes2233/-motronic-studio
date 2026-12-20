@@ -1,0 +1,234 @@
+import React,{useState,useRef,useEffect,useMemo} from 'react'
+import {createRoot} from 'react-dom/client'
+import {stock,maps,scalars,hex,Table,check,bytesOf,corrected,isProject,project,restore,download,xdf,readNames,groups,totals,evidence,coverage,addresses} from './project'
+import {TableOps,cellKey,parseCellKey,Cell,diffClusters,countChangedBytes} from './mac'
+import {linked,ram,useMonitor} from './runtime'
+import {Surface3D} from './components/Surface3D'
+import {Curve2D} from './components/Curve2D'
+import Timeline from './Timeline'
+const base='7951 • B25', side=['Карты','Поля','Активные']
+const tint=(v:number)=>'hsl('+(209-v*44)+' 48% '+(20+v*22)+'%)'
+function App(){
+ const vm=useMonitor(),{view,running,busy,call}=vm,f=view.frame
+ const [bytes,setBytes]=useState<Uint8Array>(stock),[cmp,setCmp]=useState<Uint8Array>(stock)
+ const [compare,setCompare]=useState('Сток B25'),[labels,setLabels]=useState<Record<number,string>>({})
+ const [back,undo]=useState<Uint8Array[]>([]),[forward,redo]=useState<Uint8Array[]>([])
+ const [id,select]=useState(27),[open,tabs]=useState([27,58,57]),[page,setPage]=useState(0),[query,search]=useState('')
+ const [start,anchor]=useState(0),[end,point]=useState(0),[mode,show]=useState('Вместе'),[delta,showDelta]=useState(false)
+ const [note,notify]=useState(''),[follow,auto]=useState(false),[tools,panel]=useState(''),[known,setKnown]=useState(false)
+ const [staged,stage]=useState([0,11,20]),[resize,layout]=useState(0)
+ const [op,action]=useState('='),[input,enter]=useState('128'),[inspect,scope]=useState(0)
+ const [saved,mark]=useState(stock as Uint8Array)
+ const file=useRef<HTMLInputElement>(null),purpose=useRef(''),table=useRef<HTMLDivElement>(null),lastFollow=useRef(0)
+ const m=maps[id-1],n=m.cols,rows=m.rows,offset=m.dataAddr,at=offset+end,one=n===1
+ const vhit=view.hits.find(x=>x[0]===id),lit=vhit?vhit[3]-32768-offset:-1
+ const row=Math.floor(end/n),col=end%n
+ const c0=Math.min(start%n,col),c1=Math.max(start%n,col),r0=Math.min(Math.floor(start/n),row),r1=Math.max(Math.floor(start/n),row)
+ const cells=new Set<string>();for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)cells.add(cellKey({r,c}))
+ const changed=useMemo(()=>addresses.filter(i=>bytes[i]!==stock[i]),[bytes])
+ const ranges=useMemo(()=>diffClusters(bytes,cmp,0),[bytes,cmp])
+ const dirty=bytes!==saved&&countChangedBytes(bytes,saved)>0
+ const grid=useMemo(()=>Array.from({length:rows},(_,r)=>Array.from({length:n},(_,c)=>bytes[offset+r*n+c])),[bytes,id])
+ const lo=Math.min(...grid.flat()),hi=Math.max(...grid.flat())
+ const h=(a:Table)=>labels[a.index]||a.title
+ const value=({r,c}:Cell)=>grid[r]?.[c]??null
+ const x=({c}:Cell)=>m.xAxis.raw[c],y=({r}:Cell)=>m.yAxis.raw[r]
+ const valid=(cb:()=>void)=>{try{cb()}catch(e){notify((e as Error).message)}}
+ const move=(i:number,extend=false)=>{if(!extend)anchor(i);point(i);enter(String(bytes[offset+i]));action('=')}
+ function pick(i:number,manual=true){
+  if(manual)auto(false)
+  if(i===id)return
+  select(i);tabs(prev=>prev.includes(i)?prev:[...prev.slice(-6),i]);point(0);anchor(0);enter(String(bytes[maps[i-1].dataAddr]));action('=')
+  if(table.current)table.current.scrollTop=0
+ }
+ useEffect(()=>{if(follow&&f&&view.hits.length&&f.slot-lastFollow.current>=25){
+   const recent=view.hits.reduce((a,b)=>a[1]>b[1]?a:b)
+   pick(recent[0],false);lastFollow.current=f.slot
+ }},[f?.slot,follow])
+ useEffect(()=>{if(!running){auto(false);lastFollow.current=-25}},[running])
+ useEffect(()=>{if(note){const t=setTimeout(()=>notify(''),4800);return()=>clearTimeout(t)}},[note])
+ useEffect(()=>{const onResize=()=>layout(v=>v+1);window.addEventListener('resize',onResize);return()=>window.removeEventListener('resize',onResize)},[])
+ useEffect(()=>{const guard=(e:BeforeUnloadEvent)=>{if(dirty){e.preventDefault();e.returnValue=true}};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard)},[dirty])
+ function replace(b:Uint8Array){
+  if(!countChangedBytes(bytes,b)){notify('Изменений нет');return}
+  undo([...back.slice(-98),bytes]);redo([]);setBytes(b);enter(String(b[at]));action('=')
+ }
+ function history(reverse:boolean){
+  const source=reverse?back:forward,dest=reverse?forward:back
+  if(!source.length)return
+  const b=source.at(-1)!
+  ;(reverse?undo:redo)(source.slice(0,-1));(reverse?redo:undo)([...dest,bytes]);setBytes(b);enter(String(b[at]));action('=')
+ }
+ function apply(vals:Map<string,number>){
+  const next=bytes.slice()
+  check(vals.size>0,'Для этой операции выделите диапазон ячеек')
+  for(const [k,v] of vals){
+   const {r,c}=parseCellKey(k)
+   check(r>=0&&c>=0&&r<rows&&c<n&&Number.isFinite(v)&&v>=0&&v<=255,'Правка выходит за пределы карты или RAW 0…255')
+   next[offset+r*n+c]=Math.round(v)
+  }
+  replace(next)
+ }
+ function edit(kind:string){
+  valid(()=>{
+   if(kind==='smooth')return apply(TableOps.smooth(cells,value,x,y))
+   if(kind==='interp')return apply(TableOps.interpolate(cells,r0===r1?'horizontal':c0===c1?'vertical':'bilinear',value,x,y))
+   const arg=Number(input.replace(',','.'))
+   check(kind==='reset'||(input.trim()&&Number.isFinite(arg)),'Введите число')
+   const vals=new Map<string,number>()
+   cells.forEach(k=>{const {r,c}=parseCellKey(k),i=offset+r*n+c
+    vals.set(k,kind==='reset'?stock[i]:op==='+'?bytes[i]+arg:op==='%'?bytes[i]*(1+arg/100):arg)})
+   apply(vals)
+  })
+ }
+ function paste(s:string){
+  valid(()=>{
+   check(s.length<30000,'Слишком большой диапазон')
+   const vals=new Map<string,number>(),g=TableOps.parseGrid(s)
+   check(g.every(a=>a.length===g[0].length),'Вставьте прямоугольную область')
+   g.forEach((line,r)=>line.forEach((z,c)=>{check(/^\d{1,3}$/.test(z),'Вставьте целые RAW');vals.set(cellKey({r:r0+r,c:c0+c}),+z)}))
+   apply(vals)
+  })
+ }
+ function choose(kind:string){
+  purpose.current=kind;const el=file.current!
+  el.accept=kind==='xdf'?'.xdf,.xml':kind==='project'?'.json,.bin':'.bin'
+  el.value='';el.click()
+ }
+ async function read(item:File){
+  const p=purpose.current
+  try{
+   check(item.size<=3000000,'Слишком большой файл')
+   if(p==='xdf'){const names=readNames(await item.text());setLabels(names);notify('Подписи XDF по совпадению адреса и размера • '+Object.keys(names).length);return}
+   const b=item.name.toLowerCase().endsWith('.json')?restore(await item.text()):bytesOf(new Uint8Array(await item.arrayBuffer()))
+   if(p==='compare'||!isProject(b)){
+    setCmp(b);setCompare(item.name);panel('Сравнение BIN');scope(diffClusters(bytes,b,0)[0]?.start||0)
+    if(p!=='compare')notify('Профиль отличается от B25. Доступно только сравнение.')
+    return
+   }
+   if(dirty&&!confirm('Заменить несохранённый проект?'))return
+   b[0x799c]=stock[0x799c];b[0x799d]=stock[0x799d]
+   setBytes(b);undo([]);redo([]);mark(b);enter(String(b[at]));notify('Открыт проект B25 • '+item.name)
+  }catch(e){notify((e as Error).message)}
+ }
+ const save=()=>{download('B25.studio.json',project(bytes));mark(bytes);notify('Проект сохранён • JSON')}
+ const saveBin=()=>{if(confirm('Экспортировать копию B25 для офлайн-анализа с пересчитанной суммой CAL? Работа с реальным ЭБУ не проверялась.'))download('B25_offline_32K.bin',corrected(bytes))}
+ useEffect(()=>{
+  const key=(e:KeyboardEvent)=>{
+   if(e.key==='Escape'){panel('');return}
+   if(tools||/TEXTAREA|INPUT|SELECT/.test((e.target as HTMLElement).tagName))return
+   const cmd=e.ctrlKey||e.metaKey,k=e.key.toLowerCase()
+   if(cmd&&['z','y','s','a'].includes(k)){e.preventDefault()
+    if(k==='s')save();else if(k==='a'){anchor(0);point(rows*n-1)}else history(k==='z'&&!e.shiftKey)
+   }else if(k.startsWith('arrow')){
+    e.preventDefault();const d:Record<string,number>={arrowleft:-1,arrowright:1,arrowup:-n,arrowdown:n}
+    move(Math.min(rows*n-1,Math.max(0,end+d[k])),e.shiftKey)
+   }
+  }
+  window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)
+ })
+ const q=query.toLowerCase().trim()
+ const list=maps.filter(a=>(!q||(h(a)+' '+a.tag+' '+hex(a.dataAddr)+' '+a.index).toLowerCase().includes(q))&&(page!==2||view.hits.some(z=>z[0]===a.index))&&(!known||changed.some(i=>i>=a.dataAddr&&i<a.dataAddr+a.rows*a.cols)))
+ const allGroups=Array.from(new Set([...Object.keys(groups),...maps.map(a=>a.category)]))
+ const send=(v:number[])=>{stage(v);if(running&&!busy)call('inputs/'+view.run+'/'+v.join('/'))}
+ const active=!!view.run
+ const openHex=()=>{scope(at);panel('Сравнение BIN')}
+ const plot=mode==='3D'&&!one||mode==='Вместе'&&!one
+ const chart=one?grid.map(g=>g[0]):grid[row]
+ const refCurve=chart.map((_,i)=>cmp[offset+(one?i:row*n+i)])
+ const ids=Array.from({length:rows*n},(_,i)=>i)
+ const tsv=()=>TableOps.tsv(grid.slice(r0,r1+1).map(g=>g.slice(c0,c1+1).map(String)))
+ return <main>
+ <header>
+  <div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span><small>2.0</small></div>
+  <div className="profile">BOSCH 405 <span>/</span> M50B25 <span>/</span> SW 7951</div>
+  <div className="space"/><button onClick={()=>panel('О программе')}>Справка</button>
+  <button className={running?'stop':'run'} disabled={busy} onClick={()=>{if(!linked){panel('Подключение VM');return} if(!running){stage([0,11,20]);setPage(2);search('');setKnown(false)}call(running?'stop/'+view.run:'start')}}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>
+ </header>
+ <nav className="bar">
+  <input hidden ref={file} type="file" onChange={e=>{if(e.target.files?.[0])read(e.target.files[0])}}/>
+  <button onClick={()=>choose('project')}>Открыть</button><button onClick={save}>Сохранить{dirty?' •':''}</button>
+  <button onClick={saveBin}>Экспорт BIN</button><button onClick={()=>choose('compare')}>Сравнить…</button><button onClick={openHex}>HEX</button>
+  <em/><button onClick={()=>choose('xdf')}>Подписи XDF</button><button onClick={()=>download('B25_RAW.xdf',xdf(labels))}>↓ XDF</button>
+  <em/><button disabled={!back.length} onClick={()=>history(true)}>↶ Отмена</button><button disabled={!forward.length} onClick={()=>history(false)}>↷ Повтор</button>
+  <div className="space"/><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
+ </nav>
+ <div className="desk">
+  <aside><div className="bar"><strong>Каталог B25</strong><span className="space"/><code>99 / 51</code></div>
+   <div className="seg">{side.map((v,i)=><button key={v} className={page===i?'on':''} onClick={()=>{setPage(i);setKnown(false);search('')}}>{v}{i===2?' '+view.hits.length:''}</button>)}</div>
+   <div className="find"><input type="search" value={query} placeholder="Карта, адрес, №…" onChange={e=>search(e.target.value)}/>{page!==1&&<label><input type="checkbox" checked={known} onChange={e=>setKnown(e.target.checked)}/> Только изменённые</label>}</div>
+   <div className="tree">
+   {page===1?scalars.filter(a=>(a[0]+a[1]).toLowerCase().includes(q)).map(([a,title,width,v])=><button key={a} title={title+' · '+width+' Б'} onClick={()=>{scope(parseInt(a,16)-32768);panel('Сравнение BIN')}}><code>{a}</code><span>{title}</span><small>{v}</small></button>):
+   allGroups.map(group=>{const arr=list.filter(a=>a.category===group);return !!arr.length&&<details key={group} open><summary>{groups[group]||group} <small>{arr.length}</small></summary>
+   {arr.map(a=>{const hit=view.hits.find(z=>z[0]===a.index)
+    return <button title={h(a)+(a.legacy?' • историческая подпись':'')} className={id===a.index?'picked':''} key={a.index} onClick={()=>pick(a.index)}>
+    <code>{a.tag}</code><span>{h(a)}</span><small className={hit?'green':''}>{hit?hit[7]+'/с':a.rows+'×'+a.cols}</small></button>})}</details>})}
+   {page!==1&&!list.length&&<p>{page===2?'Нет текущих чтений VM':'Совпадений нет'}</p>}
+   </div><button className="arch" onClick={()=>panel('Покрытие карт')}>Архив B25 · 61 из 99 карт ↗</button>
+  </aside>
+  <article>
+   <div className="tabs">{open.map(i=><div className={id===i?'sel':''} key={i}><button onClick={()=>pick(i)}>{maps[i-1].tag}</button>{open.length>1&&<button aria-label={'Закрыть '+maps[i-1].tag} onClick={()=>{const next=open.filter(a=>a!==i);tabs(next);if(i===id)pick(next.at(-1)!)}}>×</button>}</div>)}</div>
+   <div className="caption"><div><h2 title={h(m)}>{h(m)}</h2><small>{labels[id]?'Подпись XDF':m.legacy?'Историческая подпись':'Каталог B25'} · {m.rows} × {n} · 8 бит · {hex(offset+32768)}–{hex(offset+32768+rows*n-1)}</small></div>
+    <div className="seg">{['Таблица','2D','3D','Вместе'].map(s=><button key={s} disabled={s==='3D'&&one} className={mode===s?'on':''} onClick={()=>show(s)}>{s}</button>)}</div></div>
+   <div className="editing bar"><select value={op} aria-label="Операция" onChange={e=>action(e.target.value)}><option>=</option><option>+</option><option>%</option></select>
+   <input aria-label="Значение RAW" value={input} onChange={e=>enter(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')edit('change')}}/><button className="apply" onClick={()=>edit('change')}>Применить</button>
+   <button onClick={()=>edit('interp')}>Интерполяция</button><button onClick={()=>edit('smooth')}>Сгладить</button>
+   <button onClick={()=>edit('reset')}>Вернуть сток</button><span className="space"/>
+   <button className={delta?'on':''} title={compare} onClick={()=>showDelta(!delta)}>Δ RAW</button></div>
+   <div className={'work '+(mode==='Вместе'?'dual':'')}>
+    {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} tabIndex={0} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
+     <div className="matrix" style={{gridTemplateColumns:'minmax(40px,1.2fr) repeat('+n+',minmax(29px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(18px,1fr))'}}>
+      <div className="axis">{hex(m.yAxis.varId??0,2)}{one?'':'/'+hex(m.xAxis.varId??0,2)}</div>
+      {Array.from({length:n},(_,k)=><div key={k} className="axis">{one?'RAW':m.xAxis.raw[k]}</div>)}
+      {ids.map(i=>{const r=Math.floor(i/n),c=i%n,idx=offset+i,v=bytes[idx],d=v-cmp[idx]
+       return <React.Fragment key={i}>{!c&&<div className="axis">{m.yAxis.raw[r]}</div>}
+       <div role="gridcell" data-i={i} title={'CPU '+hex(idx+32768)+' · RAW '+v+' · '+compare+' '+cmp[idx]} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(lit===i?'lit':'')} style={{background:delta?(d===0?'#1c2837':d<0?'#7f4249':'#126461'):tint((v-lo)/Math.max(1,hi-lo))}}
+        onPointerDown={e=>{if(e.button===0){move(i,e.shiftKey);table.current?.focus()}}} onPointerEnter={e=>{if(e.buttons===1)point(i)}} onDoubleClick={()=>{const el=document.querySelector<HTMLInputElement>('.editing input');el?.focus();el?.select()}}>
+       {delta?(d>0?'+':'')+d:v}</div></React.Fragment>})}
+     </div>
+    </div>}
+    {mode!=='Таблица'&&<div key={mode+resize+id} className="chart">{plot?<Surface3D grid={grid} xLabels={m.xAxis.raw} yLabels={m.yAxis.raw} xName={'X • '+hex(m.xAxis.varId??0,2)} yName={'Y • '+hex(m.yAxis.varId??0,2)} zUnit="RAW" palette="ocean" selectedCell={{r:row,c:col}} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D values={chart} compareValues={refCurve} labels={one?m.yAxis.raw:m.xAxis.raw} xLabel={one?'RAW':'Строка '+(row+1)} yUnit="RAW" highlightIndex={one?row:col}/>}</div>}
+   </div>
+   <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span><span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit[3])+' · '+vhit[7]+' Б/с':'VM —'}</span></div>
+   <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
+  </article>
+  <aside className="right">
+   <div className="bar"><strong>Стенд M50B25</strong><span className="space"/><small className={f?'green':''}>{f?'● LIVE':'● OFF'}</small></div>
+   <div className="scroll"><div className="meter"><small>ОБОРОТЫ МОДЕЛИ</small><div><b>{f?Math.round(f.rpm):'—'}</b> об/мин</div><div className="track"><i style={{width:(f?f.rpm/68:0)+'%'}}/></div>
+   <div className="state">{view.state}</div>
+   <div className="pair">ОЖ модели <code>{f?f.ect.toFixed(1)+' °C':'—'}</code></div>
+   <div className="pair">Время VM <code>{f?(f.tick/8e6).toFixed(2)+' с':'—'}</code></div></div>
+   <div className="controls">
+    {['Педаль','Нагрузка','Впуск'].map((name,k)=><label key={name}><div className="pair">{name} <code>{staged[k]}{k===2?' °C':' %'}</code></div><input aria-label={name} type="range" min={0} max={[100,60,50][k]} value={staged[k]} disabled={!running} onChange={e=>stage(staged.map((v,j)=>k===j?+e.target.value:v))} onPointerUp={e=>send(staged.map((v,j)=>k===j?+e.currentTarget.value:v))} onKeyUp={()=>send(staged)}/></label>)}
+    <div className="applied">Применено · {f?f.pedal+'% / '+f.load+'% / '+f.air+' °C':'—'}</div>
+    <div className="seg"><button disabled={!running||busy} onClick={()=>send([0,staged[1],staged[2]])}>Газ 0%</button><button disabled={!running||busy} onClick={()=>call('crank/'+view.run)}>Стартер</button></div>
+    <label><input type="checkbox" disabled={!running} checked={follow} onChange={e=>auto(e.target.checked)}/> Следовать за картой</label>
+   </div>
+   <div className="bar"><strong>RAM · HEX</strong><span className="space"/><small>405 VM</small></div>
+   <div className="ram">{ram.map((a,k)=><div key={a}>{a}<b>{f?hex(f.ram[k],2):'—'}</b></div>)}</div>
+   <div className="bar"><strong>Чтения VM</strong><span className="space"/><small>{view.hits.length} карт</small></div>
+   <div className="hist">{view.history.length?<><small>{f?'Последние события':'История сеанса'} · {view.run?.slice(0,8)}</small>{view.history.map(([a,t,pc,addr,v],i)=><button key={i} title={'PC '+hex(pc)+' · Такт '+t} onClick={()=>pick(a)}><code>{maps[a-1].tag}</code><span>{hex(addr)}</span><b>{v}</b></button>)}</>:<p>Здесь появятся фактические чтения виртуального 405.</p>}</div></div>
+  </aside>
+ </div>
+ <footer><span className="green">●</span> {base} <span>·</span> Только виртуальный стенд <span className="space"/>{running?'VM использует сток':'Проект офлайн'} · {changed.length} изм. <span>│</span> База · {compare.slice(0,28)} <span>│</span> {active?'Сеанс '+view.run?.slice(0,8):'График · архив'}</footer>
+ {note&&<div className="toast" role="status" onClick={()=>notify('')}>{note}</div>}
+ {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className="dialog">
+  <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={()=>panel('')}>Закрыть ×</button></div><div className="inside">
+  {tools==='Подключение VM'&&<><h3>Открыт автономный редактор</h3><p>Для работы с виртуальным 405 запустите MotronicStudio2.exe из распакованного комплекта Windows. Нажмите «Пуск VM» в открывшейся вкладке. Проект можно перенести через «Сохранить» и «Открыть».</p></>}
+  {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 1</h3><p>Редактор профиля 7951. Строки и столбцы показывают коды осей RAW. Исторические подписи и названия из XDF требуют проверки. XDF переносит только названия при совпадении адреса, разрядности и размеров.</p>
+  <p>Выделите прямоугольник мышью или с Shift. Ctrl+C и Ctrl+V работают с таблицами. Двойной щелчок переводит фокус на ввод RAW. Доступны замена, прибавление, процент, интерполяция и сглаживание. Ctrl+Z и Ctrl+Y отменяют и повторяют правки.</p>
+  <p>Кнопка «Сохранить» выгружает JSON. «Экспорт BIN» создаёт копию 32 КБ с пересчётом CAL. Сравнение и счётчик правок работают до пересчёта. Все изменения остаются в проекте. Подключения к автомобилю нет.</p>
+  <p>Янтарная рамка обозначает выделение, бирюзовая — чтение байта из штатного B25. Стенд не получает изменения редактора. До первого пуска график воспроизводит архив DME31. В режиме VM график показывает данные модели. CSV содержит до 12 000 наблюдений интерфейса. Для остановки закройте локальный сервер.</p>
+  <p>Операции над таблицами и сравнение • MacTuner © 2026 leonsuv, MIT. React © Meta Platforms, Inc. Лицензии включены в Studio.html.</p></>}
+  {tools==='Правки'&&<><p>Изменено ячеек относительно B25 · {changed.length}</p>{changed.map(i=>{const a=maps.find(z=>z.dataAddr<=i&&z.dataAddr+z.rows*z.cols>i)!;return <button className="diff" key={i} onClick={()=>{pick(a.index);point(i-a.dataAddr);anchor(i-a.dataAddr);enter(String(bytes[i]));panel('')}}>{a.tag}　 CPU {hex(i+32768)}　 {stock[i]} → {bytes[i]}</button>})}</>}
+  {tools==='Сравнение BIN'&&<><div className="bar"><strong>{compare}</strong> · Различий {countChangedBytes(bytes,cmp)}<div className="space"/><button onClick={()=>{setCmp(stock);setCompare('Сток B25')}}>База B25</button></div>
+   <p>Слева проект, справа база. Смещения BIN в HEX. Переход к адресу CPU <input key={inspect} defaultValue={hex(32768+inspect)} style={{width:75}} onKeyDown={e=>{if(e.key==='Enter')valid(()=>{const a=e.currentTarget.value.trim();check(/^[89a-f][0-9a-f]{3}$/i.test(a),'Адрес от 8000 до FFFF');scope(parseInt(a,16)-32768)})}}/> ↵</p>
+   <div className="hex">{Array.from({length:12},(_,i)=>Math.min(32768-192,Math.max(0,Math.floor(inspect/16)*16-64))+16*i).map(z=><div key={z}><code>{hex(z)}</code>{[bytes,cmp].map((buf,k)=><span key={k}>{Array.from(buf.slice(z,z+16),(b,i)=><b key={i} className={(bytes[z+i]!==cmp[z+i]?'gold ':'')+(z+i===inspect?'focus':'')}>{hex(b,2)} </b>)}</span>)}</div>)}</div>
+   <div className="bar"><button disabled={inspect<16} onClick={()=>scope(Math.max(0,inspect-128))}>↑ Назад</button><button disabled={inspect>=32752} onClick={()=>scope(Math.min(32767,inspect+128))}>↓ Вперёд</button><div className="space"/>{ranges.length} диапазонов</div>
+   {ranges.map(r=><button className="diff" key={r.start} onClick={()=>scope(r.start)}>{hex(r.start)}–{hex(r.end-1)}　{r.changedBytes} Б　 CPU {hex(r.start+32768)}</button>)}</>}
+  {tools==='Покрытие карт'&&<><h3>Архив виртуального B25 · 662,04 с</h3><p>6 305 111 чтений байтов в 8 режимах. Отсутствие чтений в этом прогоне не исключает работу карты в других условиях.</p><button onClick={()=>download('B25_coverage.csv',coverage)}>↓ CSV · 792 строки</button>
+   <table><thead><tr><th>Карта</th><th>Название</th><th>Байт</th><th>Режимов</th></tr></thead><tbody>{maps.map((a,i)=><tr key={a.tag} onClick={()=>{pick(i+1);panel('')}}><td>{a.tag}</td><td>{h(a)}</td><td>{totals[i].toLocaleString('ru')}</td><td>{evidence.filter(r=>r[8]===a.tag&&+r[11]>0).length}/8</td></tr>)}</tbody></table></>}
+  </div></section></div>}
+ </main>
+}
+createRoot(document.getElementById('root')!).render(<App/>)

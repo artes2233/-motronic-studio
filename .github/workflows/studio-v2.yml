@@ -3,7 +3,8 @@ on:
   push:
     branches: [studio/v2-desktop]
     paths:
-      - "studio/v2/**"
+      - "studio/v2/host/**"
+      - "studio/v2/tests/BridgeTest.cs"
       - ".github/workflows/studio-v2.yml"
 permissions:
   contents: read
