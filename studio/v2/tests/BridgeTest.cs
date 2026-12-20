@@ -26,13 +26,13 @@ class BridgeTest{
     var v=Post(h,"state");
     Data.Need(Data.Str(v,"run")==id&&!Data.Bool(v,"done"),Data.Str(v,"state"));
     if(v["frame"]==null)continue;
-    var f=Data.Obj(v["frame"]);long s=Data.Long(f["slot"]);
+    var f=Data.Obj(v["frame"]);long s=Data.Long(f,"slot");
     Data.Need(s>=prev&&Data.Arr(f["ram"]).Length==8,"frame");prev=s;cnt++;
     if(s>1500&&!gas){Post(h,"inputs/"+id+"/12/21/25");gas=true;}
     if(gas&&!back&&Data.Int(f["pedal"])==12&&Data.Int(f["load"])==21&&Data.Int(f["air"])==25&&Data.Arr(v["hits"]).Length>0){
      Post(h,"inputs/"+id+"/0/11/20");back=true;
     }
-    if(s>=1600&&back&&Data.Int(f["pedal"])==0&&Data.Arr(v["hits"]).Any(x=>Data.Long(Data.Arr(x)[1])>1500L*320000))break;
+    if(s>=1600&&back&&Data.Int(f["pedal"])==0&&Data.Arr(v["hits"]).Any(x=>Convert.ToInt64(Data.Arr(x)[1])>1500L*320000))break;
    }
    Data.Need(prev>=1600&&back&&cnt>100,"A/B/A");
    var off=Post(h,"stop/"+id);Data.Need(off["frame"]==null&&Data.Arr(off["hits"]).Length==0,"off");
