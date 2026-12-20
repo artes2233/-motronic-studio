@@ -1,0 +1,4376 @@
+{
+  "schema": "motronic405.stock_rom_scalar_evidence.v1",
+  "scope": "READ_ONLY_ROM_CATALOG_NOT_MAPS_NOT_TELEMETRY",
+  "kb44_sqlite_sha256": "d95cf9e9c768a7a85798f5c9a89ca834870e6270599c196945c62e8862577909",
+  "sources": {
+    "kb44": {
+      "library_file_id": "libfile_fde3_f-01af1878e1d8819188e34ab10690ca4c_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "9410df21ce2de9c35907d7c37d6e58dbd66f0ca015321aa7831ceaedd260f42a",
+      "locator": "kb31_catalog_reconciliation; maps; instructions; cfg_added_v15"
+    },
+    "kb31": {
+      "library_file_id": "libfile_fde3_f-b7b2a05bf4c08191b3d9271d7b12700d_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "36b804a90bc060f0f0e10b38a06d647ecc7b8b47a51dec19ad99b1c882e3a0ee",
+      "locator": "README.md:2; catalog_reconciled.csv"
+    },
+    "m6": {
+      "library_file_id": "libfile_fde3_f-171c200f899c8191ac1a51317652ef24_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "404f04396da6d0143e386531b035eec811d9e9155443e6f5869c36af406cb918",
+      "locator": "README_RU.md:16; observations/witness.json"
+    },
+    "dot48": {
+      "library_file_id": "libfile_fde3_f-035ace35e9b4819193d429d03a979fcd_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "07087853fc12205443672aa235f3230917b81909af3f164922889e5eae4da733",
+      "locator": "coord48/README.md:8–10",
+      "kb44_source_id": 17
+    },
+    "dot49": {
+      "library_file_id": "libfile_fde3_f-ef57f215e30c8191ae9174013dd3f028_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "562c23131ea6e72b30d449ad5f70b9ac1956be9b29dee52c31da5fa7a4c9138b",
+      "locator": "coord49/README.md:5–10",
+      "kb44_source_id": 47
+    },
+    "fuelcut": {
+      "library_file_id": "libfile_fde3_f-6f09268cc5a881919bb7d3b19e70363e_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "385a9ffb2cbf47cdcf287949621acbca7c3c865c261b271fe77f419b41d242b0",
+      "locator": "agent_fuel_cut/README.md:7,12–15",
+      "kb44_source_id": 131
+    },
+    "fuel_floor": {
+      "library_file_id": "libfile_fde3_f-81aa9ae7f7c4819184197e7c0f906604_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "17aa14fe2dc49300dbed03c7da8ceb51a05e43e85a11da4e280ea1143fc703ee",
+      "locator": "README.md:2,10–14",
+      "kb44_source_id": 110
+    },
+    "adc6": {
+      "library_file_id": "libfile_fde3_f-789fff196ba08191a9eeeb0068e30316_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "2e2a3aa68d36280c805e5b46b211fb120f4348947dff30f108a292db8f59d285",
+      "locator": "agent_4114/README.md:4–12",
+      "kb44_source_id": 122
+    },
+    "adapt4114": {
+      "library_file_id": "libfile_fde3_f-e5163b0f06dc8191b5b3db405305b55b_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "873803fa41e239b45735389595cb3570516210fbbd5bbb5b2dd24a85cacb79aa",
+      "locator": "agent_4114_life/README.md:6–11; agent_4114_life/evidence/b25.cc33_changes.csv:2",
+      "kb44_source_id": 156
+    },
+    "c968": {
+      "library_file_id": "libfile_fde3_f-18eef4d8ace081918903d14c66e0f22b_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "d3b96bcba0647a8f0dcf01f5d536a5e1945713f41b4fada2f38cdb6d0ba7cf6d",
+      "locator": "agent_c968/README.md:6,11,13",
+      "kb44_source_id": 174
+    },
+    "v30": {
+      "library_file_id": "libfile_fde3_f-8a09f945e5f4819197fefc74377d6ceb_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "dfdc503ce1ac262e5307385d8a809efe04da8155f603bb413dd8d4e1a134392d",
+      "locator": "docs_ledger/v30/README.md:5–11",
+      "kb44_source_id": 34
+    },
+    "idle": {
+      "library_file_id": "libfile_fde3_f-587409d24a2c819199756a9f95caab5e_95bc02ee52f081919164aa33f980b9a6",
+      "archive_sha256": "1749bbf8e15dfa9af2c860979c1cd5a8d21674230c00383dcd84c5164c3e980d",
+      "locator": "README.md:10–15",
+      "kb44_source_id": 124
+    }
+  },
+  "profiles": {
+    "b25": {
+      "profile_id": "b25",
+      "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+      "mask_sha256": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+      "rom_size_bytes": 32768,
+      "external_rom_cpu_base": 32768,
+      "provenance": "PROJECT_EXACT_ORIGINAL_REFERENCE_NOT_FACTORY_AUTHENTICATION",
+      "boot_bases_used": {
+        "RW68": 59904,
+        "RW6A": 60158
+      }
+    },
+    "b20": {
+      "profile_id": "b20",
+      "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+      "mask_sha256": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+      "rom_size_bytes": 32768,
+      "external_rom_cpu_base": 32768,
+      "provenance": "PROJECT_EXACT_ORIGINAL_REFERENCE_NOT_FACTORY_AUTHENTICATION",
+      "boot_bases_used": {
+        "RW68": 59904,
+        "RW6A": 60158
+      }
+    },
+    "cfaf": {
+      "profile_id": "cfaf",
+      "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+      "mask_sha256": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+      "rom_size_bytes": 32768,
+      "external_rom_cpu_base": 32768,
+      "provenance": "PROJECT_EXACT_ORIGINAL_REFERENCE_NOT_FACTORY_AUTHENTICATION",
+      "boot_bases_used": {
+        "RW68": 59904,
+        "RW6A": 60158
+      }
+    }
+  },
+  "primary_profile": "b25",
+  "empty_physical_calibration": true,
+  "base_evidence": {
+    "stock_boot_descriptor_cpu": 64982,
+    "stock_boot_descriptor_hex": "FDD6",
+    "file_offset": 32214,
+    "descriptor_byte_order": "high_byte_then_low_byte_not_scalar_endianness",
+    "descriptor_bytes_hex": "ea00eafeebfaf8ce",
+    "separate_from_catalog": true,
+    "source_keys": [
+      "m6",
+      "kb44"
+    ],
+    "mask_origin_pc_hex": [
+      "2F67",
+      "2F6B",
+      "2F70",
+      "2F74",
+      "2F79",
+      "2F7D"
+    ]
+  },
+  "counts": {
+    "kb44_structural_candidate_rows": 51,
+    "unique_cpu_addresses": 51,
+    "raw_verified_b25": 51,
+    "raw_verified_all_profiles": 153,
+    "raw_by_access_width": {
+      "byte": 32,
+      "word": 19
+    },
+    "verified_static_references_per_profile": {
+      "b25": 65,
+      "b20": 65,
+      "cfaf": 65
+    },
+    "b25_reader_proof_routes": {
+      "KB44_cfg_added_v15_length_and_per_ROM_bytes": 4,
+      "KB44_instructions": 60,
+      "Native_Fuel_Cut_Restore_README_line_12": 1
+    },
+    "b25_function_roles_verified": 20,
+    "b25_role_confidence_split": {
+      "NATIVE_STOCK_ARCHIVE": 10,
+      "ORIGINAL_CODE_ISOLATED_ARCHIVE": 3,
+      "STATIC_DIRECT_AND_ARCHIVE_CONTEXT": 7
+    },
+    "featured_b25": 9,
+    "other_known_b25": 11,
+    "audit_only_b25": 31,
+    "audit_only_technical_packed_records": 1,
+    "physical_units_proven": 0,
+    "b20_raw_values_different_from_b25": 25,
+    "cfaf_raw_values_different_from_b25": 0
+  },
+  "import_contract": {
+    "match_profile_fields": [
+      "rom_sha256",
+      "mask_sha256"
+    ],
+    "match_join_fields": [
+      "id",
+      "profile_id",
+      "rom_sha256"
+    ],
+    "default_stage": "READ_ONLY",
+    "default_views": [
+      "featured",
+      "known_stock_constants"
+    ],
+    "never_route_to": [
+      "live_telemetry",
+      "write_controls",
+      "map_geometry"
+    ],
+    "null_physical_unit": "не установлено; не подставлять RMS, мс, °C, %, AFR, kg/h либо rpm",
+    "null_signedness": "семантика знака не установлена, raw_bits_unsigned только печать битов",
+    "nonprimary_profiles": "Разрешается связывать только проверенные байты, адреса и ширину; B25 роль и signedness не наследуются автоматически.",
+    "static_references": "Статическое совпадение ссылки не означает, что потребитель исполнился в текущем сеансе."
+  },
+  "entries": [
+    {
+      "id": "m405.rom_scalar.ea16.w2",
+      "stable_index": 1,
+      "cpu_address": 59926,
+      "cpu_address_hex": "EA16",
+      "file_offset": 27158,
+      "file_offset_hex": "6A16",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Коэффициент расчёта нагрузки K_ti",
+      "role": "В наблюдавшихся штатных ветвях слово является делителем расчёта 44CC и множителем расчёта 44D0. Это не время впрыска и не пропускная способность форсунки.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": "Нормальная ветвь: 44D0 = min(44D2, floor(2 × R8C × K_ti / WORD4472)), WORD4472 > 0. В подтверждённой ветви C33E–C356: 44CC = uint16(floor(25 × R49 × WORD4472 / K_ti) + BYTE465B).",
+      "studio_visibility": "featured",
+      "confidence": "NATIVE_STOCK_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -1,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "K_ti",
+        "legacy_unverified_group": "Впрыск"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 49994,
+          "cpu_pc_hex": "C34A",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 22,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8f68161c",
+          "decoded_assembly_evidence": "divu     R1C, 16[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 57969,
+          "cpu_pc_hex": "E271",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 22,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "4f6916008c40",
+          "decoded_assembly_evidence": "MULU   r40, r8C, 0x0016[r68]",
+          "evidence_locator": "KB44_cfg_added_v15_length_and_per_ROM_bytes",
+          "in_prior_KB44_instructions_table": false,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "d6a9",
+          "raw_bits_unsigned": 43478,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "d8b4",
+          "raw_bits_unsigned": 46296,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "d6a9",
+          "raw_bits_unsigned": 43478,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "fuel_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C34A",
+          "E271"
+        ],
+        "source_keys": [
+          "dot49",
+          "dot48"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea18.w2",
+      "stable_index": 2,
+      "cpu_address": 59928,
+      "cpu_address_hex": "EA18",
+      "file_offset": 27160,
+      "file_offset_hex": "6A18",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Порог отсечки по слову скорости",
+      "role": "Когда BC.1=0, C5.6 выставляется при R40 больше этого слова. BC.1 имеет отдельный путь; деление RAW на условный RPM не применяется.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": "C5.6 = BC.1 OR (R40 > EA18) в проверенной ветви.",
+      "studio_visibility": "featured",
+      "confidence": "NATIVE_STOCK_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27160,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Порог C5.6",
+        "legacy_unverified_group": "Обороты"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 57477,
+          "cpu_pc_hex": "E085",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 24,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b681840",
+          "decoded_assembly_evidence": "CMP R40,18[R68]",
+          "evidence_locator": "Native_Fuel_Cut_Restore_README_line_12",
+          "in_prior_KB44_instructions_table": false,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "9065",
+          "raw_bits_unsigned": 26000,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "9065",
+          "raw_bits_unsigned": 26000,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "9065",
+          "raw_bits_unsigned": 26000,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "fuel_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "E085",
+          "E089",
+          "E08B"
+        ],
+        "source_keys": [
+          "fuelcut"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea1a.w2",
+      "stable_index": 3,
+      "cpu_address": 59930,
+      "cpu_address_hex": "EA1A",
+      "file_offset": 27162,
+      "file_offset_hex": "6A1A",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Минимальный RAW результата 44D8",
+      "role": "Нижняя граница R42 перед публикацией 44D8 по ветви E4C9–E4D5; не минимальная длительность физического импульса.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": "При проходе проверки нижней границы R42 ← max(R42, EA1A).",
+      "studio_visibility": "featured",
+      "confidence": "NATIVE_STOCK_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27162,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Минимум 44D8",
+        "legacy_unverified_group": "Впрыск"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 58569,
+          "cpu_pc_hex": "E4C9",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 26,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b691a0042",
+          "decoded_assembly_evidence": "CMP    r42, 0x001A[r68]",
+          "evidence_locator": "KB44_cfg_added_v15_length_and_per_ROM_bytes",
+          "in_prior_KB44_instructions_table": false,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 58576,
+          "cpu_pc_hex": "E4D0",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 26,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "a3691a0042",
+          "decoded_assembly_evidence": "LD     r42, 0x001A[r68]",
+          "evidence_locator": "KB44_cfg_added_v15_length_and_per_ROM_bytes",
+          "in_prior_KB44_instructions_table": false,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "f401",
+          "raw_bits_unsigned": 500,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "f401",
+          "raw_bits_unsigned": 500,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "f401",
+          "raw_bits_unsigned": 500,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "fuel_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "E4C9",
+          "E4D0",
+          "E4D5"
+        ],
+        "source_keys": [
+          "fuel_floor"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea1c.w2",
+      "stable_index": 4,
+      "cpu_address": 59932,
+      "cpu_address_hex": "EA1C",
+      "file_offset": 27164,
+      "file_offset_hex": "6A1C",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Нейтральный RAW краткой коррекции",
+      "role": "При отказе гейта C651 загружает это WORD в R26; C689 публикует в 44DE. Это внутренняя опора, не физическое λ.",
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "featured",
+      "confidence": "NATIVE_STOCK_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27164,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "База 44DE",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 50702,
+          "cpu_pc_hex": "C60E",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 28,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "a3691c0026",
+          "decoded_assembly_evidence": "ld       R26, 001C[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 50769,
+          "cpu_pc_hex": "C651",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 28,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "a3691c0026",
+          "decoded_assembly_evidence": "ld       R26, 001C[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 52193,
+          "cpu_pc_hex": "CBE1",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 28,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "6b691c001c",
+          "decoded_assembly_evidence": "sub      R1C, 001C[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 53074,
+          "cpu_pc_hex": "CF52",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 28,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "67691c0050",
+          "decoded_assembly_evidence": "add      R50, 001C[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "0080",
+          "raw_bits_unsigned": 32768,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "0080",
+          "raw_bits_unsigned": 32768,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "0080",
+          "raw_bits_unsigned": 32768,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C651",
+          "C689",
+          "CBE1"
+        ],
+        "source_keys": [
+          "adc6",
+          "adapt4114"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea1e.w2",
+      "stable_index": 5,
+      "cpu_address": 59934,
+      "cpu_address_hex": "EA1E",
+      "file_offset": 27166,
+      "file_offset_hex": "6A1E",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27166,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Таймер 44E4",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 50816,
+          "cpu_pc_hex": "C680",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 30,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "a3681e1c",
+          "decoded_assembly_evidence": "ld       R1C, 1E[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "c05d",
+          "raw_bits_unsigned": 24000,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "c05d",
+          "raw_bits_unsigned": 24000,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "c05d",
+          "raw_bits_unsigned": 24000,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea20.w2",
+      "stable_index": 6,
+      "cpu_address": 59936,
+      "cpu_address_hex": "EA20",
+      "file_offset": 27168,
+      "file_offset_hex": "6A20",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27168,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Задержка 44E6",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 51707,
+          "cpu_pc_hex": "C9FB",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 32,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "476820001c",
+          "decoded_assembly_evidence": "add      R1C, R00, 20[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "2c01",
+          "raw_bits_unsigned": 300,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "0000",
+          "raw_bits_unsigned": 0,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "2c01",
+          "raw_bits_unsigned": 300,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea22.w2",
+      "stable_index": 7,
+      "cpu_address": 59938,
+      "cpu_address_hex": "EA22",
+      "file_offset": 27170,
+      "file_offset_hex": "6A22",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Верхний предел накопленной коррекции",
+      "role": "Верхняя знаковая граница для 4114; проверка исходными ветками CBFC/CC01, CD4F/CD54. Достижение предела на машине не заявляется.",
+      "signedness_b25": "signed",
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "known_stock_constants",
+      "confidence": "STATIC_DIRECT_AND_ARCHIVE_CONTEXT",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27170,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Верх адаптации",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52220,
+          "cpu_pc_hex": "CBFC",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 34,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b69220026",
+          "decoded_assembly_evidence": "cmp      R26, 0022[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 52559,
+          "cpu_pc_hex": "CD4F",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 34,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b6922001c",
+          "decoded_assembly_evidence": "cmp      R1C, 0022[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "0020",
+          "raw_bits_unsigned": 8192,
+          "raw_verified": true,
+          "role_transfer_automatic": false,
+          "signed_value_in_verified_role": 8192
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "0020",
+          "raw_bits_unsigned": 8192,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "0020",
+          "raw_bits_unsigned": 8192,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "CBFC",
+          "CC01",
+          "CD4F",
+          "CD54"
+        ],
+        "source_keys": [
+          "adapt4114",
+          "adc6"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea24.w2",
+      "stable_index": 8,
+      "cpu_address": 59940,
+      "cpu_address_hex": "EA24",
+      "file_offset": 27172,
+      "file_offset_hex": "6A24",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Нижний предел накопленной коррекции",
+      "role": "Нижняя знаковая граница для 4114; проверка исходными ветками CC09/CC0E, CD56/CD5B. Битовое RAW сохраняется отдельно от отрицательной интерпретации.",
+      "signedness_b25": "signed",
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "known_stock_constants",
+      "confidence": "STATIC_DIRECT_AND_ARCHIVE_CONTEXT",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27172,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Низ адаптации",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52233,
+          "cpu_pc_hex": "CC09",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 36,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b69240026",
+          "decoded_assembly_evidence": "cmp      R26, 0024[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 52566,
+          "cpu_pc_hex": "CD56",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 36,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b6924001c",
+          "decoded_assembly_evidence": "cmp      R1C, 0024[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "33d3",
+          "raw_bits_unsigned": 54067,
+          "raw_verified": true,
+          "role_transfer_automatic": false,
+          "signed_value_in_verified_role": -11469
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "00d0",
+          "raw_bits_unsigned": 53248,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "33d3",
+          "raw_bits_unsigned": 54067,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "CC09",
+          "CC0E",
+          "CD56",
+          "CD5B"
+        ],
+        "source_keys": [
+          "adapt4114",
+          "adc6"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea26.w2",
+      "stable_index": 9,
+      "cpu_address": 59942,
+      "cpu_address_hex": "EA26",
+      "file_offset": 27174,
+      "file_offset_hex": "6A26",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27174,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "R8C для C2.0",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52501,
+          "cpu_pc_hex": "CD15",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 38,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b6926008c",
+          "decoded_assembly_evidence": "cmp      R8C, 0026[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "7800",
+          "raw_bits_unsigned": 120,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "7000",
+          "raw_bits_unsigned": 112,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "7800",
+          "raw_bits_unsigned": 120,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea28.w2",
+      "stable_index": 10,
+      "cpu_address": 59944,
+      "cpu_address_hex": "EA28",
+      "file_offset": 27176,
+      "file_offset_hex": "6A28",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27176,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Развилка R8C",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52475,
+          "cpu_pc_hex": "CCFB",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 40,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b6928008c",
+          "decoded_assembly_evidence": "cmp      R8C, 0028[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "8c00",
+          "raw_bits_unsigned": 140,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "7800",
+          "raw_bits_unsigned": 120,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "8c00",
+          "raw_bits_unsigned": 140,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea2a.w2",
+      "stable_index": 11,
+      "cpu_address": 59946,
+      "cpu_address_hex": "EA2A",
+      "file_offset": 27178,
+      "file_offset_hex": "6A2A",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27178,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "R8C для C2.2",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52520,
+          "cpu_pc_hex": "CD28",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 42,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b692a008c",
+          "decoded_assembly_evidence": "cmp      R8C, 002A[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "7800",
+          "raw_bits_unsigned": 120,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "5000",
+          "raw_bits_unsigned": 80,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "7800",
+          "raw_bits_unsigned": 120,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea49.w1",
+      "stable_index": 12,
+      "cpu_address": 59977,
+      "cpu_address_hex": "EA49",
+      "file_offset": 27209,
+      "file_offset_hex": "6A49",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27209,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Верх CD",
+        "legacy_unverified_group": "Угол"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 41714,
+          "cpu_pc_hex": "A2F2",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 73,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b694900cd",
+          "decoded_assembly_evidence": "cmpb     RCD, 0049[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "4b",
+          "raw_bits_unsigned": 75,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "7d",
+          "raw_bits_unsigned": 125,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "4b",
+          "raw_bits_unsigned": 75,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea4a.w1",
+      "stable_index": 13,
+      "cpu_address": 59978,
+      "cpu_address_hex": "EA4A",
+      "file_offset": 27210,
+      "file_offset_hex": "6A4A",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27210,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Верх D2",
+        "legacy_unverified_group": "Угол"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 41721,
+          "cpu_pc_hex": "A2F9",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 74,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b694a00d2",
+          "decoded_assembly_evidence": "cmpb     RD2, 004A[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "64",
+          "raw_bits_unsigned": 100,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "5a",
+          "raw_bits_unsigned": 90,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "64",
+          "raw_bits_unsigned": 100,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea4b.w1",
+      "stable_index": 14,
+      "cpu_address": 59979,
+      "cpu_address_hex": "EA4B",
+      "file_offset": 27211,
+      "file_offset_hex": "6A4B",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27211,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Граница D2",
+        "legacy_unverified_group": "Угол"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 41688,
+          "cpu_pc_hex": "A2D8",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 75,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b694b00d2",
+          "decoded_assembly_evidence": "cmpb     RD2, 004B[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 41781,
+          "cpu_pc_hex": "A335",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 75,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b694b00d2",
+          "decoded_assembly_evidence": "cmpb     RD2, 004B[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "34",
+          "raw_bits_unsigned": 52,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "2e",
+          "raw_bits_unsigned": 46,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "34",
+          "raw_bits_unsigned": 52,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea4c.w1",
+      "stable_index": 15,
+      "cpu_address": 59980,
+      "cpu_address_hex": "EA4C",
+      "file_offset": 27212,
+      "file_offset_hex": "6A4C",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27212,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Граница CD",
+        "legacy_unverified_group": "Угол"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 41788,
+          "cpu_pc_hex": "A33C",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 76,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b694c00cd",
+          "decoded_assembly_evidence": "cmpb     RCD, 004C[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "0c",
+          "raw_bits_unsigned": 12,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "0c",
+          "raw_bits_unsigned": 12,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "0c",
+          "raw_bits_unsigned": 12,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea62.w1",
+      "stable_index": 16,
+      "cpu_address": 60002,
+      "cpu_address_hex": "EA62",
+      "file_offset": 27234,
+      "file_offset_hex": "6A62",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27234,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Выбор 4662",
+        "legacy_unverified_group": "Впрыск"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 38496,
+          "cpu_pc_hex": "9660",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 98,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b68621c",
+          "decoded_assembly_evidence": "cmpb     R1C, 62[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "06",
+          "raw_bits_unsigned": 6,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "02",
+          "raw_bits_unsigned": 2,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "06",
+          "raw_bits_unsigned": 6,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ea6b.w1",
+      "stable_index": 17,
+      "cpu_address": 60011,
+      "cpu_address_hex": "EA6B",
+      "file_offset": 27243,
+      "file_offset_hex": "6A6B",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27243,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Нагрузка пуска",
+        "legacy_unverified_group": "Пуск"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 34849,
+          "cpu_pc_hex": "8821",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 107,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "af686b1c",
+          "decoded_assembly_evidence": "ldbze    R1C, 6B[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 36532,
+          "cpu_pc_hex": "8EB4",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 107,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "af696b001e",
+          "decoded_assembly_evidence": "ldbze    R1E, 006B[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 57936,
+          "cpu_pc_hex": "E250",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 107,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "7f696b0040",
+          "decoded_assembly_evidence": "MULUB  r40, 0x006B[r68]",
+          "evidence_locator": "KB44_cfg_added_v15_length_and_per_ROM_bytes",
+          "in_prior_KB44_instructions_table": false,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "1e",
+          "raw_bits_unsigned": 30,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "1e",
+          "raw_bits_unsigned": 30,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "1e",
+          "raw_bits_unsigned": 30,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eabf.w1",
+      "stable_index": 18,
+      "cpu_address": 60095,
+      "cpu_address_hex": "EABF",
+      "file_offset": 27327,
+      "file_offset_hex": "6ABF",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27327,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Проверка 4642",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 50967,
+          "cpu_pc_hex": "C717",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 191,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69bf001c",
+          "decoded_assembly_evidence": "cmpb     R1C, 00BF[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "4a",
+          "raw_bits_unsigned": 74,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "4a",
+          "raw_bits_unsigned": 74,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "4a",
+          "raw_bits_unsigned": 74,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eac0.w1",
+      "stable_index": 19,
+      "cpu_address": 60096,
+      "cpu_address_hex": "EAC0",
+      "file_offset": 27328,
+      "file_offset_hex": "6AC0",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27328,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Проверка CD",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 50974,
+          "cpu_pc_hex": "C71E",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 192,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69c000cd",
+          "decoded_assembly_evidence": "cmpb     RCD, 00C0[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "10",
+          "raw_bits_unsigned": 16,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "10",
+          "raw_bits_unsigned": 16,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "10",
+          "raw_bits_unsigned": 16,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eac1.w1",
+      "stable_index": 20,
+      "cpu_address": 60097,
+      "cpu_address_hex": "EAC1",
+      "file_offset": 27329,
+      "file_offset_hex": "6AC1",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Порог D4 для краткой коррекции при B6.1=0",
+      "role": "Базовый D4 RAW-порог в C734, если B6.1=0; не градусы и не единственное условие разрешения.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": "D4 > EA+C1 + (B7.6=0 ? EA+C3 : 0), при остальных допусках.",
+      "studio_visibility": "featured",
+      "confidence": "STATIC_DIRECT_AND_ARCHIVE_CONTEXT",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27329,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Порог D4 A",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 50996,
+          "cpu_pc_hex": "C734",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 193,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "b369c1001c",
+          "decoded_assembly_evidence": "ldb      R1C, 00C1[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "86",
+          "raw_bits_unsigned": 134,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "83",
+          "raw_bits_unsigned": 131,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "86",
+          "raw_bits_unsigned": 134,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C734",
+          "C739",
+          "C74B",
+          "C74E"
+        ],
+        "source_keys": [
+          "adc6"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eac2.w1",
+      "stable_index": 21,
+      "cpu_address": 60098,
+      "cpu_address_hex": "EAC2",
+      "file_offset": 27330,
+      "file_offset_hex": "6AC2",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Порог D4 для краткой коррекции при B6.1=1",
+      "role": "При B6.1=1 C73C подставляет этот базовый D4 RAW-порог; не градусы.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": "D4 > EA+C2 + (B7.6=0 ? EA+C3 : 0), при остальных допусках.",
+      "studio_visibility": "known_stock_constants",
+      "confidence": "STATIC_DIRECT_AND_ARCHIVE_CONTEXT",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27330,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Порог D4 B",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 51004,
+          "cpu_pc_hex": "C73C",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 194,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "b369c2001c",
+          "decoded_assembly_evidence": "ldb      R1C, 00C2[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "79",
+          "raw_bits_unsigned": 121,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "75",
+          "raw_bits_unsigned": 117,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "79",
+          "raw_bits_unsigned": 121,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C739",
+          "C73C",
+          "C74B",
+          "C74E"
+        ],
+        "source_keys": [
+          "adc6"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eac3.w1",
+      "stable_index": 22,
+      "cpu_address": 60099,
+      "cpu_address_hex": "EAC3",
+      "file_offset": 27331,
+      "file_offset_hex": "6AC3",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Добавка D4 при первичном разрешении",
+      "role": "C744 добавляет этот RAW-запас к базовому порогу только при B7.6=0. Не переводить в разницу градусов.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "known_stock_constants",
+      "confidence": "STATIC_DIRECT_AND_ARCHIVE_CONTEXT",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27331,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Гистерезис D4",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 51012,
+          "cpu_pc_hex": "C744",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 195,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "7769c3001c",
+          "decoded_assembly_evidence": "addb     R1C, 00C3[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "08",
+          "raw_bits_unsigned": 8,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "06",
+          "raw_bits_unsigned": 6,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "08",
+          "raw_bits_unsigned": 8,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C741",
+          "C744",
+          "C749",
+          "C74B"
+        ],
+        "source_keys": [
+          "adc6"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eac4.w1",
+      "stable_index": 23,
+      "cpu_address": 60100,
+      "cpu_address_hex": "EAC4",
+      "file_offset": 27332,
+      "file_offset_hex": "6AC4",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Порог знака краткой коррекции",
+      "role": "C8D0 сравнивает нормализованный байт ADC6; C0.6 задаёт выбор сложения/вычитания в CA6B. Не интерпретировать как физический AFR или полярность реального зонда.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": "C0.6 = (normalised_ADC6 >= EA+C4) в этой ветви; CA6B выбирает знак.",
+      "studio_visibility": "known_stock_constants",
+      "confidence": "STATIC_DIRECT_AND_ARCHIVE_CONTEXT",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27332,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Порог C0.6",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 51408,
+          "cpu_pc_hex": "C8D0",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 196,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69c4001c",
+          "decoded_assembly_evidence": "cmpb     R1C, 00C4[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "5c",
+          "raw_bits_unsigned": 92,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "52",
+          "raw_bits_unsigned": 82,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "5c",
+          "raw_bits_unsigned": 92,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C8D0",
+          "C8D5",
+          "C8D7",
+          "CA6B"
+        ],
+        "source_keys": [
+          "adc6",
+          "v30"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eac5.w1",
+      "stable_index": 24,
+      "cpu_address": 60101,
+      "cpu_address_hex": "EAC5",
+      "file_offset": 27333,
+      "file_offset_hex": "6AC5",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Верхняя граница окна входа в C922",
+      "role": "Верхняя включённая граница нормализованного ADC6 при проверке C8F1/C8F6; окно само по себе не вызывает сброс коррекции.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": "C922 допускается по этому окну, если EA+C6 ≤ normalised_ADC6 ≤ EA+C5; остальные условия отдельны.",
+      "studio_visibility": "known_stock_constants",
+      "confidence": "NATIVE_STOCK_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27333,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Окно 4643 • верх",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 51441,
+          "cpu_pc_hex": "C8F1",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 197,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69c5001c",
+          "decoded_assembly_evidence": "cmpb     R1C, 00C5[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "7e",
+          "raw_bits_unsigned": 126,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "74",
+          "raw_bits_unsigned": 116,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "7e",
+          "raw_bits_unsigned": 126,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C8F1",
+          "C8F6"
+        ],
+        "source_keys": [
+          "c968"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eac6.w1",
+      "stable_index": 25,
+      "cpu_address": 60102,
+      "cpu_address_hex": "EAC6",
+      "file_offset": 27334,
+      "file_offset_hex": "6AC6",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Нижняя граница окна входа в C922",
+      "role": "Нижняя включённая граница нормализованного ADC6 для C8F8/C8FD; не входные вольты.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": "См. условие окна EA+C5/EA+C6; допуск не равен сбросу.",
+      "studio_visibility": "known_stock_constants",
+      "confidence": "NATIVE_STOCK_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27334,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Окно 4643 • низ",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 51448,
+          "cpu_pc_hex": "C8F8",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 198,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69c6001c",
+          "decoded_assembly_evidence": "cmpb     R1C, 00C6[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "46",
+          "raw_bits_unsigned": 70,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "3c",
+          "raw_bits_unsigned": 60,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "46",
+          "raw_bits_unsigned": 70,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C8F8",
+          "C8FD"
+        ],
+        "source_keys": [
+          "c968"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eac7.w1",
+      "stable_index": 26,
+      "cpu_address": 60103,
+      "cpu_address_hex": "EAC7",
+      "file_offset": 27335,
+      "file_offset_hex": "6AC7",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27335,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Таймер C1.0 A",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 51604,
+          "cpu_pc_hex": "C994",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 199,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "b369c7001c",
+          "decoded_assembly_evidence": "ldb      R1C, 00C7[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "4b",
+          "raw_bits_unsigned": 75,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "96",
+          "raw_bits_unsigned": 150,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "4b",
+          "raw_bits_unsigned": 75,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eac8.w1",
+      "stable_index": 27,
+      "cpu_address": 60104,
+      "cpu_address_hex": "EAC8",
+      "file_offset": 27336,
+      "file_offset_hex": "6AC8",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27336,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Таймер C1.0 B",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 51656,
+          "cpu_pc_hex": "C9C8",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 200,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "b369c8001c",
+          "decoded_assembly_evidence": "ldb      R1C, 00C8[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "0a",
+          "raw_bits_unsigned": 10,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "0a",
+          "raw_bits_unsigned": 10,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "0a",
+          "raw_bits_unsigned": 10,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eac9.w1",
+      "stable_index": 28,
+      "cpu_address": 60105,
+      "cpu_address_hex": "EAC9",
+      "file_offset": 27337,
+      "file_offset_hex": "6AC9",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27337,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Гистерезис A7.6",
+        "legacy_unverified_group": "Нагрузка"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 37981,
+          "cpu_pc_hex": "945D",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 201,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "7b69c90049",
+          "decoded_assembly_evidence": "subb     R49, 00C9[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "0a",
+          "raw_bits_unsigned": 10,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "0a",
+          "raw_bits_unsigned": 10,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "0a",
+          "raw_bits_unsigned": 10,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eaca.w1",
+      "stable_index": 29,
+      "cpu_address": 60106,
+      "cpu_address_hex": "EACA",
+      "file_offset": 27338,
+      "file_offset_hex": "6ACA",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27338,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Шаг 410E",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52160,
+          "cpu_pc_hex": "CBC0",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 202,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "b369ca0023",
+          "decoded_assembly_evidence": "ldb      R23, 00CA[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "21",
+          "raw_bits_unsigned": 33,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "16",
+          "raw_bits_unsigned": 22,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "21",
+          "raw_bits_unsigned": 33,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eacb.w1",
+      "stable_index": 30,
+      "cpu_address": 60107,
+      "cpu_address_hex": "EACB",
+      "file_offset": 27339,
+      "file_offset_hex": "6ACB",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27339,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Шаг 4114",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52180,
+          "cpu_pc_hex": "CBD4",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 203,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "b369cb0023",
+          "decoded_assembly_evidence": "ldb      R23, 00CB[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "21",
+          "raw_bits_unsigned": 33,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "20",
+          "raw_bits_unsigned": 32,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "21",
+          "raw_bits_unsigned": 33,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eacc.w1",
+      "stable_index": 31,
+      "cpu_address": 60108,
+      "cpu_address_hex": "EACC",
+      "file_offset": 27340,
+      "file_offset_hex": "6ACC",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27340,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Счётчик 4302",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52302,
+          "cpu_pc_hex": "CC4E",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 204,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "b369cc001c",
+          "decoded_assembly_evidence": "ldb      R1C, 00CC[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "06",
+          "raw_bits_unsigned": 6,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "06",
+          "raw_bits_unsigned": 6,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "06",
+          "raw_bits_unsigned": 6,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eacd.w1",
+      "stable_index": 32,
+      "cpu_address": 60109,
+      "cpu_address_hex": "EACD",
+      "file_offset": 27341,
+      "file_offset_hex": "6ACD",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27341,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "D2 для C2.1",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52482,
+          "cpu_pc_hex": "CD02",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 205,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69cd00d2",
+          "decoded_assembly_evidence": "cmpb     RD2, 00CD[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "20",
+          "raw_bits_unsigned": 32,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "2a",
+          "raw_bits_unsigned": 42,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "20",
+          "raw_bits_unsigned": 32,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eace.w1",
+      "stable_index": 33,
+      "cpu_address": 60110,
+      "cpu_address_hex": "EACE",
+      "file_offset": 27342,
+      "file_offset_hex": "6ACE",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27342,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "D2 для C2.2 • низ",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52527,
+          "cpu_pc_hex": "CD2F",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 206,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69ce00d2",
+          "decoded_assembly_evidence": "cmpb     RD2, 00CE[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "02",
+          "raw_bits_unsigned": 2,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "02",
+          "raw_bits_unsigned": 2,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "02",
+          "raw_bits_unsigned": 2,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.eacf.w1",
+      "stable_index": 34,
+      "cpu_address": 60111,
+      "cpu_address_hex": "EACF",
+      "file_offset": 27343,
+      "file_offset_hex": "6ACF",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27343,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "D2 для C2.2 • верх",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52534,
+          "cpu_pc_hex": "CD36",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 207,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69cf00d2",
+          "decoded_assembly_evidence": "cmpb     RD2, 00CF[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "02",
+          "raw_bits_unsigned": 2,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "02",
+          "raw_bits_unsigned": 2,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "02",
+          "raw_bits_unsigned": 2,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ead0.w1",
+      "stable_index": 35,
+      "cpu_address": 60112,
+      "cpu_address_hex": "EAD0",
+      "file_offset": 27344,
+      "file_offset_hex": "6AD0",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27344,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "CD для C2.0",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52494,
+          "cpu_pc_hex": "CD0E",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 208,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69d000cd",
+          "decoded_assembly_evidence": "cmpb     RCD, 00D0[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "16",
+          "raw_bits_unsigned": 22,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "16",
+          "raw_bits_unsigned": 22,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "16",
+          "raw_bits_unsigned": 22,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ead1.w1",
+      "stable_index": 36,
+      "cpu_address": 60113,
+      "cpu_address_hex": "EAD1",
+      "file_offset": 27345,
+      "file_offset_hex": "6AD1",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27345,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "CD для C2.2",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52513,
+          "cpu_pc_hex": "CD21",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 209,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69d100cd",
+          "decoded_assembly_evidence": "cmpb     RCD, 00D1[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "c8",
+          "raw_bits_unsigned": 200,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "c8",
+          "raw_bits_unsigned": 200,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "c8",
+          "raw_bits_unsigned": 200,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ead2.w1",
+      "stable_index": 37,
+      "cpu_address": 60114,
+      "cpu_address_hex": "EAD2",
+      "file_offset": 27346,
+      "file_offset_hex": "6AD2",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Нижний допуск D4 для долговременной коррекции",
+      "role": "При D4 не выше порога CB97 выставляет отдельный запрет. Это не порог мгновенной коррекции.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": "D4 > EA+D2 необходимо, но недостаточно для долговременного обновления.",
+      "studio_visibility": "featured",
+      "confidence": "NATIVE_STOCK_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27346,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "D4 • блокировка",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52112,
+          "cpu_pc_hex": "CB90",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 210,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69d200d4",
+          "decoded_assembly_evidence": "cmpb     RD4, 00D2[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "a8",
+          "raw_bits_unsigned": 168,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "ab",
+          "raw_bits_unsigned": 171,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "a8",
+          "raw_bits_unsigned": 168,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "CB90",
+          "CB95",
+          "CB97",
+          "CBAA"
+        ],
+        "source_keys": [
+          "adapt4114",
+          "adc6"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ead3.w1",
+      "stable_index": 38,
+      "cpu_address": 60115,
+      "cpu_address_hex": "EAD3",
+      "file_offset": 27347,
+      "file_offset_hex": "6AD3",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Верхний допуск D0 для долговременной коррекции",
+      "role": "При D0 выше этого RAW-порога CBA1 устанавливает запрет обновления. Не температура в °C.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": "D0 ≤ EA+D3 необходимо, но недостаточно для долговременного обновления.",
+      "studio_visibility": "known_stock_constants",
+      "confidence": "NATIVE_STOCK_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27347,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "D0 • блокировка",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52122,
+          "cpu_pc_hex": "CB9A",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 211,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69d300d0",
+          "decoded_assembly_evidence": "cmpb     RD0, 00D3[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "a4",
+          "raw_bits_unsigned": 164,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "ab",
+          "raw_bits_unsigned": 171,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "a4",
+          "raw_bits_unsigned": 164,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "CB9A",
+          "CB9F",
+          "CBA1",
+          "CBAA"
+        ],
+        "source_keys": [
+          "adapt4114",
+          "adc6"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ead4.w1",
+      "stable_index": 39,
+      "cpu_address": 60116,
+      "cpu_address_hex": "EAD4",
+      "file_offset": 27348,
+      "file_offset_hex": "6AD4",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27348,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Верх R51",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 52672,
+          "cpu_pc_hex": "CDC0",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 212,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69d4001e",
+          "decoded_assembly_evidence": "cmpb     R1E, 00D4[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 53087,
+          "cpu_pc_hex": "CF5F",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 212,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69d40051",
+          "decoded_assembly_evidence": "cmpb     R51, 00D4[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 53094,
+          "cpu_pc_hex": "CF66",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 212,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "b369d40051",
+          "decoded_assembly_evidence": "ldb      R51, 00D4[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "90",
+          "raw_bits_unsigned": 144,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "94",
+          "raw_bits_unsigned": 148,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "90",
+          "raw_bits_unsigned": 144,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ead5.w1",
+      "stable_index": 40,
+      "cpu_address": 60117,
+      "cpu_address_hex": "EAD5",
+      "file_offset": 27349,
+      "file_offset_hex": "6AD5",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27349,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Низ R51",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 53101,
+          "cpu_pc_hex": "CF6D",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 213,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b69d50051",
+          "decoded_assembly_evidence": "cmpb     R51, 00D5[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 53108,
+          "cpu_pc_hex": "CF74",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 213,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "b369d50051",
+          "decoded_assembly_evidence": "ldb      R51, 00D5[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "72",
+          "raw_bits_unsigned": 114,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "72",
+          "raw_bits_unsigned": 114,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "72",
+          "raw_bits_unsigned": 114,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ead8.w1",
+      "stable_index": 41,
+      "cpu_address": 60120,
+      "cpu_address_hex": "EAD8",
+      "file_offset": 27352,
+      "file_offset_hex": "6AD8",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Подставляемое значение 46D0",
+      "role": "При B6.1=1 B87B берет этот байт вместо Q8.8 из F838, затем B880 пишет 46D0. Не значение клапана РХХ.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "featured",
+      "confidence": "ORIGINAL_CODE_ISOLATED_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27352,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Подстановка 46D0",
+        "legacy_unverified_group": "Нагрузка"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 47227,
+          "cpu_pc_hex": "B87B",
+          "base_register": "RW68",
+          "base_value": 59904,
+          "displacement": 216,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "b369d80049",
+          "decoded_assembly_evidence": "ldb      R49, 00D8[R68]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "00",
+          "raw_bits_unsigned": 0,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "00",
+          "raw_bits_unsigned": 0,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "00",
+          "raw_bits_unsigned": 0,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "idle_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "B86F",
+          "B87B",
+          "B880"
+        ],
+        "source_keys": [
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ebb4.w2",
+      "stable_index": 42,
+      "cpu_address": 60340,
+      "cpu_address_hex": "EBB4",
+      "file_offset": 27572,
+      "file_offset_hex": "6BB4",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Верхний порог проверки RAW 457C",
+      "role": "C35E читает WORD457C; C36A/C36F выбирает верхнюю ветвь при превышении. Это не максимум расхода воздуха в кг/ч.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "featured",
+      "confidence": "NATIVE_STOCK_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -3,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Максимум 457C",
+        "legacy_unverified_group": "ДМРВ"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 50026,
+          "cpu_pc_hex": "C36A",
+          "base_register": "RW6A",
+          "base_value": 60158,
+          "displacement": 182,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b6bb60024",
+          "decoded_assembly_evidence": "cmp      R24, 00B6[R6A]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "b80b",
+          "raw_bits_unsigned": 3000,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "6009",
+          "raw_bits_unsigned": 2400,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "b80b",
+          "raw_bits_unsigned": 3000,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "air_check_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C35E",
+          "C36A",
+          "C36F"
+        ],
+        "source_keys": [
+          "dot49"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ebb6.w2",
+      "stable_index": 43,
+      "cpu_address": 60342,
+      "cpu_address_hex": "EBB6",
+      "file_offset": 27574,
+      "file_offset_hex": "6BB6",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Нижний порог проверки RAW 457C",
+      "role": "C35E читает WORD457C; C363/C368 выбирает нижнюю ветвь при RAW ниже порога. Это не минимум расхода в кг/ч.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "featured",
+      "confidence": "NATIVE_STOCK_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -2,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Минимум 457C",
+        "legacy_unverified_group": "ДМРВ"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 50019,
+          "cpu_pc_hex": "C363",
+          "base_register": "RW6A",
+          "base_value": 60158,
+          "displacement": 184,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b6bb80024",
+          "decoded_assembly_evidence": "cmp      R24, 00B8[R6A]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "1400",
+          "raw_bits_unsigned": 20,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "1400",
+          "raw_bits_unsigned": 20,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "1400",
+          "raw_bits_unsigned": 20,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "air_check_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C35E",
+          "C363",
+          "C368"
+        ],
+        "source_keys": [
+          "dot49"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ebb8.w2",
+      "stable_index": 44,
+      "cpu_address": 60344,
+      "cpu_address_hex": "EBB8",
+      "file_offset": 27576,
+      "file_offset_hex": "6BB8",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27576,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Коэффициент 46C6",
+        "legacy_unverified_group": "ДМРВ"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 50038,
+          "cpu_pc_hex": "C376",
+          "base_register": "RW6A",
+          "base_value": 60158,
+          "displacement": 186,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "6f6bba0020",
+          "decoded_assembly_evidence": "mul      R20, 00BA[R6A]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "142e",
+          "raw_bits_unsigned": 11796,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "142e",
+          "raw_bits_unsigned": 11796,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "142e",
+          "raw_bits_unsigned": 11796,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ebba.w2",
+      "stable_index": 45,
+      "cpu_address": 60346,
+      "cpu_address_hex": "EBBA",
+      "file_offset": 27578,
+      "file_offset_hex": "6BBA",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "TECHNICAL_PACKED_TWO_BYTES_NOT_ONE_HUMAN_CONSTANT",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27578,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Запасная пара",
+        "legacy_unverified_group": "ДМРВ"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 49967,
+          "cpu_pc_hex": "C32F",
+          "base_register": "RW6A",
+          "base_value": 60158,
+          "displacement": 188,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "a36bbc0048",
+          "decoded_assembly_evidence": "ld       R48, 00BC[R6A]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "143c",
+          "raw_bits_unsigned": 15380,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "1438",
+          "raw_bits_unsigned": 14356,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "143c",
+          "raw_bits_unsigned": 15380,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "technical_notes": {
+        "source": "KB44 instructions C32F / C334 / C339 / C33B",
+        "role": "C32F читает пару; при CD ниже порога EBD5 C33B копирует младший байт в R49, иначе сохраняется старший. Упакованное целое в variants — не один параметр для пользователя.",
+        "per_profile_pair_bytes": {
+          "b25": [
+            20,
+            60
+          ],
+          "b20": [
+            20,
+            56
+          ],
+          "cfaf": [
+            20,
+            60
+          ]
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ebbc.w2",
+      "stable_index": 46,
+      "cpu_address": 60348,
+      "cpu_address_hex": "EBBC",
+      "file_offset": 27580,
+      "file_offset_hex": "6BBC",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27580,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Счётчик 4554",
+        "legacy_unverified_group": "ДМРВ"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 50207,
+          "cpu_pc_hex": "C41F",
+          "base_register": "RW6A",
+          "base_value": 60158,
+          "displacement": 190,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b6bbe001c",
+          "decoded_assembly_evidence": "cmp      R1C, 00BE[R6A]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "7017",
+          "raw_bits_unsigned": 6000,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "7017",
+          "raw_bits_unsigned": 6000,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "7017",
+          "raw_bits_unsigned": 6000,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ebc0.w2",
+      "stable_index": 47,
+      "cpu_address": 60352,
+      "cpu_address_hex": "EBC0",
+      "file_offset": 27584,
+      "file_offset_hex": "6BC0",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Альтернативный верхний предел 44E0",
+      "role": "При подтверждённой альтернативной ветви C82E/C833 это слово публикуется вместо штатного верхнего предела; проверено изолированно.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "known_stock_constants",
+      "confidence": "ORIGINAL_CODE_ISOLATED_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27584,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Верх 44E0 B",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 51246,
+          "cpu_pc_hex": "C82E",
+          "base_register": "RW6A",
+          "base_value": 60158,
+          "displacement": 194,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "a36bc20020",
+          "decoded_assembly_evidence": "ld       R20, 00C2[R6A]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "33b3",
+          "raw_bits_unsigned": 45875,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "33b3",
+          "raw_bits_unsigned": 45875,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "33b3",
+          "raw_bits_unsigned": 45875,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C82E",
+          "C833"
+        ],
+        "source_keys": [
+          "v30"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ebc2.w2",
+      "stable_index": 48,
+      "cpu_address": 60354,
+      "cpu_address_hex": "EBC2",
+      "file_offset": 27586,
+      "file_offset_hex": "6BC2",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Нижнее ограничение RAW 44DE",
+      "role": "Отрицательная ветвь CA6E/CA73/CA7A ограничивает значение этим словом; физические единицы не установлены.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "known_stock_constants",
+      "confidence": "STATIC_DIRECT_AND_ARCHIVE_CONTEXT",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27586,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Минимум 44DE",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 51827,
+          "cpu_pc_hex": "CA73",
+          "base_register": "RW6A",
+          "base_value": 60158,
+          "displacement": 196,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "8b6bc40026",
+          "decoded_assembly_evidence": "cmp      R26, 00C4[R6A]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        },
+        {
+          "cpu_pc": 51834,
+          "cpu_pc_hex": "CA7A",
+          "base_register": "RW6A",
+          "base_value": 60158,
+          "displacement": 196,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "a36bc40026",
+          "decoded_assembly_evidence": "ld       R26, 00C4[R6A]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "0060",
+          "raw_bits_unsigned": 24576,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "0060",
+          "raw_bits_unsigned": 24576,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "0060",
+          "raw_bits_unsigned": 24576,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "CA6E",
+          "CA71",
+          "CA73",
+          "CA78",
+          "CA7A"
+        ],
+        "source_keys": [
+          "adapt4114",
+          "adc6"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ebc4.w2",
+      "stable_index": 49,
+      "cpu_address": 60356,
+      "cpu_address_hex": "EBC4",
+      "file_offset": 27588,
+      "file_offset_hex": "6BC4",
+      "width_bytes": 2,
+      "endian": "little",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": true,
+      "label": "Базовый верхний предел 44E0",
+      "role": "C766/C76B публикует это слово как обычный верхний предел; CA9B ограничивает RAW-результат по 44E0.",
+      "signedness_b25": "unsigned",
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "known_stock_constants",
+      "confidence": "ORIGINAL_CODE_ISOLATED_ARCHIVE",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27588,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Верх 44E0 A",
+        "legacy_unverified_group": "УДК"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 51046,
+          "cpu_pc_hex": "C766",
+          "base_register": "RW6A",
+          "base_value": 60158,
+          "displacement": 198,
+          "read_width_bytes": 2,
+          "instruction_bytes_hex": "a36bc6001e",
+          "decoded_assembly_evidence": "ld       R1E, 00C6[R6A]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "00a0",
+          "raw_bits_unsigned": 40960,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "00a0",
+          "raw_bits_unsigned": 40960,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "00a0",
+          "raw_bits_unsigned": 40960,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      },
+      "studio_group": "lambda_raw",
+      "function_evidence": {
+        "profile_id": "b25",
+        "code_pc_hex": [
+          "C766",
+          "C76B",
+          "CA9B",
+          "CAA2"
+        ],
+        "source_keys": [
+          "v30"
+        ]
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ebd4.w1",
+      "stable_index": 50,
+      "cpu_address": 60372,
+      "cpu_address_hex": "EBD4",
+      "file_offset": 27604,
+      "file_offset_hex": "6BD4",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27604,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Задержка 46C6",
+        "legacy_unverified_group": "ДМРВ"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 50075,
+          "cpu_pc_hex": "C39B",
+          "base_register": "RW6A",
+          "base_value": 60158,
+          "displacement": 214,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b6bd6001e",
+          "decoded_assembly_evidence": "cmpb     R1E, 00D6[R6A]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "c8",
+          "raw_bits_unsigned": 200,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "c8",
+          "raw_bits_unsigned": 200,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "c8",
+          "raw_bits_unsigned": 200,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    },
+    {
+      "id": "m405.rom_scalar.ebd5.w1",
+      "stable_index": 51,
+      "cpu_address": 60373,
+      "cpu_address_hex": "EBD5",
+      "file_offset": 27605,
+      "file_offset_hex": "6BD5",
+      "width_bytes": 1,
+      "endian": "not_applicable",
+      "classification": "STATIC_INDEXED_OPERAND_OUTSIDE_MAP_DIRECTORY",
+      "physical_unit": null,
+      "physical_conversion": null,
+      "measurement_channel": false,
+      "editable": false,
+      "role_verified_b25": false,
+      "label": null,
+      "role": null,
+      "signedness_b25": null,
+      "stock_raw_logic_formula": null,
+      "studio_visibility": "audit_only",
+      "confidence": "EXACT_STOCK_BYTES_AND_STATIC_READER_ONLY",
+      "kb44_source": {
+        "table": "kb31_catalog_reconciliation",
+        "legacy_map_id": -27605,
+        "record_kind": "scalar_not_in_structural_directory",
+        "structural_status": "scalar_static_reference_verified_not_structural_map",
+        "original_label_status": "PHYSICAL_LABEL_AND_UNITS_UNVERIFIED",
+        "legacy_source_id": 2,
+        "legacy_unverified_label": "Разделитель CD",
+        "legacy_unverified_group": "ДМРВ"
+      },
+      "static_reader_refs": [
+        {
+          "cpu_pc": 49972,
+          "cpu_pc_hex": "C334",
+          "base_register": "RW6A",
+          "base_value": 60158,
+          "displacement": 215,
+          "read_width_bytes": 1,
+          "instruction_bytes_hex": "9b6bd700cd",
+          "decoded_assembly_evidence": "cmpb     RCD, 00D7[R6A]",
+          "evidence_locator": "KB44_instructions",
+          "in_prior_KB44_instructions_table": true,
+          "all_three_profile_bytes_match": true
+        }
+      ],
+      "variants": {
+        "b25": {
+          "profile_id": "b25",
+          "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+          "rom_bytes_hex": "32",
+          "raw_bits_unsigned": 50,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "b20": {
+          "profile_id": "b20",
+          "rom_sha256": "e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44",
+          "rom_bytes_hex": "32",
+          "raw_bits_unsigned": 50,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        },
+        "cfaf": {
+          "profile_id": "cfaf",
+          "rom_sha256": "7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35",
+          "rom_bytes_hex": "32",
+          "raw_bits_unsigned": 50,
+          "raw_verified": true,
+          "role_transfer_automatic": false
+        }
+      }
+    }
+  ]
+}

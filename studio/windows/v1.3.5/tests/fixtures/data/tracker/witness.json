@@ -1,0 +1,2873 @@
+{
+  "archive_reopen_fresh_run": false,
+  "cases": [
+    {
+      "ad_sink": {
+        "native_rows": [
+          {
+            "case_id": "1",
+            "cpu_addr": "20",
+            "kind": "R",
+            "old_raw": "61",
+            "pc": "a386",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "813",
+            "step": "414928",
+            "tick": "5517702",
+            "value_raw": "61"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "ad",
+            "kind": "W",
+            "old_raw": "66",
+            "pc": "a386",
+            "phase": "OP",
+            "requested_addr": "ad",
+            "seq": "814",
+            "step": "414928",
+            "tick": "5517702",
+            "value_raw": "61"
+          }
+        ],
+        "pc": "a386",
+        "raw_new": 61,
+        "raw_old": 66,
+        "tick": 5517702
+      },
+      "archive_projection_parity": [
+        {
+          "archive_mode": "ARCHIVED_NOT_FRESH",
+          "archive_pc": "a3da",
+          "archive_tick": 5514472,
+          "matching_native_step": 414665,
+          "matching_native_tick": 5514472,
+          "physical_archive_csv_line": 2968
+        },
+        {
+          "archive_mode": "ARCHIVED_NOT_FRESH",
+          "archive_pc": "a3dd",
+          "archive_tick": 5516520,
+          "matching_native_step": 414829,
+          "matching_native_tick": 5516520,
+          "physical_archive_csv_line": 2969
+        },
+        {
+          "archive_mode": "ARCHIVED_NOT_FRESH",
+          "archive_pc": "a3e6",
+          "archive_tick": 5516544,
+          "matching_native_step": 414831,
+          "matching_native_tick": 5516544,
+          "physical_archive_csv_line": 2970
+        },
+        {
+          "archive_mode": "ARCHIVED_NOT_FRESH",
+          "archive_pc": "a386",
+          "archive_tick": 5517702,
+          "matching_native_step": 414928,
+          "matching_native_tick": 5517702,
+          "physical_archive_csv_line": 2975
+        }
+      ],
+      "axis_sources": [
+        {
+          "case_id": "1",
+          "cpu_addr": "cd",
+          "kind": "R",
+          "old_raw": "66",
+          "pc": "36a9",
+          "phase": "OP",
+          "requested_addr": "cd",
+          "seq": "65",
+          "step": "414677",
+          "tick": "5514646",
+          "value_raw": "66"
+        },
+        {
+          "case_id": "1",
+          "cpu_addr": "d2",
+          "kind": "R",
+          "old_raw": "30",
+          "pc": "36a9",
+          "phase": "OP",
+          "requested_addr": "d2",
+          "seq": "254",
+          "step": "414740",
+          "tick": "5515376",
+          "value_raw": "30"
+        }
+      ],
+      "case_id": 1,
+      "corners": [
+        {
+          "actual_operand_reads": [
+            {
+              "case_id": "1",
+              "cpu_addr": "f482",
+              "kind": "R",
+              "old_raw": "66",
+              "pc": "36f0",
+              "phase": "OP",
+              "requested_addr": "f482",
+              "seq": "449",
+              "step": "414806",
+              "tick": "5516150",
+              "value_raw": "66"
+            }
+          ],
+          "column_weight": {
+            "denominator": 1,
+            "numerator": 1
+          },
+          "column_zero_based": 1,
+          "combined_geometric_weight": {
+            "denominator": 11,
+            "numerator": 8
+          },
+          "contributes_before_quantization": true,
+          "cpu_addr": "f482",
+          "raw_stock": 66,
+          "row_weight": {
+            "denominator": 11,
+            "numerator": 8
+          },
+          "row_zero_based": 5
+        },
+        {
+          "actual_operand_reads": [],
+          "column_weight": {
+            "denominator": 1,
+            "numerator": 0
+          },
+          "column_zero_based": 2,
+          "combined_geometric_weight": {
+            "denominator": 1,
+            "numerator": 0
+          },
+          "contributes_before_quantization": false,
+          "cpu_addr": "f483",
+          "raw_stock": 66,
+          "row_weight": {
+            "denominator": 11,
+            "numerator": 8
+          },
+          "row_zero_based": 5
+        },
+        {
+          "actual_operand_reads": [
+            {
+              "case_id": "1",
+              "cpu_addr": "f48e",
+              "kind": "R",
+              "old_raw": "72",
+              "pc": "36f0",
+              "phase": "OP",
+              "requested_addr": "f48e",
+              "seq": "487",
+              "step": "414818",
+              "tick": "5516294",
+              "value_raw": "72"
+            }
+          ],
+          "column_weight": {
+            "denominator": 1,
+            "numerator": 1
+          },
+          "column_zero_based": 1,
+          "combined_geometric_weight": {
+            "denominator": 11,
+            "numerator": 3
+          },
+          "contributes_before_quantization": true,
+          "cpu_addr": "f48e",
+          "raw_stock": 72,
+          "row_weight": {
+            "denominator": 11,
+            "numerator": 3
+          },
+          "row_zero_based": 6
+        },
+        {
+          "actual_operand_reads": [],
+          "column_weight": {
+            "denominator": 1,
+            "numerator": 0
+          },
+          "column_zero_based": 2,
+          "combined_geometric_weight": {
+            "denominator": 1,
+            "numerator": 0
+          },
+          "contributes_before_quantization": false,
+          "cpu_addr": "f48f",
+          "raw_stock": 72,
+          "row_weight": {
+            "denominator": 11,
+            "numerator": 3
+          },
+          "row_zero_based": 6
+        }
+      ],
+      "entry_irq_byte_rows_not_lut": 8,
+      "first_call_route": {
+        "descriptor_cpu": "8254",
+        "descriptor_word": 8308,
+        "mask": 8190,
+        "masked_offset": 116,
+        "native_rows": [
+          {
+            "case_id": "1",
+            "cpu_addr": "8254",
+            "kind": "R",
+            "old_raw": "116",
+            "pc": "3640",
+            "phase": "OP",
+            "requested_addr": "8254",
+            "seq": "24",
+            "step": "414667",
+            "tick": "5514506",
+            "value_raw": "116"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "8255",
+            "kind": "R",
+            "old_raw": "32",
+            "pc": "3640",
+            "phase": "OP",
+            "requested_addr": "8255",
+            "seq": "25",
+            "step": "414667",
+            "tick": "5514506",
+            "value_raw": "32"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "48",
+            "kind": "R",
+            "old_raw": "116",
+            "pc": "364f",
+            "phase": "OP",
+            "requested_addr": "48",
+            "seq": "33",
+            "step": "414671",
+            "tick": "5514556",
+            "value_raw": "116"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "49",
+            "kind": "R",
+            "old_raw": "32",
+            "pc": "364f",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "34",
+            "step": "414671",
+            "tick": "5514556",
+            "value_raw": "32"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "4c",
+            "kind": "W",
+            "old_raw": "14",
+            "pc": "364f",
+            "phase": "OP",
+            "requested_addr": "4c",
+            "seq": "35",
+            "step": "414671",
+            "tick": "5514556",
+            "value_raw": "116"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "4d",
+            "kind": "W",
+            "old_raw": "243",
+            "pc": "364f",
+            "phase": "OP",
+            "requested_addr": "4d",
+            "seq": "36",
+            "step": "414671",
+            "tick": "5514556",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "6e",
+            "kind": "R",
+            "old_raw": "206",
+            "pc": "3654",
+            "phase": "OP",
+            "requested_addr": "6e",
+            "seq": "37",
+            "step": "414672",
+            "tick": "5514568",
+            "value_raw": "206"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "6f",
+            "kind": "R",
+            "old_raw": "248",
+            "pc": "3654",
+            "phase": "OP",
+            "requested_addr": "6f",
+            "seq": "38",
+            "step": "414672",
+            "tick": "5514568",
+            "value_raw": "248"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "4c",
+            "kind": "W",
+            "old_raw": "116",
+            "pc": "3654",
+            "phase": "OP",
+            "requested_addr": "4c",
+            "seq": "41",
+            "step": "414672",
+            "tick": "5514568",
+            "value_raw": "66"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "4d",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "3654",
+            "phase": "OP",
+            "requested_addr": "4d",
+            "seq": "42",
+            "step": "414672",
+            "tick": "5514568",
+            "value_raw": "249"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "f942",
+            "kind": "R",
+            "old_raw": "37",
+            "pc": "3657",
+            "phase": "OP",
+            "requested_addr": "f942",
+            "seq": "45",
+            "step": "414673",
+            "tick": "5514576",
+            "value_raw": "37"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "f943",
+            "kind": "R",
+            "old_raw": "244",
+            "pc": "3657",
+            "phase": "OP",
+            "requested_addr": "f943",
+            "seq": "46",
+            "step": "414673",
+            "tick": "5514576",
+            "value_raw": "244"
+          }
+        ],
+        "pointer_slot": "f942",
+        "rw6e": 63694,
+        "table": "f425"
+      },
+      "first_overwrite_r20": {
+        "native_rows": [
+          {
+            "case_id": "1",
+            "cpu_addr": "20",
+            "kind": "W",
+            "old_raw": "61",
+            "pc": "bd3d",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "1445",
+            "step": "415148",
+            "tick": "5520766",
+            "value_raw": "152"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "21",
+            "kind": "W",
+            "old_raw": "128",
+            "pc": "bd3d",
+            "phase": "OP",
+            "requested_addr": "21",
+            "seq": "1446",
+            "step": "415148",
+            "tick": "5520766",
+            "value_raw": "13"
+          }
+        ],
+        "pc": "bd3d",
+        "tick": 5520766,
+        "timer_mmio_operand_not_observed": true,
+        "word_new": 3480,
+        "word_old": 32829
+      },
+      "first_r20_chain": {
+        "addition_immediate": 30,
+        "after_add_r20": 32902,
+        "after_sub_r20": 32835,
+        "consumption_pc": "a3e6",
+        "consumption_tick": 5516544,
+        "entry_r20": 32872,
+        "native_rows": [
+          {
+            "case_id": "1",
+            "cpu_addr": "49",
+            "kind": "R",
+            "old_raw": "67",
+            "pc": "a3dd",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "534",
+            "step": "414829",
+            "tick": "5516520",
+            "value_raw": "67"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "1c",
+            "kind": "W",
+            "old_raw": "30",
+            "pc": "a3dd",
+            "phase": "OP",
+            "requested_addr": "1c",
+            "seq": "535",
+            "step": "414829",
+            "tick": "5516520",
+            "value_raw": "67"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "1d",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "a3dd",
+            "phase": "OP",
+            "requested_addr": "1d",
+            "seq": "536",
+            "step": "414829",
+            "tick": "5516520",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "20",
+            "kind": "R",
+            "old_raw": "104",
+            "pc": "a3e2",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "537",
+            "step": "414830",
+            "tick": "5516534",
+            "value_raw": "104"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "21",
+            "kind": "R",
+            "old_raw": "128",
+            "pc": "a3e2",
+            "phase": "OP",
+            "requested_addr": "21",
+            "seq": "538",
+            "step": "414830",
+            "tick": "5516534",
+            "value_raw": "128"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "20",
+            "kind": "W",
+            "old_raw": "104",
+            "pc": "a3e2",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "539",
+            "step": "414830",
+            "tick": "5516534",
+            "value_raw": "134"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "21",
+            "kind": "W",
+            "old_raw": "128",
+            "pc": "a3e2",
+            "phase": "OP",
+            "requested_addr": "21",
+            "seq": "540",
+            "step": "414830",
+            "tick": "5516534",
+            "value_raw": "128"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "1c",
+            "kind": "R",
+            "old_raw": "67",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "1c",
+            "seq": "541",
+            "step": "414831",
+            "tick": "5516544",
+            "value_raw": "67"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "1d",
+            "kind": "R",
+            "old_raw": "0",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "1d",
+            "seq": "542",
+            "step": "414831",
+            "tick": "5516544",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "20",
+            "kind": "R",
+            "old_raw": "134",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "543",
+            "step": "414831",
+            "tick": "5516544",
+            "value_raw": "134"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "21",
+            "kind": "R",
+            "old_raw": "128",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "21",
+            "seq": "544",
+            "step": "414831",
+            "tick": "5516544",
+            "value_raw": "128"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "20",
+            "kind": "W",
+            "old_raw": "134",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "545",
+            "step": "414831",
+            "tick": "5516544",
+            "value_raw": "67"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "21",
+            "kind": "W",
+            "old_raw": "128",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "21",
+            "seq": "546",
+            "step": "414831",
+            "tick": "5516544",
+            "value_raw": "128"
+          }
+        ],
+        "returned_byte": 67
+      },
+      "following_F337": {
+        "one_source_row": [
+          {
+            "case_id": "1",
+            "cpu_addr": "f33f",
+            "kind": "R",
+            "old_raw": "36",
+            "pc": "36f0",
+            "phase": "OP",
+            "requested_addr": "f33f",
+            "seq": "761",
+            "step": "414905",
+            "tick": "5517408",
+            "value_raw": "36"
+          }
+        ],
+        "r20_chain": {
+          "addition_immediate": 30,
+          "after_add_r20": 32865,
+          "after_sub_r20": 32829,
+          "consumption_pc": "a3e6",
+          "consumption_tick": 5517502,
+          "entry_r20": 32835,
+          "native_rows": [
+            {
+              "case_id": "1",
+              "cpu_addr": "49",
+              "kind": "R",
+              "old_raw": "36",
+              "pc": "a3dd",
+              "phase": "OP",
+              "requested_addr": "49",
+              "seq": "772",
+              "step": "414910",
+              "tick": "5517478",
+              "value_raw": "36"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "1c",
+              "kind": "W",
+              "old_raw": "67",
+              "pc": "a3dd",
+              "phase": "OP",
+              "requested_addr": "1c",
+              "seq": "773",
+              "step": "414910",
+              "tick": "5517478",
+              "value_raw": "36"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "1d",
+              "kind": "W",
+              "old_raw": "0",
+              "pc": "a3dd",
+              "phase": "OP",
+              "requested_addr": "1d",
+              "seq": "774",
+              "step": "414910",
+              "tick": "5517478",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "20",
+              "kind": "R",
+              "old_raw": "67",
+              "pc": "a3e2",
+              "phase": "OP",
+              "requested_addr": "20",
+              "seq": "775",
+              "step": "414911",
+              "tick": "5517492",
+              "value_raw": "67"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "21",
+              "kind": "R",
+              "old_raw": "128",
+              "pc": "a3e2",
+              "phase": "OP",
+              "requested_addr": "21",
+              "seq": "776",
+              "step": "414911",
+              "tick": "5517492",
+              "value_raw": "128"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "20",
+              "kind": "W",
+              "old_raw": "67",
+              "pc": "a3e2",
+              "phase": "OP",
+              "requested_addr": "20",
+              "seq": "777",
+              "step": "414911",
+              "tick": "5517492",
+              "value_raw": "97"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "21",
+              "kind": "W",
+              "old_raw": "128",
+              "pc": "a3e2",
+              "phase": "OP",
+              "requested_addr": "21",
+              "seq": "778",
+              "step": "414911",
+              "tick": "5517492",
+              "value_raw": "128"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "1c",
+              "kind": "R",
+              "old_raw": "36",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "1c",
+              "seq": "779",
+              "step": "414912",
+              "tick": "5517502",
+              "value_raw": "36"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "1d",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "1d",
+              "seq": "780",
+              "step": "414912",
+              "tick": "5517502",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "20",
+              "kind": "R",
+              "old_raw": "97",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "20",
+              "seq": "781",
+              "step": "414912",
+              "tick": "5517502",
+              "value_raw": "97"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "21",
+              "kind": "R",
+              "old_raw": "128",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "21",
+              "seq": "782",
+              "step": "414912",
+              "tick": "5517502",
+              "value_raw": "128"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "20",
+              "kind": "W",
+              "old_raw": "97",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "20",
+              "seq": "783",
+              "step": "414912",
+              "tick": "5517502",
+              "value_raw": "61"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "21",
+              "kind": "W",
+              "old_raw": "128",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "21",
+              "seq": "784",
+              "step": "414912",
+              "tick": "5517502",
+              "value_raw": "128"
+            }
+          ],
+          "returned_byte": 36
+        },
+        "route": {
+          "descriptor_cpu": "825a",
+          "descriptor_word": 102,
+          "mask": 8190,
+          "masked_offset": 102,
+          "native_rows": [
+            {
+              "case_id": "1",
+              "cpu_addr": "825a",
+              "kind": "R",
+              "old_raw": "102",
+              "pc": "3640",
+              "phase": "OP",
+              "requested_addr": "825a",
+              "seq": "592",
+              "step": "414849",
+              "tick": "5516780",
+              "value_raw": "102"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "825b",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "3640",
+              "phase": "OP",
+              "requested_addr": "825b",
+              "seq": "593",
+              "step": "414849",
+              "tick": "5516780",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "48",
+              "kind": "R",
+              "old_raw": "102",
+              "pc": "364f",
+              "phase": "OP",
+              "requested_addr": "48",
+              "seq": "601",
+              "step": "414853",
+              "tick": "5516830",
+              "value_raw": "102"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "49",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "364f",
+              "phase": "OP",
+              "requested_addr": "49",
+              "seq": "602",
+              "step": "414853",
+              "tick": "5516830",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "4c",
+              "kind": "W",
+              "old_raw": "142",
+              "pc": "364f",
+              "phase": "OP",
+              "requested_addr": "4c",
+              "seq": "603",
+              "step": "414853",
+              "tick": "5516830",
+              "value_raw": "102"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "4d",
+              "kind": "W",
+              "old_raw": "244",
+              "pc": "364f",
+              "phase": "OP",
+              "requested_addr": "4d",
+              "seq": "604",
+              "step": "414853",
+              "tick": "5516830",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "6e",
+              "kind": "R",
+              "old_raw": "206",
+              "pc": "3654",
+              "phase": "OP",
+              "requested_addr": "6e",
+              "seq": "605",
+              "step": "414854",
+              "tick": "5516842",
+              "value_raw": "206"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "6f",
+              "kind": "R",
+              "old_raw": "248",
+              "pc": "3654",
+              "phase": "OP",
+              "requested_addr": "6f",
+              "seq": "606",
+              "step": "414854",
+              "tick": "5516842",
+              "value_raw": "248"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "4c",
+              "kind": "W",
+              "old_raw": "102",
+              "pc": "3654",
+              "phase": "OP",
+              "requested_addr": "4c",
+              "seq": "609",
+              "step": "414854",
+              "tick": "5516842",
+              "value_raw": "52"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "4d",
+              "kind": "W",
+              "old_raw": "0",
+              "pc": "3654",
+              "phase": "OP",
+              "requested_addr": "4d",
+              "seq": "610",
+              "step": "414854",
+              "tick": "5516842",
+              "value_raw": "249"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "f934",
+              "kind": "R",
+              "old_raw": "55",
+              "pc": "3657",
+              "phase": "OP",
+              "requested_addr": "f934",
+              "seq": "613",
+              "step": "414855",
+              "tick": "5516850",
+              "value_raw": "55"
+            },
+            {
+              "case_id": "1",
+              "cpu_addr": "f935",
+              "kind": "R",
+              "old_raw": "243",
+              "pc": "3657",
+              "phase": "OP",
+              "requested_addr": "f935",
+              "seq": "614",
+              "step": "414855",
+              "tick": "5516850",
+              "value_raw": "243"
+            }
+          ],
+          "pointer_slot": "f934",
+          "rw6e": 63694,
+          "table": "f337"
+        }
+      },
+      "inner_weight_native_witness": [],
+      "lookup_step": 414665,
+      "lookup_tick": 5514472,
+      "observed_cell_read_count": 2,
+      "predicate": {
+        "ad_before": 66,
+        "af_before": 66,
+        "b6": 0,
+        "cd": 66,
+        "d2": 30
+      },
+      "retired_lookup_byte": {
+        "entry_b49": 30,
+        "not_entry_49": true,
+        "returned_b49": 67,
+        "tick": 5516520
+      },
+      "row_math": {
+        "delta_q8": 1536,
+        "fraction": {
+          "denominator": 11,
+          "numerator": 3
+        },
+        "multiply": 1179648,
+        "native_rows": [
+          {
+            "case_id": "1",
+            "cpu_addr": "58",
+            "kind": "R",
+            "old_raw": "0",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "58",
+            "seq": "504",
+            "step": "414825",
+            "tick": "5516388",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "59",
+            "kind": "R",
+            "old_raw": "3",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "59",
+            "seq": "505",
+            "step": "414825",
+            "tick": "5516388",
+            "value_raw": "3"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "5a",
+            "kind": "R",
+            "old_raw": "0",
+            "pc": "369f",
+            "phase": "OP",
+            "requested_addr": "5a",
+            "seq": "512",
+            "step": "414826",
+            "tick": "5516438",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "5b",
+            "kind": "R",
+            "old_raw": "11",
+            "pc": "369f",
+            "phase": "OP",
+            "requested_addr": "5b",
+            "seq": "513",
+            "step": "414826",
+            "tick": "5516438",
+            "value_raw": "11"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "48",
+            "kind": "R",
+            "old_raw": "0",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "48",
+            "seq": "506",
+            "step": "414825",
+            "tick": "5516388",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "49",
+            "kind": "R",
+            "old_raw": "6",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "507",
+            "step": "414825",
+            "tick": "5516388",
+            "value_raw": "6"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "48",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "48",
+            "seq": "508",
+            "step": "414825",
+            "tick": "5516388",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "49",
+            "kind": "W",
+            "old_raw": "6",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "509",
+            "step": "414825",
+            "tick": "5516388",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "4a",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "4a",
+            "seq": "510",
+            "step": "414825",
+            "tick": "5516388",
+            "value_raw": "18"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "4b",
+            "kind": "W",
+            "old_raw": "36",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "4b",
+            "seq": "511",
+            "step": "414825",
+            "tick": "5516388",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "48",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "369f",
+            "phase": "OP",
+            "requested_addr": "48",
+            "seq": "518",
+            "step": "414826",
+            "tick": "5516438",
+            "value_raw": "162"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "49",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "369f",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "519",
+            "step": "414826",
+            "tick": "5516438",
+            "value_raw": "1"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "56",
+            "kind": "R",
+            "old_raw": "0",
+            "pc": "36a2",
+            "phase": "OP",
+            "requested_addr": "56",
+            "seq": "522",
+            "step": "414827",
+            "tick": "5516488",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "57",
+            "kind": "R",
+            "old_raw": "66",
+            "pc": "36a2",
+            "phase": "OP",
+            "requested_addr": "57",
+            "seq": "523",
+            "step": "414827",
+            "tick": "5516488",
+            "value_raw": "66"
+          }
+        ],
+        "q8_full": 17314,
+        "q8_native_byte_writes": [
+          {
+            "case_id": "1",
+            "cpu_addr": "48",
+            "kind": "W",
+            "old_raw": "162",
+            "pc": "36a2",
+            "phase": "OP",
+            "requested_addr": "48",
+            "seq": "526",
+            "step": "414827",
+            "tick": "5516488",
+            "value_raw": "162"
+          },
+          {
+            "case_id": "1",
+            "cpu_addr": "49",
+            "kind": "W",
+            "old_raw": "1",
+            "pc": "36a2",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "527",
+            "step": "414827",
+            "tick": "5516488",
+            "value_raw": "67"
+          }
+        ],
+        "truncated_divide": 418
+      },
+      "rows_q8": [
+        16896,
+        18432
+      ]
+    },
+    {
+      "ad_sink": {
+        "native_rows": [
+          {
+            "case_id": "2",
+            "cpu_addr": "20",
+            "kind": "R",
+            "old_raw": "61",
+            "pc": "a386",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "2803",
+            "step": "533802",
+            "tick": "7128852",
+            "value_raw": "61"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "ad",
+            "kind": "W",
+            "old_raw": "61",
+            "pc": "a386",
+            "phase": "OP",
+            "requested_addr": "ad",
+            "seq": "2804",
+            "step": "533802",
+            "tick": "7128852",
+            "value_raw": "61"
+          }
+        ],
+        "pc": "a386",
+        "raw_new": 61,
+        "raw_old": 61,
+        "tick": 7128852
+      },
+      "archive_projection_parity": [
+        {
+          "archive_mode": "ARCHIVED_NOT_FRESH",
+          "archive_pc": "a3da",
+          "archive_tick": 7122494,
+          "matching_native_step": 533314,
+          "matching_native_tick": 7122494,
+          "physical_archive_csv_line": 3906
+        },
+        {
+          "archive_mode": "ARCHIVED_NOT_FRESH",
+          "archive_pc": "a3dd",
+          "archive_tick": 7126376,
+          "matching_native_step": 533610,
+          "matching_native_tick": 7126376,
+          "physical_archive_csv_line": 3914
+        },
+        {
+          "archive_mode": "ARCHIVED_NOT_FRESH",
+          "archive_pc": "a3e6",
+          "archive_tick": 7126400,
+          "matching_native_step": 533612,
+          "matching_native_tick": 7126400,
+          "physical_archive_csv_line": 3915
+        },
+        {
+          "archive_mode": "ARCHIVED_NOT_FRESH",
+          "archive_pc": "a386",
+          "archive_tick": 7128852,
+          "matching_native_step": 533802,
+          "matching_native_tick": 7128852,
+          "physical_archive_csv_line": 3925
+        }
+      ],
+      "axis_sources": [
+        {
+          "case_id": "2",
+          "cpu_addr": "cd",
+          "kind": "R",
+          "old_raw": "66",
+          "pc": "36a9",
+          "phase": "OP",
+          "requested_addr": "cd",
+          "seq": "1511",
+          "step": "533326",
+          "tick": "7122668",
+          "value_raw": "66"
+        },
+        {
+          "case_id": "2",
+          "cpu_addr": "d2",
+          "kind": "R",
+          "old_raw": "38",
+          "pc": "36a9",
+          "phase": "OP",
+          "requested_addr": "d2",
+          "seq": "1700",
+          "step": "533389",
+          "tick": "7123398",
+          "value_raw": "38"
+        }
+      ],
+      "case_id": 2,
+      "corners": [
+        {
+          "actual_operand_reads": [
+            {
+              "case_id": "2",
+              "cpu_addr": "f482",
+              "kind": "R",
+              "old_raw": "66",
+              "pc": "3703",
+              "phase": "OP",
+              "requested_addr": "f482",
+              "seq": "2210",
+              "step": "533583",
+              "tick": "7125790",
+              "value_raw": "66"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "f482",
+              "kind": "R",
+              "old_raw": "66",
+              "pc": "3722",
+              "phase": "OP",
+              "requested_addr": "f482",
+              "seq": "2233",
+              "step": "533587",
+              "tick": "7125918",
+              "value_raw": "66"
+            }
+          ],
+          "column_weight": {
+            "denominator": 5,
+            "numerator": 1
+          },
+          "column_zero_based": 1,
+          "combined_geometric_weight": {
+            "denominator": 55,
+            "numerator": 8
+          },
+          "contributes_before_quantization": true,
+          "cpu_addr": "f482",
+          "raw_stock": 66,
+          "row_weight": {
+            "denominator": 11,
+            "numerator": 8
+          },
+          "row_zero_based": 5
+        },
+        {
+          "actual_operand_reads": [
+            {
+              "case_id": "2",
+              "cpu_addr": "f483",
+              "kind": "R",
+              "old_raw": "66",
+              "pc": "36fc",
+              "phase": "OP",
+              "requested_addr": "f483",
+              "seq": "2205",
+              "step": "533581",
+              "tick": "7125770",
+              "value_raw": "66"
+            }
+          ],
+          "column_weight": {
+            "denominator": 5,
+            "numerator": 4
+          },
+          "column_zero_based": 2,
+          "combined_geometric_weight": {
+            "denominator": 55,
+            "numerator": 32
+          },
+          "contributes_before_quantization": true,
+          "cpu_addr": "f483",
+          "raw_stock": 66,
+          "row_weight": {
+            "denominator": 11,
+            "numerator": 8
+          },
+          "row_zero_based": 5
+        },
+        {
+          "actual_operand_reads": [
+            {
+              "case_id": "2",
+              "cpu_addr": "f48e",
+              "kind": "R",
+              "old_raw": "72",
+              "pc": "3703",
+              "phase": "OP",
+              "requested_addr": "f48e",
+              "seq": "2274",
+              "step": "533598",
+              "tick": "7126056",
+              "value_raw": "72"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "f48e",
+              "kind": "R",
+              "old_raw": "72",
+              "pc": "3722",
+              "phase": "OP",
+              "requested_addr": "f48e",
+              "seq": "2297",
+              "step": "533602",
+              "tick": "7126184",
+              "value_raw": "72"
+            }
+          ],
+          "column_weight": {
+            "denominator": 5,
+            "numerator": 1
+          },
+          "column_zero_based": 1,
+          "combined_geometric_weight": {
+            "denominator": 55,
+            "numerator": 3
+          },
+          "contributes_before_quantization": true,
+          "cpu_addr": "f48e",
+          "raw_stock": 72,
+          "row_weight": {
+            "denominator": 11,
+            "numerator": 3
+          },
+          "row_zero_based": 6
+        },
+        {
+          "actual_operand_reads": [
+            {
+              "case_id": "2",
+              "cpu_addr": "f48f",
+              "kind": "R",
+              "old_raw": "72",
+              "pc": "36fc",
+              "phase": "OP",
+              "requested_addr": "f48f",
+              "seq": "2269",
+              "step": "533596",
+              "tick": "7126036",
+              "value_raw": "72"
+            }
+          ],
+          "column_weight": {
+            "denominator": 5,
+            "numerator": 4
+          },
+          "column_zero_based": 2,
+          "combined_geometric_weight": {
+            "denominator": 55,
+            "numerator": 12
+          },
+          "contributes_before_quantization": true,
+          "cpu_addr": "f48f",
+          "raw_stock": 72,
+          "row_weight": {
+            "denominator": 11,
+            "numerator": 3
+          },
+          "row_zero_based": 6
+        }
+      ],
+      "entry_irq_byte_rows_not_lut": 32,
+      "first_call_route": {
+        "descriptor_cpu": "8254",
+        "descriptor_word": 8308,
+        "mask": 8190,
+        "masked_offset": 116,
+        "native_rows": [
+          {
+            "case_id": "2",
+            "cpu_addr": "8254",
+            "kind": "R",
+            "old_raw": "116",
+            "pc": "3640",
+            "phase": "OP",
+            "requested_addr": "8254",
+            "seq": "1470",
+            "step": "533316",
+            "tick": "7122528",
+            "value_raw": "116"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "8255",
+            "kind": "R",
+            "old_raw": "32",
+            "pc": "3640",
+            "phase": "OP",
+            "requested_addr": "8255",
+            "seq": "1471",
+            "step": "533316",
+            "tick": "7122528",
+            "value_raw": "32"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "48",
+            "kind": "R",
+            "old_raw": "116",
+            "pc": "364f",
+            "phase": "OP",
+            "requested_addr": "48",
+            "seq": "1479",
+            "step": "533320",
+            "tick": "7122578",
+            "value_raw": "116"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "49",
+            "kind": "R",
+            "old_raw": "32",
+            "pc": "364f",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "1480",
+            "step": "533320",
+            "tick": "7122578",
+            "value_raw": "32"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "4c",
+            "kind": "W",
+            "old_raw": "14",
+            "pc": "364f",
+            "phase": "OP",
+            "requested_addr": "4c",
+            "seq": "1481",
+            "step": "533320",
+            "tick": "7122578",
+            "value_raw": "116"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "4d",
+            "kind": "W",
+            "old_raw": "243",
+            "pc": "364f",
+            "phase": "OP",
+            "requested_addr": "4d",
+            "seq": "1482",
+            "step": "533320",
+            "tick": "7122578",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "6e",
+            "kind": "R",
+            "old_raw": "206",
+            "pc": "3654",
+            "phase": "OP",
+            "requested_addr": "6e",
+            "seq": "1483",
+            "step": "533321",
+            "tick": "7122590",
+            "value_raw": "206"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "6f",
+            "kind": "R",
+            "old_raw": "248",
+            "pc": "3654",
+            "phase": "OP",
+            "requested_addr": "6f",
+            "seq": "1484",
+            "step": "533321",
+            "tick": "7122590",
+            "value_raw": "248"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "4c",
+            "kind": "W",
+            "old_raw": "116",
+            "pc": "3654",
+            "phase": "OP",
+            "requested_addr": "4c",
+            "seq": "1487",
+            "step": "533321",
+            "tick": "7122590",
+            "value_raw": "66"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "4d",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "3654",
+            "phase": "OP",
+            "requested_addr": "4d",
+            "seq": "1488",
+            "step": "533321",
+            "tick": "7122590",
+            "value_raw": "249"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "f942",
+            "kind": "R",
+            "old_raw": "37",
+            "pc": "3657",
+            "phase": "OP",
+            "requested_addr": "f942",
+            "seq": "1491",
+            "step": "533322",
+            "tick": "7122598",
+            "value_raw": "37"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "f943",
+            "kind": "R",
+            "old_raw": "244",
+            "pc": "3657",
+            "phase": "OP",
+            "requested_addr": "f943",
+            "seq": "1492",
+            "step": "533322",
+            "tick": "7122598",
+            "value_raw": "244"
+          }
+        ],
+        "pointer_slot": "f942",
+        "rw6e": 63694,
+        "table": "f425"
+      },
+      "first_overwrite_r20": {
+        "native_rows": [
+          {
+            "case_id": "2",
+            "cpu_addr": "20",
+            "kind": "W",
+            "old_raw": "61",
+            "pc": "bd3d",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "3321",
+            "step": "533957",
+            "tick": "7131014",
+            "value_raw": "170"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "21",
+            "kind": "W",
+            "old_raw": "128",
+            "pc": "bd3d",
+            "phase": "OP",
+            "requested_addr": "21",
+            "seq": "3322",
+            "step": "533957",
+            "tick": "7131014",
+            "value_raw": "17"
+          }
+        ],
+        "pc": "bd3d",
+        "tick": 7131014,
+        "timer_mmio_operand_not_observed": true,
+        "word_new": 4522,
+        "word_old": 32829
+      },
+      "first_r20_chain": {
+        "addition_immediate": 30,
+        "after_add_r20": 32902,
+        "after_sub_r20": 32835,
+        "consumption_pc": "a3e6",
+        "consumption_tick": 7126400,
+        "entry_r20": 32872,
+        "native_rows": [
+          {
+            "case_id": "2",
+            "cpu_addr": "49",
+            "kind": "R",
+            "old_raw": "67",
+            "pc": "a3dd",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "2342",
+            "step": "533610",
+            "tick": "7126376",
+            "value_raw": "67"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "1c",
+            "kind": "W",
+            "old_raw": "30",
+            "pc": "a3dd",
+            "phase": "OP",
+            "requested_addr": "1c",
+            "seq": "2343",
+            "step": "533610",
+            "tick": "7126376",
+            "value_raw": "67"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "1d",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "a3dd",
+            "phase": "OP",
+            "requested_addr": "1d",
+            "seq": "2344",
+            "step": "533610",
+            "tick": "7126376",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "20",
+            "kind": "R",
+            "old_raw": "104",
+            "pc": "a3e2",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "2345",
+            "step": "533611",
+            "tick": "7126390",
+            "value_raw": "104"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "21",
+            "kind": "R",
+            "old_raw": "128",
+            "pc": "a3e2",
+            "phase": "OP",
+            "requested_addr": "21",
+            "seq": "2346",
+            "step": "533611",
+            "tick": "7126390",
+            "value_raw": "128"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "20",
+            "kind": "W",
+            "old_raw": "104",
+            "pc": "a3e2",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "2347",
+            "step": "533611",
+            "tick": "7126390",
+            "value_raw": "134"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "21",
+            "kind": "W",
+            "old_raw": "128",
+            "pc": "a3e2",
+            "phase": "OP",
+            "requested_addr": "21",
+            "seq": "2348",
+            "step": "533611",
+            "tick": "7126390",
+            "value_raw": "128"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "1c",
+            "kind": "R",
+            "old_raw": "67",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "1c",
+            "seq": "2349",
+            "step": "533612",
+            "tick": "7126400",
+            "value_raw": "67"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "1d",
+            "kind": "R",
+            "old_raw": "0",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "1d",
+            "seq": "2350",
+            "step": "533612",
+            "tick": "7126400",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "20",
+            "kind": "R",
+            "old_raw": "134",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "2351",
+            "step": "533612",
+            "tick": "7126400",
+            "value_raw": "134"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "21",
+            "kind": "R",
+            "old_raw": "128",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "21",
+            "seq": "2352",
+            "step": "533612",
+            "tick": "7126400",
+            "value_raw": "128"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "20",
+            "kind": "W",
+            "old_raw": "134",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "20",
+            "seq": "2353",
+            "step": "533612",
+            "tick": "7126400",
+            "value_raw": "67"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "21",
+            "kind": "W",
+            "old_raw": "128",
+            "pc": "a3e6",
+            "phase": "OP",
+            "requested_addr": "21",
+            "seq": "2354",
+            "step": "533612",
+            "tick": "7126400",
+            "value_raw": "128"
+          }
+        ],
+        "returned_byte": 67
+      },
+      "following_F337": {
+        "one_source_row": [
+          {
+            "case_id": "2",
+            "cpu_addr": "f33f",
+            "kind": "R",
+            "old_raw": "36",
+            "pc": "36f0",
+            "phase": "OP",
+            "requested_addr": "f33f",
+            "seq": "2751",
+            "step": "533779",
+            "tick": "7128558",
+            "value_raw": "36"
+          }
+        ],
+        "r20_chain": {
+          "addition_immediate": 30,
+          "after_add_r20": 32865,
+          "after_sub_r20": 32829,
+          "consumption_pc": "a3e6",
+          "consumption_tick": 7128652,
+          "entry_r20": 32835,
+          "native_rows": [
+            {
+              "case_id": "2",
+              "cpu_addr": "49",
+              "kind": "R",
+              "old_raw": "36",
+              "pc": "a3dd",
+              "phase": "OP",
+              "requested_addr": "49",
+              "seq": "2762",
+              "step": "533784",
+              "tick": "7128628",
+              "value_raw": "36"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "1c",
+              "kind": "W",
+              "old_raw": "67",
+              "pc": "a3dd",
+              "phase": "OP",
+              "requested_addr": "1c",
+              "seq": "2763",
+              "step": "533784",
+              "tick": "7128628",
+              "value_raw": "36"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "1d",
+              "kind": "W",
+              "old_raw": "0",
+              "pc": "a3dd",
+              "phase": "OP",
+              "requested_addr": "1d",
+              "seq": "2764",
+              "step": "533784",
+              "tick": "7128628",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "20",
+              "kind": "R",
+              "old_raw": "67",
+              "pc": "a3e2",
+              "phase": "OP",
+              "requested_addr": "20",
+              "seq": "2765",
+              "step": "533785",
+              "tick": "7128642",
+              "value_raw": "67"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "21",
+              "kind": "R",
+              "old_raw": "128",
+              "pc": "a3e2",
+              "phase": "OP",
+              "requested_addr": "21",
+              "seq": "2766",
+              "step": "533785",
+              "tick": "7128642",
+              "value_raw": "128"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "20",
+              "kind": "W",
+              "old_raw": "67",
+              "pc": "a3e2",
+              "phase": "OP",
+              "requested_addr": "20",
+              "seq": "2767",
+              "step": "533785",
+              "tick": "7128642",
+              "value_raw": "97"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "21",
+              "kind": "W",
+              "old_raw": "128",
+              "pc": "a3e2",
+              "phase": "OP",
+              "requested_addr": "21",
+              "seq": "2768",
+              "step": "533785",
+              "tick": "7128642",
+              "value_raw": "128"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "1c",
+              "kind": "R",
+              "old_raw": "36",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "1c",
+              "seq": "2769",
+              "step": "533786",
+              "tick": "7128652",
+              "value_raw": "36"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "1d",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "1d",
+              "seq": "2770",
+              "step": "533786",
+              "tick": "7128652",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "20",
+              "kind": "R",
+              "old_raw": "97",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "20",
+              "seq": "2771",
+              "step": "533786",
+              "tick": "7128652",
+              "value_raw": "97"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "21",
+              "kind": "R",
+              "old_raw": "128",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "21",
+              "seq": "2772",
+              "step": "533786",
+              "tick": "7128652",
+              "value_raw": "128"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "20",
+              "kind": "W",
+              "old_raw": "97",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "20",
+              "seq": "2773",
+              "step": "533786",
+              "tick": "7128652",
+              "value_raw": "61"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "21",
+              "kind": "W",
+              "old_raw": "128",
+              "pc": "a3e6",
+              "phase": "OP",
+              "requested_addr": "21",
+              "seq": "2774",
+              "step": "533786",
+              "tick": "7128652",
+              "value_raw": "128"
+            }
+          ],
+          "returned_byte": 36
+        },
+        "route": {
+          "descriptor_cpu": "825a",
+          "descriptor_word": 102,
+          "mask": 8190,
+          "masked_offset": 102,
+          "native_rows": [
+            {
+              "case_id": "2",
+              "cpu_addr": "825a",
+              "kind": "R",
+              "old_raw": "102",
+              "pc": "3640",
+              "phase": "OP",
+              "requested_addr": "825a",
+              "seq": "2400",
+              "step": "533630",
+              "tick": "7126636",
+              "value_raw": "102"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "825b",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "3640",
+              "phase": "OP",
+              "requested_addr": "825b",
+              "seq": "2401",
+              "step": "533630",
+              "tick": "7126636",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "48",
+              "kind": "R",
+              "old_raw": "102",
+              "pc": "364f",
+              "phase": "OP",
+              "requested_addr": "48",
+              "seq": "2409",
+              "step": "533634",
+              "tick": "7126686",
+              "value_raw": "102"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "49",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "364f",
+              "phase": "OP",
+              "requested_addr": "49",
+              "seq": "2410",
+              "step": "533634",
+              "tick": "7126686",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "4c",
+              "kind": "W",
+              "old_raw": "142",
+              "pc": "364f",
+              "phase": "OP",
+              "requested_addr": "4c",
+              "seq": "2411",
+              "step": "533634",
+              "tick": "7126686",
+              "value_raw": "102"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "4d",
+              "kind": "W",
+              "old_raw": "244",
+              "pc": "364f",
+              "phase": "OP",
+              "requested_addr": "4d",
+              "seq": "2412",
+              "step": "533634",
+              "tick": "7126686",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "6e",
+              "kind": "R",
+              "old_raw": "206",
+              "pc": "3654",
+              "phase": "OP",
+              "requested_addr": "6e",
+              "seq": "2413",
+              "step": "533635",
+              "tick": "7126698",
+              "value_raw": "206"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "6f",
+              "kind": "R",
+              "old_raw": "248",
+              "pc": "3654",
+              "phase": "OP",
+              "requested_addr": "6f",
+              "seq": "2414",
+              "step": "533635",
+              "tick": "7126698",
+              "value_raw": "248"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "4c",
+              "kind": "W",
+              "old_raw": "102",
+              "pc": "3654",
+              "phase": "OP",
+              "requested_addr": "4c",
+              "seq": "2417",
+              "step": "533635",
+              "tick": "7126698",
+              "value_raw": "52"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "4d",
+              "kind": "W",
+              "old_raw": "0",
+              "pc": "3654",
+              "phase": "OP",
+              "requested_addr": "4d",
+              "seq": "2418",
+              "step": "533635",
+              "tick": "7126698",
+              "value_raw": "249"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "f934",
+              "kind": "R",
+              "old_raw": "55",
+              "pc": "3657",
+              "phase": "OP",
+              "requested_addr": "f934",
+              "seq": "2421",
+              "step": "533636",
+              "tick": "7126706",
+              "value_raw": "55"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "f935",
+              "kind": "R",
+              "old_raw": "243",
+              "pc": "3657",
+              "phase": "OP",
+              "requested_addr": "f935",
+              "seq": "2422",
+              "step": "533636",
+              "tick": "7126706",
+              "value_raw": "243"
+            }
+          ],
+          "pointer_slot": "f934",
+          "rw6e": 63694,
+          "table": "f337"
+        }
+      },
+      "inner_weight_native_witness": [
+        {
+          "native_rows": [
+            {
+              "case_id": "2",
+              "cpu_addr": "50",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "50",
+              "seq": "2213",
+              "step": "533585",
+              "tick": "7125818",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "51",
+              "kind": "R",
+              "old_raw": "8",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "51",
+              "seq": "2214",
+              "step": "533585",
+              "tick": "7125818",
+              "value_raw": "8"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "54",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "371f",
+              "phase": "OP",
+              "requested_addr": "54",
+              "seq": "2221",
+              "step": "533586",
+              "tick": "7125868",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "55",
+              "kind": "R",
+              "old_raw": "10",
+              "pc": "371f",
+              "phase": "OP",
+              "requested_addr": "55",
+              "seq": "2222",
+              "step": "533586",
+              "tick": "7125868",
+              "value_raw": "10"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "48",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "48",
+              "seq": "2215",
+              "step": "533585",
+              "tick": "7125818",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "49",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "49",
+              "seq": "2216",
+              "step": "533585",
+              "tick": "7125818",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "48",
+              "kind": "W",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "48",
+              "seq": "2217",
+              "step": "533585",
+              "tick": "7125818",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "49",
+              "kind": "W",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "49",
+              "seq": "2218",
+              "step": "533585",
+              "tick": "7125818",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "4a",
+              "kind": "W",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "4a",
+              "seq": "2219",
+              "step": "533585",
+              "tick": "7125818",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "4b",
+              "kind": "W",
+              "old_raw": "36",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "4b",
+              "seq": "2220",
+              "step": "533585",
+              "tick": "7125818",
+              "value_raw": "0"
+            }
+          ],
+          "output_product": 0,
+          "register_denominator": 2560,
+          "register_numerator": 2048,
+          "row_corner_difference_q8": 0,
+          "weight": {
+            "denominator": 5,
+            "numerator": 4
+          }
+        },
+        {
+          "native_rows": [
+            {
+              "case_id": "2",
+              "cpu_addr": "50",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "50",
+              "seq": "2277",
+              "step": "533600",
+              "tick": "7126084",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "51",
+              "kind": "R",
+              "old_raw": "8",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "51",
+              "seq": "2278",
+              "step": "533600",
+              "tick": "7126084",
+              "value_raw": "8"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "54",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "371f",
+              "phase": "OP",
+              "requested_addr": "54",
+              "seq": "2285",
+              "step": "533601",
+              "tick": "7126134",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "55",
+              "kind": "R",
+              "old_raw": "10",
+              "pc": "371f",
+              "phase": "OP",
+              "requested_addr": "55",
+              "seq": "2286",
+              "step": "533601",
+              "tick": "7126134",
+              "value_raw": "10"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "48",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "48",
+              "seq": "2279",
+              "step": "533600",
+              "tick": "7126084",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "49",
+              "kind": "R",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "49",
+              "seq": "2280",
+              "step": "533600",
+              "tick": "7126084",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "48",
+              "kind": "W",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "48",
+              "seq": "2281",
+              "step": "533600",
+              "tick": "7126084",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "49",
+              "kind": "W",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "49",
+              "seq": "2282",
+              "step": "533600",
+              "tick": "7126084",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "4a",
+              "kind": "W",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "4a",
+              "seq": "2283",
+              "step": "533600",
+              "tick": "7126084",
+              "value_raw": "0"
+            },
+            {
+              "case_id": "2",
+              "cpu_addr": "4b",
+              "kind": "W",
+              "old_raw": "0",
+              "pc": "371c",
+              "phase": "OP",
+              "requested_addr": "4b",
+              "seq": "2284",
+              "step": "533600",
+              "tick": "7126084",
+              "value_raw": "0"
+            }
+          ],
+          "output_product": 0,
+          "register_denominator": 2560,
+          "register_numerator": 2048,
+          "row_corner_difference_q8": 0,
+          "weight": {
+            "denominator": 5,
+            "numerator": 4
+          }
+        }
+      ],
+      "lookup_step": 533314,
+      "lookup_tick": 7122494,
+      "observed_cell_read_count": 6,
+      "predicate": {
+        "ad_before": 61,
+        "af_before": 61,
+        "b6": 0,
+        "cd": 66,
+        "d2": 38
+      },
+      "retired_lookup_byte": {
+        "entry_b49": 30,
+        "not_entry_49": true,
+        "returned_b49": 67,
+        "tick": 7126376
+      },
+      "row_math": {
+        "delta_q8": 1536,
+        "fraction": {
+          "denominator": 11,
+          "numerator": 3
+        },
+        "multiply": 1179648,
+        "native_rows": [
+          {
+            "case_id": "2",
+            "cpu_addr": "58",
+            "kind": "R",
+            "old_raw": "0",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "58",
+            "seq": "2312",
+            "step": "533606",
+            "tick": "7126244",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "59",
+            "kind": "R",
+            "old_raw": "3",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "59",
+            "seq": "2313",
+            "step": "533606",
+            "tick": "7126244",
+            "value_raw": "3"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "5a",
+            "kind": "R",
+            "old_raw": "0",
+            "pc": "369f",
+            "phase": "OP",
+            "requested_addr": "5a",
+            "seq": "2320",
+            "step": "533607",
+            "tick": "7126294",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "5b",
+            "kind": "R",
+            "old_raw": "11",
+            "pc": "369f",
+            "phase": "OP",
+            "requested_addr": "5b",
+            "seq": "2321",
+            "step": "533607",
+            "tick": "7126294",
+            "value_raw": "11"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "48",
+            "kind": "R",
+            "old_raw": "0",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "48",
+            "seq": "2314",
+            "step": "533606",
+            "tick": "7126244",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "49",
+            "kind": "R",
+            "old_raw": "6",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "2315",
+            "step": "533606",
+            "tick": "7126244",
+            "value_raw": "6"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "48",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "48",
+            "seq": "2316",
+            "step": "533606",
+            "tick": "7126244",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "49",
+            "kind": "W",
+            "old_raw": "6",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "2317",
+            "step": "533606",
+            "tick": "7126244",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "4a",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "4a",
+            "seq": "2318",
+            "step": "533606",
+            "tick": "7126244",
+            "value_raw": "18"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "4b",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "369c",
+            "phase": "OP",
+            "requested_addr": "4b",
+            "seq": "2319",
+            "step": "533606",
+            "tick": "7126244",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "48",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "369f",
+            "phase": "OP",
+            "requested_addr": "48",
+            "seq": "2326",
+            "step": "533607",
+            "tick": "7126294",
+            "value_raw": "162"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "49",
+            "kind": "W",
+            "old_raw": "0",
+            "pc": "369f",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "2327",
+            "step": "533607",
+            "tick": "7126294",
+            "value_raw": "1"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "56",
+            "kind": "R",
+            "old_raw": "0",
+            "pc": "36a2",
+            "phase": "OP",
+            "requested_addr": "56",
+            "seq": "2330",
+            "step": "533608",
+            "tick": "7126344",
+            "value_raw": "0"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "57",
+            "kind": "R",
+            "old_raw": "66",
+            "pc": "36a2",
+            "phase": "OP",
+            "requested_addr": "57",
+            "seq": "2331",
+            "step": "533608",
+            "tick": "7126344",
+            "value_raw": "66"
+          }
+        ],
+        "q8_full": 17314,
+        "q8_native_byte_writes": [
+          {
+            "case_id": "2",
+            "cpu_addr": "48",
+            "kind": "W",
+            "old_raw": "162",
+            "pc": "36a2",
+            "phase": "OP",
+            "requested_addr": "48",
+            "seq": "2334",
+            "step": "533608",
+            "tick": "7126344",
+            "value_raw": "162"
+          },
+          {
+            "case_id": "2",
+            "cpu_addr": "49",
+            "kind": "W",
+            "old_raw": "1",
+            "pc": "36a2",
+            "phase": "OP",
+            "requested_addr": "49",
+            "seq": "2335",
+            "step": "533608",
+            "tick": "7126344",
+            "value_raw": "67"
+          }
+        ],
+        "truncated_divide": 418
+      },
+      "rows_q8": [
+        16896,
+        18432
+      ]
+    }
+  ],
+  "cell_editability": false,
+  "detached_receipt_sha256": "ae38674509fc4cb9c7be452c30581d184afb1bea04d4e8958d95a62be112b34b",
+  "equal_q_does_not_identify_axes_or_cell": true,
+  "guest_axes_and_guest_state_unforced": true,
+  "inputs": {
+    "adc0_rows": [
+      {
+        "applied_tick": "0",
+        "index": "0",
+        "kind": "ADC",
+        "raw": "111",
+        "requested_tick": "0",
+        "seq": "3"
+      },
+      {
+        "applied_tick": "5200000",
+        "index": "0",
+        "kind": "ADC",
+        "raw": "300",
+        "requested_tick": "5200000",
+        "seq": "3313"
+      }
+    ],
+    "applied_rows": 4613,
+    "tape_rows": 4613
+  },
+  "new_vm_runs_in_verifier": 0,
+  "only_model_stock_read_only": true,
+  "raw_zip_sha256": "6b1b1c52b4f4ff4923dece89e518f2ff6631002d2f062b4f8d9e61a211a1f093",
+  "run_id_at_capture": "f425run-46cbce349aa699a2ef584e9ca954296a",
+  "schema": "motronic405-f425-witness-report.v1",
+  "source_context": {
+    "historical_csv_member": "v3-step-b25/native_ign.csv",
+    "historical_csv_sha256": "bf3e889a25d05bf407ef9e997f251c415e6203e3550ed3830ff95e83fa044136",
+    "historical_zip_sha256": "b3838331456071a80d2e1c496c17cc955d4e6b6b9883d61f3848451e5cd367ea",
+    "prior_recovery_disclosure": {
+      "current_native_role_hashes": {
+        "applied_inputs.csv": "34a3eee75867b3b5403d3755f07852ee5cf1173860bf613cba231796ea6679cd",
+        "native_access.csv": "02b2d3a1deb5cb56394b5e0c0f6db094379595b1d544f64e2e923425826bfe95",
+        "native_steps.csv": "fdc46e23486a0ce206ad0b3831fe48109ac80fef9ef0669f8c53c897df2bde23",
+        "summary.txt": "c22da171dacfa15a90560b9490cc81c4964ff7f8dce74bdc844373984f3bf4d3",
+        "windows.csv": "0da1a94d529e55f7f0545cbe16ca5111470f1c0d6bdb234f0911776c80346c2a"
+      },
+      "current_recovery_receipt_sha256": "ae38674509fc4cb9c7be452c30581d184afb1bea04d4e8958d95a62be112b34b",
+      "current_recovery_run_id": "f425run-46cbce349aa699a2ef584e9ca954296a",
+      "current_scope": "ONE_AUTHORIZED_SEPARATE_RECOVERY_PROCESS",
+      "does_not_claim_first_run_reopened": true,
+      "five_native_role_sha256_matches": 5,
+      "lost_first_capture": "Workspace rollback after original successful VM process, before persistence; no preserved first-run native files or receipt bytes.",
+      "lost_first_native_hashes_from_original_tool_measurement": {
+        "applied_inputs.csv": "34a3eee75867b3b5403d3755f07852ee5cf1173860bf613cba231796ea6679cd",
+        "native_access.csv": "02b2d3a1deb5cb56394b5e0c0f6db094379595b1d544f64e2e923425826bfe95",
+        "native_steps.csv": "fdc46e23486a0ce206ad0b3831fe48109ac80fef9ef0669f8c53c897df2bde23",
+        "summary.txt": "c22da171dacfa15a90560b9490cc81c4964ff7f8dce74bdc844373984f3bf4d3",
+        "windows.csv": "0da1a94d529e55f7f0545cbe16ca5111470f1c0d6bdb234f0911776c80346c2a"
+      },
+      "lost_first_receipt_sha256_from_original_tool_measurement_not_retained": "de09bf62e8eef00968a40cac2e320f20ca5c7f88259dd266d52b3a4fe776c703",
+      "no_native_vm_runs_in_packager": true,
+      "schema": "motronic405-f425-recovery-provenance.v1"
+    },
+    "same_selected_archived_projection_not_same_execution": true
+  },
+  "status": "PASS",
+  "stock_geometry": {
+    "body_end_exclusive": "f505",
+    "body_start": "f445",
+    "column_axis_D2": [
+      20,
+      30,
+      40,
+      52,
+      64,
+      78,
+      92,
+      106,
+      120,
+      132,
+      148,
+      164
+    ],
+    "columns": 12,
+    "descriptor": "F425",
+    "raw_scalar_units": "UNKNOWN",
+    "row_axis_CD": [
+      20,
+      25,
+      33,
+      43,
+      55,
+      63,
+      74,
+      84,
+      94,
+      103,
+      110,
+      125,
+      135,
+      144,
+      152,
+      160
+    ],
+    "rows": 16
+  },
+  "terminal": {
+    "ADC": "9",
+    "BOARD": "1",
+    "HSI": "4564",
+    "HSI_late": "0",
+    "HSI_lost": "0",
+    "HSO_overwrite": "0",
+    "P23": "39",
+    "access_rows": "3322",
+    "applied": "4613/4613",
+    "collisions": "0",
+    "final_executed_pc": "dae1",
+    "final_next_pc": "dae1",
+    "guest_resets": "0",
+    "last_window_step": "533957",
+    "mask_bytes_unchanged": "1",
+    "no_uart_client": "1",
+    "overruns": "0",
+    "requested_tick": "7200003",
+    "rom_bytes_unchanged": "1",
+    "status": "complete",
+    "step_rows": "1136",
+    "steps": "539079",
+    "terminal_tick": "7200020",
+    "uart_output": "0",
+    "watchdog": "0",
+    "windows": "2"
+  }
+}

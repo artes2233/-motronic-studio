@@ -1,0 +1,1 @@
+namespace MotronicNative { internal static class NativeWorkerPin { internal const string Sha="40be46236a2a4cf5c3d922dd5f7f771f46bb0661df875afaf80652590f725ab4"; internal const string PacedSha="10329ea0fe5252cff11a9ec268ef12be34fab6f78b8846deb06ddccb35fde6cf"; internal static bool Available{get{return Data.ShaText(Sha);}} } }
