@@ -163,3 +163,5 @@ header .tool:hover{background:#24354a;color:white}
 .mainMaf{padding:2px 8px;border-radius:3px;background:#203847;color:#ddf8ff;font-weight:700}.mainMaf code{color:#9ffce6}
 
 .mafTreeButton{margin:3px 7px;text-align:left;color:#8ff3df;font-weight:700}.mafTreeButton code{float:right;color:#c2e7e4}
+
+.mafPanel{display:flex;flex-direction:column;min-height:0;overflow:hidden;height:100%}.mafPanel>header{min-height:34px}.mafPanel>p{padding:4px 10px}.mafPreview{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:5px 10px;background:#23384b}.mafPreview output{font:12px Consolas,monospace;color:#b8ffed}.mafGraph{min-height:104px;height:27%;padding:4px 9px}.mafGraph canvas{width:100%;height:100%}.mafRows{min-height:0;flex:1;overflow:auto}.mafRows table{margin:0}.mafRows thead{position:sticky;top:0;background:#223445}.mafRows td{font-family:Consolas,monospace}.mafRows .mafRowHot,.mafRows .mafRowHot:hover{background:#164d43;color:#baffee}

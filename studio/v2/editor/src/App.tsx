@@ -1,4 +1,4 @@
-import MafLut from './MafPanel'
+import MafPanel from './MafPanel'
 import {advanceMapTrail,trailForMap,MapTrail} from './mapTrail'
 import DeskControls from './DeskControls'
 import {ViewMode,axisView,choices,cellView,convert,shown,label as viewLabel,rpmCd,angleAe} from './mapUnits'
@@ -24,6 +24,7 @@ function App(){
  const [book,update]=useState(newBook),[lastBook,remember]=useState(newBook),[other,toggle]=useState(false),[log,setLog]=useState(blank)
  const labels=useMemo(()=>Object.fromEntries(Object.entries(book.defs).map(([key,d])=>[key,d.title])),[book])
  const [back,undo]=useState<Uint8Array[]>([]),[forward,redo]=useState<Uint8Array[]>([])
+ const [mafOpen,setMafOpen]=useState(false)
  const [id,select]=useState(27),[open,tabs]=useState([27,58,57]),[page,setPage]=useState(0),[query,search]=useState('')
  const [start,anchor]=useState(0),[end,point]=useState(0),[mode,show]=useState('Вместе'),[delta,showDelta]=useState(false)
  const [note,notify]=useState(''),[follow,auto]=useState(false),[tools,panel]=useState(''),[known,setKnown]=useState(false)
@@ -53,6 +54,7 @@ function App(){
  const valid=(cb:()=>void)=>{try{cb()}catch(e){notify((e as Error).message)}}
  const move=(i:number,extend=false)=>{if(!extend)anchor(i);point(i);enter(String(bytes[offset+i]));action('=')}
  function pick(i:number,manual=true){
+  setMafOpen(false)
   if(manual)auto(false)
   if(i===id)return
   if(one&&mode==='3D')show('Вместе');if(maps[i-1].cols===1&&mode==='3D')show('2D');
@@ -215,7 +217,7 @@ function App(){
   <aside><div className="bar"><strong>Каталог B25</strong><span className="space"/><code>{maps.length} карт · {scalars.length} полей</code></div>
    <div className="seg">{side.map((v,i)=><button key={v} className={page===i?'on':''} onClick={()=>{setPage(i);setKnown(false);search('')}}>{v}{i===2?' '+view.hits.length:''}</button>)}</div>
    <div className="find"><input type="search" value={query} placeholder="Карта, адрес, №…" onChange={e=>search(e.target.value)}/>{page!==1&&<label><input type="checkbox" checked={known} onChange={e=>setKnown(e.target.checked)}/> Только изменённые</label>}</div>
-      {page===0&&(!q||['дмрв','maf','lmm','ebfc','6bfc','256','расходомер'].some(x=>x.includes(q)))&&<button className="mafTreeButton" onClick={()=>panel('ДМРВ 256×1')}>ДМРВ · 256×1 <code>EBFC</code></button>}
+      {page===0&&(!q||['дмрв','maf','lmm','ebfc','6bfc','256','расходомер'].some(x=>x.includes(q)))&&<button className="mafTreeButton" aria-pressed={mafOpen} onClick={()=>{auto(false);setMafOpen(true)}}>ДМРВ · 256×1 <code>EBFC</code></button>}
    <div className="tree">
    {page===1?scalars.filter(a=>(a[0]+a[1]).toLowerCase().includes(q)).map(([a,title,width,v])=><button key={a} title={title+' · '+width+' Б'} onClick={()=>{toggle(false);scope(parseInt(a,16)-32768);panel('Сравнение BIN')}}><code>{a}</code><span>{title}</span><small>{v}</small></button>):
    allGroups.map(group=>{const arr=list.filter(a=>a.category===group);return !!arr.length&&<details key={group} open><summary>{groups[group]||group} <small>{arr.length}</small></summary>
@@ -226,6 +228,7 @@ function App(){
    </div><button className="arch" onClick={()=>panel('Покрытие карт')}>Архив B25 · 61 из 99 карт ↗</button>
   </aside>
   <article>
+   {mafOpen?<MafPanel frame={f} close={()=>setMafOpen(false)}/>:<>
    <div className="tabs">{open.map(i=><div className={id===i?'sel':''} key={i}><button onClick={()=>pick(i)}>{maps[i-1].tag}</button>{open.length>1&&<button aria-label={'Закрыть '+maps[i-1].tag} onClick={()=>{const next=open.filter(a=>a!==i);tabs(next);if(i===id)pick(next.at(-1)!)}}>×</button>}</div>)}</div>
    <div className="caption"><div><h2 title={h(m)}>{h(m)}</h2><small>{labels[id]?'Подпись XDF':m.legacy?'Историческая подпись':'Каталог B25'} · {m.rows} × {n} · 8 бит · {hex(offset+32768)}–{hex(offset+32768+rows*n-1)}</small></div>
     <div className="seg">{['Таблица','2D','3D','Вместе'].map(s=><button key={s} disabled={s==='3D'&&one} className={mode===s?'on':''} onClick={()=>show(s)}>{s}</button>)}</div></div>
@@ -258,6 +261,7 @@ function App(){
    </div>
    <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit[3])+' · '+vhit[7]+' Б/с':'VM —'}</span></div>
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
+   </>}
   </article>
   <aside className="right">
    <div className="bar"><button onClick={openEngine}>Стенд M50B25 ↗</button><span className="space"/><small className={f?'green':''}>{f?'● LIVE':'● OFF'}</small></div>

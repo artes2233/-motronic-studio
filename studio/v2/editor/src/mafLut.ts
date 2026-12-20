@@ -11,3 +11,15 @@ export function mafLut(rom:ArrayLike<number>){
   return {index:i,address:offset+0x8000,code:low+256*high,adc,voltage:1.899+.003175*adc,lastVoltage:1.899+.003175*(adc+3)}
  })
 }
+
+// Mirrors the host model's .NET Math.Round (ties-to-even) in ApproxM50.RawNow.
+// This is a model input preview, not an ECU memory read.
+export function mafAdcFromModelVolts(volts:number){
+ if(!Number.isFinite(volts))return null
+ const x=(volts-1.899)/.003175,f=Math.floor(x)
+ const nearest=x-f===.5?f+(f%2!==0?1:0):Math.round(x)
+ return Math.max(0,Math.min(1023,nearest))
+}
+export function mafRowFromAdc(adc:number){
+ return Number.isInteger(adc)&&adc>=0&&adc<=1023?adc>>2:null
+}
