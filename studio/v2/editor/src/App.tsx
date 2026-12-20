@@ -1,6 +1,8 @@
+import {Xdf,Versions,Finder,Hex,Dyno,blank} from './Panels'
+import {newBook,workspace,unpack,importXdf,linearXdf,tableAt,scaled} from './lab'
 import React,{useState,useRef,useEffect,useMemo} from 'react'
 import {createRoot} from 'react-dom/client'
-import {stock,maps,scalars,hex,Table,check,bytesOf,corrected,isProject,project,restore,download,xdf,readNames,groups,totals,evidence,coverage,addresses} from './project'
+import {stock,maps,scalars,hex,Table,check,bytesOf,corrected,isProject,download,groups,totals,evidence,coverage,addresses} from './project'
 import {TableOps,cellKey,parseCellKey,Cell,diffClusters,countChangedBytes} from './mac'
 import {linked,ram,useMonitor} from './runtime'
 import {Surface3D} from './components/Surface3D'
@@ -11,7 +13,9 @@ const tint=(v:number)=>'hsl('+(209-v*44)+' 48% '+(20+v*22)+'%)'
 function App(){
  const vm=useMonitor(),{view,running,busy,call}=vm,f=view.frame
  const [bytes,setBytes]=useState<Uint8Array>(stock),[cmp,setCmp]=useState<Uint8Array>(stock)
- const [compare,setCompare]=useState('Сток B25'),[labels,setLabels]=useState<Record<number,string>>({})
+ const [compare,setCompare]=useState('Сток B25')
+ const [book,update]=useState(newBook),[lastBook,remember]=useState(newBook),[other,toggle]=useState(false),[log,setLog]=useState(blank)
+ const labels=useMemo(()=>Object.fromEntries(Object.entries(book.defs).map(([key,d])=>[key,d.title])),[book])
  const [back,undo]=useState<Uint8Array[]>([]),[forward,redo]=useState<Uint8Array[]>([])
  const [id,select]=useState(27),[open,tabs]=useState([27,58,57]),[page,setPage]=useState(0),[query,search]=useState('')
  const [start,anchor]=useState(0),[end,point]=useState(0),[mode,show]=useState('Вместе'),[delta,showDelta]=useState(false)
@@ -26,8 +30,8 @@ function App(){
  const c0=Math.min(start%n,col),c1=Math.max(start%n,col),r0=Math.min(Math.floor(start/n),row),r1=Math.max(Math.floor(start/n),row)
  const cells=new Set<string>();for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)cells.add(cellKey({r,c}))
  const changed=useMemo(()=>addresses.filter(i=>bytes[i]!==stock[i]),[bytes])
- const ranges=useMemo(()=>diffClusters(bytes,cmp,0),[bytes,cmp])
- const dirty=bytes!==saved&&countChangedBytes(bytes,saved)>0
+ const source={bytes,cmp,compare,base:other,toggle}
+ const dirty=(book!==lastBook&&JSON.stringify(book)!==JSON.stringify(lastBook))||bytes!==saved&&countChangedBytes(bytes,saved)>0
  useEffect(()=>{if(table.current&&end>=0)table.current.querySelector('[data-i="'+end+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[end,id])
  const grid=useMemo(()=>Array.from({length:rows},(_,r)=>Array.from({length:n},(_,c)=>bytes[offset+r*n+c])),[bytes,id])
  const lo=Math.min(...grid.flat()),hi=Math.max(...grid.flat())
@@ -43,10 +47,10 @@ function App(){
   select(i);tabs(prev=>prev.includes(i)?prev:[...prev.slice(-6),i]);point(0);anchor(0);enter(String(bytes[maps[i-1].dataAddr]));action('=')
   if(table.current)table.current.scrollTop=0
  }
- useEffect(()=>{if(follow&&f&&view.hits.length&&f.slot-lastFollow.current>=25){
+ useEffect(()=>{if(!tools&&follow&&f&&view.hits.length&&f.slot-lastFollow.current>=25){
    const recent=view.hits.reduce((a,b)=>a[1]>b[1]?a:b)
    pick(recent[0],false);lastFollow.current=f.slot
- }},[f?.slot,follow])
+ }},[f?.slot,follow,tools])
  useEffect(()=>{if(!running){auto(false);lastFollow.current=-25}},[running])
  useEffect(()=>{if(note){const t=setTimeout(()=>notify(''),4800);return()=>clearTimeout(t)}},[note])
  useEffect(()=>{const onResize=()=>layout(v=>v+1);window.addEventListener('resize',onResize);return()=>window.removeEventListener('resize',onResize)},[])
@@ -101,19 +105,26 @@ function App(){
   const p=purpose.current
   try{
    check(item.size<=3000000,'Слишком большой файл')
-   if(p==='xdf'){const names=readNames(await item.text());setLabels(names);notify('Подписи XDF по совпадению адреса и размера • '+Object.keys(names).length);return}
-   const b=item.name.toLowerCase().endsWith('.json')?restore(await item.text()):bytesOf(new Uint8Array(await item.arrayBuffer()))
+   if(p==='xdf'){
+    const {defs,count,full}=importXdf(await item.text(),book.defs)
+    update({...book,defs});notify((full?'Подписи и шкалы Studio':'Только подписи XDF')+' · '+count);return
+   }
+   const info=item.name.toLowerCase().endsWith('.json')?unpack(await item.text()):null
+   const b=info?info.bytes:bytesOf(new Uint8Array(await item.arrayBuffer()))
    if(p==='compare'||!isProject(b)){
-    setCmp(b);setCompare(item.name);panel('Сравнение BIN');scope(diffClusters(bytes,b,0)[0]?.start||0)
+    toggle(true);setCmp(b);setCompare(item.name);panel('Сравнение BIN');scope(diffClusters(bytes,b,0)[0]?.start||0)
     if(p!=='compare')notify('Профиль отличается от B25. Доступно только сравнение.')
     return
    }
    if(dirty&&!confirm('Заменить несохранённый проект?'))return
    b[0x799c]=stock[0x799c];b[0x799d]=stock[0x799d]
-   setBytes(b);undo([]);redo([]);mark(b);enter(String(b[at]));notify('Открыт проект B25 • '+item.name)
+   const next=info?.book||newBook(),v=info?.view||{id:27,open:[27,58,57],mode:'Вместе',end:0}
+   update(next);remember(next);select(v.id);tabs(v.open);show(v.mode);point(v.end);anchor(v.end);action('=')
+   auto(false);search('');setPage(0);setKnown(false);showDelta(false);toggle(false);setCmp(stock);setCompare('Сток B25');panel('')
+   setBytes(b);undo([]);redo([]);mark(b);enter(String(b[maps[v.id-1].dataAddr+v.end]));notify('Открыт проект B25 • '+item.name)
   }catch(e){notify((e as Error).message)}
  }
- const save=()=>{download('B25.studio.json',project(bytes));mark(bytes);notify('Проект сохранён • JSON')}
+ const save=()=>{download('B25.studio.json',workspace(bytes,book,{id,open,mode,end}));mark(bytes);remember(book);notify('Проект сохранён • JSON')}
  const saveBin=()=>{if(confirm('Экспортировать копию B25 для офлайн-анализа с пересчитанной суммой CAL? Работа с реальным ЭБУ не проверялась.'))download('B25_offline_32K.bin',corrected(bytes))}
  useEffect(()=>{
   const key=(e:KeyboardEvent)=>{
@@ -134,7 +145,14 @@ function App(){
  const allGroups=Array.from(new Set([...Object.keys(groups),...maps.map(a=>a.category)]))
  const send=(v:number[])=>{stage(v);if(running&&!busy)call('inputs/'+view.run+'/'+v.join('/'))}
  const active=!!view.run
- const openHex=()=>{scope(at);panel('Сравнение BIN')}
+ const jump=(i:number)=>{scope(i);panel('Сравнение BIN')}
+ const openHex=()=>{toggle(false);jump(at)}
+ function openCell(i:number){
+  const a=tableAt(i);if(!a)return
+  pick(a.index);point(i-a.dataAddr);anchor(i-a.dataAddr);enter(String(bytes[i]));action('=')
+  if(mode==='3D'||mode==='2D')show('Вместе')
+  panel('')
+ }
  const plot=mode==='3D'&&!one||mode==='Вместе'&&!one
  const chart=one?grid.map(g=>g[0]):grid[row]
  const refCurve=chart.map((_,i)=>cmp[offset+(one?i:row*n+i)])
@@ -144,14 +162,14 @@ function App(){
  <header>
   <div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span><small>2.0</small></div>
   <div className="profile">BOSCH 405 <span>/</span> M50B25 <span>/</span> SW 7951</div>
-  <div className="space"/><button onClick={()=>panel('О программе')}>Справка</button>
+  <div className="space"/>{['Проект','Редактор XDF','Поиск карт','Диностенд'].map(t=><button className="tool" key={t} onClick={()=>panel(t)}>{t}</button>)}<button className="tool" onClick={()=>panel('О программе')}>Справка</button>
   <button className={running?'stop':'run'} disabled={busy} onClick={()=>{if(!linked){panel('Подключение VM');return} if(!running){stage([0,11,20]);setPage(2);search('');setKnown(false)}call(running?'stop/'+view.run:'start')}}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>
  </header>
  <nav className="bar">
   <input hidden ref={file} type="file" onChange={e=>{if(e.target.files?.[0])read(e.target.files[0])}}/>
   <button onClick={()=>choose('project')}>Открыть</button><button onClick={save}>Сохранить{dirty?' •':''}</button>
   <button onClick={saveBin}>Экспорт BIN</button><button onClick={()=>choose('compare')}>Сравнить…</button><button onClick={openHex}>HEX</button>
-  <em/><button onClick={()=>choose('xdf')}>Подписи XDF</button><button onClick={()=>download('B25_RAW.xdf',xdf(labels))}>↓ XDF</button>
+  <em/><button onClick={()=>choose('xdf')}>Импорт XDF</button><button onClick={()=>download('B25_Studio.xdf',linearXdf(book.defs))}>↓ XDF</button>
   <em/><button disabled={!back.length} onClick={()=>history(true)}>↶ Отмена</button><button disabled={!forward.length} onClick={()=>history(false)}>↷ Повтор</button>
   <div className="space"/><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
  </nav>
@@ -160,7 +178,7 @@ function App(){
    <div className="seg">{side.map((v,i)=><button key={v} className={page===i?'on':''} onClick={()=>{setPage(i);setKnown(false);search('')}}>{v}{i===2?' '+view.hits.length:''}</button>)}</div>
    <div className="find"><input type="search" value={query} placeholder="Карта, адрес, №…" onChange={e=>search(e.target.value)}/>{page!==1&&<label><input type="checkbox" checked={known} onChange={e=>setKnown(e.target.checked)}/> Только изменённые</label>}</div>
    <div className="tree">
-   {page===1?scalars.filter(a=>(a[0]+a[1]).toLowerCase().includes(q)).map(([a,title,width,v])=><button key={a} title={title+' · '+width+' Б'} onClick={()=>{scope(parseInt(a,16)-32768);panel('Сравнение BIN')}}><code>{a}</code><span>{title}</span><small>{v}</small></button>):
+   {page===1?scalars.filter(a=>(a[0]+a[1]).toLowerCase().includes(q)).map(([a,title,width,v])=><button key={a} title={title+' · '+width+' Б'} onClick={()=>{toggle(false);scope(parseInt(a,16)-32768);panel('Сравнение BIN')}}><code>{a}</code><span>{title}</span><small>{v}</small></button>):
    allGroups.map(group=>{const arr=list.filter(a=>a.category===group);return !!arr.length&&<details key={group} open><summary>{groups[group]||group} <small>{arr.length}</small></summary>
    {arr.map(a=>{const hit=view.hits.find(z=>z[0]===a.index)
     return <button title={h(a)+(a.legacy?' • историческая подпись':'')} className={id===a.index?'picked':''} key={a.index} onClick={()=>pick(a.index)}>
@@ -191,7 +209,7 @@ function App(){
     </div>}
     {mode!=='Таблица'&&<div key={mode+resize+id} className="chart">{plot?<Surface3D grid={grid} xLabels={m.xAxis.raw} yLabels={m.yAxis.raw} xName={'X • '+hex(m.xAxis.varId??0,2)} yName={'Y • '+hex(m.yAxis.varId??0,2)} zUnit="RAW" palette="ocean" selectedCell={{r:row,c:col}} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D values={chart} compareValues={refCurve} labels={one?m.yAxis.raw:m.xAxis.raw} xLabel={one?'RAW':'Строка '+(row+1)} yUnit="RAW" highlightIndex={one?row:col}/>}</div>}
    </div>
-   <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span><span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit[3])+' · '+vhit[7]+' Б/с':'VM —'}</span></div>
+   <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{book.defs[id]&&<span className="green" title="Шкала пользователя">{scaled(book.defs[id],bytes[at])}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit[3])+' · '+vhit[7]+' Б/с':'VM —'}</span></div>
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
   </article>
   <aside className="right">
@@ -217,17 +235,17 @@ function App(){
  {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className="dialog">
   <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={()=>panel('')}>Закрыть ×</button></div><div className="inside">
   {tools==='Подключение VM'&&<><h3>Открыт автономный редактор</h3><p>Для работы с виртуальным 405 запустите MotronicStudio2.exe из распакованного комплекта Windows. Нажмите «Пуск VM» в открывшейся вкладке. Проект можно перенести через «Сохранить» и «Открыть».</p></>}
-  {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 1</h3><p>Редактор профиля 7951. Строки и столбцы показывают коды осей RAW. Исторические подписи и названия из XDF требуют проверки. XDF переносит только названия при совпадении адреса, разрядности и размеров.</p>
+  {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 2</h3><p>Редактор профиля 7951. Строки и столбцы показывают коды осей RAW. Исторические подписи и названия из XDF требуют проверки. Studio XDF сохраняет линейные шкалы, единицы, названия и описания. Из стороннего XDF импортируются только названия для совпавшей геометрии. В проект JSON входят также снимки RAW и заметки.</p>
   <p>Выделите прямоугольник мышью или с Shift. Ctrl+C и Ctrl+V работают с таблицами. Двойной щелчок переводит фокус на ввод RAW. Доступны замена, прибавление, процент, интерполяция и сглаживание. Ctrl+Z и Ctrl+Y отменяют и повторяют правки.</p>
   <p>Кнопка «Сохранить» выгружает JSON. «Экспорт BIN» создаёт копию 32 КБ с пересчётом CAL. Сравнение и счётчик правок работают до пересчёта. Все изменения остаются в проекте. Подключения к автомобилю нет.</p>
   <p>Янтарная рамка обозначает выделение, бирюзовая — чтение байта из штатного B25. Стенд не получает изменения редактора. До первого пуска график воспроизводит архив DME31. В режиме VM график показывает данные модели. CSV содержит до 12 000 наблюдений интерфейса. Для остановки закройте локальный сервер.</p>
-  <p>Операции над таблицами и сравнение • MacTuner © 2026 leonsuv, MIT. React © Meta Platforms, Inc. Лицензии включены в Studio.html.</p></>}
+  <p>Операции над таблицами, сравнение и поиск карт • MacTuner © 2026 leonsuv, MIT. React © Meta Platforms, Inc. Лицензии включены в Studio.html.</p></>}
   {tools==='Правки'&&<><p>Изменено ячеек относительно B25 · {changed.length}</p>{changed.map(i=>{const a=maps.find(z=>z.dataAddr<=i&&z.dataAddr+z.rows*z.cols>i)!;return <button className="diff" key={i} onClick={()=>{pick(a.index);point(i-a.dataAddr);anchor(i-a.dataAddr);enter(String(bytes[i]));panel('')}}>{a.tag}　 CPU {hex(i+32768)}　 {stock[i]} → {bytes[i]}</button>})}</>}
-  {tools==='Сравнение BIN'&&<><div className="bar"><strong>{compare}</strong> · Различий {countChangedBytes(bytes,cmp)}<div className="space"/><button onClick={()=>{setCmp(stock);setCompare('Сток B25')}}>База B25</button></div>
-   <p>Слева проект, справа база. Смещения BIN в HEX. Переход к адресу CPU <input key={inspect} defaultValue={hex(32768+inspect)} style={{width:75}} onKeyDown={e=>{if(e.key==='Enter')valid(()=>{const a=e.currentTarget.value.trim();check(/^[89a-f][0-9a-f]{3}$/i.test(a),'Адрес от 8000 до FFFF');scope(parseInt(a,16)-32768)})}}/> ↵</p>
-   <div className="hex">{Array.from({length:12},(_,i)=>Math.min(32768-192,Math.max(0,Math.floor(inspect/16)*16-64))+16*i).map(z=><div key={z}><code>{hex(z)}</code>{[bytes,cmp].map((buf,k)=><span key={k}>{Array.from(buf.slice(z,z+16),(b,i)=><b key={i} className={(bytes[z+i]!==cmp[z+i]?'gold ':'')+(z+i===inspect?'focus':'')}>{hex(b,2)} </b>)}</span>)}</div>)}</div>
-   <div className="bar"><button disabled={inspect<16} onClick={()=>scope(Math.max(0,inspect-128))}>↑ Назад</button><button disabled={inspect>=32752} onClick={()=>scope(Math.min(32767,inspect+128))}>↓ Вперёд</button><div className="space"/>{ranges.length} диапазонов</div>
-   {ranges.map(r=><button className="diff" key={r.start} onClick={()=>scope(r.start)}>{hex(r.start)}–{hex(r.end-1)}　{r.changedBytes} Б　 CPU {hex(r.start+32768)}</button>)}</>}
+  {tools==='Сравнение BIN'&&<Hex {...source} at={inspect} go={scope} pick={openCell} choose={()=>choose('compare')} reset={()=>{setCmp(stock);setCompare('Сток B25')}}/>}
+  {tools==='Редактор XDF'&&<Xdf m={m} raw={bytes[at]} defs={book.defs} set={defs=>{update({...book,defs});panel('');notify('Описание и шкала обновлены · '+m.tag)}}/>}
+  {tools==='Проект'&&<Versions book={book} update={update} bytes={bytes} save={save} revert={b=>{replace(b);panel('');notify('Снимок RAW восстановлен. Доступна отмена.')}}/>}
+  {tools==='Поиск карт'&&<Finder {...source} defs={book.defs} jump={jump} pick={openCell}/>}
+  {tools==='Диностенд'&&<Dyno log={log} set={setLog}/>}
   {tools==='Покрытие карт'&&<><h3>Архив виртуального B25 · 662,04 с</h3><p>6 305 111 чтений байтов в 8 режимах. Отсутствие чтений в этом прогоне не исключает работу карты в других условиях.</p><button onClick={()=>download('B25_coverage.csv',coverage)}>↓ CSV · 792 строки</button>
    <table><thead><tr><th>Карта</th><th>Название</th><th>Байт</th><th>Режимов</th></tr></thead><tbody>{maps.map((a,i)=><tr key={a.tag} onClick={()=>{pick(i+1);panel('')}}><td>{a.tag}</td><td>{h(a)}</td><td>{totals[i].toLocaleString('ru')}</td><td>{evidence.filter(r=>r[8]===a.tag&&+r[11]>0).length}/8</td></tr>)}</tbody></table></>}
   </div></section></div>}

@@ -30,3 +30,40 @@ assert.equal(test.get('0:1'),20)
 assert.equal(T.TableOps.tsv(T.TableOps.parseGrid('1\t2\r\n3\t4')),'1\t2\n3\t4')
 let xml=P.xdf({});assert.equal(xml.match(/<XDFTABLE /g).length,99)
 console.log('PASS offline JS, 99 maps, 1565 cells, 51 fields, 792 rows, B25, CAL, JSON, malformed projects, bank rejection, HEX diff, interpolation, TSV, XDF')
+const L=box.window.test('src/lab'), defs={27:{...L.initial(P.maps[26]),unit:'TEST',title:'A&B',k:-0.25,b:10,decimals:2}}
+const view={id:27,open:[27,1],mode:'Вместе',end:191}
+const ws=L.workspace(stock,{defs,notes:'Заметка',versions:[{name:'A',data:P.project(stock)}]},view)
+const copy=L.unpack(ws)
+assert.equal(copy.book.defs[27].unit,'TEST')
+assert.equal(copy.view.end,191)
+assert.equal(L.scaled(copy.book.defs[27],128),'-22.00 TEST')
+assert.equal(L.unpack(P.project(stock)).view.id,27)
+assert.match(L.linearXdf(defs),/X\*-0.25\+10/)
+assert.match(L.linearXdf(defs),/A&amp;B/)
+for(const mutate of [a=>a.view.end=192,a=>a.book.defs[27].k=0,a=>a.book.versions[0].data='{}',a=>a.view.open=[1,1],a=>a.view.mode='unknown',a=>a.book.defs[0]={}]){
+ const a=JSON.parse(ws);mutate(a);assert.throws(()=>L.unpack(JSON.stringify(a)))
+}
+assert.equal(L.catalog(stock).length,99)
+for(const m of P.maps){
+ const a=stock.slice();a[m.ptrSlot-32768]^=1
+ assert.ok(!L.catalog(a).includes(m))
+ assert.equal(L.tableAt(m.dataAddr+m.rows*m.cols-1),m)
+}
+const extra=L.candidates(stock,'U8')
+assert.ok(extra.length>0&&extra.every(x=>x.bits===8))
+for(const fmt of ['U8','LE16','BE16'])for(const c of L.candidates(stock,fmt)){
+ assert.ok(P.maps.every(m=>c.address>=m.dataAddr+m.rows*m.cols||c.address+c.rows*c.cols*c.bits/8<=m.headerAddr-32768))
+}
+assert.equal(L.locate(Uint8Array.of(1,255,8,255),'?? FF').join(','),'0,2')
+assert.throws(()=>L.locate(stock,'GG'))
+assert.throws(()=>L.locate(stock,'??'))
+console.log('PASS workspace v2, legacy JSON, invalid snapshots, linear XDF export, 99 pointer mutations, bounded scan, wildcard HEX')
+const log='time_s,rpm,speed_kmh\n'+Array.from({length:11},(_,i)=>[i/10,2000+i*20,36+i*.36].join(',')).join('\n')
+const run=s=>L.dyno(s,1000,.6,0),pts=run(log)
+assert.equal(pts.length,7)
+assert.ok(Math.abs(pts[3].kw-(1000+0.5*1.225*.6*10.5**2)*10.5/1000)<1e-9)
+assert.equal(run(L.demo).length,57)
+assert.equal(run(log.replaceAll(',',';').replaceAll('.',',')).length,7)
+for(const bad of [log.replace('speed_kmh','speed'),log.replace('0.1,','0,'),log.replace('0.1,','0.7,'),log.replace('2000','5000'),log.replace('36.36','x'),log.substring(0,50)])assert.throws(()=>run(bad))
+assert.throws(()=>L.dyno(log,0,.5,.01))
+console.log('PASS dyno reference acceleration, decimal comma, missing speed, gaps, mixed gear, invalid mass')

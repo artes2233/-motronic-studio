@@ -115,3 +115,37 @@ table{width:100%;border-collapse:collapse;margin:12px 0}th,td{text-align:left;pa
 .matrix .axis{z-index:2}
 .matrix .axis:nth-child(1){left:0;z-index:3}
 .axis{overflow:hidden}
+
+/* Analysis tools */
+header .tool{background:transparent;border-color:transparent;color:#c2d2e4;padding:0 8px}
+header .tool:hover{background:#24354a;color:white}
+.lab{display:flex;flex-direction:column;gap:12px;min-width:700px}
+.lab h3,.lab p,.lab table{margin:0}
+.lab p{color:#abbcd0;line-height:1.45;padding:0;font-size:13px}
+.labrow{display:flex;gap:10px;align-items:center}
+.labrow strong,.lab td{overflow-wrap:anywhere}
+.preview{background:#101925;border:1px solid #2d3c4f;padding:11px;border-radius:4px;gap:20px}
+.fields{display:grid;grid-template-columns:3fr 1fr;gap:12px}
+.triple{grid-template-columns:repeat(3,1fr)}
+.lab label{display:flex;flex-direction:column;color:#b9cadc;gap:6px}
+.lab label input,.lab label select,.lab textarea{font:14px "Segoe UI",sans-serif;color:#e8f0fa}
+.lab textarea{background:#0e151e;border-radius:4px;border:1px solid #324154;padding:10px;resize:vertical}
+.lab .filebtn{cursor:pointer;border-radius:4px;background:var(--teal);color:#102a29;font-weight:600;padding:6px 12px}
+.lab code{font-size:13px}
+.lab th{color:#9aafc6;background:#172232;position:sticky;top:-18px}
+.lab td{padding:5px 10px}
+.lab td:last-child{white-space:nowrap}
+.dump{padding:8px 10px;border-radius:4px;background:#0c121c}
+.dump>div{display:grid;grid-template-columns:55px repeat(16,1fr) 154px;align-items:center}
+.dump button{font:14px Consolas,monospace;background:none;border:0;color:#b0bfd1;padding:0;height:24px}
+.dump code{color:#71889f;white-space:pre}
+.dump code:last-child{text-align:right}
+.dump .changed{color:#ffc771;background:#3c3226}
+.dump .match,.dump button:hover{background:#24413e;color:#67ddc9}
+.dump .cursor,.dump .cursor:hover{background:#47d4c2;color:#0b2026}
+.diffs{max-height:138px;overflow:auto}
+.power{background:#0d151f;border:1px solid #293947;cursor:crosshair;width:100%}
+.power text{fill:#9eb3ca;font:12px Consolas,monospace}
+.power polyline{fill:none;stroke-width:2.5;stroke-linejoin:round}
+@media(max-width:1230px){header .profile{display:none}header .tool{padding:0 5px}}
+@media(max-height:800px){.dump button{height:19px}.dialog{max-height:94vh}.lab{gap:8px}}
