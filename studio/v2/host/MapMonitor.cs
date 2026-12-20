@@ -41,10 +41,10 @@ internal sealed class MapMonitor {
  readonly int[] rates=new int[100];
  readonly BodyHit[] last=new BodyHit[100];
  internal readonly string Id=Guid.NewGuid().ToString("N");
- int Pedal,Load=11,Intake=20;
- internal void SetInputs(int p,int l,int a){
-  Data.Need(p>=0&&p<=100&&l>=0&&l<=60&&a>=0&&a<=50,"Параметр вне диапазона");
-  lock(sync){Pedal=p;Load=l;Intake=a;}
+ int Pedal,Load=11,Intake=20,Hold;
+ internal void SetInputs(int p,int l,int a,int hold){
+  Data.Need(p>=0&&p<=100&&l>=0&&l<=60&&a>=0&&a<=50&&(hold==0||hold>=800&&hold<=6400),"Параметр вне диапазона");
+  lock(sync){Pedal=p;Load=l;Intake=a;Hold=hold;}
  }
  internal volatile bool Crank=true,Stop;
  bool done;
@@ -103,8 +103,8 @@ internal sealed class MapMonitor {
    if(Crank){Crank=false;if(model.Rpm<500)startUntil=slot+50;}
    if(model.Rpm>650)startUntil=0;
    model.Starter=slot<startUntil;
-   int pedal,load,intake;lock(sync){pedal=Pedal;load=Load;intake=Intake;}
-   model.Set(pedal,intake);model.Load=load;
+   int pedal,load,intake,hold;lock(sync){pedal=Pedal;load=Load;intake=Intake;hold=Hold;}
+   model.Set(pedal,intake);model.Load=load;model.HoldRpm=hold;
    for(int i=0;i<4;i++)model.Step(.01,null);
    long rpm=(long)Math.Round(model.Rpm*1000);
    pipe.Send("1 "+rpm+" "+String.Join(" ",model.RawNow().Select(x=>x.ToString(Data.Invariant))));
@@ -118,7 +118,7 @@ internal sealed class MapMonitor {
      &&N(a[5],6800000)==rpm&&N(a[6],99)==hits.Count,"Повреждён кадр VM");
     var b=new ReadBlock{Slot=slot,End=N(a[3],long.MaxValue),Steps=N(a[4],long.MaxValue),Pedal=pedal,Load=load,Intake=intake,
      Rpm=rpm/1000.0,Ect=model.Ect,
-     Model=new{mafV=model.MAFv,tpsV=model.TpsV,battery=model.Ubatt,o2=model.O2,afr=model.Afr,
+     Model=new{holdRpm=model.HoldRpm,brakeNm=model.BrakeNm,mafV=model.MAFv,tpsV=model.TpsV,battery=model.Ubatt,o2=model.O2,afr=model.Afr,
        spark=model.Spark,injector=model.Injector,torque=model.Torque,idle=model.Iacv,dwell=model.Dwell,
        fuelCut=model.FuelCut,fan=model.Fan,starter=model.Starter,running=model.Running},
      Ram=a.Skip(7).Select(x=>(int)N(x,255)).ToArray(),Hits=hits.ToArray()};

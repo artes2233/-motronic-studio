@@ -20,6 +20,8 @@ class BridgeTest{
    Data.Need(Post(h,"state")["run"]==null,"idle");
    var id=Data.Str(Post(h,"start"),"run");
    try{Post(h,"inputs/wrong/30/11/20");throw new Exception("stale");}catch(WebException){}
+   try{Post(h,"inputs/"+id+"/30/11/20/6500");throw new Exception("invalid rpm");}catch(WebException){}
+   bool requested=false,held=false;
    var sw=Stopwatch.StartNew();long prev=-1;bool gas=false,back=false;int cnt=0;
    while(sw.ElapsedMilliseconds<85000){
     Thread.Sleep(130);
@@ -32,12 +34,22 @@ class BridgeTest{
     Data.Need(Math.Abs(Convert.ToDouble(model["tpsV"])-Data.Int(f["pedal"])*.05)<1e-6,"TPS sync");
     Data.Need(Convert.ToDouble(model["mafV"])>=1.9&&Convert.ToDouble(model["mafV"])<=5.05
      &&Convert.ToDouble(model["battery"])>0&&model["fan"] is bool&&model["fuelCut"] is bool,"model frame");
+    if(s>75&&!requested){Post(h,"inputs/"+id+"/50/11/20/3000");requested=true;}
+    if(requested&&!held&&Data.Int(model["holdRpm"])==3000){
+     double rpm=Convert.ToDouble(f["rpm"]);
+     Data.Need(rpm<=3000.001,"ceiling");
+     if(s>=250&&rpm>=2999&&Convert.ToDouble(model["brakeNm"])>0){
+      held=true;Post(h,"inputs/"+id+"/0/11/20/0");
+     }
+    }
     if(s>1500&&!gas){Post(h,"inputs/"+id+"/12/21/25");gas=true;}
     if(gas&&!back&&Data.Int(f["pedal"])==12&&Data.Int(f["load"])==21&&Data.Int(f["air"])==25&&Data.Arr(v["hits"]).Length>0){
      Post(h,"inputs/"+id+"/0/11/20");back=true;
     }
     if(s>=1600&&back&&Data.Int(f["pedal"])==0&&Data.Arr(v["hits"]).Any(x=>Convert.ToInt64(Data.Arr(x)[1])>1500L*320000))break;
    }
+   Data.Need(held,"hold at 3000 rpm");
+   Console.WriteLine("PASS dyno at 3000 rpm, positive brake, no overshoot, invalid setpoint rejected");
    Data.Need(prev>=1600&&back&&cnt>100,"A/B/A");
    var off=Post(h,"stop/"+id);Data.Need(off["frame"]==null&&Data.Arr(off["hits"]).Length==0,"off");
    for(int i=0;i<35&&!Data.Bool(off,"done");i++){Thread.Sleep(120);off=Post(h,"state");}

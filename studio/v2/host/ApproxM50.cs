@@ -11,7 +11,10 @@ internal sealed class ApproxM50 : IM50Plant {
  public double Airflow{get;private set;} public double Torque{get;private set;}
  internal double Ambient=20, Tps, MAFv=1.90, TpsV, Ubatt=12.6, O2=.45, Afr=14.7, Iacv=75, Injector, Spark=10, Dwell=2.9,Time,IdleIntegral,Trim=1;
  internal bool Fan,FuelCut,Running;internal bool Ignition=true,Starter=false;
- internal double Load=11;readonly int[] ntc;
+ internal double Load=11;
+ internal int HoldRpm; // 0 selects the original manual brake curve
+ internal double BrakeNm;
+ readonly int[] ntc;
  internal ApproxM50(int[] table){ntc=(int[])table.Clone();Rpm=900;Ect=82;}
  static double Clamp(double v,double a,double b){return Math.Max(a,Math.Min(b,v));}
  public void Set(int pedal,int intake){Data.Need(pedal>=0&&pedal<=100&&intake>=0&&intake<=50,"Вне модельных границ");Tps=pedal;Ambient=intake;}
@@ -53,6 +56,14 @@ internal sealed class ApproxM50 : IM50Plant {
   Torque=FuelCut?0:Math.Min(245,(Airflow*5.2+8.5)*eff);
   double starter=Starter&&Rpm<550?68:0,fric=8+.016*Rpm;
   double drag=Load/100.0*(Load<=50?18:58+(Load-50)*1.55)*Math.Min(1,Math.Pow(Rpm/900,1.2));
+  // Absorption-only dyno. From I*d(omega)/dt = drive - brake, solve for
+  // the smallest brake torque limiting approach speed to error / 80 ms.
+  // A lowered setpoint requests deceleration, bounded by brake capacity.
+  if(HoldRpm!=0){
+   double accelTorque=(HoldRpm-Rpm)*(2*3.14159265/60)*.22/Math.Max(.08,dt);
+   drag=Clamp(starter+Torque-fric-accelTorque,0,320);
+  }
+  BrakeNm=drag;
   double omega=Rpm*(2*3.14159265/60);
   omega+=(starter+Torque-fric-drag)/.22*dt;Rpm=Clamp(omega*(60/(2*3.14159265)),0,6800);
   if(Ect>=97)Fan=true;else if(Ect<=91)Fan=false;

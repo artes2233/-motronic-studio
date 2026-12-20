@@ -74,9 +74,9 @@ internal sealed class StudioHost : IDisposable {
     Data.Need(monitor!=null&&fields.Length>=2&&fields[1]==monitor.Id,"Неверный сеанс");
     if(fields[0]=="stop"&&fields.Length==2)monitor.Stop=true;
     else if(fields[0]=="crank"&&fields.Length==2)monitor.Crank=true;
-    else if(fields[0]=="inputs"&&fields.Length==5){
+    else if(fields[0]=="inputs"&&(fields.Length==5||fields.Length==6)){
      int[] v=fields.Skip(2).Select(k=>int.Parse(k,NumberStyles.None,CultureInfo.InvariantCulture)).ToArray();
-     monitor.SetInputs(v[0],v[1],v[2]);
+     monitor.SetInputs(v[0],v[1],v[2],v.Length==4?v[3]:0);
     }else throw new InvalidDataException("Неизвестное действие");
    }
    if(monitor==null)return "{\"run\":null}";
