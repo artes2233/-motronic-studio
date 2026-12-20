@@ -5,7 +5,7 @@ namespace MotronicNative {
 internal static class Dme31ShortTest {
  static void Need(bool condition,string reason){if(!condition)throw new Exception(reason);}
  static long t;
- static int Feed(NamedR3Codec c,int b){Point p;return c.ReadByte(t+=100,out p);}
+ static int Feed(NamedR3Codec c,int b){Point p;return c.ReadByte(t+=100,b,out p);}
  static void Answer(NamedR3Codec c,params int[] frame){
   for(int i=0;i<frame.Length-1;i++)Need(Feed(c,frame[i])==(frame[i]^255),"guest frame complement");
   Need(Feed(c,frame.Last())==-1,"guest frame terminator");
