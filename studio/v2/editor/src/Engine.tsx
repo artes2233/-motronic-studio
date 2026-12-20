@@ -146,7 +146,7 @@ export default function Engine({vm,staged,send,power,pick,close,popup,dock}:Prop
  <Pedal value={cfg[0]} disabled={disabled} f={f} snap={snap} change={setGas} blip={blip}/>
  <div className="engineSliders">
  {slider('Нагрузка стенда',cfg[1],'%',0,60,v=>set(1,v))}
- {only||f?slider('Температура ОЖ',sim.coolant??f?.ect??82,'°C',0,122,only?v=>adjust({...sim,coolant:v}):undefined,only&&sim.coolant!==undefined?()=>adjust({...sim,coolant:undefined}):undefined):<div>ОЖ модели　—</div>}
+ {only||f?slider('Температура ОЖ',only?sim.coolant??f?.ect??82:f!.ect,'°C',0,122,only?v=>adjust({...sim,coolant:v}):undefined,only&&sim.coolant!==undefined?()=>adjust({...sim,coolant:undefined}):undefined):<div>ОЖ модели　—</div>}
  {slider('Воздух на впуске',cfg[2],'°C',0,50,v=>set(2,v))}
  {only||f?slider('Напряжение',only?sim.volts??m?.battery??12.6:m!.battery,'В',9,16,only?v=>adjust({...sim,volts:v}):undefined,only&&sim.volts!==undefined?()=>adjust({...sim,volts:undefined}):undefined,.1):<div>Напряжение　—</div>}
  </div></div>

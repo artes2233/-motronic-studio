@@ -24,8 +24,13 @@ async function run(){
   await btn('100%');await actual(100)
   await btn('0%');await actual(0)
   const r=await gas.boundingBox(),mx=r.x+.70*r.width,my=r.y+.7*r.height
-  await p.mouse.move(mx,my);await p.mouse.down();await p.mouse.move(mx,my-r.height*.27,{steps:6});await p.mouse.up()
+  await p.mouse.move(mx,my);await p.mouse.down();await p.mouse.move(mx,my-r.height*.225,{steps:6});await p.mouse.up()
   await p.waitForFunction(()=>Math.abs(parseInt(document.querySelector('[data-id=gasActual]').textContent)-34)<=2)
+  await p.mouse.click(r.x+54/170*r.width,r.y+45/120*r.height)
+  await p.waitForFunction(()=>Math.abs(parseInt(document.querySelector('[data-id=gasActual]').textContent)-50)<=2)
+  await gas.press('Home');await actual(0)
+  await gas.press('End');await actual(100)
+  await btn('25%');await actual(25)
   await btn('Пауза')
   const secs=async()=>eng.locator('.engBar code').innerText()
   const before=await secs();await delay(200);assert.equal(await secs(),before)
@@ -162,6 +167,8 @@ async function run(){
   assert.equal(await p.locator('.ram b').first().innerText(),'—')
   assert.equal(errors.length,0)
   console.log('PASS Edge + localhost + synthetic AppContainer, pedal and OFF, no firmware')
+ }catch(e){
+  console.log('Engine state',await p.locator('.engineShell').innerText({timeout:400}).catch(()=>''));await p.screenshot({path:'failure.png'});throw e
  }finally{
   if(srv)srv.stdin.end('\n')
   await browser.close()
