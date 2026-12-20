@@ -1,0 +1,67 @@
+name: Studio 1.3.6 Windows session
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "studio/windows/v1.3.6/**"
+      - ".github/workflows/motronic-session136.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "studio/windows/v1.3.6/**"
+      - ".github/workflows/motronic-session136.yml"
+permissions:
+  contents: read
+concurrency:
+  group: studio-136-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  session:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: studio/windows/v1.3.6
+        shell: cmd
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Fetch pinned B25 reference for read-only comparison
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 034db16d92f68a85df650e1e2410a45cee4139fb
+          path: b25-profile
+          sparse-checkout: firmware/stock
+          persist-credentials: false
+      - name: Build isolated map reader and synthetic test binaries
+        run: |
+          call BuildMonitor.cmd
+          if errorlevel 1 exit /b 1
+          g++ -std=c++17 -O1 -static -DINDEX_TEST monitor\engine.cpp -o IndexTest.exe
+          if errorlevel 1 exit /b 1
+          IndexTest.exe
+          if errorlevel 1 exit /b 1
+          g++ -std=c++17 -O1 -static -DPIPE_TEST monitor\engine.cpp -o TestPipe.exe
+          if errorlevel 1 exit /b 1
+      - name: Compile WinForms x64
+        run: |
+          call Build.cmd
+          if errorlevel 1 exit /b 1
+          certutil -hashfile MotronicStudio.exe SHA256
+          certutil -hashfile MotronicMapWorker.exe SHA256
+      - name: Check archived dashboard and synthetic monitor without running firmware
+        run: call tests\Test.cmd "%GITHUB_WORKSPACE%\b25-profile\firmware\stock\7951_B25.bin"
+      - name: Publish Windows application and test image
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Studio-1.3.6-x64-overlay
+          path: |
+            studio/windows/v1.3.6/MotronicStudio.exe
+            studio/windows/v1.3.6/SessionFixture.png
+            studio/windows/v1.3.6/MapFixture.png
+            studio/windows/v1.3.6/MotronicMapWorker.exe
+            studio/windows/v1.3.6/src/MonitorPin.cs
+          if-no-files-found: error
+          retention-days: 14
