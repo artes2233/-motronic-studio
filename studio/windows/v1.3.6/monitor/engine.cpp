@@ -116,6 +116,10 @@ int main(int argc,char** argv){
  build_index();
  mcs96_device c;
  ModelCrank crank;crank.half=0;
+#ifdef STUDIO2_RELATIVE_PHASE
+ // Match the already tested relative P23 waveform of the B25 model host.
+ crank.relative_phase_active=true;
+#endif
 #ifndef PIPE_TEST
  const auto rom=readfile("7951.bin"),mask=readfile("mask.bin");
  if(rom.size()!=32768||mask.size()!=8192)return 2;
