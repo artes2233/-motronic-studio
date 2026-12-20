@@ -27,7 +27,7 @@ internal sealed partial class Studio {
 
  internal void ReleaseIntegratedPedal(){sharedPedal.Release(null);}
  internal bool StandRunning {get{return integratedWork!=null&&!integratedWork.IsCompleted;}}
- internal bool StandCsvAvailable {get{return integratedWork!=null&&integratedWork.Status==TaskStatus.RanToCompletion&&integratedWork.Result&&!String.IsNullOrEmpty(integratedOutput)&&File.Exists(Path.Combine(integratedOutput,"live.csv"));}}
+ internal bool StandCsvAvailable {get{return integratedWork!=null&&integratedWork.Status==TaskStatus.RanToCompletion&&integratedWork.Result&&!String.IsNullOrEmpty(integratedOutput)&&File.Exists(Path.Combine(integratedOutput,"live.csv"))&&File.Exists(Path.Combine(integratedOutput,"model.csv"));}}
  internal int StandPedal{get{return lastPedal;}}
  internal void ShowIntegratedStand(int which){
   if(newStandWindow==null||newStandWindow.IsDisposed)newStandWindow=new M50StandWindow(this);
@@ -43,7 +43,7 @@ internal sealed partial class Studio {
  internal void SetIntegratedIntake(int value){if(integrated!=null)Safe(()=>integrated.SetIntake(value));}
  internal void StandStartCrank(){if(StandRunning)Safe(()=>integrated.StartCranking());}
  internal void StandToggleDiagnostic(){if(StandRunning)Safe(()=>{var s=ReadIntegrated();integrated.RequestDiagnostic(s==null||!s.DesiredDiagnostic);if(s!=null&&s.DesiredDiagnostic)ClearLiveTracker();});}
- internal void StandPowerOff(){sharedPedal.Reset();ClearLiveTracker();if(StandRunning)integrated.Stop();}
+ internal void StandPowerOff(){sharedPedal.Reset();ClearLiveTracker();if(StandRunning)integrated.Stop();UpdateTrack();}
  internal void StartIntegratedStand(bool fast,int temperature){
   Safe(()=>{
    Data.Need(!StandRunning&&(workerTask==null||workerTask.IsCompleted),"Сначала завершите предыдущий виртуальный сеанс");

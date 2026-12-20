@@ -56,6 +56,7 @@ internal sealed partial class Studio : Form {
   mode.Text="Только чтение";profile.Text="Профиль не открыт";
   sb.Items.AddRange(new ToolStripItem[]{status,profile,mode});shell.Controls.Add(sb,0,3);
   Controls.Add(shell);
+  Load+=(s,e)=>AdjustPanes();
   Shown+=(s,e)=>{AdjustPanes();}; SizeChanged+=(s,e)=>{if(IsHandleCreated)AdjustPanes();};
   timer.Tick+=(s,e)=>PollUi();timer.Start();FormClosing+=(s,e)=>{if(!StopIntegratedAndWait()||!StopAndCleanBench()){e.Cancel=true;}};FormClosed+=(s,e)=>{timer.Stop();CancelBench();};
   Rebuild();RunUi();
@@ -63,7 +64,7 @@ internal sealed partial class Studio : Form {
  void AdjustPanes(){
   if(overall.Width>700)overall.SplitterDistance=(int)(overall.Width*.296);
   if(right.Height>440)right.SplitterDistance=(int)(right.Height*.526);
-  if(tail.Width>600)tail.SplitterDistance=(int)(tail.Width*.596);
+  if(tail.Width>600)tail.SplitterDistance=unified.Bound?Math.Min(tail.Width-244,(int)(tail.Width*.65)):(int)(tail.Width*.596);
  }
  MenuStrip BuildMenu(){
   var bar=new MenuStrip{BackColor=Color.White,Margin=new Padding(0),Dock=DockStyle.Fill};

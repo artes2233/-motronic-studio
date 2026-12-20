@@ -60,6 +60,16 @@ internal sealed partial class Studio {
  readonly ToolTip signalTips=new ToolTip();
  ToolStripButton ignitionButton,crankButton,diagnosticsButton;
  Button sourcesButton,comparisonButton;
+ Control advicePanel;
+ static readonly string[] ShortSignals={"об/мин","Зонд, В","ДМРВ, В","ОЖ, °C","ДПДЗ, В","Угол, °"};
+ void DashboardLayout(bool active){
+  advicePanel.Visible=!active;
+  sourcesButton.Visible=comparisonButton.Visible=!active;
+  sessionDetails.Visible=active;
+  for(int i=0;i<tiles.Length;i++)
+   tileNames[i].Text=active?ShortSignals[i]:Session.Channels[tiles[i]].Name;
+  AdjustPanes();
+ }
  readonly Label sessionDetails=new Label{Dock=DockStyle.Fill,Padding=new Padding(8,7,3,3),
   TextAlign=ContentAlignment.TopLeft,Visible=false,BackColor=Color.FromArgb(242,247,251),
   ForeColor=Color.FromArgb(27,59,88),AutoEllipsis=true};
@@ -94,7 +104,7 @@ internal sealed partial class Studio {
   trackerSelection=MapTrackSource.LiveVirtual;archiveLookup=0;ClearLiveTracker();
   unified.Bind(id);Trend.StandMode=true;Trend.Reference=Trend.Primary=null;
   comparisonButton.Enabled=sourcesButton.Enabled=false;
-  sessionDetails.Visible=true;sessionDetails.BringToFront();
+  DashboardLayout(true);sessionDetails.BringToFront();
   assistFrame.Title.Text="Один виртуальный сеанс  ·  B25";
   logFrame.Title.Text="DME31  ·  обороты и дроссель";
   UpdateBench();RefreshManual();
@@ -103,7 +113,7 @@ internal sealed partial class Studio {
   if(!unified.Bound)return;
   unified.Bind(null);ClearLiveTracker();Trend.StandMode=false;Trend.Stand=null;
   comparisonButton.Enabled=sourcesButton.Enabled=true;
-  sessionDetails.Visible=false;
+  DashboardLayout(false);
   assistFrame.Title.Text="Оценка данных и условия коррекции";
   logFrame.Title.Text="Каналы сеанса и сравнение A/B";
   foreach(var label in tileValues)signalTips.SetToolTip(label,null);
@@ -112,6 +122,7 @@ internal sealed partial class Studio {
   Data.Need(!StandRunning,"Сначала остановите виртуальный сеанс кнопкой «Стоп VM». Затем откройте другой источник.");
  }
  void SessionTick(StandSnapshot s,bool running){
+  ignitionButton.Enabled=running||workerTask==null||workerTask.IsCompleted;
   ignitionButton.Text=running?"Стоп VM":"Пуск VM";
   crankButton.Enabled=diagnosticsButton.Enabled=running;
   diagnosticsButton.Checked=running&&s!=null&&s.DesiredDiagnostic;
@@ -135,24 +146,25 @@ internal sealed partial class Studio {
   runFoot.ForeColor=fault?Color.Maroon:unified.Fresh?Color.SeaGreen:Theme.Muted;
   for(int j=0;j<tiles.Length;j++){
    var row=unified.Reading(tiles[j]);var label=tileValues[j];
-   label.Text=row==null?"—":row.Native.Display+" "+row.Native.Channel.UiUnit;
+   label.Text=row==null?"—":row.Native.Value.ToString("0.###",Data.Invariant);
    label.ForeColor=unified.Held?Color.DarkGoldenrod:row==null?Theme.Muted:Theme.Text;
-   signalTips.SetToolTip(label,row==null?null:"DME31 · RAW "+row.Native.Raw+" · такт ответа "+row.Native.Response);
+   signalTips.SetToolTip(label,row==null?null:row.Native.Display+" "+row.Native.Channel.UiUnit+" · RAW "+row.Native.Raw+" · такт ответа "+row.Native.Response);
   }
   Trend.Stand=v;Trend.Current=unified.Fresh;Trend.Archive=false;Trend.Invalidate();
   export.Enabled=ok&&StandCsvAvailable&&!fault;
   string inputs="Модель  ·  нет подтверждения входов";
-  if(v!=null&&v.Model!=null)inputs="Модель  ·  педаль "+v.Model.Pedal+" %  ·  нагрузка "+v.Model.Load+" %\nВпуск "+v.Model.Iat+" °C  ·  такт "+v.Model.ModelTick;
+  if(v!=null&&v.Model!=null)inputs="Педаль "+v.Model.Pedal+" %   •   Нагрузка "+v.Model.Load+" %\nМодель   "+v.Model.Iat+" °C   ·   такт "+v.Model.ModelTick;
   var hit=unified.Fresh?mapReads.Visible(ActiveMapKey(s),s.HostNs):null;
   string map=hit==null?"F0FC  ·  нет свежего чтения":"F0FC  ·  0x"+hit.Primary.Native.Address.ToString("X4")+"  ·  RAW "+hit.Primary.Native.Raw+"\nТакт ячейки  "+hit.Primary.Native.Tick;
   string point="DME31  ·  —";
   if(v!=null){
    var p=v.Points.Last().Native;
-   point=p.Channel.Name+"  ·  "+p.Display+" "+p.Channel.UiUnit+"\nТакт ответа  "+p.Response;
+   point=p.Channel.Name+"   "+p.Value.ToString("0.###",Data.Invariant)+" "+p.Channel.UiUnit+"\nТакт ответа  "+p.Response;
   }
   if(!running||!ok||s.Failed)status.Text=state;
+  else status.Text="Виртуальный стенд  •  "+unified.Run+"  •  "+state;
   sessionDetails.Text=state+"\n"+(unified.Held?"История · запись продолжается\n":"")+"\n"+inputs+"\n\n"+point+"\n\n"+map+
-   "\n\nОтвет и чтение карты имеют разные метки времени.";
+   "\n\nУ ответа и карты свои такты.";
  }
 }
 }

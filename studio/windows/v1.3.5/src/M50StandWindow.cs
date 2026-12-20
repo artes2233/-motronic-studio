@@ -82,8 +82,8 @@ internal static class ReviewPlot {
     }
    }
   }
-  g.DrawString("Такт ответа ECU · разрывы между эпохами",Font,Brushes.DimGray,x,Height-19);
-  g.DrawString((end/8000000d).ToString("0.0")+" с",Font,Brushes.DimGray,right-24,Height-19);
+  g.DrawString(Width<550?"Время модели":"Такт ответа ECU · разрывы между эпохами",Font,Brushes.DimGray,x,Height-19);
+  g.DrawString((end/8000000d).ToString("0.0")+" с",Font,Brushes.DimGray,right-44,Height-19);
  }
 }
 

@@ -48,7 +48,7 @@ internal sealed partial class Studio {
   actions.Controls.Add(Compact("Предложить правку",127,null));actions.Controls.Add(Compact("Применить к ECU",127,null));layout.Controls.Add(actions,0,3);
   var lower=new Label{Text="Диагностические шкалы показаны как ответ программы, не физический замер.",Dock=DockStyle.Fill,ForeColor=Theme.Muted,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft};
   layout.Controls.Add(lower,0,4);
-  var b=Compact("Данные виртуального блока…",210,OpenBench);b.Anchor=AnchorStyles.Left;layout.Controls.Add(b,0,5);assistFrame.Body.Controls.Add(layout);assistFrame.Body.Controls.Add(sessionDetails);return assistFrame;
+  var b=Compact("Данные виртуального блока…",210,OpenBench);b.Anchor=AnchorStyles.Left;layout.Controls.Add(b,0,5);advicePanel=layout;assistFrame.Body.Controls.Add(layout);assistFrame.Body.Controls.Add(sessionDetails);return assistFrame;
  }
  void ChooseStream(){SourceChangeAllowed();var file=Pick("Подключить растущий локальный файл R3","События R3 (*.jsonl)|*.jsonl");if(file!=null)Attach(file,false);}
  void ChooseArchive(){SourceChangeAllowed();var file=Pick("Открыть сохранённый отчёт R3","События R3 (*.jsonl)|*.jsonl");if(file!=null)Attach(file,true);}
