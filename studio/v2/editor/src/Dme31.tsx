@@ -1,11 +1,12 @@
 import React,{useMemo,useState} from 'react'
 import type {Frame,View} from './runtime'
 import {archive,download} from './project'
-import {archiveSamples,diagnosticSamples,namedJob} from './dme31Data'
+import Dme31Session from './Dme31Session'
+import {archiveSamples,namedJob} from './dme31Data'
 import type {Dme31Catalog,Dme31Job,Dme31Sample} from './dme31Data'
 
-type Tab='functions'|'ecu'|'model'|'archive'
-const tabs:[Tab,string][]=[['functions','Функции DME31'],['ecu','Ответы ЭБУ'],['model','Модель'],['archive','Архив DME31']]
+type Tab='session'|'functions'|'model'|'archive'
+const tabs:[Tab,string][]=[['session','Диагностический сеанс'],['functions','Функции'],['model','Модель (справка)'],['archive','Архив DME31']]
 const normalName=(j:Dme31Job)=>namedJob(j.name)?.title||j.label
 const sourceOf=(j:Dme31Job)=>j.scope==='READ_ONLY'?'PRG · без свежего ответа по умолчанию':'PRG · только каталог'
 function JobRows({samples}:{samples:Dme31Sample[]}){
@@ -25,10 +26,9 @@ function Model({frame,run}:{frame:Frame|null,run:string|null}){
 export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,catalog:Dme31Catalog}){
  const saved=useMemo(()=>archiveSamples(archive),[])
  const epochs=useMemo(()=>[...new Set(saved.map(s=>s.epoch))], [saved])
- const [tab,setTab]=useState<Tab>('functions'),[group,setGroup]=useState(''),[query,search]=useState('')
+ const [tab,setTab]=useState<Tab>('session'),[group,setGroup]=useState(''),[query,search]=useState('')
  const [epoch,setEpoch]=useState(()=>epochs.at(-1)??0),[selected,select]=useState('')
  const [channel,setChannel]=useState('')
- const feed=diagnosticSamples(view,linked)
  const jobs=catalog.jobs
  const groups=[...new Set(jobs.map(j=>j.category))]
  const q=query.trim().toLowerCase()
@@ -36,13 +36,11 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
  const samples=saved.filter(s=>s.epoch===epoch)
  const chosen=jobs.find(j=>j.name===selected)
  const archiveRow=chosen?samples.filter(s=>s.job===chosen.name).at(-1):undefined
- const liveRow=chosen&&feed.kind==='DME31_VM'?feed.samples.find(s=>s.job===chosen.name):undefined
  function availability(j:Dme31Job){
   if(j.scope==='MUTATING')return 'Не выполняется: команда меняет состояние ЭБУ.'
   if(j.scope==='INIT')return 'Служебная стадия PRG, отдельно не запускается.'
   if(j.scope==='SERVICE')return 'Сервис вне проверенного профиля чтения.'
   if(j.scope==='UNKNOWN')return 'Назначение или безопасный штатный источник не подтверждены.'
-  if(feed.kind==='DME31_VM'&&feed.samples.some(s=>s.job===j.name))return 'Есть свежий ответ виртуального ЭБУ.'
   if(samples.some(s=>s.job===j.name)||j.archiveEvidence.length)return 'Есть архивное подтверждение; текущего ответа нет.'
   return 'Описано в PRG, свежего штатного ответа нет.'
  }
@@ -51,6 +49,7 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
    {tabs.map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} className={tab===id?'on':''} onClick={()=>setTab(id)}>{label}</button>)}
    <span className="space"/><small>Только чтение · виртуальный Bosch 405</small>
   </div>
+  <div hidden={tab!=='session'}><Dme31Session linked={linked}/></div>
   {tab==='functions'&&<>
    <p>Каталог DME31.prg: {jobs.length} функций. {catalog.origin}. Наличие описания не доказывает исполнение или наличие живого ответа.</p>
    <div className="labrow"><input className="space" type="search" aria-label="Найти функцию DME31" placeholder="Идентификатор, название или категория" value={query} onChange={e=>search(e.target.value)}/>
@@ -73,14 +72,9 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
       {e.raw!==undefined&&<> · RAW {e.raw}</>}{e.control_raw!==undefined&&<> · контроль RAW {e.control_raw}</>}
       {chosen.archiveUnit==='RAW8'&&<> · не км/ч</>}</p>)}
     </div>}
-    {liveRow&&<button type="button" onClick={()=>setTab('ecu')}>К свежему ответу</button>}
+
     {archiveRow&&<button type="button" onClick={()=>{setChannel(chosen.name);setTab('archive')}}>К архивному ответу</button>}
    </div>}
-  </>}
-  {tab==='ecu'&&<>
-   <p className="dme31Status" data-source={feed.kind}>{feed.reason}</p>
-   <p>Свежего ответа идентификации нет. Карточка IDENT содержит отдельную ссылку на доказательство первого архивного блока.</p>
-   {!!feed.samples.length&&<JobRows samples={feed.samples}/>}
   </>}
   {tab==='model'&&<Model frame={view.done?null:view.frame} run={view.run}/>}
   {tab==='archive'&&<>

@@ -1,0 +1,104 @@
+import React,{useEffect,useRef,useState} from 'react'
+import {namedJob} from './dme31Data'
+
+type Sample={job:string,run:string,slot:number,epoch:number,appliedTick:number,requestTick:number,responseTick:number,wireLine:number,raw:number,encoding:string,display:string,unit:string,fresh:boolean}
+type Identity={value:string,modelTick:number,wireLine:number}
+type Reply={run:string|null,status:string,source:string,kind:string,reason?:string,identity?:Identity|null,samples?:Sample[],dtc?:{status:string,reason:string,records:never[]},nativeCloseTick?:number|null}
+const runPattern=/^[a-f0-9]{32}$/
+const phases=['OPENING','IDENTIFIED','LIVE','CLOSING','CLOSED','FAILED','UNAVAILABLE']
+const term=(v:Reply|null)=>!v||['CLOSED','FAILED','UNAVAILABLE'].includes(v.status)
+const integer=(v:unknown)=>Number.isSafeInteger(v)&&Number(v)>=0
+const pins=(v:Reply)=>v.source==='STOCK_B25_DME31_WINDOWS'&&v.kind==='DME31_VM'
+function identity(v:Reply|null){const i=v?.identity;return v&&pins(v)&&i&&typeof i.value==='string'&&i.value.trim().length&&integer(i.modelTick)&&integer(i.wireLine)&&i.wireLine>0?i:null}
+function valid(s:Sample,v:Reply){const j=namedJob(s?.job);return !!j&&s.run===v.run&&s.fresh===true&&[s.slot,s.epoch,s.appliedTick,s.requestTick,s.responseTick,s.wireLine,s.raw].every(integer)&&s.wireLine>0&&s.raw<=j.max&&s.encoding===(j.max===255?'RAW8':'RAW10')&&s.appliedTick<s.requestTick&&s.requestTick<s.responseTick&&s.unit===j.unit&&typeof s.display==='string'&&s.display.trim()!==''&&Number.isFinite(Number(s.display))&&(s.job!=='STATUS_MOTORDREHZAHL'||Number(s.display)===s.raw*40)}
+export default function Dme31Session({linked}:{linked:boolean}){
+ const [selected,select]=useState(false),[busy,setBusy]=useState(false),[tab,show]=useState('Связь')
+ const [data,setData]=useState<Reply|null>(null),[failure,fail]=useState(''),[history,save]=useState<Record<string,Sample[]>>({}),[channel,setChannel]=useState('')
+ const generation=useRef(0),session=useRef<string|null>(null),pending=useRef(false),command=useRef(false)
+ async function call(path:string){
+   const res=await fetch('/api/diag/'+path,{method:'POST',headers:{'X-Studio':window.STUDIO_KEY},cache:'no-store',signal:AbortSignal.timeout(2200)})
+   if(!res.ok)throw new Error('HTTP '+res.status)
+   const v=await res.json() as Reply
+   if(!v||!phases.includes(v.status)||v.run!==null&&!runPattern.test(v.run))throw new Error('Некорректный ответ профиля')
+   if(v.status==='CLOSED'&&(!integer(v.nativeCloseTick)||!pins(v)))throw new Error('Закрытие без подтверждения виртуального ЭБУ')
+   return v
+ }
+ function accept(v:Reply){
+   setData(v)
+   if(!term(v))fail('')
+   if(v.status!=='LIVE'||!pins(v)||!identity(v))return
+   const rows=(Array.isArray(v.samples)?v.samples:[]).filter(s=>valid(s,v))
+   save(old=>{
+    const next={...old}
+    for(const s of rows){const points=next[s.job]||[]; const p=points.at(-1)
+     if(!p||s.epoch===p.epoch&&s.responseTick>p.responseTick) next[s.job]=[...points.slice(-79),s]
+     else if(p&&s.epoch>p.epoch)next[s.job]=[s]
+    }
+    return next
+   })
+ }
+ async function start(){
+   if(!linked||!selected||command.current)return
+   command.current=true;setBusy(true);setData(null);fail('');save({});setChannel('');show('Связь')
+   const g=++generation.current
+   try{const v=await call('start');if(g!==generation.current){if(v.run&&!term(v))void call('end/'+v.run).catch(()=>{});return}session.current=term(v)?null:v.run;accept(v)}
+   catch(e){if(g===generation.current)fail('Не удалось открыть сеанс: '+String(e))}
+   finally{command.current=false;if(g===generation.current)setBusy(false)}
+ }
+ async function end(){
+   const run=session.current;if(!run||command.current)return
+   command.current=true;setBusy(true);setData(null);save({});fail('')
+   const g=++generation.current
+   try{const v=await call('end/'+run);if(g===generation.current){if(v.run!==run)throw new Error('Чужой сеанс');accept(v);if(term(v))session.current=null}}
+   catch(e){if(g===generation.current)fail('Отключение не подтверждено: '+String(e))}
+   finally{command.current=false;if(g===generation.current)setBusy(false)}
+ }
+ useEffect(()=>{
+   const timer=setInterval(async()=>{
+    const run=session.current;if(!run||pending.current||command.current)return
+    pending.current=true;const g=generation.current
+    try{const v=await call('state/'+run);if(g===generation.current){if(v.run!==run)throw new Error('Чужой сеанс');accept(v);if(term(v)){session.current=null;save({})}}}
+    catch(e){if(g===generation.current){setData(null);save({});fail('Связь не подтверждена: '+String(e))}}
+    finally{pending.current=false}
+   },320)
+   return()=>{clearInterval(timer);generation.current++;const run=session.current;session.current=null;if(run)void call('end/'+run).catch(()=>{})}
+ },[])
+ const id=identity(data)
+ const current=data&&id&&data.status==='LIVE'&&Array.isArray(data.samples)?[...new Map(data.samples.filter(s=>valid(s,data)).map(s=>[s.job,s])).values()]:[]
+ const sensor=current.some(s=>s.job===channel)?channel:current[0]?.job
+ const points=sensor&&current.some(s=>s.job===sensor)?history[sensor]||[]:[]
+ const now=data?.status||'ОТКЛЮЧЕНО'
+ const reason=data?.reason||''
+ const currentText=current.length?'Свежие ответы получены':'Свежих ответов нет'
+ return <section aria-label="Сеанс диагностики">
+  <div className="dme31SessionHead"><div><h2>Сеанс диагностики</h2><p>Виртуальный блок · штатный DME31 · только чтение</p></div>
+    <label>Выберите блок <select aria-label="Блок диагностики" value={selected?'405':''} disabled={busy||!!session.current} onChange={e=>select(e.target.value==='405')}><option value="">Не выбран</option><option value="405">Bosch 405 / DME31 · M50B25</option></select></label>
+    <button type="button" onClick={start} disabled={!linked||!selected||busy||!!session.current}>Подключиться</button>
+    <button type="button" onClick={end} disabled={!session.current||busy}>Отключиться</button>
+  </div>
+  <p className="dme31Status" role="status" data-source={id&&!term(data)?'DME31_VM':'NONE'}>{!linked?'Офлайн: подключение доступно только из локального приложения.':busy?'Выполняется запрос…':failure||statusNames[now]||now}{reason&&<> · <code>{reason}</code></>}</p>
+  <div className="labrow dme31Nav" role="group" aria-label="Шаги диагностики">
+   {['Связь','Текущие значения','Ошибки','Тест-план'].map(t=><button key={t} type="button" aria-pressed={tab===t} className={tab===t?'on':''} onClick={()=>show(t)}>{t}</button>)}
+  </div>
+  {tab==='Связь'&&<><h3>Идентификация блока</h3>{id&&!term(data)&&data?.status!=='CLOSING'?<p><strong>{id.value}</strong> · такт {id.modelTick} · строка {id.wireLine} · сеанс <code>{data?.run}</code></p>:<p>Идентификация не прочитана.</p>}</>}
+  {tab==='Текущие значения'&&<><h3>Текущие значения</h3>{current.length?<><label>Канал <select value={sensor} onChange={e=>setChannel(e.target.value)}>{current.map(s=><option key={s.job} value={s.job}>{namedJob(s.job)?.title}</option>)}</select></label>
+   <Graph points={points}/>
+   <table aria-label="Свежие ответы DME31"><thead><tr><th>Параметр</th><th>Значение</th><th>RAW</th><th>Такт ответа / слот</th></tr></thead><tbody>{current.map(s=><tr key={s.job}><td>{namedJob(s.job)?.title}</td><td>{s.display} {namedJob(s.job)?.displayUnit}</td><td>{s.raw}</td><td>{s.responseTick} / {s.slot}</td></tr>)}</tbody></table></>:<p>{currentText}. Архив и модель сюда не подставляются.</p>}</>}
+  {tab==='Ошибки'&&<><h3>Память ошибок</h3><p>Не прочитано. {data?.dtc?.reason||'Для этого сеанса не подтверждено штатное чтение памяти ошибок.'}</p><p>Это не означает «ошибок нет». Сброс ошибок недоступен.</p></>}
+  {tab==='Тест-план'&&<><h3>Тест-план</h3><ol>
+   <li>Подключение к виртуальному 405: {id&&!term(data)?'подтверждено':'ожидается'}. <button type="button" onClick={()=>show('Связь')}>К связи</button></li>
+   <li>Идентификация: {id&&!term(data)?id.value:'не прочитана'}.</li>
+   <li>Чтение датчиков: {currentText.toLocaleLowerCase()}. <button type="button" onClick={()=>show('Текущие значения')}>К значениям</button></li>
+   <li>Чтение ошибок: не прочитано. <button type="button" onClick={()=>show('Ошибки')}>К ошибкам</button></li>
+   <li>Отключение: {now==='CLOSED'?'подтверждено, такт '+data?.nativeCloseTick:'не подтверждено'}.</li>
+  </ol><p>Тесты исполнительных механизмов в этот профиль не входят.</p></>}
+ </section>
+}
+const statusNames:Record<string,string>={OPENING:'Устанавливается связь',IDENTIFIED:'Блок идентифицирован',LIVE:'Диагностический сеанс активен',CLOSING:'Ожидается закрытие',CLOSED:'Сеанс закрыт',FAILED:'Ошибка сеанса',UNAVAILABLE:'Диагностика недоступна',ОТКЛЮЧЕНО:'Не подключено'}
+function Graph({points}:{points:Sample[]}){
+ if(points.length<2)return <p>Для графика нужны два свежих ответа одного сеанса.</p>
+ const xs=points.map(s=>s.responseTick),ys=points.map(s=>Number(s.display))
+ const x=xs[0],dx=xs.at(-1)!-x||1,y=Math.min(...ys),dy=Math.max(...ys)-y||1
+ const coords=points.map((_,i)=>[10+380*(xs[i]-x)/dx,85-70*(ys[i]-y)/dy].join(',')).join(' ')
+ return <svg className="dme31Graph" role="img" aria-label="График свежих ответов одного сеанса по тактам" viewBox="0 0 400 100"><polyline points={coords} fill="none" stroke="currentColor" strokeWidth="2.5"/></svg>
+}

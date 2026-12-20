@@ -9,7 +9,7 @@ using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
 namespace MotronicNative {
-internal sealed class IsolatedWorker : IDisposable, IStandWorkerFault {
+internal sealed class IsolatedWorker : IDisposable, IStandWorkerFault, IStandPipe {
  const uint Suspended=4, NoWindow=0x08000000, Ext=0x00080000, UnicodeEnv=0x00000400, NeedStd=0x100;
  const int TokenQuery=8, IsContainer=29, Capabilities=30;
  const uint ParentNotInherited=1, WaitOk=0;
@@ -57,7 +57,7 @@ internal sealed class IsolatedWorker : IDisposable, IStandWorkerFault {
  Thread drain;
  Timer wall;
  CancellationTokenRegistration cancelled;
- readonly object sync=new object();readonly Action<string> observer;
+ readonly object sync=new object();readonly Action<string> observer;readonly bool namedContinuous;
  volatile byte[] errorBytes=new byte[0];
  string stopOrigin;
  const int ErrorCap=262144;
@@ -97,8 +97,8 @@ internal sealed class IsolatedWorker : IDisposable, IStandWorkerFault {
    fs.AddAccessRule(new FileSystemAccessRule(s,FileSystemRights.ReadAndExecute,AccessControlType.Allow));fi.SetAccessControl(fs);
   }
  }
- public IsolatedWorker(string work,CancellationToken token,string containerName,Action<string> observer=null){
-  this.observer=observer;
+ public IsolatedWorker(string work,CancellationToken token,string containerName,Action<string> observer=null,bool namedContinuous=false){
+  this.observer=observer;this.namedContinuous=namedContinuous;
   IntPtr sid=IntPtr.Zero,list=IntPtr.Zero,handleData=IntPtr.Zero,caps=IntPtr.Zero,env=IntPtr.Zero;
   IntPtr inR=IntPtr.Zero,inW=IntPtr.Zero,outR=IntPtr.Zero,outW=IntPtr.Zero,errR=IntPtr.Zero,errW=IntPtr.Zero;
   Proc p=new Proc();bool listInited=false,assigned=false,ok=false;
@@ -192,7 +192,7 @@ internal sealed class IsolatedWorker : IDisposable, IStandWorkerFault {
  public void Send(string frame){Data.Need(frame.Length<200,"Строка входа сверх предела");tx.WriteLine(frame);}
  void Drain(){
   using(var dst=new MemoryStream())try{
-   var b=new byte[4096];var parser=observer==null?null:new NativeObserverFramer(observer,false);
+   var b=new byte[4096];var parser=observer==null?null:new NativeObserverFramer(observer,namedContinuous);
    int n;while((n=err.Read(b,0,b.Length))>0){
     if(dst.Length+n>ErrorCap){observationFailure="Превышен общий объём журнала VM";ErrorOverflow=true;StopFor("stderr_limit_or_framing");break;}
     dst.Write(b,0,n);if(parser!=null)parser.Push(b,n);

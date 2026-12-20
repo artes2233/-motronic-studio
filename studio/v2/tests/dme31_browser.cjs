@@ -12,56 +12,58 @@ async function run(){
   await page.locator('.engineShell').getByRole('button',{name:'← Карты',exact:true}).click()
   await getButton('Диагностика DME31').click()
   await page.getByRole('article',{name:'Диагностика DME31'}).waitFor()
+  if(await page.locator('[data-dme31-job]').count())throw Error('Catalog must not be the landing view')
+  await getButton('Функции').click()
   assert.equal(await page.locator('[data-dme31-job]').count(),34)
-  await page.getByRole('searchbox',{name:'Найти функцию DME31'}).fill('STEUERN_EV_1')
-  const card=page.locator('[data-dme31-job=STEUERN_EV_1]')
-  assert.equal(await page.locator('[data-dme31-job]').count(),1)
-  await card.getByRole('button').click()
-  assert.match(await page.locator('.dme31Detail').innerText(),/PRG_STATIC_DESCRIPTION_NOT_A_VM_REPLY[\s\S]+Не выполняется/)
-  await page.getByRole('searchbox',{name:'Найти функцию DME31'}).fill('STATUS_GESCHWINDIGKEIT')
-  await page.locator('[data-dme31-job=STATUS_GESCHWINDIGKEIT]').getByRole('button').click()
-  assert.match(await page.locator('.dme31Detail').innerText(),/RAW 19[\s\S]+не км\/ч/)
-  await getButton('Ответы ЭБУ').click();await assertSource('NONE')
-  assert.match(await page.locator('.dme31Status').innerText(),/Офлайн/)
-  assert.equal(await page.getByRole('table',{name:'Диагностические значения'}).count(),0)
-  await getButton('Архив DME31').click();await assertSource('ARCHIVE')
-  await page.getByLabel('Канал архива').selectOption('STATUS_LMM_VOLT')
-  await page.getByRole('table',{name:'Диагностические значения'}).waitFor()
-  assert.match(await page.getByRole('table',{name:'Диагностические значения'}).innerText(),/STATUS_LMM_VOLT[\s\S]+ В/)
-  await getButton('Закрыть ×').click()
-  // Synthetic host only: loopback HTTP with a marked test fixture; no worker or physical input.
+  await getButton('Диагностический сеанс').click()
+  assert.equal(await getButton('Подключиться').isEnabled(),false)
+  // Loopback fixture only. Nothing sent to an ECU or to a native worker.
   const run='a'.repeat(32)
-  let status='unavailable',slot=0,requests=[]
+  let mode='blocked', slot=0, reqs=[]
   srv=http.createServer((req,res)=>{
-   if(req.url==='/'){res.setHeader('content-type','text/html; charset=utf-8');res.end(html.replace('__MOTRONIC_LOCAL__','b'.repeat(32)));return}
-   if(req.url!=='/api/state'){requests.push(req.url);res.statusCode=404;return res.end()}
-   const f={slot,tick:(slot+1)*320000,rpm:877,ect:82,pedal:0,load:11,air:20,ram:Array(8).fill(0),
-    model:{mafV:2.25,tpsV:0,battery:13.8,o2:.4,afr:14.7,spark:22,injector:2.21,brakeNm:0,holdRpm:0,torque:48,idle:34,dwell:2.7,fuelCut:false,fan:false,starter:false,running:true}}
-   slot++
-   let diagnostics={status:'UNAVAILABLE',reason:'BLOCKED_NATIVE_PROFILE',kind:'NONE',run,samples:[]}
-   if(status==='fixture'||status==='foreign')diagnostics={status:'READY',reason:'',kind:'FIXTURE',run:status==='foreign'?'e'.repeat(32):run,samples:[{
-    job:'STATUS_MOTORDREHZAHL',epoch:1,slot:f.slot,requestTick:f.tick-2000,responseTick:f.tick-1000,raw:21,display:'840',unit:'1/min',wireLine:8}]}
-   res.setHeader('content-type','application/json');res.end(JSON.stringify({source:'B25_VM',run,done:status==='off',frame:status==='off'?null:f,hits:[],history:[],totals:[],state:'TEST_FIXTURE',diagnostics}))
+   const reply=v=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(v))}
+   if(req.url==='/'){res.setHeader('content-type','text/html; charset=utf-8');return res.end(html.replace('__MOTRONIC_LOCAL__','b'.repeat(32)))}
+   if(req.url==='/api/state')return reply({source:'NONE',state:'fixture',run:null,done:true,frame:null,hits:[],history:[],totals:[]})
+   reqs.push(req.url)
+   if(req.method!=='POST'||req.headers['x-studio']!=='b'.repeat(32)){res.statusCode=403;return res.end()}
+   if(mode==='blocked')return reply({status:'UNAVAILABLE',run:null,source:'NONE',kind:'NONE',reason:'BLOCKED_NATIVE_PROFILE'})
+   const isEnd=req.url==='/api/diag/end/'+run
+   const isStart=req.url==='/api/diag/start'
+   const base={source:'STOCK_B25_DME31_WINDOWS',kind:'DME31_VM',run,status:isEnd?'CLOSED':isStart?'OPENING':'LIVE',nativeCloseTick:isEnd?99999:null,identity:isStart||isEnd?null:{value:'405 TEST FIXTURE',modelTick:100,wireLine:4},dtc:{status:'UNAVAILABLE',reason:'FIXTURE_DTC_NOT_READ',records:[]},samples:[]}
+   if(mode==='foreign'&&!isStart&&!isEnd)base.run='e'.repeat(32)
+   if(!isStart&&!isEnd){const tick=2000+ ++slot*1000;base.samples=[{job:'STATUS_MOTORDREHZAHL',run,slot,epoch:1,appliedTick:tick-50,requestTick:tick-30,responseTick:tick,wireLine:7,raw:21,display:'840',unit:'1/min',encoding:'RAW8',fresh:true}]}
+   return reply(base)
   })
   await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve))
   await page.goto('http://127.0.0.1:'+srv.address().port)
   await getButton('Диагностика DME31').click()
-  await getButton('Ответы ЭБУ').click();await assertSource('NONE')
-  assert.match(await page.locator('.dme31Status').innerText(),/не предоставляет именованные ответы/)
-  await getButton('Модель').click();await assertSource('MODEL')
-  assert.match(await page.getByRole('table',{name:'Показания модели'}).innerText(),/877 об\/мин/)
-  status='fixture'
-  await getButton('Ответы ЭБУ').click();await assertSource('FIXTURE')
-  assert.match(await page.locator('.dme31Status').innerText(),/не данные ЭБУ/)
-  assert.match(await page.getByRole('table',{name:'Диагностические значения'}).innerText(),/840 об\/мин/)
-  status='foreign';await assertSource('NONE')
-  assert.equal(await page.getByRole('table',{name:'Диагностические значения'}).count(),0)
-  status='fixture';await assertSource('FIXTURE')
-  status='off';await assertSource('NONE')
-  assert.equal(await page.getByRole('table',{name:'Диагностические значения'}).count(),0)
-  assert.deepEqual(requests,[])
+  assert.equal(await getButton('Подключиться').isEnabled(),false)
+  await page.getByLabel('Блок диагностики').selectOption('405');await getButton('Подключиться').click()
+  await page.getByText('BLOCKED_NATIVE_PROFILE',{exact:true}).waitFor()
+  assert.equal(await getButton('Отключиться').isEnabled(),false)
+  mode='withFixture';await getButton('Подключиться').click()
+  await page.getByText('405 TEST FIXTURE',{exact:true}).waitFor()
+  await getButton('Текущие значения').click()
+  await page.getByRole('img',{name:'График свежих ответов одного сеанса по тактам'}).waitFor()
+  assert.match(await page.getByRole('table',{name:'Свежие ответы DME31'}).innerText(),/840 об\/мин/)
+  await getButton('Ошибки').click()
+  assert.match(await page.locator('.dme31').innerText(),/Не прочитано.*FIXTURE_DTC_NOT_READ/)
+  await getButton('Тест-план').click()
+  assert.match(await page.locator('.dme31').innerText(),/Идентификация: 405 TEST FIXTURE/)
+  await getButton('Функции').click()
+  assert.equal(await page.locator('[data-dme31-job]').count(),34)
+  await getButton('Диагностический сеанс').click()
+  mode='foreign'
+  await page.getByText(/Чужой сеанс/).waitFor()
+  await getButton('Текущие значения').click()
+  assert.equal(await page.getByRole('table',{name:'Свежие ответы DME31'}).count(),0)
+  mode='withFixture'
+  await getButton('Отключиться').click()
+  await page.getByText('Сеанс закрыт',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('table',{name:'Свежие ответы DME31'}).count(),0)
+  assert.ok(reqs.every(s=>s==='/api/diag/start'||s==='/api/diag/state/'+run||s==='/api/diag/end/'+run))
   assert.deepEqual(errs,[])
-  console.log('PASS Studio click, 34 DIS-style catalog rows, service denial, archive/model/fixture provenance, foreign/stop clears, no new commands')
+  console.log('PASS browser fixture: explicit 405 handshake, pinned session, graph, faults not read, test plan, foreign-run clear and close')
  }finally{if(srv)await new Promise(resolve=>srv.close(resolve));await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

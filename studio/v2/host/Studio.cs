@@ -21,6 +21,7 @@ internal sealed class StudioHost : IDisposable {
  readonly Stopwatch clock=Stopwatch.StartNew();
  readonly object gate=new object();
  R3SandboxProfile profile; MapMonitor monitor;
+ Dme31WinSession diag; long lastDiagPoll;
  Task worker; CancellationTokenSource stop;
  string origin,html;
  long lastPoll;volatile bool closing;
@@ -41,11 +42,15 @@ internal sealed class StudioHost : IDisposable {
      var client=server.AcceptTcpClient();
      ThreadPool.QueueUserWorkItem(x=>{using(client)try{Serve(client);}catch(IOException){}catch(SocketException){}catch(Exception ex){Debug.WriteLine(ex.Message);}});
     }else Thread.Sleep(12);
-    lock(gate)if(monitor!=null&&worker!=null&&!worker.IsCompleted&&clock.ElapsedMilliseconds-lastPoll>30000)monitor.RequestStop("frontend_inactive_30s");
+    lock(gate){
+     if(monitor!=null&&worker!=null&&!worker.IsCompleted&&clock.ElapsedMilliseconds-lastPoll>30000)monitor.RequestStop("frontend_inactive_30s");
+     if(diag!=null&&diag.Active&&clock.ElapsedMilliseconds-lastDiagPoll>30000)diag.End();
+    }
    }catch(Exception){if(!closing)Thread.Sleep(80);}
   }
  }
  void Start(){
+  Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
   Data.Need(worker==null||worker.IsCompleted,"Сначала завершите текущий сеанс");
   var stock=new Catalog(Path.Combine(root,"data","catalog.json")).Open(Path.Combine(root,"runtime-win","7951.bin"));
   var run=new MapMonitor(stock,MapBodyIndex.Open(root));
@@ -68,6 +73,20 @@ internal sealed class StudioHost : IDisposable {
  internal string Dispatch(string op){
   lock(gate){
    Data.Need(!closing,"Выход");
+   if(op=="diag/start"){
+    Data.Need(worker==null||worker.IsCompleted,"Сначала завершите сеанс карт");
+    Data.Need(diag==null||!diag.Active,"Диагностика уже работает");
+    if(diag!=null){diag.Dispose();diag=null;}
+    try{
+     if(profile==null)profile=new R3SandboxProfile();
+     diag=new Dme31WinSession(root,profile.Name);lastDiagPoll=clock.ElapsedMilliseconds;
+     return Data.Json().Serialize(diag.View());
+    }catch(Exception e){return Data.Json().Serialize(Dme31WinSession.Unavailable(e.GetBaseException().Message));}
+   }
+   if(op.StartsWith("diag/",StringComparison.Ordinal)){
+    var a=op.Split('/');Data.Need(a.Length==3&&diag!=null&&diag.Id==a[2]&&(a[1]=="state"||a[1]=="end"),"Неверный сеанс диагностики");
+    lastDiagPoll=clock.ElapsedMilliseconds;if(a[1]=="end")diag.End();return Data.Json().Serialize(diag.View());
+   }
    string[] fields=op.Split('/');
    if(op=="start")Start();
    else if(op!="state"){
@@ -124,6 +143,7 @@ internal sealed class StudioHost : IDisposable {
    if(monitor!=null)monitor.RequestStop("host_close");
    if(worker!=null&&!worker.Wait(1800)){stop.Cancel();worker.Wait();}
    if(stop!=null)stop.Dispose();
+   if(diag!=null){diag.Dispose();diag=null;}
    if(profile!=null)Data.Need(profile.Cleanup(),"Windows не подтвердила удаление временного профиля");
   }
  }
