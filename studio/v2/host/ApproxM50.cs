@@ -9,7 +9,8 @@ internal sealed class ApproxM50 : IM50Plant {
  internal const string UpstreamSha="4e99909f7adb90b305fbcc6de963439c8bc7df7b49d828e93d1b7d7c24299532";
  public double Rpm {get;private set;} public double Ect{get;private set;}
  public double Airflow{get;private set;} public double Torque{get;private set;}
- internal double Ambient=20, Tps, MAFv=1.90, TpsV, Ubatt=12.6, O2=.45, Afr=14.7, Iacv=75, Injector, Spark=10, Dwell=2.9,Time,IdleIntegral,Trim=1;
+ internal double Ambient=20, Tps, MAFv=1.90, Ubatt=12.6, O2=.45, Afr=14.7, Iacv=75, Injector, Spark=10, Dwell=2.9,Time,IdleIntegral,Trim=1;
+ internal double TpsV {get{return ModelThrottle.Voltage(Tps);}}
  internal bool Fan,FuelCut,Running;internal bool Ignition=true,Starter=false;
  internal double Load=11;
  internal int HoldRpm; // 0 selects the original manual brake curve
@@ -30,7 +31,7 @@ internal sealed class ApproxM50 : IM50Plant {
   double rpmEff=Math.Max(Rpm,Starter?180:0),ve=.72+.16*Math.Min(1,rpmEff/4200)-.06*Math.Max(0,(rpmEff-5200)/1300);
   double airTarget=.0020*rpmEff*(.06+.94*area)*ve*16;
   if(Running||Starter)Airflow+=(airTarget-Airflow)*Math.Min(1,dt*10);else Airflow=0;
-  MAFv=Airflow>0?Clamp(1.90+.215*Math.Pow(Airflow,.515),1.90,5.05):1.90;TpsV=Tps/100.0*5;
+  MAFv=Airflow>0?Clamp(1.90+.215*Math.Pow(Airflow,.515),1.90,5.05):1.90;
   Spark=Clamp(9+Rpm/6500.0*24-Tps/100.0*6+(1-warm)*3+kick,4,40);
   if(verifiedSpark.HasValue){Data.Need(verifiedSpark.Value>=4&&verifiedSpark.Value<=45,"УОЗ вне доказанного модельного диапазона");Spark=verifiedSpark.Value;}
   Dwell=Clamp(2.7+(13.2-Ubatt)*.38,1.8,4.8);

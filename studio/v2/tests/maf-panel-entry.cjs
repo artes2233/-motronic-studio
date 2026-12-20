@@ -11,7 +11,7 @@ const react={createElement:(type,props,...children)=>({type,props,children}),Fra
  useRef(v){const k=i++;return state[k]??(state[k]={current:v})},
  useState(v){const k=i++,local=state;if(!(k in local))local[k]=typeof v==='function'?v():v;return [local[k],x=>{local[k]=typeof x==="function"?x(local[k]):x}]}}
 global.window={};global.document={getElementById:()=>({})}
-const frame={slot:32,tick:10560000,rpm:900,ect:82,pedal:0,load:11,air:20,ram:[21,0,0,80,0,0,0,0],model:{mafV:2.407,tpsV:0,battery:13.8,o2:.52,holdRpm:0}}
+const frame={slot:32,tick:10560000,rpm:900,ect:82,pedal:0,load:11,air:20,ram:[21,0,0,80,0,0,0,0],model:{mafV:2.407,tpsV:.5,battery:13.8,o2:.52,holdRpm:0}}
 const live={view:{frame,hits:[],history:[],run:'1'.repeat(32),done:false},running:true,busy:false,samples:[],call(){}}
 const mock=()=>null
 const imports={react,'react-dom/client':{createRoot:()=>({render:x=>{root=x}})},'./runtime':{linked:true,useMonitor:()=>live,ram:['CD','D2','D4','AE','44D8','44D9','44E2','44E3']},

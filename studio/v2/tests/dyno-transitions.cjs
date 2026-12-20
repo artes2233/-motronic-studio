@@ -26,7 +26,7 @@ function rig() {
   assert.equal(f.slot, slot++)
   assert.equal(f.tick, slot * TICKS_PER_FRAME)
   assert.equal(f.pedal, GAS, 'holding changes brake torque, not commanded throttle')
-  assert.equal(f.model.tpsV, GAS / 20)
+  assert.equal(f.model.tpsV, 4.8)
   assert.equal(f.load, LOAD)
   assert.equal(f.air, AIR)
   assert.equal(f.model.holdRpm, target, 'applied target must follow current input')
@@ -76,3 +76,19 @@ assert.ok(manual[0].model.brakeNm < steady.model.brakeNm)
 console.log('PASS Studio.html dyno transitions | local model only (no ECU, UI, or audio)')
 console.log(`6400→800 at 100% pedal: ${saturated.length} capped frames, first within ±${TOLERANCE} RPM at ${((low[settled].tick-high.at(-1).tick)/TICKS_PER_SECOND).toFixed(2)} model seconds`)
 console.log('PASS rising target from both sides, consecutive 40 ms frames, throttle unchanged, manual brake restored')
+
+const throttleTest = warmPlant()
+let previous = 99
+for (let pedal = 0; pedal <= 100; pedal++) {
+ const f = throttleTest(pedal, LOAD, AIR, false, {}, 0)
+ assert.equal(f.pedal, pedal)
+ assert.ok(validReading(f))
+ const raw = Math.round(f.model.tpsV / .005)
+ assert.ok(raw > previous && (raw >> 2) >= 10 && (raw >> 2) <= 246)
+ previous = raw
+}
+const closed = throttleTest(0, LOAD, AIR, false, {}, 0)
+assert.equal(closed.model.tpsV, .5)
+assert.equal(previous, 960)
+assert.equal(validReading({...closed, model:{...closed.model,tpsV:0}}), false)
+console.log('PASS closed TPS RAW100, monotonic 0..100% sweep, safe high endpoint, release, and invalid model zero')
