@@ -57,6 +57,8 @@ jobs:
           cd ..
           set "NODE_PATH=%CD%\editor\node_modules"
           certutil -hashfile Studio.html SHA256
+          node tests\offline.cjs
+          if errorlevel 1 exit /b 1
           node tests\browser.cjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

@@ -76,9 +76,9 @@ export const Surface3D: React.FC<Surface3DProps> = ({
     const sinY = Math.sin(rot.yaw);
     const cosP = Math.cos(rot.pitch);
     const sinP = Math.sin(rot.pitch);
-    const scale = Math.min(w, h) * 0.36 * rot.zoom;
+    const scale = Math.min(w, h) * 0.287 * rot.zoom;
     const cx = w * 0.5;
-    const cy = h * 0.57;
+    const cy = h * 0.51;
 
     const project = (nx: number, ny: number, nz: number) => {
       // nx, ny in [-1, 1], nz in [0, 1]
@@ -229,10 +229,11 @@ export const Surface3D: React.FC<Surface3DProps> = ({
     const px = project(1.15, -1, 0);
     const py = project(-1, 1.15, 0);
     const pz = project(-1, -1, 1.05);
-    ctx.fillText(xName, px.sx - 10, px.sy + 4);
-    ctx.fillText(yName, py.sx - 10, py.sy + 4);
-    ctx.fillText(`${zMax.toFixed(1)} ${zUnit}`, pz.sx + 4, pz.sy);
-    ctx.fillText(`${zMin.toFixed(1)}`, corners[0].sx - 24, corners[0].sy + 12);
+    const label = (s: string, x: number, y: number) => ctx.fillText(s, Math.min(w-ctx.measureText(s).width-5,Math.max(5,x)), Math.min(h-7,Math.max(30,y)));
+    label(xName, px.sx - 10, px.sy + 4);
+    label(yName, py.sx - 10, py.sy + 4);
+    label(`${zMax.toFixed(1)} ${zUnit}`, pz.sx + 4, pz.sy);
+    label(`${zMin.toFixed(1)}`, corners[0].sx - 24, corners[0].sy + 12);
   }, [grid, rot, palette, livePoint, selectedCell, xLabels, yLabels, xName, yName, zUnit]);
 
   return (

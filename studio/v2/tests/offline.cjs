@@ -1,0 +1,32 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm')
+let html=fs.readFileSync('Studio.html','utf8')
+let s=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'))
+new vm.Script(s)
+const box={window:{},atob,Uint8Array,Blob}
+vm.runInNewContext(s.replace("load('src/App')})();","window.test=load})();"),box)
+const P=box.window.test('src/project'),T=box.window.test('src/mac'),stock=P.stock
+assert.equal(P.maps.length,99)
+assert.equal(P.addresses.length,1565)
+assert.equal(P.scalars.length,51)
+assert.equal(P.totals.reduce((a,b)=>a+b),6305111)
+assert.equal(P.totals.filter(x=>x).length,61)
+assert.equal(P.evidence.length,792)
+assert.deepEqual(P.corrected(stock),stock)
+assert.deepEqual(P.bytesOf(Buffer.concat([stock,stock])).length,32768)
+assert.throws(()=>P.bytesOf(Buffer.concat([stock,Buffer.alloc(32768)])))
+assert.throws(()=>P.bytesOf(stock.slice(1)))
+let b=stock.slice();b[0x711c]=135
+assert.deepEqual(P.restore(P.project(b)),b)
+assert.equal(P.corrected(b)[0x799d],stock[0x799d]+7)
+for(const patch of [[[0,1]],[[0x711c,-1]],[[0x711c,300]],[[0x711c,1],[0x711c,2]]]){
+ assert.throws(()=>P.restore(JSON.stringify({format:'Studio2/B25/1',sha:P.sha,patch})))
+}
+b[0]=20;assert.equal(P.isProject(b),false);assert.throws(()=>P.corrected(b))
+assert.equal(T.diffClusters(b,stock,0).length,2)
+assert.equal(T.countChangedBytes(b,stock),2)
+let keys=new Set(['0:0','0:1','0:2'])
+const test=T.TableOps.interpolate(keys,'horizontal',p=>[10,255,40][p.c],p=>[1,2,4][p.c],p=>0)
+assert.equal(test.get('0:1'),20)
+assert.equal(T.TableOps.tsv(T.TableOps.parseGrid('1\t2\r\n3\t4')),'1\t2\n3\t4')
+let xml=P.xdf({});assert.equal(xml.match(/<XDFTABLE /g).length,99)
+console.log('PASS offline JS, 99 maps, 1565 cells, 51 fields, 792 rows, B25, CAL, JSON, malformed projects, bank rejection, HEX diff, interpolation, TSV, XDF')

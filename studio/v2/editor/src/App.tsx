@@ -28,6 +28,7 @@ function App(){
  const changed=useMemo(()=>addresses.filter(i=>bytes[i]!==stock[i]),[bytes])
  const ranges=useMemo(()=>diffClusters(bytes,cmp,0),[bytes,cmp])
  const dirty=bytes!==saved&&countChangedBytes(bytes,saved)>0
+ useEffect(()=>{if(table.current&&end>=0)table.current.querySelector('[data-i="'+end+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[end,id])
  const grid=useMemo(()=>Array.from({length:rows},(_,r)=>Array.from({length:n},(_,c)=>bytes[offset+r*n+c])),[bytes,id])
  const lo=Math.min(...grid.flat()),hi=Math.max(...grid.flat())
  const h=(a:Table)=>labels[a.index]||a.title
@@ -38,6 +39,7 @@ function App(){
  function pick(i:number,manual=true){
   if(manual)auto(false)
   if(i===id)return
+  if(one&&mode==='3D')show('Вместе');if(maps[i-1].cols===1&&mode==='3D')show('2D');
   select(i);tabs(prev=>prev.includes(i)?prev:[...prev.slice(-6),i]);point(0);anchor(0);enter(String(bytes[maps[i-1].dataAddr]));action('=')
   if(table.current)table.current.scrollTop=0
  }
@@ -177,7 +179,7 @@ function App(){
    <button className={delta?'on':''} title={compare} onClick={()=>showDelta(!delta)}>Δ RAW</button></div>
    <div className={'work '+(mode==='Вместе'?'dual':'')}>
     {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} tabIndex={0} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
-     <div className="matrix" style={{gridTemplateColumns:'minmax(40px,1.2fr) repeat('+n+',minmax(29px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(18px,1fr))'}}>
+     <div className="matrix" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
       <div className="axis">{hex(m.yAxis.varId??0,2)}{one?'':'/'+hex(m.xAxis.varId??0,2)}</div>
       {Array.from({length:n},(_,k)=><div key={k} className="axis">{one?'RAW':m.xAxis.raw[k]}</div>)}
       {ids.map(i=>{const r=Math.floor(i/n),c=i%n,idx=offset+i,v=bytes[idx],d=v-cmp[idx]

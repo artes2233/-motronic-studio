@@ -17,6 +17,8 @@ async function run(){
   assert.equal(await p.locator('.cell').count(),192)
   assert.equal(await p.locator('.tree button').count(),99)
   await p.setViewportSize({width:1100,height:680});await delay(200);await p.screenshot({path:'compact.png'})
+  assert.ok(await p.locator('.grid').evaluate(g=>g.scrollWidth<=g.clientWidth+1&&g.scrollHeight<=g.clientHeight+1),'F0FC must fit compact display')
+  console.log('PASS 1100x680 full F0FC grid')
   await p.setViewportSize({width:1440,height:900})
   await click('Поля');assert.equal(await p.locator('.tree button').count(),51)
   await click('Карты')

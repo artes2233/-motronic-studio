@@ -15,9 +15,9 @@ export default function Timeline({samples,vm,save,live}:{samples:Frame[],vm:bool
  const data=(idx:number)=>vm?samples.slice(-300).filter(f=>f.tick/8e6>=begin).map(f=>[f.tick/8e6,[f.rpm,f.pedal,f.load,f.ect,f.air][idx],0]):series[idx]
  const traces=[vm?a:i,vm?b:j].map((idx,k)=>{
   const pts=data(idx),min=Math.min(0,...pts.map(r=>r[1])),max=Math.max(1,...pts.map(r=>r[1]))
-  const path=pts.map(([x,y,epoch],n)=>((n===0||epoch!==pts[n-1][2]||x-pts[n-1][0]>(vm?.85:4))?'M':'L')+((x-begin)*1000/span).toFixed(2)+','+(94-86*(y-min)/(max-min)).toFixed(2)).join(' ')
+  const path=pts.map(([x,y,epoch],n)=>((n===0||epoch!==pts[n-1][2]||x-pts[n-1][0]>(vm ? .85 : 4))?'M':'L')+((x-begin)*1000/span).toFixed(2)+','+(94-86*(y-min)/(max-min)).toFixed(2)).join(' ')
   const nearest=pts.filter(p=>p[0]<=pos).at(-1)
-  const ok=nearest&&pos-nearest[0]<(vm?.85:3.5)&&(!vm||live)&&(!vm?String(nearest[2])===rows.filter(r=>+r[6]/8e6<=pos).at(-1)?.[1]:true)
+  const ok=nearest&&pos-nearest[0]<(vm ? .85 : 3.5)&&(!vm||live)&&(!vm?String(nearest[2])===rows.filter(r=>+r[6]/8e6<=pos).at(-1)?.[1]:true)
   return {idx,path,val:ok?nearest[1].toFixed(idx===0?0:2):'—',color:k?'#f1b753':'#41dac4'}
  })
  return <section className="timeline">

@@ -94,3 +94,24 @@ p{padding:10px;line-height:1.6;color:#a4b7cb}footer{font-size:11px;padding:0 12p
 .diff{width:100%;border:none;background:#151e29;border-bottom:1px solid #263143;text-align:left;color:#aecbe1;font:13px Consolas,monospace}
 table{width:100%;border-collapse:collapse;margin:12px 0}th,td{text-align:left;padding:7px 12px;border-bottom:1px solid #2d3948}tbody tr:hover{cursor:pointer;background:#263d50}
 @media(max-width:1200px){.timeline .bar{gap:3px}.timeline select{max-width:100px}.editing button{padding:0 4px}.dual{grid-template-columns:385px 1fr}.matrix{font-size:11px}.caption h2{font-size:14px}.seg button{padding:0 6px}.tree button{gap:6px}}
+
+@media(max-height:805px){
+ main{grid-template-rows:46px 36px minmax(0,1fr) 23px}
+ .caption{min-height:47px;padding:5px 10px}
+ .editing{min-height:32px;padding:2px 5px}
+ .timeline{height:clamp(115px,19vh,150px)}
+ .timeline .bar{padding:3px 8px;min-height:30px}
+ .strip{min-height:24px;padding:3px 10px}
+ .matrix,.axis{font-size:11px}
+ .tree button{height:26px}
+ .meter{padding:7px 11px}
+ .meter b{font-size:22px}
+ .controls{padding:7px 10px}
+ .controls input[type=range]{margin:0 0 5px}
+ .controls .seg{margin:7px 0}
+ .ram div{padding:5px 10px}
+}
+@media(max-height:700px){.matrix,.axis{font-size:10px}}
+.matrix .axis{z-index:2}
+.matrix .axis:nth-child(1){left:0;z-index:3}
+.axis{overflow:hidden}
