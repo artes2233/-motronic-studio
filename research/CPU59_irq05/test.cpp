@@ -1,0 +1,4 @@
+#include "core58.inc"
+struct Context { unsigned at; unsigned mask; bool fired=false; };
+void inject_irq(mcs96_device& c,void* p){auto &x=*static_cast<Context*>(p);if(!x.fired && c.cycles>=x.at){c.pending_irq|=x.mask;c.check_irq();x.fired=true;}}
+int main(){unsigned n=0;for(unsigned offset=2;offset<=30;offset+=2)for(unsigned mask:{1u,2u,4u,8u,16u,32u,64u,128u}){mcs96_device c;c.device_reset();c.PC=0x8000;c.reg_w16(0x18,0x5000);c.PSW=c.F_I|mask;c.mem[0x8000]=0xf0;c.any_w16(0x5000,0x8100);c.mem[0x8100]=0xfd;unsigned level=__builtin_ctz(mask);c.mem[0x2000+2*level]=0;c.mem[0x2001+2*level]=0x90;c.mem[0x9000]=0xfd;c.cycles=100;c.events();Context x{100+offset,mask};c.inject=inject_irq;c.context=&x;step(c);auto end=c.cycles;step(c);assert(end==124);assert(c.PPC==(offset<=24?0x9000:0x8100));printf("mask=%02x offset=%u end=%llu next=%04x\n",mask,offset,(unsigned long long)end,c.PPC);n++;}printf("PASS %u baseline cases\n",n);}

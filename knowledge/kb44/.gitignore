@@ -1,0 +1,4 @@
+*.sqlite
+*.sqlite-*
+*.zip
+__pycache__/

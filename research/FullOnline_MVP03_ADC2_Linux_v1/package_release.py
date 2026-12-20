@@ -1,0 +1,31 @@
+"""Reproducible local packaging for the tested ADC2 bundle."""
+from pathlib import Path
+import hashlib,sys,zipfile,stat
+
+def sha(b):return hashlib.sha256(b).hexdigest()
+
+def pack(root,dst):
+    assert root.is_dir() and not dst.exists()
+    found={p.relative_to(root).as_posix():p for p in root.rglob("*") if p.is_file()}
+    assert not any(p.is_symlink() or p.suffix in (".bin",".pyc") or "mask.bin" in p.name for p in found.values())
+    assert {"serve.py","START_RU.html","proof/capture.zip","proof/launcher_receipt.json","proof/witness.json"}<=set(found)
+    assert [n for n in found if n.endswith(".html")]==["START_RU.html"]
+    payload={n:p.read_bytes() for n,p in found.items() if n!="SHA256SUMS.txt"}
+    manifest="".join(f"{sha(v)}  {n}\n" for n,v in sorted(payload.items())).encode("ascii")
+    (root/"SHA256SUMS.txt").write_bytes(manifest)
+    payload["SHA256SUMS.txt"]=manifest
+    with zipfile.ZipFile(dst,"x",compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+        for name,data in sorted(payload.items()):
+            zi=zipfile.ZipInfo(name,date_time=(1980,1,1,0,0,0));zi.create_system=3
+            mode=0o755 if name in ("observer","f20a_material/map_qualified") else 0o644
+            zi.external_attr=(stat.S_IFREG | mode)<<16
+            z.writestr(zi,data,compress_type=zipfile.ZIP_STORED if name.endswith(".zip") else zipfile.ZIP_DEFLATED,compresslevel=6)
+    with zipfile.ZipFile(dst) as z:
+        assert len(z.namelist())==len(set(z.namelist()))==len(payload)
+        assert z.testzip() is None
+        assert all(z.read(n)==b for n,b in payload.items())
+        assert sha(z.read("proof/capture.zip"))=="25376a4762f946058a35a5926c3bddacfb52c9a441bae7a8404b95b692486b60"
+        assert sha(z.read("START_RU.html"))=="881cf32c4a16e22c7dbf44eb2305c265b99a3c2da93f9232d2b7ca9e6ff78136"
+    print(f"PASS {len(payload)} members CRC/SHA; {dst.stat().st_size} bytes; SHA256 {sha(dst.read_bytes())}")
+
+if __name__=="__main__":pack(Path(sys.argv[1]),Path(sys.argv[2]))
