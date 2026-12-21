@@ -22,9 +22,8 @@ const {chromium}=require('playwright-core')
   await p.getByText('Расчёт модели',{exact:true}).waitFor()
   await p.screenshot({path:'Trial.png'})
   for(const fmt of ['JSON','CSV']){
-   const dl=p.waitForEvent('download')
-   await b('↓ '+fmt).click()
-   const payload=fs.readFileSync(await (await dl).path(),'utf8').trim()
+   const [dl]=await Promise.all([p.waitForEvent('download'),p.locator('.fuelLab').getByRole('button',{name:'↓ '+fmt,exact:true}).click()])
+   const payload=fs.readFileSync(await dl.path(),'utf8').trim()
    if(fmt==='JSON')assert.equal(JSON.parse(payload).source,'MODEL')
    else assert.equal(payload.split('\n').length,351)
   }
