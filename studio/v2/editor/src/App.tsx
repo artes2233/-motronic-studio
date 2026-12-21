@@ -1,7 +1,6 @@
-import MapTraceLine from './MapTraceLine'
 import {currentMapReads} from './currentMapEvidence'
 import MafPanel from './MafPanel'
-import {advanceMapTrail,trailForMap,lineSegments,MapTrail} from './mapTrail'
+import {advanceMapTrail,trailForMap,MapTrail} from './mapTrail'
 import DeskControls from './DeskControls'
 import {ViewMode,axisView,choices,cellView,convert,shown,label as viewLabel,stockVmRpm} from './mapUnits'
 import {stockVmIo} from './stockVmIo'
@@ -41,9 +40,14 @@ function App(){
  const [trailOn,setTrailOn]=useState(true)
  const [trailState,setTrailState]=useState<MapTrail|null>(null)
  useEffect(()=>setTrailState(prev=>advanceMapTrail(prev,view,maps,stock)),[view])
- const trailCells=new Map((trailState?.run===view.run?trailForMap(trailState,id):[]).map(p=>[p.address-32768-offset,p]))
- const traceSegments=useMemo(()=>trailState?.run===view.run?lineSegments(trailState,id):[],[trailState,view.run,id])
- const vhit=useMemo(()=>currentMapReads(view,maps,stock),[view]).find(x=>x.map===id),lit=vhit?vhit.address-32768-offset:-1
+ const [decay,setDecay]=useState(3)
+ const trailCells=new Map((trailState?.run===view.run?trailForMap(trailState,id):[])
+  .filter(p=>!f||f.tick>=p.tick&&f.tick-p.tick<=decay*8e6)
+  .map(p=>[p.address-32768-offset,p]))
+ const fresh=useMemo(()=>currentMapReads(view,maps,stock),[view])
+ const vhit=fresh.find(x=>x.map===id),lit=vhit?vhit.address-32768-offset:-1
+ const strength=(tick:number,count:number|null)=>f?Math.min(1,.18+.70*(1-Math.min(1,Math.max(0,f.tick-tick)/(decay*8e6)))**2+.025*Math.log2(count||1)):.24
+ const dots=trailOn?[...trailCells].filter(([i])=>i!==lit).map(([,p])=>({x:p.col,y:p.row,a:strength(p.tick,p.count)})):[]
  const row=Math.floor(end/n),col=end%n
  const c0=Math.min(start%n,col),c1=Math.max(start%n,col),r0=Math.min(Math.floor(start/n),row),r1=Math.max(Math.floor(start/n),row)
  const cells=new Set<string>();for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)cells.add(cellKey({r,c}))
@@ -66,9 +70,9 @@ function App(){
   select(i);tabs(prev=>prev.includes(i)?prev:[...prev.slice(-6),i]);point(0);anchor(0);enter(String(bytes[maps[i-1].dataAddr]));action('=')
   if(table.current)table.current.scrollTop=0
  }
- useEffect(()=>{if(!tools&&follow&&f&&view.hits.length&&f.slot-lastFollow.current>=25){
-   const recent=view.hits.reduce((a,b)=>a[1]>b[1]?a:b)
-   pick(recent[0],false);lastFollow.current=f.slot
+ useEffect(()=>{if(!tools&&follow&&f&&!vhit&&fresh.length&&f.slot-lastFollow.current>=25){
+   const recent=fresh.reduce((a,b)=>a.nativeTick>b.nativeTick?a:b)
+   pick(recent.map,false);lastFollow.current=f.slot
  }},[f?.slot,follow,tools])
  useEffect(()=>{if(!running){auto(false);lastFollow.current=-25}},[running])
  useEffect(()=>{if(note){const t=setTimeout(()=>notify(''),4800);return()=>clearTimeout(t)}},[note])
@@ -200,14 +204,15 @@ function App(){
  const showValue=(v:number)=>shown(v,scale)
  const valueUnit=scale?.unit||'RAW'
  const plot=mode==='3D'&&!one||mode==='Вместе'&&!one
- const chart=one?grid.map(g=>g[0]):grid[row]
- const refCurve=chart.map((_,i)=>convert(cmp[offset+(one?i:row*n+i)],scale))
+ const plotRow=lit>=0?Math.floor(lit/n):row
+ const chart=one?grid.map(g=>g[0]):grid[plotRow]
+ const refCurve=chart.map((_,i)=>convert(cmp[offset+(one?i:plotRow*n+i)],scale))
  const ids=Array.from({length:rows*n},(_,i)=>i)
  const tsv=()=>TableOps.tsv(grid.slice(r0,r1+1).map(g=>g.slice(c0,c1+1).map(String)))
  return <><main inert={engine&&!popup}>
  <header>
   <div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span><small>2.0</small></div>
-  <div className="profile">BOSCH 405 <span>/</span> M50B25 <span>/</span> SW 7951</div>
+  <div className="profile">BOSCH 405 <span>/</span> M50B25 <span>/</span> SW 7951{linked&&<b className="cpuClock">VM карт · 12 МГц</b>}</div>
   <div className="space"/>{['Проект','Редактор XDF','Поиск карт','Диностенд','Диагностика DME31'].map(t=><button className="tool" key={t} onClick={()=>panel(t)}>{t}</button>)}<button className="tool" onClick={()=>panel('О программе')}>Справка</button>
   <button className="on" onClick={openEngine}>Двигатель ↗</button>
   {linked&&<button className={running?'stop':'run'} disabled={busy} onClick={power}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
@@ -240,9 +245,10 @@ function App(){
    <div className="caption"><div><h2 title={h(m)}>{h(m)}</h2><small>{labels[id]?'Подпись XDF':m.legacy?'Историческая подпись':'Каталог B25'} · {m.rows} × {n} · 8 бит · {hex(offset+32768)}–{hex(offset+32768+rows*n-1)}</small></div>
     <div className="seg">{['Таблица','2D','3D','Вместе'].map(s=><button key={s} disabled={s==='3D'&&one} className={mode===s?'on':''} onClick={()=>show(s)}>{s}</button>)}</div></div>
    <div className="trackingBar" aria-label="Трекинг карты">
-    <span className={vhit?'trackLiveBadge':''}>{vhit?'● VM сейчас · '+hex(vhit.address)+' · '+vhit.raw+' RAW':f?'Нет свежего чтения этой карты':'Нет свежих данных VM'}</span>
+    <span className={vhit?'trackLiveBadge':''}>{vhit?'● VM сейчас · '+hex(vhit.address)+' · '+vhit.raw+' RAW · R'+(1+Math.floor(lit/n))+' C'+(1+lit%n):f?'Нет свежего чтения этой карты':'Нет свежих данных VM'}</span>
     <span className="space"/>
     <label><input type="checkbox" checked={trailOn} onChange={e=>setTrailOn(e.target.checked)}/> След</label>
+    <select aria-label="Длительность следа" value={decay} disabled={!trailOn} onChange={e=>setDecay(+e.target.value)}>{[1,3,6,10].map(a=><option key={a} value={a}>{a} с</option>)}</select>
     <small className="trackLegend">{trailCells.size?(f?'История сеанса: ':'История · VM не активна: ')+trailCells.size:'История: —'}</small>
    </div>
    <div className="mapUnits"><label>Отображение <select aria-label="Шкала карты" value={scaleMode} onChange={e=>chooseView(e.target.value as ViewMode)}>{modes.map(k=><option key={k} value={k}>{viewLabel[k]}</option>)}</select></label>
@@ -256,16 +262,16 @@ function App(){
     {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} tabIndex={0} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
      <div className="matrix traceMatrix" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
       <div className="axis">{yAxis.short}{one?'':'/'+xAxis.short}</div>
-      {Array.from({length:n},(_,k)=><div key={k} className="axis" title={one?valueUnit:xAxis.source}>{one?valueUnit:xAxis.values[k]}</div>)}
+      {Array.from({length:n},(_,k)=><div key={k} className={lit>=0&&k===lit%n?'axis hotAxis':'axis'} title={one?valueUnit:xAxis.source}>{one?valueUnit:xAxis.values[k]}</div>)}
       {ids.map(i=>{const r=Math.floor(i/n),c=i%n,idx=offset+i,v=bytes[idx],d=v-cmp[idx],trailHit=trailOn?trailCells.get(i):undefined
-       return <React.Fragment key={i}>{!c&&<div className="axis" title={yAxis.source}>{yAxis.values[r]}</div>}
-       <div role="gridcell" data-i={i} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]+(trailHit?' · История VM; последнее чтение '+(trailHit.tick/8000000).toFixed(3)+' с':'')} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(lit===i?'lit':trailHit?'trailCell':'')} style={{background:delta?(d===0?'#1c2837':d<0?'#7f4249':'#126461'):tint((v-lo)/Math.max(1,hi-lo))}}
+       return <React.Fragment key={i}>{!c&&<div className={lit>=0&&r===Math.floor(lit/n)?'axis hotAxis':'axis'} title={yAxis.source}>{yAxis.values[r]}</div>}
+       <div role="gridcell" data-i={i} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]+(trailHit?' · История VM; последнее чтение '+(trailHit.tick/8000000).toFixed(3)+' с':'')} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(lit===i?'lit':trailHit?'trailCell':'')} style={{...trailHit?{'--heat':strength(trailHit.tick,trailHit.count)}:{},background:delta?(d===0?'#1c2837':d<0?'#7f4249':'#126461'):tint((v-lo)/Math.max(1,hi-lo))}}
         onPointerDown={e=>{if(e.button===0){move(i,e.shiftKey);table.current?.focus()}}} onPointerEnter={e=>{if(e.buttons===1)point(i)}} onDoubleClick={()=>{const el=document.querySelector<HTMLInputElement>('.editing input');el?.focus();el?.select()}}>
        {delta?(d>0?'+':'')+d:showValue(v)}{lit===i&&<i className="traceHead" aria-hidden="true"/>}{lit!==i&&trailHit&&<i className="trailDot" aria-hidden="true"/>}</div></React.Fragment>})}
-      {trailOn&&<MapTraceLine segments={traceSegments} offset={offset} live={!!f}/>}
+
      </div>
     </div>}
-    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} palette="ocean" selectedCell={{r:row,c:col}} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(row+1))} yUnit={valueUnit} highlightIndex={lit>=0&&(one||Math.floor(lit/n)===row)?(one?lit:lit%n):one?row:col}/>}</div>}
+    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} palette="ocean" selectedCell={{r:row,c:col}} trail={dots} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(plotRow+1))} yUnit={valueUnit} highlightIndex={one?row:plotRow===row?col:-1} liveIndex={lit<0?-1:one?lit:lit%n} trail={dots.filter(p=>one||p.y===plotRow).map(p=>({i:one?p.y:p.x,a:p.a}))}/>}</div>}
    </div>
    <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit.address)+' · '+vhit.count+' чт. за окно':'VM —'}</span></div>
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
@@ -298,13 +304,13 @@ function App(){
  </div>
  <footer><span className="green">●</span> {base} <span>·</span> Только виртуальный стенд <span className="space"/>{running?'VM использует сток':'Проект офлайн'} · {changed.length} изм. <span>│</span> База · {compare.slice(0,28)} <span>│</span> {active?'Сеанс '+view.run?.slice(0,8):'График · архив'}</footer>
  {note&&<div className="toast" role="status" onClick={()=>notify('')}>{note}</div>}
- {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className="dialog">
+ {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className={tools==='Диагностика DME31'?'dialog disWindow':'dialog'}>
   <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={()=>panel('')}>Закрыть ×</button></div><div className="inside">
   {tools==='Подключение VM'&&<><h3>Открыт автономный редактор</h3><p>Для работы с виртуальным 405 запустите MotronicStudio2.exe из распакованного комплекта Windows. Нажмите «Пуск VM» в открывшейся вкладке. Проект можно перенести через «Сохранить» и «Открыть».</p></>}
-  {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 3</h3><p>Редактор профиля 7951. Подтверждённая ось CD показана в об/мин. Для отдельных карт шкалы XDF доступны как гипотезы; редактирование и буфер обмена используют только RAW. Исторические подписи и названия из XDF требуют проверки. Studio XDF сохраняет линейные шкалы, единицы, названия и описания. Из стороннего XDF импортируются названия и поддерживаемые формулы ячеек для совпавших карт. Шкала из файла помечена как неподтверждённая и не меняет RAW и работу ЭБУ. В проект JSON входят также снимки RAW и заметки.</p>
+  {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 4</h3><p>Редактор профиля 7951. Подтверждённая ось CD показана в об/мин. Для отдельных карт шкалы XDF доступны как гипотезы; редактирование и буфер обмена используют только RAW. Исторические подписи и названия из XDF требуют проверки. Studio XDF сохраняет линейные шкалы, единицы, названия и описания. Из стороннего XDF импортируются названия и поддерживаемые формулы ячеек для совпавших карт. Шкала из файла помечена как неподтверждённая и не меняет RAW и работу ЭБУ. В проект JSON входят также снимки RAW и заметки.</p>
   <p>Выделите прямоугольник мышью или с Shift. Ctrl+C и Ctrl+V работают с таблицами. Двойной щелчок переводит фокус на ввод RAW. Доступны замена, прибавление, процент, интерполяция и сглаживание. Ctrl+Z и Ctrl+Y отменяют и повторяют правки.</p>
   <p>Кнопка «Сохранить» выгружает JSON. «Экспорт BIN» создаёт копию 32 КБ с пересчётом CAL. Сравнение и счётчик правок работают до пересчёта. Все изменения остаются в проекте. Подключения к автомобилю нет.</p>
-  <p>Янтарная рамка обозначает выделение, бирюзовая — чтение байта из штатного B25. Стенд не получает изменения редактора. До первого пуска график воспроизводит архив DME31. В режиме VM график показывает данные модели. CSV содержит до 12 000 наблюдений интерфейса. Для остановки закройте локальный сервер.</p>
+  <p>Янтарная рамка обозначает выделение, яркая салатовая ячейка показывает последнее чтение штатного B25 за окно 40 мс. Голубые отметки показывают историю. Стенд не получает изменения редактора. До первого пуска график воспроизводит архив DME31. В режиме VM график показывает данные модели. CSV содержит до 12 000 наблюдений интерфейса. Для остановки закройте локальный сервер.</p>
   <p>Операции над таблицами, сравнение и поиск карт • MacTuner © 2026 leonsuv, MIT. React © Meta Platforms, Inc. Лицензии включены в Studio.html.</p></>}
   {tools==='Правки'&&<><p>Изменено ячеек относительно B25 · {changed.length}</p>{changed.map(i=>{const a=maps.find(z=>z.dataAddr<=i&&z.dataAddr+z.rows*z.cols>i)!;return <button className="diff" key={i} onClick={()=>{pick(a.index);point(i-a.dataAddr);anchor(i-a.dataAddr);enter(String(bytes[i]));panel('')}}>{a.tag}　 CPU {hex(i+32768)}　 {stock[i]} → {bytes[i]}</button>})}</>}
   {tools==='Сравнение BIN'&&<Hex {...source} at={inspect} go={scope} pick={openCell} choose={()=>choose('compare')} reset={()=>{setCmp(stock);setCompare('Сток B25')}}/>}

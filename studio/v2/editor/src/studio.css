@@ -167,3 +167,13 @@ header .tool:hover{background:#24354a;color:white}
 .mafPanel{display:flex;flex-direction:column;min-height:0;overflow:hidden;height:100%}.mafPanel>header{min-height:34px}.mafPanel>p{padding:4px 10px}.mafPreview{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:5px 10px;background:#23384b}.mafPreview output{font:12px Consolas,monospace;color:#b8ffed}.mafGraph{min-height:104px;height:27%;padding:4px 9px}.mafGraph canvas{width:100%;height:100%}.mafRows{min-height:0;flex:1;overflow:auto}.mafRows table{margin:0}.mafRows thead{position:sticky;top:0;background:#223445}.mafRows td{font-family:Consolas,monospace}.mafRows .mafRowHot,.mafRows .mafRowHot:hover{background:#164d43;color:#baffee}
 
 .traceMatrix{position:relative}.mapTraceLine{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:hidden;stroke-linecap:round}.mapTraceLine.archivedTrace{opacity:.70}.traceHead{position:absolute;top:3px;left:3px;width:7px;height:7px;border-radius:50%;background:#d1fff3;box-shadow:0 0 5px 2px #52ffcf;pointer-events:none}.traceMatrix .cell.lit{z-index:4}
+
+.cpuClock{font-size:11px;color:#78e9e4;margin-left:10px}
+.trackingBar{flex-wrap:wrap}.trackingBar select{font-size:11px;padding:1px 4px;height:21px}
+.trackLiveBadge{color:#e1ff4e;font-variant-numeric:tabular-nums}
+.traceMatrix .cell.lit{background:#ddff38!important;color:#102005;text-shadow:none;outline:2px solid #f7ffcd;outline-offset:-2px;box-shadow:0 0 12px #cbff47,0 0 0 2px #213409;font-weight:900}
+.traceMatrix .cell.lit.chosen{outline-color:#ff9000}.traceHead{width:5px;height:5px;top:2px;left:2px;background:#253700;box-shadow:none}
+.traceMatrix .hotAxis{background:#4b6122;color:#efffac;font-weight:800}
+.traceMatrix .trailCell{box-shadow:inset 0 -3px rgba(28,238,255,var(--heat)),inset 0 0 12px rgba(0,234,255,calc(var(--heat)*.55))}
+.traceMatrix .trailCell.chosen{outline:2px solid var(--gold);outline-offset:-2px}
+.trailDot{width:6px;height:6px;background:#5bffff;box-shadow:0 0 5px cyan;opacity:var(--heat)}

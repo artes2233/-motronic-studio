@@ -6,40 +6,7 @@ const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x))
 // are deliberately small timbre choices, not measured manifold transfer data.
 export const firingOrder=[1,5,3,6,2,4] as const
 const gains=[1,.94,1.04,.97,1.055,.985]
-const harmonics=64
-
-export function cycleWave(kind:'exhaust'|'intake') {
- const N=768
- const samples=Float64Array.from({length:N},(_,index)=>{
-  const phase=6*index/N
-  return firingOrder.reduce((sum,cylinder,i)=>{
-   // Open over a few crank degrees, then ring down. Wrap the tail at cycle end.
-   const t=(phase-i+(kind==='intake'?.23:0)+6)%6
-   if(t>1.25)return sum
-   const rise=1-Math.exp(-t/(kind==='exhaust'?.023:.055))
-   const decay=Math.exp(-t/(kind==='exhaust'?.21:.26))
-   const ringing=kind==='exhaust'
-    ? .80+.48*Math.cos(2*Math.PI*2.30*t)-.22*Math.sin(2*Math.PI*1.12*t)
-    : .75*Math.sin(2*Math.PI*1.44*t)+.25*Math.sin(2*Math.PI*2.66*t)
-   return sum+gains[cylinder-1]*rise*decay*ringing
-  },0)
- })
- const real=new Float32Array(harmonics+1),imag=new Float32Array(harmonics+1)
- for(let k=1;k<=harmonics;k++){
-  for(let i=0;i<N;i++){
-   const w=2*Math.PI*k*i/N
-   real[k]+=samples[i]*Math.cos(w)*2/N
-   imag[k]+=samples[i]*Math.sin(w)*2/N
-  }
- }
- return {real,imag}
-}
-
 const norm=(x:number)=>Number.isFinite(x)?clamp(x,0,1):0
-const cycleWaves=(()=>{
- let waves:ReturnType<typeof cycleWave>[]|undefined
- return ()=>waves??(waves=[cycleWave('exhaust'),cycleWave('intake')])
-})()
 export function soundParams(f:Reading|null,active:boolean,volume:number) {
  const rpm=f&&Number.isFinite(f.rpm)?clamp(f.rpm,0,6800):0
  const moving=active&&rpm>30&&Number.isFinite(volume)
@@ -58,49 +25,73 @@ export function soundParams(f:Reading|null,active:boolean,volume:number) {
   cutoff:cranking?400:260+rpm*.15+1450*throttle+420*load,
   intakeCutoff:cranking?470:430+rpm*.19+2300*throttle,
   mechanicalCutoff:cranking?650:210+rpm*.11,
-  gain:moving?.33*norm(volume/100)*(cranking?.64:overrun?.74:1):0,
+  gain:moving?.78*norm(volume/100)*(cranking?.64:overrun?.74:1):0,
  }
 }
 
+// Integer counts of four-stroke cycles keep the seam phase coherent.
+// Two pulse trains share crank phase and differ in path length, shell and airflow.
+export const anchors=[850,1650,2900,4450,6100]
+export function makeBed(rpm:number,rate=24000){
+ const cycles=Math.max(12,Math.round(1.8*rpm/120)),n=Math.round(cycles*120*rate/rpm)
+ const out=new Float32Array(n),inlet=new Float32Array(n),gear=new Float32Array(n)
+ let seed=97+rpm
+ const noise=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2147483648-1}
+ const high=rpm/6700
+ for(let beat=0;beat<cycles*6;beat++){
+  const cyl=firingOrder[beat%6]-1,bank=cyl>2?1:0
+  const jitter=(.00023-.00018*high)*noise()
+  const start=Math.round(n*beat/(cycles*6)+rate*(jitter+.00047*bank+.00012*(cyl%3)))
+  const gain=gains[cyl]*(1+noise()*(.11-.07*high)),f=88+bank*9+high*58
+  let wind=0
+  for(let j=0;j<rate*.084;j++){
+   const t=j/rate,i=(start+j+n)%n
+   wind+=.31*(noise()-wind)
+   const b=2*Math.PI*t,env=(1-Math.exp(-t*1800))*gain
+   const shell=Math.sin(b*(f+29*Math.exp(-t*190)))*Math.exp(-t*64)
+   const crack=(.62*Math.sin(b*(241+high*170))+.31*Math.sin(b*(486+bank*37))+.44*wind)*Math.exp(-t*156)
+   const pulse=env*(shell+crack)
+   out[i]+=pulse
+   out[(i+Math.round(rate*(.0057+.0004*bank)))%n]-=.29*pulse
+   out[(i+Math.round(rate*.0124))%n]+=.17*pulse
+   inlet[(i+Math.round(n/(cycles*4)))%n]+=env*Math.exp(-t*91)*(.72*Math.sin(b*(326+high*97))+.35*Math.sin(b*680)+wind*1.45)
+   gear[i]+=env*Math.exp(-t*330)*(.55*Math.sin(b*720)+.3*Math.sin(b*1120)+noise()*.9)
+  }
+ }
+ for(const a of [out,inlet,gear]){
+  let dc=0,energy=0
+  for(const v of a)dc+=v/n
+  for(const v of a)energy+=(v-dc)**2/n
+  const k=.42/Math.sqrt(energy||1)
+  for(let i=0;i<n;i++)a[i]=Math.tanh((a[i]-dc)*k)
+ }
+ return {rpm:120*rate*cycles/n,cycles,layers:[out,inlet,gear]}
+}
 export class EngineSound {
- private readonly ctx:AudioContext
- private readonly master:GainNode
- private readonly exhaust:GainNode
- private readonly mechanical:GainNode
- private readonly intake:GainNode
- private readonly filter:BiquadFilterNode
- private readonly intakeFilter:BiquadFilterNode
- private readonly mechanicalFilter:BiquadFilterNode
- private readonly pulse:OscillatorNode
- private readonly breathe:OscillatorNode
- private readonly crank:OscillatorNode
  private stopped=false
  private audible=false
- private readonly recording:RecordedEngineSound
-
- constructor(ctx:AudioContext) {
-  this.ctx=ctx
+ private recording:RecordedEngineSound
+ private master:GainNode
+ private filters:BiquadFilterNode[]
+ private banks:{rpm:number;voices:{src:AudioBufferSourceNode,vol:GainNode}[]}[]
+ constructor(private ctx:AudioContext){
   this.recording=new RecordedEngineSound(ctx,ctx.destination)
-  this.master=ctx.createGain(); this.master.gain.value=0
-  this.exhaust=ctx.createGain(); this.exhaust.gain.value=0
-  this.mechanical=ctx.createGain(); this.mechanical.gain.value=0
-  this.intake=ctx.createGain(); this.intake.gain.value=0
-  this.filter=ctx.createBiquadFilter(); this.filter.type='lowpass'; this.filter.Q.value=.74
-  this.intakeFilter=ctx.createBiquadFilter(); this.intakeFilter.type='lowpass'; this.intakeFilter.Q.value=.62
-  this.mechanicalFilter=ctx.createBiquadFilter(); this.mechanicalFilter.type='lowpass'; this.mechanicalFilter.Q.value=.50
-  const [exhaustWave,intakeWave]=cycleWaves()
-  this.pulse=ctx.createOscillator()
-  this.pulse.setPeriodicWave(ctx.createPeriodicWave(exhaustWave.real,exhaustWave.imag))
-  this.breathe=ctx.createOscillator()
-  this.breathe.setPeriodicWave(ctx.createPeriodicWave(intakeWave.real,intakeWave.imag))
-  this.crank=ctx.createOscillator(); this.crank.type='sawtooth'
-  this.pulse.frequency.value=0;this.breathe.frequency.value=0;this.crank.frequency.value=0
-  this.pulse.connect(this.filter).connect(this.exhaust).connect(this.master)
-  this.breathe.connect(this.intakeFilter).connect(this.intake).connect(this.master)
-  this.crank.connect(this.mechanicalFilter).connect(this.mechanical).connect(this.master)
-  this.master.connect(ctx.destination)
-  const start=ctx.currentTime
-  this.pulse.start(start); this.breathe.start(start); this.crank.start(start)
+  this.master=ctx.createGain();this.master.gain.value=0
+  const bass=ctx.createBiquadFilter();bass.type='highpass';bass.frequency.value=30;bass.Q.value=.65
+  this.master.connect(bass).connect(ctx.destination)
+  this.filters=[0,1,2].map(()=>{const a=ctx.createBiquadFilter();a.type='lowpass';a.Q.value=.61;a.connect(this.master);return a})
+  this.banks=anchors.map(anchor=>{
+   const {rpm,layers}=makeBed(anchor)
+   const voices=layers.map((pcm,j)=>{
+    const src=ctx.createBufferSource(),vol=ctx.createGain()
+    vol.gain.value=0;src.loop=true;src.buffer=ctx.createBuffer(1,pcm.length,24000)
+    src.buffer.getChannelData(0).set(pcm);src.connect(vol).connect(this.filters[j])
+    return {src,vol}
+   })
+   return {rpm,voices}
+  })
+  const t=ctx.currentTime+.015
+  for(const b of this.banks)for(const v of b.voices)v.src.start(t)
  }
  resume(){return this.ctx.resume()}
  async decode(data:ArrayBuffer){
@@ -128,24 +119,30 @@ export class EngineSound {
   this.recording.update(frame,active,volume)
   const p=soundParams(frame,active&&!this.recording.active,volume), t=this.ctx.currentTime
   const set=(a:AudioParam,v:number,s=.045)=>{a.cancelScheduledValues(t);a.setTargetAtTime(v,t,s)}
-  const pitch=(a:AudioParam,v:number)=>{
-   if(p.gain>0&&!this.audible){a.cancelScheduledValues(t);a.value=v}
-   else if(p.gain>0)set(a,v)
-  }
-  pitch(this.pulse.frequency,p.cycleHz);pitch(this.breathe.frequency,p.cycleHz)
-  pitch(this.crank.frequency,p.mechanicalHz)
+  const rpm=p.cycleHz*120
+  const hi=anchors.findIndex(v=>v>=rpm),right=hi<0?anchors.length-1:Math.max(1,hi)
+  const blend=norm((rpm-anchors[right-1])/(anchors[right]-anchors[right-1]))
+  const levels=[p.exhaust,p.intake,p.mechanical]
+  this.banks.forEach((b,i)=>{
+   const weight=i===right?Math.sin(blend*Math.PI/2):i===right-1?Math.cos(blend*Math.PI/2):0
+   b.voices.forEach(({src,vol},j)=>{
+    const rate=clamp(rpm/b.rpm,.005,8.2)
+    if(p.gain&&!this.audible){src.playbackRate.cancelScheduledValues(t);src.playbackRate.setValueAtTime(rate,t)}
+    else if(p.gain)set(src.playbackRate,rate,.034)
+    set(vol.gain,levels[j]*weight,j===0&&!p.exhaust?.012:.036)
+   })
+  })
   this.audible=p.gain>0
-  set(this.exhaust.gain,p.exhaust,p.exhaust===0?.021:.037)
-  set(this.intake.gain,p.intake);set(this.mechanical.gain,p.mechanical)
-  set(this.filter.frequency,p.cutoff);set(this.intakeFilter.frequency,p.intakeCutoff)
-  set(this.mechanicalFilter.frequency,p.mechanicalCutoff);set(this.master.gain,p.gain,p.gain===0?.012:.045)
+  ;[p.cutoff,p.intakeCutoff,p.mechanicalCutoff+500].forEach((v,j)=>set(this.filters[j].frequency,v))
+  set(this.master.gain,p.gain,p.gain===0?.012:.045)
  }
- close() {
+ close(){
   if(this.stopped)return
-  this.stopped=true;this.recording.clear();this.pulse.stop();this.breathe.stop();this.crank.stop();void this.ctx.close().catch(()=>{})
+  this.stopped=true;this.recording.clear()
+  for(const b of this.banks)for(const v of b.voices)v.src.stop()
+  void this.ctx.close().catch(()=>{})
  }
 }
-
 export function loopSpec(duration:number,start:number,length:number,referenceRpm:number) {
  if(![duration,start,length,referenceRpm].every(Number.isFinite)||duration<=0||start<0||length<.2||length>4||start+length>duration+1e-6||referenceRpm<400||referenceRpm>7000)
   throw new Error('Укажи фрагмент 0,2–4 с внутри записи и его обороты 400–7000')

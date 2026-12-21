@@ -9,6 +9,7 @@ interface Surface3DProps {
   yName: string;
   zUnit: string;
   palette?: 'turbo' | 'ocean' | 'heat';
+  trail?:{x:number;y:number;a:number}[];
   livePoint?: { x: number; y: number } | null;
   selectedCell?: { r: number; c: number } | null;
 }
@@ -21,7 +22,7 @@ export const Surface3D: React.FC<Surface3DProps> = ({
   yName,
   zUnit,
   palette = 'turbo',
-  livePoint,
+  trail=[],livePoint,
   selectedCell,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -200,29 +201,22 @@ export const Surface3D: React.FC<Surface3DProps> = ({
     }
 
     // Live operating point marker
-    if (livePoint && xLabels.length > 1 && yLabels.length > 1) {
-      const xFrac = livePoint.x / (cols - 1);
-      const yFrac = livePoint.y / (rows - 1);
-      const cxIdx = Math.max(0, Math.min(cols - 1, xFrac * (cols - 1)));
-      const cyIdx = Math.max(0, Math.min(rows - 1, yFrac * (rows - 1)));
-      const r0 = Math.floor(cyIdx);
-      const c0 = Math.floor(cxIdx);
-      const zv = grid[r0]?.[c0] ?? zMin;
-      const lp = project(cxIdx / (cols - 1) * 2 - 1, cyIdx / (rows - 1) * 2 - 1, normZ(zv) + 0.03);
-      ctx.fillStyle = '#22d3ee';
-      ctx.beginPath();
-      ctx.arc(lp.sx, lp.sy, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#080b10';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(34,211,238,0.45)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(lp.sx, lp.sy, 11, 0, Math.PI * 2);
-      ctx.stroke();
+    const mark=(col:number,row:number,live:boolean,alpha:number)=>{
+      if(!Number.isFinite(grid[row]?.[col]))return;
+      const {sx:x,sy:y}=project(normX(col),normY(row),normZ(grid[row][col]));
+      ctx.save();
+      ctx.shadowColor=live?'#d9ff39':'#00f4ff';ctx.shadowBlur=live?11:4;
+      ctx.fillStyle=live?'#dbff36':'#15eaff';ctx.globalAlpha=alpha;
+      ctx.beginPath();ctx.arc(x,y,live?7:3+alpha*3,0,Math.PI*2);ctx.fill();
+      ctx.lineWidth=live?2:1;ctx.strokeStyle='#081921';ctx.stroke();
+      if(live){
+        ctx.shadowBlur=0;ctx.strokeStyle='#f6ffba';ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.stroke();
+        ctx.fillStyle='#142605';ctx.beginPath();ctx.arc(x,y,2.2,0,Math.PI*2);ctx.fill();
+      }
+      ctx.restore();
     }
-
+    for(const p of trail)mark(p.x,p.y,false,p.a)
+    if(livePoint)mark(livePoint.x,livePoint.y,true,1)
     // Axis labels
     ctx.font = '10px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = '#94a3b8';
@@ -234,7 +228,7 @@ export const Surface3D: React.FC<Surface3DProps> = ({
     label(yName, py.sx - 10, py.sy + 4);
     label(`${zMax.toFixed(1)} ${zUnit}`, pz.sx + 4, pz.sy);
     label(`${zMin.toFixed(1)}`, corners[0].sx - 24, corners[0].sy + 12);
-  }, [grid, rot, palette, livePoint, selectedCell, xLabels, yLabels, xName, yName, zUnit]);
+  }, [grid, rot, palette, trail, livePoint, selectedCell, xLabels, yLabels, xName, yName, zUnit]);
 
   return (
     <div className="relative w-full h-full select-none">

@@ -52,7 +52,7 @@ export function useMonitor(){
    const v=last.current
    if(v.frame&&performance.now()-at.current>850)emit({...v,frame:null,hits:[],state:'Нет свежих данных'})
    call()
-  },160)
+  },70)
   return ()=>clearInterval(t)
  },[])
  function save(){

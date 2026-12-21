@@ -61,9 +61,13 @@ const {chromium}=require('playwright-core');
   const open=async m=>p.locator('.tree button').filter({has:p.getByText(m.tag,{exact:true})}).click();
   const grid=(cell,cls)=>p.locator('[data-i="'+cell+'"].'+cls);
   const assertTrace=async()=>{
-   const line=p.getByTestId('map-history-line').locator('line').first();
-   await line.waitFor({state:'attached'});
-   assert.ok(await line.evaluate(e=>e.getAttribute('x1')!==e.getAttribute('x2')||e.getAttribute('y1')!==e.getAttribute('y2')));
+   await grid(0,'trailCell').waitFor()
+   assert.equal(await p.locator('.traceMatrix line').count(),0)
+   assert.ok(await grid(0,'trailCell').evaluate(e=>parseFloat(getComputedStyle(e).getPropertyValue('--heat'))>0))
+   if(active){
+    assert.equal(await grid(1,'lit').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(221, 255, 56)')
+    assert.equal(await p.locator('.hotAxis').count(),2)
+   }
   };
   const ecuDisplayed=p.locator('[data-id=ecu-rpm-sidebar] code');
   const fuelDisplayed=p.locator('[data-id=ecu-fuel-sidebar] code'),angleDisplayed=p.locator('[data-id=ecu-angle-sidebar] code');
@@ -75,6 +79,7 @@ const {chromium}=require('playwright-core');
   await noIo();
   await grid(0,'trailCell').waitFor();
   await assertTrace();
+  await p.screenshot({path:'Tracking.png'})
   stage='foreign';
   await grid(1,'lit').waitFor({state:'detached'});
   await grid(1,'trailCell').waitFor();

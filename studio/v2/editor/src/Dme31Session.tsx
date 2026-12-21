@@ -107,23 +107,41 @@ export default function Dme31Session({linked}:{linked:boolean}){
   </div>
   {exportMessage&&report&&<p>{exportMessage}</p>}
   <p className="dme31Status" role="status" data-source={id&&!term(data)?'DME31_VM':'NONE'}>{!linked?'Офлайн: подключение доступно только из локального приложения.':busy?'Выполняется запрос…':failure||statusNames[now]||now}{reason&&<> · <code>{reason}</code></>}</p>
-  <div className="labrow dme31Nav" role="group" aria-label="Шаги диагностики">
+  <div className="disWork"><div className="labrow dme31Nav" role="group" aria-label="Шаги диагностики">
    {['Связь','Текущие значения','Ошибки','Тест-план'].map(t=><button key={t} type="button" aria-pressed={tab===t} className={tab===t?'on':''} onClick={()=>show(t)}>{t}</button>)}
   </div>
+  <div className="disBody">
   {tab==='Связь'&&<><h3>Короткий тест: DME 405</h3><p aria-label="Результат короткого теста">{shortState}</p><p>Проверяется один виртуальный блок, не весь автомобиль.</p><h3>Идентификация блока</h3>{id&&!term(data)&&data?.status!=='CLOSING'?<p><strong>{id.value}</strong> · такт {id.modelTick} · строка {id.wireLine} · сеанс <code>{data?.run}</code></p>:<p>Идентификация не прочитана.</p>}{id&&<><button type="button" onClick={()=>show('Ошибки')}>К памяти ошибок</button> <button type="button" onClick={()=>show('Текущие значения')}>К параметрам</button> <button type="button" onClick={()=>show('Тест-план')}>Выбрать симптомы</button></>}</>}
   {tab==='Текущие значения'&&<><h3>Текущие значения</h3>{current.length?<><label>Канал <select value={sensor} onChange={e=>setChannel(e.target.value)}>{current.map(s=><option key={s.job} value={s.job}>{namedJob(s.job)?.title}</option>)}</select></label>
+   <div className="disValues">{current.map(s=><button key={s.job} type="button" aria-pressed={s.job===sensor} onClick={()=>setChannel(s.job)}>
+     <small>{namedJob(s.job)?.title}</small><b>{s.display} <em>{namedJob(s.job)?.displayUnit}</em></b><small>RAW {s.raw} · слот {s.slot}</small>
+   </button>)}</div>
    <Graph points={points}/>
    <table aria-label="Свежие ответы DME31"><thead><tr><th>Параметр</th><th>Значение</th><th>RAW</th><th>Такт ответа / слот</th></tr></thead><tbody>{current.map(s=><tr key={s.job}><td>{namedJob(s.job)?.title}</td><td>{s.display} {namedJob(s.job)?.displayUnit}</td><td>{s.raw}</td><td>{s.responseTick} / {s.slot}</td></tr>)}</tbody></table></>:<p>{currentText}. Архив и модель сюда не подставляются.</p>}</>}
   {tab==='Ошибки'&&<FaultMemory fault={fault} canRead={readAllowed}/>}
   {tab==='Тест-план'&&<GuidedPlan samples={current} fault={fault} show={show}/>}
 
+  </div></div>
  </section>
 }
 const statusNames:Record<string,string>={OPENING:'Устанавливается связь',IDENTIFIED:'Блок идентифицирован',LIVE:'Диагностический сеанс активен',CLOSING:'Ожидается закрытие',CLOSED:'Сеанс закрыт',FAILED:'Ошибка сеанса',UNAVAILABLE:'Диагностика недоступна',ОТКЛЮЧЕНО:'Не подключено'}
 function Graph({points}:{points:Sample[]}){
  if(points.length<2)return <p>Для графика нужны два свежих ответа одного сеанса.</p>
  const xs=points.map(s=>s.responseTick),ys=points.map(s=>Number(s.display))
- const x=xs[0],dx=xs.at(-1)!-x||1,y=Math.min(...ys),dy=Math.max(...ys)-y||1
- const coords=points.map((_,i)=>[10+380*(xs[i]-x)/dx,85-70*(ys[i]-y)/dy].join(',')).join(' ')
- return <svg className="dme31Graph" role="img" aria-label="График свежих ответов одного сеанса по тактам" viewBox="0 0 400 100"><polyline points={coords} fill="none" stroke="currentColor" strokeWidth="2.5"/></svg>
+ const x=xs[0],dx=xs.at(-1)!-x||1,min=Math.min(...ys),max=Math.max(...ys)
+ const px=(i:number)=>64+638*(xs[i]-x)/dx,py=(i:number)=>max===min?67:110-86*(ys[i]-min)/(max-min)
+ return <svg className="dme31Graph" role="img" aria-label="График свежих ответов одного сеанса по тактам" viewBox="0 0 720 148">
+  {[24,45.5,67,88.5,110].map(y=><path key={y} d={'M64 '+y+'H702'} stroke="#2b5264" />)}
+  {Array.from({length:11},(_,i)=><path key={i} d={'M'+(64+63.8*i)+' 16V118'} stroke="#244350"/>)}
+  <g fill="#bfe5ed" fontSize="12" fontFamily="Consolas,monospace">
+   <text x="55" y={max===min?71:28} textAnchor="end">{max}</text>
+   {max!==min&&<text x="55" y="114" textAnchor="end">{min}</text>}
+   <text x="64" y="136">{x}</text><text x="382" y="136" textAnchor="middle">Такт ответа</text>
+   <text x="702" y="136" textAnchor="end">{xs.at(-1)}</text>
+  </g>
+  {points.map((p,i)=><g key={p.responseTick}>
+    {i>0&&p.slot===points[i-1].slot+1&&p.epoch===points[i-1].epoch&&p.run===points[i-1].run&&<line x1={px(i-1)} y1={py(i-1)} x2={px(i)} y2={py(i)} stroke="#64efdc" strokeWidth="2"/>}
+    <circle cx={px(i)} cy={py(i)} r={i===points.length-1?5:2.6} fill={i===points.length-1?'#e3ff52':'#84fce4'}><title>{p.display} · {p.responseTick}</title></circle>
+  </g>)}
+ </svg>
 }

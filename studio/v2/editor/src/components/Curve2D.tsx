@@ -6,6 +6,8 @@ interface Curve2DProps {
   labels: number[];
   xLabel: string;
   yUnit: string;
+  trail?:{i:number;a:number}[];
+  liveIndex?:number;
   highlightIndex?: number;
   title?: string;
 }
@@ -16,7 +18,7 @@ export const Curve2D: React.FC<Curve2DProps> = ({
   labels,
   xLabel,
   yUnit,
-  highlightIndex,
+  highlightIndex,trail=[],liveIndex=-1,
   title,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -135,7 +137,23 @@ export const Curve2D: React.FC<Curve2DProps> = ({
       ctx.arc(x, y, active ? 4.5 : 2.5, 0, Math.PI * 2);
       ctx.fill();
     });
-  }, [values, compareValues, labels, xLabel, yUnit, highlightIndex, title]);
+    const mark=(i:number,live:boolean,alpha:number)=>{
+      if(!Number.isFinite(values[i]))return;
+      const x=xOf(i),y=yOf(values[i])
+      ctx.save();
+      ctx.shadowColor=live?'#d9ff39':'#00f4ff';ctx.shadowBlur=live?11:4;
+      ctx.fillStyle=live?'#dbff36':'#15eaff';ctx.globalAlpha=alpha;
+      ctx.beginPath();ctx.arc(x,y,live?7:3+alpha*3,0,Math.PI*2);ctx.fill();
+      ctx.lineWidth=live?2:1;ctx.strokeStyle='#081921';ctx.stroke();
+      if(live){
+        ctx.shadowBlur=0;ctx.strokeStyle='#f6ffba';ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.stroke();
+        ctx.fillStyle='#142605';ctx.beginPath();ctx.arc(x,y,2.2,0,Math.PI*2);ctx.fill();
+      }
+      ctx.restore();
+    }
+    for(const p of trail)mark(p.i,false,p.a)
+    if(liveIndex>=0)mark(liveIndex,true,1)
+  }, [values, trail,liveIndex,compareValues, labels, xLabel, yUnit, highlightIndex, title]);
 
   return <canvas ref={canvasRef} className="w-full h-full rounded-md" />;
 };

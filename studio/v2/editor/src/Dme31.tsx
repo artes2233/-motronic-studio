@@ -42,6 +42,7 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
   return (statuses.get(j.id)||'Статус не подтверждён для этого каталога')+' · не текущий ответ.'
  }
  return <article className="dme31" aria-label="Диагностика DME31">
+  <div className="disBanner"><strong>BMW · E34</strong><span>525i　/　M50B25　/　DME 3.1</span><b>405　·　SW 7951</b></div>
   <div className="labrow dme31Nav" role="group" aria-label="Разделы диагностики">
    {tabs.map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} className={tab===id?'on':''} onClick={()=>setTab(id)}>{label}</button>)}
    <span className="space"/><small>Только чтение · виртуальный Bosch 405</small>
@@ -81,7 +82,17 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
     <label>Канал архива <select value={channel} onChange={e=>setChannel(e.target.value)}><option value="">Все</option>
      {[...new Set(saved.map(s=>s.job))].map(j=><option key={j} value={j}>{namedJob(j)?.title}</option>)}</select></label>
     <button type="button" onClick={()=>download('DME31_archive.csv',archive)}>↓ Архив CSV</button>
-   </div><JobRows samples={channel?samples.filter(s=>s.job===channel):samples}/></>:<p>Архив не прошёл проверку или не содержит подтверждённых именованных записей.</p>}
+   </div><ArchiveGrid rows={samples} channel={channel} choose={setChannel}/><JobRows samples={channel?samples.filter(s=>s.job===channel):samples}/></>:<p>Архив не прошёл проверку или не содержит подтверждённых именованных записей.</p>}
   </>}
  </article>
+}
+
+function ArchiveGrid({rows,channel,choose}:{rows:Dme31Sample[],channel:string,choose:(id:string)=>void}){
+ const jobs=[...new Set(rows.map(s=>s.job))]
+ return <div className="disValues">{jobs.map(job=>{
+  const p=rows.filter(r=>r.job===job).at(-1)!
+  return <button key={job} type="button" aria-pressed={channel===job} onClick={()=>choose(channel===job?'':job)}>
+    <small>{namedJob(job)?.title}</small><b>{p.display} <em>{namedJob(job)?.displayUnit}</em></b><small>Архив · слот {p.slot}</small>
+   </button>
+ })}</div>
 }

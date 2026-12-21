@@ -57,6 +57,7 @@ async function run(){
   await getButton('Текущие значения').click()
   await page.getByRole('img',{name:'График свежих ответов одного сеанса по тактам'}).waitFor()
   assert.match(await page.getByRole('table',{name:'Свежие ответы DME31'}).innerText(),/840 об\/мин/)
+  await page.screenshot({path:'DIS.png'})
   await getButton('Ошибки').click()
   assert.equal(await getButton('Прочитать память ошибок').isEnabled(),false)
   assert.match(await page.locator('.dme31').innerText(),/Не прочитано.*FIXTURE_DTC_NOT_READ/)
