@@ -5,36 +5,70 @@ import {appendFaultHistory,closeFaultHistory,emptyFaultHistory,openFaultHistory}
 import type {FaultHistory,FaultRun} from './dme31FaultHistory'
 import {download} from './project'
 import {FaultMemory,GuidedPlan} from './Dme31Guided'
+import {discoverDisJobs,disCurrentReport,disIdentity as identity,disInfo,disLifecycle,disNativeRead,disResult,newDisTraining,pinnedReply as pins,runPattern,simulateDisJob,validDisSample as valid} from './dme31Jobs'
+import type {DisJobResult,DisJobsViewProps,DisTraining,DisWatermark,Reply,Sample} from './dme31Jobs'
 
-type Sample={job:string,run:string,slot:number,epoch:number,appliedTick:number,requestTick:number,responseTick:number,wireLine:number,raw:number,encoding:string,display:string,unit:string,fresh:boolean}
-type Identity={value:string,modelTick:number,wireLine:number}
-type Reply={run:string|null,status:string,source:string,kind:string,reason?:string,identity?:Identity|null,samples?:Sample[],dtc?:unknown,capabilities?:{readDtc?:boolean},nativeCloseTick?:number|null}
-const runPattern=/^[a-f0-9]{32}$/
 const phases=['OPENING','IDENTIFIED','LIVE','CLOSING','CLOSED','FAILED','UNAVAILABLE']
 const term=(v:Reply|null)=>!v||['CLOSED','FAILED','UNAVAILABLE'].includes(v.status)
-const integer=(v:unknown)=>Number.isSafeInteger(v)&&Number(v)>=0
-const pins=(v:Reply)=>v.source==='STOCK_B25_DME31_WINDOWS'&&v.kind==='DME31_VM'
-function identity(v:Reply|null){const i=v?.identity;return v&&pins(v)&&i&&typeof i.value==='string'&&i.value.trim().length&&integer(i.modelTick)&&integer(i.wireLine)&&i.wireLine>0?i:null}
-function valid(s:Sample,v:Reply){const j=namedJob(s?.job);return !!j&&s.run===v.run&&s.fresh===true&&[s.slot,s.epoch,s.appliedTick,s.requestTick,s.responseTick,s.wireLine,s.raw].every(integer)&&s.wireLine>0&&s.raw<=j.max&&s.encoding===(j.max===255?'RAW8':'RAW10')&&s.appliedTick<s.requestTick&&s.requestTick<s.responseTick&&s.unit===j.unit&&typeof s.display==='string'&&s.display.trim()!==''&&Number.isFinite(Number(s.display))&&(s.job!=='STATUS_MOTORDREHZAHL'||Number(s.display)===s.raw*40)}
+type DisPending={id:string,kind:'LIFECYCLE'|'NATIVE_VM',run:string|null,after:DisWatermark,timer:ReturnType<typeof setTimeout>|null}
 let savedFaultHistory=emptyFaultHistory()
-export default function Dme31Session({linked}:{linked:boolean}){
+export default function Dme31Session({linked,renderJobs}:{linked:boolean,renderJobs?:(props:DisJobsViewProps)=>React.ReactNode}){
  const [selected,select]=useState(false),[busy,setBusy]=useState(false),[tab,show]=useState('Связь')
  const [data,setData]=useState<Reply|null>(null),[failure,fail]=useState(''),[history,save]=useState<Record<string,Sample[]>>({}),[channel,setChannel]=useState('')
+ const [result,setResult]=useState<DisJobResult|null>(null),[busyJobId,setBusyJobId]=useState<string|null>(null)
+ const [trainer,setTrainer]=useState<DisTraining|null>(null)
+ const route=useRef<DisPending|null>(null),training=useRef<DisTraining|null>(null)
+ const expiry=useRef<ReturnType<typeof setTimeout>|null>(null)
+ const epochFloor=useRef(0)
+ const watermark=useRef(new Map<string,DisWatermark>())
  const [log,setLog]=useState(savedFaultHistory)
  function faultHistory(next:FaultHistory){if(next!==savedFaultHistory){savedFaultHistory=next;setLog(next)}}
  const shortRequested=useRef(false)
  const acceptedReport=useRef<{run:string|null;tick:number;at:number}>({run:null,tick:-1,at:-Infinity})
  const [exportMessage,setExportMessage]=useState('')
  const generation=useRef(0),session=useRef<string|null>(null),pending=useRef(false),command=useRef(false)
+ const catalog=window.MO.dme31Catalog
+ function finish(job:DisPending,r:DisJobResult){
+   if(route.current!==job)return
+   if(job.timer!==null)clearTimeout(job.timer)
+   route.current=null;setBusyJobId(null);setResult(r)
+   if(expiry.current!==null)clearTimeout(expiry.current)
+   if(r.kind==='NATIVE_VM'&&r.status==='READ'&&!!namedJob(r.jobId))
+    expiry.current=setTimeout(()=>setResult(last=>last===r?disResult(r.jobId,r.kind,'UNAVAILABLE','Показанный образец более не свежий. Можно запросить следующий.'):last),850)
+ }
+ function rejectRoute(message:string){
+   const job=route.current
+   if(job)finish(job,disResult(job.id,job.kind,'UNAVAILABLE',message))
+ }
+ function observeJob(v:Reply){
+   const job=route.current,run=session.current
+   if(!job)return
+   const expected=job.run??run
+   if(job.kind==='NATIVE_VM'&&(!run||expected!==run||v.run!==run)){
+    rejectRoute('Ответ не относится к активному сеансу.');return
+   }
+   const got=job.kind==='LIFECYCLE'?disLifecycle(job.id,v,expected):disNativeRead(job.id,v,expected!,job.after,epochFloor.current)
+   if(got)finish(job,got)
+   else if(term(v))rejectRoute(v.reason||'Сеанс закончился без подтверждения операции.')
+ }
  async function call(path:string){
    const res=await fetch('/api/diag/'+path,{method:'POST',headers:{'X-Studio':window.STUDIO_KEY},cache:'no-store',signal:AbortSignal.timeout(2200)})
    if(!res.ok)throw new Error('HTTP '+res.status)
    const v=await res.json() as Reply
    if(!v||!phases.includes(v.status)||v.run!==null&&!runPattern.test(v.run))throw new Error('Некорректный ответ профиля')
-   if(v.status==='CLOSED'&&(!integer(v.nativeCloseTick)||!pins(v)))throw new Error('Закрытие без подтверждения виртуального ЭБУ')
+   if(v.status==='CLOSED'&&(!Number.isSafeInteger(v.nativeCloseTick)||Number(v.nativeCloseTick)<=0||!pins(v)))throw new Error('Закрытие без подтверждения виртуального ЭБУ')
    return v
  }
  function accept(v:Reply){
+   observeJob(v)
+   const observed=v.run===session.current&&v.run?disCurrentReport(v,v.run,epochFloor.current):null
+   if(observed){
+    epochFloor.current=observed.epoch
+    for(const s of observed.samples){
+     const before=watermark.current.get(s.job)
+     if(!before||s.responseTick>before.tick)watermark.current.set(s.job,{epoch:observed.epoch,tick:s.responseTick})
+    }
+   }
    setData(v)
    if(v.run===session.current&&pins(v)&&v.run){
     if(term(v))faultHistory(closeFaultHistory(savedFaultHistory,v.run,v.status==='CLOSED'))
@@ -61,19 +95,22 @@ export default function Dme31Session({linked}:{linked:boolean}){
    })
  }
  async function start(){
-   if(!linked||!selected||command.current)return
+   if(!linked||!selected||command.current||session.current||training.current)return
+   if(route.current?.id!=='INITIALISIERUNG')setResult(null)
+   watermark.current.clear();epochFloor.current=0
    setExportMessage('');shortRequested.current=true;command.current=true;setBusy(true);setData(null);fail('');save({});setChannel('');show('Связь')
    const g=++generation.current
    try{const v=await call('start');if(g!==generation.current){if(v.run&&!term(v))void call('end/'+v.run).catch(()=>{});return}session.current=term(v)?null:v.run;accept(v)}
-   catch(e){if(g===generation.current)fail('Не удалось открыть сеанс: '+String(e))}
+   catch(e){if(g===generation.current){const msg='Не удалось открыть сеанс: '+String(e);fail(msg);rejectRoute(msg)}}
    finally{command.current=false;if(g===generation.current)setBusy(false)}
  }
  async function end(){
    const run=session.current;if(!run||command.current)return
+   if(route.current?.id!=='DIAGNOSE_ENDE'){rejectRoute('Сеанс закрывается.');setResult(null)}
    setExportMessage('');command.current=true;setBusy(true);setData(null);save({});fail('')
    const g=++generation.current
    try{const v=await call('end/'+run);if(g===generation.current){if(v.run!==run)throw new Error('Чужой сеанс');accept(v);if(term(v))session.current=null}}
-   catch(e){if(g===generation.current)fail('Отключение не подтверждено: '+String(e))}
+   catch(e){if(g===generation.current){const msg='Отключение не подтверждено: '+String(e);fail(msg);rejectRoute(msg)}}
    finally{command.current=false;if(g===generation.current)setBusy(false)}
  }
  useEffect(()=>{
@@ -81,10 +118,15 @@ export default function Dme31Session({linked}:{linked:boolean}){
     const run=session.current;if(!run||pending.current||command.current)return
     pending.current=true;const g=generation.current
     try{const v=await call('state/'+run);if(g===generation.current){if(v.run!==run)throw new Error('Чужой сеанс');accept(v);if(term(v)){session.current=null;save({})}}}
-    catch(e){if(g===generation.current){setData(null);save({});fail('Связь не подтверждена: '+String(e))}}
+    catch(e){if(g===generation.current){setData(null);save({});fail('Связь не подтверждена: '+String(e));rejectRoute('Связь не подтверждена: '+String(e))}}
     finally{pending.current=false}
    },320)
-   return()=>{clearInterval(timer);generation.current++;const run=session.current;session.current=null;if(run)savedFaultHistory=closeFaultHistory(savedFaultHistory,run,false);if(run)void call('end/'+run).catch(()=>{})}
+   return()=>{
+    clearInterval(timer);if(expiry.current!==null)clearTimeout(expiry.current)
+    if(route.current?.timer!=null)clearTimeout(route.current.timer)
+    route.current=null;generation.current++;const run=session.current;session.current=null
+    if(run)savedFaultHistory=closeFaultHistory(savedFaultHistory,run,false);if(run)void call('end/'+run).catch(()=>{})
+   }
  },[])
  const observed=currentDiagnosticReply(data,session.current,linked,busy)
  const id=identity(observed)
@@ -107,16 +149,54 @@ export default function Dme31Session({linked}:{linked:boolean}){
   download('DME31-short-test-'+report.run+'.json',JSON.stringify({...report,capturedAt:new Date().toISOString()},null,2)+'\n')
   setExportMessage('Снимок виртуального сеанса сохранён.')
  }
+ function updateTrainer(next:DisTraining|null){training.current=next;setTrainer(next)}
+ function beginTraining(){
+  if(session.current||command.current||route.current||training.current)return
+  setResult(null);updateTrainer(newDisTraining())
+ }
+ function resetTraining(){
+  if(session.current||command.current||route.current)return
+  setResult(null);updateTrainer(null)
+ }
+ function execJob(id:string){
+  // Guard re-entry synchronously: a button from an old render cannot dispatch on stale discovery.
+  if(route.current||command.current)return
+  const run=session.current
+  const j=discoverDisJobs(catalog,{linked,selected,run,busy:false,training:!!training.current}).find(j=>j.id===id)
+  if(!j||!j.available){setResult(disResult(id,j?.kind??'BLOCKED','BLOCKED',j?.reason??'Функция не входит в каталог.'));return}
+  if(j.kind==='METADATA'){setResult(disInfo(catalog));return}
+  if(j.kind==='SIMULATED'){
+   const simulated=simulateDisJob(id,training.current);updateTrainer(simulated.state);setResult(simulated.result);return
+  }
+  if(j.kind!=='LIFECYCLE'&&j.kind!=='NATIVE_VM')return
+  const w=watermark.current.get(id)??null
+  const next:DisPending={id,kind:j.kind,run,after:w,timer:null}
+  route.current=next;setBusyJobId(id);setResult(null)
+  next.timer=setTimeout(()=>finish(next,disResult(id,next.kind,'UNAVAILABLE','Не получено подтверждение в текущем сеансе. Архив и модель не подставлены.')),id==='FS_LESEN'||id==='INITIALISIERUNG'?10000:3500)
+  if(id==='INITIALISIERUNG')void start()
+  if(id==='DIAGNOSE_ENDE')void end()
+ }
+ const currentResult=result?.kind==='NATIVE_VM'&&result.run&&
+  (!observed||result.run!==observed.run||result.epoch&&!epochs.some(e=>String(e)===result.epoch))?null:result
+ const jobsProps:DisJobsViewProps={
+  jobs:discoverDisJobs(catalog,{linked,selected,run:session.current,busy:busy||!!busyJobId,training:!!trainer}),
+  result:currentResult,busyJobId,onExecute:execJob,
+  tools:{onShortTest:linked&&selected&&!busy&&!session.current&&!trainer?()=>execJob('INITIALISIERUNG'):undefined,
+   onFaults:()=>show('Ошибки'),onValues:()=>show('Текущие значения'),onPlan:()=>show('Тест-план'),
+   onExport:canExport()?exportReport:undefined,onEnd:linked&&!!session.current&&!busy?()=>execJob('DIAGNOSE_ENDE'):undefined,
+   connected:!!id,training:{active:!!trainer,canStart:!trainer&&!session.current&&!busy&&!busyJobId,onStart:beginTraining,onReset:resetTraining}}
+ }
  const currentText=current.length?'Свежие ответы получены':'Свежих ответов нет'
  return <section aria-label="Сеанс диагностики">
   <div className="dme31SessionHead"><div><h2>Сеанс диагностики</h2><p>Виртуальный блок · штатный DME31 · только чтение</p></div>
     <label>Выберите блок <select aria-label="Блок диагностики" value={selected?'405':''} disabled={busy||!!session.current} onChange={e=>select(e.target.value==='405')}><option value="">Не выбран</option><option value="405">Bosch 405 / DME31 · M50B25</option></select></label>
-    <button type="button" onClick={start} disabled={!linked||!selected||busy||!!session.current}>Короткий тест DME 405</button>
+    <button type="button" onClick={start} disabled={!linked||!selected||busy||!!session.current||!!trainer}>Короткий тест DME 405</button>
     <button type="button" onClick={end} disabled={!linked||!session.current||busy}>Отключиться</button>
     <button type="button" onClick={exportReport} disabled={!canExport()}>Сохранить короткий тест (JSON)</button>
   </div>
   {exportMessage&&report&&<p>{exportMessage}</p>}
   <p className="dme31Status" role="status" data-source={id&&!term(data)?'DME31_VM':'NONE'}>{!linked?'Офлайн: подключение доступно только из локального приложения.':busy?'Выполняется запрос…':failure||statusNames[now]||now}{reason&&<> · <code>{reason}</code></>}</p>
+  {renderJobs?renderJobs(jobsProps):<DisJobsList {...jobsProps}/>}
   <div className="disWork"><div className="labrow dme31Nav" role="group" aria-label="Шаги диагностики">
    {['Связь','Текущие значения','Ошибки','Тест-план'].map(t=><button key={t} type="button" aria-pressed={tab===t} className={tab===t?'on':''} onClick={()=>show(t)}>{t}</button>)}
   </div>
@@ -133,6 +213,28 @@ export default function Dme31Session({linked}:{linked:boolean}){
 
   </div></div>
  </section>
+}
+function DisJobsList({jobs,result,busyJobId,onExecute,tools}:DisJobsViewProps){
+ const t=tools?.training
+ return <details aria-label="Операции DME31">
+  <summary>Операции DME31 · {jobs.length}</summary>
+  <p>Штатные чтения и учебные проверки разделены. Упоминание функции в каталоге не подтверждает её выполнение блоком.</p>
+  {t&&(t.active?<button type="button" onClick={t.onReset}>Выйти из учебного стенда</button>:
+   <button type="button" onClick={t.onStart} disabled={!t.canStart}>Учебный стенд</button>)}
+  {t?.active&&<p>Учебный стенд: SIMULATED · без соединения с ЭБУ. Модель остановлена.</p>}
+  {busyJobId&&<p role="status">Ожидается подтверждение {busyJobId}…</p>}
+  {result&&<section aria-label="Результат операции DME31" data-job-result={result.jobId} data-dis-kind={result.kind} data-dis-status={result.status}>
+   <h3>{result.jobId} · {result.kind} · {result.status}</h3><p>{result.message}</p>
+   {result.run&&<p>Сеанс {result.run}{result.epoch&&' · эпоха '+result.epoch}</p>}
+   <dl>{result.rows.map((r,i)=><React.Fragment key={i}><dt>{r.label}</dt><dd>{r.value}</dd></React.Fragment>)}</dl>
+  </section>}
+  <table aria-label="Доступность операций DME31"><thead><tr><th>Позиция</th><th>Источник</th><th>Условия</th></tr></thead>
+   <tbody>{jobs.map(j=><tr key={j.id} data-dis-job={j.id} data-dis-kind={j.kind}>
+    <th><button type="button" disabled={!j.available} onClick={()=>onExecute(j.id)} aria-label={j.id}>{j.label}</button></th>
+    <td>{j.kind} · {j.source}</td><td>{j.reason}</td>
+   </tr>)}</tbody>
+  </table>
+ </details>
 }
 const statusNames:Record<string,string>={OPENING:'Устанавливается связь',IDENTIFIED:'Блок идентифицирован',LIVE:'Диагностический сеанс активен',CLOSING:'Ожидается закрытие',CLOSED:'Сеанс закрыт',FAILED:'Ошибка сеанса',UNAVAILABLE:'Диагностика недоступна',ОТКЛЮЧЕНО:'Не подключено'}
 function Graph({points}:{points:Sample[]}){
