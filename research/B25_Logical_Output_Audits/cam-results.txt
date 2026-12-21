@@ -1,0 +1,2 @@
+PASS 144 Timer2 boundaries, holding and Timer1 controls (16 osc ticks)
+PASS 144 Timer2 boundaries, holding and Timer1 controls (24 osc ticks)
