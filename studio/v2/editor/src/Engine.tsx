@@ -1,3 +1,4 @@
+import StartLifecyclePanel from './StartLifecyclePanel'
 import {stockVmIac,stockVmLogicalIo} from './stockVmObservations'
 import React,{useState,useEffect,useRef} from 'react'
 import {createPortal} from 'react-dom'
@@ -58,6 +59,7 @@ function Trend({samples}:{samples:Reading[]}){
 }
 type Props={light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:(profile?:'start'|'startiacplus'|'startiacminus')=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
 export default function Engine({visible,light,themeSwitch,vm,staged,send,power,pick,close,popup,dock}:Props){
+ const [labStart,setLabStart]=useState(false)
  const {view,running,busy,call}=vm
  const [iacProfile,pickIacProfile]=useState<'start'|'startiacplus'|'startiacminus'>('start')
  const [solo,local]=useState(!linked),[on,start]=useState(!linked),[paused,freeze]=useState(false),[rate,speed]=useState(1)
@@ -142,10 +144,10 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
   crank.current=false;log.current.push(x);if(log.current.length>12000)log.current.shift();update(x)
  }
  useEffect(()=>{
-  if(!only||!on||paused)return
+  if(!only||!on||paused||labStart)return
   const id=window.setInterval(()=>{advance();if(rate===2)advance()},40)
   return ()=>window.clearInterval(id)
- },[only,on,paused,rate])
+ },[only,on,paused,rate,labStart])
  function cancel(){window.clearTimeout(timer.current);timer.current=0;flash(false)}
  function setGas(v:number){cancel();set(0,v)}
  function set(i:number,v:number){
@@ -207,7 +209,7 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  const ui=<div className={light?'engineShell classicEngine':'engineShell'}><div className="enginePanel">
  <div className="engTop"><div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span></div>
  <button onClick={leave}>← Карты</button><strong>Виртуальный двигатель</strong><div className="space"/>
- {themeSwitch}<button onClick={save} disabled={!buf.length}>↓ CSV</button><button onClick={separate}>{popup?'Вернуть в Studio':'Отдельное окно ↗'}</button></div>
+ <button disabled={running||busy} onClick={()=>{setSound(false);audio.current?.update(null,false,0);setLabStart(true)}}>Пуск и прогрев</button>{themeSwitch}<button onClick={save} disabled={!buf.length}>↓ CSV</button><button onClick={separate}>{popup?'Вернуть в Studio':'Отдельное окно ↗'}</button></div>
  <div className="engBar">
  <span className={'engStatus '+(f?'litState':'')}>● {state}</span>
  {linked&&<select aria-label="Источник стенда" value={only?'local':'vm'} disabled={live||busy} onChange={e=>{cancel();local(e.target.value==='local')}}><option value="vm">Виртуальный 405</option><option value="local">Только модель</option></select>}
@@ -294,5 +296,6 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <div className="engFoot"><span>{hint||(only?'Автономная модель · без прошивки':'VM 405 · '+(view.run?.slice(0,8)||'нет сеанса'))}</span>
  <div className="space"/>{only?'Тяните педаль вверх или нажмите на шкалу':'Чтения карт из VM · приборы по модели'}<div className="space"/><span>Расчёт M50B25 · шаг 10 мс</span></div>
  </div></div>
- return !visible?null:popup?createPortal(ui,popup.document.body):ui
+ const screen=labStart&&!running?<StartLifecyclePanel close={()=>setLabStart(false)}/>:ui
+ return !visible?null:popup?createPortal(screen,popup.document.body):screen
 }
