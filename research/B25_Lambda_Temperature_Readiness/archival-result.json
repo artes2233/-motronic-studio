@@ -1,0 +1,33 @@
+{
+  "scope": "ARCHIVED_EXACT_B25_VM_ONLY",
+  "adc6_isolated": true,
+  "rows": {
+    "111": {
+      "d4_raw": 150,
+      "first_temperature_compare_raw": 142,
+      "first_temperature_ready_tick": 424364,
+      "ca24_count": 229,
+      "first_ca24_tick": 1945370,
+      "per_update_delta": 28
+    },
+    "450": {
+      "d4_raw": 150,
+      "first_temperature_compare_raw": 142,
+      "first_temperature_ready_tick": 424364,
+      "ca24_count": 0,
+      "first_ca24_tick": null,
+      "per_update_delta": null
+    },
+    "650": {
+      "d4_raw": 150,
+      "first_temperature_compare_raw": 142,
+      "first_temperature_ready_tick": 424364,
+      "ca24_count": 230,
+      "first_ca24_tick": 1944378,
+      "per_update_delta": -28
+    }
+  },
+  "universal_ect_onset": null,
+  "note": "Fixed D4 and artificial sensor input; not an ECT sweep, heater or car measurement.",
+  "negative_rejections": 6
+}
