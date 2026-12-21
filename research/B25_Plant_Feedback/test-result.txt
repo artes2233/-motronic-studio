@@ -1,0 +1,13 @@
+test_bad_origin_profile_or_applied_input (test_feedback.TestFeedback.test_bad_origin_profile_or_applied_input) ... ok
+test_causality_and_zero_raw (test_feedback.TestFeedback.test_causality_and_zero_raw) ... ok
+test_foreign_ticket_unpinned_replay_cancel (test_feedback.TestFeedback.test_foreign_ticket_unpinned_replay_cancel) ... ok
+test_fuel_timing_counts_or_no_event (test_feedback.TestFeedback.test_fuel_timing_counts_or_no_event) ... ok
+test_immutable_snapshot_and_continuity (test_feedback.TestFeedback.test_immutable_snapshot_and_continuity) ... ok
+test_missing_pair_and_age (test_feedback.TestFeedback.test_missing_pair_and_age) ... ok
+test_no_calibration (test_feedback.TestFeedback.test_no_calibration) ... ok
+test_nonfinite_backward_and_reentrant (test_feedback.TestFeedback.test_nonfinite_backward_and_reentrant) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.007s
+
+OK

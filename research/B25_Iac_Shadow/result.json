@@ -1,0 +1,23 @@
+{
+  "scope": "SYNTHETIC_SHADOW_NOT_OEM",
+  "fixed": {
+    "loadedMin": 771.9261224344388,
+    "loadedFinal": 771.9261224344388,
+    "recovered": 839.8648849541541
+  },
+  "closed": {
+    "loadedMin": 819.7505358639885,
+    "loadedFinal": 821.8709242152819,
+    "recovered": 839.9999443526624
+  },
+  "lost2": {
+    "loadedMin": 581.9964232197221,
+    "loadedFinal": 581.9964232197221,
+    "recovered": 840.0000560626622
+  },
+  "lost3": {
+    "loadedMin": 840.3949585577559,
+    "loadedFinal": 949.7299085363165,
+    "recovered": 839.9999882983622
+  }
+}
