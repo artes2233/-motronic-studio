@@ -40,4 +40,3 @@ export function appendFaultHistory(h:FaultHistory,r:Report|null,d:unknown):Fault
  }else return progressed
  return {...h,current:{...a,maxEpoch:r.epoch,maxWindow:windowTick,maxTick:entry.tick??a.maxTick,lastReadId:entry.readId??a.lastReadId,entries:[...a.entries.slice(-31),entry]}}
 }
-

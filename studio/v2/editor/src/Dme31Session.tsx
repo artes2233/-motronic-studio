@@ -34,7 +34,9 @@ export default function Dme31Session({linked,renderJobs}:{linked:boolean,renderJ
    route.current=null;setBusyJobId(null);setResult(r)
    if(expiry.current!==null)clearTimeout(expiry.current)
    if(r.kind==='NATIVE_VM'&&r.status==='READ'&&!!namedJob(r.jobId))
-    expiry.current=setTimeout(()=>setResult(last=>last===r?disResult(r.jobId,r.kind,'UNAVAILABLE','Показанный образец более не свежий. Можно запросить следующий.'):last),850)
+    expiry.current=setTimeout(()=>setResult(last=>last===r?{
+     ...last,status:'OK',message:'Снимок подтверждённого ответа: образец уже не свежий. Можно получить следующий.'
+    }:last),850)
  }
  function rejectRoute(message:string){
    const job=route.current
@@ -176,7 +178,7 @@ export default function Dme31Session({linked,renderJobs}:{linked:boolean,renderJ
   if(id==='INITIALISIERUNG')void start()
   if(id==='DIAGNOSE_ENDE')void end()
  }
- const currentResult=result?.kind==='NATIVE_VM'&&result.run&&
+ const currentResult=result?.kind==='NATIVE_VM'&&result.status!=='OK'&&result.run&&
   (!observed||result.run!==observed.run||result.epoch&&!epochs.some(e=>String(e)===result.epoch))?null:result
  const jobsProps:DisJobsViewProps={
   jobs:discoverDisJobs(catalog,{linked,selected,run:session.current,busy:busy||!!busyJobId,training:!!trainer}),
