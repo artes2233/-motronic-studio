@@ -1,0 +1,34 @@
+[
+  {
+    "adc3_b": 620,
+    "worker": "EXACT_B25_COMPAT_12MHZ",
+    "exit_code": 3,
+    "complete_windows": 559,
+    "diagnostic": "VM_FAULT cycle=268497090 pc=0xbd9e reset=1 watchdog=0 drops=0 overruns=0 collisions=0",
+    "last_standard_output": "S 558 267840000 268320010 20505433 1800000 54 44 171 173 92 96 34 190 131"
+  },
+  {
+    "adc3_b": 811,
+    "worker": "EXACT_B25_COMPAT_12MHZ",
+    "exit_code": 0,
+    "complete_windows": 1158,
+    "diagnostic": "",
+    "last_standard_output": "OFF 1158 555840006"
+  },
+  {
+    "adc3_b": 620,
+    "worker": "EXACT_B25_COMPAT_12MHZ",
+    "exit_code": 3,
+    "complete_windows": 559,
+    "diagnostic": "VM_FAULT cycle=268497090 pc=0xbd9e reset=1 watchdog=0 drops=0 overruns=0 collisions=0",
+    "last_standard_output": "S 558 267840000 268320010 20505433 1800000 54 44 171 173 92 96 34 190 131"
+  },
+  {
+    "adc3_b": 811,
+    "worker": "EXACT_B25_COMPAT_12MHZ",
+    "exit_code": 0,
+    "complete_windows": 1158,
+    "diagnostic": "",
+    "last_standard_output": "OFF 1158 555840006"
+  }
+]

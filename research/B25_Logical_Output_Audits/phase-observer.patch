@@ -1,0 +1,19 @@
+--- a/studio/windows/v1.3.6/monitor/engine.cpp
++++ b/studio/windows/v1.3.6/monitor/engine.cpp
+@@ -1,3 +1,6 @@
++#if defined(MOTRONIC_PHASE_TRACE) && (!defined(MOTRONIC_B25_COMPAT) || !defined(MOTRONIC_PASSIVE_IO_TRACE) || defined(PIPE_TEST) || defined(INDEX_TEST))
++#error Read-only nominal phase trace requires native B25 and passive logical IO
++#endif
+ #if defined(MOTRONIC_PASSIVE_IO_TRACE) && (defined(PIPE_TEST) || defined(INDEX_TEST))
+ #error Passive trace requires a standalone native VM
+ #endif
+@@ -97,6 +100,9 @@
+   if(!half)return;
+   while(next<=d.cycles*unit||(rise&&rise<=d.cycles*unit)){
+    if(rise&&rise<=next){ d.external_p23=1;rise=0;continue; }
++#ifdef MOTRONIC_PHASE_TRACE
++   cout<<"P "<<d.cycles<<" "<<next<<" "<<half<<" "<<rev<<" "<<slot<<'\n';
++#endif
+    if(slot<=116){ d.hsi_pin(1,slot%2);++events;edges.emplace_back(d.cycles,slot%2);if(edges.size()>126)edges.pop_front(); }
+    if(phase_present&&slot==3&&(rev%2)){ d.external_p23=0;rise=next+scale8(7500)*unit; }
+    if(++slot>120){slot=1;++rev;}
