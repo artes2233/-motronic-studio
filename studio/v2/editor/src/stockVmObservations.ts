@@ -45,3 +45,26 @@ export function stockVmLogicalIo(v:View){
  return {hso0Edges:h.rise+h.fall,fuelAccepted:f.accepted,
   fuelRaw:typeof f.lastRaw==='number'?f.lastRaw:null,ignitionWrites:i.writes,windowMs:w.ticks*1000/w.nativeHz}
 }
+
+type CouplingView=View&{frame:({slot:number;nativeTick?:number;rpm?:number;model?:{coupling?:unknown;mafV?:number}})|null}
+type CouplingMarker={schema?:string;source?:string;run?:string;slot?:number;consumedSlot?:number|null;nativeInputTick?:number;nativeSourceStart?:number|null;
+ acceptedNativeTick?:number|null;rawFuel?:number|null;anchorRaw?:number|null;angleRaw?:number|null;state?:string;assumedFuelGs?:number|null;assumedAngleDeg?:number|null;
+ modelRpmMilli?:number;modelAdc?:number[]}
+export function couplingWindow(v:CouplingView){
+ const f=v.frame,r=f?.model?.coupling as CouplingMarker|null|undefined,m=v.mapEvidence as WindowMarker|null
+ if(!f||!r||!m||r.schema!=='studio-v2-engine-coupling/v1'||r.source!=='PARAMETERIZED_B25_VIRTUAL_PLANT'||r.slot!==f.slot||r.run!==v.run)return null
+ const w=currentWindow(v,m)
+ if(!w||!stockVmLogicalIo(v)||r.nativeInputTick!==w.start||r.modelRpmMilli!==Math.round((f.rpm??NaN)*1000)||
+    !n(r.modelRpmMilli,0,6800000)||!Array.isArray(r.modelAdc)||r.modelAdc.length!==6||!r.modelAdc.every(x=>n(x,0,1023))||
+    !Number.isFinite(f.model?.mafV)||Math.abs(r.modelAdc[0]-Math.max(0,Math.min(1023,Math.round((f.model!.mafV!-1.899)/.003175))))>1)return null
+ const state=r.state
+ if(!state||!['NO_CONTIGUOUS_WINDOW','FUEL_UNOBSERVED','NO_FUEL_ANCHOR','FUEL_RATIO_OUTSIDE_MODEL','SPARK_HYPOTHESIS_UNAVAILABLE','ANGLE_OUTSIDE_MODEL','ACTIVE_HYPOTHESIS'].includes(state))return null
+ if(r.consumedSlot===null){if(state!=='NO_CONTIGUOUS_WINDOW'||f.slot!==0||r.nativeSourceStart!==null)return null}
+ else if(!n(r.consumedSlot,0,f.slot-1)||r.consumedSlot!==f.slot-1||!n(r.nativeSourceStart,Math.max(0,w.start-480199),w.start-1))return null
+ if(r.acceptedNativeTick!==null&&(!n(r.acceptedNativeTick,r.nativeSourceStart??-1,w.start)||!n(r.rawFuel,0,65535)))return null
+ if(r.assumedFuelGs!==null&&(!Number.isFinite(r.assumedFuelGs)||r.assumedFuelGs!<0||!n(r.anchorRaw,1,65535)))return null
+ if(state==='ACTIVE_HYPOTHESIS'){
+  if(r.acceptedNativeTick==null||r.assumedFuelGs==null||!n(r.angleRaw,0,255)||r.assumedAngleDeg!==78-.75*r.angleRaw||r.assumedAngleDeg< -25||r.assumedAngleDeg>55)return null
+ }else if(r.assumedAngleDeg!==null)return null
+ return {...r,slot:f.slot,modelAdc:r.modelAdc,state}
+}

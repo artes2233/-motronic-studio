@@ -4,7 +4,7 @@ import type {advanceTorque} from './torqueBalance'
 export type Gauges={
  mafV:number,tpsV:number,battery:number,o2:number,afr:number,spark:number,injector:number,
  brakeNm:number,holdRpm:number,torque:number,idle:number,dwell:number,fuelCut:boolean,fan:boolean,starter:boolean,running:boolean,
- balance?:ReturnType<typeof advanceTorque>,throttleAirGs?:number,iacAirGs?:number,airGs?:number,idleControl?:'MODEL_LEGACY'|'MODEL_FALLBACK'|'MODEL_FIXTURE'|'VM_LOGIC_EXPERIMENT'
+ coupling?:unknown,balance?:ReturnType<typeof advanceTorque>,throttleAirGs?:number,iacAirGs?:number,airGs?:number,idleControl?:'MODEL_LEGACY'|'MODEL_FALLBACK'|'MODEL_FIXTURE'|'VM_LOGIC_EXPERIMENT'
 }
 export type Reading={slot:number;tick:number;rpm:number;ect:number;pedal:number;load:number;air:number;model:Gauges}
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
