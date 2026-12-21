@@ -1,0 +1,1859 @@
+{
+  "stock": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+  "zero": "f0ddb26d396827a4e8e8911abcc824057a2149f74b69284499ce6bb1d63f88fb",
+  "studio_source": "79140ad4522fe5c5e99916586c41f265a00b00b8",
+  "source_study": "5c2576a85ba255d64bd586fe60f59534ad91bddd",
+  "static_maps": 99,
+  "static_scalar_references": 51,
+  "reader_sites": 65,
+  "scalar_editable_proven": 0,
+  "obs": 83,
+  "matched_B_A2": 68,
+  "sampled_differences": 10,
+  "maps": [
+    {
+      "id": 1,
+      "shape": [
+        15,
+        1
+      ],
+      "body_cpu": "EF0D–EF1B",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": true,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 2,
+      "shape": [
+        3,
+        1
+      ],
+      "body_cpu": "EF21–EF23",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 3,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "EF2A–EF2D",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 4,
+      "shape": [
+        2,
+        1
+      ],
+      "body_cpu": "EF32–EF33",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 5,
+      "shape": [
+        8,
+        1
+      ],
+      "body_cpu": "EF3E–EF45",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 6,
+      "shape": [
+        8,
+        1
+      ],
+      "body_cpu": "EF50–EF57",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 7,
+      "shape": [
+        3,
+        1
+      ],
+      "body_cpu": "EF5D–EF5F",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 8,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "EF66–EF69",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 9,
+      "shape": [
+        5,
+        1
+      ],
+      "body_cpu": "EF71–EF75",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 10,
+      "shape": [
+        4,
+        6
+      ],
+      "body_cpu": "EF84–EF9B",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 11,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "EFA4–EFA9",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 12,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "EFB2–EFB7",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 13,
+      "shape": [
+        4,
+        4
+      ],
+      "body_cpu": "EFC4–EFD3",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 14,
+      "shape": [
+        8,
+        5
+      ],
+      "body_cpu": "EFE5–F00C",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 15,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "F015–F01A",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": true,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 16,
+      "shape": [
+        5,
+        1
+      ],
+      "body_cpu": "F022–F026",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": true,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 17,
+      "shape": [
+        4,
+        4
+      ],
+      "body_cpu": "F033–F042",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 18,
+      "shape": [
+        6,
+        6
+      ],
+      "body_cpu": "F053–F076",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 19,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "F07F–F084",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 20,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F08B–F08E",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 21,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F095–F098",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 22,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "F0A1–F0A6",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 23,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F0AD–F0B0",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 24,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F0B7–F0BA",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 25,
+      "shape": [
+        6,
+        3
+      ],
+      "body_cpu": "F0C8–F0D9",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 26,
+      "shape": [
+        16,
+        1
+      ],
+      "body_cpu": "F0EC–F0FB",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": true,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 27,
+      "shape": [
+        16,
+        12
+      ],
+      "body_cpu": "F11C–F1DB",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": true,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 28,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F1E2–F1E5",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 29,
+      "shape": [
+        3,
+        1
+      ],
+      "body_cpu": "F1EB–F1ED",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": true,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 30,
+      "shape": [
+        3,
+        1
+      ],
+      "body_cpu": "F1F3–F1F5",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": true,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 31,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F1FC–F1FF",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 32,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F206–F209",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 33,
+      "shape": [
+        6,
+        7
+      ],
+      "body_cpu": "F21B–F244",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 34,
+      "shape": [
+        4,
+        4
+      ],
+      "body_cpu": "F251–F260",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 35,
+      "shape": [
+        5,
+        1
+      ],
+      "body_cpu": "F268–F26C",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 36,
+      "shape": [
+        4,
+        4
+      ],
+      "body_cpu": "F279–F288",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 37,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F28F–F292",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 38,
+      "shape": [
+        4,
+        4
+      ],
+      "body_cpu": "F29F–F2AE",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 39,
+      "shape": [
+        4,
+        4
+      ],
+      "body_cpu": "F2BB–F2CA",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 40,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F2D1–F2D4",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 41,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F2DB–F2DE",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 42,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F2E5–F2E8",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 43,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F2EF–F2F2",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 44,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F2F9–F2FC",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 45,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F303–F306",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 46,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F30D–F310",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": true,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 47,
+      "shape": [
+        3,
+        1
+      ],
+      "body_cpu": "F316–F318",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": true,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 48,
+      "shape": [
+        3,
+        1
+      ],
+      "body_cpu": "F31E–F320",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 49,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F327–F32A",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 50,
+      "shape": [
+        5,
+        1
+      ],
+      "body_cpu": "F332–F336",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 51,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "F33F–F344",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": true,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 52,
+      "shape": [
+        5,
+        1
+      ],
+      "body_cpu": "F34C–F350",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 53,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F357–F35A",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 54,
+      "shape": [
+        6,
+        6
+      ],
+      "body_cpu": "F36B–F38E",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 55,
+      "shape": [
+        8,
+        1
+      ],
+      "body_cpu": "F399–F3A0",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 56,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F3A7–F3AA",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 57,
+      "shape": [
+        16,
+        6
+      ],
+      "body_cpu": "F3C5–F424",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 58,
+      "shape": [
+        16,
+        12
+      ],
+      "body_cpu": "F445–F504",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 59,
+      "shape": [
+        3,
+        4
+      ],
+      "body_cpu": "F510–F51B",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 60,
+      "shape": [
+        12,
+        5
+      ],
+      "body_cpu": "F531–F56C",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 61,
+      "shape": [
+        16,
+        1
+      ],
+      "body_cpu": "F57F–F58E",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 62,
+      "shape": [
+        12,
+        7
+      ],
+      "body_cpu": "F5A6–F5F9",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 63,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "F602–F607",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 64,
+      "shape": [
+        6,
+        6
+      ],
+      "body_cpu": "F618–F63B",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 65,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "F644–F649",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 66,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "F652–F657",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 67,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F65E–F661",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 68,
+      "shape": [
+        5,
+        1
+      ],
+      "body_cpu": "F669–F66D",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 69,
+      "shape": [
+        5,
+        1
+      ],
+      "body_cpu": "F675–F679",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 70,
+      "shape": [
+        6,
+        6
+      ],
+      "body_cpu": "F68A–F6AD",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 71,
+      "shape": [
+        4,
+        6
+      ],
+      "body_cpu": "F6BC–F6D3",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 72,
+      "shape": [
+        4,
+        6
+      ],
+      "body_cpu": "F6E2–F6F9",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 73,
+      "shape": [
+        4,
+        6
+      ],
+      "body_cpu": "F708–F71F",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 74,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "F728–F72D",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 75,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F734–F737",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 76,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F73E–F741",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 77,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F748–F74B",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 78,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F752–F755",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 79,
+      "shape": [
+        6,
+        6
+      ],
+      "body_cpu": "F766–F789",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 80,
+      "shape": [
+        4,
+        6
+      ],
+      "body_cpu": "F798–F7AF",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 81,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F7B6–F7B9",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 82,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F7C0–F7C3",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 83,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F7CA–F7CD",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 84,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "F7D6–F7DB",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 85,
+      "shape": [
+        10,
+        1
+      ],
+      "body_cpu": "F7E8–F7F1",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 86,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F7F8–F7FB",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 87,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F802–F805",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 88,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F80C–F80F",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 89,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F816–F819",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 90,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F820–F823",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 91,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F82A–F82D",
+      "layout_conflict": null,
+      "zero_passive": false,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": false,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 92,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F834–F837",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 93,
+      "shape": [
+        8,
+        8
+      ],
+      "body_cpu": "F84C–F88B",
+      "layout_conflict": "F838_8x8_vs_8x1",
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 94,
+      "shape": [
+        6,
+        1
+      ],
+      "body_cpu": "F894–F899",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 95,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F8A0–F8A3",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 96,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F8AA–F8AD",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 97,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F8B4–F8B7",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 98,
+      "shape": [
+        5,
+        1
+      ],
+      "body_cpu": "F8BF–F8C3",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    },
+    {
+      "id": 99,
+      "shape": [
+        4,
+        1
+      ],
+      "body_cpu": "F8CA–F8CD",
+      "layout_conflict": null,
+      "zero_passive": true,
+      "virtual_ram_tested": true,
+      "zero_changed_and_restored_byte_read": true,
+      "zero_sampled_digitally_different": false,
+      "stock_runtime_proven_here": false,
+      "physical_effect_proven": false
+    }
+  ],
+  "scalars": [
+    {
+      "index": 1,
+      "cpu": "EA16",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 2,
+      "cpu": "EA18",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 3,
+      "cpu": "EA1A",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 4,
+      "cpu": "EA1C",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 5,
+      "cpu": "EA1E",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 6,
+      "cpu": "EA20",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 7,
+      "cpu": "EA22",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 8,
+      "cpu": "EA24",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 9,
+      "cpu": "EA26",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 10,
+      "cpu": "EA28",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 11,
+      "cpu": "EA2A",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 12,
+      "cpu": "EA49",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 13,
+      "cpu": "EA4A",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 14,
+      "cpu": "EA4B",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 15,
+      "cpu": "EA4C",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 16,
+      "cpu": "EA62",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 17,
+      "cpu": "EA6B",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 18,
+      "cpu": "EABF",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 19,
+      "cpu": "EAC0",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 20,
+      "cpu": "EAC1",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 21,
+      "cpu": "EAC2",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 22,
+      "cpu": "EAC3",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 23,
+      "cpu": "EAC4",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 24,
+      "cpu": "EAC5",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 25,
+      "cpu": "EAC6",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 26,
+      "cpu": "EAC7",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 27,
+      "cpu": "EAC8",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 28,
+      "cpu": "EAC9",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 29,
+      "cpu": "EACA",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 30,
+      "cpu": "EACB",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 31,
+      "cpu": "EACC",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 32,
+      "cpu": "EACD",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 33,
+      "cpu": "EACE",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 34,
+      "cpu": "EACF",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 35,
+      "cpu": "EAD0",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 36,
+      "cpu": "EAD1",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 37,
+      "cpu": "EAD2",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 38,
+      "cpu": "EAD3",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 39,
+      "cpu": "EAD4",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 40,
+      "cpu": "EAD5",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 41,
+      "cpu": "EAD8",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 42,
+      "cpu": "EBB4",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 43,
+      "cpu": "EBB6",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 44,
+      "cpu": "EBB8",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 45,
+      "cpu": "EBBA",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 46,
+      "cpu": "EBBC",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 47,
+      "cpu": "EBC0",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 48,
+      "cpu": "EBC2",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 49,
+      "cpu": "EBC4",
+      "width": 2,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 50,
+      "cpu": "EBD4",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    },
+    {
+      "index": 51,
+      "cpu": "EBD5",
+      "width": 1,
+      "kind": "STATIC_REFERENCE_ONLY",
+      "editable_proven": false
+    }
+  ]
+}
