@@ -1,4 +1,4 @@
-import {qualifiedPrestart,PreparedView} from './b25Prestart'
+import {qualifiedPrestart,PreparedView,isFrostPrestart} from './b25Prestart'
 import {useEffect,useRef,useState} from 'react'
 import {validReading,keys,flags,Reading} from './plant'
 import {maps,check,stock,download,hex} from './project'
@@ -12,7 +12,7 @@ function validate(v:View){
  check(v.source==='B25_VM'&&/^[0-9a-f]{32}$/.test(v.run),'Профиль VM')
  if(v.done||!v.frame)return {...v,prestart:qualifiedPrestart(v.prestart,v.run,null,v.done),frame:null,hits:[]}
  const f=v.frame
- check(validReading(f)&&Number.isSafeInteger(f.tick)&&f.tick>=(f.slot+1)*320000&&f.tick<(f.slot+1)*320000+200&&f.ram.length===8&&f.ram.every(x=>Number.isInteger(x)&&x>=0&&x<=255),'Неполный кадр VM')
+ check(validReading(f,isFrostPrestart(v.prestart,v.run)&&v.prestart.phase!=='CLOSED'?v.prestart.requestedIntakeC:undefined)&&Number.isSafeInteger(f.tick)&&f.tick>=(f.slot+1)*320000&&f.tick<(f.slot+1)*320000+200&&f.ram.length===8&&f.ram.every(x=>Number.isInteger(x)&&x>=0&&x<=255),'Неполный кадр VM')
  for(const [id,t,,addr,raw,,,rate] of v.hits){
   const m=maps[id-1],i=addr-32768
   check(m&&i>=m.dataAddr&&i<m.dataAddr+m.rows*m.cols&&stock[i]===raw&&rate>0&&t<f.tick&&t>=(f.slot-24)*320000,'Неверное событие чтения')

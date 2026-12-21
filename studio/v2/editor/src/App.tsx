@@ -1,4 +1,4 @@
-import {startOperation,StartProfile,DraftTemps,preparing} from './b25Prestart'
+import {startOperation,StartProfile,DraftTemps,preparing,isFrostPrestart,FrostIntake} from './b25Prestart'
 import MapImpactLab from './MapImpactLab'
 import MixtureCorrections from './MixtureCorrections'
 import CalibrationReview from './CalibrationReview'
@@ -248,7 +248,8 @@ function App(){
  const allGroups=Array.from(new Set([...Object.keys(groups),...maps.map(a=>a.category)]))
  const queued=useRef<{run:string,v:number[]}|null>(null)
  const vmNow=useRef(vm);vmNow.current=vm
- const send=(v:number[])=>{if(running&&preparing(view.prestart))return;stage(v);if(running&&view.run)queued.current={run:view.run,v}}
+ const frostUi=running&&isFrostPrestart(view.prestart,view.run)
+ const send=(v:number[])=>{if(running&&(preparing(view.prestart)||frostUi))return;stage(v);if(running&&view.run)queued.current={run:view.run,v}}
  useEffect(()=>{
   if(!running){queued.current=null;return}
   const t=window.setInterval(()=>{
@@ -260,11 +261,11 @@ function App(){
   return ()=>clearInterval(t)
  },[running,view.run])
  const openEngine=()=>{if(running&&view.pair){panel("Карта → мотор");return}if(popup&&!popup.closed)popup.focus();else{setEngineMounted(true);display(true)}}
- function power(profile:StartProfile='start',temperatures?:DraftTemps){
+ function power(profile:StartProfile='start',temperatures?:DraftTemps,frostIntake?:FrostIntake){
   if(!linked){openEngine();return}
   queued.current=null
   if(running){call('stop/'+view.run);return}
-  const next=startOperation(profile,temperatures)
+  const next=startOperation(profile,temperatures,frostIntake)
   if(!next)return
   stage([0,11,next.air,0]);setKnown(false);call(next.path)
  }
@@ -398,7 +399,7 @@ function App(){
    <div className="state">{view.state}</div>
    <div className="pair">ОЖ модели <code>{f?f.ect.toFixed(1)+' °C':'—'}</code></div>
    <div className="pair">Время VM <code>{f?(f.tick/8e6).toFixed(2)+' с':'—'}</code></div></div>
-   <DeskControls running={running&&!view.pair} busy={busy} enabled={!archiveOpen&&!archiveFocus&&!engine&&!tools&&!view.pair} staged={staged} run={view.run} send={send} frame={f} crank={()=>call('crank/'+view.run)}/>
+   <DeskControls running={running&&!view.pair&&!frostUi} busy={busy} enabled={!archiveOpen&&!archiveFocus&&!engine&&!tools&&!view.pair&&!frostUi} staged={staged} run={view.run} send={send} frame={f} crank={()=>call('crank/'+view.run)}/>
    <label className="deskFollow"><input type="checkbox" disabled={!running} checked={follow} onChange={e=>auto(e.target.checked)}/> Следовать за картой</label>
    <div className="bar"><strong>Датчики модели</strong><span className="space"/><small>не ответ ЭБУ</small></div>
    <div className="sensorValues">

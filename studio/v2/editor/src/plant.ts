@@ -12,10 +12,12 @@ export const keys=['mafV','tpsV','battery','o2','afr','spark','injector','torque
 export const flags=['fuelCut','fan','starter','running'] as const
 // Virtual sensor only; the pedal percentage still drives the mechanical model.
 export function throttleVoltage(pedal:number){return .50+(4.80-.50)*(pedal/100)}
-export function validReading(f:Reading){
+export function validReading(f:Reading,frostLabIntake?:-20|20){
+ const frostLab=frostLabIntake===-20||frostLabIntake===20
  const m=f.model
- return Number.isSafeInteger(f.slot)&&f.slot>=0&&Number.isFinite(f.rpm)&&f.rpm>=0&&f.rpm<=6800&&Number.isFinite(f.ect)&&f.ect>=0&&f.ect<=122&&
- [f.pedal,f.load,f.air].every((x,i)=>Number.isInteger(x)&&x>=0&&x<=[100,60,50][i])&&!!m&&
+ return Number.isSafeInteger(f.slot)&&f.slot>=0&&Number.isFinite(f.rpm)&&f.rpm>=0&&f.rpm<=6800&&Number.isFinite(f.ect)&&f.ect>=(frostLab?-20:0)&&f.ect<=122&&
+ [f.pedal,f.load].every((x,i)=>Number.isInteger(x)&&x>=0&&x<=[100,60][i])&&
+ (frostLab?f.air===frostLabIntake:Number.isInteger(f.air)&&f.air>=0&&f.air<=50)&&!!m&&
  keys.every(k=>Number.isFinite(m[k]))&&m.brakeNm>=0&&m.brakeNm<=320&&Number.isInteger(m.holdRpm)&&(m.holdRpm===0||m.holdRpm>=800&&m.holdRpm<=6400)&&flags.every(k=>typeof m[k]==='boolean')&&Math.abs(m.tpsV-throttleVoltage(f.pedal))<1e-6
 }
 export type Conditions={fuelScale?:number,coolant?:number,volts?:number,fan?:boolean,leak?:boolean,noLambda?:boolean,retard?:boolean,
