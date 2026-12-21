@@ -1,0 +1,174 @@
+{
+  "peakT": [
+    4700,
+    245
+  ],
+  "peakP": [
+    5900,
+    141
+  ],
+  "table": [
+    {
+      "target": 1500,
+      "prior": {
+        "rpm": 1500,
+        "net": 123.42,
+        "gross": 155.42,
+        "loss": 32,
+        "kw": 19.39
+      },
+      "candidate": {
+        "rpm": 1500,
+        "net": 127.14,
+        "gross": 159.14,
+        "loss": 32,
+        "kw": 19.97
+      },
+      "scope": "engineering_interpolation_or_estimate"
+    },
+    {
+      "target": 2200,
+      "prior": {
+        "rpm": 2200,
+        "net": 198.2,
+        "gross": 241.4,
+        "loss": 43.2,
+        "kw": 45.66
+      },
+      "candidate": {
+        "rpm": 2200,
+        "net": 183,
+        "gross": 226.2,
+        "loss": 43.2,
+        "kw": 42.16
+      },
+      "scope": "engineering_interpolation_or_estimate"
+    },
+    {
+      "target": 3300,
+      "prior": {
+        "rpm": 3300,
+        "net": 184.2,
+        "gross": 245,
+        "loss": 60.8,
+        "kw": 63.65
+      },
+      "candidate": {
+        "rpm": 3300,
+        "net": 223,
+        "gross": 283.8,
+        "loss": 60.8,
+        "kw": 77.06
+      },
+      "scope": "engineering_interpolation_or_estimate"
+    },
+    {
+      "target": 4000,
+      "prior": {
+        "rpm": 4000,
+        "net": 173,
+        "gross": 245,
+        "loss": 72,
+        "kw": 72.47
+      },
+      "candidate": {
+        "rpm": 4000,
+        "net": 237,
+        "gross": 309,
+        "loss": 72,
+        "kw": 99.27
+      },
+      "scope": "engineering_interpolation_or_estimate"
+    },
+    {
+      "target": 4700,
+      "prior": {
+        "rpm": 4700,
+        "net": 161.8,
+        "gross": 245,
+        "loss": 83.2,
+        "kw": 79.64
+      },
+      "candidate": {
+        "rpm": 4700,
+        "net": 245,
+        "gross": 328.2,
+        "loss": 83.2,
+        "kw": 120.58
+      },
+      "scope": "BMW_anchor_not_independent_validation"
+    },
+    {
+      "target": 5300,
+      "prior": {
+        "rpm": 5300,
+        "net": 152.2,
+        "gross": 245,
+        "loss": 92.8,
+        "kw": 84.47
+      },
+      "candidate": {
+        "rpm": 5300,
+        "net": 242.41,
+        "gross": 335.21,
+        "loss": 92.8,
+        "kw": 134.54
+      },
+      "scope": "engineering_interpolation_or_estimate"
+    },
+    {
+      "target": 5900,
+      "prior": {
+        "rpm": 5900,
+        "net": 142.6,
+        "gross": 245,
+        "loss": 102.4,
+        "kw": 88.1
+      },
+      "candidate": {
+        "rpm": 5900,
+        "net": 228.21,
+        "gross": 330.61,
+        "loss": 102.4,
+        "kw": 141
+      },
+      "scope": "BMW_anchor_not_independent_validation"
+    },
+    {
+      "target": 6300,
+      "prior": {
+        "rpm": 6300,
+        "net": 136.2,
+        "gross": 245,
+        "loss": 108.8,
+        "kw": 89.86
+      },
+      "candidate": {
+        "rpm": 6300,
+        "net": 210.63,
+        "gross": 319.43,
+        "loss": 108.8,
+        "kw": 138.96
+      },
+      "scope": "engineering_interpolation_or_estimate"
+    },
+    {
+      "target": 6400,
+      "prior": {
+        "rpm": 6400,
+        "net": 134.6,
+        "gross": 245,
+        "loss": 110.4,
+        "kw": 90.21
+      },
+      "candidate": {
+        "rpm": 6400,
+        "net": 205.14,
+        "gross": 315.54,
+        "loss": 110.4,
+        "kw": 137.49
+      },
+      "scope": "engineering_interpolation_or_estimate"
+    }
+  ]
+}
