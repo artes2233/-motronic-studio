@@ -72,8 +72,10 @@ export function summarize(rows,native,stderr,receipt){
   faultOffsetFromLastConfirmedTicks:match&&confirmedTail.length?Number(match[1])-confirmedTail.at(-1).nativeEndTick:null,
   lastEcuCdAfterRelease:receipt.status==='CLEAN_OFF'&&confirmedTail.at(-1)?.stage==='RELEASE_BRAKE'?confirmedTail.at(-1).rpmEcuCd:null}
 }
-function main(runtime){
+function main(runtime,scenarios=[]){
  check(process.platform==='linux','Isolated Linux required')
+ check(new Set(scenarios).size===scenarios.length&&scenarios.every(x=>plan.some(([id])=>id===x)),'Unknown or duplicate scenario')
+ const selected=scenarios.length?plan.filter(([id])=>scenarios.includes(id)):plan
  for(const [f,p] of Object.entries(source))pin(join(dir,f),p)
  pin(join(root,'studio/v2/editor/src/plant.ts'),modelPin)
  const model=JSON.parse(pin(join(runtime,'normal_dme31.json'),pins['normal_dme31.json']))
@@ -88,7 +90,7 @@ function main(runtime){
   for(const f of ['7951.bin','mask.bin','stand_zero.boot.csv']){pin(join(runtime,f),pins[f]);copyFileSync(join(runtime,f),join(rt,f))}
   check(cmd(['g++','-O2','-std=c++17','-static','-DMOTRONIC_MODEL_HZ=12000000ULL','-DMOTRONIC_B25_COMPAT',join(dir,'engine.cpp'),'-o',bin]).status===0,'Build failure')
   const runs=[]
-  for(const [scenario,steps,end] of plan){
+  for(const [scenario,steps,end] of selected){
    const rows=tape(steps,model.ntc).slice(0,end??undefined)
    const text=rows.map(x=>[1,x.rpm,...x.raw].join(' ')).join('\n')+'\n0 0 0 0 0 0 0 0\n'
    const a=cmd(['unshare','-Urn','--','bwrap','--die-with-parent','--clearenv','--ro-bind',rt,'/runtime','--ro-bind',bin,'/monitor','--dev','/dev','--chdir','/runtime','/monitor','stand_zero.boot.csv'],{input:text})
@@ -106,7 +108,7 @@ function main(runtime){
  }finally{rmSync(w,{recursive:true,force:true})}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- check(process.argv.length===4,'node check.mjs PINNED_RUNTIME /tmp/bd7e.json')
- const result=main(resolve(process.argv[2]))
+ check(process.argv.length>=4,'node check.mjs PINNED_RUNTIME /tmp/bd7e.json [case ...]')
+ const result=main(resolve(process.argv[2]),process.argv.slice(4))
  writeFileSync(resolve(process.argv[3]),JSON.stringify(result,null,2)+'\n',{flag:'wx',mode:0o600})
 }
