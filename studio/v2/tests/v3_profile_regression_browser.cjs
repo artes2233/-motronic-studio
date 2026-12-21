@@ -30,7 +30,7 @@ function state(){
   fuel6040:{accepted:1,lastRaw:1000,lastNativeTick:nativeStart+100},ignition6041:{writes:1}};
  return {...base,frame:{slot,tick:(slot+1)*320000,nativeTick:nativeEnd,rpm:cal&&!controlled?235:860,ect:82,pedal:v.pedal??0,load:11,air:20,
   ram:[21,0,0,80,0,0,0,0],rpmEvidence:{schema:'studio-v2-b25-cd/v1',source:'STOCK_B25_VM_RAM',run,slot,nativeTick:nativeEnd,nativeHz:12000000,address:0xcd,raw:21},
-  model:{...defaults,torque:cal&&!controlled?0:25,running:!cal||controlled,coupling,v3AirFilm}},logicalIoEvidence,
+  model:{...defaults,tpsV:.5+4.3*(v.pedal??0)/100,torque:cal&&!controlled?0:25,running:!cal||controlled,coupling,v3AirFilm}},logicalIoEvidence,
   mapEvidence:{...w,schema:'studio-v2-map-evidence/v1',semantics:'last-read-per-map-per-slot',epoch:1,kind:'window',hits:[]}};
 }
 const api=http.createServer((req,res)=>{
