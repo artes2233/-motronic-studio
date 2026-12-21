@@ -46,7 +46,7 @@ function validate(run,sent,prev,j1,j2,s,hits){
  return {run,slot:n,start,end,steps,rpm,sentAdc:sent.adc,a,b,fuel:accepted?256*p4+p3:null,
   acceptedAt:accepted?at:null,fall,angleCode:ram[3],cd:ram[0],maps:h}
 }
-function qualify(state,observed,run,slot,expectedStart,air,geometric=false,strictV3=false){
+function qualify(state,observed,run,slot,expectedStart,air,geometric=false,strictV3=false,requireCompleteAnchor=false){
  if(!observed||observed.run!==run||observed.slot!==slot-1||observed.end!==expectedStart||
     observed.start>=observed.end||observed.end-observed.start>SLOT+199||observed.slot<=state.consumed)
   return {state:'NO_CONTIGUOUS_WINDOW',source:null,fuelGs:null,spark:null}
@@ -55,6 +55,10 @@ function qualify(state,observed,run,slot,expectedStart,air,geometric=false,stric
  if(raw===null||!Number.isInteger(observed.acceptedAt)||observed.acceptedAt<observed.start||observed.acceptedAt>observed.end)
   return {state:'FUEL_UNOBSERVED',source,fuelGs:null,spark:null}
  if(strictV3)return {state:'CALIBRATION_REQUIRED',source,fuelGs:null,spark:null}
+ const phase=78-.75*observed.angleCode;
+ const canAnchor=observed.fall>0&&finite(phase)&&phase>=-25&&phase<=55;
+ if(!state.anchor&&requireCompleteAnchor&&!canAnchor)
+  return {state:observed.fall?'ANGLE_OUTSIDE_MODEL':'SPARK_HYPOTHESIS_UNAVAILABLE',source,fuelGs:null,spark:null}
  const hz=observed.rpm/1000*6/120
  if(!state.anchor&&raw>0&&air>=.3&&air<300&&(!geometric||hz>0))state.anchor={word:raw,gs:.84*air/14.7,perCycleG:geometric?.84*air/(14.7*hz):null}
  if(!state.anchor)return {state:'NO_FUEL_ANCHOR',source,fuelGs:null,spark:null}
@@ -185,17 +189,21 @@ async function execute(mode,exe,dir,ntc,cfg){
  const reader=createInterface({input:obs.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]()
  let stdErr='';obs.stderr.on('data',b=>{if(stdErr.length<400)stdErr+=b.toString().slice(0,400)})
  const guard=setTimeout(()=>obs.kill(),50000)
- const gate={consumed:-1,anchor:null},s=initial(cfg.pedal,20,cfg.load===0)
+ const gate={consumed:-1,anchor:null},s=initial(cfg.pedal,cfg.intake,cfg.load===0);s.ect=cfg.ect
  let previous=null,cleanOff=false,released=null,starterStop=50,terminal=null
- const recap={states:{},afterReleaseStates:{},afterReleaseFrames:0,positiveWorkWindows:0,afterReleasePositiveWorkWindows:0,afterReleaseNetPositiveWindows:0,
+ const recap={initialRpm:s.rpm,firstAdc:null,firstWork:null,nearCatch:null,beforeLoad:null,maxStarterTorqueAfterReleaseNm:0,coldIdleSource:null,states:{},afterReleaseStates:{},afterReleaseFrames:0,positiveWorkWindows:0,afterReleasePositiveWorkWindows:0,afterReleaseNetPositiveWindows:0,
   afterReleaseWorkJ:0,afterReleaseAirLimitedWindows:0,maxRpm:0,maxGuestRpm:0,maxAbsResidualJ:0,maxManifoldMassResidualG:0,maxFilmMassResidualG:0,maxFilmG:0,acceptedNativeFrames:0,freePositiveCombustionFrames:0,postStarterLowest:Infinity,postStarterCountdown:0,postStarterContinuousFrames:0,lastDuringHoldout:null,lastAfterHoldout:null,lastConfirmed:null,samples:[]}
  try{
   for(let slot=0;slot<STOP;slot++){
-   s.load=slot>=100&&slot<145?30:cfg.load;
+   s.load=cfg.loadStep!==false&&slot>=100&&slot<145?30:cfg.load;
    if(s.rpm>650)starterStop=0
    const starter=slot<starterStop
    if(!starter&&released===null)released=slot
-   const cmd=mode==='stock'?null:qualify(gate,previous,id,slot,previous?.end??0,geometricMode(mode)?s.cylinderGs??0:s.throttleGs+s.bypassGs,geometricMode(mode),mode==='v3-strict')
+   let cmd=mode==='stock'?null:qualify(gate,previous,id,slot,previous?.end??0,geometricMode(mode)?s.cylinderGs??0:s.throttleGs+s.bypassGs,
+    geometricMode(mode),mode==='v3-strict',mode==='v3-lg1'&&cfg.anchorComplete!==false)
+   // Negative controls inhibit only the model's use of input; all native observations still pass the same validator.
+   if(cfg.cut==='fuel')cmd={...cmd,fuelGs:null,gramsPerCycle:null,spark:null,state:'CONTROL_FUEL_DISABLED'}
+   if(cfg.cut==='spark')cmd={...cmd,spark:null,state:'CONTROL_SPARK_DISABLED'}
    const dyn=step(s,starter,cmd,mode,ntc), rpm=even(s.rpm*1000),adc=dyn.adc
    const w=dyn.states.at(-1),work=dyn.states.reduce((a,b)=>a+b.work,0);
    assert(rpm>=0&&rpm<=6800000)
@@ -221,7 +229,13 @@ async function execute(mode,exe,dir,ntc,cfg){
     else throw Error('unexpected output')
    }
    if(terminal)break
-   assert(snap);previous=snap;recap.acceptedNativeFrames++
+   assert(snap);previous=snap;recap.acceptedNativeFrames++;
+   if(slot===0)recap.firstAdc={maf:adc[0],iat:adc[4],ect:adc[5]}
+   if(slot===99)recap.beforeLoad={rpm:rpm/1000,guest:snap.cd*40}
+   if(work>0&&!recap.firstWork)recap.firstWork={slot,sourceSlot:cmd?.source?.slot,priorFuelWord:cmd?.source?.fuel,
+    priorHsoFall:cmd?.source?.fall,modelAngle:cmd?.spark,modelRpm:rpm/1000,modelWorkJ:work,modelStarterNm:w.starterNm}
+   if(slot===6)recap.nearCatch={slot,sourceSlot:cmd?.source?.slot,priorFuelWord:cmd?.source?.fuel,priorHsoFall:cmd?.source?.fall,phaseState:cmd?.state,
+    nextObservedWord:snap.fuel,nextHsoFall:snap.fall,priorMafAdc:cmd?.source?.sentAdc[0],mafAdc:adc[0],modelAirGs:w.air}
    recap.states[m.status]=(recap.states[m.status]??0)+1
    recap.maxRpm=Math.max(recap.maxRpm,m.rpm);recap.maxGuestRpm=Math.max(recap.maxGuestRpm,m.guest=snap.cd*40)
    recap.maxAbsResidualJ=Math.max(recap.maxAbsResidualJ,...dyn.states.map(x=>Math.abs(x.residual)))
@@ -229,6 +243,8 @@ async function execute(mode,exe,dir,ntc,cfg){
    recap.maxFilmG=Math.max(recap.maxFilmG,s.film?.storedG??0);recap.maxFilmMassResidualG=Math.max(recap.maxFilmMassResidualG,...dyn.states.map(x=>Math.abs(x.filmResidualG)))
    recap.maxManifoldMassResidualG=Math.max(recap.maxManifoldMassResidualG,...dyn.states.map(x=>Math.abs(x.massResidualG)))
    if(!starter){
+    recap.maxStarterTorqueAfterReleaseNm=Math.max(recap.maxStarterTorqueAfterReleaseNm,...dyn.states.map(x=>x.starterNm))
+    if(recap.coldIdleSource===null&&s.ect<75&&mode==='v3-lg1')recap.coldIdleSource='MODEL_FALLBACK'
     recap.postStarterLowest=Math.min(recap.postStarterLowest,m.rpm);
     if(m.rpm>350){recap.postStarterCountdown++;recap.postStarterContinuousFrames=Math.max(recap.postStarterContinuousFrames,recap.postStarterCountdown)}else recap.postStarterCountdown=0;
     if(work>0&&m.rpm>350)recap.freePositiveCombustionFrames++;
@@ -251,7 +267,7 @@ async function execute(mode,exe,dir,ntc,cfg){
   const code=await completion;
   assert(terminal?code!==0:code===0)
   for(const v of recap.samples)aggregate({v},'v');aggregate(recap,'lastConfirmed')
-  return {mode,cleanOff,code,terminal,firstStarterOffSlot:released,modelFuelAnchorGs:gate.anchor?.gs??null,modelFuelAnchorGPerCycle:gate.anchor?.perCycleG??null,...recap}
+  return {mode,cleanOff,code,terminal,firstStarterOffSlot:released,modelFuelAnchorWord:gate.anchor?.word??null,modelFuelAnchorGs:gate.anchor?.gs??null,modelFuelAnchorGPerCycle:gate.anchor?.perCycleG??null,...recap}
  }finally{clearTimeout(guard);if(obs.exitCode===null)obs.kill()}
 }
 function selftest(){
@@ -259,6 +275,11 @@ function selftest(){
  const narrow=geometry(60000,550,20,0,0,.01),wide=geometry(60000,550,20,0,100,.01);
  assert(wide.bypassGs>narrow.bypassGs&&wide.cylinderGs>narrow.cylinderGs&&Math.abs(wide.massResidualG)<1e-10);
 
+ const cold={consumed:-1,anchor:null},r={run:'cold',slot:0,start:0,end:SLOT,rpm:540000,fuel:500,acceptedAt:400000,fall:0,angleCode:100};
+ assert.equal(qualify(cold,r,'cold',1,SLOT,10,true,false,true).state,'SPARK_HYPOTHESIS_UNAVAILABLE');
+ assert.equal(cold.anchor,null);
+ const c=qualify(cold,{...r,slot:1,start:SLOT,end:2*SLOT,acceptedAt:800000,fall:2,fuel:12624},'cold',2,2*SLOT,10,true,false,true)
+ assert(c.state==='ACTIVE_HYPOTHESIS'&&cold.anchor.word===12624&&Math.abs(c.fuelGs-.84*10/14.7)<1e-12)
  const g={consumed:-1,anchor:null},v={run:'a',slot:0,start:0,end:SLOT,fuel:100,acceptedAt:400000,fall:1,angleCode:75,a:{ratio:.4},b:{ratio:.7}}
  assert.equal(qualify(g,v,'b',1,SLOT,3).state,'NO_CONTIGUOUS_WINDOW')
  const cmd=qualify(g,v,'a',1,SLOT,3);assert.equal(cmd.state,'ACTIVE_HYPOTHESIS')
@@ -272,9 +293,9 @@ function selftest(){
 selftest()
 if(process.argv[2]==='--selftest'){console.log('PASS: candidate pumps during unpowered rotation without crank torque, fabricated combustion or stale VM data');process.exit(0)}
 assert.equal(process.platform,'linux');assert.equal(process.arch,'x64')
-assert(process.argv.length===4||process.argv.length===5,'Usage: node linux-engine-v3-ab.mts EXACT_LINUX_WORKER PRIVATE_RUNTIME_DIR [pedalPct]')
+assert(process.argv.length===4||process.argv.length===5,'Usage: node linux-engine-v3-ab.mts EXACT_LINUX_WORKER PRIVATE_RUNTIME_DIR [pedalPct | --cold-catch]')
 const [exe,dir]=process.argv.slice(2,4).map(x=>resolve(x))
-const pedal=Number(process.argv[4]??'0');assert(Number.isInteger(pedal)&&pedal>=0&&pedal<=100)
+const coldCatch=process.argv[4]==='--cold-catch';const pedal=Number(coldCatch?'0':process.argv[4]??'0');assert(Number.isInteger(pedal)&&pedal>=0&&pedal<=100)
 function pins(){
  for(const [key,expected] of Object.entries(PINS)){
   const path=key==='observer'?exe:join(dir,key)
@@ -284,6 +305,45 @@ function pins(){
 pins();const profile=JSON.parse(readFileSync(join(dir,'normal_dme31.json'),'utf8'))
 assert(Array.isArray(profile.ntc)&&profile.ntc.length===1024&&profile.ntc.every(finite))
 const cfg={pedal,load:11,intake:20,ect:82,crankLimitS:2,crankMaxMotorRpm:550,earlyReleaseRpm:650}
+if(coldCatch){
+ const coldCfg={...cfg,intake:-20,ect:-20}
+ assert.equal(profile.ntc.findIndex(x=>x===-20),960)
+ const run=(options={})=>execute('v3-lg1',exe,dir,profile.ntc,{...coldCfg,...options})
+ const before=await run({anchorComplete:false}),cold=await run(),noLoadStep=await run({loadStep:false})
+ const noFuel=await run({cut:'fuel'}),noSpark=await run({cut:'spark'})
+ const warm=await run({ect:82,intake:20}),mixedBoundary=await run({intake:20}),coldIat=await run({ect:82})
+ pins()
+ const sustained=m=>m.cleanOff&&m.code===0&&m.terminal===null&&m.initialRpm===0&&m.firstWork?.sourceSlot===m.firstWork?.slot-1&&
+   m.firstWork?.priorHsoFall>0&&m.maxStarterTorqueAfterReleaseNm===0&&m.postStarterContinuousFrames>=125&&m.afterReleasePositiveWorkWindows>=125
+ assert.deepEqual([cold.firstAdc.ect,cold.firstAdc.iat],[960,960])
+ // The old thermal model floors coolant at ambient. Do not accept a mixed-temperature run as cold-OЖ evidence.
+ assert.deepEqual([mixedBoundary.firstAdc.ect,mixedBoundary.firstAdc.iat],[warm.firstAdc.iat,warm.firstAdc.iat])
+ assert.equal(coldIat.firstAdc.ect,warm.firstAdc.ect);assert.equal(coldIat.firstAdc.iat,960)
+ assert.equal(before.nearCatch.priorHsoFall,0);assert.equal(before.beforeLoad,null)
+ assert.equal(cold.nearCatch.priorFuelWord,500);assert.equal(cold.modelFuelAnchorWord,cold.nearCatch.nextObservedWord)
+ assert.equal(before.states.FUEL_RATIO_OUTSIDE_MODEL>0,true)
+ for(const bad of [before,noFuel,noSpark]){
+  assert(bad.acceptedNativeFrames>0&&bad.firstStarterOffSlot>0&&bad.firstWork===null&&bad.positiveWorkWindows===0&&
+    bad.afterReleasePositiveWorkWindows===0&&bad.maxStarterTorqueAfterReleaseNm===0&&!bad.cleanOff&&bad.terminal?.pc==='BD7E')
+ }
+ for(const ok of [cold,noLoadStep,warm,coldIat])assert(sustained(ok))
+ assert.deepEqual(cold.beforeLoad,noLoadStep.beforeLoad)
+ assert(cold.lastDuringHoldout.rpm<noLoadStep.lastDuringHoldout.rpm&&cold.lastConfirmed.rpm>cold.lastDuringHoldout.rpm)
+ assert(noFuel.maxFilmG===0&&noSpark.maxFilmG>0)
+ const bounded=m=>({nativeWindows:m.acceptedNativeFrames,cleanOff:m.cleanOff,terminal:m.terminal,initialRpm:m.initialRpm,firstAdc:m.firstAdc,firstWork:m.firstWork,
+  afterOffWindows:m.afterReleaseFrames,positiveWorkAfterOff:m.afterReleasePositiveWorkWindows,continuousAbove350:m.postStarterContinuousFrames,
+  starterOffSlot:m.firstStarterOffSlot,maxStarterTorqueAfterReleaseNm:m.maxStarterTorqueAfterReleaseNm,maxRpm:m.maxRpm,maxGuestRpm:m.maxGuestRpm,
+  lastRpm:m.lastConfirmed.rpm,coldIdleSource:m.coldIdleSource,firstQualifiedFuelAnchorWord:m.modelFuelAnchorWord,statesAfterOff:m.afterReleaseStates,
+  beforeLoad:m.beforeLoad,loadEndRpm:m.lastDuringHoldout?.rpm??null,maxFilmG:m.maxFilmG,maxManifoldResidualG:m.maxManifoldMassResidualG,maxFilmResidualG:m.maxFilmMassResidualG})
+ console.log(JSON.stringify({schema:'v3-native-cold-catch/v1',status:'MODEL_COLD_CATCH_PASS',base:'d32ba946e32abf9cef553c08240908fa7b8e6c8d',clockHz:HZ,
+  scope:'Linux x86-64 exact pinned 7951 worker; Studio physics and framing mirror; no desktop GUI, user PC, or physical ECU',unchangedRuntime:true,
+  noSeedsNoGovernor:true,injectionIgnition:'Existing dimensionless LG1 hypothesis; not injector duration, electrical edge, or calibrated angle',
+  inputSchedule:{...coldCfg,externalPedal:0,load30From:100,load11From:145},nearCatch:cold.nearCatch,
+  before:bounded(before),cold:bounded(cold),noLoadStep:bounded(noLoadStep),noFuel:bounded(noFuel),noSpark:bounded(noSpark),
+  warm:bounded(warm),coldIat:bounded(coldIat),mixedTemperatureBoundary:{requestedEctC:-20,requestedIatC:20,
+   firstAdc:mixedBoundary.firstAdc,status:'NOT_TESTED_AS_REQUESTED_AMBIENT_FLOOR'}},null,2))
+ process.exit(0)
+}
 const lg1=await execute('geometry',exe,dir,profile.ntc,cfg)
 const v3=await execute('v3-lg1',exe,dir,profile.ntc,cfg)
 const strict=await execute('v3-strict',exe,dir,profile.ntc,cfg)

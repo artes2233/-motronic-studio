@@ -1,7 +1,7 @@
 name: V3 air and film application
 on:
   push:
-    branches: [dot/engine-v3-plant-integration, dot/studio-dis-logger-mixture-integration]
+    branches: [dot/engine-v3-plant-integration, dot/v3-cold-catch-validation, dot/studio-dis-logger-mixture-integration]
 permissions:
   contents: read
 jobs:
@@ -36,4 +36,6 @@ jobs:
           npm run check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npx --yes --package=node@24.12.0 node --test ../tests/v3-air-film.mts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx --yes --package=node@24.12.0 node ../tests/linux-engine-v3-ab.mts --selftest
           exit $LASTEXITCODE

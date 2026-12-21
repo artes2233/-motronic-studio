@@ -4,9 +4,9 @@ using System.Linq;
 namespace MotronicNative {
 internal static class V3AirFilmTest {
  static void Check(bool cond,string why){if(!cond)throw new Exception(why);}
- static LogicalIoWindowReceipt Receipt(int slot,int raw){
+ static LogicalIoWindowReceipt Receipt(int slot,int raw,bool fall=true){
   long l=slot*480000,r=l+480000;
-  return new LogicalIoWindowReceipt(("J2 "+String.Join(" ",new long[]{slot,l,r,1,r-8,r-16,r-48,0,0,0,raw%256,raw/256,0,0,0,0,1,r-12,1,0}
+  return new LogicalIoWindowReceipt(("J2 "+String.Join(" ",new long[]{slot,l,r,1,r-8,r-16,r-48,0,0,0,raw%256,raw/256,0,0,0,0,fall?1:0,fall?r-12:0,fall?1:0,0}
    .Select(x=>x.ToString(CultureInfo.InvariantCulture)))).Split(' '));
  }
  static void Main(){
@@ -25,6 +25,25 @@ internal static class V3AirFilmTest {
   var paired=new EngineCoupling("v3-lg1",true,false,true);
   var command=paired.Next("v3-lg1",1,480000,Receipt(0,122),78,5,700);
   Check(command.FuelGs.HasValue&&command.Angle.HasValue&&command.V3WithLg1,"use existing LG1 explicitly");
+  var cold=new EngineCoupling("cold",true,false,true);
+  var startup=cold.Next("cold",1,480000,Receipt(0,500,false),100,10,540);
+  Check(startup.FromSlot==0&&startup.Raw==500&&!startup.FuelGs.HasValue&&!startup.AnchorRaw.HasValue&&!startup.Angle.HasValue&&
+   startup.State=="SPARK_HYPOTHESIS_UNAVAILABLE","fuel-only startup can be observed but must not set the anchor");
+  var wrongAngle=cold.Next("cold",2,960000,Receipt(1,700),255,10,540);
+  Check(wrongAngle.State=="ANGLE_OUTSIDE_MODEL"&&!wrongAngle.AnchorRaw.HasValue&&!wrongAngle.Angle.HasValue,"out-of-domain phase also must not set the anchor");
+  var foreign=cold.Next("other",3,1440000,Receipt(2,6560),100,10,540);
+  Check(foreign.State=="NO_CONTIGUOUS_WINDOW"&&!foreign.AnchorRaw.HasValue,"foreign observation cannot set the anchor");
+  var catchCommand=cold.Next("cold",3,1440000,Receipt(2,12624),100,10,540);
+  Check(catchCommand.State=="ACTIVE_HYPOTHESIS"&&catchCommand.AnchorRaw==12624&&Math.Abs(catchCommand.FuelGs.Value-.84*10/14.7)<1e-12,
+   "first complete adjacent observation sets exactly the old model reference gain");
+  var stale=cold.Next("cold",3,1440000,Receipt(2,12624),100,10,540);
+  var huge=cold.Next("cold",4,1920000,Receipt(3,50497),100,10,540);
+  Check(stale.State=="NO_CONTIGUOUS_WINDOW"&&huge.State=="FUEL_RATIO_OUTSIDE_MODEL"&&!huge.FuelGs.HasValue,"no stale reuse or extra tolerance");
+  var legacy=new EngineCoupling("legacy",true,false,false);
+  var legacyFirst=legacy.Next("legacy",1,480000,Receipt(0,500,false),100,10,540);
+  var legacyNext=legacy.Next("legacy",2,960000,Receipt(1,12624),100,10,540);
+  Check(legacyFirst.FuelGs.HasValue&&legacyFirst.AnchorRaw==500&&legacyNext.State=="FUEL_RATIO_OUTSIDE_MODEL",
+   "old LG1 path and nominally strict V3 remain unchanged");
   var m=new ApproxM50(new int[1024]);m.ResetStationary(82);m.UncalibratedCoupling=true;m.GeometricStart=true;m.V3Model=true;m.V3WithLg1=true;
   m.Starter=true;for(int i=0;i<18;i++)m.Step(.01,null);
   m.Starter=false;m.CoupledActuation=command;m.Step(.01,null);

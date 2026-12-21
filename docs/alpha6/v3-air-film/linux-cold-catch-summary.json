@@ -1,0 +1,340 @@
+{
+  "schema": "v3-native-cold-catch/v1",
+  "status": "MODEL_COLD_CATCH_PASS",
+  "base": "d32ba946e32abf9cef553c08240908fa7b8e6c8d",
+  "clockHz": 12000000,
+  "scope": "Linux x86-64 exact pinned 7951 worker; Studio physics and framing mirror; no desktop GUI, user PC, or physical ECU",
+  "unchangedRuntime": true,
+  "noSeedsNoGovernor": true,
+  "injectionIgnition": "Existing dimensionless LG1 hypothesis; not injector duration, electrical edge, or calibrated angle",
+  "inputSchedule": {
+    "pedal": 0,
+    "load": 11,
+    "intake": -20,
+    "ect": -20,
+    "crankLimitS": 2,
+    "crankMaxMotorRpm": 550,
+    "earlyReleaseRpm": 650,
+    "externalPedal": 0,
+    "load30From": 100,
+    "load11From": 145
+  },
+  "nearCatch": {
+    "slot": 6,
+    "sourceSlot": 5,
+    "priorFuelWord": 500,
+    "priorHsoFall": 0,
+    "phaseState": "SPARK_HYPOTHESIS_UNAVAILABLE",
+    "nextObservedWord": 12624,
+    "nextHsoFall": 2,
+    "priorMafAdc": 148,
+    "mafAdc": 158,
+    "modelAirGs": 10.202683156214375
+  },
+  "before": {
+    "nativeWindows": 73,
+    "cleanOff": false,
+    "terminal": {
+      "slot": 73,
+      "requestedRpm": 27.08,
+      "cause": "VM_REPORTED_FAULT",
+      "pc": "BD7E",
+      "reset": 1,
+      "otherCounters": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "initialRpm": 0,
+    "firstAdc": {
+      "maf": 43,
+      "iat": 960,
+      "ect": 960
+    },
+    "firstWork": null,
+    "afterOffWindows": 23,
+    "positiveWorkAfterOff": 0,
+    "continuousAbove350": 7,
+    "starterOffSlot": 50,
+    "maxStarterTorqueAfterReleaseNm": 0,
+    "maxRpm": 571.181,
+    "maxGuestRpm": 560,
+    "lastRpm": 42.055,
+    "coldIdleSource": "MODEL_FALLBACK",
+    "firstQualifiedFuelAnchorWord": 500,
+    "statesAfterOff": {
+      "FUEL_RATIO_OUTSIDE_MODEL": 12,
+      "FUEL_UNOBSERVED": 11
+    },
+    "beforeLoad": null,
+    "loadEndRpm": null,
+    "maxFilmG": 0.013002981600315251,
+    "maxManifoldResidualG": 4.9124313689873575e-8,
+    "maxFilmResidualG": 4.336808689942018e-19
+  },
+  "cold": {
+    "nativeWindows": 220,
+    "cleanOff": true,
+    "terminal": null,
+    "initialRpm": 0,
+    "firstAdc": {
+      "maf": 43,
+      "iat": 960,
+      "ect": 960
+    },
+    "firstWork": {
+      "slot": 7,
+      "sourceSlot": 6,
+      "priorFuelWord": 12624,
+      "priorHsoFall": 2,
+      "modelAngle": 3,
+      "modelRpm": 634.598,
+      "modelWorkJ": 140.0765997924838,
+      "modelStarterNm": 0
+    },
+    "afterOffWindows": 211,
+    "positiveWorkAfterOff": 211,
+    "continuousAbove350": 211,
+    "starterOffSlot": 9,
+    "maxStarterTorqueAfterReleaseNm": 0,
+    "maxRpm": 1587.086,
+    "maxGuestRpm": 1560,
+    "lastRpm": 1573.234,
+    "coldIdleSource": "MODEL_FALLBACK",
+    "firstQualifiedFuelAnchorWord": 12624,
+    "statesAfterOff": {
+      "ACTIVE_HYPOTHESIS": 211
+    },
+    "beforeLoad": {
+      "rpm": 1582.232,
+      "guest": 1560
+    },
+    "loadEndRpm": 1525.238,
+    "maxFilmG": 0.3255576991322578,
+    "maxManifoldResidualG": 4.9124313689873575e-8,
+    "maxFilmResidualG": 2.7755575615628914e-17
+  },
+  "noLoadStep": {
+    "nativeWindows": 220,
+    "cleanOff": true,
+    "terminal": null,
+    "initialRpm": 0,
+    "firstAdc": {
+      "maf": 43,
+      "iat": 960,
+      "ect": 960
+    },
+    "firstWork": {
+      "slot": 7,
+      "sourceSlot": 6,
+      "priorFuelWord": 12624,
+      "priorHsoFall": 2,
+      "modelAngle": 3,
+      "modelRpm": 634.598,
+      "modelWorkJ": 140.0765997924838,
+      "modelStarterNm": 0
+    },
+    "afterOffWindows": 211,
+    "positiveWorkAfterOff": 211,
+    "continuousAbove350": 211,
+    "starterOffSlot": 9,
+    "maxStarterTorqueAfterReleaseNm": 0,
+    "maxRpm": 1599.919,
+    "maxGuestRpm": 1600,
+    "lastRpm": 1571.911,
+    "coldIdleSource": "MODEL_FALLBACK",
+    "firstQualifiedFuelAnchorWord": 12624,
+    "statesAfterOff": {
+      "ACTIVE_HYPOTHESIS": 211
+    },
+    "beforeLoad": {
+      "rpm": 1582.232,
+      "guest": 1560
+    },
+    "loadEndRpm": 1599.28,
+    "maxFilmG": 0.3229886239526614,
+    "maxManifoldResidualG": 4.9124313689873575e-8,
+    "maxFilmResidualG": 2.7755575615628914e-17
+  },
+  "noFuel": {
+    "nativeWindows": 73,
+    "cleanOff": false,
+    "terminal": {
+      "slot": 73,
+      "requestedRpm": 27.08,
+      "cause": "VM_REPORTED_FAULT",
+      "pc": "BD7E",
+      "reset": 1,
+      "otherCounters": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "initialRpm": 0,
+    "firstAdc": {
+      "maf": 43,
+      "iat": 960,
+      "ect": 960
+    },
+    "firstWork": null,
+    "afterOffWindows": 23,
+    "positiveWorkAfterOff": 0,
+    "continuousAbove350": 7,
+    "starterOffSlot": 50,
+    "maxStarterTorqueAfterReleaseNm": 0,
+    "maxRpm": 571.181,
+    "maxGuestRpm": 560,
+    "lastRpm": 42.055,
+    "coldIdleSource": "MODEL_FALLBACK",
+    "firstQualifiedFuelAnchorWord": 12624,
+    "statesAfterOff": {
+      "CONTROL_FUEL_DISABLED": 23
+    },
+    "beforeLoad": null,
+    "loadEndRpm": null,
+    "maxFilmG": 0,
+    "maxManifoldResidualG": 4.9124313689873575e-8,
+    "maxFilmResidualG": 0
+  },
+  "noSpark": {
+    "nativeWindows": 73,
+    "cleanOff": false,
+    "terminal": {
+      "slot": 73,
+      "requestedRpm": 27.08,
+      "cause": "VM_REPORTED_FAULT",
+      "pc": "BD7E",
+      "reset": 1,
+      "otherCounters": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "initialRpm": 0,
+    "firstAdc": {
+      "maf": 43,
+      "iat": 960,
+      "ect": 960
+    },
+    "firstWork": null,
+    "afterOffWindows": 23,
+    "positiveWorkAfterOff": 0,
+    "continuousAbove350": 7,
+    "starterOffSlot": 50,
+    "maxStarterTorqueAfterReleaseNm": 0,
+    "maxRpm": 571.181,
+    "maxGuestRpm": 560,
+    "lastRpm": 42.055,
+    "coldIdleSource": "MODEL_FALLBACK",
+    "firstQualifiedFuelAnchorWord": 12624,
+    "statesAfterOff": {
+      "CONTROL_SPARK_DISABLED": 23
+    },
+    "beforeLoad": null,
+    "loadEndRpm": null,
+    "maxFilmG": 0.24768177673831254,
+    "maxManifoldResidualG": 4.9124313689873575e-8,
+    "maxFilmResidualG": 1.3877787807814457e-17
+  },
+  "warm": {
+    "nativeWindows": 220,
+    "cleanOff": true,
+    "terminal": null,
+    "initialRpm": 0,
+    "firstAdc": {
+      "maf": 29,
+      "iat": 728,
+      "ect": 240
+    },
+    "firstWork": {
+      "slot": 7,
+      "sourceSlot": 6,
+      "priorFuelWord": 888,
+      "priorHsoFall": 2,
+      "modelAngle": 3,
+      "modelRpm": 657.296,
+      "modelWorkJ": 176.71091133469406,
+      "modelStarterNm": 0
+    },
+    "afterOffWindows": 212,
+    "positiveWorkAfterOff": 212,
+    "continuousAbove350": 212,
+    "starterOffSlot": 8,
+    "maxStarterTorqueAfterReleaseNm": 0,
+    "maxRpm": 1198.783,
+    "maxGuestRpm": 1160,
+    "lastRpm": 1198.783,
+    "coldIdleSource": null,
+    "firstQualifiedFuelAnchorWord": 888,
+    "statesAfterOff": {
+      "ACTIVE_HYPOTHESIS": 212
+    },
+    "beforeLoad": {
+      "rpm": 1044.57,
+      "guest": 1040
+    },
+    "loadEndRpm": 1030.232,
+    "maxFilmG": 0.04035133383403962,
+    "maxManifoldResidualG": 1.9652894166441465e-8,
+    "maxFilmResidualG": 3.469446951953614e-18
+  },
+  "coldIat": {
+    "nativeWindows": 220,
+    "cleanOff": true,
+    "terminal": null,
+    "initialRpm": 0,
+    "firstAdc": {
+      "maf": 30,
+      "iat": 960,
+      "ect": 240
+    },
+    "firstWork": {
+      "slot": 7,
+      "sourceSlot": 6,
+      "priorFuelWord": 928,
+      "priorHsoFall": 2,
+      "modelAngle": 3,
+      "modelRpm": 669.977,
+      "modelWorkJ": 197.75168677914024,
+      "modelStarterNm": 0
+    },
+    "afterOffWindows": 212,
+    "positiveWorkAfterOff": 212,
+    "continuousAbove350": 212,
+    "starterOffSlot": 8,
+    "maxStarterTorqueAfterReleaseNm": 0,
+    "maxRpm": 1326.856,
+    "maxGuestRpm": 1320,
+    "lastRpm": 1326.856,
+    "coldIdleSource": null,
+    "firstQualifiedFuelAnchorWord": 928,
+    "statesAfterOff": {
+      "ACTIVE_HYPOTHESIS": 212
+    },
+    "beforeLoad": {
+      "rpm": 1131.997,
+      "guest": 1120
+    },
+    "loadEndRpm": 1118.441,
+    "maxFilmG": 0.04791889747177168,
+    "maxManifoldResidualG": 2.1145051273482734e-8,
+    "maxFilmResidualG": 3.469446951953614e-18
+  },
+  "mixedTemperatureBoundary": {
+    "requestedEctC": -20,
+    "requestedIatC": 20,
+    "firstAdc": {
+      "maf": 39,
+      "iat": 728,
+      "ect": 728
+    },
+    "status": "NOT_TESTED_AS_REQUESTED_AMBIENT_FLOOR"
+  },
+  "implementation": "b196fa6778e88728f79c7aaf0c73e1d00fe553fe"
+}
