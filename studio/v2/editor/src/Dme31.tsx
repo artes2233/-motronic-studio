@@ -26,7 +26,7 @@ function Model({frame,run}:{frame:Frame|null,run:string|null}){
  <p><code>{run}</code> · слот {frame.slot} · такт {frame.tick}</p>
  <table aria-label="Показания модели"><tbody>{a.map(([label,v,u])=><tr key={label}><th>{label}</th><td>{v} {u}</td></tr>)}</tbody></table></>
 }
-export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,catalog:Dme31Catalog}){
+export default function Dme31({view,linked,catalog,startBlocked,onWorkspaceActivity}:{view:View,linked:boolean,catalog:Dme31Catalog,startBlocked?:boolean,onWorkspaceActivity?:(activity:'OFF'|'WAIT'|'OPEN')=>void}){
  const saved=useMemo(()=>archiveSamples(archive),[])
  const epochs=useMemo(()=>[...new Set(saved.map(s=>s.epoch))], [saved])
  const [tab,setTab]=useState<Tab>('session'),[group,setGroup]=useState(''),[query,search]=useState('')
@@ -52,7 +52,7 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
    {tabs.map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} className={tab===id?'on':''} onClick={()=>setTab(id)}>{label}</button>)}
    <span className="space"/><small>Только чтение · виртуальный Bosch 405</small>
   </div>
-  <div hidden={tab!=='session'}><Dme31Session linked={linked} engineModel={engineModel} renderJobs={props=><DisWorkspace {...props}/>}/></div>
+  <div hidden={tab!=='session'}><Dme31Session linked={linked} engineModel={engineModel} startBlocked={startBlocked} onWorkspaceActivity={onWorkspaceActivity} renderJobs={props=><DisWorkspace {...props}/>}/></div>
   {tab==='functions'&&<>
    <p>Каталог DME31.prg: {jobs.length} функций. {catalog.origin}. Здесь показан статус штатного B25 7951. Учебные операции, расчёты модели и архив находятся в рабочем месте диагностики. Они не являются штатными командами.</p>
    <div className="labrow"><input className="space" type="search" aria-label="Найти функцию DME31" placeholder="Идентификатор, название или категория" value={query} onChange={e=>search(e.target.value)}/>

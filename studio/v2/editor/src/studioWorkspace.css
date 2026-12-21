@@ -1,0 +1,93 @@
+/* Persisted presentation only. Keep map/draft provenance, archive and transport untouched. */
+.studioLayoutMenu>div{padding:8px;min-width:238px;gap:6px;color:var(--shell-ink);font-size:12px}
+.studioLayoutMenu strong{font-size:12px;color:inherit}.studioLayoutMenu label{display:grid;grid-template-columns:1fr 112px;align-items:center;gap:5px;color:var(--shell-muted)}
+.studioLayoutMenu select{background:var(--shell-panel);border-color:var(--shell-border);color:var(--shell-ink)}
+.studioLayoutMenu button{height:auto;min-height:26px;white-space:normal;text-align:left}
+.studioLayoutMenu small{line-height:1.35;white-space:normal;color:var(--shell-muted);max-width:27ch}
+.studioLayoutMenu[open]>div{z-index:9}
+.studioMain .studioLayoutMenu:focus-within summary,.engineShell .studioLayoutMenu:focus-within summary{outline:2px solid var(--shell-accent);outline-offset:2px}
+.studioDiagnosticShade[hidden]{display:none!important}
+.studioDiagnosticShade .studioDiagnosticHeader{flex-wrap:wrap}
+.studioDiagnosticHeader .studioLayoutMenu{--shell-panel:#1c3046;--shell-ink:#f1f6fd;--shell-muted:#bacad9;--shell-border:#5e778f;--shell-hover:#344b65;--shell-accent:#c1eeff;--shell-current:#28435f}
+.studioDiagnosticHeader small{color:#cae0f0}
+.studioDiagnosticShade[data-workspace-view=focus] .disWindow.dialog{width:min(1480px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+.studioDiagnosticShade[data-workspace-density=comfortable] .disStation .disJob,.studioDiagnosticShade[data-workspace-density=comfortable] .disStation .disStep{min-height:44px}
+.studioDiagnosticShade[data-workspace-density=comfortable] .disStation .disCard,.studioDiagnosticShade[data-workspace-density=comfortable] .disStation .disWorkPane{padding:1.25rem}
+.studioMain .studioFooter .studioDiagActive,.engineShell .studioDiagActive{
+ color:var(--shell-model);background:var(--shell-panel);border-color:var(--shell-border);height:auto;min-height:24px;white-space:nowrap;
+ border-radius:4px;padding:2px 7px;font-size:11px;font-weight:650
+}
+.studioMain .studioFooter .studioDiagActive{margin-right:8px}
+.studioMain .studioHeaderRight .studioLayoutMenu summary{padding-inline:6px}
+.studioMain .studioHeaderRight .studioLayoutMenu{margin-right:1px}
+
+.studioMain>.workspaceDesk{
+ --layout-left:min(var(--studio-catalog-width),34vw);
+ --layout-right:min(var(--studio-meters-width),28vw);
+ --layout-rail:8px;
+ grid-template-columns:var(--layout-left) var(--layout-rail) minmax(0,1fr) var(--layout-rail) var(--layout-right);
+ grid-template-areas:"catalog catalogGrip editor metersGrip meters";gap:2px
+}
+.studioMain>.workspaceDesk.noTree{grid-template-columns:minmax(0,1fr) var(--layout-rail) var(--layout-right);grid-template-areas:"editor metersGrip meters"}
+.studioMain>.workspaceDesk.noMeters{grid-template-columns:var(--layout-left) var(--layout-rail) minmax(0,1fr);grid-template-areas:"catalog catalogGrip editor"}
+.studioMain>.workspaceDesk.noTree.noMeters{grid-template-columns:minmax(0,1fr);grid-template-areas:"editor"}
+.workspaceDesk>aside:first-child{grid-area:catalog}.workspaceDesk>aside.right{grid-area:meters}.workspaceDesk>article{grid-area:editor}
+.workspaceDivider-catalog{grid-area:catalogGrip}.workspaceDivider-meters{grid-area:metersGrip}
+.workspaceDivider{align-self:stretch;min-width:0;min-height:0;cursor:col-resize;touch-action:none;position:relative;border-radius:4px;z-index:7}
+.workspaceDivider::before{content:"";position:absolute;left:50%;top:18%;bottom:18%;width:2px;transform:translateX(-50%);border-radius:3px;background:var(--shell-border)}
+.workspaceDivider:hover,.workspaceDivider:focus-visible{background:var(--shell-hover)}
+.workspaceDivider:hover::before,.workspaceDivider:focus-visible::before{background:var(--shell-accent)}
+.workspaceDivider:focus-visible{outline:2px solid var(--shell-accent);outline-offset:1px}
+.workspaceDivider[hidden]{display:none!important}
+.studioMain[data-workspace-area=maps][data-workspace-density=comfortable] .workspaceDesk>.maps-catalog button,
+.studioMain[data-workspace-area=maps][data-workspace-density=comfortable] .workspaceDesk .tree button{min-height:36px}
+.studioMain[data-workspace-area=maps][data-workspace-density=comfortable] .workspaceDesk .caption{min-height:64px}
+.studioMain[data-workspace-area=logs][data-workspace-view=focus] .archiveLogger .archivePlot svg{height:clamp(220px,40vh,420px)}
+.studioMain[data-workspace-area=logs][data-workspace-density=comfortable] .archiveLogger .archiveCard{padding:15px}
+.engineShell[data-workspace-view=focus] .enginePanel .engineBody{grid-template-columns:clamp(205px,16vw,258px) minmax(0,1fr) clamp(208px,16vw,260px)}
+.engineShell[data-workspace-density=comfortable] .enginePanel .engineBody{gap:13px}
+.engineShell[data-workspace-density=comfortable] .enginePanel .engHead{min-height:35px}
+.engineShell .engTop .studioLayoutMenu summary{padding-inline:6px}
+
+@media(max-width:1200px){
+ .studioMain>header.studioHeader{gap:6px}.studioMain .studioHeaderRight .cpuClock{display:none}
+ .studioMain .studioHeaderRight .studioDisplayTools{gap:1px}
+ .studioMain .studioHeaderRight .studioDisplayTools button{padding-inline:4px}
+}
+@media(max-width:1000px){
+ main.studioMain{height:auto;min-width:0;min-height:100dvh;grid-template-rows:auto auto minmax(0,1fr) auto}
+ .studioMain>header.studioHeader,.studioMain .studioHeaderRight{flex-wrap:wrap}
+ .studioMain>header.studioHeader{min-height:52px;padding:4px 8px}
+ .studioMain .studioHeaderRight{margin-left:0}
+ .studioMain .studioAreaNav{max-width:100%;overflow-x:auto}
+ .studioMain>.workspaceDesk{display:flex;flex-direction:column;min-width:0;max-width:100%;gap:7px}
+ .studioMain>.workspaceDesk[hidden]{display:none}
+ .studioMain>.workspaceDesk>.workspaceDivider{display:none}
+ .workspaceDesk>article{order:1;min-height:530px}
+ .workspaceDesk>aside:first-child{order:0;max-height:min(44vh,380px)}
+ .workspaceDesk>aside.right{order:2;max-height:min(54vh,465px)}
+ .studioMain>.workspaceDesk .work{min-height:240px}
+ .studioMain>.workspaceDesk .matrix{min-width:max-content}
+ .studioMain>.workspaceDesk .caption{min-width:0}
+ .studioMain>nav.studioActionRail{min-width:0;overflow-wrap:anywhere}
+ .studioMain .studioActionRail .studioActionGroup{flex-wrap:wrap;row-gap:3px}
+ .studioMain .studioDiagnosticShade .disBody{min-width:0}
+ .studioMain .studioFooter{flex-wrap:wrap}.studioMain .studioFooter .studioDiagActive{margin:2px 8px}
+ .studioMain .studioStatusRun,.studioMain .studioStatusProject>span:last-child{display:none}
+ .studioMain .studioLayoutMenu>div{right:0;max-width:min(238px,90vw)}
+ .engineShell[data-workspace-view] .enginePanel{min-width:0;height:auto;min-height:100dvh;grid-template-rows:auto auto auto auto}
+ .engineShell[data-workspace-view] .enginePanel .engTop,.engineShell[data-workspace-view] .enginePanel .engBar{flex-wrap:wrap;height:auto;min-height:38px;padding-block:6px}
+ .engineShell[data-workspace-view] .enginePanel .engineBody{grid-template-columns:minmax(0,1fr);gap:9px}
+ .engineShell[data-workspace-view] .enginePanel .engLeft,.engineShell[data-workspace-view] .enginePanel .engRight{display:flex;flex-direction:column;max-height:none;overflow:visible}
+ .engineShell[data-workspace-view] .enginePanel .engCenter{min-height:420px}
+ .engineShell[data-workspace-view] .enginePanel .engFoot{white-space:normal;flex-wrap:wrap}
+}
+@media(max-width:600px){
+ .studioMain .studioLayoutMenu>div,.engineShell .studioLayoutMenu>div{position:fixed;top:110px;right:6px;left:auto}
+ .studioMain .studioDiagnosticShade .disWindow.dialog{width:calc(100vw - 12px)}
+ .studioMain .studioDiagnosticShade .dme31{padding-inline:8px;min-width:0}
+ .studioMain .studioDiagnosticShade .disBanner{gap:7px;flex-wrap:wrap}
+ .studioMain .studioDiagnosticShade .dme31Nav{flex-wrap:wrap}
+}
+
+.studioMain>.workspaceDesk[hidden]{display:none!important}

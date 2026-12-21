@@ -188,3 +188,21 @@
 .standA6.classicEngine .standOverview small{color:var(--s6-muted)}
 .standA6.classicEngine .gasZone .standPedalHint,.standA6.classicEngine .gasZone kbd{color:#d0e2e8}
 .standA6.classicEngine .gasZone kbd{border-color:#769ba9}
+.standA6 .starter[aria-pressed=true]{border-color:#ffc86d;background:#734a17;color:#fff2d5;box-shadow:0 0 0 2px #f4bd6540}
+.standA6 .standAppliedLoad{color:var(--s6-muted);margin:-4px 0 1px}
+.standA6 .standTrend{background:#121c25;border:1px solid #354854;border-radius:6px;margin:0 8px 8px;padding:8px;color:#b2c7d1;display:grid;gap:5px}
+.standA6 .standTrendTools,.standA6 .standTrendTools>[role=group],.standA6 .standTrendSource,.standA6 .standTrendLegend,.standA6 .standTrendAxis{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.standA6 .standTrendSource,.standA6 .standTrendAxis{justify-content:space-between;color:#b4c6cf}
+.standA6 .standTrendSource,.standA6 .standTrendLegend,.standA6 .standTrendAxis{font-size:11px}
+.standA6 .standTrendTools>div+div{margin-left:auto}
+.standA6 .standTrendTools button{height:23px;padding:0 6px;font-size:11px;border:1px solid #49606d;background:#1b2a34;color:#d9e6ed}
+.standA6 .standTrendTools button[aria-pressed=true]{background:#254452;color:#e8ffff;border-color:#799eab}
+.standA6 .standTrendTools button:disabled{opacity:.5}
+.standA6 .standTrendPanel{height:clamp(79px,12vh,150px);position:relative;display:grid;place-items:center;background:#101923;border:1px solid #344450;border-radius:3px}
+.standA6 .standTrendPanel svg{display:block;width:100%;height:100%;background:repeating-linear-gradient(0deg,#2f414c55 0 1px,transparent 1px 25%),repeating-linear-gradient(90deg,#2f414c55 0 1px,transparent 1px 10%);cursor:crosshair;touch-action:pan-y}
+.standA6 .standTrendPanel>span{position:absolute;pointer-events:none;color:#9cb2bc;font-size:12px}
+.standA6 .standTrendLegend{gap:5px 9px}
+.standA6 .standTrendLegend>span{display:flex;gap:4px;align-items:center}
+.standA6 .standTrendLegend i{height:3px;width:11px;border-radius:2px}.standA6 .standTrendLegend b{color:#e9f2f8;font-weight:650}
+.standA6[data-workspace-density=compact] .standTrend{padding:5px;gap:4px}
+.standA6[data-workspace-view=focus] .standOverview .standMetric{padding-top:8px;padding-bottom:8px}

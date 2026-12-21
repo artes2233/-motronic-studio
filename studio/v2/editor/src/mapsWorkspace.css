@@ -81,6 +81,23 @@
   .maps-editor .maps-selection .space {display:none}
 }
 
+/* Keyboard cursor and range are different layers from live-read and archive outlines. */
+.maps-editor .maps-row {display:contents}
+.maps-editor [role=grid]:focus-visible {outline:2px solid var(--maps-accent);outline-offset:-2px}
+.maps-editor .cell.chosen:not(.lit):not(.archivePin){box-shadow:inset 0 0 0 1px var(--maps-select)}
+.maps-editor .cell.chosen:not(.lit):not(.archivePin)::after{pointer-events:none}
+.maps-editor .cell[data-active=true]::before {
+  content:'';position:absolute;inset:1px;border:2px solid var(--maps-select);border-radius:2px;
+  outline:1px solid var(--maps-inset);pointer-events:none;z-index:1;
+}
+.maps-editor .cell:is(.lit,.archivePin)[data-active=true]::before{inset:5px}
+.maps-editor .maps-history {display:inline-flex;align-items:center;border-left:1px solid var(--maps-rule);padding-left:3px}
+.maps-editor .maps-history button {min-width:26px;padding-inline:4px;font-size:14px}
+.maps-editor .maps-origin {color:var(--maps-text);font-weight:600}
+.maps-editor .maps-keyhelp {color:var(--maps-label)}
+@container(max-width:750px){.maps-editor .maps-keyhelp{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}}
+@container(max-width:620px){.maps-editor .maps-edits{flex-wrap:wrap}}
+
 /* A formula hypothesis must not become indistinguishable from a proved scale at narrow widths. */
 .maps-editor .mapUnits.maps-xdf-source {flex-wrap:wrap}
 .maps-editor .mapUnits.maps-xdf-source .scaleInfo {display:block;flex:1 0 100%;order:1;max-width:100%;white-space:normal;color:var(--maps-label)}

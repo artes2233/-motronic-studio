@@ -27,6 +27,7 @@ import Timeline from './Timeline'
 import Dme31 from './Dme31'
 import {StudioBrand,StudioNav,StudioStatus,shellState} from './StudioShell'
 import type {StudioArea} from './StudioShell'
+import {LayoutMenu,PanelDivider,useWorkspaceLayouts} from './WorkspaceLayout'
 const side=['Карты','Поля','Активные']
 import {mapPaint,MapPalette} from '../shared/math'
 function pref(key:string,values:string[]){
@@ -84,7 +85,12 @@ function OperatingOverlay({trail,cols,rows,decay,showTrail}:{trail:readonly MapP
 function App(){
  const [light,theme]=useState(()=>pref('theme',['dark','classic'])==='classic')
  const [palette,paint]=useState<MapPalette>(()=>pref('palette',['spectrum','blue','mono']) as MapPalette)
- const [panes,dockPanels]=useState([true,true,true])
+ const layouts=useWorkspaceLayouts(), mapLayout=layouts.book.maps.current
+ const [catalogShown,plotShown,metersShown]=mapLayout.panes
+ const catalogVisible=catalogShown&&mapLayout.view!=='focus',metersVisible=metersShown&&mapLayout.view!=='focus'
+ const changeLayoutPanel=(index:number)=>layouts.change('maps',{panes:mapLayout.panes.map((v,i)=>i===index?!v:v) as typeof mapLayout.panes})
+ const [diagnosticMounted,mountDiagnostic]=useState(false),[diagPhase,setDiagPhase]=useState<'OFF'|'WAIT'|'OPEN'>('OFF')
+ const diagActive=diagPhase!=='OFF'
  useEffect(()=>{try{localStorage.setItem('mo4.theme',light?'classic':'dark');localStorage.setItem('mo4.palette',palette)}catch{}},[light,palette])
  const tint=(v:number)=>mapPaint(v,palette,light)
  const themeSwitch=<button className="themeBtn" type="button" aria-label="Сменить тему" title={light?'Включить тёмную тему':'Включить светлую тему'} onClick={()=>theme(!light)}><Glyph d={light?'M17 12A8 8 0 1 1 8 2a7 7 0 0 0 9 10Z':'M14 10a4 4 0 1 1-8 0 4 4 0 1 1 8 0M10 1v2m0 14v2M1 10h2m14 0h2M4 4l1 1m10 10 1 1M4 16l1-1M15 5l1-1'}/>{light?'Тёмная':'Светлая'}</button>
@@ -106,6 +112,8 @@ function App(){
  const [saved,mark]=useState(stock as Uint8Array)
  const file=useRef<HTMLInputElement>(null),purpose=useRef(''),table=useRef<HTMLDivElement>(null),lastFollow=useRef(0)
  const [viewMode,chooseView]=useState<ViewMode>('verified')
+ const gridRanges=useRef(new Map<number,{start:number;end:number}>())
+ const drag=useRef<{pointer:number;last:number}|null>(null),rawInput=useRef<HTMLInputElement>(null)
  const m=maps[id-1],n=m.cols,rows=m.rows,offset=m.dataAddr,at=offset+end,one=n===1
  const archiveIndex=archiveFocus?.map===m.tag&&!mafOpen?archiveFocus.address-32768-offset:-1
  const [trailOn,setTrailOn]=useState(true)
@@ -131,7 +139,7 @@ function App(){
  const changed=useMemo(()=>addresses.filter(i=>bytes[i]!==stock[i]),[bytes])
  const source={bytes,cmp,compare,base:other,toggle}
  const dirty=(book!==lastBook&&JSON.stringify(book)!==JSON.stringify(lastBook))||bytes!==saved&&countChangedBytes(bytes,saved)>0
- useEffect(()=>{if(table.current&&end>=0)table.current.querySelector('[data-i="'+end+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[end,id])
+ useEffect(()=>{if(table.current&&end>=0)table.current.querySelector('[data-i="'+end+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[end,id,mode,mafOpen])
  useEffect(()=>{if(!archiveOpen&&archiveIndex>=0)table.current?.querySelector('[data-i="'+archiveIndex+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[archiveOpen,archiveIndex,id])
  const grid=useMemo(()=>Array.from({length:rows},(_,r)=>Array.from({length:n},(_,c)=>bytes[offset+r*n+c])),[bytes,id])
  const lo=Math.min(...grid.flat()),hi=Math.max(...grid.flat())
@@ -140,13 +148,46 @@ function App(){
  const x=({c}:Cell)=>m.xAxis.raw[c],y=({r}:Cell)=>m.yAxis.raw[r]
  const valid=(cb:()=>void)=>{try{cb()}catch(e){notify((e as Error).message)}}
  const move=(i:number,extend=false)=>{if(!extend)anchor(i);point(i);enter(String(bytes[offset+i]));action('=')}
+ const cursorId=(i:number)=>'maps-cursor-'+id+'-'+i
+ function focusRaw(){rawInput.current?.focus();rawInput.current?.select()}
+ function gridKey(e:React.KeyboardEvent<HTMLDivElement>){
+  if(e.altKey||e.nativeEvent.isComposing)return
+  const cmd=e.ctrlKey||e.metaKey
+  if(cmd&&e.key.toLowerCase()==='a'){e.preventDefault();auto(false);anchor(0);move(rows*n-1,true);return}
+  if(cmd||e.shiftKey&&(e.key==='Enter'||e.key==='F2'))return
+  let r=row,c=col
+  switch(e.key){
+   case 'ArrowLeft': c--;break
+   case 'ArrowRight': c++;break
+   case 'ArrowUp': r--;break
+   case 'ArrowDown': r++;break
+   case 'Home': c=0;break
+   case 'End': c=n-1;break
+   case 'Enter':
+   case 'F2': e.preventDefault();focusRaw();return
+   default:return
+  }
+  e.preventDefault();auto(false)
+  move(Math.max(0,Math.min(rows-1,r))*n+Math.max(0,Math.min(n-1,c)),e.shiftKey)
+ }
+ function gridDrag(e:React.PointerEvent<HTMLDivElement>){
+  const active=drag.current
+  if(!active||active.pointer!==e.pointerId||!(e.buttons&1))return
+  const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-i]')
+  if(!cell||!e.currentTarget.contains(cell))return
+  const i=Number(cell.dataset.i)
+  if(i!==active.last){active.last=i;move(i,true)}
+ }
+ function gridRelease(e:React.PointerEvent<HTMLDivElement>){if(drag.current?.pointer===e.pointerId)drag.current=null}
  function pick(i:number,manual=true){
   setMafOpen(false)
   if(manual)setArchiveFocus(null)
   if(manual)auto(false)
   if(i===id)return
-  if(one&&mode==='3D')show('Вместе');if(maps[i-1].cols===1&&mode==='3D')show('2D');
-  select(i);tabs(prev=>prev.includes(i)?prev:[...prev.slice(-6),i]);point(0);anchor(0);enter(String(bytes[maps[i-1].dataAddr]));action('=')
+  if(maps[i-1].cols===1&&mode==='3D')show('2D');
+  gridRanges.current.set(id,{start,end});drag.current=null
+  const range=gridRanges.current.get(i)??{start:0,end:0}
+  select(i);tabs(prev=>prev.includes(i)?prev:[...prev.slice(-6),i]);point(range.end);anchor(range.start);enter(String(bytes[maps[i-1].dataAddr+range.end]));action('=')
   if(table.current)table.current.scrollTop=0
  }
  useEffect(()=>{if(!archiveOpen&&!archiveFocus&&!tools&&follow&&f&&!vhit&&fresh.length&&f.slot-lastFollow.current>=25){
@@ -224,7 +265,8 @@ function App(){
    b[0x799c]=stock[0x799c];b[0x799d]=stock[0x799d]
    const next=info?.book||newBook(),v=info?.view||{id:27,open:[27,58,57],mode:'Вместе',end:0}
    update(next);remember(next);chooseView(Object.keys(next.xdf||{}).length?'xdf-file':'verified');select(v.id);tabs(v.open);show(v.mode);point(v.end);anchor(v.end);action('=')
-   auto(false);setArchiveFocus(null);setArchiveOpen(false);search('');setPage(0);setKnown(false);showDelta(false);toggle(false);setCmp(stock);setCompare('Сток B25');panel('')
+   gridRanges.current.clear();drag.current=null
+   auto(false);setMafOpen(false);setArchiveFocus(null);setArchiveOpen(false);search('');setPage(0);setKnown(false);showDelta(false);toggle(false);setCmp(stock);setCompare('Сток B25');panel('')
    setBytes(b);undo([]);redo([]);mark(b);enter(String(b[maps[v.id-1].dataAddr+v.end]));notify('Открыт проект B25 • '+item.name)
   }catch(e){notify((e as Error).message)}
  }
@@ -238,11 +280,8 @@ function App(){
    if((e.target as Element|null)?.closest?.('[data-studio-chrome]'))return
    if(archiveOpen||tools||/TEXTAREA|INPUT|SELECT/.test((e.target as HTMLElement).tagName))return
    const cmd=e.ctrlKey||e.metaKey,k=e.key.toLowerCase()
-   if(cmd&&['z','y','s','a'].includes(k)){e.preventDefault()
-    if(k==='s')save();else if(k==='a'){anchor(0);point(rows*n-1)}else history(k==='z'&&!e.shiftKey)
-   }else if(k.startsWith('arrow')){
-    e.preventDefault();const d:Record<string,number>={arrowleft:-1,arrowright:1,arrowup:-n,arrowdown:n}
-    move(Math.min(rows*n-1,Math.max(0,end+d[k])),e.shiftKey)
+   if(cmd&&['z','y','s'].includes(k)){e.preventDefault()
+    if(k==='s')save();else history(k==='z'&&!e.shiftKey)
    }
   }
   window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)
@@ -267,6 +306,7 @@ function App(){
  const openEngine=()=>{if(running&&view.pair){panel("Карта → мотор");return}if(popup&&!popup.closed)popup.focus();else{setEngineMounted(true);display(true)}}
  function power(profile:StartProfile='start',temperatures?:DraftTemps,frostIntake?:FrostIntake){
   if(!linked){openEngine();return}
+  if(diagActive&&!running){notify('Сначала отключите диагностику.');return}
   queued.current=null
   if(running){call('stop/'+view.run);return}
   const next=startOperation(profile,temperatures,frostIntake)
@@ -306,12 +346,17 @@ function App(){
  const showValue=(v:number)=>shown(v,scale)
  const valueUnit=scale?.unit||'RAW'
  const plot=mode==='3D'&&!one||mode==='Вместе'&&!one
- const plotRow=lit>=0?Math.floor(lit/n):row
+ const plotRow=row
+ const curveLive=lit<0?-1:one?lit:Math.floor(lit/n)===plotRow?lit%n:-1
  const chart=one?grid.map(g=>g[0]):grid[plotRow]
  const refCurve=chart.map((_,i)=>convert(cmp[offset+(one?i:plotRow*n+i)],scale))
- const ids=Array.from({length:rows*n},(_,i)=>i)
+ const gridRows=Array.from({length:rows},(_,i)=>i)
+ const gridCols=Array.from({length:n},(_,i)=>i)
+ const scaleHint=scale?.label||(scaleMode==='xdf-file'?'Формула XDF неприменима: показаны RAW.':scaleMode==='raw'?'Байты без пересчёта':'Значения ячеек без доказанной шкалы показываются в RAW. Ось CD: об/мин.')
+ const deltaTable=delta&&(mode==='Таблица'||mode==='Вместе')
+ const canInterpolate=r1-r0>1||c1-c0>1
  const diagnosticsOpen=tools==='Диагностика DME31'
- const namedDialog=diagnosticsOpen||tools==='Поправки по смеси'||tools==='Калибровки A/B'||tools==='Паспорт ЭБУ'||tools==='Лаборатория карты'
+ const namedDialog=tools==='Поправки по смеси'||tools==='Калибровки A/B'||tools==='Паспорт ЭБУ'||tools==='Лаборатория карты'
  const diagnosticDialog=useRef<HTMLElement|null>(null)
  useEffect(()=>{if(diagnosticsOpen)diagnosticDialog.current?.focus({preventScroll:true})},[diagnosticsOpen])
  const workspaceArea:StudioArea=diagnosticsOpen?'diagnostics':archiveOpen?'logs':'maps'
@@ -323,18 +368,22 @@ function App(){
   if(area==='engine'){panel('');openEngine();return}
   if(area==='logs'){showArchive();return}
   setArchiveOpen(false)
-  if(area==='diagnostics'){panel('Диагностика DME31');return}
+  if(area==='diagnostics'){mountDiagnostic(true);panel('Диагностика DME31');return}
   panel('')
  }
  const signal={linked,running,frame:!!f,receipt:!!ecuRpm||!!ecuIo||fresh.length>0,pair:!!view.pair,run:view.run,busy}
  const mainState=shellState({...signal,archive:archiveOpen,archivePin:archiveIndex>=0,engineModel:false,engineOn:false})
+ const activeLayout=layouts.book[workspaceArea].current,diagnosticLayout=layouts.book.diagnostics.current
+ const dividerProps=(side:'catalog'|'meters')=>({side,width:mapLayout[side],change:(value:number)=>layouts.change('maps',{[side]:value})})
  const tsv=()=>TableOps.tsv(grid.slice(r0,r1+1).map(g=>g.slice(c0,c1+1).map(String)))
- return <><main className={(light?'classic':'night')+' studioMain'} inert={engine&&!popup}>
+ return <><main className={(light?'classic':'night')+' studioMain'} inert={engine&&!popup}
+  data-workspace-area={workspaceArea} data-workspace-view={activeLayout.view} data-workspace-density={activeLayout.density}>
  <header className="studioHeader" data-studio-chrome="header">
   <StudioBrand/><StudioNav area={workspaceArea} go={goArea}/>
   <div className="studioHeaderRight">
+   <LayoutMenu area={workspaceArea} layouts={layouts}/>
    <div className="panelTools studioDisplayTools" role="group" aria-label="Панели карт">
-   {['Каталог карт','График каналов','Приборы VM'].map((name,i)=><button key={name} title={name} aria-label={name} aria-pressed={panes[i]} onClick={()=>{dockPanels(panes.map((v,j)=>j===i?!v:v));layout(k=>k+1)}}><Glyph d={'M2 3h16v14H2Z '+['M8 3v14M4 6h2M4 9h2M4 12h2','M2 12h16M4 9l4-3 4 3 4-4','M12 3v14M14 6h2M14 9h2M14 12h2'][i]}/></button>)}
+   {['Каталог карт','График каналов','Приборы VM'].map((name,i)=><button key={name} title={name} aria-label={name} aria-pressed={i===0?catalogVisible:i===1?plotShown:metersVisible} disabled={i!==1&&mapLayout.view==='focus'} onClick={()=>changeLayoutPanel(i)}><Glyph d={'M2 3h16v14H2Z '+['M8 3v14M4 6h2M4 9h2M4 12h2','M2 12h16M4 9l4-3 4 3 4-4','M12 3v14M14 6h2M14 9h2M14 12h2'][i]}/></button>)}
   </div>
    {linked&&<b className="cpuClock" title="Тактирование виртуального стенда карт">VM карт · 12 МГц</b>}
    <button className="tool" onClick={()=>panel('Поиск карт')}>Поиск карт</button>
@@ -343,7 +392,7 @@ function App(){
       e.currentTarget.closest('details')?.removeAttribute('open');panel(t)
      }}>{t==='О программе'?'Справка':t}</button>)}
    </div></details>
-   {themeSwitch}{linked&&<button className={running?'stop':'run'} disabled={busy} onClick={()=>power()}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
+   {themeSwitch}{linked&&<button className={running?'stop':'run'} disabled={busy||diagActive&&!running} title={diagActive?'Сначала отключите диагностику':undefined} onClick={()=>power()}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
   </div>
  </header>
  <nav className="bar studioActionRail" aria-label="Файлы и инструменты проекта" data-studio-chrome="actions">
@@ -365,7 +414,8 @@ function App(){
   <div className="space"/><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
  </nav>
  <ArchiveLogger visible={archiveOpen} onLocate={openArchiveCell}/>
- <div hidden={archiveOpen} className={'desk'+(panes[0]?'':' noTree')+(panes[1]?'':' noPlot')+(panes[2]?'':' noMeters')}>
+ <div hidden={archiveOpen} className={'desk workspaceDesk'+(catalogVisible?'':' noTree')+(plotShown?'':' noPlot')+(metersVisible?'':' noMeters')}
+  style={{'--studio-catalog-width':mapLayout.catalog+'px','--studio-meters-width':mapLayout.meters+'px'} as React.CSSProperties}>
   <aside className="maps-catalog" aria-label="Каталог калибровок"><div className="maps-catalog-heading"><div><span className="maps-kicker">Калибровки</span><strong>Каталог B25</strong></div><span className="maps-count">{maps.length} карт · {scalars.length} полей</span></div>
    <div className="seg">{side.map((v,i)=><button key={v} className={page===i?'on':''} onClick={()=>{setPage(i);setKnown(false);search('')}}>{v}{i===2?' '+view.hits.length:''}</button>)}</div>
    <div className="find"><input type="search" aria-label="Найти карту по имени или адресу" value={query} placeholder="Карта, адрес, №…" onChange={e=>search(e.target.value)}/>{page!==1&&<label><input type="checkbox" checked={known} onChange={e=>setKnown(e.target.checked)}/> Только изменённые</label>}</div>
@@ -379,6 +429,7 @@ function App(){
    {page!==1&&!list.length&&<p>{page===2?'Нет текущих чтений VM':'Совпадений нет'}</p>}
    </div><button className="arch" onClick={()=>panel('Покрытие карт')}>Архив B25 · 61 из 99 карт ↗</button>
   </aside>
+  <PanelDivider {...dividerProps('catalog')} visible={catalogVisible}/>
   <article className="maps-editor" aria-label="Редактор карт">
    {mafOpen?<MafPanel frame={f} close={()=>setMafOpen(false)}/>:<>
    <div className="tabs" role="group" aria-label="Открытые карты">{open.map(i=><div className={id===i?'sel':''} key={i}><button aria-pressed={i===id} title={h(maps[i-1])} onClick={()=>pick(i)}>{maps[i-1].tag}</button>{open.length>1&&<button aria-label={'Закрыть '+maps[i-1].tag} onClick={()=>{const next=open.filter(a=>a!==i);tabs(next);if(i===id)pick(next.at(-1)!)}}>×</button>}</div>)}</div>
@@ -398,34 +449,41 @@ function App(){
     <small className="trackLegend">{trailCells.size?(f?'История сеанса: ':'История · VM не активна: ')+trailCells.size:'История: —'}</small>
    </div>}
    <div className={'mapUnits'+(scaleMode==='xdf-file'||scale?.proof==='XDF_HYPOTHESIS'?' maps-xdf-source':'')}><label>Отображение <select aria-label="Шкала карты" value={scaleMode} onChange={e=>chooseView(e.target.value as ViewMode)}>{modes.map(k=><option key={k} value={k}>{viewLabel[k]}</option>)}</select></label>
-    <span className="maps-units-chip" title="Единицы значений таблицы">{valueUnit}</span><small className="scaleInfo">{scale?.label||(scaleMode==='xdf-file'?'Формула XDF не определена для текущих значений: показаны RAW.':scaleMode==='raw'?'Отображение байтов без пересчёта':'Ось CD в об/мин; ячейки и остальные оси без доказанной шкалы остаются кодами.')}</small>
+    <span className="maps-units-chip" title={deltaTable?'Разность байтов таблицы относительно базы: '+compare:scaleHint}>{deltaTable?'Δ RAW':valueUnit}</span><small className="scaleInfo">{scaleHint}</small>
     <span className="space"/><div className="colorKey" title={'Диапазон карты · '+valueUnit}><b>{showValue(lo)}</b><i style={{background:'linear-gradient(to right,'+[0,.2,.4,.6,.8,1].map(t=>mapPaint(t,palette,true,true)).join(',')+')'}}/><b>{showValue(hi)}</b></div>
     <select aria-label="Палитра карты" value={palette} onChange={e=>paint(e.target.value as MapPalette)}><option value="spectrum">Спектр</option><option value="blue">Синяя</option><option value="mono">Моно</option></select></div>
    <div className="editing bar maps-edits" role="group" aria-label="Редактирование выделения в RAW"><span className="maps-op"><small>RAW</small><select value={op} aria-label="Операция" onChange={e=>action(e.target.value)}><option>=</option><option>+</option><option>%</option></select>
-   <input aria-label="Значение RAW" value={input} onChange={e=>enter(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')edit('change')}}/><button className="apply" onClick={()=>edit('change')}>Применить</button></span>
-   <button onClick={()=>edit('interp')}>Интерполяция</button><button onClick={()=>edit('smooth')}>Сгладить</button>
-   <button onClick={()=>edit('reset')}>Вернуть сток</button><span className="space"/>
+   <input ref={rawInput} onFocus={()=>auto(false)} aria-label="Значение RAW" value={input} onChange={e=>enter(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){edit('change');table.current?.focus({preventScroll:true})}else if(e.key==='Escape'){e.stopPropagation();enter(String(bytes[at]));table.current?.focus({preventScroll:true})}}}/><button className="apply" onClick={()=>edit('change')}>Применить</button></span>
+   <span title={canInterpolate?'Заполнить внутренние ячейки между краями выделения':'Для интерполяции нужно не меньше 3 ячеек по одной оси'}><button disabled={!canInterpolate} onClick={()=>edit('interp')}>Интерполяция</button></span>
+   <button title="Сгладить выделение, используя соседние значения" disabled={rows*n===1} onClick={()=>edit('smooth')}>Сгладить</button>
+   <button onClick={()=>edit('reset')}>Вернуть сток</button>
+   <span className="maps-history" role="group" aria-label="История локального черновика"><button title="Отменить правку (Ctrl+Z)" aria-label="Отменить правку" disabled={!back.length} onClick={()=>history(true)}>↶</button><button title="Повторить правку (Ctrl+Y)" aria-label="Повторить правку" disabled={!forward.length} onClick={()=>history(false)}>↷</button></span><span className="space"/>
    <button aria-pressed={delta} className={delta?'on':''} title={compare} onClick={()=>showDelta(!delta)}>Δ RAW</button></div>
    <div className={'work '+(mode==='Вместе'?'dual':'')}>
-    {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} tabIndex={0} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
-     <div key={id} className="matrix traceMatrix" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
-      <div className="axis">{yAxis.short}{one?'':'/'+xAxis.short}</div>
-      {Array.from({length:n},(_,k)=><div key={k} className={lit>=0&&k===lit%n?'axis hotAxis':'axis'} title={one?valueUnit:xAxis.source}>{one?valueUnit:xAxis.values[k]}</div>)}
-      {ids.map(i=>{const r=Math.floor(i/n),c=i%n,idx=offset+i,v=bytes[idx],d=v-cmp[idx],trailHit=trailOn?trailCells.get(i):undefined
-       return <React.Fragment key={i}>{!c&&<div className={lit>=0&&r===Math.floor(lit/n)?'axis hotAxis':'axis'} title={yAxis.source}>{yAxis.values[r]}</div>}
-       <div role="gridcell" aria-selected={cells.has(cellKey({r,c}))} data-i={i} data-archive-pin={archiveIndex===i?hex(idx+32768):undefined} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]+(trailHit?' · История VM; последнее чтение '+(trailHit.tick/8000000).toFixed(3)+' с':'')} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(archiveIndex===i?'archivePin':lit===i?'lit':trailHit?'trailCell':'')} style={{...trailHit?{'--heat':strength(trailHit.tick,trailHit.count)}:{},background:delta?(light?(d===0?'#f3f6fa':d<0?'#ffb4ab':'#93e6cc'):(d===0?'#1c2837':d<0?'#7f4249':'#126461')):tint((v-lo)/Math.max(1,hi-lo))}}
-        onPointerDown={e=>{if(e.button===0){move(i,e.shiftKey);table.current?.focus()}}} onPointerEnter={e=>{if(e.buttons===1)point(i)}} onDoubleClick={()=>{const el=document.querySelector<HTMLInputElement>('.editing input');el?.focus();el?.select()}}>
-       {delta?(d>0?'+':'')+d:showValue(v)}{lit===i&&<i className="traceHead" aria-hidden="true"/>}{lit!==i&&trailHit&&<i className="trailDot" aria-hidden="true"/>}</div></React.Fragment>})}
+    {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} role="grid" aria-label={'Ячейки карты '+m.tag+' · '+(deltaTable?'Δ RAW':valueUnit)} aria-describedby="maps-grid-help" aria-activedescendant={cursorId(end)} aria-multiselectable="true" tabIndex={0} onKeyDown={gridKey} onPointerMove={gridDrag} onPointerUp={gridRelease} onPointerCancel={gridRelease} onLostPointerCapture={gridRelease} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
+     <div key={id} className="matrix traceMatrix" role="presentation" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
+      <div className="maps-row" role="row"><div className="axis" role="columnheader">{yAxis.short}{one?'':'/'+xAxis.short}</div>
+      {gridCols.map(k=><div role="columnheader" key={k} className={lit>=0&&k===lit%n?'axis hotAxis':'axis'} title={one?valueUnit:xAxis.source}>{one?(deltaTable?'Δ RAW':valueUnit):xAxis.values[k]}</div>)}</div>
+      {gridRows.map(r=><div className="maps-row" role="row" key={r}><div role="rowheader" className={lit>=0&&r===Math.floor(lit/n)?'axis hotAxis':'axis'} title={yAxis.source}>{yAxis.values[r]}</div>
+       {gridCols.map(c=>{const i=r*n+c,idx=offset+i,v=bytes[idx],d=v-cmp[idx],trailHit=trailOn?trailCells.get(i):undefined
+       return <div key={c} id={cursorId(i)} role="gridcell" aria-selected={cells.has(cellKey({r,c}))} data-active={i===end?'true':undefined} data-i={i} data-archive-pin={archiveIndex===i?hex(idx+32768):undefined} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]+(trailHit?' · История VM; последнее чтение '+(trailHit.tick/8000000).toFixed(3)+' с':'')} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(archiveIndex===i?'archivePin':lit===i?'lit':trailHit?'trailCell':'')} style={{...trailHit?{'--heat':strength(trailHit.tick,trailHit.count)}:{},background:delta?(light?(d===0?'#f3f6fa':d<0?'#ffb4ab':'#93e6cc'):(d===0?'#1c2837':d<0?'#7f4249':'#126461')):tint((v-lo)/Math.max(1,hi-lo))}}
+        onPointerDown={e=>{
+         if(e.button!==0||!e.isPrimary)return
+         e.preventDefault();auto(false);move(i,e.shiftKey);table.current?.focus({preventScroll:true})
+         drag.current={pointer:e.pointerId,last:i};e.currentTarget.setPointerCapture(e.pointerId)
+        }} onDoubleClick={focusRaw}>
+       {delta?(d>0?'+':'')+d:showValue(v)}{lit===i&&<i className="traceHead" aria-hidden="true"/>}{lit!==i&&trailHit&&<i className="trailDot" aria-hidden="true"/>}</div>})}</div>)}
 
       {operating&&<OperatingOverlay trail={track} cols={n} rows={rows} decay={decay} showTrail={trailOn}/>}
      </div>
     </div>}
-    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} scheme={palette} light={light} selectedCell={{r:row,c:col}} trail={dots} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D light={light} values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(plotRow+1))} yUnit={valueUnit} highlightIndex={one?row:plotRow===row?col:-1} liveIndex={lit<0?-1:one?lit:lit%n} trail={dots.filter(p=>one||p.y===plotRow).map(p=>({i:one?p.y:p.x,a:p.a}))}/>}</div>}
+    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart" data-maps-row={plot?undefined:plotRow+1} data-maps-curve-read={plot||curveLive<0?undefined:curveLive+1}>{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} scheme={palette} light={light} selectedCell={{r:row,c:col}} trail={dots} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D light={light} values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(plotRow+1))} yUnit={valueUnit} highlightIndex={one?row:plotRow===row?col:-1} liveIndex={curveLive} trail={dots.filter(p=>one||p.y===plotRow).map(p=>({i:one?p.y:p.x,a:p.a}))}/>}</div>}
    </div>
-   <div className="strip maps-selection"><span className="maps-cell-index" title="Строка и столбец выделенной ячейки">R{row+1} · C{col+1}</span><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit.address)+' · '+vhit.count+' чт. за окно':'VM —'}</span></div>
+   <div className="strip maps-selection"><span className="maps-cell-index" title="Строка и столбец выделенной ячейки">R{row+1} · C{col+1}</span><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className="maps-keyhelp" id="maps-grid-help" title="Стрелки: переместить курсор. Shift + стрелки или перетаскивание: выделить диапазон. Enter или F2: правка RAW.">Shift + стрелки · F2</span><span className="maps-origin" title="Источник значений таблицы; операции не отправляются в ЭБУ">{stockShown?'Сток B25':'Локальный черновик'}</span><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit.address)+' · '+vhit.count+' чт. за окно':'VM —'}</span></div>
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
    </>}
   </article>
+  <PanelDivider {...dividerProps('meters')} visible={metersVisible}/>
   <aside className="right">
    <div className="bar"><button onClick={openEngine}>Стенд M50B25 ↗</button><span className="space"/><small>Виртуальный стенд</small></div>
    <div className="scroll"><div className="meter"><small>ОБОРОТЫ МОДЕЛИ</small><div><b>{f?Math.round(f.rpm):'—'}</b> об/мин</div><div className="track"><i style={{width:(f?f.rpm/68:0)+'%'}}/></div>
@@ -451,11 +509,23 @@ function App(){
    <div className="hist">{view.history.length?<><small>{f?'Последние события':'История сеанса'} · {view.run?.slice(0,8)}</small>{view.history.map(([a,t,pc,addr,v],i)=><button key={i} title={'PC '+hex(pc)+' · Такт '+t} onClick={()=>openCell(addr-32768)}><code>{maps[a-1].tag}</code><span>{hex(addr)}</span><b>{v}</b></button>)}</>:<p>Здесь появятся фактические чтения виртуального 405.</p>}</div></div>
   </aside>
  </div>
- <footer className="studioFooter"><StudioStatus state={mainState} changes={changed.length} compare={compare} dirty={dirty}/></footer>
+ <footer className="studioFooter"><StudioStatus state={mainState} changes={changed.length} compare={compare} dirty={dirty}/>
+  {diagActive&&<button type="button" className="studioDiagActive" data-diagnostic-workspace="active" onClick={()=>goArea('diagnostics')}>{diagPhase==='WAIT'?'DIS · операция выполняется':diagnosticsOpen?'DIS · сеанс открыт':'Вернуться: DIS · сеанс открыт'}</button>}
+ </footer>
  {note&&<div className="toast" role="status" onClick={()=>notify('')}>{note}</div>}
- {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)closePanel()}}><section ref={diagnosticsOpen?diagnosticDialog:undefined} tabIndex={diagnosticsOpen?-1:undefined} className={tools==='Диагностика DME31'?'dialog disWindow':tools==='Карта → мотор'?'dialog fuelWindow':tools==='Поправки по смеси'?'dialog mixtureWindow':tools==='Калибровки A/B'?'dialog calibrationWindow':tools==='Паспорт ЭБУ'?'dialog ecuExplorerDialog':tools==='Лаборатория карты'?'dialog mapImpactDialog':'dialog'} role={namedDialog?'dialog':undefined} aria-label={namedDialog?tools:undefined}>
+ {diagnosticMounted&&<div className="shade studioDiagnosticShade" hidden={!diagnosticsOpen} inert={!diagnosticsOpen}
+   data-workspace-view={diagnosticLayout.view} data-workspace-density={diagnosticLayout.density} onMouseDown={e=>{if(e.target===e.currentTarget)closePanel()}}>
+  <section ref={diagnosticDialog} tabIndex={-1} className="dialog disWindow" role="dialog" aria-label="Диагностика DME31">
+   <div className="bar studioDiagnosticHeader"><strong>Диагностика DME31</strong>
+    {diagPhase==='OPEN'&&<small>Сеанс остаётся активным после сворачивания. Для завершения нажмите «Отключиться».</small>}
+    <div className="space"/><LayoutMenu area="diagnostics" layouts={layouts}/><button type="button" onClick={closePanel}>Свернуть</button>
+   </div>
+   <div className="inside"><Dme31 view={view} linked={linked} catalog={window.MO.dme31Catalog} startBlocked={running||busy} onWorkspaceActivity={setDiagPhase}/></div>
+  </section>
+ </div>}
+ {tools&&!diagnosticsOpen&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)closePanel()}}><section className={tools==='Карта → мотор'?'dialog fuelWindow':tools==='Поправки по смеси'?'dialog mixtureWindow':tools==='Калибровки A/B'?'dialog calibrationWindow':tools==='Паспорт ЭБУ'?'dialog ecuExplorerDialog':tools==='Лаборатория карты'?'dialog mapImpactDialog':'dialog'} role={namedDialog?'dialog':undefined} aria-label={namedDialog?tools:undefined}>
   <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={closePanel}>Закрыть ×</button></div><div className="inside">
-  {tools==='Карта → мотор'&&<FuelLab vm={vm}/>}
+  {tools==='Карта → мотор'&&<FuelLab vm={diagActive?{...vm,busy:true}:vm}/>}
   {tools==='Поправки по смеси'&&<MixtureCorrections/>}
   {tools==='Калибровки A/B'&&<CalibrationReview/>}
   {tools==='Паспорт ЭБУ'&&<EcuExplorer onLocate={openPassportEntry}/>}
@@ -471,17 +541,18 @@ function App(){
   {tools==='Редактор XDF'&&<Xdf m={m} raw={bytes[at]} defs={book.defs} set={defs=>{update({...book,defs});panel('');notify('Описание и шкала обновлены · '+m.tag)}}/>}
   {tools==='Проект'&&<Versions book={book} update={update} bytes={bytes} save={save} revert={b=>{replace(b);panel('');notify('Снимок RAW восстановлен. Доступна отмена.')}}/>}
   {tools==='Поиск карт'&&<Finder {...source} defs={book.defs} jump={jump} pick={openCell}/>}
-  {tools==='Диагностика DME31'&&<Dme31 view={view} linked={linked} catalog={window.MO.dme31Catalog}/>}
   {tools==='Диностенд'&&<Dyno log={log} set={setLog}/>}
   {tools==='Покрытие карт'&&<><h3>Архив виртуального B25 · 662,04 с</h3><p>6 305 111 чтений байтов в 8 режимах. Отсутствие чтений в этом прогоне не исключает работу карты в других условиях.</p><button onClick={()=>download('B25_coverage.csv',coverage)}>↓ CSV · 792 строки</button>
    <table><thead><tr><th>Карта</th><th>Название</th><th>Байт</th><th>Режимов</th></tr></thead><tbody>{maps.map((a,i)=><tr key={a.tag} onClick={()=>{pick(i+1);panel('')}}><td>{a.tag}</td><td>{h(a)}</td><td>{totals[i].toLocaleString('ru')}</td><td>{evidence.filter(r=>r[8]===a.tag&&+r[11]>0).length}/8</td></tr>)}</tbody></table></>}
   </div></section></div>}
  </main>
  {engineMounted&&<Engine visible={engine} light={light} themeSwitch={themeSwitch} vm={vm} staged={staged} send={send} power={power} pick={openCell} close={()=>{dock(null);display(false)}} popup={popup} dock={dock}
+  workspaceLayout={{view:layouts.book.engine.current.view,density:layouts.book.engine.current.density,blockVmStart:diagActive}}
   workspaceNavigation={leave=><><StudioBrand compact/><StudioNav area="engine" docked go={area=>{
     if(area==='engine')return
     leave();goArea(area);if(popup)window.focus();if(area!=='diagnostics')focusArea(area)
-   }}/></>}
+   }}/><LayoutMenu area="engine" layouts={layouts}/>
+   {diagActive&&<small className="studioDiagActive">{diagPhase==='WAIT'?'DIS · операция выполняется':'DIS · сеанс свёрнут'}</small>}</>}
   workspaceStatus={(engineModel,engineOn,engineLabel)=><StudioStatus compact changes={changed.length} compare={compare}
    state={shellState({...signal,archive:false,archivePin:false,engineModel,engineOn,engineLabel})}/>}/>}</>
 }

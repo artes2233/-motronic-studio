@@ -9,7 +9,7 @@ import React,{useState,useEffect,useRef} from 'react'
 import {createPortal} from 'react-dom'
 import {maps,hex,download} from './project'
 import {stockVmRpm} from './mapUnits'
-import {useMonitor,linked} from './runtime'
+import {useMonitor,linked,type Frame} from './runtime'
 import {Reading,Conditions,warmPlant,keys,flags} from './plant'
 import {EngineSound} from './engineSound'
 
@@ -17,7 +17,7 @@ const clamp=(v:number)=>Math.round(Math.max(0,Math.min(100,v)))
 const arc=(v:number,r=70)=>[104-r*Math.cos(v*Math.PI/200),95-r*Math.sin(v*Math.PI/200)]
 const num=(x:number|undefined,d=1)=>x===undefined?'—':x.toFixed(d)
 function Pedal({value,change,disabled,snap,blip,f,session}:{session:string|null,value:number,change:(v:number)=>void,disabled:boolean,snap:boolean,blip:()=>void,f:Reading|null}){
- const drag=useRef<{y:number,value:number,arc:boolean}|null>(null)
+ const drag=useRef<{y:number,value:number,arc:boolean,pointer:number,session:string,last:number}|null>(null)
  // Space operates only on the focused pedal. Reuse the map desk's ramp, not a new input model.
  const latest=useRef({value,change,session,disabled});latest.current={value,change,session,disabled}
  const svg=useRef<SVGSVGElement>(null)
@@ -28,8 +28,15 @@ function Pedal({value,change,disabled,snap,blip,f,session}:{session:string|null,
   const l=latest.current
   if(restore&&p.session===l.session&&!l.disabled&&p.last!==p.r.origin)l.change(p.r.origin)
  }
+ function endDrag(restore:boolean){
+  const d=drag.current;drag.current=null
+  if(!d)return
+  const el=svg.current,l=latest.current
+  if(el?.hasPointerCapture(d.pointer))el.releasePointerCapture(d.pointer)
+  if(restore&&l.session===d.session&&!l.disabled&&d.last!==d.value)l.change(d.value)
+ }
  function spaceDown(e:React.KeyboardEvent<SVGSVGElement>){
-  if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||disabled||!session)return
+  if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||disabled||!session||drag.current)return
   e.preventDefault();e.stopPropagation()
   if(e.repeat||press.current&&!press.current.r.down)return
   const w=e.currentTarget.ownerDocument.defaultView;if(!w)return
@@ -44,32 +51,36 @@ function Pedal({value,change,disabled,snap,blip,f,session}:{session:string|null,
  }
  useEffect(()=>{
   const d=svg.current?.ownerDocument,w=d?.defaultView;if(!d||!w)return
-  const blur=()=>endPress(true),hide=()=>{if(d.hidden)blur()}
+  const blur=()=>{endDrag(true);endPress(true)},hide=()=>{if(d.hidden)blur()}
   w.addEventListener('blur',blur);d.addEventListener('visibilitychange',hide)
-  return ()=>{w.removeEventListener('blur',blur);d.removeEventListener('visibilitychange',hide);endPress(true)}
+  return ()=>{w.removeEventListener('blur',blur);d.removeEventListener('visibilitychange',hide);blur()}
  },[session])
  function point(e:React.PointerEvent<SVGSVGElement>,start=false){
-  if(disabled)return
-  if(start)endPress(false)
-  const el=e.currentTarget,r=el.getBoundingClientRect(),x=(e.clientX-r.left)*170/r.width,y=(e.clientY-r.top)*120/r.height
+  if(disabled||!session)return
+  const el=e.currentTarget,r=el.getBoundingClientRect()
+  if(!r.width||!r.height)return
+  const x=(e.clientX-r.left)*170/r.width,y=(e.clientY-r.top)*120/r.height
   if(start){
+   if(drag.current)return
+   const origin=press.current?.r.origin??value;endPress(false)
    el.focus();el.setPointerCapture(e.pointerId)
-   drag.current={y,value,arc:x<99&&y<101}
+   drag.current={y,value:origin,arc:x<99&&y<101,pointer:e.pointerId,session,last:value}
   }
   const d=drag.current
-  if(!d)return
-  if(d.arc)change(clamp(Math.atan2(Math.max(0,95-y),Math.max(0,104-x))*200/Math.PI))
-  else if(!start)change(clamp(d.value+(d.y-y)*1.25))
+  if(!d||d.pointer!==e.pointerId||d.session!==session)return
+  const next=d.arc?clamp(Math.atan2(Math.max(0,95-y),Math.max(0,104-x))*200/Math.PI):start?d.last:clamp(d.value+(d.y-y)*1.25)
+  if(d.last!==next){d.last=next;change(next)}
  }
  const [nx,ny]=arc(value,66)
  return <div className="gasZone">
  <div className="engineLabel">Педаль газа <span>TPS</span></div>
  <div className="gasFace">
- <svg ref={svg} className="gas" viewBox="0 0 170 120" preserveAspectRatio="none" role="slider" aria-label="Педаль газа" aria-disabled={disabled} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} tabIndex={disabled?-1:0}
- onBlur={()=>endPress(true)} onKeyUp={e=>{const p=press.current;if(e.code==='Space'&&p){e.preventDefault();p.r=releaseRamp(p.r,p.clock.performance.now(),p.last)}}}
+ <svg ref={svg} className="gas" viewBox="0 0 170 120" preserveAspectRatio="none" role="slider" aria-label="Педаль газа" aria-describedby="stand-pedal-help" aria-disabled={disabled} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} tabIndex={disabled?-1:0}
+ onBlur={()=>{endDrag(true);endPress(true)}} onKeyUp={e=>{const p=press.current;if(e.code==='Space'&&p){e.preventDefault();p.r=releaseRamp(p.r,p.clock.performance.now(),p.last)}}}
  onKeyDown={e=>{spaceDown(e);const delta=e.shiftKey?10:1,move:Record<string,number>={ArrowUp:value+delta,ArrowRight:value+delta,ArrowDown:value-delta,ArrowLeft:value-delta,Home:0,End:100,PageUp:value+10,PageDown:value-10}
- if(!disabled&&Object.hasOwn(move,e.key)){e.preventDefault();e.stopPropagation();change(clamp(move[e.key]))}}}
- onPointerDown={e=>{if(e.button===0)point(e,true)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))point(e)}} onLostPointerCapture={()=>drag.current=null}>
+ if(!disabled&&Object.hasOwn(move,e.key)){e.preventDefault();e.stopPropagation();endDrag(false);endPress(false);change(clamp(move[e.key]))}}}
+ onPointerDown={e=>{if(e.button===0)point(e,true)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))point(e)}} onPointerUp={e=>{if(drag.current?.pointer===e.pointerId)endDrag(true)}}
+ onPointerCancel={e=>{if(drag.current?.pointer===e.pointerId)endDrag(true)}} onLostPointerCapture={e=>{if(drag.current?.pointer===e.pointerId)endDrag(true)}}>
  <title>Нажмите на шкалу или тяните педаль вверх и вниз. Стрелки меняют газ на 1 %, с Shift на 10 %.</title>
  <defs><linearGradient id="metal"><stop stopColor="#647689"/><stop offset=".43" stopColor="#cad6e0"/><stop offset="1" stopColor="#7a8b9d"/></linearGradient>
  <linearGradient id="sweep" x2="1" y2="1"><stop stopColor="#27c9d8" stopOpacity=".52"/><stop offset="1" stopColor="#25afca" stopOpacity=".03"/></linearGradient></defs>
@@ -83,20 +94,73 @@ function Pedal({value,change,disabled,snap,blip,f,session}:{session:string|null,
  {[110,114,118,122].map(i=><path key={i} d={'M'+i+' 40v22m0 6v28'} stroke="#364955" strokeWidth="2.4"/>)}</g>
  </svg>
  <div className="gasRead"><b>{value}<small> %</small></b><span>{num(f?.model.tpsV,2)} В</span><small>Применено</small><strong data-id="gasActual">{f?f.pedal+' %':'—'}</strong></div></div>
- <small className="standPedalHint">Выберите педаль и удерживайте <kbd>Пробел</kbd></small>
- <div className="presets">{[0,25,50,100].map(v=><button key={v} disabled={disabled} className={v===value?'picked':''} onClick={()=>change(v)}>{v}%</button>)}<button disabled={disabled} className={snap?'picked':''} onClick={blip} title="Газ до 75 % на 0,6 с с возвратом">Перегазовка</button></div>
+ <small className="standPedalHint" id="stand-pedal-help">Удерживайте педаль или нажмите <kbd>Пробел</kbd> в фокусе. Отпускание возвращает газ.</small>
+ <div className="presets">{[0,25,50,100].map(v=><button key={v} disabled={disabled} className={v===value?'picked':''} title={v===0?'Сбросить газ до 0 %':undefined} onClick={()=>{endDrag(false);endPress(false);change(v)}}>{v}%</button>)}<button disabled={disabled} className={snap?'picked':''} onClick={blip} title="Газ до 75 % на 0,6 с с возвратом">Перегазовка</button></div>
  </div>
 }
-function Trend({samples}:{samples:Reading[]}){
- const end=(samples.at(-1)?.tick||0)/8e6,span=12
- const rows=samples.slice(-305).filter(q=>q.tick/8e6>=end-span)
- function path(k:'rpm'|'pedal'){
-  return rows.map((a,i)=>(!i||a.tick-rows[i-1].tick>6800000?'M':'L')+((1+(a.tick/8e6-end)/span)*800).toFixed(1)+' '+(75-a[k]*70/(k==='rpm'?7000:100)).toFixed(1)).join(' ')
+type TrendFrame=Reading&Partial<Pick<Frame,'ram'|'rpmEvidence'|'nativeTick'>>
+type ChartRow={t:number;rpm:number;cd:number|null;tCoolant:number;tAir:number;gas:number;load:number;hold:number|null}
+const setup={
+ rpm:{name:'Обороты',unit:'об/мин',min:0,max:7000,series:[['rpm','Модель','#7cddc1'],['cd','ЭБУ · CD','#93c5fc'],['hold','Цель стенда','#f4bd65']]},
+ temperature:{name:'Температуры',unit:'°C',min:-40,max:125,series:[['tCoolant','ОЖ · модель','#f4bd65'],['tAir','Впуск · модель','#93c5fc']]},
+ input:{name:'Управление',unit:'%',min:0,max:100,series:[['gas','Педаль · применено','#7cddc1'],['load','Ручная нагрузка · применена','#f4bd65']]},
+} as const
+function Trend({samples,frame,run,source,online}:{samples:readonly TrendFrame[];frame:Reading|null;run:string|null;source:string;online:boolean}){
+ const [chart,choose]=useState<keyof typeof setup>('rpm'),[span,zoom]=useState(10)
+ const [fixed,freeze]=useState<ChartRow[]|null>(null),[cursor,inspect]=useState<number|null>(null)
+ const fresh=online&&!!frame
+ useEffect(()=>{if(!fresh){freeze(null);inspect(null)}},[fresh])
+ const latest=frame?.tick??0
+ const rows=fresh?fixed??samples.slice(-420).filter(s=>s.tick<=latest&&s.tick>=latest-15*8e6-1000).map(s=>({
+  t:s.tick/8e6,rpm:s.rpm,cd:s.ram?stockVmRpm({source,run,done:false,frame:{...s,ram:s.ram}})?.rpm??null:null,
+  tCoolant:s.ect,tAir:s.air,gas:s.pedal,load:s.load,hold:s.model.holdRpm||null
+ })):[] as ChartRow[]
+ const end=rows.at(-1)?.t??0,start=end-span,visible=rows.filter(s=>s.t>=start)
+ const cfg=setup[chart],x=(t:number)=>(t-start)*800/span
+ const max=chart==='rpm'?Math.max(cfg.max,Math.ceil(Math.max(0,...visible.map(s=>s.cd??0))/1000)*1000):cfg.max
+ const y=(n:number)=>109-(n-cfg.min)*98/(max-cfg.min)
+ const idx=cursor===null?visible.length-1:visible.findIndex(s=>s.t===cursor)
+ const picked=visible[idx]
+ function nearest(e:React.PointerEvent<SVGSVGElement>){
+  const box=e.currentTarget.getBoundingClientRect()
+  if(!visible.length||!box.width)return
+  const t=start+Math.max(0,Math.min(1,(e.clientX-box.left)/box.width))*span
+  if(t<visible[0].t-.05){inspect(null);return}
+  const hit=visible.reduce((a,s)=>Math.abs(s.t-t)<Math.abs(a.t-t)?s:a)
+  inspect(Math.abs(hit.t-t)<=.05?hit.t:null)
  }
- return <div className="engineChart"><div><span>Обороты · 0–7000</span><span>Газ · 0–100 %</span><small>{samples.at(-1)?.model.holdRpm?'Пунктир — цель　·　':''}12 с</small></div><svg viewBox="0 0 800 80" preserveAspectRatio="none"><path d={rows.map((a,i)=>a.model.holdRpm?((!i||!rows[i-1].model.holdRpm||a.tick-rows[i-1].tick>6800000?'M':'L')+((1+(a.tick/8e6-end)/span)*800).toFixed(1)+' '+(75-a.model.holdRpm*.01)):'').join(' ')} stroke="#6fe1ac" strokeDasharray="6 4" fill="none" vectorEffect="non-scaling-stroke"/>{(['rpm','pedal'] as const).map((k,i)=><path key={k} d={path(k)} stroke={i?'#f4bd65':'#5dd8ed'} strokeWidth="1.6" fill="none" vectorEffect="non-scaling-stroke"/>)}</svg></div>
+ return <section className="standTrend" aria-label="История стенда">
+  <div className="standTrendTools">
+   <div role="group" aria-label="Величины графика">{(Object.keys(setup) as Array<keyof typeof setup>).map(k=><button key={k} aria-pressed={chart===k} onClick={()=>choose(k)}>{setup[k].name}</button>)}</div>
+   <div role="group" aria-label="Окно графика">{[5,10,15].map(n=><button key={n} aria-pressed={span===n} onClick={()=>{zoom(n);inspect(null)}}>{n} с</button>)}
+   <button disabled={!visible.length} aria-pressed={!!fixed&&fresh} onClick={()=>{freeze(fixed?null:rows);inspect(null)}} title="Останавливает только обновление графика">{fixed&&fresh?'Продолжить график':'Пауза графика'}</button></div>
+  </div>
+  <div className="standTrendSource"><span data-id="stand-series-state">{!online?'Стенд выключен':!fresh?'Нет свежего кадра':fixed?'История · пауза графика':'История текущего сеанса'}</span><small>{cfg.min}…{max} {cfg.unit}</small></div>
+  <div className="standTrendPanel">
+   <svg viewBox="0 0 800 120" preserveAspectRatio="none" tabIndex={visible.length?0:-1} role="img" aria-label="График. Стрелки переключают точку просмотра" onPointerMove={nearest} onPointerDown={nearest}
+    onKeyDown={e=>{if(!visible.length||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault()
+     const next=e.key==='Home'?0:e.key==='End'?visible.length-1:Math.max(0,Math.min(visible.length-1,(idx<0?visible.length-1:idx)+(e.key==='ArrowLeft'?-1:1)))
+     inspect(visible[next].t)
+    }}>
+    {cfg.series.map(([key,label,color])=>{
+     const coords=visible.map((s,i)=>s[key]===null?null:{x:x(s.t),y:y(s[key]!),split:i===0||visible[i-1][key]===null||s.t-visible[i-1].t>.081})
+     const d=coords.map(p=>p?(p.split?'M':'L')+p.x.toFixed(2)+' '+p.y.toFixed(2):'').join(' ')
+     const last=coords.at(-1),mark=picked?.[key]
+     return <g key={key}><title>{label}</title><path data-series={key} d={d} stroke={color} fill="none" strokeWidth="1.8" strokeDasharray={key==='hold'?'5 4':undefined} vectorEffect="non-scaling-stroke"/>
+      {last&&last.split&&<path d={`M${last.x} ${last.y} h-.5`} stroke={color} strokeWidth="3" vectorEffect="non-scaling-stroke"/>}
+      {picked&&mark!=null&&cursor!==null&&<path d={`M${x(picked.t)} ${y(mark)-3} v6`} stroke={color} strokeWidth="3" vectorEffect="non-scaling-stroke"/>}</g>
+    })}
+    {picked&&cursor!==null&&<path d={`M${x(picked.t)} 0V120`} stroke="#e3eef6" strokeOpacity=".6" vectorEffect="non-scaling-stroke"/>}
+   </svg>
+   {!visible.length&&<span>Нет точек для графика</span>}
+  </div>
+  <div className="standTrendAxis"><span>−{span} с</span><span>−{span/2} с</span><span>0 с</span></div>
+  <div className="standTrendLegend">{cfg.series.map(([key,label,color])=><span key={key}><i style={{background:color}}/>{label} <b data-value={key}>{picked?.[key]==null?'—':num(picked[key],chart==='temperature'?1:0)}</b></span>)}
+   {picked&&<small data-id="stand-chart-tick">{picked.t.toFixed(2)} с сеанса{cursor!==null?' · курсор':''}</small>}</div>
+ </section>
 }
-type Props={workspaceNavigation?:(leave:()=>void)=>React.ReactNode,workspaceStatus?:(modelOnly:boolean,modelOn:boolean,state:string)=>React.ReactNode,light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:(profile?:StartProfile,temperatures?:DraftTemps,frostIntake?:FrostIntake)=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
-export default function Engine({visible,light,themeSwitch,workspaceNavigation,workspaceStatus,vm,staged,send,power,pick,close,popup,dock}:Props){
+type Props={workspaceLayout?:{view:'balanced'|'focus';density:'compact'|'comfortable';blockVmStart?:boolean},workspaceNavigation?:(leave:()=>void)=>React.ReactNode,workspaceStatus?:(modelOnly:boolean,modelOn:boolean,state:string)=>React.ReactNode,light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:(profile?:StartProfile,temperatures?:DraftTemps,frostIntake?:FrostIntake)=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
+export default function Engine({visible,light,themeSwitch,workspaceNavigation,workspaceStatus,workspaceLayout,vm,staged,send,power,pick,close,popup,dock}:Props){
  const [labStart,setLabStart]=useState(false)
  const {view,running,busy,call}=vm
  const [prepareTemps,selectPrestart]=useState(false),[preDraft,editPreDraft]=useState<DraftTemps>({...defaultPrestart})
@@ -254,6 +318,7 @@ export default function Engine({visible,light,themeSwitch,workspaceNavigation,wo
   download('M50_model.csv',['source,time_s,model_rpm,pedal_pct,manual_load_pct,air_C,model_ect_C,'+[...keys,...flags].join(','),...rows].join('\r\n'))
  }
  const disabled=!only&&(!running||pausedForPrestart||frostActive)
+ const vmStartBlocked=!only&&!running&&!!workspaceLayout?.blockVmStart
  function slider(name:string,v:number,unit:string,min:number,max:number,fn?:(n:number)=>void,reset?:()=>void,step=1){
   return <div className="engSlider"><div><span>{name}</span>{reset&&<button onClick={reset}>Авто</button>}<b>{num(v,step===1?0:1)} {unit}</b></div>
    <input aria-label={name} type="range" step={step} min={min} max={max} value={v} disabled={disabled||!fn} onChange={e=>fn?.(+e.target.value)}/></div>
@@ -270,7 +335,7 @@ export default function Engine({visible,light,themeSwitch,workspaceNavigation,wo
   appliedHold?'Цель '+appliedHold:hold?'Запрос '+hold:'Ручной режим'
  if(dynoOpen&&only&&visible){const panel=<DynoPanel close={()=>showDyno(false)}/>;return popup?createPortal(panel,popup.document.body):panel}
  const profileProof=activeCalibration==='MODEL_ONLY_V3_WITH_LG1_ACTUATION'?'V3 × LG1 · эксперимент':activeCalibration==='MODEL_ONLY_V3_AIR_FILM'?'V3 strict · без горения':geoCatch?'LG1 · геометрическая модель':coupledDisplay?'Контур 7951 · гипотезы':only?'Без прошивки':null
- const ui=<div className={'engineShell standA6'+(light?' classicEngine':'')}><div className="enginePanel">
+ const ui=<div className={'engineShell standA6'+(light?' classicEngine':'')} data-workspace-view={workspaceLayout?.view} data-workspace-density={workspaceLayout?.density}><div className="enginePanel">
  <div className="engTop">{workspaceNavigation?workspaceNavigation(leave):<><div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span></div>
  <button onClick={leave}>← Карты</button><strong>Виртуальный двигатель</strong></>}<div className="space"/>
  <button disabled={running||busy} onClick={()=>{setSound(false);audio.current?.update(null,false,0);setLabStart(true)}}>Пуск и прогрев</button>{themeSwitch}{only&&<button onClick={()=>{setSound(false);audio.current?.update(null,false,0);showDyno(true)}}>Динамометр</button>}<button onClick={save} disabled={!buf.length}>↓ CSV</button><button onClick={separate}>{popup?'Вернуть в Studio':'Отдельное окно ↗'}</button></div>
@@ -279,8 +344,8 @@ export default function Engine({visible,light,themeSwitch,workspaceNavigation,wo
  {linked&&<select aria-label="Источник стенда" value={only?'local':'vm'} disabled={live||busy} onChange={e=>{cancel();local(e.target.value==='local')}}><option value="vm">Виртуальный 405</option><option value="local">Только модель</option></select>}
  {linked&&!only&&<select aria-label="Профиль виртуального двигателя" value={iacProfile} disabled={live||busy} onChange={e=>pickIacProfile(e.target.value as StartProfile)}>
   <option value="start">РХХ: модель</option><option value="startiacplus">Опыт РХХ: HSO3−HSO2</option><option value="startiacminus">Опыт РХХ: HSO2−HSO3</option><option value="startcoupled">Контур 7951 · гипотезы топлива и искры</option><option value="startcoupledgeo">Контур 7951 · геометрический подхват LG1 (модель)</option><option value="startcoupledv3">V3 · воздух и плёнка, без калибровки горения</option><option value="startcoupledv3experiment">V3 × LG1 · экспериментальная модель двигателя</option></select>}
- <button className={'ignition '+(live?'fired':'')} disabled={!only&&(busy||mayPrepare&&!readyTemperatures(preDraft))} onClick={switchPower}><i/>{live?'Зажигание':only?'Пуск модели':mayFrost?'Подготовить мороз':mayPrepare?'Подготовить VM':'Пуск VM'}</button>
- <button className="starter" title="Прокрутка при оборотах ниже 500" disabled={!live||(!only&&busy)||!!f&&f.rpm>=500||pausedForPrestart&&(!f||view.prestart?.phase!=='APPLIED_AT_REST')} onClick={()=>{if(only)crank.current=true;else call('crank/'+view.run)}}>↻ Стартер</button>
+ <button className={'ignition '+(live?'fired':'')} disabled={!only&&(busy||vmStartBlocked||mayPrepare&&!readyTemperatures(preDraft))} title={vmStartBlocked?'Сначала отключите диагностику':undefined} onClick={switchPower}><i/>{live?'Зажигание':only?'Пуск модели':mayFrost?'Подготовить мороз':mayPrepare?'Подготовить VM':'Пуск VM'}</button>
+ <button className="starter" aria-pressed={!!m?.starter} title="Прокрутка при оборотах ниже 500" disabled={!live||(!only&&busy)||!!f&&f.rpm>=500||pausedForPrestart&&(!f||view.prestart?.phase!=='APPLIED_AT_REST')} onClick={()=>{if(only)crank.current=true;else call('crank/'+view.run)}}>{m?.starter?'↻ Стартер активен':'↻ Стартер'}</button>
  <button className="engStop" aria-label="Стоп" disabled={!live||(!only&&busy)} onClick={switchPower}>■ Стоп</button>
  {only?<><button disabled={!on} onClick={()=>freeze(!paused)}>{paused?'Продолжить':'Пауза'}</button><button disabled={!on||!paused} onClick={advance}>Шаг 40 мс</button>
  {[1,2].map(r=><button key={r} className={r===rate?'picked':''} onClick={()=>speed(r)}>{r}×</button>)}</>:<span className="dataState">{view.state}</span>}
@@ -327,6 +392,7 @@ export default function Engine({visible,light,themeSwitch,workspaceNavigation,wo
  </div>
  <div className="engineSliders">
  {hold?<div className="brakeRead"><span>Тормоз стенда</span><b data-id="brake">{num(m?.brakeNm)} Н·м</b></div>:slider('Нагрузка стенда',cfg[1],'%',0,60,v=>set(1,v))}
+ <small className="standAppliedLoad" data-id="stand-load-applied">{appliedHold?'Тормоз применён: '+num(m?.brakeNm)+' Н·м':f?'Нагрузка применена: '+f.load+' %':'Нагрузка применена: —'}</small>
  {only||f?slider('Температура ОЖ',only?sim.coolant??f?.ect??82:f!.ect,'°C',frostActive?-20:0,122,only?v=>adjust({...sim,coolant:v}):undefined,only&&sim.coolant!==undefined?()=>adjust({...sim,coolant:undefined}):undefined):<div>ОЖ модели　—</div>}
  {slider('Воздух на впуске',cfg[2],'°C',frostActive?-20:0,50,v=>set(2,v))}
  {only||f?slider('Напряжение',only?sim.volts??m?.battery??12.6:m!.battery,'В',9,16,only?v=>adjust({...sim,volts:v}):undefined,only&&sim.volts!==undefined?()=>adjust({...sim,volts:undefined}):undefined,.1):<div>Напряжение　—</div>}
@@ -360,7 +426,7 @@ export default function Engine({visible,light,themeSwitch,workspaceNavigation,wo
  <div className="badge lambda">Лямбда-зонд<b>{num(m?.o2,3)} В</b></div>
  <div className="badge maf">ДМРВ<b>{num(m?.mafV,3)} В</b></div>
  </div>
- <Trend samples={buf}/>
+ <Trend key={only?'local':view.run??'idle'} samples={buf} frame={f} run={only?null:view.run} source={only?'M50_MODEL':view.source} online={live}/>
  </div>
  <div className="engBox engRight"><div className="engHead">Данные и источники</div>
  <div className="metrics">

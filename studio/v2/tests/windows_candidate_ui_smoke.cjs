@@ -86,19 +86,19 @@ const api=http.createServer((req,res)=>{
   await dis.getByRole('table',{name:'Функции DME31'}).waitFor();assert.equal(await dis.locator('tr[data-dme31-job]').count(),34);
   await dis.getByRole('button',{name:'Диагностический сеанс',exact:true}).click();
   await dis.getByLabel('Блок диагностики').selectOption('405');
-  await dis.getByRole('button',{name:'Короткий тест DME 405',exact:true}).click();
-  await dis.getByText(/Не удалось открыть сеанс: Error: HTTP 400/).first().waitFor();
+  const short=dis.getByRole('button',{name:'Короткий тест DME 405',exact:true});
+  assert.equal(await short.isDisabled(),true,'browser must not ask for a diagnostic worker while map VM is active');
   assert.equal(await dis.locator('[data-source="DME31_VM"]').count(),0);
-  await button('Закрыть ×').click();
+  await page.getByRole('dialog',{name:'Диагностика DME31'}).getByRole('button',{name:'Свернуть',exact:true}).click();
   await page.locator('button.stop').click();
-  await page.getByText('Питание выключено',{exact:false}).first().waitFor();
+  await page.locator('main footer [data-source-status=OFF]').waitFor();
   assert.equal(await page.getByTestId('map-operating-head').count(),0);
   assert.equal(await page.locator('.cell.lit').count(),0);
   assert.equal(await page.locator('[data-id=ecu-rpm-sidebar] code').innerText(),'—');
   await button('Диагностика DME31').click();
   await page.getByRole('article',{name:'Диагностика DME31'}).getByRole('button',{name:'Модель (справка)',exact:true}).click();
   await page.getByRole('article',{name:'Диагностика DME31'}).getByText(/Нет текущего кадра модели/).waitFor();
-  assert.deepEqual(calls,['/api/start','/api/inputs/'+run+'/25/11/20/0',dialogRoute,closeRoute]);
+  assert.deepEqual(calls,['/api/start','/api/inputs/'+run+'/25/11/20/0',closeRoute]);
   assert.deepEqual(errors,[]);assert.deepEqual(foreign,[]);
   console.log(JSON.stringify({result:'PASS_BROWSER_FIXTURE_ONLY',browser:browser.version(),candidate:process.env.CANDIDATE_SHA??null,
    steps:['stock start UI','25% confirmed in same fixture run','diagonal fractional trail distinct from byte read','DIS model only / 34 catalog / conflict guard','OFF clears current sources'],
