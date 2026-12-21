@@ -1,0 +1,288 @@
+// Runs only the pinned read-only Linux B25 observer. No transport other than its existing stdin frames.
+import {spawn} from 'node:child_process'
+import {createHash} from 'node:crypto'
+import {readFileSync} from 'node:fs'
+import {createInterface} from 'node:readline'
+import {resolve,join} from 'node:path'
+import assert from 'node:assert/strict'
+import {advanceTorque} from '../editor/src/torqueBalance.ts'
+
+const PINS={
+ observer:'7ec20ef43bd1aac06dc7a4dcc3084c33cea2815dab81b5a80d578fd26fa402d3',
+ '7951.bin':'57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822',
+ 'mask.bin':'5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8',
+ 'stand_zero.boot.csv':'416c503e269afee9b76a0995add82b8be6dce378fbaf6ba2fc8c5375ad69eb83',
+ 'normal_dme31.json':'fdfaf316ae5ef8a31e0e59ce77fb63403aed41e9385a45f83698edb91124cf60'
+}
+const HZ=12000000,SLOT=480000,STOP=300
+const finite=(n)=>Number.isFinite(n), clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
+function sentFrame(slot,rpmMilli,adc){return {slot,rpmMilli,adc}}
+function field(s){assert(/^\d{1,16}$/.test(s));const n=Number(s);assert(Number.isSafeInteger(n)&&n>=0);return n}
+function matching(q,slot,start,end){return q[0]===slot&&q[1]===start&&q[2]===end}
+function chan(t,span,prior){
+ const [initial,final,high,ar,af,dr,df]=t;
+ assert(initial<=1&&final<=1&&high<=span&&ar<=65535&&af<=65535&&dr<=65535&&df<=65535)
+ assert.equal(ar+dr-af-df,final-initial)
+ if(ar+af+dr+df===0)assert.equal(high,initial*span)
+ if(prior!==undefined)assert.equal(initial,prior)
+ return {ending:final,ratio:high/span}
+}
+function validate(run,sent,prev,j1,j2,s,hits){
+ const [n,start,end,steps,rpm,h,...ram]=s
+ assert.equal(n,sent.slot);assert.equal(start,prev?.end??0)
+ assert(end>start&&end>=(n+1)*SLOT&&end<(n+1)*SLOT+200&&steps>(prev?.steps??0))
+ assert.equal(rpm,sent.rpmMilli);assert.equal(h,hits);assert(h<=99&&ram.length===8&&ram.every(x=>x<=255))
+ assert(j1?.length===17&&j2?.length===20&&matching(j1,n,start,end)&&matching(j2,n,start,end))
+ const a=chan(j1.slice(3,10),end-start,prev?.a.ending),b=chan(j1.slice(10,17),end-start,prev?.b.ending)
+ const [, , ,accepted,at,due,latch,p0,p1,p2,p3,p4,writes,writeAt,writeByte,rise,fall,edgeAt,timer,level]=j2
+ assert(accepted<=65535&&writes<=65535&&rise<=65535&&fall<=65535&&[p0,p1,p2,p3,p4,writeByte].every(x=>x<=255))
+ if(accepted)assert(start<=at&&at<=end&&latch+32===due&&due<=at)
+ else assert(j2.slice(4,12).every(x=>x===0))
+ if(writes)assert(start<=writeAt&&writeAt<=end)
+ else assert(writeAt===0&&writeByte===0)
+ if(rise+fall)assert(start<=edgeAt&&edgeAt<=end&&[1,2].includes(timer)&&level<=1&&(level?rise:fall)>0)
+ else assert(edgeAt===0&&timer===0&&level===0)
+ return {run,slot:n,start,end,steps,rpm,sentAdc:sent.adc,a,b,fuel:accepted?256*p4+p3:null,
+  acceptedAt:accepted?at:null,fall,angleCode:ram[3],cd:ram[0],maps:h}
+}
+function qualify(state,observed,run,slot,expectedStart,air,geometric=false){
+ if(!observed||observed.run!==run||observed.slot!==slot-1||observed.end!==expectedStart||
+    observed.start>=observed.end||observed.end-observed.start>SLOT+199||observed.slot<=state.consumed)
+  return {state:'NO_CONTIGUOUS_WINDOW',source:null,fuelGs:null,spark:null}
+ state.consumed=observed.slot
+ const source=observed,raw=observed.fuel
+ if(raw===null||!Number.isInteger(observed.acceptedAt)||observed.acceptedAt<observed.start||observed.acceptedAt>observed.end)
+  return {state:'FUEL_UNOBSERVED',source,fuelGs:null,spark:null}
+ const hz=observed.rpm/1000*6/120
+ if(!state.anchor&&raw>0&&air>=.3&&air<300&&(!geometric||hz>0))state.anchor={word:raw,gs:.84*air/14.7,perCycleG:geometric?.84*air/(14.7*hz):null}
+ if(!state.anchor)return {state:'NO_FUEL_ANCHOR',source,fuelGs:null,spark:null}
+ const ratio=raw/state.anchor.word
+ if(ratio>4)return {state:'FUEL_RATIO_OUTSIDE_MODEL',source,fuelGs:null,spark:null}
+ const gramsPerCycle=state.anchor.perCycleG===null?null:state.anchor.perCycleG*ratio
+ const fuelGs=gramsPerCycle===null?state.anchor.gs*ratio:gramsPerCycle*hz,spark=78-.75*observed.angleCode
+ if(!observed.fall)return {state:'SPARK_HYPOTHESIS_UNAVAILABLE',source,fuelGs,spark:null}
+ if(!finite(spark)||spark< -25||spark>55)return {state:'ANGLE_OUTSIDE_MODEL',source,fuelGs,spark:null}
+ return {state:'ACTIVE_HYPOTHESIS',source,fuelGs,spark,gramsPerCycle}
+}
+// Mirror the a8bf99f3 application plant; one A/B candidate changes only airflow/AFR integration.
+// Desktop binary/Windows transport are not invoked here.
+const geometricMode=(m)=>['geometry','loaded-geometry','cut-fuel','cut-spark'].includes(m)
+const AIR=Object.freeze({pA:101325,R:287.05,gamma:1.4,plenumM3:.003,displacementM3:.002494,ve:.68,cd:.65,seatDiameterM:.060,
+ throttleClosedMM2:10,bypassFixedMM2:4,bypassVariableMM2:24})
+function geometry(previousPa,rpm,ambientC,pedal,valve,dt){
+ const {pA,R,gamma,plenumM3,displacementM3,ve,cd,seatDiameterM,throttleClosedMM2,bypassFixedMM2,bypassVariableMM2}=AIR
+ const t=ambientC+273.15,rt=R*t,a=(throttleClosedMM2*1e-6+Math.PI*seatDiameterM**2/4*(pedal/100)**1.6),
+  bypass=(bypassFixedMM2+bypassVariableMM2*valve/100)*1e-6;
+ const critical=(2/(gamma+1))**(gamma/(gamma-1)),chokedPressure=critical*pA
+ const flux=p=>{
+  const beta=Math.max(p,chokedPressure)/pA
+  return cd*pA*Math.sqrt(Math.max(0,2*gamma/((gamma-1)*rt)*(beta**(2/gamma)-beta**((gamma+1)/gamma))))
+ }
+ const cylRate=p=>ve*displacementM3*rpm/120*p/rt
+ const old=previousPa??pA, factor=dt*rt/plenumM3
+ let lo=0,hi=pA
+ for(let i=0;i<48;i++){const mid=(lo+hi)/2;if(mid-old-factor*((a+bypass)*flux(mid)-cylRate(mid))>0)hi=mid;else lo=mid}
+ const pressure=(lo+hi)/2,f=flux(pressure),cyl=cylRate(pressure),fresh=(a+bypass)*f
+ return {pressure,throttleGs:1000*a*f,bypassGs:1000*bypass*f,cylinderGs:cyl*1000,
+  massResidualG:1000*((pressure-old)*plenumM3/rt-dt*(fresh-cyl))}
+}
+const even=(x)=>Math.trunc(x)%2===0&&x-Math.trunc(x)===.5?Math.trunc(x):Math.round(x)
+function analog(s,ntc){
+ const quant=(volts,div,offset=0)=>clamp(even((volts-offset)/div),0,1023)
+ const temp=v=>ntc.reduce((best,t,i)=>Math.abs(t-even(v))<Math.abs(ntc[best]-even(v))?i:best,0)
+ const flow=s.throttleGs+s.bypassGs,v=flow>0?clamp(1.90+.215*flow**.515,1.90,5.05):1.90
+ return [quant(v,.003175,1.899),quant(.5+4.3*s.pedal/100,.005),quant(s.battery,.017025),quant(s.lambdaV,.00125),temp(s.intake),temp(s.ect)]
+}
+function initial(pedal,intake,noLoad){return {rpm:0,valve:75,throttleGs:0,bypassGs:0,lambdaV:.45,battery:12.6,ect:82,afr:14.7,fan:false,
+ pedal,intake,load:noLoad?0:11,time:0}}
+function step(s,starter,cmd,mode,ntc){
+ const stock=mode==='stock', geom=geometricMode(mode), fixed=geom||mode==='candidate', states=[]
+ for(let i=0;i<4;i++){
+  const rpm=s.rpm,dt=.01,pedal=s.pedal,load=s.load
+  s.time+=dt
+  const running=rpm>350,warm=clamp((s.ect-10)/60,0,1),target=1150*(1-warm)+850*warm,base=68*(1-warm)+28*warm
+  let kick=0
+  if(!stock&&cmd?.source&&running&&pedal<3&&s.ect>=75&&s.ect<=95){
+   const desired=100*clamp(.5+.85*(cmd.source.b.ratio-cmd.source.a.ratio-.2896),0,1)
+   s.valve+=(desired-s.valve)*(1-Math.exp(-dt/.18))
+  }else if(stock&&running&&pedal<3){
+   const err=target-rpm;s.integral=clamp((s.integral??0)+err*.28*dt,-25,62);
+   const anti=rpm<680?35:rpm<760?16:0
+   s.valve=clamp(base+err*.14+s.integral+anti,12,98);kick=clamp(err*.045,-4,14)
+  }else s.valve=clamp(base+(pedal>25?12:0),12,98)
+  const r=fixed?rpm:Math.max(rpm,starter?180:0)
+  const ve=.72+.16*Math.min(1,r/4200)-.06*Math.max(0,(r-5200)/1300),factor=.002*r*ve*16
+  let massResidualG=0
+  if(geom){
+   const x=geometry(s.manifoldPa,rpm,s.intake,pedal,s.valve,dt)
+   s.manifoldPa=x.pressure;s.throttleGs=x.throttleGs;s.bypassGs=x.bypassGs;s.cylinderGs=x.cylinderGs;massResidualG=x.massResidualG
+  }else if(fixed||running||starter){
+   s.throttleGs+=(factor*(.06+.94*.76*(pedal/100)**1.35)-s.throttleGs)*.1
+   s.bypassGs+=(factor*.94*.24*s.valve/100-s.bypassGs)*.1
+  }else s.throttleGs=s.bypassGs=0
+  const air=geom?s.cylinderGs:s.throttleGs+s.bypassGs
+  const cut=(running&&pedal<2&&rpm>1800)||rpm>=6500||(!running&&!starter)
+  if(!fixed){
+   if(cut)s.afr=running?22:14.7
+   else s.afr+=(clamp(14.7/Math.max(.7,(1+.42*(1-warm))*(pedal>75?1.14:1)*(s.trim??1)),11,18.5)-s.afr)*.06
+  }
+  const fuel=mode==='cut-fuel'?0:geom&&cmd?.gramsPerCycle!=null?cmd.gramsPerCycle*rpm*6/120:cmd?.fuelGs??0
+  if(!stock)s.afr+=(clamp(fuel>0?air/fuel:24,8,24)-s.afr)*.06
+  const canBurn=mode!=='cut-spark'&&cmd?.state==='ACTIVE_HYPOTHESIS'
+  const regulate=stock&&running&&!cut&&s.ect>50&&pedal<75
+  let o2Target=!stock?(canBurn&&fuel>0?clamp(.49+.39*Math.tanh((14.7-s.afr)*2.7),.07,.88):.07):
+   cut?.07:pedal>=75&&running?.88:running?(s.afr<14.2?.72:.52):.45
+  if(regulate){
+   const hz=clamp(.55+(rpm-800)/3000,.55,2),dither=.28*Math.sin(2*Math.PI*hz*s.time)
+   o2Target=.49+.39*Math.tanh((14.7-s.afr-dither)*5.8)
+   s.trim=clamp((s.trim??1)+(.45-s.lambdaV)*.04*dt,.85,1.15)
+  }
+  // Legacy FuelCut is used only as the lambda filter timing input by the coupled desktop profile.
+  s.lambdaV+=(o2Target-s.lambdaV)*dt*(regulate||cut?12:6)
+  const starterNm=starter&&rpm<550?68:0
+  const brakeNm=load/100*(load<=50?18:58+(load-50)*1.55)*Math.min(1,(rpm/900)**1.2)
+  let combustionNm,work,residual=0,loss,airLimited=false
+  if(stock){
+   const spark=clamp(9+rpm/6500*24-pedal/100*6+(1-warm)*3+kick,4,40)
+   const eff=Math.max(.65,1-((spark-24)/45)**2)+(running&&pedal<3&&rpm<target-40?.14:0)
+   combustionNm=cut?0:Math.min(245,(air*5.2+8.5)*eff);loss=8+.016*rpm+brakeNm
+   s.rpm=clamp(rpm+(starterNm+combustionNm-loss)/.22*dt*30/Math.PI,0,6800);work=combustionNm*(rpm+s.rpm)/2*Math.PI/30*dt
+  }else{
+   const frictionNm=6+.013*rpm,pumpingNm=(2+.003*rpm)*(1-.7*pedal/100)
+   const x=advanceTorque({rpm,dt,airGs:air,fuelGs:fuel,sparkDeg:canBurn?cmd.spark:null,fuelEnabled:fuel>0,sparkEnabled:canBurn,
+    starterNm,brakeNm,frictionNm,pumpingNm})
+   s.rpm=x.rpm;combustionNm=x.combustionNm;work=x.combustionJ;residual=x.residualJ;loss=frictionNm+pumpingNm+brakeNm
+   airLimited=canBurn&&air/14.7<fuel
+  }
+  if(s.ect>=97)s.fan=true;else if(s.ect<=91)s.fan=false
+  let heat=running?(.18+air*.018)*(cut?.6:1):0
+  if(!stock&&combustionNm<=0)heat=0
+  const tstat=s.ect>=88?1:s.ect<82?.35:.35+.65*(s.ect-82)/6
+  s.ect=clamp(s.ect+(heat-(s.fan?.028:.0085)*tstat*(s.ect-s.intake))*dt,s.intake,122)
+  const volts=starter&&s.rpm<450?10.1:s.rpm>650?14-(s.fan?.35:0):12.6
+  s.battery+=(volts-s.battery)*.08
+  states.push({air,massResidualG,loss,combustionNm,work,residual,airLimited,starterNm,shaftNm:starterNm+combustionNm-loss})
+ }
+ return {adc:analog(s,ntc),states}
+}
+function aggregate(m,k){
+ const q=m[k];if(!q)return;
+ for(const name of ['rpm','guest','air','nm','loss','net','work','fuel','afr','ect'])q[name]=Math.round(q[name]*10000)/10000
+}
+async function execute(mode,exe,dir,ntc,cfg){
+ const id=mode+'-native',obs=spawn(exe,['stand_zero.boot.csv'],{cwd:dir,stdio:['pipe','pipe','pipe']})
+ obs.stdin.on('error',()=>{})
+ const completion=new Promise((ok,bad)=>{obs.once('error',bad);obs.once('close',ok)})
+ const reader=createInterface({input:obs.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]()
+ let stdErr='';obs.stderr.on('data',b=>{if(stdErr.length<400)stdErr+=b.toString().slice(0,400)})
+ const guard=setTimeout(()=>obs.kill(),50000)
+ const gate={consumed:-1,anchor:null},s=initial(cfg.pedal,20,cfg.load===0)
+ let previous=null,cleanOff=false,released=null,starterStop=50,terminal=null
+ const recap={states:{},afterReleaseStates:{},afterReleaseFrames:0,positiveWorkWindows:0,afterReleasePositiveWorkWindows:0,afterReleaseNetPositiveWindows:0,
+  afterReleaseWorkJ:0,afterReleaseAirLimitedWindows:0,maxRpm:0,maxGuestRpm:0,maxAbsResidualJ:0,maxManifoldMassResidualG:0,acceptedNativeFrames:0,freePositiveCombustionFrames:0,postStarterLowest:Infinity,postStarterCountdown:0,postStarterContinuousFrames:0,lastDuringHoldout:null,lastAfterHoldout:null,lastConfirmed:null,samples:[]}
+ try{
+  for(let slot=0;slot<STOP;slot++){
+   s.load=mode==='loaded-geometry'&&slot>=120&&slot<170?30:cfg.load;
+   if(s.rpm>650)starterStop=0
+   const starter=slot<starterStop
+   if(!starter&&released===null)released=slot
+   const cmd=mode==='stock'?null:qualify(gate,previous,id,slot,previous?.end??0,geometricMode(mode)?s.cylinderGs??0:s.throttleGs+s.bypassGs,geometricMode(mode))
+   const dyn=step(s,starter,cmd,mode,ntc), rpm=even(s.rpm*1000),adc=dyn.adc
+   const w=dyn.states.at(-1),work=dyn.states.reduce((a,b)=>a+b.work,0);
+   assert(rpm>=0&&rpm<=6800000)
+   const sent=sentFrame(slot,rpm,adc)
+   const m={slot,sourceSlot:cmd?.source?.slot??null,status:cmd?.state??'MODEL_STOCK',rpm:rpm/1000,guest:0,air:w.air,loss:w.loss,nm:w.combustionNm,
+    net:w.shaftNm,work,afr:s.afr,fuel:cmd?.fuelGs??0,ect:s.ect,starter,manifoldKPa:s.manifoldPa?Math.round(s.manifoldPa/100)/10:null,load:s.load,mafAdc:adc[0],lambdaAdc:adc[3]}
+   obs.stdin.write('1 '+[rpm,...adc].join(' ')+'\n')
+   let j1=null,j2=null,snap=null,hits=0
+   for(let i=0;i<103;i++){
+    const q=await reader.next()
+    if(q.done){
+     // Published only as a bounded fault classification; no raw log or caller path.
+     const fault=stdErr.match(/^VM_FAULT cycle=(\d+) pc=0x([0-9a-f]+) reset=(\d+) watchdog=(\d+) drops=(\d+) overruns=(\d+) collisions=(\d+)/i)
+     terminal={slot,requestedRpm:rpm/1000,cause:fault?'VM_REPORTED_FAULT':'TERMINATED_BEFORE_S',
+      pc:fault?.[2]?.toUpperCase()??null,reset:fault?Number(fault[3]):null,otherCounters:fault?fault.slice(4).map(Number):null};
+     break;
+    }
+    const [kind,...v]=q.value.split(' '),row=v.map(field)
+    if(kind==='J1'){assert(!j1);j1=row}
+    else if(kind==='J2'){assert(!j2);j2=row}
+    else if(kind==='H'){assert(row.length===6);hits++}
+    else if(kind==='S'){snap=validate(id,sent,previous,j1,j2,row,hits);break}
+    else throw Error('unexpected output')
+   }
+   if(terminal)break
+   assert(snap);previous=snap;recap.acceptedNativeFrames++
+   recap.states[m.status]=(recap.states[m.status]??0)+1
+   recap.maxRpm=Math.max(recap.maxRpm,m.rpm);recap.maxGuestRpm=Math.max(recap.maxGuestRpm,m.guest=snap.cd*40)
+   recap.maxAbsResidualJ=Math.max(recap.maxAbsResidualJ,...dyn.states.map(x=>Math.abs(x.residual)))
+   if(work>0)recap.positiveWorkWindows++
+   recap.maxManifoldMassResidualG=Math.max(recap.maxManifoldMassResidualG,...dyn.states.map(x=>Math.abs(x.massResidualG)))
+   if(!starter){
+    recap.postStarterLowest=Math.min(recap.postStarterLowest,m.rpm);
+    if(m.rpm>350){recap.postStarterCountdown++;recap.postStarterContinuousFrames=Math.max(recap.postStarterContinuousFrames,recap.postStarterCountdown)}else recap.postStarterCountdown=0;
+    if(work>0&&m.rpm>350)recap.freePositiveCombustionFrames++;
+    recap.afterReleaseFrames++;recap.afterReleaseStates[m.status]=(recap.afterReleaseStates[m.status]??0)+1
+    if(work>0)recap.afterReleasePositiveWorkWindows++
+    if(w.shaftNm>0)recap.afterReleaseNetPositiveWindows++
+    if(dyn.states.some(x=>x.airLimited))recap.afterReleaseAirLimitedWindows++
+    recap.afterReleaseWorkJ+=work
+   }
+   if([0,1,30,48,49,50,51,54,60,65,70,80,90,100,110,120,140,160,170,174,175,190,219].includes(slot)||slot===released)
+    recap.samples.push(m)
+   if(slot===169)recap.lastDuringHoldout=m;if(slot===219)recap.lastAfterHoldout=m;
+   recap.lastConfirmed=m
+  }
+  if(!terminal){
+   obs.stdin.end('0 0 0 0 0 0 0 0\n')
+   const last=await reader.next();assert(!last.done);assert.equal(last.value,'OFF '+STOP+' '+previous.end)
+   assert((await reader.next()).done);cleanOff=true
+  }
+  const code=await completion;
+  assert(terminal?code!==0:code===0)
+  for(const v of recap.samples)aggregate({v},'v');aggregate(recap,'lastConfirmed')
+  return {mode,cleanOff,code,terminal,firstStarterOffSlot:released,modelFuelAnchorGs:gate.anchor?.gs??null,modelFuelAnchorGPerCycle:gate.anchor?.perCycleG??null,...recap}
+ }finally{clearTimeout(guard);if(obs.exitCode===null)obs.kill()}
+}
+function selftest(){
+ const stationary=geometry(null,0,20,0,50,.01);assert(stationary.cylinderGs===0&&stationary.pressure>101324.999);
+ const narrow=geometry(60000,550,20,0,0,.01),wide=geometry(60000,550,20,0,100,.01);
+ assert(wide.bypassGs>narrow.bypassGs&&wide.cylinderGs>narrow.cylinderGs&&Math.abs(wide.massResidualG)<1e-10);
+
+ const g={consumed:-1,anchor:null},v={run:'a',slot:0,start:0,end:SLOT,fuel:100,acceptedAt:400000,fall:1,angleCode:75,a:{ratio:.4},b:{ratio:.7}}
+ assert.equal(qualify(g,v,'b',1,SLOT,3).state,'NO_CONTIGUOUS_WINDOW')
+ const cmd=qualify(g,v,'a',1,SLOT,3);assert.equal(cmd.state,'ACTIVE_HYPOTHESIS')
+ assert.equal(qualify(g,v,'a',1,SLOT,3).state,'NO_CONTIGUOUS_WINDOW')
+ let a=Object.assign(initial(0,20,false),{rpm:300,throttleGs:.77,bypassGs:.82}),b={...a}
+ const cr={state:'FUEL_UNOBSERVED',source:null,fuelGs:null,spark:null},ntc=[0]
+ const x=step(a,false,cr,'baseline',ntc),y=step(b,false,cr,'candidate',ntc)
+ assert.equal(x.states.at(-1).air,0);assert(y.states.at(-1).air>0);assert.equal(y.states.at(-1).work,0)
+ assert(a.rpm<300&&b.rpm<300);assert.equal(x.states.at(-1).starterNm,0);assert.equal(y.states.at(-1).starterNm,0)
+}
+selftest()
+if(process.argv[2]==='--selftest'){console.log('PASS: candidate pumps during unpowered rotation without crank torque, fabricated combustion or stale VM data');process.exit(0)}
+assert.equal(process.platform,'linux');assert.equal(process.arch,'x64')
+assert(process.argv.length===4||process.argv.length===5,'Usage: node linux-engine-start-stall.mts EXACT_LINUX_WORKER PRIVATE_RUNTIME_DIR [pedalPct]')
+const [exe,dir]=process.argv.slice(2,4).map(x=>resolve(x))
+const pedal=Number(process.argv[4]??'0');assert(Number.isInteger(pedal)&&pedal>=0&&pedal<=100)
+function pins(){
+ for(const [key,expected] of Object.entries(PINS)){
+  const path=key==='observer'?exe:join(dir,key)
+  assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'),expected,'Mismatch: '+key)
+ }
+}
+pins();const profile=JSON.parse(readFileSync(join(dir,'normal_dme31.json'),'utf8'))
+assert(Array.isArray(profile.ntc)&&profile.ntc.length===1024&&profile.ntc.every(finite))
+const cfg={pedal,load:11,intake:20,ect:82,crankLimitS:2,crankMaxMotorRpm:550,earlyReleaseRpm:650}
+const baseline=await execute('candidate',exe,dir,profile.ntc,cfg)
+const candidate=await execute('geometry',exe,dir,profile.ntc,cfg)
+const holdout=await execute('loaded-geometry',exe,dir,profile.ntc,cfg)
+const fuelOff=await execute('cut-fuel',exe,dir,profile.ntc,cfg)
+const sparkOff=await execute('cut-spark',exe,dir,profile.ntc,cfg)
+pins()
+const pass=(m)=>m.cleanOff&&m.postStarterContinuousFrames>=125&&m.freePositiveCombustionFrames>=100
+const negative=(m)=>m.afterReleasePositiveWorkWindows===0&&m.postStarterContinuousFrames<125
+console.log(JSON.stringify({schema:'native-linux-b25-geometric-catch/v1',applicationPin:'a8b94d86aa932ecc9c34c583e4b9036f85fd354f',
+ preregistration:'0bc27c7f2f0ed7438a83b8ec086eadea43a086d9',status:pass(candidate)&&pass(holdout)&&negative(fuelOff)&&negative(sparkOff)?'VIRTUAL_CATCH_VERIFIED':'BOUNDARY_ONLY',AIR,
+ platform:'Linux x86-64, isolated application model port with exact unchanged worker; not Windows/AppContainer',clockHz:HZ,cfg,
+ unchangedRuntime:true,baseline,candidate,holdout,fuelOff,sparkOff},null,2))
