@@ -5,7 +5,7 @@ function load(p,requireHook=require){
  const e={};new Function('exports','require',js)(e,requireHook);return e
 }
 const {canReadDtc,checkedFaults}=load('dme31Fault.ts')
-const {checkChannels}=load('Dme31Guided.tsx',id=>id==='react'||id==='./dme31Data'?{}:require(id))
+const {checkChannels,planSampleStatus}=load('Dme31Guided.tsx',id=>id==='react'||id==='./dme31Data'?{}:require(id))
 const run='1'.repeat(32),dtc={run,epoch:3,readId:'test',responseTick:20,records:[]}
 const running={source:'STOCK_B25_DME31_WINDOWS',kind:'DME31_VM',status:'LIVE',run,capabilities:{readDtc:true}}
 const reads=(d,view=running,epoch=3)=>checkedFaults({...view,dtc:{...dtc,...d}},run,epoch)
@@ -30,4 +30,12 @@ assert.equal(checks.filter(s=>s.job===sample.job).length,1)
 assert.equal(checks.find(s=>s.job===sample.job).observation,sample)
 assert.equal(checks.find(s=>s.job==='STATUS_LMM_VOLT').observation,undefined)
 assert.equal(checkChannels([],[]).length,0)
+assert.equal(planSampleStatus(undefined,100),'MISSING')
+assert.equal(planSampleStatus(sample,100),'STALE')
+assert.equal(planSampleStatus({...sample,receivedAt:0},849),'FRESH')
+assert.equal(planSampleStatus({...sample,receivedAt:0},850),'STALE')
+assert.equal(planSampleStatus({...sample,receivedAt:901},900),'STALE')
+assert.equal(planSampleStatus({...sample,receivedAt:NaN},100),'STALE')
+assert.deepEqual(checkChannels(['mixture'],[]).map(x=>x.job),
+ ['STATUS_MOTORTEMPERATUR','STATUS_L_SONDE','STATUS_DKP_VOLT','STATUS_LMM_VOLT','STATUS_MOTORDREHZAHL'])
 console.log('PASS one-DME plan, channel deduplication, no stale/foreign/incomplete fault acceptance, confirmed empty and records distinct')

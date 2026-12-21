@@ -11,3 +11,17 @@
 @media(max-width:570px){.disStationBody{display:block}.disStationBody>nav{flex-direction:row;overflow:auto;border:0;border-bottom:1px solid var(--di-line)}.disStationBody>nav h3{display:none}.disStation .disStep{white-space:nowrap}.disProfile span:last-child{margin-left:0}.disWorkPane{padding:.6rem}.disFoot{gap:.3rem}.disSelectDetail{grid-template-columns:minmax(0,1fr)}}
 .disCoInput{display:flex;align-items:center;gap:.6rem;margin:.5rem 0;color:var(--ink,#d9e9eb)}
 .disCoInput input{width:4.5em;text-align:center;font-variant-numeric:tabular-nums}
+
+.disGuidedPlan{max-width:66rem}
+.disStation .disChecks fieldset{border:1px solid var(--di-line);padding:.55rem;margin:.45rem 0 .65rem}
+.disCheckChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13.5rem),1fr));gap:.32rem .7rem}
+.disCheckChoices label{display:block}
+.disStation .disCheckChoices input[type=checkbox]{width:auto;height:auto;vertical-align:middle}
+.disStation .disCheckSummary,.disStation .disCheckSource,.disCheckFault{margin:.55rem 0}
+.disCheckSource{overflow-wrap:anywhere}
+.disCheckSteps{padding:0 0 0 1.55rem;display:grid;gap:.38rem}
+.disCheckSteps>li{border:1px solid var(--di-line);border-radius:3px;padding:.55rem;background:var(--di-panel)}
+.disCheckSteps>li[data-next=true]{border-left:4px solid var(--di-green)}
+.disCheckStepHead,.disCheckActions{display:flex;align-items:center;gap:.38rem;flex-wrap:wrap}
+.disCheckStepHead>span{font-size:.72rem;color:var(--di-green)}
+.disCheckValue,.disCheckActions{margin-top:.38rem}

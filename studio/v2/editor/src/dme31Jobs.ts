@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react'
 import {namedJob} from './dme31Data'
 import type {Dme31Catalog} from './dme31Data'
 import {shortTestReport} from './dme31Fault'
@@ -9,7 +10,7 @@ export type DisJobDiscovery={id:string,label:string,kind:DisKind,available:boole
 export type DisJobResult={jobId:string,kind:DisKind,status:'OK'|'READ'|'VERIFIED_EMPTY'|'UNAVAILABLE'|'BLOCKED',message:string,rows:readonly {label:string,value:string}[],run?:string,epoch?:string}
 export type DisJobsViewProps={
  jobs:readonly DisJobDiscovery[],result:DisJobResult|null,busyJobId:string|null,onExecute:(jobId:string)=>void,
- tools?:{onShortTest?:()=>void,onFaults?:()=>void,onValues?:()=>void,onPlan?:()=>void,onExport?:()=>void,onEnd?:()=>void,connected?:boolean,
+ tools?:{onShortTest?:()=>void,onFaults?:()=>void,onValues?:()=>void,onPlan?:()=>void,plan?:ReactNode,onExport?:()=>void,onEnd?:()=>void,connected?:boolean,
   training?:{active:boolean,canStart:boolean,onStart:()=>void,onReset:()=>void,coInput?:{value:string,onChange:(value:string)=>void}}}
 }
 export type DisContext={linked:boolean,selected:boolean,run:string|null,busy:boolean,training:boolean,

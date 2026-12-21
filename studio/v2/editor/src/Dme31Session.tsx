@@ -5,6 +5,7 @@ import {appendFaultHistory,closeFaultHistory,emptyFaultHistory,openFaultHistory}
 import type {FaultHistory,FaultRun} from './dme31FaultHistory'
 import {download} from './project'
 import {FaultMemory,GuidedPlan} from './Dme31Guided'
+import type {FaultResult} from './dme31Fault'
 import {discoverDisJobs,disCurrentReport,disIdentity as identity,disInfo,disLifecycle,disNativeRead,disResult,newDisTraining,pinnedReply as pins,runPattern,simulateDisJob,validDisSample as valid} from './dme31Jobs'
 import type {DisJobResult,DisJobsViewProps,DisTraining,DisWatermark,Reply,Sample} from './dme31Jobs'
 import {disArchiveSpeed,disEngineModelRead} from './disLocalDiagnostics'
@@ -26,6 +27,7 @@ export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boo
  const expiry=useRef<ReturnType<typeof setTimeout>|null>(null)
  const epochFloor=useRef(0)
  const watermark=useRef(new Map<string,DisWatermark>())
+ const planStamp=useRef(new Map<string,{epoch:number,tick:number,at:number}>())
  const [log,setLog]=useState(savedFaultHistory)
  function faultHistory(next:FaultHistory){if(next!==savedFaultHistory){savedFaultHistory=next;setLog(next)}}
  const shortRequested=useRef(false)
@@ -72,6 +74,9 @@ export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boo
    if(observed){
     epochFloor.current=observed.epoch
     for(const s of observed.samples){
+     const stamp=planStamp.current.get(s.job)
+     if(!stamp||stamp.epoch<observed.epoch||stamp.epoch===observed.epoch&&stamp.tick<s.responseTick)
+      planStamp.current.set(s.job,{epoch:observed.epoch,tick:s.responseTick,at:performance.now()})
      const before=watermark.current.get(s.job)
      if(!before||s.responseTick>before.tick)watermark.current.set(s.job,{epoch:observed.epoch,tick:s.responseTick})
     }
@@ -104,7 +109,7 @@ export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boo
  async function start(){
    if(!linked||!selected||command.current||session.current||training.current)return
    if(route.current?.id!=='INITIALISIERUNG')setResult(null)
-   watermark.current.clear();epochFloor.current=0
+   watermark.current.clear();planStamp.current.clear();epochFloor.current=0
    setExportMessage('');shortRequested.current=true;command.current=true;setBusy(true);setData(null);fail('');save({});setChannel('');show('Связь')
    const g=++generation.current
    try{const v=await call('start');if(g!==generation.current){if(v.run&&!term(v))void call('end/'+v.run).catch(()=>{});return}session.current=term(v)?null:v.run;accept(v)}
@@ -192,11 +197,29 @@ export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boo
   (!observed||result.run!==observed.run||result.epoch&&!epochs.some(e=>String(e)===result.epoch))
  const foreignModel=result?.kind==='MODEL'&&result.run&&result.run!==engineModel?.run
  const currentResult=staleNative||foreignModel?null:result
+ const discovery=discoverDisJobs(catalog,{linked,selected,run:session.current,busy:busy||!!busyJobId,training:!!trainer,local:trainer?.local,coInput,engineModel})
+ const planReport=observed?.run&&!trainer?disCurrentReport(observed,observed.run,epochFloor.current):null
+ const evidence=planReport?{run:planReport.run,epoch:planReport.epoch,samples:planReport.samples.flatMap(s=>{
+  const stamp=planStamp.current.get(s.job)
+  return stamp&&stamp.epoch===planReport.epoch&&stamp.tick===s.responseTick?[{...s,receivedAt:stamp.at}]:[]
+ })}:null
+ const planFault:FaultResult=planReport&&planReport.fault.readId===planReport.run+':'+planReport.epoch&&
+  (planReport.fault.status==='READ'||planReport.fault.status==='VERIFIED_EMPTY')
+  ?{status:planReport.fault.status,records:planReport.fault.records??[],reason:''}
+  :{status:planReport?.fault.status==='PENDING'?'PENDING':'UNAVAILABLE',records:[],reason:planReport?.fault.reason||'Текущее чтение не подтверждено.'}
+ function openPlanData(tab:string,job?:string){
+  if(job)setChannel(job)
+  show(tab)
+  document.activeElement?.closest('section[aria-label="Сеанс диагностики"]')?.querySelector('.disWork')?.scrollIntoView({block:'nearest'})
+ }
+ const planProps={evidence,fault:planFault,show:openPlanData,pending:busyJobId,result:currentResult,
+  canMeasure:(job:string)=>discovery.some(j=>j.id===job&&j.available&&j.kind==='NATIVE_VM'),
+  onMeasure:(job:string)=>{if(discovery.some(j=>j.id===job&&j.available&&j.kind==='NATIVE_VM'))execJob(job)}}
  const jobsProps:DisJobsViewProps={
-  jobs:discoverDisJobs(catalog,{linked,selected,run:session.current,busy:busy||!!busyJobId,training:!!trainer,local:trainer?.local,coInput,engineModel}),
+  jobs:discovery,
   result:currentResult,busyJobId,onExecute:execJob,
   tools:{onShortTest:linked&&selected&&!busy&&!session.current&&!trainer?()=>execJob('INITIALISIERUNG'):undefined,
-   onFaults:()=>show('Ошибки'),onValues:()=>show('Текущие значения'),onPlan:()=>show('Тест-план'),
+   onFaults:()=>show('Ошибки'),onValues:()=>show('Текущие значения'),onPlan:()=>show('Тест-план'),plan:<GuidedPlan {...planProps} embedded/>,
    onExport:canExport()?exportReport:undefined,onEnd:linked&&!!session.current&&!busy?()=>execJob('DIAGNOSE_ENDE'):undefined,
    connected:!!id,training:{active:!!trainer,canStart:!trainer&&!session.current&&!busy&&!busyJobId,onStart:beginTraining,onReset:resetTraining,
     coInput:{value:coInput,onChange:changeCo}}}
@@ -224,7 +247,7 @@ export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boo
    <Graph points={points}/>
    <table aria-label="Свежие ответы DME31"><thead><tr><th>Параметр</th><th>Значение</th><th>RAW</th><th>Такт ответа / слот</th></tr></thead><tbody>{current.map(s=><tr key={s.job}><td>{namedJob(s.job)?.title}</td><td>{s.display} {namedJob(s.job)?.displayUnit}</td><td>{s.raw}</td><td>{s.responseTick} / {s.slot}</td></tr>)}</tbody></table></>:<p>{currentText}. Архив и модель сюда не подставляются.</p>}</>}
   {tab==='Ошибки'&&<><FaultMemory fault={fault} canRead={readAllowed}/><FaultHistoryPanel history={log}/></>}
-  {tab==='Тест-план'&&<GuidedPlan samples={current} fault={fault} show={show}/>}
+  {tab==='Тест-план'&&<GuidedPlan {...planProps}/>}
 
   </div></div>
  </section>
