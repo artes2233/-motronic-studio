@@ -1,20 +1,24 @@
 import React,{useMemo,useState} from 'react'
-import {coverage,download,groups,maps,scalars} from './project'
+import {coverage,download,groups,maps,scalars,sha} from './project'
 import {describe,exportCoverage,filterEntries,fmt,makeExplorer,summary} from './ecuPassportModel'
 import type {Entry,Explorer} from './ecuPassportModel'
 import {sources} from './ecuExplorerEvidence'
+import {bindCoverage,exportGap,isMap} from './calibrationGapModel'
+import {exactB25Coverage} from './coverageGapEvidence'
+import CoverageGapPanel from './CoverageGapPanel'
 const catalog=makeExplorer(maps,scalars,coverage)
 const totals=summary(catalog)
+const gap=bindCoverage(exactB25Coverage,catalog,sha)
 const group=(e:Entry)=>groups[e.category]??e.category
 const kindNames={all:'Весь каталог',map:'Карты · 99',field:'Поля · 51',maf:'ДМРВ · отдельно'}
-const filters={all:'Любые',read:'Есть наблюдение B25',causal:'Доказан эффект в VM',units:'Подтверждена входная шкала'}
+const filters={all:'Любые',read:'Есть наблюдение B25',causal:'Доказан эффект в VM',units:'Подтверждена входная шкала',missing:'Не наблюдалась в точном B25',unknown:'Нет штатного плана проверки'}
 const descriptionText={evidence:'Назначение связано с источником',label:'Подпись каталога, не доказательство назначения',layout:'Подтверждено только статическое место'}
 const Anchor=({url,children}:{url:string;children:React.ReactNode})=><a href={url} target="_blank" rel="noreferrer">{children} ↗</a>
 
 function Details({item:e,data:x,onLocate,onMode}:{item:Entry;data:Explorer;onLocate:(e:Entry)=>void;onMode:(id:string)=>void}){
- const d=describe(e,x),p=e.proof
+ const d=describe(e,x),p=e.proof,proofGap=gap?.byId.get(e.id)
  const unitLabel=d.units==='rpm_axis_only'?'Ось CD: об/мин; тело карты — RAW':d.units==='input_voltage_only'?'Вольты на входной шкале DME31, не единицы выхода':'Единицы не подтверждены'
- const stockRead=d.hits.length?'Есть в матрице B25':p?'Отдельный архивный свидетель B25':e.kind==='map'&&x.archiveStatus==='valid'?'В этой матрице B25 не наблюдалось':'Архивного наблюдения не привязано'
+ const stockRead=proofGap&&isMap(proofGap)&&proofGap.readPhase?'Есть прямое архивное чтение B25':d.hits.length?'Есть в матрице B25':p?'Отдельный архивный свидетель B25':e.kind==='map'&&x.archiveStatus==='valid'?'В этой матрице B25 не наблюдалось':'Архивного наблюдения не привязано'
  return <section className="epDetail" aria-label="Карточка ЭБУ" data-passport-entry={e.id}>
   <div className="epDetailTop"><div><small>{group(e)}{e.mapId?' · #'+e.mapId:''}</small><h2><code>{e.tag}</code> {e.title}</h2></div>
    <button onClick={()=>onLocate(e)}>{e.kind==='field'?'Показать поле в HEX':e.kind==='maf'?'Открыть таблицу ДМРВ':'Открыть карту в редакторе'}</button></div>
@@ -23,9 +27,10 @@ function Details({item:e,data:x,onLocate,onMode}:{item:Entry;data:Explorer;onLoc
   <dl className="epStatus">
    <div><dt>Описание</dt><dd data-evidence="description">{descriptionText[e.description]}</dd></div>
    <div><dt>Чтение</dt><dd data-evidence="reads">{stockRead}</dd></div>
-   <div><dt>Причинное влияние</dt><dd data-evidence="effect">{d.causal?'Доказано в указанном виртуальном A/B/A':'Причинное влияние не подтверждено'}</dd></div>
+   <div><dt>Причинное влияние</dt><dd data-evidence="effect">{d.causal?'Доказано в указанном виртуальном A/B/A':proofGap?.impact?'Отдельное доказательство в указанном объёме':'Причинное влияние не подтверждено'}</dd></div>
    <div><dt>Единицы</dt><dd data-evidence="units">{unitLabel}</dd></div>
   </dl>
+  {gap&&<CoverageGapPanel bound={gap} item={e} onMode={onMode}/>}
   {p?<section className="epProof" aria-label="Архивная цепочка">
    <h3>От адреса к наблюдаемой величине</h3><p>{p.path}</p>
    <h3>Сценарий <code>{p.reference}</code></h3><p>{p.condition}</p><p className="epMuted">{p.scope}</p>
@@ -63,28 +68,41 @@ function Details({item:e,data:x,onLocate,onMode}:{item:Entry;data:Explorer;onLoc
 
 export default function EcuExplorer({onLocate}:{onLocate:(e:Entry)=>void}){
  const [query,search]=useState(''),[kind,setKind]=useState('all'),[only,setOnly]=useState('all'),[selected,select]=useState('map:F0FC')
- const results=useMemo(()=>filterEntries(catalog,query,kind,only),[query,kind,only])
+ const results=useMemo(()=>{
+  if(gap&&['read','causal','missing','unknown'].includes(only))return filterEntries(catalog,query,kind,'all').filter(e=>{
+   const r=gap.byId.get(e.id)
+   if(only==='read')return r&&isMap(r)?!!r.readPhase:describe(e,catalog).observed
+   if(only==='causal')return !!r?.impact
+   if(only==='missing')return !!r&&isMap(r)&&!r.readPhase
+   return !!r&&(!isMap(r)||!r.matrix)
+  })
+  return filterEntries(catalog,query,kind,only)
+ },[query,kind,only])
  const item=results.find(e=>e.id===selected)??results[0]
  const byMode=(id:string)=>{setKind('map');setOnly('all');search(id)}
  return <section className="ecuPassport" aria-label="Паспорт карт ЭБУ">
   <div className="epHeader"><div><small className="epArchive">АРХИВ · ТОЛЬКО ЧТЕНИЕ</small><h2>Паспорт карт ЭБУ</h2><p>Bosch 405 · B25 7951. Объясняет, что известно по каждой записи, а не показывает LIVE.</p></div>
-   <button onClick={()=>download('B25_coverage_report.json',exportCoverage(catalog))}>↓ Покрытие JSON</button></div>
+   <div className="epPlanActions">{gap&&<button onClick={()=>download('B25_exact_calibration_coverage.json',exportGap(gap))}>↓ Полнота B25 JSON</button>}
+   <button onClick={()=>download('B25_coverage_report.json',exportCoverage(catalog))}>↓ Покрытие JSON</button></div></div>
   <div className="epTotals" aria-label="Сводка паспорта">
    <span><b>{totals.maps}</b> карт + <b>{totals.fields}</b> статических полей</span><span><b>{totals.stockMatrixMaps??'—'} / 99</b> читались в штатной матрице</span>
-   <span><b>{totals.zeroCalObservedMaps} / 99</b> читались в Zero Cal · другой образ</span><span><b>{totals.provenCausalMaps}</b> карта с причинным доказательством VM в паспорте</span>
+   <span><b>{totals.zeroCalObservedMaps} / 99</b> читались в Zero Cal · другой образ</span>
+   {gap?<><span><b>{gap.count.archivedReads} / 99</b> exact B25, архив Linux 8 МГц · {gap.count.labOnly} только стенд · {gap.count.notObserved} не наблюдались</span>
+    <span><b>{gap.count.scopedEffects}</b> локальных эффекта и возврата · <b>{gap.count.staticFieldRefs}</b> статических ссылок на поля</span></>:
+    <span>Сводка точного архива недоступна для этого профиля</span>}
   </div>
   <div className="epWorkspace">
    <section className="epNavigation" aria-label="Навигация паспорта">
     <label>Карта, адрес или прогон<input type="search" aria-label="Поиск по паспорту" placeholder="Например: ДМРВ, F0FC, CPU F482, A01.S01" value={query} onChange={e=>search(e.target.value)}/></label>
     <div className="epFilters">
      <label>Тип <select aria-label="Тип записей паспорта" value={kind} onChange={e=>setKind(e.target.value)}>{Object.entries(kindNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-     <label>Доказательства <select aria-label="Фильтр доказательств" value={only} onChange={e=>setOnly(e.target.value)}>{Object.entries(filters).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+     <label>Доказательства <select aria-label="Фильтр доказательств" value={only} onChange={e=>setOnly(e.target.value)}>{Object.entries(filters).filter(([k])=>gap||!['missing','unknown'].includes(k)).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
     </div>
     <p data-passport-count role="status">{results.length} записей{kind==='all'&&!query&&only==='all'?' · ДМРВ вынесен отдельно':''}</p>
     <div className="epItems">{results.map(e=>{
-     const d=describe(e,catalog)
+     const d=describe(e,catalog),r=gap?.byId.get(e.id)
      return <button key={e.id} data-entry-id={e.id} aria-pressed={item?.id===e.id} onClick={()=>select(e.id)}>
-      <code>{e.tag}</code><span>{e.title}</span><small>{d.causal?'A/B/A':d.observed?'Есть чтение':e.kind==='field'?'Поле':'Каталог'}</small>
+      <code>{e.tag}</code><span>{e.title}</span><small>{d.causal?'A/B/A':r?.impact?'Есть эффект':r&&isMap(r)?r.readPhase?'Есть чтение':'Нет в архиве':d.observed?'Есть наблюдение':e.kind==='field'?'Поле':'Каталог'}</small>
      </button>
     })}</div>
    </section>

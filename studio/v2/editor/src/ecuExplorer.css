@@ -20,3 +20,8 @@
 .epProof table{border-collapse:collapse;width:100%;text-align:left}.epProof td,.epProof th{padding:3px 5px;border-bottom:1px solid var(--ep-border)}
 .epProof ul{padding-left:19px;margin:4px 0}.epSources{margin:6px 0}.ecuPassport a{color:var(--ep-accent)}
 @media(max-width:760px){.epWorkspace{grid-template-columns:minmax(200px,42%) minmax(0,1fr)}.epStatus{grid-template-columns:1fr}}
+.epGap{background:var(--ep-surface);border:1px solid var(--ep-border);border-radius:6px;padding:9px;margin-bottom:9px}
+.epGapGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0}
+.epGapGrid>div{border:1px solid var(--ep-border);border-radius:4px;padding:5px}.epGapGrid dt{color:var(--ep-muted)}.epGapGrid dd{margin:4px 0 0}
+.epPlan{border-left:2px solid var(--ep-accent);padding:4px 7px;margin:6px 0}.epPlanActions{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+@media(max-width:760px){.epGapGrid{grid-template-columns:1fr}}

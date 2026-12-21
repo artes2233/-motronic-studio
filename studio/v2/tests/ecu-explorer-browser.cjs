@@ -21,7 +21,7 @@ const a=require('node:assert/strict'),{ chromium }=require('playwright-core'),pa
   await q().fill('CPU F482');
   a.equal(await entry().getAttribute('data-passport-entry'),'map:F425');
   a.match(await entry().innerText(),/A3E6.*M13-F425.*физический угол/s);
-  a.equal(await entry().locator('[data-evidence=effect]').innerText(),'Причинное влияние не подтверждено');
+  a.equal(await entry().locator('[data-evidence=effect]').innerText(),'Отдельное доказательство в указанном объёме');
   a.match(await p.getByRole('link',{name:/Проверка сохранённой трассы M13/}).getAttribute('href'),/599a8c39800f31cb4301da74217928db56db5ba0/);
   await q().fill('bin 711C');
   a.equal(await entry().getAttribute('data-passport-entry'),'map:F0FC');
@@ -31,7 +31,7 @@ const a=require('node:assert/strict'),{ chromium }=require('playwright-core'),pa
   a.equal(await q().inputValue(),'A01.S01');
   const n=await p.locator('[data-entry-id]').count();a.ok(n>1&&n<99);
   await q().fill('');await p.getByLabel('Фильтр доказательств').selectOption('causal');
-  a.equal(await p.locator('[data-entry-id]').count(),1);
+  a.equal(await p.locator('[data-entry-id]').count(),3);
   const [dl]=await Promise.all([p.waitForEvent('download',{timeout:65000}),b('↓ Покрытие JSON').click()]);
   const raw=fs.readFileSync(await dl.path(),'utf8'),doc=JSON.parse(raw);
   a.equal(dl.suggestedFilename(),'B25_coverage_report.json');a.equal(doc.entries.length,151);
