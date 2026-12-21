@@ -44,7 +44,7 @@ jobs:
         run: |
           $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
-          & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.FuelTrialTest /out:FuelTrialTest.exe @sources tests/FuelTrialTest.cs
+          & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.FuelTrialTest /out:FuelTrialTest.exe @sources (Resolve-Path tests/FuelTrialTest.cs).Path
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./FuelTrialTest.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

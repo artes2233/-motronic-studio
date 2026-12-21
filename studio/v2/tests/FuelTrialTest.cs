@@ -49,6 +49,7 @@ internal sealed class FuelTrialTest {
     Check(Math.Abs(Convert.ToDouble(rows[151]["scale"])-1.0625)<1e-8,"ratio");
     Check(Convert.ToDouble(rows[151]["deltaAfr"])<0&&Convert.ToDouble(rows[151]["deltaTorque"])>0,"model");
     Check(Convert.ToDouble(rows[251]["scale"])==1&&Convert.ToDouble(rows[251]["deltaAfr"])==0,"return");
+    File.WriteAllText("synthetic-fuel.json",Data.Json().Serialize(f.View(true)));
     Console.WriteLine("SYNTHETIC trial slot 151 AFR change {0}, torque change {1}",rows[151]["deltaAfr"],rows[151]["deltaTorque"]);
    }
    if(mode==1)Check(rows.All(r=>Convert.ToDouble(r["deltaAfr"])==0),"sham");
