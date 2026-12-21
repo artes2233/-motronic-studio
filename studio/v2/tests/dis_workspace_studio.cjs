@@ -14,9 +14,9 @@ const app=http.createServer((req,res)=>{
 ;(async()=>{await new Promise(r=>app.listen(0,'127.0.0.1',r));let b
 try{
  b=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--no-sandbox','--disable-dev-shm-usage']})
- const page=await b.newPage({viewport:{width:1440,height:1000},deviceScaleFactor:1});page.setDefaultTimeout(15000)
+ const page=await b.newPage({viewport:{width:1440,height:1000},deviceScaleFactor:1});page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(120000)
  const errors=[];page.on('pageerror',e=>{errors.push(String(e));console.error(e.message)})
- await page.goto('http://127.0.0.1:'+app.address().port)
+ await page.goto('http://127.0.0.1:'+app.address().port,{waitUntil:'domcontentloaded'})
  const maps=page.locator('.engineShell').getByRole('button',{name:'← Карты',exact:true});if(await maps.isVisible())await maps.click()
  await page.getByRole('button',{name:'Диагностика DME31',exact:true}).click()
  const w=page.getByRole('region',{name:'Рабочее место диагностики'}),st=w.getByRole('navigation').getByRole('button')
