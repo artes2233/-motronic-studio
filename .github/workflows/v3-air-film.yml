@@ -1,0 +1,39 @@
+name: V3 air and film application
+on:
+  push:
+    branches: [dot/engine-v3-plant-integration]
+permissions:
+  contents: read
+jobs:
+  desktop-contract:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: studio/v2
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Compile exact StudioHost and verify V3/unchanged LG1 contracts, no ROM
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          foreach ($test in @('StudioHost','V3AirFilmTest','GeometricCatchTest','EngineCouplingTest')) {
+            $arguments = @()
+            if ($test -ne 'StudioHost') { $arguments = @((Resolve-Path "tests/$test.cs").Path) }
+            $exe = Join-Path $env:RUNNER_TEMP "$test.exe"
+            & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe "/main:MotronicNative.$test" "/out:$exe" $sources $arguments
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($test -ne 'StudioHost') { & $exe; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+          }
+      - name: Editor strict check and fresh profile routing tests
+        working-directory: studio/v2/editor
+        run: |
+          npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx --yes --package=node@24.12.0 node --test ../tests/v3-air-film.mts
+          exit $LASTEXITCODE

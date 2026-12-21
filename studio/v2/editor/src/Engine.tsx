@@ -3,7 +3,7 @@ import StartLifecyclePanel from './StartLifecyclePanel'
 import DynoPanel from './DynoPanel'
 import VmTorqueView from './VmTorqueView'
 import {advanceTorque} from './torqueBalance'
-import {couplingWindow,stockVmIac,stockVmLogicalIo} from './stockVmObservations'
+import {couplingWindow,v3Window,stockVmIac,stockVmLogicalIo} from './stockVmObservations'
 import React,{useState,useEffect,useRef} from 'react'
 import {createPortal} from 'react-dom'
 import {maps,hex,download} from './project'
@@ -79,18 +79,21 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  const ecuRpm=only?null:stockVmRpm(view)
  const couple=only?null:couplingWindow(view)
  // Remember only the confirmed run's profile, never the latest actuation values.
- const [confirmedCoupling,setConfirmedCoupling]=useState<{run:string; geometric:boolean}|null>(null)
- const confirmedNow=!!couple,geoNow=couple?.calibration==='LAB_GEOMETRIC_START_LG1'
+ const [confirmedCoupling,setConfirmedCoupling]=useState<{run:string; calibration:string|undefined}|null>(null)
+ const confirmedNow=!!couple,calibrationNow=couple?.calibration
  useEffect(()=>{
   const activeRun=running&&!only?view.run:null
   setConfirmedCoupling(prior=>{
    if(!activeRun)return null
    if(!confirmedNow)return prior?.run===activeRun?prior:null
-   return prior?.run===activeRun&&prior.geometric===geoNow?prior:{run:activeRun,geometric:geoNow}
+   return prior?.run===activeRun&&prior.calibration===calibrationNow?prior:{run:activeRun,calibration:calibrationNow}
   })
- },[running,only,view.run,confirmedNow,geoNow])
+ },[running,only,view.run,confirmedNow,calibrationNow])
  const coupledDisplay=!only&&running&&view.run!==null&&(confirmedNow||confirmedCoupling?.run===view.run)
- const geoCatch=coupledDisplay&&(confirmedNow?geoNow:confirmedCoupling?.run===view.run&&confirmedCoupling.geometric)
+ const activeCalibration=coupledDisplay?(confirmedNow?calibrationNow:confirmedCoupling?.run===view.run?confirmedCoupling.calibration:undefined):undefined
+ const geoCatch=activeCalibration==='LAB_GEOMETRIC_START_LG1'
+ const v3Catch=activeCalibration==='MODEL_ONLY_V3_AIR_FILM'||activeCalibration==='MODEL_ONLY_V3_WITH_LG1_ACTUATION'
+ const v3=only||!running?null:v3Window(view)
  const iac=only?null:stockVmIac(view),logical=only?null:stockVmLogicalIo(view)
  const [sound,setSound]=useState(false),[volume,setVolume]=useState(45),[loadingSound,setLoadingSound]=useState(false)
  const audio=useRef<EngineSound|null>(null),audioRequest=useRef(0),audioPending=useRef(false)
@@ -237,7 +240,7 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <span className={'engStatus '+(f?'litState':'')}>● {state}</span>
  {linked&&<select aria-label="Источник стенда" value={only?'local':'vm'} disabled={live||busy} onChange={e=>{cancel();local(e.target.value==='local')}}><option value="vm">Виртуальный 405</option><option value="local">Только модель</option></select>}
  {linked&&!only&&<select aria-label="Профиль виртуального двигателя" value={iacProfile} disabled={live||busy} onChange={e=>pickIacProfile(e.target.value as StartProfile)}>
-  <option value="start">РХХ: модель</option><option value="startiacplus">Опыт РХХ: HSO3−HSO2</option><option value="startiacminus">Опыт РХХ: HSO2−HSO3</option><option value="startcoupled">Контур 7951 · гипотезы топлива и искры</option><option value="startcoupledgeo">Контур 7951 · геометрический подхват LG1 (модель)</option></select>}
+  <option value="start">РХХ: модель</option><option value="startiacplus">Опыт РХХ: HSO3−HSO2</option><option value="startiacminus">Опыт РХХ: HSO2−HSO3</option><option value="startcoupled">Контур 7951 · гипотезы топлива и искры</option><option value="startcoupledgeo">Контур 7951 · геометрический подхват LG1 (модель)</option><option value="startcoupledv3">V3 · воздух и плёнка, без калибровки горения</option><option value="startcoupledv3experiment">V3 × LG1 · экспериментальная модель двигателя</option></select>}
  <button className={'ignition '+(live?'fired':'')} disabled={!only&&(busy||mayPrepare&&!readyTemperatures(preDraft))} onClick={switchPower}><i/>{live?'Зажигание':only?'Пуск модели':mayPrepare?'Подготовить VM':'Пуск VM'}</button>
  <button className="starter" title="Прокрутка при оборотах ниже 500" disabled={!live||(!only&&busy)||!!f&&f.rpm>=500||pausedForPrestart&&(!f||view.prestart?.phase!=='APPLIED_AT_REST')} onClick={()=>{if(only)crank.current=true;else call('crank/'+view.run)}}>↻ Стартер</button>
  <button className="engStop" aria-label="Стоп" disabled={!live||(!only&&busy)} onClick={switchPower}>■ Стоп</button>
@@ -302,7 +305,7 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  {[[120,106,189,264,150],[120,225,166,236,191],[120,353,161,260,303],[679,56,635,578,100]].map(([x,y,a,b,c],i)=><g key={i} color={['#62d5f4','#f2b64f','#61debc','#62d5f4'][i]}><path d={'M'+x+' '+y+' H'+a+' L'+b+' '+c} stroke="currentColor" strokeWidth="1.2" fill="none"/><circle cx={b} cy={c} r="3" fill="currentColor"/></g>)}
  </svg>
  <div className="badge inj">Впрыск<b>{coupledDisplay?'мс не измерены':num(m?.injector,2)+' мс'}</b></div>
- <div className="badge spark">Зажигание<b>{coupledDisplay?'гипотеза по AE':num(m?.spark)+'° · '+num(m?.dwell,2)+' мс'}</b></div>
+ <div className="badge spark">Зажигание<b>{v3Catch?'модель / не измерено':coupledDisplay?'гипотеза по AE':num(m?.spark)+'° · '+num(m?.dwell,2)+' мс'}</b></div>
  <div className="badge lambda">Лямбда-зонд<b>{num(m?.o2,3)} В</b></div>
  <div className="badge maf">ДМРВ<b>{num(m?.mafV,3)} В</b></div>
  </div>
@@ -314,7 +317,7 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  {!only&&<div data-id="ecu-rpm" className="rpmTitle" title="Снимок CD × 40. Не штатный ответ диагностики.">Обороты ЭБУ (VM RAM)<b>{ecuRpm?ecuRpm.rpm+' об/мин':'—'}</b><small>{ecuRpm?'CD '+hex(ecuRpm.raw,2):'Нет свежего кадра'}</small></div>}
  {only&&m?.balance&&<div className="srcNote">Расчёт модели, не показания ЭБУ. На валу после потерь и нагрузки: {num(m.balance.netNm)} Н·м. Работа сгорания: {num(m.balance.combustionJ,2)} Дж за последний шаг 10 мс.</div>}
  <div className="split"><div>{only&&m?.balance?'Момент сгорания':'Момент'}<b>{num(m?.torque)} <small>Н·м</small></b></div><div>Мощность<b>{num(kw===undefined?undefined:kw/.73549875)} <small>л.с.</small></b></div></div>
- <div className="engineAfr">{geoCatch?<>Состав смеси<b>Не откалиброван</b><span>AFR и λ не измерены · LG1 ограничивает сгорание воздухом</span></>:<>Состав смеси<b>{m?.fuelCut?'—':num(m?.afr,2)} <small>AFR</small></b><span>λ　{m&&!m.fuelCut?num(m.afr/14.7,3):'—'}　·　{!m?'—':m.fuelCut?'Подача отключена':'Подача топлива'}</span></>}</div>
+ <div className="engineAfr">{geoCatch||v3Catch?<>Состав смеси<b>Не откалиброван</b><span>AFR и λ не измерены</span></>:<>Состав смеси<b>{m?.fuelCut?'—':num(m?.afr,2)} <small>AFR</small></b><span>λ　{m&&!m.fuelCut?num(m.afr/14.7,3):'—'}　·　{!m?'—':m.fuelCut?'Подача отключена':'Подача топлива'}</span></>}</div>
  <div>Впрыск и РХХ (модель)<div className="engPair"><strong>{coupledDisplay?'мс не измерены':num(m?.injector,2)+' мс'}</strong><strong data-id="iac-model-opening" title="Управляющая величина модели РХХ, не ШИМ обмоток">{m?num(m.idle)+' %':'—'}</strong></div>
  {!only&&<div data-id="iac-vm-windings" data-status={iac?'OBSERVED':'UNOBSERVED'} title="Логические уровни IOS0. Не ток обмоток и не положение клапана.">
  {iac?<><small>РХХ · логические выходы VM · окно {num(iac.windowMs)} мс</small>
@@ -322,7 +325,12 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <div className="engPair"><strong>HSO3: {num(iac.hso3.highPct)} % HIGH · {iac.hso3.edges} фронтов</strong></div></>:
  <small>Обмотки РХХ: нет данных</small>}</div>}</div>
  {!only&&!coupledDisplay&&<VmTorqueView view={view}/>}
- {coupledDisplay&&<div data-id="m50-engine-coupling" data-status={couple?.state??'UNAVAILABLE'}>
+ {v3Catch&&<div data-id="v3-air-film" data-source={v3?.source??'UNAVAILABLE'}>
+ <small>V3 MODEL · {activeCalibration==='MODEL_ONLY_V3_AIR_FILM'?'горение запрещено без калибровки':'подача и фаза — гипотезы LG1, не измерения'}</small>
+ {v3?<div>Ресивер {num(v3.pressureKPa)} кПа · дроссель {num(v3.throttleGs,2)} + РХХ {num(v3.iacGs,2)} г/с
+ <br/>ДМРВ (фильтр) {num(v3.mafFilteredGs,2)} · в цилиндры {num(v3.cylinderGs,2)} г/с
+ <br/>Плёнка {num(v3.filmStoredG,4)} г · топливо в цилиндры {num(v3.cylinderFuelGs,3)} г/с (модель)</div>:<div>Нет свежего окна V3</div>}</div>}
+ {coupledDisplay&&!v3Catch&&<div data-id="m50-engine-coupling" data-status={couple?.state??'UNAVAILABLE'}>
  {geoCatch&&<small>LG1: геометрическая модель впуска. Масса топлива, искра и смесь не откалиброваны.</small>}
  <small>Гипотеза: 6040 → относительный расход; AE + HSO0 → модельная искра; РХХ → модель воздуха.</small>
  {couple?<div>Окно {couple.consumedSlot??'—'} → {couple.slot} · {couple.state==='ACTIVE_HYPOTHESIS'?'модель применена':'сгорание не подтверждено'}

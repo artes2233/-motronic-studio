@@ -59,7 +59,7 @@ internal sealed class StudioHost : IDisposable {
   Data.Need((iacHypothesis==0||iacHypothesis==1||iacHypothesis==-1)&&(!paired||iacHypothesis==0),"Неверный профиль РХХ");
   if(paired)run.Trial=new FuelTrial(run.Id);
   run.IacHypothesis=iacHypothesis;
-  Data.Need(!coupled||!paired&&iacHypothesis!=0,"Неверный профиль двигателя");run.CoupleEngine=coupled;run.GeometricCatch=geometricCatch;
+  Data.Need(!coupled||!paired&&iacHypothesis!=0,"Неверный профиль двигателя");run.CoupleEngine=coupled;run.GeometricCatch=geometricCatch;run.V3AirFilmProfile=v3AirFilm;run.V3Lg1Profile=v3Lg1;
 #else
   Data.Need(!paired&&iacHypothesis==0&&!coupled,"Экспериментальный профиль недоступен");
 #endif
@@ -104,6 +104,8 @@ internal sealed class StudioHost : IDisposable {
    else if(op=="startiacminus")Start(false,-1);
    else if(op=="startcoupled")Start(false,1,true); // Application profile only; Pump uses existing worker frames.
    else if(op=="startcoupledgeo")Start(false,1,true,true);
+   else if(op=="startcoupledv3")Start(false,1,true,false,true);
+   else if(op=="startcoupledv3experiment")Start(false,1,true,true,true,true);
    else if(op!="state"){
     Data.Need(monitor!=null&&fields.Length>=2&&fields[1]==monitor.Id,"Неверный сеанс");
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC

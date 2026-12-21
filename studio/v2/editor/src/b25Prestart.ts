@@ -1,4 +1,4 @@
-export type StartProfile='start'|'startiacplus'|'startiacminus'|'startcoupled'|'startcoupledgeo'
+export type StartProfile='start'|'startiacplus'|'startiacminus'|'startcoupled'|'startcoupledgeo'|'startcoupledv3'|'startcoupledv3experiment'
 export type DraftTemps={coolant:string;intake:string}
 export const defaultPrestart={coolant:'82',intake:'20'}
 export type PreparedView={source:'HOST_MODEL_INPUTS';run:string;requestedCoolantC:number;requestedIntakeC:number;phase:'WAITING_FRAME'|'APPLIED_AT_REST'|'STARTER_SELECTED'|'CLOSED';slot:number|null}
