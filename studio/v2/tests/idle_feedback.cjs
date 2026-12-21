@@ -6,7 +6,7 @@ function load(f,deps={}){
  new Function('exports','require',code)(e,k=>{assert.ok(k in deps);return deps[k]});return e
 }
 const idle=load('idleFeedback')
-const {prepare,advanceLifecycle}=load('startLifecycle',{'./torqueBalance':load('torqueBalance'),'./idleFeedback':idle})
+const {prepare,advanceLifecycle}=load('startLifecycle',{'./torqueBalance':load('torqueBalance'),'./idleFeedback':idle,'./thermalBalance':load('thermalBalance',{'./torqueBalance':load('torqueBalance')})})
 const drive={ignition:true,starter:false,fuel:true,spark:true}
 function trial(c,t,mode,loadStep=false,missing=null,seconds=40){
  let s=prepare({coolantC:c,intakeC:t}),rows=[]
