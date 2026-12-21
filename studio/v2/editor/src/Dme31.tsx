@@ -6,6 +6,7 @@ import DisWorkspace from './DisWorkspace'
 import {stockCatalogStatuses} from './dme31CatalogStatus'
 import {archiveSamples,namedJob} from './dme31Data'
 import type {Dme31Catalog,Dme31Job,Dme31Sample} from './dme31Data'
+import type {DisEngineModel} from './disLocalDiagnostics'
 
 type Tab='session'|'functions'|'model'|'archive'
 const tabs:[Tab,string][]=[['session','Диагностический сеанс'],['functions','Функции'],['model','Модель (справка)'],['archive','Архив DME31']]
@@ -39,6 +40,9 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
  const samples=saved.filter(s=>s.epoch===epoch)
  const chosen=jobs.find(j=>j.name===selected)
  const archiveRow=chosen?samples.filter(s=>s.job===chosen.name).at(-1):undefined
+ const f=linked&&!view.done&&view.source==='B25_VM'&&view.run?view.frame:null
+ const engineModel:DisEngineModel|null=f&&view.run?{source:'ENGINE_MODEL',run:view.run,tick:f.tick,loadPct:f.load,brakeNm:f.model.brakeNm,
+  flags:{starter:f.model.starter,running:f.model.running,fan:f.model.fan,fuelCut:f.model.fuelCut}}:null
  function availability(j:Dme31Job){
   return (statuses.get(j.id)||'Статус не подтверждён для этого каталога')+' · не текущий ответ.'
  }
@@ -48,9 +52,9 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
    {tabs.map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} className={tab===id?'on':''} onClick={()=>setTab(id)}>{label}</button>)}
    <span className="space"/><small>Только чтение · виртуальный Bosch 405</small>
   </div>
-  <div hidden={tab!=='session'}><Dme31Session linked={linked} renderJobs={props=><DisWorkspace {...props}/>}/></div>
+  <div hidden={tab!=='session'}><Dme31Session linked={linked} engineModel={engineModel} renderJobs={props=><DisWorkspace {...props}/>}/></div>
   {tab==='functions'&&<>
-   <p>Каталог DME31.prg: {jobs.length} функций. {catalog.origin}. Статусы показывают результаты проверок штатной виртуальной B25 7951, а не доступность функций в текущем сеансе. Наличие описания не доказывает исполнение.</p>
+   <p>Каталог DME31.prg: {jobs.length} функций. {catalog.origin}. Здесь показан статус штатного B25 7951. Учебные операции, расчёты модели и архив находятся в рабочем месте диагностики. Они не являются штатными командами.</p>
    <div className="labrow"><input className="space" type="search" aria-label="Найти функцию DME31" placeholder="Идентификатор, название или категория" value={query} onChange={e=>search(e.target.value)}/>
     <label>Категория <select value={group} onChange={e=>setGroup(e.target.value)}><option value="">Все</option>{groups.map(g=><option key={g}>{g}</option>)}</select></label><span>{functions.length} / {jobs.length}</span>
    </div>

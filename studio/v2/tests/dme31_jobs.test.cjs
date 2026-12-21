@@ -27,12 +27,13 @@ test('34 positions in catalog order; mutually exclusive routes and blocked actio
  const jobs=discoverDisJobs(catalog,base)
  assert.deepEqual(jobs.map(j=>j.id),catalog.jobs.map(j=>j.name))
  assert.equal(new Set(jobs.map(j=>j.id)).size,34)
- for(const [kind,num] of [['NATIVE_VM',10],['SIMULATED',10],['METADATA',1],['LIFECYCLE',2],['BLOCKED',11]])assert.equal(jobs.filter(j=>j.kind===kind).length,num)
- assert.deepEqual(jobs.filter(j=>j.available).map(j=>j.id),['INFO'])
+ for(const [kind,num] of [['NATIVE_VM',10],['SIMULATED',18],['METADATA',1],['LIFECYCLE',2],['MODEL',2],['ARCHIVE',1],['BLOCKED',0]])assert.equal(jobs.filter(j=>j.kind===kind).length,num)
+ assert.deepEqual(jobs.filter(j=>j.available).map(j=>j.id),['INFO','STATUS_GESCHWINDIGKEIT'])
  const open=map({linked:true,selected:true,run})
- for(const j of open.values())assert.equal(j.available,j.kind==='NATIVE_VM'||j.kind==='METADATA'||j.id==='DIAGNOSE_ENDE',j.id)
- const demo=map({linked:true,selected:true,training:true})
- for(const j of demo.values())assert.equal(j.available,j.kind==='SIMULATED'||j.kind==='METADATA',j.id)
+ for(const j of open.values())assert.equal(j.available,j.kind==='NATIVE_VM'||j.kind==='METADATA'||j.kind==='ARCHIVE'||j.id==='DIAGNOSE_ENDE',j.id)
+ const demo=map({linked:true,selected:true,training:true,local:newDisTraining().local})
+ const guarded=['UPROG_AUS','CO_ABGLEICH_PROGRAMMIEREN','CO_ABGLEICH_VERSTELLEN']
+ for(const j of demo.values())assert.equal(j.available,j.kind==='SIMULATED'&&!guarded.includes(j.id)||j.kind==='METADATA'||j.kind==='ARCHIVE',j.id)
  assert.equal(map({linked:true,selected:true}).get('INITIALISIERUNG').available,true)
  assert.equal([...map({linked:true,selected:true,busy:true}).values()].some(j=>j.available),false)
  assert.ok(jobs.filter(j=>j.kind==='BLOCKED').every(j=>!!j.source&&!!j.reason))
@@ -105,7 +106,7 @@ test('local fault clear plus all nine actuator cycles; zero-RPM guard and return
   state=next.state
  }
  assert.equal(state.cycles,9)
- assert.equal(simulateDisJob('UPROG_EIN',state).state,state)
+ assert.equal(simulateDisJob('UNKNOWN_JOB',state).state,state)
  assert.equal(simulateDisJob('CO_ABGLEICH_PROGRAMMIEREN',state).result.status,'BLOCKED')
  assert.equal(simulateDisJob('STEUERN_EV_1',null).result.status,'BLOCKED')
 })

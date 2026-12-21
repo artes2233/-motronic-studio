@@ -7,16 +7,21 @@ import {download} from './project'
 import {FaultMemory,GuidedPlan} from './Dme31Guided'
 import {discoverDisJobs,disCurrentReport,disIdentity as identity,disInfo,disLifecycle,disNativeRead,disResult,newDisTraining,pinnedReply as pins,runPattern,simulateDisJob,validDisSample as valid} from './dme31Jobs'
 import type {DisJobResult,DisJobsViewProps,DisTraining,DisWatermark,Reply,Sample} from './dme31Jobs'
+import {disArchiveSpeed,disEngineModelRead} from './disLocalDiagnostics'
+import type {DisEngineModel} from './disLocalDiagnostics'
 
 const phases=['OPENING','IDENTIFIED','LIVE','CLOSING','CLOSED','FAILED','UNAVAILABLE']
 const term=(v:Reply|null)=>!v||['CLOSED','FAILED','UNAVAILABLE'].includes(v.status)
 type DisPending={id:string,kind:'LIFECYCLE'|'NATIVE_VM',run:string|null,after:DisWatermark,timer:ReturnType<typeof setTimeout>|null}
 let savedFaultHistory=emptyFaultHistory()
-export default function Dme31Session({linked,renderJobs}:{linked:boolean,renderJobs?:(props:DisJobsViewProps)=>React.ReactNode}){
+const teachingStorage=()=>{try{return window.localStorage}catch{return null}}
+export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boolean,renderJobs?:(props:DisJobsViewProps)=>React.ReactNode,engineModel?:DisEngineModel|null}){
  const [selected,select]=useState(false),[busy,setBusy]=useState(false),[tab,show]=useState('Связь')
  const [data,setData]=useState<Reply|null>(null),[failure,fail]=useState(''),[history,save]=useState<Record<string,Sample[]>>({}),[channel,setChannel]=useState('')
  const [result,setResult]=useState<DisJobResult|null>(null),[busyJobId,setBusyJobId]=useState<string|null>(null)
  const [trainer,setTrainer]=useState<DisTraining|null>(null)
+ const [coInput,setCoInput]=useState('0')
+ const coDraft=useRef('0')
  const route=useRef<DisPending|null>(null),training=useRef<DisTraining|null>(null)
  const expiry=useRef<ReturnType<typeof setTimeout>|null>(null)
  const epochFloor=useRef(0)
@@ -34,7 +39,9 @@ export default function Dme31Session({linked,renderJobs}:{linked:boolean,renderJ
    route.current=null;setBusyJobId(null);setResult(r)
    if(expiry.current!==null)clearTimeout(expiry.current)
    if(r.kind==='NATIVE_VM'&&r.status==='READ'&&!!namedJob(r.jobId))
-    expiry.current=setTimeout(()=>setResult(last=>last===r?disResult(r.jobId,r.kind,'UNAVAILABLE','Показанный образец более не свежий. Можно запросить следующий.'):last),850)
+    expiry.current=setTimeout(()=>setResult(last=>last===r?{
+     ...last,status:'OK',message:'Снимок подтверждённого ответа: образец уже не свежий. Можно получить следующий.'
+    }:last),850)
  }
  function rejectRoute(message:string){
    const job=route.current
@@ -150,9 +157,11 @@ export default function Dme31Session({linked,renderJobs}:{linked:boolean,renderJ
   setExportMessage('Снимок виртуального сеанса сохранён.')
  }
  function updateTrainer(next:DisTraining|null){training.current=next;setTrainer(next)}
+ function changeCo(value:string){coDraft.current=value;setCoInput(value)}
  function beginTraining(){
   if(session.current||command.current||route.current||training.current)return
-  setResult(null);updateTrainer(newDisTraining())
+  const exercise=newDisTraining(teachingStorage())
+  setResult(null);updateTrainer(exercise);changeCo(String(exercise.local.saved))
  }
  function resetTraining(){
   if(session.current||command.current||route.current)return
@@ -162,11 +171,14 @@ export default function Dme31Session({linked,renderJobs}:{linked:boolean,renderJ
   // Guard re-entry synchronously: a button from an old render cannot dispatch on stale discovery.
   if(route.current||command.current)return
   const run=session.current
-  const j=discoverDisJobs(catalog,{linked,selected,run,busy:false,training:!!training.current}).find(j=>j.id===id)
+  const j=discoverDisJobs(catalog,{linked,selected,run,busy:false,training:!!training.current,local:training.current?.local,
+   coInput:coDraft.current,engineModel}).find(j=>j.id===id)
   if(!j||!j.available){setResult(disResult(id,j?.kind??'BLOCKED','BLOCKED',j?.reason??'Функция не входит в каталог.'));return}
   if(j.kind==='METADATA'){setResult(disInfo(catalog));return}
+  if(j.kind==='ARCHIVE'){setResult(disArchiveSpeed(catalog));return}
+  if(j.kind==='MODEL'){setResult(disEngineModelRead(id,engineModel));return}
   if(j.kind==='SIMULATED'){
-   const simulated=simulateDisJob(id,training.current);updateTrainer(simulated.state);setResult(simulated.result);return
+   const simulated=simulateDisJob(id,training.current,coDraft.current,teachingStorage());updateTrainer(simulated.state);setResult(simulated.result);return
   }
   if(j.kind!=='LIFECYCLE'&&j.kind!=='NATIVE_VM')return
   const w=watermark.current.get(id)??null
@@ -176,15 +188,18 @@ export default function Dme31Session({linked,renderJobs}:{linked:boolean,renderJ
   if(id==='INITIALISIERUNG')void start()
   if(id==='DIAGNOSE_ENDE')void end()
  }
- const currentResult=result?.kind==='NATIVE_VM'&&result.run&&
-  (!observed||result.run!==observed.run||result.epoch&&!epochs.some(e=>String(e)===result.epoch))?null:result
+ const staleNative=result?.kind==='NATIVE_VM'&&result.status!=='OK'&&result.run&&
+  (!observed||result.run!==observed.run||result.epoch&&!epochs.some(e=>String(e)===result.epoch))
+ const foreignModel=result?.kind==='MODEL'&&result.run&&result.run!==engineModel?.run
+ const currentResult=staleNative||foreignModel?null:result
  const jobsProps:DisJobsViewProps={
-  jobs:discoverDisJobs(catalog,{linked,selected,run:session.current,busy:busy||!!busyJobId,training:!!trainer}),
+  jobs:discoverDisJobs(catalog,{linked,selected,run:session.current,busy:busy||!!busyJobId,training:!!trainer,local:trainer?.local,coInput,engineModel}),
   result:currentResult,busyJobId,onExecute:execJob,
   tools:{onShortTest:linked&&selected&&!busy&&!session.current&&!trainer?()=>execJob('INITIALISIERUNG'):undefined,
    onFaults:()=>show('Ошибки'),onValues:()=>show('Текущие значения'),onPlan:()=>show('Тест-план'),
    onExport:canExport()?exportReport:undefined,onEnd:linked&&!!session.current&&!busy?()=>execJob('DIAGNOSE_ENDE'):undefined,
-   connected:!!id,training:{active:!!trainer,canStart:!trainer&&!session.current&&!busy&&!busyJobId,onStart:beginTraining,onReset:resetTraining}}
+   connected:!!id,training:{active:!!trainer,canStart:!trainer&&!session.current&&!busy&&!busyJobId,onStart:beginTraining,onReset:resetTraining,
+    coInput:{value:coInput,onChange:changeCo}}}
  }
  const currentText=current.length?'Свежие ответы получены':'Свежих ответов нет'
  return <section aria-label="Сеанс диагностики">
@@ -222,6 +237,7 @@ function DisJobsList({jobs,result,busyJobId,onExecute,tools}:DisJobsViewProps){
   {t&&(t.active?<button type="button" onClick={t.onReset}>Выйти из учебного стенда</button>:
    <button type="button" onClick={t.onStart} disabled={!t.canStart}>Учебный стенд</button>)}
   {t?.active&&<p>Учебный стенд: SIMULATED · без соединения с ЭБУ. Модель остановлена.</p>}
+  {t?.active&&t.coInput&&<label>Условное CO (учебное) <input value={t.coInput.value} onChange={e=>t.coInput!.onChange(e.target.value)}/></label>}
   {busyJobId&&<p role="status">Ожидается подтверждение {busyJobId}…</p>}
   {result&&<section aria-label="Результат операции DME31" data-job-result={result.jobId} data-dis-kind={result.kind} data-dis-status={result.status}>
    <h3>{result.jobId} · {result.kind} · {result.status}</h3><p>{result.message}</p>
