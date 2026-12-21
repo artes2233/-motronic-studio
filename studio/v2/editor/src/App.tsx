@@ -60,8 +60,10 @@ function App(){
   .map(p=>[p.address-32768-offset,p]))
  const fresh=useMemo(()=>currentMapReads(view,maps,stock),[view])
  const vhit=fresh.find(x=>x.map===id),lit=vhit?vhit.address-32768-offset:-1
+ const mapChangedCells=useMemo(()=>{let changed=0;for(let i=offset;i<offset+rows*n;i++)if(bytes[i]!==stock[i])changed++;return changed},[bytes,offset,rows,n])
+ const graphLit=mapChangedCells===0?lit:-1
  const strength=(tick:number,count:number|null)=>f?Math.min(1,.18+.70*(1-Math.min(1,Math.max(0,f.tick-tick)/(decay*8e6)))**2+.025*Math.log2(count||1)):.24
- const dots=trailOn?[...trailCells].filter(([i])=>i!==lit).map(([,p])=>({x:p.col,y:p.row,a:strength(p.tick,p.count)})):[]
+ const dots=trailOn&&mapChangedCells===0?[...trailCells].filter(([i])=>i!==lit).map(([,p])=>({x:p.col,y:p.row,a:strength(p.tick,p.count)})):[]
  const row=Math.floor(end/n),col=end%n
  const c0=Math.min(start%n,col),c1=Math.max(start%n,col),r0=Math.min(Math.floor(start/n),row),r1=Math.max(Math.floor(start/n),row)
  const cells=new Set<string>();for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)cells.add(cellKey({r,c}))
@@ -218,7 +220,7 @@ function App(){
  const showValue=(v:number)=>shown(v,scale)
  const valueUnit=scale?.unit||'RAW'
  const plot=mode==='3D'&&!one||mode==='Вместе'&&!one
- const plotRow=lit>=0?Math.floor(lit/n):row
+ const plotRow=graphLit>=0?Math.floor(graphLit/n):row
  const chart=one?grid.map(g=>g[0]):grid[plotRow]
  const refCurve=chart.map((_,i)=>convert(cmp[offset+(one?i:plotRow*n+i)],scale))
  const ids=Array.from({length:rows*n},(_,i)=>i)
@@ -261,11 +263,12 @@ function App(){
    <div className="tabs">{open.map(i=><div className={id===i?'sel':''} key={i}><button onClick={()=>pick(i)}>{maps[i-1].tag}</button>{open.length>1&&<button aria-label={'Закрыть '+maps[i-1].tag} onClick={()=>{const next=open.filter(a=>a!==i);tabs(next);if(i===id)pick(next.at(-1)!)}}>×</button>}</div>)}</div>
    <div className="caption"><div><h2 title={h(m)}>{h(m)}</h2><small>{labels[id]?'Подпись XDF':m.legacy?'Историческая подпись':'Каталог B25'} · {m.rows} × {n} · 8 бит · {hex(offset+32768)}–{hex(offset+32768+rows*n-1)}</small></div>
     <div className="seg">{['Таблица','2D','3D','Вместе'].map(s=><button key={s} disabled={s==='3D'&&one} className={mode===s?'on':''} onClick={()=>show(s)}>{s}</button>)}</div></div>
-   <div className="trackingBar" aria-label="Трекинг карты">
-    <span className={vhit?'trackLiveBadge':''}>{vhit?'● VM сейчас · '+hex(vhit.address)+' · '+vhit.raw+' RAW · R'+(1+Math.floor(lit/n))+' C'+(1+lit%n):f?'Нет свежего чтения этой карты':'Нет свежих данных VM'}</span>
+   <div className="trackingBar" aria-label="Трекинг карты" data-map-source={mapChangedCells===0?'stock-equal':'local-draft'}>
+    <span className={vhit?'trackLiveBadge':''}>{vhit?'● Сток 7951 · VM сейчас · '+hex(vhit.address)+' · '+vhit.raw+' RAW · R'+(1+Math.floor(lit/n))+' C'+(1+lit%n):f?'Нет свежего чтения этой карты':'Нет свежих данных VM'}</span>
     <span className="space"/>
     <label><input type="checkbox" checked={trailOn} onChange={e=>setTrailOn(e.target.checked)}/> След</label>
     <select aria-label="Длительность следа" value={decay} disabled={!trailOn} onChange={e=>setDecay(+e.target.value)}>{[1,3,6,10].map(a=><option key={a} value={a}>{a} с</option>)}</select>
+    {mapChangedCells>0&&<small className="traceOrigin">График черновика без следа стока</small>}
     <small className="trackLegend">{trailCells.size?(f?'История сеанса: ':'История · VM не активна: ')+trailCells.size:'История: —'}</small>
    </div>
    <div className="mapUnits"><label>Отображение <select aria-label="Шкала карты" value={scaleMode} onChange={e=>chooseView(e.target.value as ViewMode)}>{modes.map(k=><option key={k} value={k}>{viewLabel[k]}</option>)}</select></label>
@@ -290,7 +293,7 @@ function App(){
 
      </div>
     </div>}
-    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} scheme={palette} light={light} selectedCell={{r:row,c:col}} trail={dots} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D light={light} values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(plotRow+1))} yUnit={valueUnit} highlightIndex={one?row:plotRow===row?col:-1} liveIndex={lit<0?-1:one?lit:lit%n} trail={dots.filter(p=>one||p.y===plotRow).map(p=>({i:one?p.y:p.x,a:p.a}))}/>}</div>}
+    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart" data-stock-graph-live={graphLit>=0} data-stock-graph-trail={dots.filter(p=>plot||one||p.y===plotRow).length}>{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} scheme={palette} light={light} selectedCell={{r:row,c:col}} trail={dots} livePoint={graphLit<0?null:{x:graphLit%n,y:Math.floor(graphLit/n)}}/>:<Curve2D light={light} values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(plotRow+1))} yUnit={valueUnit} highlightIndex={one?row:plotRow===row?col:-1} liveIndex={graphLit<0?-1:one?graphLit:graphLit%n} trail={dots.filter(p=>one||p.y===plotRow).map(p=>({i:one?p.y:p.x,a:p.a}))}/>}</div>}
    </div>
    <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit.address)+' · '+vhit.count+' чт. за окно':'VM —'}</span></div>
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
