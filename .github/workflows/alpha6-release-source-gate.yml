@@ -1,0 +1,22 @@
+name: Alpha 6 cross-workspace source gate
+on:
+  push:
+    branches: [dot/alpha6-release-source-gate, dot/studio-dis-logger-mixture-integration]
+    paths:
+      - 'studio/v2/**'
+      - '.github/workflows/alpha6-release-source-gate.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    container: node:24-bookworm
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Cross-module provenance and negative cases (no firmware or browser)
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test studio/v2/tests/alpha6_release_gate.mjs
+      - name: Offline logging and mixture evidence contracts (no writes to a device)
+        run: node --test studio/v2/tools/datalogger/logger.test.cjs studio/v2/offline/autotune/*.test.mjs
