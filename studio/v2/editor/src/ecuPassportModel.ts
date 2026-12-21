@@ -1,6 +1,6 @@
 import {proofs,sources,zeroCal} from './ecuExplorerEvidence'
 import type {Proof} from './ecuExplorerEvidence'
-export type MapEntry={index:number;tag:string;title:string;legacy:boolean;category:string;dataAddr:number;rows:number;cols:number;xAxis:{varId:number};yAxis:{varId:number}}
+export type MapEntry={index:number;tag:string;title:string;legacy:boolean;category:string;dataAddr:number;rows:number;cols:number;xAxis:{varId:number|null};yAxis:{varId:number|null}}
 export type Field=[string,string,number,number]
 export type Entry={id:string;mapId?:number;kind:'map'|'field'|'maf';tag:string;title:string;category:string;start:number;end:number;rows?:number;cols?:number;bits?:number;cdAxis:boolean;description:'evidence'|'label'|'layout';proof?:Proof}
 export type Mode={id:string;run:string;pedal:number;load:number;iat:number;windows:number;eligible:number}

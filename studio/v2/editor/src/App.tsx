@@ -1,6 +1,6 @@
 import FuelLab from './FuelLab'
 import EcuExplorer from './EcuExplorer'
-import type {Entry as EcuEntry} from './ecuExplorer'
+import type {Entry as EcuEntry} from './ecuPassportModel'
 import {currentMapReads} from './currentMapEvidence'
 import MafPanel from './MafPanel'
 import {advanceMapTrail,trailForMap,MapTrail,advanceOperatingTrail,operatingPosition,operatingSegments,OperatingTrail,MapPosition} from './mapTrail'

@@ -10,7 +10,7 @@ function load(name){
  new Function('require','module','exports',src)(x=>load(x),module,module.exports);
  cache.set(abs,module.exports);return module.exports;
 }
-const {makeExplorer,describe,filterEntries,summary,exportCoverage,readCoverage}=load('ecuExplorer');
+const {makeExplorer,describe,filterEntries,summary,exportCoverage,readCoverage}=load('ecuPassportModel');
 const csv=fs.readFileSync(path.resolve(__dirname,'../data/coverage.csv'),'utf8');
 const maps=fs.readFileSync(fixture+'/tracker/body-index.csv','utf8').trim().split(/\r?\n/).slice(1).map((line,i)=>{
  const [id,tag,,addr,,rows,cols]=line.split(','), axes=line.split('"')[1].split(';').map(x=>parseInt(x.trim().split(':')[0],16));

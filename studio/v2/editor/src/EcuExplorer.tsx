@@ -1,7 +1,7 @@
 import React,{useMemo,useState} from 'react'
 import {coverage,download,groups,maps,scalars} from './project'
-import {describe,exportCoverage,filterEntries,fmt,makeExplorer,summary} from './ecuExplorer'
-import type {Entry,Explorer} from './ecuExplorer'
+import {describe,exportCoverage,filterEntries,fmt,makeExplorer,summary} from './ecuPassportModel'
+import type {Entry,Explorer} from './ecuPassportModel'
 import {sources} from './ecuExplorerEvidence'
 const catalog=makeExplorer(maps,scalars,coverage)
 const totals=summary(catalog)
