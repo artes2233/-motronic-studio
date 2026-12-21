@@ -100,6 +100,8 @@ internal sealed class StudioHost : IDisposable {
    if(op=="startpair")Start(true);
    else if(op=="start")Start();
    else if(fields[0]=="startprepared")Start(initial:B25Prestart.Parse(fields));
+   else if(op=="startfrost")Start(initial:B25Prestart.Frost);
+   else if(op=="startfrostwarmintake")Start(initial:B25Prestart.FrostWarmIntake);
    else if(op=="startiacplus")Start(false,1);
    else if(op=="startiacminus")Start(false,-1);
    else if(op=="startcoupled")Start(false,1,true); // Application profile only; Pump uses existing worker frames.

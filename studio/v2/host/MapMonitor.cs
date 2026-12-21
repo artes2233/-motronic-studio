@@ -59,6 +59,7 @@ internal sealed class MapMonitor {
   Data.Need(IacHypothesis==0||hold==0,"Опыт РХХ требует свободных оборотов");
 #endif
   lock(sync){
+   Data.Need(!InitialTemperatures.FrostLab,"Лаборатория мороза: только стартер и OFF");
    Data.Need(!waitingPrestart,"Условия подготовки заморожены до стартера");
    Pedal=p;Load=l;Intake=a;Hold=hold;
   }
@@ -88,7 +89,7 @@ internal sealed class MapMonitor {
   if(!InitialTemperatures.Requested)return null;
   var phase=v.Done?"CLOSED":v.Block==null?(waitingPrestart?"WAITING_FRAME":"STARTER_SELECTED"):(v.Block.PreparedAtRest?"APPLIED_AT_REST":"STARTER_SELECTED");
   return new{source="HOST_MODEL_INPUTS",run=Id,requestedCoolantC=InitialTemperatures.CoolantC,requestedIntakeC=InitialTemperatures.IntakeC,
-   phase=phase,slot=phase=="APPLIED_AT_REST"?(long?)v.Block.Slot:null};
+   preset=InitialTemperatures.FrostLab?"FROST_LAB":"TEMPERATURE_ENTRY",phase=phase,slot=phase=="APPLIED_AT_REST"?(long?)v.Block.Slot:null};
  }
  internal ReadView View(){
   lock(sync){
@@ -171,7 +172,9 @@ internal sealed class MapMonitor {
    if(model.Rpm>650)startUntil=0;
    model.Starter=slot<startUntil;
    int pedal,load,intake,hold;lock(sync){pedal=Pedal;load=Load;intake=Intake;hold=Hold;}
-   model.Set(pedal,intake);model.Load=load;model.HoldRpm=hold;
+   // A frost laboratory run never accepts changes of model inputs after admission.
+   if(!InitialTemperatures.FrostLab)model.Set(pedal,intake);
+   model.Load=load;model.HoldRpm=hold;
    if(coupling!=null)model.CoupledActuation=coupling.Next(Id,slot,previous,previousIo,previousAngle,model.CylinderAirflow,model.Rpm);
    if(!preparedAtRest)for(int i=0;i<4;i++)model.Step(.01,null);
    long rpm=(long)Math.Round(model.Rpm*1000);

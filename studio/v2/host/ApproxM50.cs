@@ -159,11 +159,22 @@ internal sealed class ApproxM50 : IM50Plant {
   double heat=!Running?0:(.18+Airflow*.018)*(FuelCut?.6:1);
   if(UncalibratedCoupling)heat=Torque>0?heat:0;
   double tstat=Ect>=88?1:Ect<82?.35:.35+.65*(Ect-82)/6;
-  Ect=Math.Max(Ambient,Math.Min(122,Ect+(heat-(Fan?.028:.0085)*tstat*(Ect-Ambient))*dt));
+  double nextEct=Ect+(heat-(Fan?.028:.0085)*tstat*(Ect-Ambient))*dt;
+  // Only the isolated frost laboratory can begin below the surrounding intake temperature.
+  // Heat exchange is still time-integrated; do not snap cold coolant to warm intake.
+  Ect=frostLabThermal?Clamp(nextEct,FrostLabTemperatureC,122):Math.Max(Ambient,Math.Min(122,nextEct));
   double v=Starter&&Rpm<450?10.1:Rpm>650?14-(Fan?.35:0):12.6;
   Ubatt+=(v-Ubatt)*Math.Min(1,dt*8);
  }
- internal void ResetStationary(int ect){Data.Need(ect>=0&&ect<=100,"Температура вне модели");Rpm=0;Ect=ect;Starter=false;Running=false;Ignition=true;iacBalance=null;ManifoldPa=null;V3Air=null;V3Film=new V3AirFilm.Film();ThrottleAirflow=IacAirflow=Airflow=CylinderAirflow=ModelFuelCapacityGs=0;}
+ internal const int FrostLabTemperatureC=-20,FrostLabIntakeControlC=20;
+ bool frostLabThermal;
+ internal void ResetFrostLab(int intake){
+  Data.Need(intake==FrostLabTemperatureC||intake==FrostLabIntakeControlC,"Недопустимый контроль лаборатории");
+  Data.Need(ntc.Length==1024&&ntc.Contains(FrostLabTemperatureC),"Проверенная шкала не содержит точки лабораторного мороза");
+  ResetStationaryCore(FrostLabTemperatureC);frostLabThermal=true;Ambient=intake;Tps=0;
+ }
+ internal void ResetStationary(int ect){Data.Need(ect>=0&&ect<=100,"Температура вне модели");ResetStationaryCore(ect);}
+ void ResetStationaryCore(int ect){frostLabThermal=false;Rpm=0;Ect=ect;Starter=false;Running=false;Ignition=true;iacBalance=null;ManifoldPa=null;V3Air=null;V3Film=new V3AirFilm.Film();ThrottleAirflow=IacAirflow=Airflow=CylinderAirflow=ModelFuelCapacityGs=0;}
  public int[] SnapshotRaw(double? spark){for(int k=0;k<25;k++)Step(.01,spark);return RawNow();}
  internal int[] RawNow(){return new[]{Volts(MAFv,.003175,1.899),Volts(TpsV,.005,0),Volts(Ubatt,.017025,0),Volts(O2,.00125,0),Temperature(Ambient),Temperature(Ect)};
  }

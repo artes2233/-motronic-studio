@@ -7,12 +7,14 @@ internal sealed class B25Prestart {
  internal const int DefaultCoolantC=82, DefaultIntakeC=20;
  internal const int CoolantMin=0,CoolantMax=100,IntakeMin=0,IntakeMax=50;
  internal static readonly B25Prestart Regular=new B25Prestart(DefaultCoolantC,DefaultIntakeC,false);
+ internal static readonly B25Prestart Frost=new B25Prestart(ApproxM50.FrostLabTemperatureC,ApproxM50.FrostLabTemperatureC,true,true);
+ internal static readonly B25Prestart FrostWarmIntake=new B25Prestart(ApproxM50.FrostLabTemperatureC,ApproxM50.FrostLabIntakeControlC,true,true);
  internal readonly int CoolantC, IntakeC;
- internal readonly bool Requested;
- B25Prestart(int coolant,int intake,bool requested){
-  Data.Need(coolant>=CoolantMin&&coolant<=CoolantMax&&intake>=IntakeMin&&intake<=IntakeMax,
+ internal readonly bool Requested,FrostLab;
+ B25Prestart(int coolant,int intake,bool requested,bool frostLab=false){
+  Data.Need(frostLab?requested&&coolant==ApproxM50.FrostLabTemperatureC&&(intake==ApproxM50.FrostLabTemperatureC||intake==ApproxM50.FrostLabIntakeControlC):coolant>=CoolantMin&&coolant<=CoolantMax&&intake>=IntakeMin&&intake<=IntakeMax,
    "Подготовка B25: ОЖ 0…100 °C, впуск 0…50 °C");
-  CoolantC=coolant;IntakeC=intake;Requested=requested;
+  CoolantC=coolant;IntakeC=intake;Requested=requested;FrostLab=frostLab;
  }
  internal static B25Prestart Parse(string[] values){
   Data.Need(values.Length==3&&values[0]=="startprepared","Неполные условия пуска B25");
@@ -22,6 +24,7 @@ internal sealed class B25Prestart {
   return new B25Prestart(ect,iat,true);
  }
  internal void Apply(ApproxM50 model){
+  if(FrostLab){model.ResetFrostLab(IntakeC);return;}
   model.ResetStationary(CoolantC);
   if(Requested)model.Set(0,IntakeC);
  }
