@@ -1,4 +1,5 @@
 import FuelLab from './FuelLab'
+import MapImpactLab from './MapImpactLab'
 import {currentMapReads} from './currentMapEvidence'
 import MafPanel from './MafPanel'
 import {advanceMapTrail,trailForMap,MapTrail,advanceOperatingTrail,operatingPosition,operatingSegments,OperatingTrail,MapPosition} from './mapTrail'
@@ -278,7 +279,7 @@ function App(){
  <header>
   <div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span><small>2.0</small></div>
   <div className="profile">BOSCH 405 <span>/</span> M50B25 <span>/</span> SW 7951{linked&&<b className="cpuClock">VM карт · 12 МГц</b>}</div>
-  <div className="space"/>{['Проект','Редактор XDF','Поиск карт','Диностенд','Диагностика DME31'].map(t=><button className="tool" key={t} onClick={()=>panel(t)}>{t}</button>)}<button className="tool" onClick={()=>panel('О программе')}>Справка</button>
+  <div className="space"/>{['Проект','Редактор XDF','Поиск карт','Диностенд','Диагностика DME31','Лаборатория карты'].map(t=><button className="tool" key={t} onClick={()=>panel(t)}>{t}</button>)}<button className="tool" onClick={()=>panel('О программе')}>Справка</button>
   {themeSwitch}<button className="on" onClick={openEngine}>Двигатель ↗</button>
   {linked&&<button className={running?'stop':'run'} disabled={busy} onClick={()=>power()}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
  </header>
@@ -376,9 +377,10 @@ function App(){
  </div>
  <footer><span className="green">●</span> {base} <span>·</span> Только виртуальный стенд <span className="space"/>{running&&view.pair?'Парный опыт F0FC · '+view.pair.slots+'/350':running?'VM использует сток':'Проект офлайн'} · {changed.length} изм. <span>│</span> База · {compare.slice(0,28)} <span>│</span> {active?'Сеанс '+view.run?.slice(0,8):'График · архив'}</footer>
  {note&&<div className="toast" role="status" onClick={()=>notify('')}>{note}</div>}
- {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className={tools==='Диагностика DME31'?'dialog disWindow':tools==='Карта → мотор'?'dialog fuelWindow':'dialog'}>
+ {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className={tools==='Диагностика DME31'?'dialog disWindow':tools==='Карта → мотор'?'dialog fuelWindow':tools==='Лаборатория карты'?'dialog mapImpactDialog':'dialog'}>
   <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={()=>panel('')}>Закрыть ×</button></div><div className="inside">
   {tools==='Карта → мотор'&&<FuelLab vm={vm}/>}
+  {tools==='Лаборатория карты'&&<MapImpactLab/>}
   {tools==='Подключение VM'&&<><h3>Открыт автономный редактор</h3><p>Для работы с виртуальным 405 запустите MotronicStudio2.exe из распакованного комплекта Windows. Нажмите «Пуск VM» в открывшейся вкладке. Проект можно перенести через «Сохранить» и «Открыть».</p></>}
   {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 6 · кандидат</h3><p>Редактор профиля 7951. Подтверждённая ось CD показана в об/мин. Для отдельных карт шкалы XDF доступны как гипотезы; редактирование и буфер обмена используют только RAW. Исторические подписи и названия из XDF требуют проверки. Studio XDF сохраняет линейные шкалы, единицы, названия и описания. Из стороннего XDF импортируются названия и поддерживаемые формулы ячеек для совпавших карт. Шкала из файла помечена как неподтверждённая и не меняет RAW и работу ЭБУ. В проект JSON входят также снимки RAW и заметки.</p>
   <p>Выделите прямоугольник мышью или с Shift. Ctrl+C и Ctrl+V работают с таблицами. Двойной щелчок переводит фокус на ввод RAW. Доступны замена, прибавление, процент, интерполяция и сглаживание. Ctrl+Z и Ctrl+Y отменяют и повторяют правки.</p>
