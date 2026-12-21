@@ -33,6 +33,16 @@ internal sealed class EngineCoupling {
   if(j.FuelAccepted==0){r.State="FUEL_UNOBSERVED";return r;}
   r.Observed=j.LastAckObserved;r.Raw=j.LastFuelWord;
   if(airFilmOnly){r.State="CALIBRATION_REQUIRED";return r;} // No AE conversion and no RAW-to-mass in V3.
+  bool phaseObserved=angleRaw.HasValue&&angleRaw.Value>=0&&angleRaw.Value<=255&&j.Hso0Fall>0;
+  double theta=phaseObserved?78-.75*angleRaw.Value:0;
+  bool phaseQualified=phaseObserved&&theta>=-25&&theta<=55;
+  // Only the experimental V3/LG1 uses a complete combustion hypothesis to seed its model scale.
+  // A fuel-only startup receipt is observable, but it cannot set the reference for a later phased dose.
+  if(v3WithLg1&&!anchorGs.HasValue&&!phaseQualified){
+   r.State=phaseObserved?"ANGLE_OUTSIDE_MODEL":"SPARK_HYPOTHESIS_UNAVAILABLE";
+   if(phaseObserved)r.AngleRaw=angleRaw;
+   return r;
+  }
   var cycleRate=priorRpm*6/120;
   if(!anchorGs.HasValue&&j.LastFuelWord>0&&priorAirGs>=.3&&priorAirGs<300&&(!geometric||cycleRate>0)){
    // Hypothesis: anchor under lean illustrative mass-flow reference, not injector time.
@@ -46,10 +56,10 @@ internal sealed class EngineCoupling {
   if(ratio>4){r.State="FUEL_RATIO_OUTSIDE_MODEL";return r;}
   r.FuelPerCycleGrams=anchorPerCycleG*ratio;
   r.FuelGs=r.FuelPerCycleGrams.HasValue?r.FuelPerCycleGrams.Value*cycleRate:anchorGs.Value*ratio;
-  if(!angleRaw.HasValue||angleRaw.Value<0||angleRaw.Value>255||j.Hso0Fall==0){r.State="SPARK_HYPOTHESIS_UNAVAILABLE";return r;}
+  if(!phaseObserved){r.State="SPARK_HYPOTHESIS_UNAVAILABLE";return r;}
   // AE is a diagnostic angle code, NOT a timestamp or guaranteed spark. The gate is also a hypothesis.
-  var theta=78-.75*angleRaw.Value;r.AngleRaw=angleRaw;
-  if(theta< -25||theta>55){r.State="ANGLE_OUTSIDE_MODEL";return r;}
+  r.AngleRaw=angleRaw;
+  if(!phaseQualified){r.State="ANGLE_OUTSIDE_MODEL";return r;}
   r.Angle=theta;r.State="ACTIVE_HYPOTHESIS";return r;
  }
  // Numerical counterpart of the Studio balance, explicit hypothesis coefficients.
