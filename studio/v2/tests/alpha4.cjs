@@ -9,6 +9,8 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),url=require('n
  const b=name=>p.getByRole('button',{name,exact:true})
  await b('Звук: выкл.').click()
  await b('Звук: вкл.').waitFor()
+ await p.locator('.engineShell').getByRole('button',{name:/^50\s*%$/}).click()
+ await p.waitForTimeout(2500)
  await p.screenshot({path:'Engine.png'})
  await b('Звук: вкл.').click()
  await b('Звук: выкл.').waitFor()
@@ -18,7 +20,8 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),url=require('n
  await p.locator('.disValues button').first().click()
  await p.screenshot({path:'Archive.png'})
  assert.deepEqual(errors,[])
- const code=fs.readFileSync('Studio.html','utf8').split('<script>')[1].split('</script>')[0]
+ const html=fs.readFileSync('Studio.html','utf8')
+ const code=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'))
  await p.addScriptTag({content:code.replace("load('src/App')})();","window.loadForTest=load})();")})
  const pcm=await p.evaluate(async()=>{
   const {EngineSound}=window.loadForTest('src/engineSound')
