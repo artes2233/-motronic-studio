@@ -22,12 +22,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./ClockIndex.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          g++ -std=c++17 -O2 -static -DMOTRONIC_MODEL_HZ=12000000ULL -DMOTRONIC_B25_COMPAT ../windows/v1.3.6/monitor/engine.cpp -o MotronicMapWorker12B25.exe
+          g++ -std=c++17 -O2 -static -DMOTRONIC_MODEL_HZ=12000000ULL -DMOTRONIC_B25_COMPAT -DMOTRONIC_IAC_TRACE -DMOTRONIC_PASSIVE_IO_WINDOW ../windows/v1.3.6/monitor/engine.cpp -o MotronicMapWorker12B25.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $hash = (Get-FileHash -Algorithm SHA256 MotronicMapWorker12B25.exe).Hash.ToLowerInvariant()
           "namespace MotronicNative { internal static class MonitorPin { internal const string Sha=`"$hash`"; } }" | Set-Content -Encoding ascii host/MonitorPin.cs
       - name: Build host and check native/UI clock and fault journal
         run: |
+          $env:MOTRONIC_ACTUATOR_RECEIPTS = '1'
           cmd.exe /d /c Build.cmd test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
@@ -36,6 +37,20 @@ jobs:
           & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.MapClockTest /out:MapClockTest.exe @hostSources $test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./MapClockTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check passive logical actuator window aggregator without ROM
+        run: |
+          g++ -std=c++17 -O2 -I../windows/v1.3.6/monitor tests/logical_actuator_window.cpp -o LogicalActuatorWindowTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./LogicalActuatorWindowTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check host logical actuator receipt validation
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @('host/IacReceiptReader.cs', 'host/LogicalIoReceiptReader.cs', 'tests/ActuatorReceiptTest.cs') | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
+          & $csc /nologo /codepage:65001 /target:exe /out:ActuatorReceiptTest.exe @sources
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./ActuatorReceiptTest.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check Studio host throttle calibration
         run: |
@@ -58,7 +73,7 @@ jobs:
       - name: Check current map evidence host producer (synthetic)
         run: |
           $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-          $sources = @('host/MapMonitor.cs', 'host/MapClock.cs', 'tests/current_map_evidence_host.cs') | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
+          $sources = @('host/MapMonitor.cs', 'host/MapClock.cs', 'host/IacReceiptReader.cs', 'host/LogicalIoReceiptReader.cs', 'tests/current_map_evidence_host.cs') | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
           & $csc /nologo /codepage:65001 /target:exe /out:CurrentMapEvidenceHostTest.exe /reference:System.Web.Extensions.dll @sources
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./CurrentMapEvidenceHostTest.exe

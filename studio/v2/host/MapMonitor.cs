@@ -20,6 +20,8 @@ internal sealed class ReadBlock {
  internal object Model;
  internal int[] Ram;
  internal BodyHit[] Hits;
+ internal IacWindowReceipt Iac;
+ internal LogicalIoWindowReceipt LogicalIo;
 }
 internal sealed class ReadView {
  internal ReadBlock Block;
@@ -102,14 +104,22 @@ internal sealed class MapMonitor {
   }
  }
  internal void End(string message){lock(sync){state=message;done=true;}}
- internal void Pump(IsolatedWorker pipe,int[] ntc,CancellationToken token){
+ internal void Pump(IsolatedWorker pipe,int[] ntc,CancellationToken token,bool approvedReceipts=false){
+#if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
+  var iac=new IacReceiptReader(approvedReceipts);
+  var logicalIo=new LogicalIoReceiptReader(approvedReceipts);
+#else
+  Data.Need(!approvedReceipts,"Наблюдение выходов VM недоступно для этой сборки");
+  var iac=new IacReceiptReader(false);
+  var logicalIo=new LogicalIoReceiptReader(false);
+#endif
   var model=new ApproxM50(ntc);model.ResetStationary(82);
   var pace=Stopwatch.StartNew();long startUntil=0,previous=0,offset=0;
   for(long slot=0;;slot++){
    token.ThrowIfCancellationRequested();
    if(Stop){
     pipe.Send("0 0 0 0 0 0 0 0");diagnostic.SentOff();
-    Data.Need(pipe.ReadLine()=="OFF "+slot+" "+previous&&pipe.Join()==0,"Нет подтверждения выключения");
+    Data.Need(iac.NoPending&&logicalIo.NoPending&&pipe.ReadLine()=="OFF "+slot+" "+previous&&pipe.Join()==0,"Нет подтверждения выключения");
     lock(sync){
      terminalEvidence=new{schema="studio-v2-map-evidence/v1",nativeHz=MapClock.NativeHz,run=Id,epoch=1,kind="off",nextSlot=slot,nativeTick=previous};
      End("Питание выключено");
@@ -130,6 +140,8 @@ internal sealed class MapMonitor {
     string line=pipe.ReadLine();
     Data.Need(line!=null,"Виртуальный процесс завершился без кадра");
     var a=line.Split(' ');
+    if(a[0]=="J1"){iac.Read(a);continue;}
+    if(a[0]=="J2"){logicalIo.Read(a);continue;}
     if(a[0]=="H"&&hits.Count<99){hits.Add(Decode(a));continue;}
     Data.Need(a.Length==15&&a[0]=="S"&&N(a[1],long.MaxValue)==slot&&N(a[2],long.MaxValue)==previous
      &&N(a[5],6800000)==rpm&&N(a[6],99)==hits.Count,"Повреждён кадр VM");
@@ -139,6 +151,8 @@ internal sealed class MapMonitor {
        spark=model.Spark,injector=model.Injector,torque=model.Torque,idle=model.Iacv,dwell=model.Dwell,
        fuelCut=model.FuelCut,fan=model.Fan,starter=model.Starter,running=model.Running},
      Ram=a.Skip(7).Select(x=>(int)N(x,255)).ToArray(),Hits=hits.ToArray()};
+    b.Iac=iac.Confirm(b.Slot,b.Start,b.End);
+    b.LogicalIo=logicalIo.Confirm(b.Slot,b.Start,b.End);
     Publish(b);diagnostic.Confirm(slot,line);previous=b.End;break;
    }
    if(slot%125==124)pipe.ProgressBudget();
@@ -172,7 +186,14 @@ internal sealed class MapMonitor {
     foreach(var f in new[]{Tuple.Create("7951.bin",rom),Tuple.Create("mask.bin",mask),Tuple.Create("boot.csv",boot),Tuple.Create("MotronicStockR3Worker.exe",exe)})
      using(var o=new FileStream(Path.Combine(work,f.Item1),FileMode.CreateNew,FileAccess.Write))o.Write(f.Item2,0,f.Item2.Length);
     using(var pipe=new IsolatedWorker(work,token,profile)){
-     try{Data.Need(pipe.IsolationConfirmed,"Не подтверждена изоляция VM");Pump(pipe,ntc,token);}
+     try{
+      Data.Need(pipe.IsolationConfirmed,"Не подтверждена изоляция VM");
+#if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
+      Pump(pipe,ntc,token,true);
+#else
+      Pump(pipe,ntc,token);
+#endif
+     }
      catch(Exception failure){
       failureUtc=DateTime.UtcNow;
       try{exit=pipe.SnapshotBeforeCleanup(failure.GetBaseException().Message==lostFrame);}catch(Exception){}

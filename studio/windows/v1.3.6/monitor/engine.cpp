@@ -1,4 +1,20 @@
+#if defined(MOTRONIC_PASSIVE_IO_TRACE) && (defined(PIPE_TEST) || defined(INDEX_TEST))
+#error Passive trace requires a standalone native VM
+#endif
+#ifdef MOTRONIC_PASSIVE_IO_WINDOW
+#if defined(PIPE_TEST) || defined(INDEX_TEST)
+#error Actuator receipts require a standalone native VM
+#endif
+#include "logical_io_window.inc"
+static LogicalIoWindow logical_io;
+#endif
 #include "core58.inc"
+#ifdef MOTRONIC_IAC_TRACE
+#if defined(PIPE_TEST) || defined(INDEX_TEST)
+#error IAC trace requires a standalone native VM
+#endif
+#include "iac_window.h"
+#endif
 
 #include <functional>
 #include <filesystem>
@@ -175,6 +191,13 @@ int main(int argc,char** argv){
  auto reference=readfile("7951.bin");if(reference.size()!=32768)return 2;
  copy(reference.begin(),reference.end(),c.mem.begin()+32768);
 #endif
+#ifdef MOTRONIC_IAC_TRACE
+ iac_trace::Window iac;
+ c.hso23_context=&iac;
+ c.hso23_observer=[](u64 at,u8 old,u8 now,unsigned source,void *context){
+  static_cast<iac_trace::Window*>(context)->observe(at,old,now,source);
+ };
+#endif
  u64 steps=0;
  for(u64 slot=0;;++slot){
   unsigned action,rpm,v[6]{};
@@ -187,9 +210,15 @@ int main(int argc,char** argv){
    cout<<"OFF "<<slot<<" "<<c.cycles<<endl;return 0;
   }
   c.analog[0]=v[0];c.analog[2]=v[1];c.analog[3]=v[2];c.analog[6]=v[3];
+#ifdef MOTRONIC_PASSIVE_IO_WINDOW
+  logical_io.begin(c.cycles);
+#endif
   c.mux_analog[0]=v[4];c.mux_analog[1]=v[5];crank.set(c,rpm);
   const u64 start=c.cycles,until=(slot+1)*SLOT_TICKS;
   c.data_read=(slot>=25&&rpm>=40000)?record:nullptr;
+#ifdef MOTRONIC_IAC_TRACE
+  iac.begin(start,c.ios0);
+#endif
 #ifndef PIPE_TEST
   const auto max_steps=steps+scale8(180000);
   while(c.cycles<until){
@@ -206,12 +235,24 @@ int main(int argc,char** argv){
   c.mem[0xcd]=u8(rpm/40000);c.mem[0xd2]=v[0]&255;
   steps+=scale8(22000);c.cycles=until;
 #endif
+#ifdef MOTRONIC_IAC_TRACE
+  if(!iac.finish(c.cycles,c.ios0)){cerr<<"INVALID_IAC_WINDOW slot="<<slot<<'\n';return 8;}
+  cout<<"J1 "<<slot<<" "<<start<<" "<<c.cycles;
+  for(const auto &ch:iac.channels)
+   cout<<" "<<ch.initial<<" "<<ch.final<<" "<<ch.high<<" "<<ch.rises[0]<<" "<<ch.falls[0]<<" "<<ch.rises[1]<<" "<<ch.falls[1];
+  cout<<'\n';
+#endif
   unsigned count=0;
   for(unsigned i=1;i<=99;i++)if(seen[i].count){
    auto e=seen[i];++count;
    cout<<"H "<<i<<" "<<e.count<<" "<<e.tick<<" "<<e.pc<<" "<<e.address<<" "<<e.value<<"\n";
    seen[i]={};
   }
+#ifdef MOTRONIC_PASSIVE_IO_WINDOW
+  if(!logical_io.emit(stdout,slot,c.cycles)){
+   cerr<<"INVALID_LOGICAL_IO_WINDOW slot="<<slot<<'\n';return 8;
+  }
+#endif
   cout<<"S "<<slot<<" "<<start<<" "<<c.cycles<<" "<<steps<<" "<<rpm<<" "<<count;
   for(auto a:{0xcd,0xd2,0xd4,0xae,0x44d8,0x44d9,0x44e2,0x44e3})cout<<" "<<unsigned(c.mem[a]);
   cout<<endl;

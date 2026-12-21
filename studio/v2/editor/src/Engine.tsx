@@ -1,3 +1,4 @@
+import {stockVmIac,stockVmLogicalIo} from './stockVmObservations'
 import React,{useState,useEffect,useRef} from 'react'
 import {createPortal} from 'react-dom'
 import {maps,hex,download} from './project'
@@ -65,6 +66,7 @@ export default function Engine({visible,vm,staged,send,power,pick,close,popup,do
  const timer=useRef(0),prior=useRef(0)
  const only=solo&&!running,live=only?on:running,f=only?last:view.frame,m=f?.model
  const ecuRpm=only?null:stockVmRpm(view)
+ const iac=only?null:stockVmIac(view),logical=only?null:stockVmLogicalIo(view)
  const [sound,setSound]=useState(false),[volume,setVolume]=useState(45),[loadingSound,setLoadingSound]=useState(false)
  const audio=useRef<EngineSound|null>(null),audioRequest=useRef(0),audioPending=useRef(false)
  const recording=useRef<AudioBuffer|null>(null),synthExplicit=useRef(false)
@@ -271,7 +273,16 @@ export default function Engine({visible,vm,staged,send,power,pick,close,popup,do
  <div className="split"><div>Момент<b>{num(m?.torque)} <small>Н·м</small></b></div><div>Мощность<b>{num(kw===undefined?undefined:kw/.73549875)} <small>л.с.</small></b></div></div>
  <div className="engineAfr">Состав смеси<b>{m?.fuelCut?'—':num(m?.afr,2)} <small>AFR</small></b><span>λ　{m&&!m.fuelCut?num(m.afr/14.7,3):'—'}　·　{!m?'—':m.fuelCut?'Подача отключена':'Подача топлива'}</span></div>
  <div>Впрыск и РХХ (модель)<div className="engPair"><strong>{num(m?.injector,2)} мс</strong><strong data-id="iac-model-opening" title="Управляющая величина модели РХХ, не ШИМ обмоток">{m?num(m.idle)+' %':'—'}</strong></div>
- {!only&&<small data-id="iac-vm-windings" data-status="UNOBSERVED" title="Электрические сигналы двух обмоток РХХ не наблюдаются. Выходы HSO2/HSO3 не поступают в Studio.">Обмотки РХХ: нет данных</small>}</div>
+ {!only&&<div data-id="iac-vm-windings" data-status={iac?'OBSERVED':'UNOBSERVED'} title="Логические уровни IOS0. Не ток обмоток и не положение клапана.">
+ {iac?<><small>РХХ · логические выходы VM · окно {num(iac.windowMs)} мс</small>
+ <div className="engPair"><strong>HSO2: {num(iac.hso2.highPct)} % HIGH · {iac.hso2.edges} фронтов</strong></div>
+ <div className="engPair"><strong>HSO3: {num(iac.hso3.highPct)} % HIGH · {iac.hso3.edges} фронтов</strong></div></>:
+ <small>Обмотки РХХ: нет данных</small>}</div>}</div>
+ {!only&&<div data-id="logical-vm-outputs" data-status={logical?'OBSERVED':'UNOBSERVED'} title="События виртуальной платы; не сигнал форсунки, не искра и не её угол.">
+ {logical?<><small>Логические события VM · окно {num(logical.windowMs)} мс</small>
+ <div className="engPair"><strong>6040: принято {logical.fuelAccepted} · {logical.fuelRaw===null?'—':logical.fuelRaw+' RAW'}</strong></div>
+ <div className="engPair"><strong>HSO0: {logical.hso0Edges} фронтов CAM · 6041: {logical.ignitionWrites} записей</strong></div></>:
+ <small>6040, HSO0, 6041: нет данных</small>}</div>}
  <div>УОЗ и накопление<div className="engPair"><strong>{num(m?.spark)}°</strong><strong>{num(m?.dwell,2)} мс</strong></div></div>
  <div>ОЖ и впуск<div className="engPair"><strong>{num(f?.ect)} °C</strong><strong>{num(f?.air,0)} °C</strong></div></div>
  <div className="engLow"><span data-id="holdState">{holdState}</span><span>{num(m?.battery)} В</span></div>

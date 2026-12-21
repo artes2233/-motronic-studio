@@ -112,6 +112,8 @@ internal sealed class StudioHost : IDisposable {
     slot=b.Slot,nativeTick=b.End,nativeHz=MapClock.NativeHz,fuelAddress=0x44d8,fuelRaw=b.Ram[4]+256*b.Ram[5],angleAddress=0xae,angleRaw=b.Ram[3]};
 #endif
    return Data.Json().Serialize(new{run=monitor.Id,state=v0.State,done=v0.Done&&worker.IsCompleted,source="B25_VM",timingProfile="B25_VM_COMPAT_12MHZ",timer1OscTicks=24,nativeClockHz=MapClock.NativeHz,uiTickHz=MapClock.UiHz,
+    iacEvidence=b==null||b.Iac==null?null:b.Iac.AsEvidence(monitor.Id,MapClock.NativeHz),
+    logicalIoEvidence=b==null||b.LogicalIo==null?null:b.LogicalIo.AsEvidence(monitor.Id,MapClock.NativeHz),
     frame=b==null?null:new{slot=b.Slot,tick=MapClock.UiTick(b.End),nativeTick=b.End,rpm=b.Rpm,ect=b.Ect,pedal=b.Pedal,load=b.Load,air=b.Intake,ram=b.Ram,model=b.Model,rpmEvidence=rpmEvidence,ioEvidence=ioEvidence},
     mapEvidence=v0.MapEvidence,hits=hits,history=tail,totals=v0.Totals,diagnostics=new Dme31Boundary(monitor.Id)});
   }

@@ -96,6 +96,22 @@ void scan(){
  }
  promote(slot);
 }
+enum HsoSource:unsigned { HSO_CAM=0, HSO_DIRECT=1, HSO_RESET=2 };
+#ifdef MOTRONIC_IAC_TRACE
+void (*hso23_observer)(u64,u8,u8,unsigned,void*)=nullptr;
+void *hso23_context=nullptr;
+#endif
+void set_ios0_traced(u8 level,HsoSource source){
+#ifdef MOTRONIC_IAC_TRACE
+ const u8 old=ios0;
+#endif
+ ios0=level;
+#ifdef MOTRONIC_IAC_TRACE
+ if(hso23_observer&&(source==HSO_RESET||((old^level)&12)))hso23_observer(cycles,old,level,source,hso23_context);
+#else
+ (void)source;
+#endif
+}
 void fire(bool second,u16 value){
  unsigned set=0,clear=0;
  for(size_t i=0;i<cam.size();){
@@ -114,7 +130,17 @@ void fire(bool second,u16 value){
   if(cmd&16)pending_irq|=a>=8?32:8;
  }
  unsigned changed=set^clear;
- ios2|=changed;ios0=(ios0&~changed)|(set&~clear);
+#if defined(MOTRONIC_PASSIVE_IO_TRACE) || defined(MOTRONIC_PASSIVE_IO_WINDOW)
+ const unsigned old_hso0=ios0&1;
+#endif
+ ios2|=changed;set_ios0_traced((ios0&~changed)|(set&~clear),HSO_CAM);
+#ifdef MOTRONIC_PASSIVE_IO_WINDOW
+ if(old_hso0!=(ios0&1u))logical_io.hso(cycles,second?2u:1u,old_hso0,ios0&1u);
+#endif
+#ifdef MOTRONIC_PASSIVE_IO_TRACE
+ const unsigned new_hso0=ios0&1;
+ if(old_hso0!=new_hso0)std::printf("I H %llu %u %u %u %u\n",(unsigned long long)cycles,second?2u:1u,unsigned(value),old_hso0,new_hso0);
+#endif
 }
 void t2edge(){
  if(edge_seen&&cycles-last_edge<((ioc2&1)?2u:16u)){++short_edges;return;}
@@ -166,7 +192,7 @@ void events(){
  }
  cycles=end;last_tick=end;check_irq();
 }
-void device_reset(){cold();PC=PPC=0x2080;PSW=0;pending_irq=0;wd_armed=wd_first=false;wd_deadline=0;timer1_base=cycles;hsi_mode=255;hsi_div.fill(0);extra_hsi=false;extra_tags=0;captures.clear();hsi_valid=false;hsi_due=0;hsi_threshold=hsi_four=false;pending1=mask1=wsr=0;rx=0;rx_unread=false;last_spcon_write=0;tx9=tx9_latch=0;irq_requested=false;inst_state=STATE_FETCH;cam.clear();holding_valid=false;hcmd=0;pwm=0;ioc2=0;t2cap=0;cap_level=false;t2down=false;t2count=0;timer2_base=cycles;ios0=ios1=ios2=0;ioc0=0;ioc1=0x21;adc_result=0x7ff0;adc_deadline=0;con &= 0x17;status &= 0x80;high=false;busy=false;last_tick=cycles;}
+void device_reset(){cold();PC=PPC=0x2080;PSW=0;pending_irq=0;wd_armed=wd_first=false;wd_deadline=0;timer1_base=cycles;hsi_mode=255;hsi_div.fill(0);extra_hsi=false;extra_tags=0;captures.clear();hsi_valid=false;hsi_due=0;hsi_threshold=hsi_four=false;pending1=mask1=wsr=0;rx=0;rx_unread=false;last_spcon_write=0;tx9=tx9_latch=0;irq_requested=false;inst_state=STATE_FETCH;cam.clear();holding_valid=false;hcmd=0;pwm=0;ioc2=0;t2cap=0;cap_level=false;t2down=false;t2count=0;timer2_base=cycles;ios1=ios2=0;set_ios0_traced(0,HSO_RESET);ioc0=0;ioc1=0x21;adc_result=0x7ff0;adc_deadline=0;con &= 0x17;status &= 0x80;high=false;busy=false;last_tick=cycles;}
 void tick(){if(wd_armed && cycles>=wd_deadline){wd_resets++;device_reset();return;}events();}
 int external_p23=-1;
 void (*data_read)(u64,u16,u16,u8)=nullptr;
@@ -189,9 +215,9 @@ if(a>=0x6000&&a<0x6100){if(board.enabled)board.write(cycles,a,v);bus_accesses++;
  case 10:case 11:{unsigned k=(a&1)*8;t1=(t1&~(255u<<k))|(unsigned(v)<<k);return;}
  case 14:case 15:return;
  case 17:status=v;return;
- case 21:ios0=v&63;return;
+ case 21:set_ios0_traced(v&63,HSO_DIRECT);return;
  case 22:ios1=v&63;return;
- case 23:ios2=v;ios0=(ios0&0xc0)|(v&63);return;}}
+ case 23:ios2=v;set_ios0_traced((ios0&0xc0)|(v&63),HSO_DIRECT);return;}}
  if(a==12||a==13){unsigned k=(a&1)*8;t2count=(t2count&~(255u<<k))|(unsigned(v)<<k);return;}
  if(a==11){ioc2=v&127;if(v&128){cam.clear();holding_valid=false;}return;}if(a==3){hsi_mode=v;hsi_div.fill(0);return;}if(a==0x17){if(wsr==15)ios2=v;else pwm=v;return;}if(a==6){hcmd=v;return;}if(a==0x15){ioc0=v&0xfd;if(v&2)reset_t2();return;}if(a==0x16){ioc1=v;return;}if(a==10){watchdog_writes++;if(wd_first && v==0xe1){wd_armed=true;wd_deadline=cycles+65536ull*2;}wd_first=(v==0x1e);return;}if(a==0x14){wsr=v;return;}if(a==0x12){pending1=v;check_irq();return;}if(a==0x13){mask1=v;check_irq();return;}if(a==8){PSW=(PSW&0xff00)|v;check_irq();return;}if(a==9){pending_irq=v;check_irq();return;}if(a==2){adcmd=v&15;if(v&8)start_adc();return;}if(a==0x0e){baud=high?((baud&255)|(v<<8)):((baud&0xff00)|v);high=!high;return;}if(a==0x11){u8 old=con&3;last_spcon_write=con=v&31;if((con&3)!=old)busy=tx_wait=false;return;}if(a==7){
   unsigned ninth=bool(con&16);

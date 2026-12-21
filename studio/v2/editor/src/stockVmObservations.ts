@@ -1,0 +1,47 @@
+// Latest stock VM logical signals; never physical actuator feedback.
+type View={source:string;run:string|null;done:boolean;frame:{slot:number;nativeTick?:number}|null;mapEvidence?:unknown;iacEvidence?:unknown;logicalIoEvidence?:unknown}
+type Window={run?:unknown;slot?:unknown;nativeStart?:unknown;nativeEnd?:unknown;nativeHz?:unknown}
+type WindowMarker=Window&{schema?:unknown;kind?:unknown;epoch?:unknown;semantics?:unknown;hits?:unknown}
+type Channel={initial?:unknown;final?:unknown;highTicks?:unknown;camRise?:unknown;camFall?:unknown;directRise?:unknown;directFall?:unknown}
+type Iac=Window&{schema?:unknown;source?:unknown;hso2?:Channel;hso3?:Channel}
+type LogicalIo=Window&{schema?:unknown;source?:unknown;hso0?:{rise?:unknown;fall?:unknown};fuel6040?:{accepted?:unknown;lastRaw?:unknown;lastNativeTick?:unknown};ignition6041?:{writes?:unknown}}
+const n=(v:unknown,min:number,max:number):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max
+const count=(v:unknown):v is number=>n(v,0,65535)
+function currentWindow(v:View,r:Window){
+ const f=v.frame,m=v.mapEvidence as WindowMarker|null|undefined
+ if(v.done||v.source!=='B25_VM'||!v.run||!/^[0-9a-f]{32}$/.test(v.run)||!f||
+    !n(f.slot,0,Math.floor((Number.MAX_SAFE_INTEGER-200)/480000)-1)||
+    !m||m.schema!=='studio-v2-map-evidence/v1'||m.kind!=='window'||m.epoch!==1||
+    m.semantics!=='last-read-per-map-per-slot'||!Array.isArray(m.hits)||m.hits.length>99||
+    m.run!==v.run||r.run!==v.run||m.slot!==f.slot||r.slot!==f.slot||
+    m.nativeHz!==12000000||r.nativeHz!==m.nativeHz||
+    !n(m.nativeStart,f.slot*480000,f.slot?f.slot*480000+199:0)||
+    !n(m.nativeEnd,(f.slot+1)*480000,(f.slot+1)*480000+199)||m.nativeEnd!==f.nativeTick||
+    r.nativeStart!==m.nativeStart||r.nativeEnd!==m.nativeEnd)return null
+ return {start:m.nativeStart,end:m.nativeEnd,ticks:m.nativeEnd-m.nativeStart,nativeHz:12000000}
+}
+function winding(q:Channel|undefined,ticks:number){
+ if(!q||!n(q.initial,0,1)||!n(q.final,0,1)||!n(q.highTicks,0,ticks)||!count(q.camRise)||!count(q.camFall)||!count(q.directRise)||!count(q.directFall))return null
+ const rise=q.camRise+q.directRise,fall=q.camFall+q.directFall,edges=rise+fall
+ if(rise-fall!==q.final-q.initial||(!edges&&q.highTicks!==q.initial*ticks))return null
+ return {highPct:100*q.highTicks/ticks,edges}
+}
+export function stockVmIac(v:View){
+ const r=v.iacEvidence as Iac|null|undefined
+ if(!r||r.schema!=='studio-v2-b25-iac/v1'||r.source!=='STOCK_B25_VM_IOS0')return null
+ const w=currentWindow(v,r)
+ if(!w)return null
+ const hso2=winding(r.hso2,w.ticks),hso3=winding(r.hso3,w.ticks)
+ return hso2&&hso3?{hso2,hso3,windowMs:w.ticks*1000/w.nativeHz}:null
+}
+export function stockVmLogicalIo(v:View){
+ const r=v.logicalIoEvidence as LogicalIo|null|undefined
+ if(!r||r.schema!=='studio-v2-b25-logical-io/v1'||r.source!=='STOCK_B25_VM_IO')return null
+ const w=currentWindow(v,r), h=r.hso0,f=r.fuel6040,i=r.ignition6041
+ // HSO0 includes CAM changes only. Unobserved direct writes can break alternation.
+ if(!w||!h||!count(h.rise)||!count(h.fall)||
+    !f||!count(f.accepted)||(!f.accepted?(f.lastRaw!==null||f.lastNativeTick!==null):
+    (!n(f.lastRaw,0,65535)||!n(f.lastNativeTick,w.start,w.end)))||!i||!count(i.writes))return null
+ return {hso0Edges:h.rise+h.fall,fuelAccepted:f.accepted,
+  fuelRaw:typeof f.lastRaw==='number'?f.lastRaw:null,ignitionWrites:i.writes,windowMs:w.ticks*1000/w.nativeHz}
+}

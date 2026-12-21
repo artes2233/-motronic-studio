@@ -29,6 +29,15 @@ const {chromium}=require('playwright-core');
     run:stage==='foreign'?'b'.repeat(32):run,slot,nativeTick:n,nativeHz:12000000,fuelAddress:0x44d8,fuelRaw:1756,angleAddress:0xae,angleRaw:82};
    v.hits=[[a.map,a.nativeTick/3*2,a.pc,a.address,a.raw,0,1,2,2]];
    v.mapEvidence={schema:'studio-v2-map-evidence/v1',kind:'window',semantics:'last-read-per-map-per-slot',run:stage==='foreign'?'b'.repeat(32):run,epoch:1,slot,nativeHz:12000000,nativeStart:n-480000,nativeEnd:n,hits:stage==='B'?[b]:[a]};
+   if(['B','outputForeign','outputZero'].includes(stage)){
+    const scope={run:stage==='outputForeign'?'b'.repeat(32):run,slot,nativeStart:n-480000,nativeEnd:n,nativeHz:12000000};
+    v.iacEvidence={...scope,schema:'studio-v2-b25-iac/v1',source:'STOCK_B25_VM_IOS0',
+     hso2:{initial:0,final:0,highTicks:120000,camRise:1,camFall:1,directRise:0,directFall:0},
+     hso3:{initial:1,final:1,highTicks:360000,camRise:0,camFall:0,directRise:1,directFall:1}};
+    v.logicalIoEvidence={...scope,schema:'studio-v2-b25-logical-io/v1',source:'STOCK_B25_VM_IO',
+     hso0:{rise:1,fall:1},ignition6041:{writes:3},
+     fuel6040:stage==='outputZero'?{accepted:0,lastRaw:null,lastNativeTick:null}:{accepted:2,lastRaw:0,lastNativeTick:n}};
+   }
   }
   if(stopped)v.mapEvidence={schema:'studio-v2-map-evidence/v1',kind:'off',run,epoch:1,nativeHz:12000000,nextSlot:slot+1,nativeTick:(slot+1)*480000};
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(v));
@@ -81,8 +90,16 @@ const {chromium}=require('playwright-core');
   await engine.waitFor();
   await p.waitForFunction(()=>document.querySelector('[data-id=iac-model-opening]')?.textContent==='25.0 %');
   const windings=engine.locator('[data-id=iac-vm-windings]');
-  assert.equal(await windings.innerText(),'Обмотки РХХ: нет данных');
-  assert.equal(await windings.getAttribute('data-status'),'UNOBSERVED');
+  const outputs=engine.locator('[data-id=logical-vm-outputs]');
+  await windings.locator('strong').filter({hasText:'HSO2: 25.0 % HIGH · 2 фронтов'}).waitFor();
+  assert.match(await windings.innerText(),/HSO3: 75\.0 % HIGH · 2 фронтов/);
+  await outputs.locator('strong').filter({hasText:'6040: принято 2 · 0 RAW'}).waitFor();
+  assert.match(await outputs.innerText(),/HSO0: 2 фронтов CAM · 6041: 3 записей/);
+  stage='outputForeign';
+  await engine.locator('[data-id=iac-vm-windings][data-status=UNOBSERVED]').waitFor();
+  await engine.locator('[data-id=logical-vm-outputs][data-status=UNOBSERVED]').waitFor();
+  stage='outputZero';
+  await outputs.locator('strong').filter({hasText:'6040: принято 0 · —'}).waitFor();
   await engine.getByRole('button',{name:'← Карты',exact:true}).click();
   await p.locator('button.stop').click();
   await p.waitForFunction(()=>document.body.textContent.includes('Питание выключено'));
