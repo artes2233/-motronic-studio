@@ -53,11 +53,13 @@ internal sealed class ApproxM50 : IM50Plant {
    double anti=Rpm<680?35:Rpm<760?16:0;
    Iacv=Clamp(baseIacv+err*.14+IdleIntegral+anti,12,98);kick=Clamp(err*.045,-4,14);
   } else Iacv=Clamp(baseIacv+(Tps>25?12:0),12,98);
-  double rpmEff=Math.Max(Rpm,Starter?180:0),ve=.72+.16*Math.Min(1,rpmEff/4200)-.06*Math.Max(0,(rpmEff-5200)/1300);
+  // Pumping follows physical rotation even after the model's "running" label clears.
+  // In the coupled profile neither the starter switch nor that UI threshold implies airflow.
+  double rpmEff=UncalibratedCoupling?Rpm:Math.Max(Rpm,Starter?180:0),ve=.72+.16*Math.Min(1,rpmEff/4200)-.06*Math.Max(0,(rpmEff-5200)/1300);
   double flowFactor=.0020*rpmEff*ve*16,alpha=Math.Min(1,dt*10);
   // Both paths start downstream of the meter and go into the manifold. The baseline .06
   // is retained as measured-path model bleed (not a calibrated leak or a new flow).
-  if(Running||Starter){
+  if(UncalibratedCoupling||Running||Starter){
    ThrottleAirflow+=(flowFactor*(.06+.94*.76*Math.Pow(Tps/100.0,1.35))-ThrottleAirflow)*alpha;
    IacAirflow+=(flowFactor*.94*.24*(Iacv/100.0)-IacAirflow)*alpha;
   } else ThrottleAirflow=IacAirflow=0;
@@ -68,8 +70,9 @@ internal sealed class ApproxM50 : IM50Plant {
   Dwell=Clamp(2.7+(13.2-Ubatt)*.38,1.8,4.8);
   FuelCut=!Ignition||(Running&&Tps<2&&Rpm>1800)||Rpm>=6500||(!Running&&!Starter);
   double cold=1+.42*(1-warm),wot=1+(Tps>75?.14:0), airCyl=rpmEff>1?Airflow/Math.Max(rpmEff/120.0*6,1):0;
-  if(FuelCut){Injector=0;Afr=Running?22:14.7;}
-  else {
+  if(!UncalibratedCoupling){
+   if(FuelCut){Injector=0;Afr=Running?22:14.7;}
+   else {
    double targetAfr=14.7/Math.Max(.7,cold*wot*Trim);
    if(FuelExperiment){
     Data.Need(FuelScale>=.8&&FuelScale<=1.2,"Коэффициент топлива вне диапазона");
@@ -77,9 +80,10 @@ internal sealed class ApproxM50 : IM50Plant {
    }
    Injector=Clamp((airCyl/targetAfr/(190.2*.745/60))*1000+.72+(13.8-Ubatt)*.08,1.2,24);
    Afr+=(Clamp(targetAfr,11,18.5)-Afr)*Math.Min(1,dt*6);
-  }
-  if(UncalibratedCoupling){
-   // Do not leak simulated injection milliseconds or a fake immediate lambda return into a coupled frame.
+   }
+  }else{
+   // Integrate AFR once, using the coupled fuel hypothesis, not a second legacy command.
+   // No conversion into injector duration.
    Injector=0;
    double ratio=CoupledFuelGs>0?Airflow/CoupledFuelGs:24;
    Afr+= (Clamp(ratio,8,24)-Afr)*Math.Min(1,dt*6);
