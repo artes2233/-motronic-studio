@@ -1,12 +1,13 @@
+import {prepareIdle,stepIdle,accessoryTorque,IdleState,IdleMode} from './idleFeedback'
 import {advanceTorque} from './torqueBalance'
 // Standalone, deterministic model profile. No ECU reads, writes, or hardware.
 export type Stage='stopped'|'cranking'|'first-fire'|'running'|'warming'|'coasting'|'failed'
-export type Inputs={starter:boolean; ignition:boolean; fuel:boolean; spark:boolean}
+export type Inputs={starter:boolean; ignition:boolean; fuel:boolean; spark:boolean; idleMode?:IdleMode; accessoryNm?:number}
 export type Soak={coolantC:number; intakeC:number}
 export type EngineState=Soak & {
   source:'LIFECYCLE_MODEL'; timeS:number; omega:number; rpm:number; stage:Stage
   starter:boolean; starterS:number; timedOut:boolean; cutout:boolean; attempt:boolean; elapsedTurns:number
-  nextCylinderRad:number; fires:number; firstFireS:number|null; stableS:number
+  nextCylinderRad:number; fires:number; firstFireS:number|null; stableS:number; idle:IdleState|null; combustionNm:number; shaftNm:number
   sinceFireS:number; pendingFuelG:number; pendingAirG:number; sparkDeg:number|null; stopCause:string
 }
 export type Burn={fuelG:number; airG:number; sparkDeg:number|null}
@@ -16,7 +17,7 @@ const radPerEvent=2*Math.PI/3,dt=.005
 const bound=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x))
 export function prepare({coolantC,intakeC}:Soak):EngineState {
   if(![coolantC,intakeC].every(t=>Number.isFinite(t)&&t>=-40&&t<=110))throw Error('Температуры вне диапазона −40…110 °C')
-  return {source:'LIFECYCLE_MODEL',coolantC,intakeC,timeS:0,omega:0,rpm:0,stage:'stopped',starter:false,starterS:0,timedOut:false,cutout:false,attempt:false,elapsedTurns:0,nextCylinderRad:0,fires:0,firstFireS:null,stableS:0,sinceFireS:0,pendingFuelG:0,pendingAirG:0,sparkDeg:null,stopCause:''}
+  return {source:'LIFECYCLE_MODEL',coolantC,intakeC,timeS:0,omega:0,rpm:0,stage:'stopped',starter:false,starterS:0,timedOut:false,cutout:false,attempt:false,elapsedTurns:0,nextCylinderRad:0,fires:0,firstFireS:null,stableS:0,idle:null,combustionNm:0,shaftNm:0,sinceFireS:0,pendingFuelG:0,pendingAirG:0,sparkDeg:null,stopCause:''}
 }
 // Simple isolated fixture, not a replay of DME fuel/coil commands. Fixed idle air
 // supply limits energy per firing at higher speed without requesting a target RPM.
@@ -28,6 +29,7 @@ export function advanceLifecycle(previous:Readonly<EngineState>,i:Inputs,seconds
   const n=Math.round(seconds/dt)
   if(!Number.isFinite(seconds)||n<1||n>12000||Math.abs(n*dt-seconds)>1e-8)throw Error('Шаг должен быть кратен 5 мс (до 60 с)')
   const s={...previous}
+  const accessoryNm=accessoryTorque(i.accessoryNm??0)
   for(let k=0;k<n;k++){
     if(!i.starter){s.starterS=0;s.timedOut=false;s.cutout=false}
     if(i.starter&&s.rpm>=430)s.cutout=true
@@ -38,11 +40,15 @@ export function advanceLifecycle(previous:Readonly<EngineState>,i:Inputs,seconds
     const motor=s.starter?Math.max(0,67*(1-s.rpm/360)):0
     const resistance=10+9*cold+.095*s.omega+.00065*s.omega*s.omega
     const driving=i.ignition&&i.fuel&&i.spark
+    const mode=i.idleMode
+    const eligible=driving&&!s.starter&&s.firstFireS!==null&&s.sinceFireS<.22&&s.rpm>180
+    s.idle=mode===undefined?null:stepIdle(s.idle??prepareIdle(),mode,s.rpm,s.coolantC,s.intakeC,eligible,accessoryNm,dt)
     if(!driving){s.pendingFuelG=0;s.pendingAirG=0;s.sparkDeg=null}
     const fraction=-Math.expm1(-dt/.032), fuel=s.pendingFuelG*fraction,air=s.pendingAirG*fraction
     s.pendingFuelG-=fuel;s.pendingAirG-=air
     const next=advanceTorque({rpm:s.rpm,dt,airGs:air/dt,fuelGs:fuel/dt,sparkDeg:s.sparkDeg,
-      sparkEnabled:driving,fuelEnabled:driving,starterNm:motor,brakeNm:0,frictionNm:resistance,pumpingNm:0})
+      sparkEnabled:driving,fuelEnabled:driving,starterNm:motor,brakeNm:accessoryNm,frictionNm:resistance,pumpingNm:0})
+    s.combustionNm=next.combustionNm;s.shaftNm=next.netNm
     const angle=next.displacementRad
     if(next.combustionJ>0)s.coolantC+=.32*43000*Math.min(air/14.7,fuel)/92000
     s.rpm=next.rpm;s.omega=s.rpm*Math.PI/30
@@ -52,7 +58,13 @@ export function advanceLifecycle(previous:Readonly<EngineState>,i:Inputs,seconds
     while(s.nextCylinderRad>=radPerEvent){
       s.nextCylinderRad-=radPerEvent
       if(driving&&s.elapsedTurns>1.5+2*cold&&s.rpm>95){
-        const b=burn(s)
+        const b={...burn(s)}
+        if(s.idle&&burn===exampleBurn){
+          // Treat the simulated measured upstream flow as the fuel model input.
+          const chargePerUnit=60/(3*Math.max(1,s.rpm))
+          b.airG=Math.min(.15,s.idle.meteredGs*chargePerUnit)
+          b.fuelG=Math.min(.15,s.idle.mafSensedGs*chargePerUnit)/14.7
+        }
         if(!Number.isFinite(b.fuelG)||!Number.isFinite(b.airG)||b.fuelG<0||b.airG<0||!(b.sparkDeg===null||Number.isFinite(b.sparkDeg)))throw Error('Неверный заряд цилиндра')
         if(b.fuelG>0&&b.airG>0&&b.sparkDeg!==null){s.pendingFuelG+=b.fuelG;s.pendingAirG+=b.airG;s.sparkDeg=b.sparkDeg;s.fires++;if(s.firstFireS===null)s.firstFireS=s.timeS;s.sinceFireS=0}
       }
