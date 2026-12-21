@@ -177,3 +177,49 @@ header .tool:hover{background:#24354a;color:white}
 .traceMatrix .trailCell{box-shadow:inset 0 -3px rgba(28,238,255,var(--heat)),inset 0 0 12px rgba(0,234,255,calc(var(--heat)*.55))}
 .traceMatrix .trailCell.chosen{outline:2px solid var(--gold);outline-offset:-2px}
 .trailDot{width:6px;height:6px;background:#5bffff;box-shadow:0 0 5px cyan;opacity:var(--heat)}
+
+/* Diagnostic quick view and evidence inventory. */
+.diagSummary{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:10px;margin:12px 0}
+.diagSummary button{display:grid;gap:5px;text-align:left;padding:12px;border:1px solid #62849666;background:transparent;min-height:84px;border-radius:10px;color:inherit}
+.diagSummary button:hover,.diagSummary button:focus-visible{border-color:currentColor}
+.diagSummary b{font-weight:700}.diagSummary small{opacity:.82}
+.diagInventory{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.diagInventory button{border-radius:20px;padding:4px 10px}
+.diagInventory button[aria-pressed=true]{outline:1px solid currentColor}
+.diagPill{display:inline-block;border:1px solid #62849666;border-radius:12px;padding:2px 7px;font-weight:700;margin-bottom:5px}
+
+/* Engine cockpit: shared controls, explicit provenance and optional timeline. */
+.engineCockpit{--cock-model:#70e1d2;--cock-vm:#aebaff;--cock-pedal:#ffc982;--cock-load:#e9a4da;--cock-grid:#334552;--cock-panel:#14222e;--cock-ink:#eaf1f7;--cock-muted:#a7bbc9;color:var(--cock-ink)}
+.engineCockpit.classicEngine{--cock-model:#096765;--cock-vm:#414da9;--cock-pedal:#7d4b03;--cock-load:#8a2771;--cock-grid:#c1cdd6;--cock-panel:#f4f8fc;--cock-ink:#1d3449;--cock-muted:#50677b}
+.engineCockpit .enginePanel{grid-template-rows:42px auto auto auto minmax(420px,1fr) 26px;min-width:0;height:auto;min-height:100dvh}
+.engineCockpit .engineBody{grid-template-columns:minmax(225px,26fr) minmax(325px,47fr) minmax(225px,27fr)}
+.engineCockpit .engBar{min-height:44px;flex-wrap:wrap}
+.engineCockpit .engRight .metrics,.engineCockpit .engLeft .env{overflow:auto}
+.engineCockpit .metrics{grid-template-rows:auto}
+.engineCockpit .engCenter{display:flex;flex-direction:column;min-width:0}
+.engineCockpit .engCenter .engCut{min-height:150px;flex:1;max-height:270px}
+.cockHero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(125px,.7fr);gap:8px;padding:9px 10px;border-bottom:1px solid var(--cock-grid)}
+.cockDial,.cockStream{min-width:0;padding:8px 11px;border:1px solid var(--cock-grid);border-radius:9px;background:var(--cock-panel)}
+.cockDial div,.cockDial p,.cockStream small,.cockTrendHead small{font-size:11px;color:var(--cock-muted)}
+.cockDial p{margin:3px 0 0;overflow-wrap:anywhere}
+.cockDial strong,.cockDial b{font-size:clamp(22px,2.25vw,33px);font-variant-numeric:tabular-nums;color:var(--cock-model);line-height:1.12}
+.cockVM b{color:var(--cock-vm)}
+.cockDial strong small{font-size:12px;color:var(--cock-muted)}
+.cockStream{display:grid;gap:2px;overflow-wrap:anywhere;font-size:12px}
+.cockTrend{padding:8px 10px;background:var(--cock-panel);border-top:1px solid var(--cock-grid)}
+.cockTrendHead,.cockLegend{display:flex;gap:5px 12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.cockLegend{font-size:10px;justify-content:flex-start;margin:6px 0 2px}
+.cockPlot{display:block;width:100%;height:146px;min-height:146px}
+.cockPlot line{stroke:var(--cock-grid);stroke-width:.75;vector-effect:non-scaling-stroke}
+.cockPlot text{fill:var(--cock-muted);font-size:11px}
+.engineCockpit .engLeft kbd{border:1px solid var(--cock-grid);border-radius:4px;padding:2px 6px;background:var(--cock-panel)}
+.cockVariant{display:flex;gap:5px;padding:3px 8px;background:var(--cock-panel);border-bottom:1px solid var(--cock-grid)}
+.cockVariant button[aria-pressed=true]{outline:1px solid currentColor}
+.engineCockpit.cockTimeline .engCenter .engCut{display:none}
+.engineCockpit.cockTimeline .cockTrend{flex:1}
+.engineCockpit.cockTimeline .cockPlot{height:clamp(160px,28vh,265px)}
+.engineCockpit .gasZone :focus-visible{outline:2px solid var(--cock-model);outline-offset:3px}
+@media(max-width:900px){.engineCockpit .engineBody{grid-template-columns:minmax(215px,1fr) minmax(320px,1.5fr);overflow:auto}.engineCockpit .engRight{grid-column:1/-1}.engineCockpit .enginePanel{grid-template-rows:auto auto auto auto auto auto}.engineCockpit .engLeft,.engineCockpit .engRight{min-height:330px}.engineCockpit .engCenter{min-height:290px}}
+@media(max-width:650px){.engineCockpit .engineBody{grid-template-columns:minmax(0,1fr)}.cockHero{grid-template-columns:1fr 1fr}.cockStream{grid-column:1/-1}.engineCockpit .engTop{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.engineCockpit *{scroll-behavior:auto!important;transition:none!important}}
+.engineCockpit .cockStream>strong,.engineCockpit .cockStream>span,.engineCockpit .cockTrendHead>strong{color:var(--cock-ink)}

@@ -171,11 +171,13 @@ function App(){
   const key=(e:KeyboardEvent)=>{
    if(engine&&!popup)return
    if(e.key==='Escape'){panel('');return}
-   if(tools||/TEXTAREA|INPUT|SELECT/.test((e.target as HTMLElement).tagName))return
+   const target=e.target as HTMLElement
+   if(!tools&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key==='/'&&!/TEXTAREA|INPUT|SELECT/.test(target.tagName)&&!target.isContentEditable&&mapSearch.current?.getClientRects().length){e.preventDefault();mapSearch.current.focus();mapSearch.current.select();return}
+   if(tools||/TEXTAREA|INPUT|SELECT/.test(target.tagName)||target.isContentEditable)return
    const cmd=e.ctrlKey||e.metaKey,k=e.key.toLowerCase()
    if(cmd&&['z','y','s','a'].includes(k)){e.preventDefault()
     if(k==='s')save();else if(k==='a'){anchor(0);point(rows*n-1)}else history(k==='z'&&!e.shiftKey)
-   }else if(k.startsWith('arrow')){
+   }else if(k.startsWith('arrow')&&table.current?.contains(e.target as Node)){
     e.preventDefault();const d:Record<string,number>={arrowleft:-1,arrowright:1,arrowup:-n,arrowdown:n}
     move(Math.min(rows*n-1,Math.max(0,end+d[k])),e.shiftKey)
    }
@@ -184,6 +186,7 @@ function App(){
  })
  const q=query.toLowerCase().trim()
  const list=maps.filter(a=>(!q||(h(a)+' '+a.tag+' '+hex(a.dataAddr)+' '+a.index).toLowerCase().includes(q))&&(page!==2||view.hits.some(z=>z[0]===a.index))&&(!known||changed.some(i=>i>=a.dataAddr&&i<a.dataAddr+a.rows*a.cols)))
+ const mapSearch=useRef<HTMLInputElement>(null)
  const allGroups=Array.from(new Set([...Object.keys(groups),...maps.map(a=>a.category)]))
  const queued=useRef<{run:string,v:number[]}|null>(null)
  const vmNow=useRef(vm);vmNow.current=vm
@@ -244,16 +247,16 @@ function App(){
    {['Каталог карт','График каналов','Приборы VM'].map((name,i)=><button key={name} title={name} aria-label={name} aria-pressed={panes[i]} onClick={()=>{dockPanels(panes.map((v,j)=>j===i?!v:v));layout(k=>k+1)}}><Glyph d={'M2 3h16v14H2Z '+['M8 3v14M4 6h2M4 9h2M4 12h2','M2 12h16M4 9l4-3 4 3 4-4','M12 3v14M14 6h2M14 9h2M14 12h2'][i]}/></button>)}
   </div><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
  </nav>
- <div className={'desk'+(panes[0]?'':' noTree')+(panes[1]?'':' noPlot')+(panes[2]?'':' noMeters')}>
-  <aside><div className="bar"><strong>Каталог B25</strong><span className="space"/><code>{maps.length} карт · {scalars.length} полей</code></div>
+ <div className={'desk mapDeskV2'+(panes[0]?'':' noTree')+(panes[1]?'':' noPlot')+(panes[2]?'':' noMeters')}>
+  <aside><div className="bar"><strong>Каталог карт</strong><span className="space"/><code>B25 · {maps.length} карт / {scalars.length} полей</code></div>
    <div className="seg">{side.map((v,i)=><button key={v} className={page===i?'on':''} onClick={()=>{setPage(i);setKnown(false);search('')}}>{v}{i===2?' '+view.hits.length:''}</button>)}</div>
-   <div className="find"><input type="search" value={query} placeholder="Карта, адрес, №…" onChange={e=>search(e.target.value)}/>{page!==1&&<label><input type="checkbox" checked={known} onChange={e=>setKnown(e.target.checked)}/> Только изменённые</label>}</div>
+   <div className="find"><input ref={mapSearch} type="search" aria-label="Найти карту или поле" value={query} placeholder="Карта, адрес, №…" onChange={e=>search(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'&&query){e.stopPropagation();search('')}if(e.key==='Enter'&&q&&page!==1&&list.length===1){e.preventDefault();pick(list[0].index);requestAnimationFrame(()=>table.current?.focus())}}}/><kbd title="Фокус поиска">/</kbd>{page!==1&&<label><input type="checkbox" checked={known} onChange={e=>setKnown(e.target.checked)}/> Только изменённые</label>}</div>
       {page===0&&(!q||['дмрв','maf','lmm','ebfc','6bfc','256','расходомер'].some(x=>x.includes(q)))&&<button className="mafTreeButton" aria-pressed={mafOpen} onClick={()=>{auto(false);setMafOpen(true)}}>ДМРВ · 256×1 <code>EBFC</code></button>}
    <div className="tree">
    {page===1?scalars.filter(a=>(a[0]+a[1]).toLowerCase().includes(q)).map(([a,title,width,v])=><button key={a} title={title+' · '+width+' Б'} onClick={()=>{toggle(false);scope(parseInt(a,16)-32768);panel('Сравнение BIN')}}><code>{a}</code><span>{title}</span><small>{v}</small></button>):
    allGroups.map(group=>{const arr=list.filter(a=>a.category===group);return !!arr.length&&<details key={group} open><summary>{groups[group]||group} <small>{arr.length}</small></summary>
    {arr.map(a=>{const hit=view.hits.find(z=>z[0]===a.index)
-    return <button title={h(a)+(a.legacy?' • историческая подпись':'')} className={id===a.index?'picked':''} key={a.index} onClick={()=>pick(a.index)}>
+    return <button title={h(a)+(a.legacy?' • историческая подпись':'')} className={id===a.index?'picked':''} aria-current={id===a.index?'true':undefined} key={a.index} onClick={()=>pick(a.index)}>
     <code>{a.tag}</code><span>{h(a)}</span><small className={hit?'green':''}>{hit?hit[7]+'/с':a.rows+'×'+a.cols}</small></button>})}</details>})}
    {page!==1&&!list.length&&<p>{page===2?'Нет текущих чтений VM':'Совпадений нет'}</p>}
    </div><button className="arch" onClick={()=>panel('Покрытие карт')}>Архив B25 · 61 из 99 карт ↗</button>
@@ -261,7 +264,7 @@ function App(){
   <article>
    {mafOpen?<MafPanel frame={f} close={()=>setMafOpen(false)}/>:<>
    <div className="tabs">{open.map(i=><div className={id===i?'sel':''} key={i}><button onClick={()=>pick(i)}>{maps[i-1].tag}</button>{open.length>1&&<button aria-label={'Закрыть '+maps[i-1].tag} onClick={()=>{const next=open.filter(a=>a!==i);tabs(next);if(i===id)pick(next.at(-1)!)}}>×</button>}</div>)}</div>
-   <div className="caption"><div><h2 title={h(m)}>{h(m)}</h2><small>{labels[id]?'Подпись XDF':m.legacy?'Историческая подпись':'Каталог B25'} · {m.rows} × {n} · 8 бит · {hex(offset+32768)}–{hex(offset+32768+rows*n-1)}</small></div>
+   <div className="caption"><div className="mapTitle"><div className="mapEyebrow"><code>{m.tag}</code><span>Калибровка B25</span></div><h2 title={h(m)}>{h(m)}</h2><small>{labels[id]?'Подпись XDF':m.legacy?'Историческая подпись':'Каталог B25'} · {m.rows} × {n} · 8 бит · {hex(offset+32768)}–{hex(offset+32768+rows*n-1)}</small></div>
     <div className="seg">{['Таблица','2D','3D','Вместе'].map(s=><button key={s} disabled={s==='3D'&&one} className={mode===s?'on':''} onClick={()=>show(s)}>{s}</button>)}</div></div>
    <div className="trackingBar" aria-label="Трекинг карты" data-map-source={mapChangedCells===0?'stock-equal':'local-draft'}>
     <span className={vhit?'trackLiveBadge':''}>{vhit?'● Сток 7951 · VM сейчас · '+hex(vhit.address)+' · '+vhit.raw+' RAW · R'+(1+Math.floor(lit/n))+' C'+(1+lit%n):f?'Нет свежего чтения этой карты':'Нет свежих данных VM'}</span>
@@ -272,7 +275,7 @@ function App(){
     <small className="trackLegend">{trailCells.size?(f?'История сеанса: ':'История · VM не активна: ')+trailCells.size:'История: —'}</small>
    </div>
    <div className="mapUnits"><label>Отображение <select aria-label="Шкала карты" value={scaleMode} onChange={e=>chooseView(e.target.value as ViewMode)}>{modes.map(k=><option key={k} value={k}>{viewLabel[k]}</option>)}</select></label>
-    <small className="scaleInfo">{scale?.label||(scaleMode==='xdf-file'?'Формула XDF не определена для текущих значений: показаны RAW.':scaleMode==='raw'?'Отображение байтов без пересчёта':'Ось CD в об/мин; ячейки и остальные оси без доказанной шкалы остаются кодами.')}</small>
+    <code className="mapValueUnit" title="Единицы значений карты">{valueUnit}</code><small className="scaleInfo">{scale?.label||(scaleMode==='xdf-file'?'Формула XDF не определена для текущих значений: показаны RAW.':scaleMode==='raw'?'Отображение байтов без пересчёта':'Ось CD в об/мин; ячейки и остальные оси без доказанной шкалы остаются кодами.')}</small>
     <span className="space"/><div className="colorKey" title={'Диапазон карты · '+valueUnit}><b>{showValue(lo)}</b><i style={{background:'linear-gradient(to right,'+[0,.2,.4,.6,.8,1].map(t=>mapPaint(t,palette,true,true)).join(',')+')'}}/><b>{showValue(hi)}</b></div>
     <select aria-label="Палитра карты" value={palette} onChange={e=>paint(e.target.value as MapPalette)}><option value="spectrum">Спектр</option><option value="blue">Синяя</option><option value="mono">Моно</option></select></div>
    <div className="editing bar"><select value={op} aria-label="Операция" onChange={e=>action(e.target.value)}><option>=</option><option>+</option><option>%</option></select>
@@ -281,7 +284,7 @@ function App(){
    <button onClick={()=>edit('reset')}>Вернуть сток</button><span className="space"/>
    <button className={delta?'on':''} title={compare} onClick={()=>showDelta(!delta)}>Δ RAW</button></div>
    <div className={'work '+(mode==='Вместе'?'dual':'')}>
-    {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} tabIndex={0} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
+    {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} tabIndex={0} aria-label={'Таблица '+m.tag+'; стрелки выбирают ячейку, Shift расширяет выделение'} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
      <div className="matrix traceMatrix" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
       <div className="axis">{yAxis.short}{one?'':'/'+xAxis.short}</div>
       {Array.from({length:n},(_,k)=><div key={k} className={lit>=0&&k===lit%n?'axis hotAxis':'axis'} title={one?valueUnit:xAxis.source}>{one?valueUnit:xAxis.values[k]}</div>)}
@@ -295,7 +298,7 @@ function App(){
     </div>}
     {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart" data-stock-graph-live={graphLit>=0} data-stock-graph-trail={dots.filter(p=>plot||one||p.y===plotRow).length}>{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} scheme={palette} light={light} selectedCell={{r:row,c:col}} trail={dots} livePoint={graphLit<0?null:{x:graphLit%n,y:Math.floor(graphLit/n)}}/>:<Curve2D light={light} values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(plotRow+1))} yUnit={valueUnit} highlightIndex={one?row:plotRow===row?col:-1} liveIndex={graphLit<0?-1:one?graphLit:graphLit%n} trail={dots.filter(p=>one||p.y===plotRow).map(p=>({i:one?p.y:p.x,a:p.a}))}/>}</div>}
    </div>
-   <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit.address)+' · '+vhit.count+' чт. за окно':'VM —'}</span></div>
+   <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · {compare} {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit.address)+' · '+vhit.count+' чт. за окно':'VM —'}</span></div>
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
    </>}
   </article>

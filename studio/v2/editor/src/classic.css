@@ -151,3 +151,30 @@ main.classic{
 .classic .mapUnits .scaleInfo{line-height:1.25}
 @media(max-width:1410px){main>header .profile{font-size:0;letter-spacing:0;border:0;margin:0;padding:0}main>header .profile span{margin:0}}
 @media(max-width:1140px){main>header .brand small{display:none}main>header .tool{padding-inline:3px}}
+
+/* Map workspace */
+.mapDeskV2{--mapEdge:var(--line);--mapAccent:var(--teal);--left:clamp(210px,17vw,260px);--right:clamp(208px,16vw,246px);padding:8px;gap:8px}
+.classic>.mapDeskV2{--mapEdge:#b8c9d9;--mapAccent:#096d93;background:#d9e4ee;padding:8px;gap:8px}
+.mapDeskV2>:is(aside,article),.classic>.mapDeskV2>:is(aside,article){border:1px solid var(--mapEdge);border-radius:9px}
+.mapDeskV2 .caption{align-items:flex-start;gap:8px;padding:10px 12px}
+.mapDeskV2 .mapTitle{min-width:0}
+.mapDeskV2 .mapEyebrow{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:10px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:3px}
+.mapDeskV2 .mapEyebrow code,.mapDeskV2 .mapValueUnit{color:var(--mapAccent);border:1px solid var(--mapEdge);border-radius:4px;padding:1px 5px;font-weight:700}
+.mapDeskV2 .caption h2{font-size:clamp(14px,1.4vw,20px);line-height:1.18;margin:0}
+.mapDeskV2 .caption .seg{flex-shrink:0}
+.mapDeskV2 .find{position:relative}
+.mapDeskV2 .find input[type=search]{padding-right:30px}
+.mapDeskV2 .find kbd{position:absolute;top:6px;right:12px;pointer-events:none;font-size:9px;color:var(--muted);border:1px solid var(--mapEdge);border-radius:3px;padding:1px 3px}
+.mapDeskV2 .tree button.picked{box-shadow:inset 3px 0 var(--mapAccent)}
+.mapDeskV2 :is(button,input,select,[tabindex]):focus-visible{outline:2px solid var(--mapAccent);outline-offset:-2px}
+.mapDeskV2 .trackingBar{min-height:32px}
+.mapDeskV2 .traceOrigin{color:#deb76d;font-weight:650}
+.classic .mapDeskV2 .traceOrigin{color:#825b15}
+.mapDeskV2 .work{min-height:0}
+@container (max-width:700px){.mapDeskV2 .caption{flex-wrap:wrap}.mapDeskV2 .caption .seg{margin-left:auto}.mapDeskV2 .work.dual{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(145px,1.1fr) minmax(125px,.9fr)}}
+
+/* Don't let toolbar max-content widen the whole map workspace. */
+main:has(>.mapDeskV2){grid-template-columns:minmax(0,1fr)}
+main:has(>.mapDeskV2)>header,main:has(>.mapDeskV2)>nav{min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+main:has(>.mapDeskV2)>header>button,main:has(>.mapDeskV2)>nav>button{flex-shrink:0}
+@media(max-width:1650px){main:has(>.mapDeskV2)>header .profile{font-size:0;letter-spacing:0;border:0;margin:0;padding:0}main:has(>.mapDeskV2)>header .profile span{margin:0}main:has(>.mapDeskV2)>header .profile .cpuClock{font-size:11px}}

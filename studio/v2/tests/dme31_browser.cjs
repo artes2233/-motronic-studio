@@ -1,7 +1,7 @@
 const {chromium}=require('playwright-core'),assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path'),url=require('node:url')
 const html=fs.readFileSync('Studio.html','utf8')
 async function run(){
- const browser=await chromium.launch(process.env.STUDIO_BROWSER?{executablePath:process.env.STUDIO_BROWSER,headless:true}:{channel:'msedge',headless:true})
+ const browser=await chromium.launch(process.env.STUDIO_BROWSER?{executablePath:process.env.STUDIO_BROWSER,headless:true}:process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,headless:true}:{channel:'msedge',headless:true})
  const page=await browser.newPage({viewport:{width:1220,height:780},acceptDownloads:true})
  const errs=[];page.on('pageerror',e=>errs.push(String(e)))
  const getButton=(x)=>page.getByRole('button',{name:x,exact:true})
@@ -15,6 +15,7 @@ async function run(){
   if(await page.locator('[data-dme31-job]').count())throw Error('Catalog must not be the landing view')
   await getButton('Функции').click()
   assert.equal(await page.locator('[data-dme31-job]').count(),34)
+  for(const [label,n] of [['Проверено в VM',13],['Не подтверждено',6],['Недоступно / отключено',15],['Все',34]]){await getButton(label+' · '+n).click();assert.equal(await page.locator('[data-dme31-job]').count(),n)}
   const catalogTable=page.getByRole('table',{name:'Функции DME31'})
   assert.equal(await catalogTable.getByText('Проверено в общей виртуальной сессии · не текущий ответ.',{exact:true}).count(),10)
   assert.equal(await catalogTable.getByText('Проверено отдельно в VM · не текущий ответ.',{exact:true}).count(),3)
@@ -26,6 +27,8 @@ async function run(){
 
   await getButton('Диагностический сеанс').click()
   assert.equal(await getButton('Короткий тест DME 405').isEnabled(),false)
+  assert.equal(await page.locator('.diagSummary button').count(),3)
+  await page.getByText('Не прочитана',{exact:true}).waitFor()
   // Loopback fixture only. Nothing sent to an ECU or to a native worker.
   const run='a'.repeat(32)
   let mode='blocked', slot=0, reqs=[]
@@ -50,6 +53,7 @@ async function run(){
   assert.equal(await getButton('Короткий тест DME 405').isEnabled(),false)
   await page.getByLabel('Блок диагностики').selectOption('405');await getButton('Короткий тест DME 405').click()
   await page.getByText('BLOCKED_NATIVE_PROFILE',{exact:true}).waitFor()
+  await page.locator('.dme31Status[data-freshness=NONE]').waitFor()
   assert.equal(await getButton('Отключиться').isEnabled(),false)
   mode='withFixture';await getButton('Короткий тест DME 405').click()
   await page.getByText('405 TEST FIXTURE',{exact:true}).waitFor()
@@ -57,7 +61,7 @@ async function run(){
   await getButton('Текущие значения').click()
   await page.getByRole('img',{name:'График свежих ответов одного сеанса по тактам'}).waitFor()
   assert.match(await page.getByRole('table',{name:'Свежие ответы DME31'}).innerText(),/840 об\/мин/)
-  await page.screenshot({path:'DIS.png'})
+  await page.screenshot({path:process.env.DIS_SCREENSHOT||'DIS.png'})
   await getButton('Ошибки').click()
   assert.equal(await getButton('Прочитать память ошибок').isEnabled(),false)
   assert.match(await page.locator('.dme31').innerText(),/Не прочитано.*FIXTURE_DTC_NOT_READ/)
@@ -77,7 +81,12 @@ async function run(){
   assert.equal(complete.fault.status,'VERIFIED_EMPTY');assert.deepEqual(complete.fault.records,[]);assert.equal(complete.fault.responseTick,101);
   mode='frozen';
   await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='Сохранить короткий тест (JSON)'&&b.disabled));
+  await page.locator('.dme31Status[data-freshness=STALE]').waitFor()
+  await getButton('Текущие значения').click()
+  assert.equal(await page.getByRole('table',{name:'Свежие ответы DME31'}).count(),0)
+  await page.getByText('Данные устарели: новых ответов нет. Архив и модель сюда не подставляются.',{exact:true}).waitFor()
   mode='withFixture';
+  await page.locator('.dme31Status[data-freshness=FRESH]').waitFor()
   await getButton('Тест-план').click()
   await page.getByLabel('Неустойчивый холостой ход').check()
   await getButton('Сформировать план проверок').click()

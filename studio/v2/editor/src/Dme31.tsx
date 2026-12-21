@@ -7,6 +7,9 @@ import {archiveSamples,namedJob} from './dme31Data'
 import type {Dme31Catalog,Dme31Job,Dme31Sample} from './dme31Data'
 
 type Tab='session'|'functions'|'model'|'archive'
+type Bucket='checked'|'unknown'|'unavailable'
+function bucket(label:string|undefined):Bucket{if(label?.startsWith('Проверено в общей виртуальной сессии')||label?.startsWith('Проверено отдельно в VM'))return 'checked';if(label?.startsWith('Отключено: меняет состояние')||label?.startsWith('Недоступно для этой прошивки'))return 'unavailable';return 'unknown'}
+const bucketLabels:Record<Bucket,string>={checked:'Проверено в VM',unknown:'Не подтверждено',unavailable:'Недоступно / отключено'}
 const tabs:[Tab,string][]=[['session','Диагностический сеанс'],['functions','Функции'],['model','Модель (справка)'],['archive','Архив DME31']]
 const normalName=(j:Dme31Job)=>namedJob(j.name)?.title||j.label
 const sourceOf=(j:Dme31Job)=>j.scope==='READ_ONLY'?'PRG · без свежего ответа по умолчанию':'PRG · только каталог'
@@ -30,11 +33,13 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
  const [tab,setTab]=useState<Tab>('session'),[group,setGroup]=useState(''),[query,search]=useState('')
  const [epoch,setEpoch]=useState(()=>epochs.at(-1)??0),[selected,select]=useState('')
  const [channel,setChannel]=useState('')
+ const [proof,setProof]=useState<Bucket|''>('')
  const jobs=catalog.jobs
  const statuses=useMemo(()=>stockCatalogStatuses(jobs),[jobs])
+ const tallies=jobs.reduce((a,j)=>{a[bucket(statuses.get(j.id))]++;return a},{checked:0,unknown:0,unavailable:0})
  const groups=[...new Set(jobs.map(j=>j.category))]
  const q=query.trim().toLowerCase()
- const functions=jobs.filter(j=>(!group||j.category===group)&&(!q||(j.id+' '+j.name+' '+j.category+' '+normalName(j)).toLowerCase().includes(q)))
+ const functions=jobs.filter(j=>(!proof||bucket(statuses.get(j.id))===proof)&&(!group||j.category===group)&&(!q||(j.id+' '+j.name+' '+j.category+' '+normalName(j)).toLowerCase().includes(q)))
  const samples=saved.filter(s=>s.epoch===epoch)
  const chosen=jobs.find(j=>j.name===selected)
  const archiveRow=chosen?samples.filter(s=>s.job===chosen.name).at(-1):undefined
@@ -50,6 +55,7 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
   <div hidden={tab!=='session'}><Dme31Session linked={linked}/></div>
   {tab==='functions'&&<>
    <p>Каталог DME31.prg: {jobs.length} функций. {catalog.origin}. Статусы показывают результаты проверок штатной виртуальной B25 7951, а не доступность функций в текущем сеансе. Наличие описания не доказывает исполнение.</p>
+   <div className="diagInventory" role="group" aria-label="Группы по подтверждённости"><button type="button" aria-pressed={!proof} onClick={()=>setProof('')}>Все · {jobs.length}</button>{(Object.keys(bucketLabels) as Bucket[]).map(k=><button key={k} type="button" aria-pressed={proof===k} onClick={()=>setProof(k)}>{bucketLabels[k]} · {tallies[k]}</button>)}</div>
    <div className="labrow"><input className="space" type="search" aria-label="Найти функцию DME31" placeholder="Идентификатор, название или категория" value={query} onChange={e=>search(e.target.value)}/>
     <label>Категория <select value={group} onChange={e=>setGroup(e.target.value)}><option value="">Все</option>{groups.map(g=><option key={g}>{g}</option>)}</select></label><span>{functions.length} / {jobs.length}</span>
    </div>
@@ -57,7 +63,7 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
     <thead><tr><th>Функция / ID</th><th>Категория</th><th>Источник · статус</th></tr></thead>
     <tbody>{functions.map(j=><tr key={j.id} data-dme31-job={j.name}>
      <td><button type="button" aria-pressed={selected===j.name} onClick={()=>select(j.name)}>{j.id} · {normalName(j)}</button><br/><code>{j.name}</code></td>
-     <td>{j.category}</td><td title={availability(j)}>{sourceOf(j)}<br/><small>{availability(j)}</small></td>
+     <td>{j.category}</td><td title={availability(j)}><span className="diagPill">{bucketLabels[bucket(statuses.get(j.id))]}</span><br/>{sourceOf(j)}<br/><small>{availability(j)}</small></td>
     </tr>)}</tbody>
    </table></div>
    {chosen&&<div className="dme31Detail" aria-label="Карточка функции">

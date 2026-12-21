@@ -12,11 +12,16 @@ const phases=['OPENING','IDENTIFIED','LIVE','CLOSING','CLOSED','FAILED','UNAVAIL
 const term=(v:Reply|null)=>!v||['CLOSED','FAILED','UNAVAILABLE'].includes(v.status)
 const integer=(v:unknown)=>Number.isSafeInteger(v)&&Number(v)>=0
 const pins=(v:Reply)=>v.source==='STOCK_B25_DME31_WINDOWS'&&v.kind==='DME31_VM'
+type ReadStamp={epoch:number;tick:number;at:number}
+const freshMs=2500
+function recordProgress(prev:ReadStamp|undefined,epoch:number,tick:number,at:number){return !prev||epoch>prev.epoch||epoch===prev.epoch&&tick>prev.tick?{epoch,tick,at}:prev}
+function liveStamp(p:ReadStamp|undefined,epoch:number,tick:number,at:number){return !!p&&p.epoch===epoch&&p.tick===tick&&at>=p.at&&at-p.at<freshMs}
 function identity(v:Reply|null){const i=v?.identity;return v&&pins(v)&&i&&typeof i.value==='string'&&i.value.trim().length&&integer(i.modelTick)&&integer(i.wireLine)&&i.wireLine>0?i:null}
 function valid(s:Sample,v:Reply){const j=namedJob(s?.job);return !!j&&s.run===v.run&&s.fresh===true&&[s.slot,s.epoch,s.appliedTick,s.requestTick,s.responseTick,s.wireLine,s.raw].every(integer)&&s.wireLine>0&&s.raw<=j.max&&s.encoding===(j.max===255?'RAW8':'RAW10')&&s.appliedTick<s.requestTick&&s.requestTick<s.responseTick&&s.unit===j.unit&&typeof s.display==='string'&&s.display.trim()!==''&&Number.isFinite(Number(s.display))&&(s.job!=='STATUS_MOTORDREHZAHL'||Number(s.display)===s.raw*40)}
 export default function Dme31Session({linked}:{linked:boolean}){
  const [selected,select]=useState(false),[busy,setBusy]=useState(false),[tab,show]=useState('Связь')
  const [data,setData]=useState<Reply|null>(null),[failure,fail]=useState(''),[history,save]=useState<Record<string,Sample[]>>({}),[channel,setChannel]=useState('')
+ const progress=useRef<Record<string,ReadStamp>>({}); const [clock,nowClock]=useState(0)
  const shortRequested=useRef(false)
  const acceptedReport=useRef<{run:string|null;tick:number;at:number}>({run:null,tick:-1,at:-Infinity})
  const [exportMessage,setExportMessage]=useState('')
@@ -34,6 +39,7 @@ export default function Dme31Session({linked}:{linked:boolean}){
    if(!term(v))fail('')
    if(v.status!=='LIVE'||!pins(v)||!identity(v))return
    const rows=(Array.isArray(v.samples)?v.samples:[]).filter(s=>valid(s,v))
+   const at=performance.now();for(const s of rows)progress.current[s.job]=recordProgress(progress.current[s.job],s.epoch,s.responseTick,at);nowClock(at)
    const scoped=[...new Map(rows.map(s=>[s.job,s])).values()]
    const qualified=shortTestReport(v,session.current,true,false,scoped,'')
    if(qualified){
@@ -52,7 +58,7 @@ export default function Dme31Session({linked}:{linked:boolean}){
  }
  async function start(){
    if(!linked||!selected||command.current)return
-   setExportMessage('');shortRequested.current=true;command.current=true;setBusy(true);setData(null);fail('');save({});setChannel('');show('Связь')
+   progress.current={};setExportMessage('');shortRequested.current=true;command.current=true;setBusy(true);setData(null);fail('');save({});setChannel('');show('Связь')
    const g=++generation.current
    try{const v=await call('start');if(g!==generation.current){if(v.run&&!term(v))void call('end/'+v.run).catch(()=>{});return}session.current=term(v)?null:v.run;accept(v)}
    catch(e){if(g===generation.current)fail('Не удалось открыть сеанс: '+String(e))}
@@ -60,7 +66,7 @@ export default function Dme31Session({linked}:{linked:boolean}){
  }
  async function end(){
    const run=session.current;if(!run||command.current)return
-   setExportMessage('');command.current=true;setBusy(true);setData(null);save({});fail('')
+   progress.current={};setExportMessage('');command.current=true;setBusy(true);setData(null);save({});fail('')
    const g=++generation.current
    try{const v=await call('end/'+run);if(g===generation.current){if(v.run!==run)throw new Error('Чужой сеанс');accept(v);if(term(v))session.current=null}}
    catch(e){if(g===generation.current)fail('Отключение не подтверждено: '+String(e))}
@@ -76,16 +82,19 @@ export default function Dme31Session({linked}:{linked:boolean}){
    },320)
    return()=>{clearInterval(timer);generation.current++;const run=session.current;session.current=null;if(run)void call('end/'+run).catch(()=>{})}
  },[])
+ useEffect(()=>{if(!linked||term(data)||data?.status!=='LIVE')return;const tick=setInterval(()=>nowClock(performance.now()),250);return()=>clearInterval(tick)},[linked,data?.status])
  const observed=currentDiagnosticReply(data,session.current,linked,busy)
  const id=identity(observed)
- const current=observed&&id&&observed.status==='LIVE'&&Array.isArray(observed.samples)?[...new Map(observed.samples.filter(s=>valid(s,observed)).map(s=>[s.job,s])).values()]:[]
+ const admitted=observed&&id&&observed.status==='LIVE'&&Array.isArray(observed.samples)?[...new Map(observed.samples.filter(s=>valid(s,observed)).map(s=>[s.job,s])).values()]:[]
+ const current=admitted.filter(s=>liveStamp(progress.current[s.job],s.epoch,s.responseTick,clock))
+ const stale=admitted.length>0&&current.length===0
  const sensor=current.some(s=>s.job===channel)?channel:current[0]?.job
  const points=sensor&&current.some(s=>s.job===sensor)?history[sensor]||[]:[]
  const now=data?.status||'ОТКЛЮЧЕНО'
  const reason=data?.reason||''
  const readAllowed=!!id&&canReadDtc(observed,session.current)
  const epochs=[...new Set(current.map(s=>s.epoch))]
- const fault=checkedFaults(observed,session.current,epochs.length===1?epochs[0]:undefined)
+ const fault=checkedFaults(stale?null:observed,session.current,epochs.length===1?epochs[0]:undefined)
  const shortState=!shortRequested.current?'Не запускался':now==='CLOSED'?'Сеанс завершён':busy||now==='OPENING'?'Выполняется':!id?'Блок не ответил или связь потеряна':!current.length?'Идентификация получена; ожидаются параметры':fault.status==='PENDING'?'Читается память ошибок':fault.status==='UNAVAILABLE'?'Частичный: связь и параметры есть, память ошибок не прочитана':'Связь, параметры и память ошибок получены'
  const report=shortTestReport(observed,session.current,linked,busy,current,'')
  function canExport(){
@@ -97,7 +106,7 @@ export default function Dme31Session({linked}:{linked:boolean}){
   download('DME31-short-test-'+report.run+'.json',JSON.stringify({...report,capturedAt:new Date().toISOString()},null,2)+'\n')
   setExportMessage('Снимок виртуального сеанса сохранён.')
  }
- const currentText=current.length?'Свежие ответы получены':'Свежих ответов нет'
+ const currentText=current.length?'Свежие ответы получены':stale?'Данные устарели: новых ответов нет':'Свежих ответов нет'
  return <section aria-label="Сеанс диагностики">
   <div className="dme31SessionHead"><div><h2>Сеанс диагностики</h2><p>Виртуальный блок · штатный DME31 · только чтение</p></div>
     <label>Выберите блок <select aria-label="Блок диагностики" value={selected?'405':''} disabled={busy||!!session.current} onChange={e=>select(e.target.value==='405')}><option value="">Не выбран</option><option value="405">Bosch 405 / DME31 · M50B25</option></select></label>
@@ -106,7 +115,12 @@ export default function Dme31Session({linked}:{linked:boolean}){
     <button type="button" onClick={exportReport} disabled={!canExport()}>Сохранить короткий тест (JSON)</button>
   </div>
   {exportMessage&&report&&<p>{exportMessage}</p>}
-  <p className="dme31Status" role="status" data-source={id&&!term(data)?'DME31_VM':'NONE'}>{!linked?'Офлайн: подключение доступно только из локального приложения.':busy?'Выполняется запрос…':failure||statusNames[now]||now}{reason&&<> · <code>{reason}</code></>}</p>
+  <p className="dme31Status" role="status" data-freshness={stale?'STALE':current.length?'FRESH':'NONE'} data-source={id&&!term(data)?'DME31_VM':'NONE'}>{!linked?'Офлайн: подключение доступно только из локального приложения.':busy?'Выполняется запрос…':failure||(stale?currentText:statusNames[now])||now}{reason&&<> · <code>{reason}</code></>}</p>
+  <div aria-label="Обзор диагностики" className="diagSummary">
+   <button type="button" onClick={()=>show('Связь')}><small>Подключение</small><b>{!linked?'Нет связи с приложением':id?'Виртуальный ЭБУ ответил':busy?'Открываем сеанс':'Нет активного ответа'}</b><small>{id?'DME31 · только чтение':'Запустите короткий тест для проверки'}</small></button>
+   <button type="button" onClick={()=>show('Текущие значения')}><small>Параметры ЭБУ</small><b>{stale?'Данные устарели':current.length?'Свежих каналов: '+current.length:'Нет показаний'}</b><small>Не модель и не архив</small></button>
+   <button type="button" onClick={()=>show('Ошибки')}><small>Память ошибок</small><b>{fault.status==='VERIFIED_EMPTY'?'Ошибок нет по полному ответу':fault.status==='READ'?fault.records.length+' записей':fault.status==='PENDING'?'Идёт чтение':'Не прочитана'}</b><small>{fault.status==='READ'||fault.status==='VERIFIED_EMPTY'?'Ответ виртуального ЭБУ':'Не означает отсутствие ошибок'}</small></button>
+  </div>
   <div className="disWork"><div className="labrow dme31Nav" role="group" aria-label="Шаги диагностики">
    {['Связь','Текущие значения','Ошибки','Тест-план'].map(t=><button key={t} type="button" aria-pressed={tab===t} className={tab===t?'on':''} onClick={()=>show(t)}>{t}</button>)}
   </div>
