@@ -33,6 +33,17 @@ jobs:
           & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.Alpha6AirPathTest /out:Alpha6AirPathTest.exe @sources $test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./Alpha6AirPathTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Generate paired VM UI fixture from the C# contract test (synthetic)
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          $test = (Resolve-Path tests/FuelTrialTest.cs).Path
+          & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.FuelTrialTest /out:FuelTrialTest.exe @sources $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./FuelTrialTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path synthetic-fuel.json)) { throw "Missing generated synthetic fixture" }
 
       - name: Check receipt and trail contracts
         run: |
