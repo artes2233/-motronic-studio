@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {namedJob} from './dme31Data'
-import {canReadDtc,checkedFaults,currentDiagnosticReply} from './dme31Fault'
+import {canReadDtc,checkedFaults,currentDiagnosticReply,shortTestReport} from './dme31Fault'
+import {download} from './project'
 import {FaultMemory,GuidedPlan} from './Dme31Guided'
 
 type Sample={job:string,run:string,slot:number,epoch:number,appliedTick:number,requestTick:number,responseTick:number,wireLine:number,raw:number,encoding:string,display:string,unit:string,fresh:boolean}
@@ -17,6 +18,8 @@ export default function Dme31Session({linked}:{linked:boolean}){
  const [selected,select]=useState(false),[busy,setBusy]=useState(false),[tab,show]=useState('Связь')
  const [data,setData]=useState<Reply|null>(null),[failure,fail]=useState(''),[history,save]=useState<Record<string,Sample[]>>({}),[channel,setChannel]=useState('')
  const shortRequested=useRef(false)
+ const acceptedReport=useRef<{run:string|null;tick:number;at:number}>({run:null,tick:-1,at:-Infinity})
+ const [exportMessage,setExportMessage]=useState('')
  const generation=useRef(0),session=useRef<string|null>(null),pending=useRef(false),command=useRef(false)
  async function call(path:string){
    const res=await fetch('/api/diag/'+path,{method:'POST',headers:{'X-Studio':window.STUDIO_KEY},cache:'no-store',signal:AbortSignal.timeout(2200)})
@@ -31,6 +34,13 @@ export default function Dme31Session({linked}:{linked:boolean}){
    if(!term(v))fail('')
    if(v.status!=='LIVE'||!pins(v)||!identity(v))return
    const rows=(Array.isArray(v.samples)?v.samples:[]).filter(s=>valid(s,v))
+   const scoped=[...new Map(rows.map(s=>[s.job,s])).values()]
+   const qualified=shortTestReport(v,session.current,true,false,scoped,'')
+   if(qualified){
+    const tick=Math.max(...qualified.samples.map(s=>s.responseTick))
+    if(acceptedReport.current.run!==qualified.run||tick>acceptedReport.current.tick)
+     acceptedReport.current={run:qualified.run,tick,at:performance.now()}
+   }
    save(old=>{
     const next={...old}
     for(const s of rows){const points=next[s.job]||[]; const p=points.at(-1)
@@ -42,7 +52,7 @@ export default function Dme31Session({linked}:{linked:boolean}){
  }
  async function start(){
    if(!linked||!selected||command.current)return
-   shortRequested.current=true;command.current=true;setBusy(true);setData(null);fail('');save({});setChannel('');show('Связь')
+   setExportMessage('');shortRequested.current=true;command.current=true;setBusy(true);setData(null);fail('');save({});setChannel('');show('Связь')
    const g=++generation.current
    try{const v=await call('start');if(g!==generation.current){if(v.run&&!term(v))void call('end/'+v.run).catch(()=>{});return}session.current=term(v)?null:v.run;accept(v)}
    catch(e){if(g===generation.current)fail('Не удалось открыть сеанс: '+String(e))}
@@ -50,7 +60,7 @@ export default function Dme31Session({linked}:{linked:boolean}){
  }
  async function end(){
    const run=session.current;if(!run||command.current)return
-   command.current=true;setBusy(true);setData(null);save({});fail('')
+   setExportMessage('');command.current=true;setBusy(true);setData(null);save({});fail('')
    const g=++generation.current
    try{const v=await call('end/'+run);if(g===generation.current){if(v.run!==run)throw new Error('Чужой сеанс');accept(v);if(term(v))session.current=null}}
    catch(e){if(g===generation.current)fail('Отключение не подтверждено: '+String(e))}
@@ -77,13 +87,25 @@ export default function Dme31Session({linked}:{linked:boolean}){
  const epochs=[...new Set(current.map(s=>s.epoch))]
  const fault=checkedFaults(observed,session.current,epochs.length===1?epochs[0]:undefined)
  const shortState=!shortRequested.current?'Не запускался':now==='CLOSED'?'Сеанс завершён':busy||now==='OPENING'?'Выполняется':!id?'Блок не ответил или связь потеряна':!current.length?'Идентификация получена; ожидаются параметры':fault.status==='PENDING'?'Читается память ошибок':fault.status==='UNAVAILABLE'?'Частичный: связь и параметры есть, память ошибок не прочитана':'Связь, параметры и память ошибок получены'
+ const report=shortTestReport(observed,session.current,linked,busy,current,'')
+ function canExport(){
+  return !!report&&!command.current&&report.run===session.current&&report.run===acceptedReport.current.run&&
+   Math.max(...report.samples.map(s=>s.responseTick))===acceptedReport.current.tick&&performance.now()-acceptedReport.current.at<850
+ }
+ function exportReport(){
+  if(!report||!canExport()){setExportMessage('Нет свежего снимка. Дождитесь нового ответа блока.');return}
+  download('DME31-short-test-'+report.run+'.json',JSON.stringify({...report,capturedAt:new Date().toISOString()},null,2)+'\n')
+  setExportMessage('Снимок виртуального сеанса сохранён.')
+ }
  const currentText=current.length?'Свежие ответы получены':'Свежих ответов нет'
  return <section aria-label="Сеанс диагностики">
   <div className="dme31SessionHead"><div><h2>Сеанс диагностики</h2><p>Виртуальный блок · штатный DME31 · только чтение</p></div>
     <label>Выберите блок <select aria-label="Блок диагностики" value={selected?'405':''} disabled={busy||!!session.current} onChange={e=>select(e.target.value==='405')}><option value="">Не выбран</option><option value="405">Bosch 405 / DME31 · M50B25</option></select></label>
     <button type="button" onClick={start} disabled={!linked||!selected||busy||!!session.current}>Короткий тест DME 405</button>
     <button type="button" onClick={end} disabled={!linked||!session.current||busy}>Отключиться</button>
+    <button type="button" onClick={exportReport} disabled={!canExport()}>Сохранить короткий тест (JSON)</button>
   </div>
+  {exportMessage&&report&&<p>{exportMessage}</p>}
   <p className="dme31Status" role="status" data-source={id&&!term(data)?'DME31_VM':'NONE'}>{!linked?'Офлайн: подключение доступно только из локального приложения.':busy?'Выполняется запрос…':failure||statusNames[now]||now}{reason&&<> · <code>{reason}</code></>}</p>
   <div className="labrow dme31Nav" role="group" aria-label="Шаги диагностики">
    {['Связь','Текущие значения','Ошибки','Тест-план'].map(t=><button key={t} type="button" aria-pressed={tab===t} className={tab===t?'on':''} onClick={()=>show(t)}>{t}</button>)}
