@@ -1,0 +1,137 @@
+{
+  "ntc": {
+    "profileSha": "fdfaf316ae5ef8a31e0e59ce77fb63403aed41e9385a45f83698edb91124cf60",
+    "signedInt16LeTableSha": "9d65f20cca4369175e549d73df1e29b73ecbd0fc285c44b4a8b5335ebdb44bf2",
+    "matching": 1024,
+    "rises": 0,
+    "falls": 169,
+    "samples": [
+      {
+        "degreesC": -20,
+        "codeV3": 960,
+        "decodedV3C": -20,
+        "codeHostFunction": 960,
+        "decodedHostC": -20,
+        "admittedCoolant": false,
+        "admittedIntake": false
+      },
+      {
+        "degreesC": 0,
+        "codeV3": 872,
+        "decodedV3C": 0,
+        "codeHostFunction": 872,
+        "decodedHostC": 0,
+        "admittedCoolant": true,
+        "admittedIntake": true
+      },
+      {
+        "degreesC": 20,
+        "codeV3": 728,
+        "decodedV3C": 20,
+        "codeHostFunction": 728,
+        "decodedHostC": 20,
+        "admittedCoolant": true,
+        "admittedIntake": true
+      },
+      {
+        "degreesC": 50,
+        "codeV3": 464,
+        "decodedV3C": 50,
+        "codeHostFunction": 464,
+        "decodedHostC": 50,
+        "admittedCoolant": true,
+        "admittedIntake": true
+      },
+      {
+        "degreesC": 82,
+        "codeV3": 240,
+        "decodedV3C": 82,
+        "codeHostFunction": 240,
+        "decodedHostC": 82,
+        "admittedCoolant": true,
+        "admittedIntake": false
+      },
+      {
+        "degreesC": 100,
+        "codeV3": 164,
+        "decodedV3C": 100,
+        "codeHostFunction": 164,
+        "decodedHostC": 100,
+        "admittedCoolant": true,
+        "admittedIntake": false
+      },
+      {
+        "degreesC": 101,
+        "codeV3": 160,
+        "decodedV3C": 101,
+        "codeHostFunction": 160,
+        "decodedHostC": 101,
+        "admittedCoolant": false,
+        "admittedIntake": false
+      },
+      {
+        "degreesC": 110,
+        "codeV3": 132,
+        "decodedV3C": 110,
+        "codeHostFunction": 132,
+        "decodedHostC": 110,
+        "admittedCoolant": false,
+        "admittedIntake": false
+      },
+      {
+        "degreesC": 20.5,
+        "codeV3": 720,
+        "decodedV3C": 21,
+        "codeHostFunction": 728,
+        "decodedHostC": 20,
+        "admittedCoolant": false,
+        "admittedIntake": false
+      },
+      {
+        "degreesC": 82.5,
+        "codeV3": 236,
+        "decodedV3C": 83,
+        "codeHostFunction": 240,
+        "decodedHostC": 82,
+        "admittedCoolant": false,
+        "admittedIntake": false
+      }
+    ]
+  },
+  "legacyLambda": {
+    "v3SourceSha": "0b9c1f33dbd9ac0b46a89c3f78d2e04eb569663142a32dff080c29af093dffd1",
+    "source": "PRIVATE_V3_SOFTWARE_FIXTURE_ONLY",
+    "initial": {
+      "t": 0.04,
+      "delayS": 0.410257,
+      "cylinderLambda": 1.2782,
+      "exhaustLambda": 1.2782,
+      "narrowbandV": 0.190232,
+      "arrivals": 0
+    },
+    "lastArrived": {
+      "t": 0.48,
+      "delayS": 0.410257,
+      "cylinderLambda": 0.9641,
+      "exhaustLambda": 1.2782,
+      "narrowbandV": 0.257873,
+      "arrivals": 1
+    },
+    "premature": {
+      "t": 0.52,
+      "delayS": 0.560229,
+      "cylinderLambda": 0.568493,
+      "exhaustLambda": 0.568493,
+      "narrowbandV": 0.685954,
+      "arrivals": 0
+    },
+    "matureArrival": {
+      "t": 1.12,
+      "delayS": 0.560229,
+      "cylinderLambda": 0.500562,
+      "exhaustLambda": 0.568493,
+      "narrowbandV": 0.822534,
+      "arrivals": 1
+    }
+  }
+}
