@@ -1,0 +1,14 @@
+--- a/studio/windows/v1.3.6/monitor/engine.cpp
++++ b/studio/windows/v1.3.6/monitor/engine.cpp
+@@ -253,6 +253,11 @@
+    cerr<<"INVALID_LOGICAL_IO_WINDOW slot="<<slot<<'\n';return 8;
+   }
+ #endif
++#ifdef MOTRONIC_IDLE_STATUS_OBSERVER
++  // Debugger-style passive snapshot. No guest bus action or memory mutation.
++  cout<<"X "<<slot<<" "<<c.cycles<<" "<<unsigned(c.mem[0xb6])<<" "<<unsigned(c.mem[0xcb])
++      <<" "<<unsigned(c.mem[0x4006])<<" "<<unsigned(c.mem[0x465a])<<'\n';
++#endif
+   cout<<"S "<<slot<<" "<<start<<" "<<c.cycles<<" "<<steps<<" "<<rpm<<" "<<count;
+   for(auto a:{0xcd,0xd2,0xd4,0xae,0x44d8,0x44d9,0x44e2,0x44e3})cout<<" "<<unsigned(c.mem[a]);
+   cout<<endl;
