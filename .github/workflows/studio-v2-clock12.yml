@@ -1,7 +1,7 @@
-name: Studio 2 virtual ECU 12 MHz
+name: Studio V2 clock 12 MHz compile audit (no artifacts)
 on:
   push:
-    branches: [dot/studio-v2-clock12]
+    branches: [dot/studio-v2-clock12-ci-audit]
 permissions:
   contents: read
 jobs:
@@ -37,11 +37,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./MapClockTest.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Studio2-clock12-Windows
-          path: |
-            studio/v2/MotronicStudio2.exe
-            studio/v2/MotronicMapWorker12.exe
-          if-no-files-found: error
-          retention-days: 14
+      - name: Record compile and timing checks without publishing binaries
+        run: |
+          $workerHash = (Get-FileHash -Algorithm SHA256 MotronicMapWorker12.exe).Hash.ToLowerInvariant()
+          $hostHash = (Get-FileHash -Algorithm SHA256 MotronicStudio2.exe).Hash.ToLowerInvariant()
+          $expectedPin = 'internal const string Sha="' + $workerHash + '";'
+          if (!(Select-String -LiteralPath host/MonitorPin.cs -SimpleMatch -Quiet -Pattern $expectedPin)) {
+            throw 'Built worker does not match the pin written before host compilation.'
+          }
+          @(
+            '## Studio V2 12 MHz build-only verification'
+            "- Commit: $env:GITHUB_SHA"
+            '- ROM-independent ClockIndex: PASS'
+            '- Host production and synthetic harness compilation: PASS'
+            '- MapClockTest (timing conversion and failure journal): PASS'
+            "- Worker SHA-256: $workerHash"
+            "- Host SHA-256: $hostHash"
+            '- Native Windows AppContainer ECU session: NOT RUN'
+          ) | Add-Content -Encoding utf8 -LiteralPath $env:GITHUB_STEP_SUMMARY
