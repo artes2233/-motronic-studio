@@ -27,7 +27,7 @@ test('34 positions in catalog order; mutually exclusive routes and blocked actio
  const jobs=discoverDisJobs(catalog,base)
  assert.deepEqual(jobs.map(j=>j.id),catalog.jobs.map(j=>j.name))
  assert.equal(new Set(jobs.map(j=>j.id)).size,34)
- for(const [kind,num] of [['NATIVE_VM',10],['SIMULATED',18],['METADATA',1],['LIFECYCLE',2],['MODEL',2],['ARCHIVE',1],['BLOCKED',0]])assert.equal(jobs.filter(j=>j.kind===kind).length,num)
+ for(const [kind,num] of [['NATIVE_VM',10],['SIMULATED',18],['METADATA',1],['LIFECYCLE',2],['MODEL',1],['ARCHIVE',1],['BLOCKED',1]])assert.equal(jobs.filter(j=>j.kind===kind).length,num)
  assert.deepEqual(jobs.filter(j=>j.available).map(j=>j.id),['INFO','STATUS_GESCHWINDIGKEIT'])
  const open=map({linked:true,selected:true,run})
  for(const j of open.values())assert.equal(j.available,j.kind==='NATIVE_VM'||j.kind==='METADATA'||j.kind==='ARCHIVE'||j.id==='DIAGNOSE_ENDE',j.id)
@@ -52,7 +52,7 @@ test('INFO and session lifecycle never impersonate guest reads',()=>{
  assert.equal(disLifecycle('DIAGNOSE_ENDE',reply([], {status:'CLOSED',nativeCloseTick:500}),run).status,'OK')
 })
 test('all eight named readings plus IDENT use only qualified same-run data',()=>{
- for(const id of catalog.jobs.map(j=>j.name).filter(j=>namedJob(j))){
+ for(const id of catalog.jobs.map(j=>j.name).filter(j=>j!=='STATUS_LAST'&&namedJob(j))){
   const r=disNativeRead(id,reply([sample(id)]),run,null)
   assert.equal(r.jobId,id);assert.equal(r.kind,'NATIVE_VM');assert.equal(r.status,'READ');assert.equal(r.run,run);assert.equal(r.epoch,'1')
  }
@@ -61,7 +61,7 @@ test('all eight named readings plus IDENT use only qualified same-run data',()=>
 })
 test('reject replay, other run, old/mixed epochs, model data or ambiguous response',()=>{
  const r=reply(),w=disWatermark(r,rpm,run)
- assert.deepEqual(w,{epoch:1,tick:530})
+ assert.deepEqual(w,{epoch:1,tick:530,line:6})
  assert.equal(disNativeRead(rpm,r,run,w),null)
  assert.equal(disNativeRead(rpm,reply([sample(rpm,{responseTick:531})]),run,w).status,'READ')
  assert.equal(disNativeRead(rpm,r,run,null,2),null)
@@ -109,4 +109,31 @@ test('local fault clear plus all nine actuator cycles; zero-RPM guard and return
  assert.equal(simulateDisJob('UNKNOWN_JOB',state).state,state)
  assert.equal(simulateDisJob('CO_ABGLEICH_PROGRAMMIEREN',state).result.status,'BLOCKED')
  assert.equal(simulateDisJob('STEUERN_EV_1',null).result.status,'BLOCKED')
+})
+test('STATUS_LAST requires the same capable session plus a new complete response after the post-click barrier',()=>{
+ const id='STATUS_LAST',baseSample={raw:143,display:'7.15',complete:true}
+ const make=(v={},over={})=>reply([sample(id,{...baseSample,...v})],{capabilities:{readDtc:true,readDiagnosticLoad:true},...over})
+ const r=make(),before={epoch:1,tick:500,line:5},c={linked:true,selected:true,run,reply:r}
+ assert.equal(map(c).get(id).kind,'NATIVE_VM')
+ assert.equal(map({...c,run:foreign}).get(id).kind,'BLOCKED')
+ assert.equal(map({...c,training:true}).get(id).kind,'BLOCKED')
+ assert.equal(map({...c,reply:reply()}).get(id).kind,'BLOCKED')
+ assert.equal(disNativeRead(id,r,run,null),null)
+ const got=disNativeRead(id,r,run,before)
+ assert.equal(got.status,'READ')
+ assert.match(got.message,/не длительность импульса форсунки/)
+ assert.equal(got.rows[0].value,'7.15 мс')
+ for(const [raw,display] of [[0,'0.00'],[18,'0.90'],[255,'12.75']])
+  assert.equal(disNativeRead(id,make({raw,display}),run,before).rows[0].value,display+' мс')
+ for(const bad of [{complete:undefined},{complete:false},{complete:'true'},{fresh:false},{run:foreign},{epoch:2},
+  {wireLine:5},{requestTick:499,appliedTick:480},{raw:256,display:'12.80'},{unit:'V'},{encoding:'RAW10'},{display:'7.14'}])
+  assert.equal(disNativeRead(id,make(bad),run,before),null,JSON.stringify(bad))
+ for(const bad of [{capabilities:{readDiagnosticLoad:'true'}},{capabilities:{readDiagnosticLoad:false}},
+  {source:'MODEL'},{kind:'FIXTURE'},{status:'CLOSED'},{samples:[...r.samples,...r.samples]},
+  {samples:[...r.samples,sample(temp,{epoch:2})]},{identity:{...r.identity,wireLine:6}}])
+  assert.equal(disNativeRead(id,make({},bad),run,before),null,JSON.stringify(bad))
+ assert.equal(disNativeRead(id,r,run,{epoch:1,tick:530,line:6}),null)
+ assert.equal(disNativeRead(id,r,run,before,2),null)
+ const mockLegacy={status:'READY',kind:'DME31_VM',run,samples:r.samples}
+ assert.deepEqual(load('dme31Data').diagnosticSamples({run,done:false,frame:{tick:530},diagnostics:mockLegacy},true).samples,[])
 })

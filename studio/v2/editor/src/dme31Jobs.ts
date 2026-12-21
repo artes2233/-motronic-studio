@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react'
-import {namedJob} from './dme31Data'
+import {diagnosticLoadJob,namedJob} from './dme31Data'
 import type {Dme31Catalog} from './dme31Data'
 import {shortTestReport} from './dme31Fault'
 import {executeLocalDis,isLocalExercise,localDisAvailability,openTeachingCo,validDisEngineModel} from './disLocalDiagnostics'
@@ -10,14 +10,14 @@ export type DisJobDiscovery={id:string,label:string,kind:DisKind,available:boole
 export type DisJobResult={jobId:string,kind:DisKind,status:'OK'|'READ'|'VERIFIED_EMPTY'|'UNAVAILABLE'|'BLOCKED',message:string,rows:readonly {label:string,value:string}[],run?:string,epoch?:string}
 export type DisJobsViewProps={
  jobs:readonly DisJobDiscovery[],result:DisJobResult|null,busyJobId:string|null,onExecute:(jobId:string)=>void,
- tools?:{onShortTest?:()=>void,onFaults?:()=>void,onValues?:()=>void,onPlan?:()=>void,plan?:ReactNode,onExport?:()=>void,onEnd?:()=>void,connected?:boolean,
+ tools?:{onShortTest?:()=>void,onFaults?:()=>void,onValues?:()=>void,onPlan?:()=>void,plan?:ReactNode,onExport?:()=>void,onEnd?:()=>void,connected?:boolean,modelLoad?:DisJobResult,
   training?:{active:boolean,canStart:boolean,onStart:()=>void,onReset:()=>void,coInput?:{value:string,onChange:(value:string)=>void}}}
 }
 export type DisContext={linked:boolean,selected:boolean,run:string|null,busy:boolean,training:boolean,
- local?:TeachingCo|null,coInput?:string,engineModel?:DisEngineModel|null}
-export type Sample={job:string,run:string,slot:number,epoch:number,appliedTick:number,requestTick:number,responseTick:number,wireLine:number,raw:number,encoding:string,display:string,unit:string,fresh:boolean}
+ local?:TeachingCo|null,coInput?:string,engineModel?:DisEngineModel|null,reply?:Reply|null}
+export type Sample={job:string,run:string,slot:number,epoch:number,appliedTick:number,requestTick:number,responseTick:number,wireLine:number,raw:number,encoding:string,display:string,unit:string,fresh:boolean,complete?:boolean}
 type Identity={value:string,modelTick:number,wireLine:number}
-export type Reply={run:string|null,status:string,source:string,kind:string,reason?:string,identity?:Identity|null,samples?:Sample[],dtc?:unknown,capabilities?:{readDtc?:boolean},nativeCloseTick?:number|null}
+export type Reply={run:string|null,status:string,source:string,kind:string,reason?:string,identity?:Identity|null,samples?:Sample[],dtc?:unknown,capabilities?:{readDtc?:boolean,readDiagnosticLoad?:boolean},nativeCloseTick?:number|null}
 const nativeSource='Штатный виртуальный B25 7951 · общий сеанс, только чтение'
 const modelSource='Учебный стенд Studio · изолированная модель, не ответ ЭБУ'
 const prgSource='DME31 / DIOLUM · описание профиля, не OEM DIS'
@@ -34,7 +34,10 @@ export function discoverDisJobs(catalog:Dme31Catalog,c:DisContext):DisJobDiscove
   if(id==='DIAGNOSE_ENDE')return job('LIFECYCLE',c.linked&&!!c.run&&!c.training,c.run?'Закрывает текущий сеанс и ждёт подтверждения.':'Нет открытого сеанса.',nativeSource)
   if(id==='INFO')return job('METADATA',true,'Локальная справка, не запрос к ЭБУ.',prgSource)
   if(id==='STATUS_GESCHWINDIGKEIT')return job('ARCHIVE',true,'Подтверждён только архивный счётчик P22, не текущая скорость и не км/ч.','Архив B25 · пример P22 RAW8')
-  if(id==='STATUS_DIGITAL'||id==='STATUS_LAST')return job('MODEL',validDisEngineModel(c.engineModel),
+  if(id===diagnosticLoadJob)return !c.training&&c.linked&&c.run&&supportsDiagnosticLoad(c.reply,c.run)?
+   job('NATIVE_VM',true,'Ждёт новый полный ответ в текущей эпохе. Диагностические мс не равны времени впрыска.',nativeSource):
+   job('BLOCKED',false,c.training?'Учебный стенд не измеряет штатную нагрузку.':!c.run?'Откройте штатный сеанс: поддержка STATUS_LAST проверяется у его профиля.':'Этот профиль не подтвердил штатное чтение STATUS_LAST. Показания модели не подставляются.',nativeSource)
+  if(id==='STATUS_DIGITAL')return job('MODEL',validDisEngineModel(c.engineModel),
    validDisEngineModel(c.engineModel)?'Снимок модели двигателя, отдельно от источника DME31.':'Нет свежего кадра модели двигателя; штатный канал не подтверждён.',
    'Текущая модель двигателя Studio · не ответ ЭБУ')
   if(isLocalExercise(id)){
@@ -65,12 +68,18 @@ export function disIdentity(v:Reply|null){
  const i=v?.identity
  return v&&pinnedReply(v)&&i&&typeof i.value==='string'&&i.value.trim().length&&i.value.length<=240&&integer(i.modelTick)&&integer(i.wireLine)&&i.wireLine>0?i:null
 }
+export function supportsDiagnosticLoad(v:Reply|null|undefined,run:string|null){
+ return !!v&&!!run&&runPattern.test(run)&&v.run===run&&['IDENTIFIED','LIVE'].includes(v.status)&&
+  v.capabilities?.readDiagnosticLoad===true&&!!disIdentity(v)
+}
 export function validDisSample(s:Sample,v:Reply){
  const j=namedJob(s?.job)
  return !!j&&s.run===v.run&&s.fresh===true&&[s.slot,s.epoch,s.appliedTick,s.requestTick,s.responseTick,s.wireLine,s.raw].every(integer)&&
   s.epoch>0&&s.wireLine>0&&s.raw<=j.max&&s.encoding===(j.max===255?'RAW8':'RAW10')&&s.appliedTick<s.requestTick&&
   s.requestTick<s.responseTick&&s.unit===j.unit&&typeof s.display==='string'&&/^-?\d{1,6}(?:\.\d{1,9})?$/.test(s.display)&&
-  (s.job!=='STATUS_MOTORDREHZAHL'||Number(s.display)===s.raw*40)
+  (s.job!=='STATUS_MOTORDREHZAHL'||Number(s.display)===s.raw*40)&&
+  (s.job!==diagnosticLoadJob||
+   (supportsDiagnosticLoad(v,v.run)&&s.complete===true&&Number(s.display)===s.raw/20))
 }
 export function disLifecycle(jobId:string,v:Reply,run:string|null):DisJobResult|null{
  if(!v.run||!runPattern.test(v.run)||!pinnedReply(v)||v.run!==run)return null
@@ -83,10 +92,10 @@ export function disLifecycle(jobId:string,v:Reply,run:string|null):DisJobResult|
   return {...disResult(jobId,'LIFECYCLE','OK','Сеанс закрыт; получен такт завершения.',[{label:'Такт завершения',value:String(v.nativeCloseTick)}]),run}
  return null
 }
-export type DisWatermark={epoch:number,tick:number}|null
+export type DisWatermark={epoch:number,tick:number,line?:number}|null
 export function disWatermark(reply:Reply|null,id:string,run:string|null):DisWatermark{
  const sample=reply&&reply.run===run&&pinnedReply(reply)&&Array.isArray(reply.samples)&&reply.samples.find(s=>s?.job===id)
- return sample&&reply&&validDisSample(sample,reply)?{epoch:sample.epoch,tick:sample.responseTick}:null
+ return sample&&reply&&validDisSample(sample,reply)?{epoch:sample.epoch,tick:sample.responseTick,line:sample.wireLine}:null
 }
 export function disCurrentReport(v:Reply,run:string,minEpoch:number){
  if(v.status!=='LIVE'||!Array.isArray(v.samples)||!v.samples.length||v.samples.some(s=>!validDisSample(s,v)))return null
@@ -118,7 +127,9 @@ export function disNativeRead(id:string,v:Reply,run:string,after:DisWatermark,mi
  const j=namedJob(id),s=report.samples.find(x=>x.job===id)
  const sample=v.samples?.find(x=>x.job===id)
  if(!j||!s||!sample||after&&(sample.epoch<after.epoch||s.responseTick<=after.tick))return null
- return {...disResult(id,'NATIVE_VM','READ','Подтверждённый ответ после выбора параметра.',[
+ if(id===diagnosticLoadJob&&(!after||after.epoch!==sample.epoch||!integer(after.line)||s.wireLine<=Number(after.line)||s.requestTick<=after.tick))return null
+ return {...disResult(id,'NATIVE_VM','READ',id===diagnosticLoadJob?
+  'Полный ответ после выбора параметра. Диагностические мс, не длительность импульса форсунки.':'Подтверждённый ответ после выбора параметра.',[
   {label:j.title,value:s.display+' '+j.displayUnit},{label:'RAW',value:String(s.raw)},
   {label:'Вход → запрос → ответ, такты',value:[s.appliedTick,s.requestTick,s.responseTick].join(' → ')},
   {label:'Строка подтверждения',value:String(s.wireLine)}
