@@ -77,6 +77,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally { Pop-Location }
           $env:NODE_PATH = (Resolve-Path editor/node_modules).Path
+          node tests/stock_vm_rpm.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/map_evidence_browser.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Record compile and existing tests (no uploads)

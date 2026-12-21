@@ -3,7 +3,7 @@ import {currentMapReads} from './currentMapEvidence'
 import MafPanel from './MafPanel'
 import {advanceMapTrail,trailForMap,lineSegments,MapTrail} from './mapTrail'
 import DeskControls from './DeskControls'
-import {ViewMode,axisView,choices,cellView,convert,shown,label as viewLabel,rpmCd,angleAe} from './mapUnits'
+import {ViewMode,axisView,choices,cellView,convert,shown,label as viewLabel,stockVmRpm,angleAe} from './mapUnits'
 import Engine from './Engine'
 import {Xdf,Versions,Finder,Hex,Dyno,blank} from './Panels'
 import {newBook,workspace,unpack,importXdf,linearXdf,tableAt} from './lab'
@@ -21,7 +21,7 @@ const tint=(v:number)=>'hsl('+(209-v*44)+' 48% '+(20+v*22)+'%)'
 function App(){
  const [engine,display]=useState(!linked),[popup,dock]=useState<Window|null>(null)
  const [engineMounted,setEngineMounted]=useState(!linked)
- const vm=useMonitor(),{view,running,busy,call}=vm,f=view.frame
+ const vm=useMonitor(),{view,running,busy,call}=vm,f=view.frame,ecuRpm=stockVmRpm(view)
  const [bytes,setBytes]=useState<Uint8Array>(stock),[cmp,setCmp]=useState<Uint8Array>(stock)
  const [compare,setCompare]=useState('Сток B25')
  const [book,update]=useState(newBook),[lastBook,remember]=useState(newBook),[other,toggle]=useState(false),[log,setLog]=useState(blank)
@@ -285,7 +285,7 @@ function App(){
    <div className="pair">Лямбда-зонд <code>{f?f.model.o2.toFixed(3)+' В':'—'}</code></div>
    <div className="pair">Воздух на впуске <code>{f?f.air.toFixed(1)+' °C':'—'}</code></div></div>
    <div className="bar"><strong>Наблюдение VM</strong><span className="space"/><small>RAM → шкала DME31</small></div>
-   <div className="sensorValues"><div className="pair" title="CD × 40; это RAM виртуального ЭБУ, не тахометр модели">Обороты ЭБУ <code>{f&&rpmCd(f.ram[0])!==null?rpmCd(f.ram[0])+' об/мин':'—'}</code></div>
+   <div className="sensorValues"><div className="pair" data-id="ecu-rpm-sidebar" title="Свежий снимок RAM виртуального B25: CD × 40. Не штатный ответ диагностики.">Обороты ЭБУ (VM RAM) <code>{ecuRpm?ecuRpm.rpm+' об/мин':'—'}</code></div>
    <div className="pair" title="AE: 78 − 0,75 × код; расчетное значение ЭБУ, не фронт катушки">Угол ЭБУ по AE <code>{f&&angleAe(f.ram[3])!==null?angleAe(f.ram[3])!.toFixed(2)+'°':'—'}</code></div></div>
    <div className="bar"><strong>RAM · HEX</strong><span className="space"/><small>405 VM</small></div>
    <div className="ram">{ram.map((a,k)=><div key={a}>{a}<b>{f?hex(f.ram[k],2):'—'}</b></div>)}</div>

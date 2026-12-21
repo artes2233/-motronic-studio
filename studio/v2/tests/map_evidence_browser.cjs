@@ -21,7 +21,10 @@ const {chromium}=require('playwright-core');
    const a=hit(selected.a,1), prev=hit(selected.a,0,1), b=hit(selected.b,0);
    const hist=h=>[h.map,h.nativeTick/3*2,h.pc,h.address,h.raw,h.count];
    v.history=[hist(a),hist(prev)].filter(h=>h[1]>=8000000);
-   v.frame={slot,tick:t,nativeTick:n,pedal:0,load:11,air:20,rpm:840,ect:82,ram:[21,0,0,0,0,0,0,0],model:{tpsV:0,mafV:2,battery:13.8,o2:.45,afr:14.7,spark:10,injector:2,torque:28,idle:25,dwell:2,brakeNm:0,holdRpm:0,fuelCut:false,fan:false,starter:false,running:true}};
+   v.frame={slot,tick:t,nativeTick:n,pedal:0,load:11,air:20,rpm:840,ect:82,ram:[20,0,0,0,0,0,0,0],model:{tpsV:0,mafV:2,battery:13.8,o2:.45,afr:14.7,spark:10,injector:2,torque:28,idle:25,dwell:2,brakeNm:0,holdRpm:0,fuelCut:false,fan:false,starter:false,running:true}};
+   // A valid-looking observation exercises UI handling; this entire HTTP fixture is synthetic.
+   if(stage==='B')v.frame.rpmEvidence={schema:'studio-v2-b25-cd/v1',source:'STOCK_B25_VM_RAM',
+    run,slot,nativeTick:n,nativeHz:12000000,address:0xcd,raw:20};
    v.hits=[[a.map,a.nativeTick/3*2,a.pc,a.address,a.raw,0,1,2,2]];
    v.mapEvidence={schema:'studio-v2-map-evidence/v1',kind:'window',semantics:'last-read-per-map-per-slot',run:stage==='foreign'?'b'.repeat(32):run,epoch:1,slot,nativeHz:12000000,nativeStart:n-480000,nativeEnd:n,hits:stage==='B'?[b]:[a]};
   }
@@ -46,25 +49,34 @@ const {chromium}=require('playwright-core');
   });
   const open=async m=>p.locator('.tree button').filter({has:p.getByText(m.tag,{exact:true})}).click();
   const grid=(cell,cls)=>p.locator('[data-i="'+cell+'"].'+cls);
+  const assertTrace=async()=>{
+   const line=p.getByTestId('map-history-line').locator('line').first();
+   await line.waitFor({state:'attached'});
+   assert.ok(await line.evaluate(e=>e.getAttribute('x1')!==e.getAttribute('x2')||e.getAttribute('y1')!==e.getAttribute('y2')));
+  };
+  const ecuDisplayed=p.locator('[data-id=ecu-rpm-sidebar] code');
   await open(selected.a);
   await p.locator('button.run').click();
   await grid(1,'lit').waitFor();
+  assert.equal(await ecuDisplayed.innerText(),'—');
   await grid(0,'trailCell').waitFor();
-  await p.getByTestId('map-history-line').locator('line').first().waitFor();
+  await assertTrace();
   stage='foreign';
   await grid(1,'lit').waitFor({state:'detached'});
   await grid(1,'trailCell').waitFor();
   stage='B';
   await open(selected.b);
   await grid(0,'lit').waitFor();
+  await p.waitForFunction(()=>document.querySelector('[data-id=ecu-rpm-sidebar] code')?.textContent==='800 об/мин');
   await p.locator('button.stop').click();
   await p.waitForFunction(()=>document.body.textContent.includes('Питание выключено'));
   assert.equal(await p.locator('.cell.lit').count(),0);
   await open(selected.a);
-  await p.getByTestId('map-history-line').locator('line').first().waitFor();
+  await assertTrace();
   assert.equal(await p.locator('.cell.lit').count(),0);
+  assert.equal(await ecuDisplayed.innerText(),'—');
   assert.ok(requests.includes('/api/start')&&requests.includes('/api/stop/'+run));
   assert.deepEqual(errors,[]);
-  console.log('PASS editor HTML + localhost synthetic API: live cell, trail, foreign window, map switch, stop and archived trail; no native VM');
+  console.log('PASS editor HTML + localhost synthetic API: live cell, trail, foreign window, map switch, separately admitted CD RPM, stop and archived trail; no native VM');
  }finally{if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

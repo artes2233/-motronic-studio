@@ -1,6 +1,7 @@
 import React,{useState,useEffect,useRef} from 'react'
 import {createPortal} from 'react-dom'
 import {maps,hex,download} from './project'
+import {stockVmRpm} from './mapUnits'
 import {useMonitor,linked} from './runtime'
 import {Reading,Conditions,warmPlant,keys,flags} from './plant'
 import {EngineSound} from './engineSound'
@@ -63,6 +64,7 @@ export default function Engine({visible,vm,staged,send,power,pick,close,popup,do
  const plant=useRef(warmPlant()),log=useRef<Reading[]>([]),crank=useRef(false)
  const timer=useRef(0),prior=useRef(0)
  const only=solo&&!running,live=only?on:running,f=only?last:view.frame,m=f?.model
+ const ecuRpm=only?null:stockVmRpm(view)
  const [sound,setSound]=useState(false),[volume,setVolume]=useState(45),[loadingSound,setLoadingSound]=useState(false)
  const audio=useRef<EngineSound|null>(null),audioRequest=useRef(0),audioPending=useRef(false)
  const recording=useRef<AudioBuffer|null>(null),synthExplicit=useRef(false)
@@ -264,7 +266,8 @@ export default function Engine({visible,vm,staged,send,power,pick,close,popup,do
  </div>
  <div className="engBox engRight"><div className="engHead">Телеметрия модели</div>
  <div className="metrics">
- <div className="engineRPM"><div className="rpmTitle">Обороты <span data-id="setpoint">{setpoint}</span></div><b data-id="rpm">{num(f?.rpm,0)} <small>об/мин</small></b><div className="revbar"><i style={{width:(f?f.rpm/68:0)+'%'}}/>{!!hold&&<b className="revMarker" style={{left:hold/68+'%'}}/>}</div></div>
+ <div className="engineRPM"><div className="rpmTitle">Обороты модели <span data-id="setpoint">{setpoint}</span></div><b data-id="rpm">{num(f?.rpm,0)} <small>об/мин</small></b><div className="revbar"><i style={{width:(f?f.rpm/68:0)+'%'}}/>{!!hold&&<b className="revMarker" style={{left:hold/68+'%'}}/>}</div></div>
+ {!only&&<div data-id="ecu-rpm" className="rpmTitle" title="Снимок CD × 40. Не штатный ответ диагностики.">Обороты ЭБУ (VM RAM)<b>{ecuRpm?ecuRpm.rpm+' об/мин':'—'}</b><small>{ecuRpm?'CD '+hex(ecuRpm.raw,2):'Нет свежего кадра'}</small></div>}
  <div className="split"><div>Момент<b>{num(m?.torque)} <small>Н·м</small></b></div><div>Мощность<b>{num(kw===undefined?undefined:kw/.73549875)} <small>л.с.</small></b></div></div>
  <div className="engineAfr">Состав смеси<b>{m?.fuelCut?'—':num(m?.afr,2)} <small>AFR</small></b><span>λ　{m&&!m.fuelCut?num(m.afr/14.7,3):'—'}　·　{!m?'—':m.fuelCut?'Подача отключена':'Подача топлива'}</span></div>
  <div>Впрыск и регулятор ХХ<div className="engPair"><strong>{num(m?.injector,2)} мс</strong><strong>{num(m?.idle)} %</strong></div></div>

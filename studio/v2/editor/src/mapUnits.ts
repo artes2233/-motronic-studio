@@ -5,6 +5,20 @@ export type ViewScale={unit:string,decimals:number,label:string,proof:'B25_DME31
 export type ViewMode='verified'|'raw'|'user'|'xdf-angle'|'xdf-ratio'|'xdf-offset'|'xdf-file'
 const byte=(x:number)=>Number.isInteger(x)&&x>=0&&x<=255
 export const rpmCd=(x:number)=>byte(x)?x*40:null
+type CdView={source:string;run:string|null;done:boolean;frame:{slot:number;nativeTick?:number;ram:readonly number[];rpmEvidence?:unknown}|null}
+type CdReceipt={schema?:unknown;source?:unknown;run?:unknown;slot?:unknown;nativeTick?:unknown;nativeHz?:unknown;address?:unknown;raw?:unknown}
+// Sampled stock-VM RAM, not a named diagnostic reply.
+export function stockVmRpm(v:CdView){
+ const f=v.frame, r=f?.rpmEvidence as CdReceipt|null|undefined
+ if(v.done||v.source!=='B25_VM'||!v.run||!/^[a-f0-9]{32}$/.test(v.run)||!f||!r||
+    r.schema!=='studio-v2-b25-cd/v1'||r.source!=='STOCK_B25_VM_RAM'||r.run!==v.run||
+    !Number.isSafeInteger(f.slot)||f.slot<0||f.slot>=Math.floor((Number.MAX_SAFE_INTEGER-200)/480000)||
+    typeof f.nativeTick!=='number'||!Number.isSafeInteger(f.nativeTick)||
+    f.nativeTick<(f.slot+1)*480000||f.nativeTick>=(f.slot+1)*480000+200||
+    r.slot!==f.slot||r.nativeHz!==12000000||r.nativeTick!==f.nativeTick||r.address!==0xcd||
+    typeof r.raw!=='number'||!byte(r.raw)||!Array.isArray(f.ram)||f.ram.length!==8||r.raw!==f.ram[0])return null
+ return {rpm:r.raw*40,raw:r.raw,nativeTick:f.nativeTick}
+}
 export const angleAe=(x:number)=>byte(x)?78-.75*x:null
 export function axisView(varId:number|null|undefined,raw:number[],mode:ViewMode){
  if(mode!=='raw'&&varId===0xcd&&raw.every(byte))return {label:'Обороты, об/мин',short:'об/мин',values:raw.map(x=>rpmCd(x)!),source:'B25 CD × 40 · шкала DME31, подтверждена в архиве VM'}
