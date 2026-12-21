@@ -49,11 +49,11 @@ internal sealed class StudioHost : IDisposable {
    }catch(Exception){if(!closing)Thread.Sleep(80);}
   }
  }
- void Start(bool paired=false,int iacHypothesis=0,bool coupled=false){
+ void Start(bool paired=false,int iacHypothesis=0,bool coupled=false,B25Prestart initial=null){
   Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
   Data.Need(worker==null||worker.IsCompleted,"Сначала завершите текущий сеанс");
   var stock=new Catalog(Path.Combine(root,"data","catalog.json")).Open(Path.Combine(root,"runtime-win","7951.bin"));
-  var run=new MapMonitor(stock,MapBodyIndex.Open(root));
+  var run=new MapMonitor(stock,MapBodyIndex.Open(root),initial);
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
   Data.Need((iacHypothesis==0||iacHypothesis==1||iacHypothesis==-1)&&(!paired||iacHypothesis==0),"Неверный профиль РХХ");
   if(paired)run.Trial=new FuelTrial(run.Id);
@@ -98,6 +98,7 @@ internal sealed class StudioHost : IDisposable {
    string[] fields=op.Split('/');
    if(op=="startpair")Start(true);
    else if(op=="start")Start();
+   else if(fields[0]=="startprepared")Start(false,0,false,B25Prestart.Parse(fields));
    else if(op=="startiacplus")Start(false,1);
    else if(op=="startiacminus")Start(false,-1);
    else if(op=="startcoupled")Start(false,1,true); // Application profile only; Pump uses existing worker frames.
@@ -110,7 +111,7 @@ internal sealed class StudioHost : IDisposable {
     }
 #endif
     if(fields[0]=="stop"&&fields.Length==2)monitor.RequestStop("user_stop");
-    else if(fields[0]=="crank"&&fields.Length==2)monitor.Crank=true;
+    else if(fields[0]=="crank"&&fields.Length==2)monitor.RequestCrank();
     else if(fields[0]=="inputs"&&(fields.Length==5||fields.Length==6)){
      int[] v=fields.Skip(2).Select(k=>int.Parse(k,NumberStyles.None,CultureInfo.InvariantCulture)).ToArray();
      monitor.SetInputs(v[0],v[1],v[2],v.Length==4?v[3]:0);
@@ -136,6 +137,7 @@ internal sealed class StudioHost : IDisposable {
    if(monitor.Trial!=null)pair=monitor.Trial.View(false);
 #endif
    return Data.Json().Serialize(new{run=monitor.Id,pair=pair,state=v0.State,done=v0.Done&&worker.IsCompleted,source="B25_VM",timingProfile="B25_VM_COMPAT_12MHZ",timer1OscTicks=24,nativeClockHz=MapClock.NativeHz,uiTickHz=MapClock.UiHz,
+    prestart=monitor.PrestartView(v0),
     iacEvidence=b==null||b.Iac==null?null:b.Iac.AsEvidence(monitor.Id,MapClock.NativeHz),
     loadEvidence=loadEvidence,
     logicalIoEvidence=b==null||b.LogicalIo==null?null:b.LogicalIo.AsEvidence(monitor.Id,MapClock.NativeHz),
