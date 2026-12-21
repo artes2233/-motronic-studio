@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),url=require('node:url'),path=require('node:path')
 const {chromium}=require('playwright-core')
 ;(async()=>{
- const browser=await chromium.launch({executablePath:process.env.STUDIO_BROWSER,headless:true,args:['--no-sandbox']})
+ const browser=await chromium.launch(process.env.STUDIO_BROWSER?{executablePath:process.env.STUDIO_BROWSER,headless:true}:{channel:'msedge',headless:true})
  try{
   const page=await browser.newPage({acceptDownloads:true}),errs=[]
   page.on('pageerror',e=>errs.push(String(e)))
@@ -19,7 +19,7 @@ const {chromium}=require('playwright-core')
    await page.getByRole('button',{name:'Импорт XDF',exact:true}).click()
    await (await chooser).setFiles({name:'Fixture_B25.xdf',mimeType:'text/xml',buffer:Buffer.from(data)})
   }
-  const wrap=(body,offset=0)=>'<XDFFORMAT><XDFHEADER><BASEOFFSET offset="'+offset+'"/></XDFHEADER>'+body+'</XDFFORMAT>'
+  const wrap=(body,offset=0,defaults='')=>'<XDFFORMAT><XDFHEADER><BASEOFFSET offset="'+offset+'"/>'+defaults+'</XDFHEADER>'+body+'</XDFFORMAT>'
   await xdf(wrap(table('X/128')))
   await page.getByText('XDF: совпало карт 1 · импортировано шкал 1',{exact:true}).waitFor()
   assert.equal(await scales.inputValue(),'xdf-file')
@@ -45,6 +45,21 @@ const {chromium}=require('playwright-core')
   await xdf(wrap(table('alert(X)')))
   await page.getByText('XDF: совпало карт 1 · импортировано шкал 0',{exact:true}).waitFor()
   assert.equal(await scales.locator('option[value=xdf-file]').count(),0)
+  for(const bad of [
+   wrap(table('X/128'),0,'<DEFAULTS signed="1" float="0"/>'),
+   wrap(table('X/128'),0,'<DEFAULTS signed="0" float="1"/>'),
+   wrap(table('X/128'),0,'<DEFAULTS signed="0" float="0"/><DEFAULTS signed="0" float="0"/>'),
+   wrap(table('X/128').replace('<VAR id="X"/>','<VAR id="X" address="1234"/>')),
+   wrap(table('X/128').replace('</XDFAXIS>','<MATH equation="X"/></XDFAXIS>')),
+  ]){
+   await xdf(wrap(table('X/128'),0,'<DEFAULTS signed="0" float="0"/>'));
+   await page.getByText('XDF: совпало карт 1 · импортировано шкал 1',{exact:true}).waitFor();
+   await xdf(bad);
+   await page.getByText('XDF: совпало карт 1 · импортировано шкал 0',{exact:true}).waitFor();
+   assert.equal(await scales.locator('option[value=xdf-file]').count(),0);
+   await scales.selectOption('raw');
+   assert.equal(await cell.getAttribute('title'),tooltip);
+  }
   await xdf(wrap(table('X/128',8,m.rows+1)))
   await page.getByText('Нет совпадений адреса и геометрии B25',{exact:true}).waitFor()
   assert.deepEqual(errs,[])

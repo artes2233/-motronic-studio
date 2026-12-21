@@ -270,7 +270,8 @@ export default function Engine({visible,vm,staged,send,power,pick,close,popup,do
  {!only&&<div data-id="ecu-rpm" className="rpmTitle" title="Снимок CD × 40. Не штатный ответ диагностики.">Обороты ЭБУ (VM RAM)<b>{ecuRpm?ecuRpm.rpm+' об/мин':'—'}</b><small>{ecuRpm?'CD '+hex(ecuRpm.raw,2):'Нет свежего кадра'}</small></div>}
  <div className="split"><div>Момент<b>{num(m?.torque)} <small>Н·м</small></b></div><div>Мощность<b>{num(kw===undefined?undefined:kw/.73549875)} <small>л.с.</small></b></div></div>
  <div className="engineAfr">Состав смеси<b>{m?.fuelCut?'—':num(m?.afr,2)} <small>AFR</small></b><span>λ　{m&&!m.fuelCut?num(m.afr/14.7,3):'—'}　·　{!m?'—':m.fuelCut?'Подача отключена':'Подача топлива'}</span></div>
- <div>Впрыск и регулятор ХХ<div className="engPair"><strong>{num(m?.injector,2)} мс</strong><strong>{num(m?.idle)} %</strong></div></div>
+ <div>Впрыск и РХХ (модель)<div className="engPair"><strong>{num(m?.injector,2)} мс</strong><strong data-id="iac-model-opening" title="Управляющая величина модели РХХ, не ШИМ обмоток">{m?num(m.idle)+' %':'—'}</strong></div>
+ {!only&&<small data-id="iac-vm-windings" data-status="UNOBSERVED" title="Электрические сигналы двух обмоток РХХ не наблюдаются. Выходы HSO2/HSO3 не поступают в Studio.">Обмотки РХХ: нет данных</small>}</div>
  <div>УОЗ и накопление<div className="engPair"><strong>{num(m?.spark)}°</strong><strong>{num(m?.dwell,2)} мс</strong></div></div>
  <div>ОЖ и впуск<div className="engPair"><strong>{num(f?.ect)} °C</strong><strong>{num(f?.air,0)} °C</strong></div></div>
  <div className="engLow"><span data-id="holdState">{holdState}</span><span>{num(m?.battery)} В</span></div>

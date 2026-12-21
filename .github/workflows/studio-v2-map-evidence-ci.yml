@@ -88,6 +88,10 @@ jobs:
           $env:NODE_PATH = (Resolve-Path editor/node_modules).Path
           node tests/stock_vm_rpm.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/stock_vm_io.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/xdf-scales-browser.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/dyno-transitions.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/map_evidence_browser.cjs

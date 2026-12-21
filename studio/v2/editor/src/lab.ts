@@ -38,6 +38,8 @@ function externalXdf(xml:Document,source:string){
  const out:Record<number,XdfScale>={},seen=new Set<number>()
  const offset=xml.querySelector('BASEOFFSET')
  if(offset&&unsigned(offset.getAttribute('offset'),NaN)!==0)return out
+ const defaults=Array.from(xml.querySelectorAll('XDFHEADER DEFAULTS'))
+ if(defaults.length>1||defaults.some(d=>['signed','float'].some(k=>unsigned(d.getAttribute(k),0)!==0)))return out
  const tables=Array.from(xml.querySelectorAll('XDFTABLE'))
  for(const t of tables){
   const axis=t.querySelector('XDFAXIS[id="z"]'),a=axis?.querySelector('EMBEDDEDDATA')
@@ -48,9 +50,12 @@ function externalXdf(xml:Document,source:string){
   seen.add(m.index)
   if(m.bits!==8||![0,2].includes(unsigned(a.getAttribute('mmedtypeflags'),0))||
     unsigned(a.getAttribute('mmedmajorstridebits'),0)!==0||unsigned(a.getAttribute('mmedminorstridebits'),0)!==0)continue
-  const math=axis.querySelector('MATH'),formula=math?.getAttribute('equation')
-  const variables=Array.from(math?.querySelectorAll('VAR')||[])
-  if(!formula||variables.length>1||variables.some(v=>v.getAttribute('id')?.toUpperCase()!=='X'))continue
+  const maths=Array.from(axis.children).filter(node=>node.tagName==='MATH')
+  if(maths.length!==1)continue
+  const math=maths[0],formula=math.getAttribute('equation')
+  const variables=Array.from(math.children)
+  // Apply only a simple unbound X to the unsigned B25 cell byte.
+  if(!formula||variables.length>1||variables.some(v=>v.tagName!=='VAR'||v.attributes.length!==1||v.children.length!==0||v.textContent?.trim()||v.getAttribute('id')?.toUpperCase()!=='X'))continue
   const decimals=unsigned(axis.querySelector('decimalpl')?.textContent?.trim()??null,3)
   try{out[m.index]=exactScale({equation:formula,source,unit:axis.querySelector('units')?.textContent?.trim()||'ед. XDF',decimals})}catch{/* RAW stays available */}
  }

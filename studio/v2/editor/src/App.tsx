@@ -3,7 +3,8 @@ import {currentMapReads} from './currentMapEvidence'
 import MafPanel from './MafPanel'
 import {advanceMapTrail,trailForMap,lineSegments,MapTrail} from './mapTrail'
 import DeskControls from './DeskControls'
-import {ViewMode,axisView,choices,cellView,convert,shown,label as viewLabel,stockVmRpm,angleAe} from './mapUnits'
+import {ViewMode,axisView,choices,cellView,convert,shown,label as viewLabel,stockVmRpm} from './mapUnits'
+import {stockVmIo} from './stockVmIo'
 import Engine from './Engine'
 import {Xdf,Versions,Finder,Hex,Dyno,blank} from './Panels'
 import {newBook,workspace,unpack,importXdf,linearXdf,tableAt} from './lab'
@@ -21,7 +22,7 @@ const tint=(v:number)=>'hsl('+(209-v*44)+' 48% '+(20+v*22)+'%)'
 function App(){
  const [engine,display]=useState(!linked),[popup,dock]=useState<Window|null>(null)
  const [engineMounted,setEngineMounted]=useState(!linked)
- const vm=useMonitor(),{view,running,busy,call}=vm,f=view.frame,ecuRpm=stockVmRpm(view)
+ const vm=useMonitor(),{view,running,busy,call}=vm,f=view.frame,ecuRpm=stockVmRpm(view),ecuIo=stockVmIo(view)
  const [bytes,setBytes]=useState<Uint8Array>(stock),[cmp,setCmp]=useState<Uint8Array>(stock)
  const [compare,setCompare]=useState('Сток B25')
  const [book,update]=useState(newBook),[lastBook,remember]=useState(newBook),[other,toggle]=useState(false),[log,setLog]=useState(blank)
@@ -284,9 +285,11 @@ function App(){
    <div className="pair">ДПДЗ <code>{f?f.model.tpsV.toFixed(3)+' В':'—'}</code></div>
    <div className="pair">Лямбда-зонд <code>{f?f.model.o2.toFixed(3)+' В':'—'}</code></div>
    <div className="pair">Воздух на впуске <code>{f?f.air.toFixed(1)+' °C':'—'}</code></div></div>
-   <div className="bar"><strong>Наблюдение VM</strong><span className="space"/><small>RAM → шкала DME31</small></div>
+   <div className="bar"><strong>Наблюдение VM</strong><span className="space"/><small>Снимок RAM · не ответ DIS</small></div>
    <div className="sensorValues"><div className="pair" data-id="ecu-rpm-sidebar" title="Свежий снимок RAM виртуального B25: CD × 40. Не штатный ответ диагностики.">Обороты ЭБУ (VM RAM) <code>{ecuRpm?ecuRpm.rpm+' об/мин':'—'}</code></div>
-   <div className="pair" title="AE: 78 − 0,75 × код; расчетное значение ЭБУ, не фронт катушки">Угол ЭБУ по AE <code>{f&&angleAe(f.ram[3])!==null?angleAe(f.ram[3])!.toFixed(2)+'°':'—'}</code></div></div>
+   <div className="pair" data-id="ecu-fuel-sidebar" title="Снимок RAM виртуального B25: расчётное слово впрыска, не длительность импульса">Слово впрыска 44D8 <code>{ecuIo?ecuIo.fuelRaw+' RAW':'—'}</code></div>
+   <div className="pair" data-id="ecu-angle-sidebar" title="Снимок RAM виртуального B25: AE × (−0,75) + 78; не фронт катушки">Расчётный угол AE <code>{ecuIo?ecuIo.angleDegrees.toFixed(2)+'°':'—'}</code></div>
+   <div className="pair" title="RAM не подтверждает срабатывание драйверов">Импульсы форсунок и катушек <code>Не наблюдаются</code></div></div>
    <div className="bar"><strong>RAM · HEX</strong><span className="space"/><small>405 VM</small></div>
    <div className="ram">{ram.map((a,k)=><div key={a}>{a}<b>{f?hex(f.ram[k],2):'—'}</b></div>)}</div>
    <div className="bar"><strong>Чтения VM</strong><span className="space"/><small>{view.hits.length} карт</small></div>

@@ -103,14 +103,16 @@ internal sealed class StudioHost : IDisposable {
    var v0=monitor.View();var b=v0.Block;
    var hits=v0.Last.Where(x=>x!=null&&v0.Rates[x.Id]>0).Select(x=>new[]{(long)x.Id,MapClock.UiTick(x.Tick),x.PC,x.Address,x.Raw,x.Row,x.Col,v0.Rates[x.Id],v0.Totals[x.Id]}).ToArray();
    var tail=v0.History.Take(50).Select(x=>new[]{(long)x.Id,MapClock.UiTick(x.Tick),x.PC,x.Address,x.Raw,x.Count}).ToArray();
-   object rpmEvidence=null;
+   object rpmEvidence=null,ioEvidence=null;
 #if !SYNTHETIC
    // Run() validated the stock profile and worker; SYNTHETIC does not observe stock RAM.
    if(b!=null)rpmEvidence=new{schema="studio-v2-b25-cd/v1",source="STOCK_B25_VM_RAM",run=monitor.Id,
     slot=b.Slot,nativeTick=b.End,nativeHz=MapClock.NativeHz,address=0xcd,raw=b.Ram[0]};
+   if(b!=null)ioEvidence=new{schema="studio-v2-b25-io/v1",source="STOCK_B25_VM_RAM",run=monitor.Id,
+    slot=b.Slot,nativeTick=b.End,nativeHz=MapClock.NativeHz,fuelAddress=0x44d8,fuelRaw=b.Ram[4]+256*b.Ram[5],angleAddress=0xae,angleRaw=b.Ram[3]};
 #endif
    return Data.Json().Serialize(new{run=monitor.Id,state=v0.State,done=v0.Done&&worker.IsCompleted,source="B25_VM",timingProfile="B25_VM_COMPAT_12MHZ",timer1OscTicks=24,nativeClockHz=MapClock.NativeHz,uiTickHz=MapClock.UiHz,
-    frame=b==null?null:new{slot=b.Slot,tick=MapClock.UiTick(b.End),nativeTick=b.End,rpm=b.Rpm,ect=b.Ect,pedal=b.Pedal,load=b.Load,air=b.Intake,ram=b.Ram,model=b.Model,rpmEvidence=rpmEvidence},
+    frame=b==null?null:new{slot=b.Slot,tick=MapClock.UiTick(b.End),nativeTick=b.End,rpm=b.Rpm,ect=b.Ect,pedal=b.Pedal,load=b.Load,air=b.Intake,ram=b.Ram,model=b.Model,rpmEvidence=rpmEvidence,ioEvidence=ioEvidence},
     mapEvidence=v0.MapEvidence,hits=hits,history=tail,totals=v0.Totals,diagnostics=new Dme31Boundary(monitor.Id)});
   }
  }
