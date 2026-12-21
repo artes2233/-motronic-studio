@@ -1,3 +1,4 @@
+import {balance} from "./energy"
 import {calibratedGrossNm, resistanceNm} from "./wot"
 // Offline counterpart of host/ApproxM50.cs, warm start, 4 x 10 ms per frame.
 // This mode never starts a processor or synthesizes ECU map reads.
@@ -18,7 +19,8 @@ export function validReading(f:Reading){
  keys.every(k=>Number.isFinite(m[k]))&&m.brakeNm>=0&&m.brakeNm<=320&&Number.isInteger(m.holdRpm)&&(m.holdRpm===0||m.holdRpm>=800&&m.holdRpm<=6400)&&flags.every(k=>typeof m[k]==='boolean')&&Math.abs(m.tpsV-throttleVoltage(f.pedal))<1e-6
 }
 export type Conditions={coolant?:number,volts?:number,fan?:boolean,leak?:boolean,noLambda?:boolean,retard?:boolean}
-export function warmPlant(){
+export function warmPlant(indicatedCeiling:number|null=null){
+ if(indicatedCeiling!==null&&(!Number.isFinite(indicatedCeiling)||indicatedCeiling<=0||indicatedCeiling>1))throw Error('invalid indicated efficiency ceiling')
  let rpm=0,ect=82,airflow=0,battery=12.6,o2=.45,afr=14.7,trim=1,integral=0,time=0,fan=false,slot=0,until=50
  return (pedal:number,load:number,air:number,crank=false,sim:Conditions={},holdRpm=0):Reading=>{
   if(!Number.isInteger(holdRpm)||holdRpm!==0&&(holdRpm<800||holdRpm>6400))throw Error('Цель от 800 до 6400 об/мин')
@@ -47,10 +49,11 @@ export function warmPlant(){
    const dwell=clamp(2.7+(13.2-battery)*.38,1.8,4.8)
    const fuelCut=(running&&pedal<2&&rpm>1800)||rpm>=6500||(!running&&!starter)
    const airCyl=effRpm>1?airflow/Math.max(effRpm/120*6,1):0
-   let injector=0
+   let injector=0, commandAfr=14.7
    if(fuelCut)afr=running?22:14.7
    else{
     const ratio=14.7/Math.max(.7,(1+.42*(1-warm))*(pedal>75?1.14:1)*trim)
+    commandAfr=ratio
     injector=clamp(airCyl/ratio/(190.2*.745/60)*1000+.72+(13.8-battery)*.08,1.2,24)
     afr+=(clamp(ratio,11,18.5)-afr)*dt*6
    }
@@ -64,10 +67,13 @@ export function warmPlant(){
    if(sim.noLambda)voltage=.45
    o2+=(voltage-o2)*dt*(loop||fuelCut?12:6)
    const eff=Math.max(.65,1-((spark-24)/45)**2)+(running&&pedal<3&&rpm<target-40?.14:0)
-   const torque=fuelCut?0:calibratedGrossNm(Math.min(245,(airflow*5.2+8.5)*eff),rpm,pedal,ect,air)
+   const gross=fuelCut?0:calibratedGrossNm(Math.min(245,(airflow*5.2+8.5)*eff),rpm,pedal,ect,air)
+   const losses=resistanceNm(rpm)
+   const power=indicatedCeiling===null?null:balance(airflow,commandAfr,rpm,gross,losses,pedal,ect,fuelCut,indicatedCeiling)
+   const torque=power&&power.weight>0?power.indicatedNm:gross
    const drag=load/100*(load<=50?18:58+(load-50)*1.55)*Math.min(1,(rpm/900)**1.2)
    // Absorption only. Limit angular acceleration using the torque balance, as in ApproxM50.cs.
-   const drive=(starter&&rpm<550?68:0)+torque-resistanceNm(rpm)
+   const drive=(starter&&rpm<550?68:0)+torque-losses
    const brakeNm=holdRpm?clamp(drive-(holdRpm-rpm)*(2*3.14159265/60)*.22/Math.max(.08,dt),0,320):drag
    const omega=rpm*(2*3.14159265/60)+(drive-brakeNm)/.22*dt
    rpm=clamp(omega*(60/(2*3.14159265)),0,6800)
