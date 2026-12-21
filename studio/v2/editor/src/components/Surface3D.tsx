@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { heatColor } from '../../shared/math';
+import { heatColor,mapPaint,MapPalette } from '../../shared/math';
 
 interface Surface3DProps {
   grid: number[][];
@@ -8,6 +8,8 @@ interface Surface3DProps {
   xName: string;
   yName: string;
   zUnit: string;
+  light?:boolean;
+  scheme?:MapPalette;
   palette?: 'turbo' | 'ocean' | 'heat';
   trail?:{x:number;y:number;a:number}[];
   livePoint?: { x: number; y: number } | null;
@@ -21,7 +23,7 @@ export const Surface3D: React.FC<Surface3DProps> = ({
   xName,
   yName,
   zUnit,
-  palette = 'turbo',
+  palette = 'turbo',scheme,light=false,
   trail=[],livePoint,
   selectedCell,
 }) => {
@@ -51,10 +53,10 @@ export const Surface3D: React.FC<Surface3DProps> = ({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle dark gradient backdrop
+    const paint=(v:number)=>scheme?mapPaint(v,scheme,light,true):heatColor(v,palette)
     const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#0a0f17');
-    bg.addColorStop(1, '#0d131d');
+    bg.addColorStop(0, light?'#ffffff':'#0a0f17');
+    bg.addColorStop(1, light?'#e7eff8':'#0d131d');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
@@ -101,7 +103,7 @@ export const Surface3D: React.FC<Surface3DProps> = ({
     const normZ = (v: number) => (v - zMin) / zSpan;
 
     // Base grid box
-    ctx.strokeStyle = '#1d2738';
+    ctx.strokeStyle = light?'#9eb4cc':'#1d2738';
     ctx.lineWidth = 1;
     const corners = [
       project(-1, -1, 0),
@@ -131,7 +133,7 @@ export const Surface3D: React.FC<Surface3DProps> = ({
       vals.forEach((v, i) => {
         const u = vals.length <= 1 ? 0 : (i / (vals.length - 1)) * 2 - 1;
         const p = project(u, 0, normZ(v));
-        ctx.fillStyle = heatColor(normZ(v), palette);
+        ctx.fillStyle = paint(normZ(v));
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, 3.2, 0, Math.PI * 2);
         ctx.fill();
@@ -178,11 +180,11 @@ export const Surface3D: React.FC<Surface3DProps> = ({
       ctx.lineTo(q.pts[2].sx, q.pts[2].sy);
       ctx.lineTo(q.pts[3].sx, q.pts[3].sy);
       ctx.closePath();
-      ctx.fillStyle = heatColor(q.zNorm, palette);
+      ctx.fillStyle = paint(q.zNorm);
       ctx.globalAlpha = q.selected ? 0.98 : 0.84;
       ctx.fill();
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = q.selected ? '#ffffff' : 'rgba(8,11,16,0.55)';
+      ctx.strokeStyle = q.selected ? (light?'#462184':'#ffffff') : 'rgba(8,11,16,0.55)';
       ctx.lineWidth = q.selected ? 1.4 : 0.7;
       ctx.stroke();
     }
@@ -219,7 +221,7 @@ export const Surface3D: React.FC<Surface3DProps> = ({
     if(livePoint)mark(livePoint.x,livePoint.y,true,1)
     // Axis labels
     ctx.font = '10px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = light?'#244566':'#b8c8dc';
     const px = project(1.15, -1, 0);
     const py = project(-1, 1.15, 0);
     const pz = project(-1, -1, 1.05);
@@ -228,7 +230,7 @@ export const Surface3D: React.FC<Surface3DProps> = ({
     label(yName, py.sx - 10, py.sy + 4);
     label(`${zMax.toFixed(1)} ${zUnit}`, pz.sx + 4, pz.sy);
     label(`${zMin.toFixed(1)}`, corners[0].sx - 24, corners[0].sy + 12);
-  }, [grid, rot, palette, trail, livePoint, selectedCell, xLabels, yLabels, xName, yName, zUnit]);
+  }, [grid, rot, scheme,light,palette, trail, livePoint, selectedCell, xLabels, yLabels, xName, yName, zUnit]);
 
   return (
     <div className="relative w-full h-full select-none">

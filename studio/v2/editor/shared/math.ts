@@ -194,3 +194,13 @@ export function heatColor(t: number, palette: 'turbo' | 'ocean' | 'heat' = 'turb
   const b = Math.round(255 * Math.min(1, Math.max(0, 1.5 - Math.abs(4 * c - 1))));
   return `rgb(${Math.round(r * 0.85)},${Math.round(g * 0.85)},${Math.round(b * 0.85)})`;
 }
+
+// Light and dark ramps share hue stops so the 3D surface and table agree.
+export type MapPalette='spectrum'|'blue'|'mono'
+export function mapPaint(t:number,palette:MapPalette,light:boolean,surface=false){
+ const stops=palette==='spectrum'?[[45,107,225],[32,186,228],[24,187,129],[245,196,42],[239,102,47],[206,44,61]]:
+  palette==='blue'?[[117,184,242],[63,142,235],[0,60,180]]:[[233,239,244],[105,121,142]]
+ const k=Math.max(0,Math.min(1,t))*(stops.length-1),a=Math.min(stops.length-2,Math.floor(k))
+ const weight=surface?.91:light?.28+.26*t:.29+.13*t
+ return 'rgb('+stops[a].map((v,i)=>Math.round((v+(stops[a+1][i]-v)*(k-a))*weight+(light?255:[11,19,31][i])*(1-weight))).join(',')+')'
+}

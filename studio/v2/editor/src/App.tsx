@@ -17,8 +17,21 @@ import {Curve2D} from './components/Curve2D'
 import Timeline from './Timeline'
 import Dme31 from './Dme31'
 const base='7951 • B25', side=['Карты','Поля','Активные']
-const tint=(v:number)=>'hsl('+(209-v*44)+' 48% '+(20+v*22)+'%)'
+import {mapPaint,MapPalette} from '../shared/math'
+function pref(key:string,values:string[]){
+ try{const p=localStorage.getItem('mo4.'+key);if(p&&values.includes(p))return p}catch{}
+ return values[0]
+}
+function Glyph({d}:{d:string}){
+ return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={d}/></svg>
+}
 function App(){
+ const [light,theme]=useState(()=>pref('theme',['classic','dark'])==='classic')
+ const [palette,paint]=useState<MapPalette>(()=>pref('palette',['spectrum','blue','mono']) as MapPalette)
+ const [panes,dockPanels]=useState([true,true,true])
+ useEffect(()=>{try{localStorage.setItem('mo4.theme',light?'classic':'dark');localStorage.setItem('mo4.palette',palette)}catch{}},[light,palette])
+ const tint=(v:number)=>mapPaint(v,palette,light)
+ const themeSwitch=<button className="themeBtn" type="button" aria-label="Сменить тему" title={light?'Включить тёмную тему':'Включить светлую тему'} onClick={()=>theme(!light)}><Glyph d={light?'M17 12A8 8 0 1 1 8 2a7 7 0 0 0 9 10Z':'M14 10a4 4 0 1 1-8 0 4 4 0 1 1 8 0M10 1v2m0 14v2M1 10h2m14 0h2M4 4l1 1m10 10 1 1M4 16l1-1M15 5l1-1'}/>{light?'Тёмная':'Светлая'}</button>
  const [engine,display]=useState(!linked),[popup,dock]=useState<Window|null>(null)
  const [engineMounted,setEngineMounted]=useState(!linked)
  const vm=useMonitor(),{view,running,busy,call}=vm,f=view.frame,ecuRpm=stockVmRpm(view),ecuIo=stockVmIo(view)
@@ -209,23 +222,25 @@ function App(){
  const refCurve=chart.map((_,i)=>convert(cmp[offset+(one?i:plotRow*n+i)],scale))
  const ids=Array.from({length:rows*n},(_,i)=>i)
  const tsv=()=>TableOps.tsv(grid.slice(r0,r1+1).map(g=>g.slice(c0,c1+1).map(String)))
- return <><main inert={engine&&!popup}>
+ return <><main className={light?'classic':'night'} inert={engine&&!popup}>
  <header>
   <div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span><small>2.0</small></div>
   <div className="profile">BOSCH 405 <span>/</span> M50B25 <span>/</span> SW 7951{linked&&<b className="cpuClock">VM карт · 12 МГц</b>}</div>
   <div className="space"/>{['Проект','Редактор XDF','Поиск карт','Диностенд','Диагностика DME31'].map(t=><button className="tool" key={t} onClick={()=>panel(t)}>{t}</button>)}<button className="tool" onClick={()=>panel('О программе')}>Справка</button>
-  <button className="on" onClick={openEngine}>Двигатель ↗</button>
+  {themeSwitch}<button className="on" onClick={openEngine}>Двигатель ↗</button>
   {linked&&<button className={running?'stop':'run'} disabled={busy} onClick={power}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
  </header>
  <nav className="bar">
   <input hidden ref={file} type="file" onChange={e=>{if(e.target.files?.[0])read(e.target.files[0])}}/>
-  <button onClick={()=>choose('project')}>Открыть</button><button onClick={save}>Сохранить{dirty?' •':''}</button>
-  <button onClick={saveBin}>Экспорт BIN</button><button onClick={()=>choose('compare')}>Сравнить…</button><button onClick={openHex}>HEX</button>
+  <button onClick={()=>choose('project')}><Glyph d="M2 15V4h6l2 2h7v3M2 16l3-7h14l-3 7Z"/>Открыть</button><button onClick={save}><Glyph d="M3 3h11l3 3v11H3ZM6 3v5h7V3M6 17v-6h8v6"/>Сохранить{dirty?' •':''}</button>
+  <button onClick={saveBin}><Glyph d="M3 12v5h14v-5M10 2v11m-4-4 4 4 4-4"/>Экспорт BIN</button><button onClick={()=>choose('compare')}><Glyph d="M2 4h6v12H2ZM12 4h6v12h-6ZM10 2v16"/>Сравнить…</button><button onClick={openHex}>HEX</button>
   <em/><button onClick={()=>choose('xdf')}>Импорт XDF</button><button onClick={()=>download('B25_Studio.xdf',linearXdf(book.defs))}>↓ XDF</button>
   <em/><button disabled={!back.length} onClick={()=>history(true)}>↶ Отмена</button><button disabled={!forward.length} onClick={()=>history(false)}>↷ Повтор</button>
-  <div className="space"/><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
+  <div className="space"/><div className="panelTools">
+   {['Каталог карт','График каналов','Приборы VM'].map((name,i)=><button key={name} title={name} aria-label={name} aria-pressed={panes[i]} onClick={()=>{dockPanels(panes.map((v,j)=>j===i?!v:v));layout(k=>k+1)}}><Glyph d={'M2 3h16v14H2Z '+['M8 3v14M4 6h2M4 9h2M4 12h2','M2 12h16M4 9l4-3 4 3 4-4','M12 3v14M14 6h2M14 9h2M14 12h2'][i]}/></button>)}
+  </div><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
  </nav>
- <div className="desk">
+ <div className={'desk'+(panes[0]?'':' noTree')+(panes[1]?'':' noPlot')+(panes[2]?'':' noMeters')}>
   <aside><div className="bar"><strong>Каталог B25</strong><span className="space"/><code>{maps.length} карт · {scalars.length} полей</code></div>
    <div className="seg">{side.map((v,i)=><button key={v} className={page===i?'on':''} onClick={()=>{setPage(i);setKnown(false);search('')}}>{v}{i===2?' '+view.hits.length:''}</button>)}</div>
    <div className="find"><input type="search" value={query} placeholder="Карта, адрес, №…" onChange={e=>search(e.target.value)}/>{page!==1&&<label><input type="checkbox" checked={known} onChange={e=>setKnown(e.target.checked)}/> Только изменённые</label>}</div>
@@ -252,7 +267,9 @@ function App(){
     <small className="trackLegend">{trailCells.size?(f?'История сеанса: ':'История · VM не активна: ')+trailCells.size:'История: —'}</small>
    </div>
    <div className="mapUnits"><label>Отображение <select aria-label="Шкала карты" value={scaleMode} onChange={e=>chooseView(e.target.value as ViewMode)}>{modes.map(k=><option key={k} value={k}>{viewLabel[k]}</option>)}</select></label>
-    <small>{scale?.label||(scaleMode==='xdf-file'?'Формула XDF не определена для текущих значений: показаны RAW.':scaleMode==='raw'?'Отображение байтов без пересчёта':'Ось CD в об/мин; ячейки и остальные оси без доказанной шкалы остаются кодами.')}</small></div>
+    <small className="scaleInfo">{scale?.label||(scaleMode==='xdf-file'?'Формула XDF не определена для текущих значений: показаны RAW.':scaleMode==='raw'?'Отображение байтов без пересчёта':'Ось CD в об/мин; ячейки и остальные оси без доказанной шкалы остаются кодами.')}</small>
+    <span className="space"/><div className="colorKey" title={'Диапазон карты · '+valueUnit}><b>{showValue(lo)}</b><i style={{background:'linear-gradient(to right,'+[0,.2,.4,.6,.8,1].map(t=>mapPaint(t,palette,true,true)).join(',')+')'}}/><b>{showValue(hi)}</b></div>
+    <select aria-label="Палитра карты" value={palette} onChange={e=>paint(e.target.value as MapPalette)}><option value="spectrum">Спектр</option><option value="blue">Синяя</option><option value="mono">Моно</option></select></div>
    <div className="editing bar"><select value={op} aria-label="Операция" onChange={e=>action(e.target.value)}><option>=</option><option>+</option><option>%</option></select>
    <input aria-label="Значение RAW" value={input} onChange={e=>enter(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')edit('change')}}/><button className="apply" onClick={()=>edit('change')}>Применить</button>
    <button onClick={()=>edit('interp')}>Интерполяция</button><button onClick={()=>edit('smooth')}>Сгладить</button>
@@ -265,13 +282,13 @@ function App(){
       {Array.from({length:n},(_,k)=><div key={k} className={lit>=0&&k===lit%n?'axis hotAxis':'axis'} title={one?valueUnit:xAxis.source}>{one?valueUnit:xAxis.values[k]}</div>)}
       {ids.map(i=>{const r=Math.floor(i/n),c=i%n,idx=offset+i,v=bytes[idx],d=v-cmp[idx],trailHit=trailOn?trailCells.get(i):undefined
        return <React.Fragment key={i}>{!c&&<div className={lit>=0&&r===Math.floor(lit/n)?'axis hotAxis':'axis'} title={yAxis.source}>{yAxis.values[r]}</div>}
-       <div role="gridcell" data-i={i} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]+(trailHit?' · История VM; последнее чтение '+(trailHit.tick/8000000).toFixed(3)+' с':'')} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(lit===i?'lit':trailHit?'trailCell':'')} style={{...trailHit?{'--heat':strength(trailHit.tick,trailHit.count)}:{},background:delta?(d===0?'#1c2837':d<0?'#7f4249':'#126461'):tint((v-lo)/Math.max(1,hi-lo))}}
+       <div role="gridcell" data-i={i} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]+(trailHit?' · История VM; последнее чтение '+(trailHit.tick/8000000).toFixed(3)+' с':'')} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(lit===i?'lit':trailHit?'trailCell':'')} style={{...trailHit?{'--heat':strength(trailHit.tick,trailHit.count)}:{},background:delta?(light?(d===0?'#f3f6fa':d<0?'#ffb4ab':'#93e6cc'):(d===0?'#1c2837':d<0?'#7f4249':'#126461')):tint((v-lo)/Math.max(1,hi-lo))}}
         onPointerDown={e=>{if(e.button===0){move(i,e.shiftKey);table.current?.focus()}}} onPointerEnter={e=>{if(e.buttons===1)point(i)}} onDoubleClick={()=>{const el=document.querySelector<HTMLInputElement>('.editing input');el?.focus();el?.select()}}>
        {delta?(d>0?'+':'')+d:showValue(v)}{lit===i&&<i className="traceHead" aria-hidden="true"/>}{lit!==i&&trailHit&&<i className="trailDot" aria-hidden="true"/>}</div></React.Fragment>})}
 
      </div>
     </div>}
-    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} palette="ocean" selectedCell={{r:row,c:col}} trail={dots} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(plotRow+1))} yUnit={valueUnit} highlightIndex={one?row:plotRow===row?col:-1} liveIndex={lit<0?-1:one?lit:lit%n} trail={dots.filter(p=>one||p.y===plotRow).map(p=>({i:one?p.y:p.x,a:p.a}))}/>}</div>}
+    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} scheme={palette} light={light} selectedCell={{r:row,c:col}} trail={dots} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D light={light} values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(plotRow+1))} yUnit={valueUnit} highlightIndex={one?row:plotRow===row?col:-1} liveIndex={lit<0?-1:one?lit:lit%n} trail={dots.filter(p=>one||p.y===plotRow).map(p=>({i:one?p.y:p.x,a:p.a}))}/>}</div>}
    </div>
    <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit.address)+' · '+vhit.count+' чт. за окно':'VM —'}</span></div>
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
@@ -323,6 +340,6 @@ function App(){
    <table><thead><tr><th>Карта</th><th>Название</th><th>Байт</th><th>Режимов</th></tr></thead><tbody>{maps.map((a,i)=><tr key={a.tag} onClick={()=>{pick(i+1);panel('')}}><td>{a.tag}</td><td>{h(a)}</td><td>{totals[i].toLocaleString('ru')}</td><td>{evidence.filter(r=>r[8]===a.tag&&+r[11]>0).length}/8</td></tr>)}</tbody></table></>}
   </div></section></div>}
  </main>
- {engineMounted&&<Engine visible={engine} vm={vm} staged={staged} send={send} power={power} pick={openCell} close={()=>{dock(null);display(false)}} popup={popup} dock={dock}/>}</>
+ {engineMounted&&<Engine visible={engine} light={light} themeSwitch={themeSwitch} vm={vm} staged={staged} send={send} power={power} pick={openCell} close={()=>{dock(null);display(false)}} popup={popup} dock={dock}/>}</>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

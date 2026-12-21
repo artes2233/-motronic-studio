@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 
 interface Curve2DProps {
+  light?:boolean;
   values: number[];
   compareValues?: number[] | null;
   labels: number[];
@@ -13,7 +14,7 @@ interface Curve2DProps {
 }
 
 export const Curve2D: React.FC<Curve2DProps> = ({
-  values,
+  values,light=false,
   compareValues,
   labels,
   xLabel,
@@ -37,7 +38,7 @@ export const Curve2D: React.FC<Curve2DProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#0a0f17';
+    ctx.fillStyle = light?'#fbfdff':'#0a0f17';
     ctx.fillRect(0, 0, w, h);
 
     if (!values.length) return;
@@ -57,10 +58,10 @@ export const Curve2D: React.FC<Curve2DProps> = ({
     const yOf = (v: number) => pad.t + ph - ((v - mn) / span) * ph;
 
     // Grid lines
-    ctx.strokeStyle = '#172030';
+    ctx.strokeStyle = light?'#c9d7e4':'#172030';
     ctx.lineWidth = 1;
     ctx.font = '10px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = light?'#334a66':'#94a3b8';
     for (let i = 0; i <= 4; i++) {
       const y = pad.t + (i / 4) * ph;
       const val = mx - (i / 4) * span;
@@ -78,7 +79,7 @@ export const Curve2D: React.FC<Curve2DProps> = ({
       const lbl = labels[i] ?? i;
       ctx.fillText(String(Math.round(lbl * 10) / 10), x - 10, h - 7);
     }
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = light?'#193a59':'#94a3b8';
     ctx.fillText(`${title ?? ''} (${xLabel} → ${yUnit})`, pad.l, 12);
 
     // Compare line (dashed amber)
@@ -123,7 +124,7 @@ export const Curve2D: React.FC<Curve2DProps> = ({
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
-    ctx.strokeStyle = '#22d3ee';
+    ctx.strokeStyle = light?'#005aaa':'#22d3ee';
     ctx.lineWidth = 2;
     ctx.stroke();
 
@@ -132,7 +133,7 @@ export const Curve2D: React.FC<Curve2DProps> = ({
       const x = xOf(i);
       const y = yOf(v);
       const active = i === highlightIndex;
-      ctx.fillStyle = active ? '#ffffff' : '#22d3ee';
+      ctx.fillStyle = active ? (light?'#893db4':'#ffffff') : (light?'#085da5':'#22d3ee');
       ctx.beginPath();
       ctx.arc(x, y, active ? 4.5 : 2.5, 0, Math.PI * 2);
       ctx.fill();
@@ -153,7 +154,7 @@ export const Curve2D: React.FC<Curve2DProps> = ({
     }
     for(const p of trail)mark(p.i,false,p.a)
     if(liveIndex>=0)mark(liveIndex,true,1)
-  }, [values, trail,liveIndex,compareValues, labels, xLabel, yUnit, highlightIndex, title]);
+  }, [values, light,trail,liveIndex,compareValues, labels, xLabel, yUnit, highlightIndex, title]);
 
   return <canvas ref={canvasRef} className="w-full h-full rounded-md" />;
 };
