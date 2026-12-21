@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {namedJob} from './dme31Data'
 import {canReadDtc,checkedFaults,currentDiagnosticReply,shortTestReport} from './dme31Fault'
+import {appendFaultHistory,closeFaultHistory,emptyFaultHistory,openFaultHistory} from './dme31FaultHistory'
+import type {FaultHistory,FaultRun} from './dme31FaultHistory'
 import {download} from './project'
 import {FaultMemory,GuidedPlan} from './Dme31Guided'
 
@@ -14,9 +16,12 @@ const integer=(v:unknown)=>Number.isSafeInteger(v)&&Number(v)>=0
 const pins=(v:Reply)=>v.source==='STOCK_B25_DME31_WINDOWS'&&v.kind==='DME31_VM'
 function identity(v:Reply|null){const i=v?.identity;return v&&pins(v)&&i&&typeof i.value==='string'&&i.value.trim().length&&integer(i.modelTick)&&integer(i.wireLine)&&i.wireLine>0?i:null}
 function valid(s:Sample,v:Reply){const j=namedJob(s?.job);return !!j&&s.run===v.run&&s.fresh===true&&[s.slot,s.epoch,s.appliedTick,s.requestTick,s.responseTick,s.wireLine,s.raw].every(integer)&&s.wireLine>0&&s.raw<=j.max&&s.encoding===(j.max===255?'RAW8':'RAW10')&&s.appliedTick<s.requestTick&&s.requestTick<s.responseTick&&s.unit===j.unit&&typeof s.display==='string'&&s.display.trim()!==''&&Number.isFinite(Number(s.display))&&(s.job!=='STATUS_MOTORDREHZAHL'||Number(s.display)===s.raw*40)}
+let savedFaultHistory=emptyFaultHistory()
 export default function Dme31Session({linked}:{linked:boolean}){
  const [selected,select]=useState(false),[busy,setBusy]=useState(false),[tab,show]=useState('Связь')
  const [data,setData]=useState<Reply|null>(null),[failure,fail]=useState(''),[history,save]=useState<Record<string,Sample[]>>({}),[channel,setChannel]=useState('')
+ const [log,setLog]=useState(savedFaultHistory)
+ function faultHistory(next:FaultHistory){if(next!==savedFaultHistory){savedFaultHistory=next;setLog(next)}}
  const shortRequested=useRef(false)
  const acceptedReport=useRef<{run:string|null;tick:number;at:number}>({run:null,tick:-1,at:-Infinity})
  const [exportMessage,setExportMessage]=useState('')
@@ -31,12 +36,17 @@ export default function Dme31Session({linked}:{linked:boolean}){
  }
  function accept(v:Reply){
    setData(v)
+   if(v.run===session.current&&pins(v)&&v.run){
+    if(term(v))faultHistory(closeFaultHistory(savedFaultHistory,v.run,v.status==='CLOSED'))
+    else if(v.status!=='CLOSING')faultHistory(openFaultHistory(savedFaultHistory,v.run))
+   }
    if(!term(v))fail('')
    if(v.status!=='LIVE'||!pins(v)||!identity(v))return
    const rows=(Array.isArray(v.samples)?v.samples:[]).filter(s=>valid(s,v))
    const scoped=[...new Map(rows.map(s=>[s.job,s])).values()]
    const qualified=shortTestReport(v,session.current,true,false,scoped,'')
    if(qualified){
+    faultHistory(appendFaultHistory(savedFaultHistory,qualified,v.dtc))
     const tick=Math.max(...qualified.samples.map(s=>s.responseTick))
     if(acceptedReport.current.run!==qualified.run||tick>acceptedReport.current.tick)
      acceptedReport.current={run:qualified.run,tick,at:performance.now()}
@@ -74,7 +84,7 @@ export default function Dme31Session({linked}:{linked:boolean}){
     catch(e){if(g===generation.current){setData(null);save({});fail('Связь не подтверждена: '+String(e))}}
     finally{pending.current=false}
    },320)
-   return()=>{clearInterval(timer);generation.current++;const run=session.current;session.current=null;if(run)void call('end/'+run).catch(()=>{})}
+   return()=>{clearInterval(timer);generation.current++;const run=session.current;session.current=null;if(run)savedFaultHistory=closeFaultHistory(savedFaultHistory,run,false);if(run)void call('end/'+run).catch(()=>{})}
  },[])
  const observed=currentDiagnosticReply(data,session.current,linked,busy)
  const id=identity(observed)
@@ -118,7 +128,7 @@ export default function Dme31Session({linked}:{linked:boolean}){
    </button>)}</div>
    <Graph points={points}/>
    <table aria-label="Свежие ответы DME31"><thead><tr><th>Параметр</th><th>Значение</th><th>RAW</th><th>Такт ответа / слот</th></tr></thead><tbody>{current.map(s=><tr key={s.job}><td>{namedJob(s.job)?.title}</td><td>{s.display} {namedJob(s.job)?.displayUnit}</td><td>{s.raw}</td><td>{s.responseTick} / {s.slot}</td></tr>)}</tbody></table></>:<p>{currentText}. Архив и модель сюда не подставляются.</p>}</>}
-  {tab==='Ошибки'&&<FaultMemory fault={fault} canRead={readAllowed}/>}
+  {tab==='Ошибки'&&<><FaultMemory fault={fault} canRead={readAllowed}/><FaultHistoryPanel history={log}/></>}
   {tab==='Тест-план'&&<GuidedPlan samples={current} fault={fault} show={show}/>}
 
   </div></div>
@@ -144,4 +154,18 @@ function Graph({points}:{points:Sample[]}){
     <circle cx={px(i)} cy={py(i)} r={i===points.length-1?5:2.6} fill={i===points.length-1?'#e3ff52':'#84fce4'}><title>{p.display} · {p.responseTick}</title></circle>
   </g>)}
  </svg>
+}
+
+function FaultHistoryPanel({history}:{history:FaultHistory}){
+ const blocks:[string,FaultRun|null][]=[['Текущий сеанс',history.current],['Предыдущий сеанс',history.previous]]
+ if(!history.current&&history.older)blocks.push(['Предшествующий сеанс',history.older])
+ return <section aria-label="История чтений памяти ошибок" data-source="SESSION_HISTORY">
+  <h3>История чтений памяти ошибок</h3><p>Журнал наблюдений Studio для двух последних сеансов в этой вкладке. Это не текущий ответ ЭБУ и не штатные стоп-кадры.</p>
+  {blocks.map(([label,run])=><div key={label} aria-label={label}>
+   <h4>{label}</h4>{!run?<p>Нет сеанса.</p>:<><p><code>{run.run}</code> · {run.end==='CLOSED'?'закрыт подтверждённо':run.end==='INTERRUPTED'?'закрытие не подтверждено':'открыт'}</p>
+   {!run.entries.length?<p>Нет сохранённых результатов чтения. Это не означает, что ошибок нет.</p>:<ol>{run.entries.map((e,i)=><li key={i} data-fault-history-state={e.status}>
+   Эпоха {e.epoch} · {e.status==='READ'?('Прочитано: '+e.codes.map(k=>k.code+' ['+k.raw+']').join('; ')):e.status==='VERIFIED_EMPTY'?'Пусто по полному ответу':'Нет ответа: '+e.reason}
+   {e.tick!==null&&<> · такт {e.tick} · <code>{e.readId}</code></>}</li>)}</ol>}</>}
+  </div>)}
+ </section>
 }
