@@ -39,6 +39,7 @@ internal sealed class MapMonitor {
  internal FuelTrial Trial;
  internal bool CoupleEngine,GeometricCatch,V3AirFilmProfile,V3Lg1Profile;
  internal int IacHypothesis; // Set only at session creation; 0 retains the baseline plant.
+ internal int V3ColdIacPolarity; // Internal opt-in; no user route. 0 leaves every existing profile unchanged.
 #endif
  readonly Stock stock;
  readonly MapBodyIndex index;
@@ -143,6 +144,8 @@ internal sealed class MapMonitor {
   var logicalIo=new LogicalIoReceiptReader(false);
 #endif
   var model=new ApproxM50(ntc);InitialTemperatures.Apply(model);
+  V3ColdIac coldIac=null;
+  IacWindowReceipt previousIac=null;
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
   Data.Need(IacHypothesis==0||approvedReceipts,"Для опыта РХХ требуются подтверждённые окна VM");
   model.IacHypothesis=IacHypothesis;
@@ -151,6 +154,11 @@ internal sealed class MapMonitor {
   model.GeometricStart=GeometricCatch;
   model.V3Model=V3AirFilmProfile;
   model.V3WithLg1=V3Lg1Profile;
+  if(V3ColdIacPolarity!=0){
+   Data.Need(approvedReceipts&&model.GeometricStart&&model.UncalibratedCoupling&&model.V3Model&&model.V3WithLg1&&IacHypothesis!=0,
+    "Холодный РХХ требует опытного V3×LG1 и штатных квитанций");
+   coldIac=new V3ColdIac(Id,V3ColdIacPolarity);
+  }
 #endif
   var coupling=model.UncalibratedCoupling?new EngineCoupling(Id,model.GeometricStart,model.V3Model&&!model.V3WithLg1,model.V3WithLg1):null;
   LogicalIoWindowReceipt previousIo=null;int? previousAngle=null;
@@ -173,7 +181,9 @@ internal sealed class MapMonitor {
    int pedal,load,intake,hold;lock(sync){pedal=Pedal;load=Load;intake=Intake;hold=Hold;}
    model.Set(pedal,intake);model.Load=load;model.HoldRpm=hold;
    if(coupling!=null)model.CoupledActuation=coupling.Next(Id,slot,previous,previousIo,previousAngle,model.CylinderAirflow,model.Rpm);
-   if(!preparedAtRest)for(int i=0;i<4;i++)model.Step(.01,null);
+   V3ColdIac.Command? coldOpening=coldIac==null?null:coldIac.Next(Id,slot,previous,previousIac,
+    !preparedAtRest&&model.LastCoupledStep.CombustionJ>0,model.Starter,model.Rpm,model.Ect,pedal,model.Iacv);
+   if(!preparedAtRest)for(int i=0;i<4;i++)model.Step(.01,null,coldOpening);
    long rpm=(long)Math.Round(model.Rpm*1000);
    if(coupling!=null)Data.Need(rpm>=0&&rpm<=6800000,"Модель вышла за рабочий диапазон наблюдателя");
    int[] raw=model.RawNow();
@@ -198,7 +208,8 @@ internal sealed class MapMonitor {
        v3AirFilm=model.V3View(),
        coupling=model.CoupledActuation==null?null:model.CoupledActuation.Evidence(Id,slot,previous,rpm,raw,model.ManifoldPa/1000,model.GeometricStart?(double?)model.CylinderAirflow:null,
         model.GeometricStart?(double?)model.ModelFuelCapacityGs:null),
-       iacAppliedFromSlot=model.IdleControl=="VM_LOGIC_EXPERIMENT"?(long?)(slot-1):null,
+       iacAppliedFromSlot=model.IdleControl==V3ColdIac.ActiveLabel&&coldOpening.HasValue?(long?)coldOpening.Value.SourceSlot:
+        model.IdleControl=="VM_LOGIC_EXPERIMENT"?(long?)(slot-1):null,
 #endif
        fuelCut=model.FuelCut,fan=model.Fan,starter=model.Starter,running=model.Running},
      Ram=a.Skip(7).Select(x=>(int)N(x,255)).ToArray(),Hits=hits.ToArray()};
@@ -213,7 +224,7 @@ internal sealed class MapMonitor {
      model.SetIacLogic(b.Iac.Hso2.HighTicks/span,b.Iac.Hso3.HighTicks/span);
     }
 #endif
-    previousIo=b.LogicalIo;previousAngle=b.Ram[3];
+    previousIo=b.LogicalIo;previousIac=b.Iac;previousAngle=b.Ram[3];
     previous=b.End;break;
    }
    if(slot%125==124)pipe.ProgressBudget();

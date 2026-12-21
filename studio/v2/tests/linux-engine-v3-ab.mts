@@ -108,7 +108,9 @@ function step(s,starter,cmd,mode,ntc){
   s.time+=dt
   const running=rpm>350,warm=clamp((s.ect-10)/60,0,1),target=1150*(1-warm)+850*warm,base=68*(1-warm)+28*warm
   let kick=0
-  if(!stock&&cmd?.source&&running&&pedal<3&&s.ect>=75&&s.ect<=95){
+  if(!stock&&s.iacCommand&&running&&!starter&&s.ect>=-30&&s.ect<75&&pedal<3){
+   s.valve+=(s.iacCommand.opening-s.valve)*(1-Math.exp(-dt/.18))
+  }else if(!stock&&cmd?.source&&running&&pedal<3&&s.ect>=75&&s.ect<=95){
    const desired=100*clamp(.5+.85*(cmd.source.b.ratio-cmd.source.a.ratio-.2896),0,1)
    s.valve+=(desired-s.valve)*(1-Math.exp(-dt/.18))
   }else if(stock&&running&&pedal<3){
@@ -178,6 +180,23 @@ function step(s,starter,cmd,mode,ntc){
  }
  return {adc:analog(s,ntc),states}
 }
+function coldIacNext(state,sign,run,slot,inputStart,j,eligible,aperture){
+ function clear(){state.samples=[];state.reference=null}
+ if(!j||j.run!==run||slot<1||j.slot!==slot-1||j.slot<=state.last||j.end!==inputStart||j.end<=j.start||j.end-j.start>SLOT+199){
+  clear();return null
+ }
+ if(state.last>=0&&j.slot!==state.last+1)clear()
+ state.last=j.slot
+ if(!eligible){clear();return null}
+ const high2=j.a.ratio,high3=j.b.ratio,difference=high3-high2
+ if(!state.reference){
+  state.samples.push(difference);if(state.samples.length>15)state.samples.shift()
+  if(state.samples.length<15||Math.max(...state.samples)-Math.min(...state.samples)>.05)return null
+  state.reference={difference:state.samples.reduce((sum,x)=>sum+x,0)/15,aperture}
+ }
+ return {sourceSlot:j.slot,high2,high3,opening:clamp(state.reference.aperture+sign*85*(difference-state.reference.difference),0,100),
+  referenceDifference:state.reference.difference,referenceAperture:state.reference.aperture}
+}
 function aggregate(m,k){
  const q=m[k];if(!q)return;
  for(const name of ['rpm','guest','air','nm','loss','net','work','ect','filmStoredG','airInGs'])q[name]=Math.round(q[name]*10000)/10000
@@ -189,13 +208,15 @@ async function execute(mode,exe,dir,ntc,cfg){
  const reader=createInterface({input:obs.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]()
  let stdErr='';obs.stderr.on('data',b=>{if(stdErr.length<400)stdErr+=b.toString().slice(0,400)})
  const guard=setTimeout(()=>obs.kill(),50000)
+ const coldIac={last:-1,samples:[],reference:null}
  const gate={consumed:-1,anchor:null},s=initial(cfg.pedal,cfg.intake,cfg.load===0);s.ect=cfg.ect
  let previous=null,cleanOff=false,released=null,starterStop=50,terminal=null
  const recap={initialRpm:s.rpm,firstAdc:null,firstWork:null,nearCatch:null,beforeLoad:null,maxStarterTorqueAfterReleaseNm:0,coldIdleSource:null,states:{},afterReleaseStates:{},afterReleaseFrames:0,positiveWorkWindows:0,afterReleasePositiveWorkWindows:0,afterReleaseNetPositiveWindows:0,
   afterReleaseWorkJ:0,afterReleaseAirLimitedWindows:0,maxRpm:0,maxGuestRpm:0,maxAbsResidualJ:0,maxManifoldMassResidualG:0,maxFilmMassResidualG:0,maxFilmG:0,acceptedNativeFrames:0,freePositiveCombustionFrames:0,postStarterLowest:Infinity,postStarterCountdown:0,postStarterContinuousFrames:0,lastDuringHoldout:null,lastAfterHoldout:null,lastConfirmed:null,samples:[]}
+ const slots=cfg.slots??STOP
  try{
-  for(let slot=0;slot<STOP;slot++){
-   s.load=cfg.loadStep!==false&&slot>=100&&slot<145?30:cfg.load;
+  for(let slot=0;slot<slots;slot++){
+   s.load=cfg.loadStep!==false&&slot>=100&&slot<145?(cfg.loadStepPct??30):cfg.load;
    if(s.rpm>650)starterStop=0
    const starter=slot<starterStop
    if(!starter&&released===null)released=slot
@@ -204,12 +225,19 @@ async function execute(mode,exe,dir,ntc,cfg){
    // Negative controls inhibit only the model's use of input; all native observations still pass the same validator.
    if(cfg.cut==='fuel')cmd={...cmd,fuelGs:null,gramsPerCycle:null,spark:null,state:'CONTROL_FUEL_DISABLED'}
    if(cfg.cut==='spark')cmd={...cmd,spark:null,state:'CONTROL_SPARK_DISABLED'}
+   if(cfg.iacSign)s.iacCommand=coldIacNext(coldIac,cfg.iacSign,id,slot,previous?.end??0,previous,
+    !starter&&s.rpm>350&&s.rpm<=6800&&s.ect>=-30&&s.ect<75&&s.pedal<3&&s.hadWork,s.valve)
    const dyn=step(s,starter,cmd,mode,ntc), rpm=even(s.rpm*1000),adc=dyn.adc
    const w=dyn.states.at(-1),work=dyn.states.reduce((a,b)=>a+b.work,0);
+   s.hadWork=w.work>0
    assert(rpm>=0&&rpm<=6800000)
    const sent=sentFrame(slot,rpm,adc)
    const m={slot,sourceSlot:cmd?.source?.slot??null,status:cmd?.state??'MODEL_STOCK',rpm:rpm/1000,guest:0,air:w.air,loss:w.loss,nm:w.combustionNm,
     net:w.shaftNm,work,filmStoredG:s.film?.storedG??0,airInGs:(s.throttleGs+s.bypassGs),mafFilteredGs:s.v3Air?.mafGs??null,ect:s.ect,starter,manifoldKPa:s.manifoldPa?Math.round(s.manifoldPa/100)/10:null,load:s.load,mafAdc:adc[0],lambdaAdc:adc[3]}
+   if(cfg.allSamples){
+    Object.assign(m,{aperture:s.valve,iacGs:s.bypassGs,iac:s.iacCommand??null,
+     observedPreviousHigh2:previous?.a.ratio??null,observedPreviousHigh3:previous?.b.ratio??null})
+   }
    obs.stdin.write('1 '+[rpm,...adc].join(' ')+'\n')
    let j1=null,j2=null,snap=null,hits=0
    for(let i=0;i<103;i++){
@@ -254,14 +282,14 @@ async function execute(mode,exe,dir,ntc,cfg){
     if(dyn.states.some(x=>x.airLimited))recap.afterReleaseAirLimitedWindows++
     recap.afterReleaseWorkJ+=work
    }
-   if([0,1,30,48,49,50,51,54,60,65,70,80,90,100,110,120,140,160,170,174,175,190,219].includes(slot)||slot===released)
+   if(cfg.allSamples||[0,1,30,48,49,50,51,54,60,65,70,80,90,100,110,120,140,160,170,174,175,190,219].includes(slot)||slot===released)
     recap.samples.push(m)
    if(slot===144)recap.lastDuringHoldout=m;if(slot===219)recap.lastAfterHoldout=m;
    recap.lastConfirmed=m
   }
   if(!terminal){
    obs.stdin.end('0 0 0 0 0 0 0 0\n')
-   const last=await reader.next();assert(!last.done);assert.equal(last.value,'OFF '+STOP+' '+previous.end)
+   const last=await reader.next();assert(!last.done);assert.equal(last.value,'OFF '+slots+' '+previous.end)
    assert((await reader.next()).done);cleanOff=true
   }
   const code=await completion;
@@ -271,6 +299,13 @@ async function execute(mode,exe,dir,ntc,cfg){
  }finally{clearTimeout(guard);if(obs.exitCode===null)obs.kill()}
 }
 function selftest(){
+ const iac={last:-1,samples:[],reference:null};
+ for(let k=0;k<16;k++){
+  const j={run:'R',slot:k,start:k*SLOT,end:(k+1)*SLOT,a:{ratio:k===15?.68:.72},b:{ratio:k===15?.32:.28}};
+  const c=coldIacNext(iac,1,'R',k+1,j.end,j,true,68);
+  if(k<14)assert.equal(c,null);else assert(Math.abs(c.opening-(k===14?68:74.8))<1e-9)
+ }
+ assert.equal(coldIacNext(iac,1,'R',17,17*SLOT,null,true,68),null)
  const stationary=geometry(null,0,20,0,50,.01);assert(stationary.cylinderGs===0&&stationary.pressure>101324.999);
  const narrow=geometry(60000,550,20,0,0,.01),wide=geometry(60000,550,20,0,100,.01);
  assert(wide.bypassGs>narrow.bypassGs&&wide.cylinderGs>narrow.cylinderGs&&Math.abs(wide.massResidualG)<1e-10);
@@ -293,9 +328,10 @@ function selftest(){
 selftest()
 if(process.argv[2]==='--selftest'){console.log('PASS: candidate pumps during unpowered rotation without crank torque, fabricated combustion or stale VM data');process.exit(0)}
 assert.equal(process.platform,'linux');assert.equal(process.arch,'x64')
-assert(process.argv.length===4||process.argv.length===5,'Usage: node linux-engine-v3-ab.mts EXACT_LINUX_WORKER PRIVATE_RUNTIME_DIR [pedalPct | --cold-catch]')
+assert(process.argv.length===4||process.argv.length===5,'Usage: node linux-engine-v3-ab.mts EXACT_LINUX_WORKER PRIVATE_RUNTIME_DIR [pedalPct | --cold-catch | --cold-iac]')
 const [exe,dir]=process.argv.slice(2,4).map(x=>resolve(x))
-const coldCatch=process.argv[4]==='--cold-catch';const pedal=Number(coldCatch?'0':process.argv[4]??'0');assert(Number.isInteger(pedal)&&pedal>=0&&pedal<=100)
+const coldCatch=process.argv[4]==='--cold-catch',coldIacRun=process.argv[4]==='--cold-iac';
+const pedal=Number(coldCatch||coldIacRun?'0':process.argv[4]??'0');assert(Number.isInteger(pedal)&&pedal>=0&&pedal<=100)
 function pins(){
  for(const [key,expected] of Object.entries(PINS)){
   const path=key==='observer'?exe:join(dir,key)
@@ -305,6 +341,57 @@ function pins(){
 pins();const profile=JSON.parse(readFileSync(join(dir,'normal_dme31.json'),'utf8'))
 assert(Array.isArray(profile.ntc)&&profile.ntc.length===1024&&profile.ntc.every(finite))
 const cfg={pedal,load:11,intake:20,ect:82,crankLimitS:2,crankMaxMotorRpm:550,earlyReleaseRpm:650}
+if(coldIacRun){
+ const specs=[]
+ for(const iacSign of [0,1,-1]){
+  for(const loadStepPct of [11,30,50])specs.push({t:-20,iacSign,loadStepPct,slots:iacSign>=0&&loadStepPct!==50?525:220})
+ }
+ for(const t of [0,20])for(const iacSign of [0,1])specs.push({t,iacSign,loadStepPct:30,slots:220})
+ const rows=[]
+ for(let i=0;i<specs.length;i+=5){
+  const results=await Promise.all(specs.slice(i,i+5).map(async spec=>({
+   spec, result:await execute('v3-lg1',exe,dir,profile.ntc,{...cfg,intake:spec.t,ect:spec.t,iacSign:spec.iacSign,
+    loadStep:spec.loadStepPct!==11,loadStepPct:spec.loadStepPct,slots:spec.slots,allSamples:true})
+  })));rows.push(...results)
+ }
+ pins();
+ const at=(m,slot)=>m.samples.find(s=>s.slot===slot);
+ const get=(t,sign,pct)=>rows.find(x=>x.spec.t===t&&x.spec.iacSign===sign&&x.spec.loadStepPct===pct).result
+ for(const {spec,result:m} of rows){
+  assert(m.cleanOff&&m.acceptedNativeFrames===spec.slots&&m.maxStarterTorqueAfterReleaseNm===0&&m.firstWork,
+   'short cold IAC trial failed or was not a verified clean OFF')
+  const active=m.samples.filter(q=>q.iac)
+  if(spec.iacSign){
+   assert(active.length>0&&active.every(x=>x.iac.sourceSlot===x.slot-1&&x.iac.high2===x.observedPreviousHigh2&&
+    x.iac.high3===x.observedPreviousHigh3&&x.iac.opening>=0&&x.iac.opening<=100&&!x.starter))
+   assert(m.initialRpm===0&&m.firstStarterOffSlot===get(spec.t,0,spec.loadStepPct).firstStarterOffSlot)
+  }else assert.equal(active.length,0)
+ }
+ const responseAt=(sign,pct)=>at(get(-20,sign,11),144).rpm-at(get(-20,sign,pct),144).rpm
+ for(const pct of [30,50]){
+  assert(responseAt(1,pct)<responseAt(0,pct)&&responseAt(-1,pct)>responseAt(0,pct));
+  const open=at(get(-20,1,pct),144),control=at(get(-20,1,11),144)
+  assert(open.iac.opening>control.iac.opening&&open.aperture>control.aperture&&open.iacGs>control.iacGs)
+ }
+ const point=x=>x==null?null:({slot:x.slot,rpm:x.rpm,cdRpm:x.guest,commandOpening:x.iac?.opening??null,
+  sourceSlot:x.iac?.sourceSlot??null,hso2High:x.observedPreviousHigh2,hso3High:x.observedPreviousHigh3,
+  modelAperture:x.aperture,modelIacGs:x.iacGs,mafAdc:x.mafAdc,load:x.load})
+ const mean=(m,sec)=>{
+  const start=m.firstStarterOffSlot+sec*25,x=m.samples.filter(q=>q.slot>=start&&q.slot<start+25);
+  if(x.length!==25)return null;
+  const avg=k=>Number((x.reduce((sum,q)=>sum+q[k],0)/x.length).toFixed(3));
+  return {windows:x.length,modelRpm:avg('rpm'),cdRpm:avg('guest'),modelAperture:avg('aperture'),modelIacGs:avg('iacGs')};
+ }
+ const brief=({spec,result:m})=>({spec,nativeWindows:m.acceptedNativeFrames,cleanOff:m.cleanOff,firstAdc:m.firstAdc,
+  starterOffSlot:m.firstStarterOffSlot,activeColdWindows:m.samples.filter(x=>x.iac).length,firstActive:point(m.samples.find(x=>x.iac)),maxModelRpm:m.maxRpm,
+  first1sPeakRpm:Math.max(...m.samples.filter(q=>q.slot>=m.firstStarterOffSlot&&q.slot<m.firstStarterOffSlot+25).map(q=>q.rpm)),
+  beforeLoad:point(at(m,99)),endLoad:point(at(m,144)),afterUnload:point(at(m,175)),
+  mean5To6s:mean(m,5),mean8To9s:mean(m,8),mean19To20s:mean(m,19)})
+ console.log(JSON.stringify({schema:'v3-native-cold-iac/v1',status:'RELATIVE_COLD_IAC_HYPOTHESIS_ONLY',clockHz:HZ,
+  noRpmTarget:true,hardwarePolarity:'UNKNOWN',sameSessionPreviousJ1:true,
+  droopRelativeToOwnNoStep:{p30:[0,1,-1].map(sign=>responseAt(sign,30)),p50:[0,1,-1].map(sign=>responseAt(sign,50))},
+  runs:rows.map(brief)},null,2));process.exit(0)
+}
 if(coldCatch){
  const coldCfg={...cfg,intake:-20,ect:-20}
  assert.equal(profile.ntc.findIndex(x=>x===-20),960)
