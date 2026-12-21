@@ -1,4 +1,5 @@
 // Hand-written synthetic test series. This is not a road, engine, or dyno recording.
+import {reviewContractTemplate} from "./recommendation-review.mjs";
 export function mslDemo(){
  const labels=['Time','RPM','MAP','AFR external','WB Valid','Running','Warm','Steady','DFCO','Misfire','EGO active','Ignored channel'];
  const units=['sec','RPM','kPa','AFR','bool','bool','bool','bool','bool','bool','bool',''];
@@ -24,4 +25,26 @@ export function mslDemoContract(logSha256){
   target:{id:'fixture-target',unit:'AFR',afrBasis:14.7,rpmEdges:[800,1800,3200],loadEdges:[20,50,80],values:[[14.7,null],[null,13.23]]},
   timing:{delayMs:100,uncertaintyMs:20,maxGapMs:180,settleMs:300,minSpacingMs:200},
   qualification:{minSamples:4,minCoverageMs:350,maxCorrectionPct:5,maxMadPct:2.5}};
+}
+
+export function mslMapDemo(){
+ const lines=mslDemo().split('\r\n');
+ lines[1]=lines[1].replace('\tMAP\t','\tD2_RAW\t');
+ lines[2]=lines[2].replace('\tkPa\t','\tD2_RAW\t');
+ for(let i=3;i<lines.length-1;i++){
+  const cells=lines[i].split('\t');
+  // Two exact F0FC knots (and one intentionally off-knot segment).
+  if(cells[1]==='1200'){cells[1]=i>=33&&i<=36?'1321':'1320';cells[2]='30';}
+  else {cells[1]='2520';cells[2]='64';}
+  lines[i]=cells.join('\t');
+ }
+ return lines.join('\r\n');
+}
+export function mslMapDemoContract(logSha256){
+ const demo=mslDemoContract(logSha256),geometry=reviewContractTemplate(logSha256);
+ geometry.target.values[2][1]=1;
+ geometry.target.values[5][4]=.9;
+ return {...demo,capture:{...demo.capture,id:'msl-b25-map-fixture'},
+  columns:{...demo.columns,load:'D2_RAW'},loadUnit:'D2_RAW',target:geometry.target,
+  mapMatch:{...geometry.mapMatch,d2Ref:'Сгенерированный D2 на узлах F0FC',profileRef:'Синтетическая геометрия эталона B25 7951',baselineSha256:geometry.mapMatch.stockSha256}};
 }

@@ -1,3 +1,4 @@
+import type {MapBinding} from "./recommendation-profile.mjs"
 export const MAX_MSL_BYTES:number
 export const MAX_REPORT_BYTES:number
 export type MslSummary={format:string;rows:number;marked:number;timeUnit:'ms'|'s';durationMs:number;synthetic:boolean;columns:number;
@@ -10,7 +11,8 @@ export type MslReport={schema:'motronic.mixture.msl-project.v1';mode:'OFFLINE_RE
   captureId:string;instrument:string;calibrationRef:string;channelRef:string;stateRef:string;delayRef:string;
   logSha256:string;contractSha256:string;format:string;sourceTimeUnit:string;
   observedUnit:'AFR'|'lambda';observedAfrBasis:number|null;targetUnit:'AFR'|'lambda';targetAfrBasis:number|null};
- grid:{id:string;rpmEdges:number[];loadEdges:number[];loadUnit:'kPa'|'%'};
+ grid:{id:string;rpmEdges:number[];loadEdges:number[];loadUnit:'kPa'|'%'|'D2_RAW'};
+ mapMatch?:MapBinding;
  timing:{delayMs:number;uncertaintyMs:number;maxGapMs:number;settleMs:number;minSpacingMs:number};
  qualification:{minSamples:number;minCoverageMs:number;maxCorrectionPct:number;maxMadPct:number};
  totals:{rows:number;accepted:number;excluded:number;reasons:Record<string,number>};formula:string;assumption:string;cells:MslCell[]}

@@ -1,11 +1,12 @@
 import React,{useRef,useState} from 'react'
 import {analyzeMsl,contractTemplate,inspectMsl,MAX_MSL_BYTES,MAX_REPORT_BYTES,reopenMslReport} from '../../offline/autotune/msl-evidence.mjs'
 import type {MslReport,MslSummary} from '../../offline/autotune/msl-evidence.mjs'
-import {mslDemo,mslDemoContract} from '../../offline/autotune/msl-demo.mjs'
+import {mslDemo,mslDemoContract,mslMapDemo,mslMapDemoContract} from '../../offline/autotune/msl-demo.mjs'
+import {makeRecommendationReview,recommendationCsv,reviewContractTemplate} from '../../offline/autotune/recommendation-review.mjs'
 
 type Input='log'|'contract'|'project'
 type Log={source:string;name:string;digest:string;summary:MslSummary}
-type Contract={value:unknown;name:string;digest:string}
+type Contract={value:unknown;name:string;digest:string;source:string}
 const encode=new TextEncoder()
 const emptyBusy={log:false,contract:false,project:false}
 const decode=(v:ArrayBuffer)=>new TextDecoder('utf-8',{fatal:true}).decode(v)
@@ -21,14 +22,15 @@ const labels:Record<string,string>={
  WARMUP:'Прогрев',TRANSIENT:'Переходный режим',FUEL_CUT:'Отсечка',MISFIRE:'Пропуск воспламенения',ACTIVE_FEEDBACK:'Активная топливная обратная связь',
  OUTSIDE_GRID:'Вне сетки',NO_TARGET:'Нет цели',BOUNDARY_TRANSITION:'Смена ячейки / состояния',SETTLING:'Не выдержан устойчивый интервал',
  CORRELATED:'Слишком близко к учтённому отсчёту',MIN_SAMPLES:'Недостаточно независимых отсчётов',MIN_COVERAGE:'Недостаточно времени наблюдения',
- DISAGREEMENT:'Не согласуются знак или разброс',
+ DISAGREEMENT:'Не согласуются знак или разброс',NOT_AT_MAP_KNOT:'Не на точном узле F0FC',
 }
 const descr=(code:string)=>labels[code]??code
-function download(name:string,payload:unknown){
- const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)+'\n'],{type:'application/json;charset=utf-8'}))
+function saveText(name:string,body:string,type='text/plain;charset=utf-8'){
+ const link=document.createElement('a'),url=URL.createObjectURL(new Blob([body],{type}))
  link.href=url;link.download=name;link.click()
  setTimeout(()=>URL.revokeObjectURL(url),5000)
 }
+function download(name:string,payload:unknown){saveText(name,JSON.stringify(payload,null,2)+'\n','application/json;charset=utf-8')}
 export default function MslMixtureReview(){
  const [log,setLog]=useState<Log|null>(null),[meta,setMeta]=useState<Contract|null>(null)
  const [report,setReport]=useState<MslReport|null>(null),[reopened,setReopened]=useState(false)
@@ -62,21 +64,22 @@ export default function MslMixtureReview(){
    else {
     let value:unknown
     try{value=JSON.parse(source.replace(/^\uFEFF/,''))}catch{throw Error('Не удалось прочитать JSON-контракт.')}
-    setMeta({value,digest,name:item.name})
+    setMeta({value,digest,name:item.name,source})
    }
   }catch(error){if(serial===entries.current[kind])setIssue(error instanceof Error?error.message:'Не удалось открыть файл.')}
   finally{if(serial===entries.current[kind])setBusy(prev=>({...prev,[kind]:false}))}
  }
- async function demo(){
+ async function demo(map=false){
   reset()
   const serial=entries.current.demo
   setDemoBusy(true)
   try{
-   const source=mslDemo(),digest=await hash(encode.encode(source)),value=mslDemoContract(digest),md=await hash(encode.encode(JSON.stringify(value)))
+   const source=map?mslMapDemo():mslDemo(),digest=await hash(encode.encode(source)),
+    value=map?mslMapDemoContract(digest):mslDemoContract(digest),metadata=JSON.stringify(value,null,2)+'\n',md=await hash(encode.encode(metadata))
    if(serial!==entries.current.demo)return
-   const logInfo={source,digest,name:'Встроенный пример MSL',summary:inspectMsl(source)}
+   const logInfo={source,digest,name:map?'Синтетический MSL F0FC':'Встроенный пример MSL',summary:inspectMsl(source)}
    const output=analyzeMsl(source,value,{logSha256:digest,contractSha256:md})
-   setLog(logInfo);setMeta({value,digest:md,name:'Контракт синтетического примера'});setReport(output)
+   setLog(logInfo);setMeta({value,digest:md,name:'Контракт синтетического примера',source:metadata});setReport(output)
   }catch(error){if(serial===entries.current.demo)setIssue(error instanceof Error?error.message:'Не удалось открыть пример.')}
   finally{if(serial===entries.current.demo)setDemoBusy(false)}
  }
@@ -88,6 +91,14 @@ export default function MslMixtureReview(){
  }
  const c=report?.cells[chosen],grid=report?.grid,evidence=report?.evidence
  const pendingInput=Object.values(busy).some(Boolean)||demoBusy
+ const exportable=!!(report?.mapMatch&&log&&meta&&!reopened&&!pendingInput&&report.cells.some(c=>c.correctionPct!==null))
+ const downloadableFixture=exportable&&evidence?.origin==='SYNTHETIC_FIXTURE'&&log?.name==='Синтетический MSL F0FC'
+ function exportMap(format:'JSON'|'CSV'){
+  if(!report||!exportable)return
+  const bundle=makeRecommendationReview(report)
+  if(format==='CSV')saveText('f0fc-recommendations.csv',recommendationCsv(bundle),'text/csv;charset=utf-8')
+  else download('f0fc-recommendations.json',bundle)
+ }
  const displayName=(k:Input)=>k==='log'?'Открыть MSL':k==='contract'?'Открыть контракт JSON':'Открыть проектный отчёт'
  return <div className="mixReview mslReview">
   <div className="mixHero"><div className="mixBadge">MSL · ОФЛАЙН · ТОЛЬКО ПРЕДЛОЖЕНИЕ</div>
@@ -101,6 +112,7 @@ export default function MslMixtureReview(){
     <button type="button" onClick={()=>controls[k].current?.click()}>{displayName(k)}</button>
    </React.Fragment>)}
    <button type="button" onClick={()=>void demo()}>Пример MSL</button>
+   <button type="button" onClick={()=>void demo(true)}>Связанный пример F0FC</button>
    <button type="button" onClick={reset} disabled={!log&&!meta&&!report&&!issue&&!pendingInput}>Очистить MSL</button>
   </div>
   {log&&<div className="mslSource">
@@ -115,6 +127,20 @@ export default function MslMixtureReview(){
    <button type="button" disabled={!report||pendingInput} onClick={()=>report&&download('wideband-msl-project.json',report)}>Сохранить проектный отчёт</button>
    {pendingInput&&<span role="status">Читаю локальные данные…</span>}
   </div>
+  <details className="mixFilters" open={report?.mapMatch?true:undefined}>
+   <summary>Перенос в просмотр F0FC без записи</summary>
+   <p>Нужен синхронный канал D2_RAW того же прогона B25 7951. MAP (кПа) и нагрузка (%) не заменяют D2. Засчитываются только точные узлы карты, без интерполяции.</p>
+   <div className="mixToolbar">
+    <button type="button" disabled={!log||pendingInput} onClick={()=>log&&download('wideband-f0fc-contract-template.json',reviewContractTemplate(log.digest))}>Шаблон контракта F0FC</button>
+    <button type="button" disabled={!exportable} onClick={()=>exportMap('JSON')}>Экспорт предложений F0FC JSON</button>
+    <button type="button" disabled={!exportable} onClick={()=>exportMap('CSV')}>Экспорт предложений F0FC CSV</button>
+    {downloadableFixture&&<>
+     <button type="button" onClick={()=>log&&saveText('f0fc-example.msl',log.source)}>Скачать MSL примера</button>
+     <button type="button" onClick={()=>meta&&saveText('f0fc-example-contract.json',meta.source,'application/json;charset=utf-8')}>Скачать контракт примера</button>
+    </>}
+   </div>
+   <p className="mixNote">Откройте один экспорт вместе с исходными MSL и контрактом в «Калибровки A/B → Предпросмотр предложений ШДК». Старый проект без повторного чтения источника не экспортируется для редактора.</p>
+  </details>
   {issue&&<p className="mixError" role="alert">Предложения не допущены. {issue}</p>}
   {!report&&<div className="mixEmpty"><strong>Карты предложений пока нет</strong>
    <p>Нужны график цели RPM × нагрузка, λ или AFR с опорой λ=1, валидность ШДК, флаги режимов и обоснованная задержка.</p></div>}
@@ -128,8 +154,8 @@ export default function MslMixtureReview(){
    </div>
    <div className="mixTableScroll" aria-label="Карта предложений MSL" tabIndex={0}>
     <table>
-     <thead><tr><th scope="col">об/мин \ {grid.loadUnit}</th>{grid.loadEdges.slice(0,-1).map((v,i)=><th key={v}>{v}…{grid.loadEdges[i+1]}</th>)}</tr></thead>
-     <tbody>{grid.rpmEdges.slice(0,-1).map((v,r)=><tr key={v}><th scope="row">{v}…{grid.rpmEdges[r+1]}</th>
+     <thead><tr><th scope="col">об/мин \ {grid.loadUnit}</th>{grid.loadEdges.slice(0,-1).map((v,i)=><th key={v}>{report.mapMatch?report.mapMatch.d2Knots[i]:v+'…'+grid.loadEdges[i+1]}</th>)}</tr></thead>
+     <tbody>{grid.rpmEdges.slice(0,-1).map((v,r)=><tr key={v}><th scope="row">{report.mapMatch?report.mapMatch.rpmKnots[r]:v+'…'+grid.rpmEdges[r+1]}</th>
       {grid.loadEdges.slice(0,-1).map((value,k)=>{
        const index=r*(grid.loadEdges.length-1)+k,item=report.cells[index]
        return <td key={value}><button type="button" aria-pressed={chosen===index}
@@ -149,7 +175,7 @@ export default function MslMixtureReview(){
     <p>ШДК: {evidence.instrument} · калибровка: {evidence.calibrationRef} · канал: {evidence.channelRef} · режимы: {evidence.stateRef} · задержка: {evidence.delayRef}.</p>
     <p className="mslHash">MSL SHA-256: {evidence.logSha256}<br/>Контракт SHA-256: {evidence.contractSha256}</p>
    </details>
-   <p className="mixNote">Диапазоны с исключённой верхней границей. «—» означает отказ или нет цели, не нулевую поправку. Проект не содержит исходных строк, координат, адресов карт или команд записи.</p>
+   <p className="mixNote">{report.mapMatch?'Засчитываются только точные узлы F0FC.':'Диапазоны с исключённой верхней границей.'} «—» означает отказ или нет цели, не нулевую поправку. Проект не содержит исходных строк, координат, адресов карт или команд записи.</p>
   </>}
  </div>
 }
