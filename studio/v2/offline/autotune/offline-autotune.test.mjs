@@ -94,3 +94,19 @@ test("CLI round-trips input, reports both directions and escapes user labels in 
 test("CLI refuses unsupported data and returns no report",()=>{
  const x=cli(["-"],'{"mode":"LIVE"}');assert.equal(x.status,2);assert.equal(x.stdout,"");assert.match(x.stderr,/offline/);
 });
+
+test("returns factual median lambda and only attributes whole aligned rejected windows",()=>{
+ const y=proposeOffline(scenario())
+ const low=y.cells.find(c=>c.cell==="1800/low")
+ const mid=y.cells.find(c=>c.cell==="2800/mid")
+ const high=y.cells.find(c=>c.cell==="3400/high")
+ assert.equal(low.observedLambda,1.05);assert.equal(mid.observedLambda,.86)
+ assert.equal(low.cellExclusions.WARMUP,1);assert.equal(mid.cellExclusions.TRANSIENT,1)
+ assert.equal(high.observedLambda,.98);assert.equal(high.reason,"MIN_SAMPLES")
+ assert.equal(high.cellExclusions.UNSUPPORTED_SENSOR,1)
+ const x=scenario();x.measurements=[]
+ for(const c of proposeOffline(x).cells){
+  assert.equal(c.observedLambda,null);assert.equal(c.correctionPct,null)
+  assert.equal(c.reason,"NO_QUALIFIED_DATA")
+ }
+})

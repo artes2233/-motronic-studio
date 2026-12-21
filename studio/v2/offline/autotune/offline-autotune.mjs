@@ -60,42 +60,51 @@ export function proposeOffline(input) {
   }
   if(!targetLambda.size) error("empty target table");
   if (ops.some(w=>w.runId!==input.runId)||obs.some(r=>r.runId!==input.runId)) error("mixed runId");
-  const exclusionCounts=buildCounts(), exclusions=[], buckets=new Map();
-  function reject(index,r,reason) {
+  const exclusionCounts=buildCounts(), exclusions=[], buckets=new Map(), cellExclusions=new Map();
+  function reject(index,r,reason,cell) {
     exclusionCounts[reason]=(exclusionCounts[reason]??0)+1;
     exclusions.push({measurementIndex:index,startMs:r.startMs,endMs:r.endMs,reason});
+    if(targetLambda.has(cell)){
+      const counts=cellExclusions.get(cell)??buildCounts();
+      counts[reason]=(counts[reason]??0)+1;
+      cellExclusions.set(cell,counts);
+    }
   }
   for (const [j,r] of obs.entries()) {
-    if(!["SYNTHETIC_WIDEBAND","WIDEBAND_ARCHIVE"].includes(r.source)) {reject(j,r,"UNSUPPORTED_SENSOR");continue;}
-    if(r.quality!=="VALID") {reject(j,r,"MEASUREMENT_INVALID");continue;}
-    if(!units.has(r.unit)||(r.unit==="AFR"&&!pos(input.stoichAfr))) {reject(j,r,"UNKNOWN_UNIT");continue;}
-    const l=ratio(r.value,r.unit,input.stoichAfr);
-    if(!pos(r.value)||l<.6||l>1.6) {reject(j,r,"OUT_OF_RANGE");continue;}
     const start=r.startMs-o.delayMs,end=r.endMs-o.delayMs,w=ops[windowIndex(ops,start)];
-    if(!w||start<w.startMs||end>w.endMs) {reject(j,r,"NO_SINGLE_ALIGNED_WINDOW");continue;}
-    const reason=blocked(w); if(reason){reject(j,r,reason);continue;}
-    if(start<w.startMs+o.settleMs){reject(j,r,"SETTLING");continue;}
-    if(!targetLambda.has(w.cell)){reject(j,r,"NO_TARGET_CELL");continue;}
+    const aligned=w&&start>=w.startMs&&end<=w.endMs?w:null;
+    const drop=reason=>reject(j,r,reason,aligned?.cell);
+    if(!["SYNTHETIC_WIDEBAND","WIDEBAND_ARCHIVE"].includes(r.source)) {drop("UNSUPPORTED_SENSOR");continue;}
+    if(r.quality!=="VALID") {drop("MEASUREMENT_INVALID");continue;}
+    if(!units.has(r.unit)||(r.unit==="AFR"&&!pos(input.stoichAfr))) {drop("UNKNOWN_UNIT");continue;}
+    const l=ratio(r.value,r.unit,input.stoichAfr);
+    if(!pos(r.value)||l<.6||l>1.6) {drop("OUT_OF_RANGE");continue;}
+    if(!aligned) {drop("NO_SINGLE_ALIGNED_WINDOW");continue;}
+    const reason=blocked(w); if(reason){drop(reason);continue;}
+    if(start<w.startMs+o.settleMs){drop("SETTLING");continue;}
+    if(!targetLambda.has(w.cell)){drop("NO_TARGET_CELL");continue;}
     const b=buckets.get(w.cell)??{rows:[],lastStart:-Infinity};
-    if(start-b.lastStart<o.minSpacingMs){reject(j,r,"CORRELATED_SAMPLE");continue;}
+    if(start-b.lastStart<o.minSpacingMs){drop("CORRELATED_SAMPLE");continue;}
     b.lastStart=start;
-    b.rows.push({value:100*(l/targetLambda.get(w.cell)-1),
+    b.rows.push({lambda:l,value:100*(l/targetLambda.get(w.cell)-1),
       ms:Math.min(end-start,o.minSpacingMs),source:r.source});
     buckets.set(w.cell,b);
   }
   const cells=[];
   for(const [cell,t] of targetLambda) {
     const rows=buckets.get(cell)?.rows??[],coverageMs=rows.reduce((a,r)=>a+r.ms,0);
-    const q={cell,targetLambda:t,samples:rows.length,coverageMs,sources:[...new Set(rows.map(r=>r.source))]};
+    const sources=[...new Set(rows.map(r=>r.source))];
+    const q={cell,targetLambda:t,observedLambda:sources.length===1?weightedMedian(rows.map(r=>({...r,value:r.lambda}))):null,
+      samples:rows.length,coverageMs,sources,cellExclusions:cellExclusions.get(cell)??buildCounts()};
     if(rows.length<o.minSamples||coverageMs<o.minCoverageMs){
-      cells.push({...q,status:"INSUFFICIENT_DATA",confidence:"NONE",correctionPct:null});continue;
+      cells.push({...q,status:"INSUFFICIENT_DATA",reason:!rows.length?"NO_QUALIFIED_DATA":rows.length<o.minSamples?"MIN_SAMPLES":"MIN_COVERAGE",confidence:"NONE",correctionPct:null});continue;
     }
     const rawPct=weightedMedian(rows);
     const spreadPct=weightedMedian(rows.map(r=>({...r,value:Math.abs(r.value-rawPct)})));
     const sameSignMs=rows.filter(r=>Math.abs(r.value)<.5||Math.sign(r.value)===Math.sign(rawPct))
       .reduce((s,r)=>s+r.ms,0);
     if(spreadPct>o.maxSpreadPct||sameSignMs/coverageMs<.75||q.sources.length!==1){
-      cells.push({...q,status:"INCONSISTENT_DATA",confidence:"NONE",correctionPct:null,rawPct,spreadPct});continue;
+      cells.push({...q,status:"INCONSISTENT_DATA",reason:q.sources.length!==1?"MIXED_SOURCES":spreadPct>o.maxSpreadPct?"EXCESS_SPREAD":"DIRECTION_DISAGREEMENT",confidence:"NONE",correctionPct:null,rawPct,spreadPct});continue;
     }
     const correctionPct=Math.min(o.maxCorrectionPct,Math.max(-o.maxCorrectionPct,rawPct));
     cells.push({...q,status:"PROPOSAL_ONLY",rawPct,spreadPct,correctionPct,

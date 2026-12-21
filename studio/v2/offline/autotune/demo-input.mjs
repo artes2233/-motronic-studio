@@ -7,7 +7,7 @@ export function scenario() {
     source:"SYNTHETIC_WIDEBAND",quality:"VALID",unit:"lambda",...extra});
   const group=(s,value)=>Array.from({length:6},(_,i)=>m(s+i*220,value));
   return {mode:"OFFLINE_VIRTUAL",timeUnit:"ms",runId,stoichAfr:14.7,
-    targets:{unit:"lambda",cells:{"1800/low":1,"2800/mid":.90,"3400/high":.92}},
+    targets:{mapId:"demo-m50-reference-v1",label:"Контрольная карта · демонстрация",unit:"lambda",cells:{"1800/low":1,"2800/mid":.90,"3400/high":.92}},
     options:{delayMs:100,settleMs:150,minSpacingMs:200,minCoverageMs:300,
       minSamples:3,maxCorrectionPct:5,maxSpreadPct:3},
     operatingWindows:[w(0,600,"1800/low",{running:false}),w(600,1400,"1800/low",{warm:false}),
