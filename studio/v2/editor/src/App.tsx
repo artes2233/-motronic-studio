@@ -1,3 +1,4 @@
+import CalibrationReview from './CalibrationReview'
 import FuelLab from './FuelLab'
 import {currentMapReads} from './currentMapEvidence'
 import MafPanel from './MafPanel'
@@ -286,7 +287,7 @@ function App(){
   <input hidden ref={file} type="file" onChange={e=>{if(e.target.files?.[0])read(e.target.files[0])}}/>
   <button onClick={()=>choose('project')}><Glyph d="M2 15V4h6l2 2h7v3M2 16l3-7h14l-3 7Z"/>Открыть</button><button onClick={save}><Glyph d="M3 3h11l3 3v11H3ZM6 3v5h7V3M6 17v-6h8v6"/>Сохранить{dirty?' •':''}</button>
   <button onClick={saveBin}><Glyph d="M3 12v5h14v-5M10 2v11m-4-4 4 4 4-4"/>Экспорт BIN</button><button onClick={()=>choose('compare')}><Glyph d="M2 4h6v12H2ZM12 4h6v12h-6ZM10 2v16"/>Сравнить…</button><button onClick={openHex}>HEX</button>
-  <em/><button onClick={()=>choose('xdf')}>Импорт XDF</button><button onClick={()=>download('B25_Studio.xdf',linearXdf(book.defs))}>↓ XDF</button>
+  <em/><button onClick={()=>choose('xdf')}>Импорт XDF</button><button onClick={()=>panel('Калибровки A/B')}>Калибровки A/B</button><button onClick={()=>download('B25_Studio.xdf',linearXdf(book.defs))}>↓ XDF</button>
   <em/><button disabled={!back.length} onClick={()=>history(true)}>↶ Отмена</button><button disabled={!forward.length} onClick={()=>history(false)}>↷ Повтор</button>
   <button className="experimentBtn" onClick={()=>panel('Карта → мотор')}>Карта → мотор</button>
   <div className="space"/><div className="panelTools">
@@ -376,9 +377,10 @@ function App(){
  </div>
  <footer><span className="green">●</span> {base} <span>·</span> Только виртуальный стенд <span className="space"/>{running&&view.pair?'Парный опыт F0FC · '+view.pair.slots+'/350':running?'VM использует сток':'Проект офлайн'} · {changed.length} изм. <span>│</span> База · {compare.slice(0,28)} <span>│</span> {active?'Сеанс '+view.run?.slice(0,8):'График · архив'}</footer>
  {note&&<div className="toast" role="status" onClick={()=>notify('')}>{note}</div>}
- {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className={tools==='Диагностика DME31'?'dialog disWindow':tools==='Карта → мотор'?'dialog fuelWindow':'dialog'}>
+ {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className={tools==='Диагностика DME31'?'dialog disWindow':tools==='Карта → мотор'?'dialog fuelWindow':tools==='Калибровки A/B'?'dialog calibrationWindow':'dialog'} role={tools==='Калибровки A/B'?'dialog':undefined} aria-label={tools==='Калибровки A/B'?tools:undefined}>
   <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={()=>panel('')}>Закрыть ×</button></div><div className="inside">
   {tools==='Карта → мотор'&&<FuelLab vm={vm}/>}
+  {tools==='Калибровки A/B'&&<CalibrationReview/>}
   {tools==='Подключение VM'&&<><h3>Открыт автономный редактор</h3><p>Для работы с виртуальным 405 запустите MotronicStudio2.exe из распакованного комплекта Windows. Нажмите «Пуск VM» в открывшейся вкладке. Проект можно перенести через «Сохранить» и «Открыть».</p></>}
   {tools==='О программе'&&<><h3>Motronic Studio 2.0 · Alpha 6 · кандидат</h3><p>Редактор профиля 7951. Подтверждённая ось CD показана в об/мин. Для отдельных карт шкалы XDF доступны как гипотезы; редактирование и буфер обмена используют только RAW. Исторические подписи и названия из XDF требуют проверки. Studio XDF сохраняет линейные шкалы, единицы, названия и описания. Из стороннего XDF импортируются названия и поддерживаемые формулы ячеек для совпавших карт. Шкала из файла помечена как неподтверждённая и не меняет RAW и работу ЭБУ. В проект JSON входят также снимки RAW и заметки.</p>
   <p>Выделите прямоугольник мышью или с Shift. Ctrl+C и Ctrl+V работают с таблицами. Двойной щелчок переводит фокус на ввод RAW. Доступны замена, прибавление, процент, интерполяция и сглаживание. Ctrl+Z и Ctrl+Y отменяют и повторяют правки.</p>

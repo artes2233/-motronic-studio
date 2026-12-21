@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Minimal synthetic test definition, authored for Studio. Does not contain ROM bytes. -->
+<XDFFORMAT version="1.70">
+ <XDFHEADER>
+  <deftitle>Studio Alpha6 · пример сопоставления 7951</deftitle>
+  <MOTRONICPROFILE sha256="57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822"/>
+  <BASEOFFSET offset="0x8000" subtract="1"/>
+  <REGION startaddress="0x8000" size="0x8000"/>
+ </XDFHEADER>
+ <XDFTABLE><title>Цель ХХ</title><XDFAXIS id="z">
+  <EMBEDDEDDATA mmedaddress="0xF802" mmedrowcount="4" mmedcolcount="1" mmedelementsizebits="8" mmedtypeflags="0"/>
+  <units>rpm</units><MATH equation="X*10"><VAR id="X"/></MATH>
+ </XDFAXIS></XDFTABLE>
+ <XDFTABLE><title>Порог ХХ (отдельная карта)</title><XDFAXIS id="z">
+  <EMBEDDEDDATA mmedaddress="0xEF2A" mmedrowcount="4" mmedcolcount="1" mmedelementsizebits="8" mmedtypeflags="0"/>
+  <units>об/мин</units><MATH equation="40*X"/>
+ </XDFAXIS></XDFTABLE>
+ <XDFTABLE><title>Лаг форсунок (непроверенная шкала)</title><XDFAXIS id="z">
+  <EMBEDDEDDATA mmedaddress="0xEF71" mmedrowcount="5" mmedcolcount="1" mmedelementsizebits="8" mmedtypeflags="0"/>
+  <units>ms</units><MATH equation="X*0.01"/>
+ </XDFAXIS></XDFTABLE>
+ <XDFTABLE><title>ДМРВ (код, без подтверждённой физической шкалы)</title><XDFAXIS id="z">
+  <EMBEDDEDDATA mmedaddress="0xEBFC" mmedrowcount="1" mmedcolcount="256" mmedelementsizebits="16" mmedtypeflags="2" mmedmajorstridebits="16" mmedminorstridebits="16"/>
+  <units>kg/h</units><MATH equation="X"/>
+ </XDFAXIS></XDFTABLE>
+</XDFFORMAT>
