@@ -2,6 +2,7 @@ import React,{useMemo,useState} from 'react'
 import type {Frame,View} from './runtime'
 import {archive,download} from './project'
 import Dme31Session from './Dme31Session'
+import DisWorkspace from './DisWorkspace'
 import {stockCatalogStatuses} from './dme31CatalogStatus'
 import {archiveSamples,namedJob} from './dme31Data'
 import type {Dme31Catalog,Dme31Job,Dme31Sample} from './dme31Data'
@@ -47,7 +48,7 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
    {tabs.map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} className={tab===id?'on':''} onClick={()=>setTab(id)}>{label}</button>)}
    <span className="space"/><small>Только чтение · виртуальный Bosch 405</small>
   </div>
-  <div hidden={tab!=='session'}><Dme31Session linked={linked}/></div>
+  <div hidden={tab!=='session'}><Dme31Session linked={linked} renderJobs={props=><DisWorkspace {...props}/>}/></div>
   {tab==='functions'&&<>
    <p>Каталог DME31.prg: {jobs.length} функций. {catalog.origin}. Статусы показывают результаты проверок штатной виртуальной B25 7951, а не доступность функций в текущем сеансе. Наличие описания не доказывает исполнение.</p>
    <div className="labrow"><input className="space" type="search" aria-label="Найти функцию DME31" placeholder="Идентификатор, название или категория" value={query} onChange={e=>search(e.target.value)}/>
