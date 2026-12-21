@@ -1,4 +1,5 @@
 import MapTraceLine from './MapTraceLine'
+import {currentMapReads} from './currentMapEvidence'
 import MafPanel from './MafPanel'
 import {advanceMapTrail,trailForMap,lineSegments,MapTrail} from './mapTrail'
 import DeskControls from './DeskControls'
@@ -41,7 +42,7 @@ function App(){
  useEffect(()=>setTrailState(prev=>advanceMapTrail(prev,view,maps,stock)),[view])
  const trailCells=new Map((trailState?.run===view.run?trailForMap(trailState,id):[]).map(p=>[p.address-32768-offset,p]))
  const traceSegments=useMemo(()=>trailState?.run===view.run?lineSegments(trailState,id):[],[trailState,view.run,id])
- const vhit=f?view.hits.find(x=>x[0]===id):undefined,lit=vhit?vhit[3]-32768-offset:-1
+ const vhit=useMemo(()=>currentMapReads(view,maps,stock),[view]).find(x=>x.map===id),lit=vhit?vhit.address-32768-offset:-1
  const row=Math.floor(end/n),col=end%n
  const c0=Math.min(start%n,col),c1=Math.max(start%n,col),r0=Math.min(Math.floor(start/n),row),r1=Math.max(Math.floor(start/n),row)
  const cells=new Set<string>();for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)cells.add(cellKey({r,c}))
@@ -238,7 +239,7 @@ function App(){
    <div className="caption"><div><h2 title={h(m)}>{h(m)}</h2><small>{labels[id]?'Подпись XDF':m.legacy?'Историческая подпись':'Каталог B25'} · {m.rows} × {n} · 8 бит · {hex(offset+32768)}–{hex(offset+32768+rows*n-1)}</small></div>
     <div className="seg">{['Таблица','2D','3D','Вместе'].map(s=><button key={s} disabled={s==='3D'&&one} className={mode===s?'on':''} onClick={()=>show(s)}>{s}</button>)}</div></div>
    <div className="trackingBar" aria-label="Трекинг карты">
-    <span className={vhit?'trackLiveBadge':''}>{vhit?'● VM сейчас · '+hex(vhit[3])+' · '+vhit[4]+' RAW':f?'Нет свежего чтения этой карты':'Нет свежих данных VM'}</span>
+    <span className={vhit?'trackLiveBadge':''}>{vhit?'● VM сейчас · '+hex(vhit.address)+' · '+vhit.raw+' RAW':f?'Нет свежего чтения этой карты':'Нет свежих данных VM'}</span>
     <span className="space"/>
     <label><input type="checkbox" checked={trailOn} onChange={e=>setTrailOn(e.target.checked)}/> След</label>
     <small className="trackLegend">{trailCells.size?(f?'История сеанса: ':'История · VM не активна: ')+trailCells.size:'История: —'}</small>
@@ -265,7 +266,7 @@ function App(){
     </div>}
     {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} palette="ocean" selectedCell={{r:row,c:col}} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(row+1))} yUnit={valueUnit} highlightIndex={lit>=0&&(one||Math.floor(lit/n)===row)?(one?lit:lit%n):one?row:col}/>}</div>}
    </div>
-   <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit[3])+' · '+vhit[7]+' Б/с':'VM —'}</span></div>
+   <div className="strip"><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit.address)+' · '+vhit.count+' чт. за окно':'VM —'}</span></div>
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
    </>}
   </article>

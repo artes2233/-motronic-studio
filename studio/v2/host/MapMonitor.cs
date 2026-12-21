@@ -13,7 +13,7 @@ internal sealed class BodyHit {
  internal long Tick;
 }
 internal sealed class ReadBlock {
- internal long Slot,End,Steps,Received;
+ internal long Slot,Start,End,Steps,Received;
  internal int Pedal,Load,Intake;
  internal double Rpm,Ect;
  // A value snapshot at the same model step as Rpm. Never expose the mutable plant.
@@ -29,6 +29,7 @@ internal sealed class ReadView {
  internal int[] Rates;
  internal string State;
  internal bool Done;
+ internal object MapEvidence;
 }
 internal sealed class MapMonitor {
  readonly Stock stock;
@@ -52,6 +53,7 @@ internal sealed class MapMonitor {
  string requestedStop="none";
  internal void RequestStop(string origin){lock(sync){if(!Stop){requestedStop=origin;Stop=true;}}}
  bool done;
+ object terminalEvidence;
  string state="Ожидание виртуального ЭБУ";
  ReadBlock latest;
  internal MapMonitor(Stock s,MapBodyIndex ix){
@@ -63,8 +65,14 @@ internal sealed class MapMonitor {
    return new ReadView{Block=ok?latest:null,History=history.Reverse().Take(200).ToList(),
     Last=ok?(BodyHit[])last.Clone():new BodyHit[100],Totals=(long[])totals.Clone(),
     Rates=ok?(int[])rates.Clone():new int[100],Done=done,
+    MapEvidence=ok?MapWindow(latest):terminalEvidence,
     State=done?state:Stop?"Выключение":ok?"Сеанс активен":latest==null?state:"Нет свежего кадра"};
   }
+ }
+ object MapWindow(ReadBlock b){
+  return new{schema="studio-v2-map-evidence/v1",nativeHz=MapClock.NativeHz,run=Id,epoch=1,kind="window",
+   semantics="last-read-per-map-per-slot",slot=b.Slot,nativeStart=b.Start,nativeEnd=b.End,
+   hits=b.Hits.Select(h=>new{map=h.Id,count=h.Count,nativeTick=h.Tick,pc=h.PC,address=h.Address,raw=h.Raw}).ToArray()};
  }
  static long N(string s,long max){
   long v;Data.Need(long.TryParse(s,NumberStyles.None,Data.Invariant,out v)&&v>=0&&v<=max,"Число вне границ кадра");return v;
@@ -79,7 +87,7 @@ internal sealed class MapMonitor {
  }
  internal void Publish(ReadBlock b){
   lock(sync){
-   Data.Need(b.Slot==(latest==null?0:latest.Slot+1)&&b.Steps>(latest==null?0:latest.Steps)
+   Data.Need(b.Slot==(latest==null?0:latest.Slot+1)&&b.Steps>(latest==null?0:latest.Steps)&&b.Start==(latest==null?0:latest.End)
     &&b.End>=(b.Slot+1)*MapClock.NativeSlotTicks&&b.End<(b.Slot+1)*MapClock.NativeSlotTicks+200
     &&b.Ram.Length==8&&b.Hits.Length<=99&&b.Hits.Select(x=>x.Id).Distinct().Count()==b.Hits.Length
     &&b.Hits.All(x=>x.Tick>=(latest==null?0:latest.End)&&x.Tick<b.End&&b.Slot>=25&&b.Rpm>=40),"Пропуск или повтор в потоке VM");
@@ -102,7 +110,11 @@ internal sealed class MapMonitor {
    if(Stop){
     pipe.Send("0 0 0 0 0 0 0 0");diagnostic.SentOff();
     Data.Need(pipe.ReadLine()=="OFF "+slot+" "+previous&&pipe.Join()==0,"Нет подтверждения выключения");
-    End("Питание выключено");return;
+    lock(sync){
+     terminalEvidence=new{schema="studio-v2-map-evidence/v1",nativeHz=MapClock.NativeHz,run=Id,epoch=1,kind="off",nextSlot=slot,nativeTick=previous};
+     End("Питание выключено");
+    }
+    return;
    }
    if(Crank){Crank=false;if(model.Rpm<500)startUntil=slot+50;}
    if(model.Rpm>650)startUntil=0;
@@ -121,7 +133,7 @@ internal sealed class MapMonitor {
     if(a[0]=="H"&&hits.Count<99){hits.Add(Decode(a));continue;}
     Data.Need(a.Length==15&&a[0]=="S"&&N(a[1],long.MaxValue)==slot&&N(a[2],long.MaxValue)==previous
      &&N(a[5],6800000)==rpm&&N(a[6],99)==hits.Count,"Повреждён кадр VM");
-    var b=new ReadBlock{Slot=slot,End=N(a[3],long.MaxValue),Steps=N(a[4],long.MaxValue),Pedal=pedal,Load=load,Intake=intake,
+    var b=new ReadBlock{Slot=slot,Start=previous,End=N(a[3],long.MaxValue),Steps=N(a[4],long.MaxValue),Pedal=pedal,Load=load,Intake=intake,
      Rpm=rpm/1000.0,Ect=model.Ect,
      Model=new{holdRpm=model.HoldRpm,brakeNm=model.BrakeNm,mafV=model.MAFv,tpsV=model.TpsV,battery=model.Ubatt,o2=model.O2,afr=model.Afr,
        spark=model.Spark,injector=model.Injector,torque=model.Torque,idle=model.Iacv,dwell=model.Dwell,
