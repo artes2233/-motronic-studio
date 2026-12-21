@@ -1,10 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
-
-type Kind='NATIVE_VM'|'SIMULATED'|'METADATA'|'LIFECYCLE'|'BLOCKED'
-type Job={id:string,label:string,kind:Kind,available:boolean,reason:string,source:string}
-type Result={jobId:string,kind:Kind,status:'OK'|'READ'|'VERIFIED_EMPTY'|'UNAVAILABLE'|'BLOCKED',message:string,rows:readonly {label:string,value:string}[],run?:string,epoch?:string}
-type Tools={connected?:boolean,onShortTest?:()=>void,onFaults?:()=>void,onValues?:()=>void,onPlan?:()=>void,onExport?:()=>void,onEnd?:()=>void,training?:{active:boolean,canStart:boolean,onStart:()=>void,onReset:()=>void}}
-export type DisWorkspaceProps={jobs:readonly Job[],result:Result|null,busyJobId:string|null,onExecute:(jobId:string)=>void,tools?:Tools}
+import type {DisKind as Kind,DisJobDiscovery as Job,DisJobResult as Result,DisJobsViewProps as DisWorkspaceProps} from './dme31Jobs'
+export type {DisJobsViewProps as DisWorkspaceProps} from './dme31Jobs'
 
 const steps=[
  {title:'Идентификация',hint:'Сверьте профиль и идентификацию блока.',ids:[6,2,1,33]},
@@ -16,9 +12,13 @@ const steps=[
 ]
 const codes=['INITIALISIERUNG','INFO','RAM_LESEN','ROM_LESEN','ADC_LESEN','IDENT','FS_LESEN','FS_LOESCHEN','STEUERN_EV_1','STEUERN_EV_2','STEUERN_EV_3','STEUERN_EV_4','STEUERN_EV_5','STEUERN_EV_6','STEUERN_TEV','STEUERN_LL_STELLER','STEUERN_LSH','STATUS_LMM_VOLT','STATUS_DKP_VOLT','STATUS_ZUENDWINKEL','STATUS_L_SONDE','STATUS_MOTORDREHZAHL','STATUS_MOTORTEMPERATUR','STATUS_AN_LUFTTEMPERATUR','STATUS_UBATT','STATUS_GESCHWINDIGKEIT','STATUS_DIGITAL','UPROG_EIN','UPROG_AUS','CO_ABGLEICH_LESEN','CO_ABGLEICH_VERSTELLEN','CO_ABGLEICH_PROGRAMMIEREN','DIAGNOSE_ENDE','STATUS_LAST']
 const names=['Начать сеанс','Сведения о профиле','Чтение ОЗУ','Чтение ПЗУ','Общие входы АЦП','Идентификация блока','Прочитать память ошибок','Очистить память ошибок','Форсунка 1','Форсунка 2','Форсунка 3','Форсунка 4','Форсунка 5','Форсунка 6','Клапан вентиляции бака','Регулятор холостого хода','Подогрев лямбда-зонда','ДМРВ','Датчик дросселя','Угол зажигания','Лямбда-зонд','Обороты двигателя','Температура двигателя','Температура впуска','Напряжение питания','Скорость автомобиля','Цифровые входы','UPROG: включение','UPROG: выключение','Прочитать CO','Регулировка CO','Программирование CO','Завершить сеанс','Расчётная нагрузка']
-const kindLabel:Record<Kind,string>={NATIVE_VM:'Штатный интерфейс VM',SIMULATED:'Учебная модель',METADATA:'Описание профиля',LIFECYCLE:'Управление сеансом',BLOCKED:'Недоступно'}
+const kindLabel:Record<Kind,string>={NATIVE_VM:'Штатный интерфейс VM',SIMULATED:'Учебная модель',METADATA:'Описание профиля',
+ LIFECYCLE:'Управление сеансом',MODEL:'Расчёт модели двигателя',ARCHIVE:'Архивный результат',BLOCKED:'Недоступно'}
 const num=(id:string)=>/^\d{1,2}$/.test(id)?Number(id):codes.indexOf(id)+1
-const title=(j:Job)=>names[num(j.id)-1]||j.label
+const trainingTitles:Record<number,string>={3:'Учебный снимок ОЗУ',4:'Учебный маркер ПЗУ',5:'Учебные каналы АЦП',
+ 26:'Архив счётчика P22',27:'Цифровые состояния модели',28:'Открыть учебный допуск',29:'Закрыть учебный допуск',
+ 30:'Прочитать учебное CO',31:'Черновик учебного CO',32:'Сохранить учебное CO',34:'Нагрузка модели'}
+const title=(j:Job)=>trainingTitles[num(j.id)]||names[num(j.id)-1]||j.label
 const canon=(id:string)=>num(id)>0?'D'+num(id):id
 const same=(a:string,b:string)=>canon(a)===canon(b)
 const statusLabel:Record<Result['status'],string>={OK:'Выполнено',READ:'Получены данные',VERIFIED_EMPTY:'Память проверена: ошибок нет',UNAVAILABLE:'Нет подтверждённого ответа',BLOCKED:'Операция недоступна'}
@@ -29,7 +29,7 @@ export default function DisWorkspace({jobs,result,busyJobId,onExecute,tools={}}:
  const idList=steps[step].ids
  const list=all?jobs.filter(j=>(j.id+' '+(codes[num(j.id)-1]||'')+' '+title(j)+' '+j.label).toLocaleLowerCase('ru').includes(searchText)):idList.map(i=>jobs.find(j=>num(j.id)===i)).filter((j):j is Job=>Boolean(j))
  const job=list.find(j=>same(j.id,selected))||list[0]
- const normal=job&&result&&same(job.id,result.jobId)&&job.kind===result.kind&&(job.kind==='LIFECYCLE'||job.available||result.status==='BLOCKED'||result.status==='UNAVAILABLE')&&(job.kind!=='NATIVE_VM'||(tools.connected===true&&!training?.active))&&(job.kind!=='SIMULATED'||training?.active===true)&&(!busyJobId)?result:null
+ const normal=job&&result&&same(job.id,result.jobId)&&job.kind===result.kind&&(job.kind==='LIFECYCLE'||job.kind==='SIMULATED'||job.available||result.status==='BLOCKED'||result.status==='UNAVAILABLE')&&(job.kind!=='NATIVE_VM'||(tools.connected===true&&!training?.active))&&(job.kind!=='SIMULATED'||training?.active===true)&&(!busyJobId)?result:null
  const resultBox=useRef<HTMLDivElement>(null)
  const nativeProof=normal?.kind==='NATIVE_VM'&&(normal.status==='READ'||normal.status==='VERIFIED_EMPTY'||normal.status==='OK')&&!!normal.run&&(num(normal.jobId)===6||!!normal.epoch)&&(normal.status!=='VERIFIED_EMPTY'||num(normal.jobId)===7)
  const missingProof=normal?.kind==='NATIVE_VM'&&(normal.status==='READ'||normal.status==='VERIFIED_EMPTY'||normal.status==='OK')&&!nativeProof
@@ -38,7 +38,8 @@ export default function DisWorkspace({jobs,result,busyJobId,onExecute,tools={}}:
  function changeStep(i:number){setStep(i);select('');setSearch('')}
  function details(action?:()=>void){if(!action)return;action();const box=resultBox.current?.closest('section[aria-label="Сеанс диагностики"]')||station.current?.parentElement?.closest('section[aria-label="Сеанс диагностики"]');box?.querySelector('.disWork')?.scrollIntoView({block:'nearest'})}
  const station=useRef<HTMLElement>(null)
- const action=job?.kind==='METADATA'?'Показать описание':job?.kind==='NATIVE_VM'?'Запросить у VM':job?.kind==='SIMULATED'?'Выполнить на модели':'Выполнить'
+ const action=job?.kind==='METADATA'?'Показать описание':job?.kind==='NATIVE_VM'?'Запросить у VM':
+  job?.kind==='SIMULATED'?'Выполнить на модели':job?.kind==='MODEL'?'Показать снимок модели':job?.kind==='ARCHIVE'?'Открыть архивный пример':'Выполнить'
  return <section className="disStation" ref={station} aria-label="Рабочее место диагностики">
   <header className="disStationHead"><div><span className="disKicker">MOTRONIC STUDIO / ДИАГНОСТИКА</span><h2>Проверка блока DME</h2></div><span className="disSessionTag">{training?.active?'Учебный стенд':tools.connected?'Сеанс VM':'Сеанс VM не активен'}</span></header>
   <div className="disProfile"><strong>Bosch 405</strong><span>Профиль: M50B25 · DME 3.1 · SW 7951</span><span>Один виртуальный блок · не автомобиль</span></div>
@@ -47,6 +48,9 @@ export default function DisWorkspace({jobs,result,busyJobId,onExecute,tools={}}:
   <p className="disIntro">{all?'Найдено: '+list.length+' из '+jobs.length:steps[step].hint}</p>
   {(all||idList.length>0)?<div className="disSelectDetail"><div className="disSelectList" role="group" aria-label="Выбор функции">{list.map(j=><button key={j.id} type="button" data-dis-job={j.id} data-dis-kind={j.kind} className="disJob" aria-pressed={j.id===job?.id} onClick={()=>select(j.id)}><span className="disNum">{String(num(j.id)||'—').padStart(2,'0')}</span><span>{title(j)}<small>{kindLabel[j.kind]}</small></span><span className="disCircle" data-available={j.available} aria-label={j.available?'Доступно':'Недоступно'} /></button>)}{!list.length&&<p>{all?'Совпадений нет.':'Контроллер не передал функции для этого этапа.'}</p>}</div>
    <div className="disCard" aria-label="Сведения и результат функции">{job?<><div className="disCardTop"><span className="disKicker">ВЫБРАННАЯ ФУНКЦИЯ</span><code>{codes[num(job.id)-1]||job.id}</code></div><h4>{title(job)}</h4><p>{job.label}</p><dl><dt>Источник</dt><dd>{kindLabel[job.kind]}{job.source&&<> · {job.source}</>}</dd><dt>Доступность</dt><dd>{job.available?'Доступно':'Недоступно'}{job.reason&&<> · {job.reason}</>}</dd></dl>
+    {num(job.id)===31&&training?.active&&training.coInput&&<label className="disCoInput">Условное CO (учебное)
+     <input inputMode="numeric" maxLength={3} value={training.coInput.value} onChange={e=>training.coInput?.onChange(e.target.value)}/>
+    </label>}
     <button type="button" className="disRun" disabled={!job.available||job.kind==='BLOCKED'||busyJobId!==null} onClick={()=>{if(job.available&&job.kind!=='BLOCKED'&&busyJobId===null)onExecute(job.id)}}>{busyJobId&&same(busyJobId,job.id)?'Выполняется…':action}</button>
     {!all&&step===2&&tools.onFaults&&<button type="button" className="disSee" onClick={()=>details(tools.onFaults)}>К записям сеанса ↓</button>}{!all&&step===3&&tools.onValues&&<button type="button" className="disSee" onClick={()=>details(tools.onValues)}>Сводка параметров ↓</button>}
     <div className="disReceipt" role="status" aria-label="Результат операции DME31" data-job-result={normal?.jobId} data-dis-kind={normal?.kind} data-dis-status={missingProof?'UNAVAILABLE':normal?.status} ref={resultBox}><span className="disKicker">РЕЗУЛЬТАТ</span>{normal?<><strong>{missingProof?'Источник ответа не подтверждён':statusLabel[normal.status]}</strong>{nativeProof&&<span className="disProof">Ответ виртуального ЭБУ · {normal.run}{normal.epoch&&<> / {normal.epoch}</>}</span>}{normal.kind==='SIMULATED'&&<span className="disTraining">Симуляция · не ответ ЭБУ</span>}{!missingProof&&<p>{normal.message}</p>}{hasOutput&&!!normal.rows.length&&<dl>{normal.rows.map((r,i)=><React.Fragment key={i}><dt>{r.label}</dt><dd>{r.value}</dd></React.Fragment>)}</dl>}</>:<p>Нет результата этой функции в текущем контексте.</p>}</div>

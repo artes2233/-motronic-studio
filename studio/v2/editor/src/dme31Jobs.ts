@@ -1,35 +1,25 @@
 import {namedJob} from './dme31Data'
 import type {Dme31Catalog} from './dme31Data'
 import {shortTestReport} from './dme31Fault'
+import {executeLocalDis,isLocalExercise,localDisAvailability,openTeachingCo,validDisEngineModel} from './disLocalDiagnostics'
+import type {DisEngineModel,TeachingCo,TeachingStorage} from './disLocalDiagnostics'
 
-export type DisKind='NATIVE_VM'|'SIMULATED'|'METADATA'|'LIFECYCLE'|'BLOCKED'
+export type DisKind='NATIVE_VM'|'SIMULATED'|'METADATA'|'LIFECYCLE'|'MODEL'|'ARCHIVE'|'BLOCKED'
 export type DisJobDiscovery={id:string,label:string,kind:DisKind,available:boolean,reason:string,source:string}
 export type DisJobResult={jobId:string,kind:DisKind,status:'OK'|'READ'|'VERIFIED_EMPTY'|'UNAVAILABLE'|'BLOCKED',message:string,rows:readonly {label:string,value:string}[],run?:string,epoch?:string}
 export type DisJobsViewProps={
  jobs:readonly DisJobDiscovery[],result:DisJobResult|null,busyJobId:string|null,onExecute:(jobId:string)=>void,
  tools?:{onShortTest?:()=>void,onFaults?:()=>void,onValues?:()=>void,onPlan?:()=>void,onExport?:()=>void,onEnd?:()=>void,connected?:boolean,
-  training?:{active:boolean,canStart:boolean,onStart:()=>void,onReset:()=>void}}
+  training?:{active:boolean,canStart:boolean,onStart:()=>void,onReset:()=>void,coInput?:{value:string,onChange:(value:string)=>void}}}
 }
-export type DisContext={linked:boolean,selected:boolean,run:string|null,busy:boolean,training:boolean}
+export type DisContext={linked:boolean,selected:boolean,run:string|null,busy:boolean,training:boolean,
+ local?:TeachingCo|null,coInput?:string,engineModel?:DisEngineModel|null}
 export type Sample={job:string,run:string,slot:number,epoch:number,appliedTick:number,requestTick:number,responseTick:number,wireLine:number,raw:number,encoding:string,display:string,unit:string,fresh:boolean}
 type Identity={value:string,modelTick:number,wireLine:number}
 export type Reply={run:string|null,status:string,source:string,kind:string,reason?:string,identity?:Identity|null,samples?:Sample[],dtc?:unknown,capabilities?:{readDtc?:boolean},nativeCloseTick?:number|null}
 const nativeSource='Штатный виртуальный B25 7951 · общий сеанс, только чтение'
 const modelSource='Учебный стенд Studio · изолированная модель, не ответ ЭБУ'
 const prgSource='DME31 / DIOLUM · описание профиля, не OEM DIS'
-const reasonForBlocked:Record<string,string>={
- RAM_LESEN:'Произвольное чтение памяти не предоставляется этим режимом.',
- ROM_LESEN:'Произвольное чтение прошивки не предоставляется этим режимом.',
- ADC_LESEN:'Произвольное чтение АЦП не предоставляется; доступны именованные параметры датчиков.',
- STATUS_GESCHWINDIGKEIT:'В архиве есть отдельный счётчик, но нет канала этого сеанса и подтверждённой шкалы скорости.',
- STATUS_DIGITAL:'Есть отдельные архивные наблюдения, но нет полного маршрута чтения и подтверждённой расшифровки в общем профиле.',
- STATUS_LAST:'В архиве есть диагностическая нагрузка, но нет её чтения в общем профиле. Это не время форсунки.',
- UPROG_EIN:'Режим адаптера программирования не поддерживается; настройка либо имитация его включения отключены.',
- UPROG_AUS:'Режим адаптера программирования не поддерживается; переключать нечего.',
- CO_ABGLEICH_LESEN:'Чтение регулировки CO не подтверждено для общего профиля этого блока.',
- CO_ABGLEICH_VERSTELLEN:'Не подтверждены изменение параметра CO и его единицы в этом профиле.',
- CO_ABGLEICH_PROGRAMMIEREN:'Не подтверждено сохранение параметра CO; программирование отключено.'
-}
 const actuatorIds=['STEUERN_EV_1','STEUERN_EV_2','STEUERN_EV_3','STEUERN_EV_4','STEUERN_EV_5','STEUERN_EV_6',
  'STEUERN_TEV','STEUERN_LL_STELLER','STEUERN_LSH'] as const
 type Actuator=typeof actuatorIds[number]
@@ -42,11 +32,19 @@ export function discoverDisJobs(catalog:Dme31Catalog,c:DisContext):DisJobDiscove
    c.training?'Выйдите из учебного стенда.':c.run?'Сеанс уже открыт.':!c.linked?'Откройте локальное приложение.':!c.selected?'Сначала выберите Bosch 405.':'Открывает один штатный виртуальный сеанс, не выполняет PRG напрямую.',nativeSource)
   if(id==='DIAGNOSE_ENDE')return job('LIFECYCLE',c.linked&&!!c.run&&!c.training,c.run?'Закрывает текущий сеанс и ждёт подтверждения.':'Нет открытого сеанса.',nativeSource)
   if(id==='INFO')return job('METADATA',true,'Локальная справка, не запрос к ЭБУ.',prgSource)
+  if(id==='STATUS_GESCHWINDIGKEIT')return job('ARCHIVE',true,'Подтверждён только архивный счётчик P22, не текущая скорость и не км/ч.','Архив B25 · пример P22 RAW8')
+  if(id==='STATUS_DIGITAL'||id==='STATUS_LAST')return job('MODEL',validDisEngineModel(c.engineModel),
+   validDisEngineModel(c.engineModel)?'Снимок модели двигателя, отдельно от источника DME31.':'Нет свежего кадра модели двигателя; штатный канал не подтверждён.',
+   'Текущая модель двигателя Studio · не ответ ЭБУ')
+  if(isLocalExercise(id)){
+   const local=localDisAvailability(id,c.training&&!c.run?c.local??null:null,c.coInput)
+   return job('SIMULATED',local.available,local.reason,modelSource)
+  }
   if(id==='FS_LOESCHEN'||isActuator(id))return job('SIMULATED',c.training&&!c.run,
    c.training?'Работает только с учебными данными; штатный ЭБУ не вызывается.':'Запустите учебный стенд после закрытия штатного сеанса.',modelSource)
   if(id==='IDENT'||id==='FS_LESEN'||namedJob(id))return job('NATIVE_VM',c.linked&&!!c.run&&!c.training,
     !c.run?'Сначала откройте штатный виртуальный сеанс.':id==='FS_LESEN'?'Получает результат автоматического чтения этой эпохи; не перезапускает его.':id==='IDENT'?'Получает идентификацию открытия этого сеанса.':'Ждёт следующего подтверждённого ответа этого параметра в том же сеансе.',nativeSource)
-  return job('BLOCKED',false,Object.hasOwn(reasonForBlocked,id)?reasonForBlocked[id]:'Нет подтверждённого маршрута для этой позиции.',prgSource)
+  return job('BLOCKED',false,'Нет подтверждённого маршрута для этой позиции.',prgSource)
  })
 }
 
@@ -130,10 +128,10 @@ export function disNativeRead(id:string,v:Reply,run:string,after:DisWatermark,mi
 // калибровок ЭБУ, служебных кадров или выдачи модельных данных за native.
 export type DisTraining={
  rpm:number,cycles:number,activationCounts:Readonly<Partial<Record<Actuator,number>>>,faults:readonly string[],
- outputs:Readonly<Partial<Record<Actuator,0|1>>>,idleOpen:0|1,idleClose:0|1,idlePosition:0|1
+ outputs:Readonly<Partial<Record<Actuator,0|1>>>,idleOpen:0|1,idleClose:0|1,idlePosition:0|1,local:TeachingCo
 }
-export const newDisTraining=():DisTraining=>({rpm:0,cycles:0,activationCounts:{},faults:['Учебная неисправность: обрыв цепи датчика'],
- outputs:{},idleOpen:0,idleClose:0,idlePosition:0})
+export const newDisTraining=(storage?:TeachingStorage|null):DisTraining=>({rpm:0,cycles:0,activationCounts:{},faults:['Учебная неисправность: обрыв цепи датчика'],
+ outputs:{},idleOpen:0,idleClose:0,idlePosition:0,local:openTeachingCo(storage)})
 type Stimulus='NEUTRAL'|'ENABLE'|'REVERSE'
 function transition(s:DisTraining,target:Actuator,control:Stimulus):DisTraining{
  if(target==='STEUERN_LL_STELLER'){
@@ -142,10 +140,11 @@ function transition(s:DisTraining,target:Actuator,control:Stimulus):DisTraining{
  }
  return {...s,outputs:{...s.outputs,[target]:control==='ENABLE'?1:0}}
 }
-export function simulateDisJob(id:string,old:DisTraining|null){
+export function simulateDisJob(id:string,old:DisTraining|null,coInput?:string,storage?:TeachingStorage|null){
  const refused=(message:string)=>({state:old,result:disResult(id,'SIMULATED','BLOCKED',message)})
  if(!old)return refused('Учебный стенд закрыт.')
  if(old.rpm!==0)return refused('Учебная проверка допускается только при нулевых оборотах модели.')
+ if(isLocalExercise(id))return executeLocalDis(id,old,coInput,storage)
  if(id==='FS_LOESCHEN'){
   const state={...old,faults:[]}
   return {state,result:disResult(id,'SIMULATED','OK','Очищен только учебный журнал. Штатная память ошибок не изменялась.',[

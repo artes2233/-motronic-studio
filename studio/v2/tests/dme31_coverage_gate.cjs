@@ -49,7 +49,8 @@ function audit(read){
   const group=names.get(j.id)
   if(j.scope==='MUTATING'){
    assert.equal(group,'DISABLED_STATE_CHANGE')
-   assert.ok(!session.includes(j.name)&&!dispatch.includes(j.name)&&!prodChannels.includes(j.name),'mutating catalog item present in dispatch')
+   // Local exercises may name a catalog entry; the native allowlist above must not expose it.
+   assert.ok(!diagCalls.includes(j.name)&&!dispatch.includes(j.name)&&!prodChannels.includes(j.name),'mutating catalog item present in native dispatch')
   }else assert.notEqual(group,'DISABLED_STATE_CHANGE')
  }
  const role={IDENT:'virtual identity after start',FS_LESEN:'automatic read after 8 channels',
