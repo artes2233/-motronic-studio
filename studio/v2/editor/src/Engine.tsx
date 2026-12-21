@@ -61,8 +61,9 @@ function Trend({samples}:{samples:Reading[]}){
  }
  return <div className="engineChart"><div><span>Обороты · 0–7000</span><span>Газ · 0–100 %</span><small>{samples.at(-1)?.model.holdRpm?'Пунктир — цель　·　':''}12 с</small></div><svg viewBox="0 0 800 80" preserveAspectRatio="none"><path d={rows.map((a,i)=>a.model.holdRpm?((!i||!rows[i-1].model.holdRpm||a.tick-rows[i-1].tick>6800000?'M':'L')+((1+(a.tick/8e6-end)/span)*800).toFixed(1)+' '+(75-a.model.holdRpm*.01)):'').join(' ')} stroke="#6fe1ac" strokeDasharray="6 4" fill="none" vectorEffect="non-scaling-stroke"/>{(['rpm','pedal'] as const).map((k,i)=><path key={k} d={path(k)} stroke={i?'#f4bd65':'#5dd8ed'} strokeWidth="1.6" fill="none" vectorEffect="non-scaling-stroke"/>)}</svg></div>
 }
-type Props={light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:(profile?:StartProfile,temperatures?:DraftTemps)=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
-export default function Engine({visible,light,themeSwitch,vm,staged,send,power,pick,close,popup,dock}:Props){
+type Props={light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:(profile?:StartProfile,temperatures?:DraftTemps)=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void,
+ workspaceNavigation?:(leave:()=>void)=>React.ReactNode,workspaceStatus?:(modelOnly:boolean,modelOn:boolean,state:string)=>React.ReactNode}
+export default function Engine({visible,light,themeSwitch,vm,staged,send,power,pick,close,popup,dock,workspaceNavigation,workspaceStatus}:Props){
  const [labStart,setLabStart]=useState(false)
  const {view,running,busy,call}=vm
  const [prepareTemps,selectPrestart]=useState(false),[preDraft,editPreDraft]=useState<DraftTemps>({...defaultPrestart})
@@ -233,11 +234,12 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
   appliedHold?'Цель '+appliedHold:hold?'Запрос '+hold:'Ручной режим'
  if(dynoOpen&&only&&visible){const panel=<DynoPanel close={()=>showDyno(false)}/>;return popup?createPortal(panel,popup.document.body):panel}
  const ui=<div className={light?'engineShell classicEngine':'engineShell'}><div className="enginePanel">
- <div className="engTop"><div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span></div>
- <button onClick={leave}>← Карты</button><strong>Виртуальный двигатель</strong><div className="space"/>
+ <div className="engTop studioEngineHeading">{workspaceNavigation?workspaceNavigation(leave):<><div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span></div>
+ <button onClick={leave}>← Карты</button><strong>Виртуальный двигатель</strong></>}<div className="space"/>
  <button disabled={running||busy} onClick={()=>{setSound(false);audio.current?.update(null,false,0);setLabStart(true)}}>Пуск и прогрев</button>{themeSwitch}{only&&<button onClick={()=>{setSound(false);audio.current?.update(null,false,0);showDyno(true)}}>Динамометр</button>}<button onClick={save} disabled={!buf.length}>↓ CSV</button><button onClick={separate}>{popup?'Вернуть в Studio':'Отдельное окно ↗'}</button></div>
  <div className="engBar">
- <span className={'engStatus '+(f?'litState':'')}>● {state}</span>
+ {workspaceStatus?<div className="studioEngineSource">{workspaceStatus(only,on,state)}{!only&&<small>{state}</small>}</div>:
+  <span className={'engStatus '+(f?'litState':'')}>● {state}</span>}
  {linked&&<select aria-label="Источник стенда" value={only?'local':'vm'} disabled={live||busy} onChange={e=>{cancel();local(e.target.value==='local')}}><option value="vm">Виртуальный 405</option><option value="local">Только модель</option></select>}
  {linked&&!only&&<select aria-label="Профиль виртуального двигателя" value={iacProfile} disabled={live||busy} onChange={e=>pickIacProfile(e.target.value as StartProfile)}>
   <option value="start">РХХ: модель</option><option value="startiacplus">Опыт РХХ: HSO3−HSO2</option><option value="startiacminus">Опыт РХХ: HSO2−HSO3</option><option value="startcoupled">Контур 7951 · гипотезы топлива и искры</option><option value="startcoupledgeo">Контур 7951 · геометрический подхват LG1 (модель)</option><option value="startcoupledv3">V3 · воздух и плёнка, без калибровки горения</option><option value="startcoupledv3experiment">V3 × LG1 · экспериментальная модель двигателя</option></select>}
