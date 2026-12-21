@@ -1,0 +1,28 @@
+{
+  "scope": "RECORDED_AGGREGATE_FROM_FRESH_INITIAL_RUN_BEFORE_COMPUTER_RESTART",
+  "notOriginalFullJson": true,
+  "originalCompleteSummarySha256BeforeLoss": "4c02cf14ffa2c8f54261cb783457be254a59a93a0cc0f2928dce43ff8a6d0581",
+  "firmware": "Exact stock 7951 B25",
+  "modelClockHz": 12000000,
+  "scenarios": 10,
+  "cleanOff": 7,
+  "qualifiedWindows": 5944,
+  "readMapBodies": 83,
+  "qualifiedPositiveControls": 12,
+  "positiveControlsRequested": 12,
+  "readFromExistingPublicStudioMatrix": 60,
+  "mapsInPublicStudioMatrix": 61,
+  "readBeyondPublicStudioMatrix": 23,
+  "newRelativeToOlder89": [],
+  "targetNotObserved": ["7:EF58", "12:EFAA", "23:F0A7", "24:F0B1", "31:F1F6", "32:F200", "56:F3A1", "77:F742", "88:F806", "91:F824"],
+  "qualifiedExamples": [
+    {"scenario":"warm-idle","map":"F20A","part":"START_AND_IDLE","window":43,"pc":"36F0","bodyAddress":"F222","pedal":0,"load":11,"iatC":20,"modelRPM":232,"ecuRPMCDx40":200},
+    {"scenario":"steps-and-overrun","map":"F0FC","part":"LOAD_WARM","window":192,"pc":"3722","bodyAddress":"F129","pedal":25,"load":20,"iatC":20,"modelRPM":857,"ecuRPMCDx40":840},
+    {"scenario":"steps-and-overrun","map":"F425","part":"LOAD_WARM","window":192,"pc":"3722","bodyAddress":"F452","pedal":25,"load":20,"iatC":20,"modelRPM":857,"ecuRPMCDx40":840}
+  ],
+  "excluded": [
+    {"scenario":"intake-fifty","pc":"BD7E","resets":1,"completedWindows":332},
+    {"scenario":"hot-recrank-quick","pc":"BD7E","resets":1,"completedWindows":848,"unreachedPlannedStarterWindow":867,"unreachedPlannedEctC":93.5},
+    {"scenario":"hot-recrank-soak","pc":"BD7E","resets":1,"completedWindows":848,"unreachedPlannedStarterWindow":1042,"unreachedPlannedEctC":89.3}
+  ]
+}
