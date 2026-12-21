@@ -65,7 +65,7 @@ async function main(){
      if(captureTracking)await wait(async()=>{
       const has=await live.count()>0;
       if(has&&/^[1-9]\d* об\/мин$/.test(await readCD.innerText()))receipt.C.uiLive++;
-      return receipt.C.uiLive>0&&/История сеанса: [1-9]/.test(await page.locator('.trackLegend').innerText());
+      return receipt.C.uiLive>0&&/История сеанса: [1-9]/.test(await page.locator('.trackLegend').filter({hasText:'История сеанса:'}).first().innerText().catch(()=> ''));
      },'live selected-map marker, history and fresh stock CD while throttle is applied',30000);
     }
     finally{await page.keyboard.up('Space');}

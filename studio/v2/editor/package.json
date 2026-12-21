@@ -1,1 +1,1 @@
-{"name":"motronic-studio-2","private":true,"version":"2.0.0-alpha.5","scripts":{"build":"node build.cjs","check":"tsc -p tsconfig.json --noEmit"},"devDependencies":{"@types/node":"^22","@types/react":"^19","@types/react-dom":"^19","typescript":"5.9.3"}}
+{"name":"motronic-studio-2","private":true,"version":"2.0.0-alpha.6","scripts":{"build":"node build.cjs","check":"tsc -p tsconfig.json --noEmit"},"devDependencies":{"@types/node":"^22","@types/react":"^19","@types/react-dom":"^19","typescript":"5.9.3"}}

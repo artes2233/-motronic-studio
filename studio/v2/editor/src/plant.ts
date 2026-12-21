@@ -2,7 +2,8 @@
 // This mode never starts a processor or synthesizes ECU map reads.
 export type Gauges={
  mafV:number,tpsV:number,battery:number,o2:number,afr:number,spark:number,injector:number,
- brakeNm:number,holdRpm:number,torque:number,idle:number,dwell:number,fuelCut:boolean,fan:boolean,starter:boolean,running:boolean
+ brakeNm:number,holdRpm:number,torque:number,idle:number,dwell:number,fuelCut:boolean,fan:boolean,starter:boolean,running:boolean,
+ throttleAirGs?:number,iacAirGs?:number,airGs?:number,idleControl?:'MODEL_LEGACY'|'MODEL_FALLBACK'|'MODEL_FIXTURE'|'VM_LOGIC_EXPERIMENT'
 }
 export type Reading={slot:number;tick:number;rpm:number;ect:number;pedal:number;load:number;air:number;model:Gauges}
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
@@ -16,12 +17,16 @@ export function validReading(f:Reading){
  [f.pedal,f.load,f.air].every((x,i)=>Number.isInteger(x)&&x>=0&&x<=[100,60,50][i])&&!!m&&
  keys.every(k=>Number.isFinite(m[k]))&&m.brakeNm>=0&&m.brakeNm<=320&&Number.isInteger(m.holdRpm)&&(m.holdRpm===0||m.holdRpm>=800&&m.holdRpm<=6400)&&flags.every(k=>typeof m[k]==='boolean')&&Math.abs(m.tpsV-throttleVoltage(f.pedal))<1e-6
 }
-export type Conditions={fuelScale?:number,coolant?:number,volts?:number,fan?:boolean,leak?:boolean,noLambda?:boolean,retard?:boolean}
+export type Conditions={fuelScale?:number,coolant?:number,volts?:number,fan?:boolean,leak?:boolean,noLambda?:boolean,retard?:boolean,
+ iacFixture?:{hso2High:number,hso3High:number,sign:1|-1}}
+// Synthetic model test input; never decoded or displayed as a native output.
 export function warmPlant(){
- let rpm=0,ect=82,airflow=0,battery=12.6,o2=.45,afr=14.7,trim=1,integral=0,time=0,fan=false,slot=0,until=50
+ let rpm=0,ect=82,airflow=0,throttleAirGs=0,iacAirGs=0,idlePosition=75,battery=12.6,o2=.45,afr=14.7,trim=1,integral=0,time=0,fan=false,slot=0,until=50
  return (pedal:number,load:number,air:number,crank=false,sim:Conditions={},holdRpm=0):Reading=>{
   if(!Number.isInteger(holdRpm)||holdRpm!==0&&(holdRpm<800||holdRpm>6400))throw Error('Цель от 800 до 6400 об/мин')
   if(sim.fuelScale!==undefined&&!(sim.fuelScale>=.8&&sim.fuelScale<=1.2))throw Error("Диапазон топлива")
+  const iac=sim.iacFixture
+  if(iac&&!([iac.hso2High,iac.hso3High].every(x=>x>=0&&x<=1)&&(iac.sign===1||iac.sign===-1)&&holdRpm===0))throw Error('Проверка РХХ требует корректных долей и свободных оборотов')
   if(sim.coolant!==undefined)ect=sim.coolant
   if(sim.volts!==undefined)battery=sim.volts
   if(crank&&rpm<500)until=slot+50
@@ -32,17 +37,25 @@ export function warmPlant(){
    time+=dt
    const running=rpm>350,warm=clamp((ect-10)/60,0,1),target=1150*(1-warm)+850*warm,base=68*(1-warm)+28*warm
    let idle=clamp(base+(pedal>25?12:0),12,98),kick=0
-   if(running&&pedal<3){
+   const useIac=!!iac&&running&&pedal<3&&ect>=75&&ect<=95
+   if(useIac){
+    const desired=100*clamp(.5+iac.sign*.85*(iac.hso3High-iac.hso2High-.2896),0,1)
+    idle=idlePosition+(desired-idlePosition)*(1-Math.exp(-dt/.18))
+   } else if(running&&pedal<3){
     const err=target-rpm
     integral=clamp(integral+err*.28*dt,-25,62)
     idle=clamp(base+err*.14+integral+(rpm<680?35:rpm<760?16:0),12,98)
     kick=clamp(err*.045,-4,14)
    }
-   const area=.24*(idle/100)+.76*(pedal/100)**1.35
+   idlePosition=idle
    const effRpm=Math.max(rpm,starter?180:0),ve=.72+.16*Math.min(1,effRpm/4200)-.06*Math.max(0,(effRpm-5200)/1300)
-   const goal=.002*effRpm*(.06+.94*area)*ve*16+(sim.leak?1.8:0)
-   airflow=running||starter?airflow+(goal-airflow)*dt*10:0
-   const mafV=clamp(1.90+.215*airflow**.515,1.90,5.05),tpsV=throttleVoltage(pedal)
+   const factor=.002*effRpm*ve*16
+   throttleAirGs=running||starter?throttleAirGs+(factor*(.06+.94*.76*(pedal/100)**1.35)-throttleAirGs)*dt*10:0
+   iacAirGs=running||starter?iacAirGs+(factor*.94*.24*(idle/100)-iacAirGs)*dt*10:0
+   const airGs=throttleAirGs+iacAirGs
+   // The offline fault represents unmetered post-MAF air. Do not feed it to the meter.
+   airflow=airGs+(running||starter?(sim.leak?1.8:0):0)
+   const mafV=clamp(1.90+.215*airGs**.515,1.90,5.05),tpsV=throttleVoltage(pedal)
    const spark=clamp(9+rpm/6500*24-pedal/100*6+(1-warm)*3+kick-(sim.retard?6:0),4,40)
    const dwell=clamp(2.7+(13.2-battery)*.38,1.8,4.8)
    const fuelCut=(running&&pedal<2&&rpm>1800)||rpm>=6500||(!running&&!starter)
@@ -63,7 +76,7 @@ export function warmPlant(){
    }
    if(sim.noLambda)voltage=.45
    o2+=(voltage-o2)*dt*(loop||fuelCut?12:6)
-   const eff=Math.max(.65,1-((spark-24)/45)**2)+(running&&pedal<3&&rpm<target-40?.14:0)
+   const eff=Math.max(.65,1-((spark-24)/45)**2)+(!useIac&&running&&pedal<3&&rpm<target-40?.14:0)
    let torque=fuelCut?0:Math.min(245,(airflow*5.2+8.5)*eff)
    if(sim.fuelScale!==undefined&&running&&!fuelCut){
     const energy=.45*43000*(airflow/Math.max(afr,1))/Math.max(1,rpm*Math.PI/30)
@@ -81,7 +94,8 @@ export function warmPlant(){
    const stat=ect>=88?1:ect<82?.35:.35+.65*(ect-82)/6
    ect=sim.coolant??clamp(ect+(heat-(fan?.028:.0085)*stat*(ect-air))*dt,air,122)
    if(sim.volts===undefined)battery+=((starter&&rpm<450?10.1:rpm>650?14-(fan?.35:0):12.6)-battery)*dt*8
-   model={holdRpm,brakeNm,mafV,tpsV,battery,o2,afr,spark,injector,torque,idle,dwell,fan,starter,running,fuelCut}
+   model={holdRpm,brakeNm,mafV,tpsV,battery,o2,afr,spark,injector,torque,idle,dwell,fan,starter,running,fuelCut,
+     throttleAirGs,iacAirGs,airGs,idleControl:useIac?'MODEL_FIXTURE':iac?'MODEL_FALLBACK':'MODEL_LEGACY'}
   }
   return {slot:slot++,tick:slot*320000,rpm:Math.round(rpm*1000)/1000,ect,pedal,load,air,model}
  }
