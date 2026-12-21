@@ -33,7 +33,7 @@ internal sealed class FuelTrial {
   static long N(string v,long max){return IacReceiptReader.Number(v,max);}
   internal Window Read(IStandPipe p,int slot,long rpm,byte[] stock){
    var w=new Window();var ids=new HashSet<int>();bool header=false;
-   long low=End,limit=(slot+1L)*480000;
+   long newest=-1,low=End,limit=(slot+1L)*480000;
    for(int lineNo=0;lineNo<104;lineNo++){
     string line=p.ReadLine();Data.Need(line!=null,"Обрыв пары VM");
     string[] a=line.Split(' ');
@@ -48,6 +48,7 @@ internal sealed class FuelTrial {
      int id=(int)N(a[1],99),addr=(int)N(a[5],65535),raw=(int)N(a[6],255);
      long hit=N(a[3],limit+199);int pc=(int)N(a[4],65535);
      Data.Need(id>0&&ids.Add(id)&&addr>=32768&&hit>=low&&((id==27)==(addr>=0xf11c&&addr<0xf1dc)),"Некорректный адрес F0FC");
+     newest=Math.Max(newest,hit);
      int delta=role==3&&slot>=150&&slot<250&&id==27?8:0;
      Data.Need(raw==Math.Min(255,stock[addr-32768]+delta),"Несовпадение калибровки");
      if(id==27){w.Address=addr;w.Raw=raw;w.Pc=pc;w.Last=hit;}
@@ -56,7 +57,7 @@ internal sealed class FuelTrial {
     Data.Need(header&&a[0]=="S"&&a.Length==15&&N(a[1],Count)==slot&&N(a[2],limit)==low&&
      N(a[5],6800000)==rpm&&N(a[6],99)==ids.Count,"Перепутаны кадры пары");
     w.End=N(a[3],limit+199);long steps=N(a[4],9007199254740991L);
-    Data.Need(w.End>=limit&&steps>Steps&&(w.Address<0?w.First==0:w.First>0&&w.First>=low&&w.First<=w.Last&&w.Last<w.End),"Порядок чтения F0FC");
+    Data.Need(w.End>=limit&&newest<w.End&&steps>Steps&&(w.Address<0?w.First==0:w.First>0&&w.First>=low&&w.First<=w.Last&&w.Last<w.End),"Порядок чтения F0FC");
     for(int i=7;i<15;i++)N(a[i],255);
     iac.Confirm(slot,low,w.End);w.Out=io.Confirm(slot,low,w.End);
     End=w.End;Steps=steps;return w;
@@ -80,7 +81,7 @@ internal sealed class FuelTrial {
   bool changed=slot>=150&&slot<250;
   if(changed?b.Raw<=a.Raw:b.Raw!=a.Raw)return null;
   if(a.Out.FuelAccepted==0||b.Out.FuelAccepted==0||a.Out.LastFuelWord==0||b.Out.LastFuelWord==0||
-     a.Out.LastBoardLatch<=a.First||b.Out.LastBoardLatch<=b.First)return null;
+     a.Out.LastBoardLatch<=a.Last||b.Out.LastBoardLatch<=b.Last)return null;
   double k=(double)b.Out.LastFuelWord/a.Out.LastFuelWord;
   return k>=.8&&k<=1.2?(double?)k:null;
  }

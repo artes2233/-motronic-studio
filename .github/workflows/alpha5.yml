@@ -132,6 +132,10 @@ jobs:
           } finally { Pop-Location }
           $env:NODE_PATH = (Resolve-Path editor/node_modules).Path
           Write-Output ("HTML " + (Get-FileHash Studio.html).Hash.ToLowerInvariant())
+          node tests/fuel_ui.cjs synthetic-fuel.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/fuel_browser.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/alpha4.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/audio-lifecycle.cjs

@@ -16,11 +16,12 @@ export function validReading(f:Reading){
  [f.pedal,f.load,f.air].every((x,i)=>Number.isInteger(x)&&x>=0&&x<=[100,60,50][i])&&!!m&&
  keys.every(k=>Number.isFinite(m[k]))&&m.brakeNm>=0&&m.brakeNm<=320&&Number.isInteger(m.holdRpm)&&(m.holdRpm===0||m.holdRpm>=800&&m.holdRpm<=6400)&&flags.every(k=>typeof m[k]==='boolean')&&Math.abs(m.tpsV-throttleVoltage(f.pedal))<1e-6
 }
-export type Conditions={coolant?:number,volts?:number,fan?:boolean,leak?:boolean,noLambda?:boolean,retard?:boolean}
+export type Conditions={fuelScale?:number,coolant?:number,volts?:number,fan?:boolean,leak?:boolean,noLambda?:boolean,retard?:boolean}
 export function warmPlant(){
  let rpm=0,ect=82,airflow=0,battery=12.6,o2=.45,afr=14.7,trim=1,integral=0,time=0,fan=false,slot=0,until=50
  return (pedal:number,load:number,air:number,crank=false,sim:Conditions={},holdRpm=0):Reading=>{
   if(!Number.isInteger(holdRpm)||holdRpm!==0&&(holdRpm<800||holdRpm>6400))throw Error('Цель от 800 до 6400 об/мин')
+  if(sim.fuelScale!==undefined&&!(sim.fuelScale>=.8&&sim.fuelScale<=1.2))throw Error("Диапазон топлива")
   if(sim.coolant!==undefined)ect=sim.coolant
   if(sim.volts!==undefined)battery=sim.volts
   if(crank&&rpm<500)until=slot+50
@@ -49,7 +50,7 @@ export function warmPlant(){
    let injector=0
    if(fuelCut)afr=running?22:14.7
    else{
-    const ratio=14.7/Math.max(.7,(1+.42*(1-warm))*(pedal>75?1.14:1)*trim)
+    const ratio=14.7/Math.max(.7,(1+.42*(1-warm))*(pedal>75?1.14:1)*trim)/(sim.fuelScale??1)
     injector=clamp(airCyl/ratio/(190.2*.745/60)*1000+.72+(13.8-battery)*.08,1.2,24)
     afr+=(clamp(ratio,11,18.5)-afr)*dt*6
    }
@@ -63,7 +64,11 @@ export function warmPlant(){
    if(sim.noLambda)voltage=.45
    o2+=(voltage-o2)*dt*(loop||fuelCut?12:6)
    const eff=Math.max(.65,1-((spark-24)/45)**2)+(running&&pedal<3&&rpm<target-40?.14:0)
-   const torque=fuelCut?0:Math.min(245,(airflow*5.2+8.5)*eff)
+   let torque=fuelCut?0:Math.min(245,(airflow*5.2+8.5)*eff)
+   if(sim.fuelScale!==undefined&&running&&!fuelCut){
+    const energy=.45*43000*(airflow/Math.max(afr,1))/Math.max(1,rpm*Math.PI/30)
+    torque=Math.min(energy,torque*clamp(1-.014*(afr-12.65)**2,.45,1))
+   }
    const drag=load/100*(load<=50?18:58+(load-50)*1.55)*Math.min(1,(rpm/900)**1.2)
    // Absorption only. Limit angular acceleration using the torque balance, as in ApproxM50.cs.
    const drive=(starter&&rpm<550?68:0)+torque-(8+.016*rpm)
