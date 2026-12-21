@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Motronic Studio · Логгер</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101923;color:#e4eef7}
+body{max-width:1100px;margin:auto;padding:24px;line-height:1.5}
+header,section,article{border:1px solid #263d51;background:#162433;padding:16px;border-radius:10px;margin-bottom:12px}
+h1,h2,h3,p{margin:.25em 0 .65em} h2{font-size:1.05rem} h3{font-size:.95rem}
+label{display:block;margin-bottom:8px} input[type=range]{width:100%}
+button,select{background:#1c3447;color:inherit;border:1px solid #64859b;border-radius:5px;padding:6px 10px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+small,.muted{color:#b2c6d6} .error{color:#ffad9f} .A{color:#64e4d8}.B{color:#ffbc65}
+svg{display:block;width:100%;height:auto;background:#101923;border-radius:5px}
+.visits{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin:8px 0}
+.visits span{display:grid;place-content:center;min-height:22px;font:12px monospace;border:1px solid #385267}
+.wrap{overflow-wrap:anywhere}
+@media(max-width:680px){.grid{grid-template-columns:1fr}body{padding:12px}}
+</style>
+<header><h1>Логгер · сравнение A / B</h1><p class="muted">Офлайн. Выберите два экспорта Studio. Данные никуда не отправляются.</p></header>
+<div class="grid">
+ <section><h2 class="A">Заезд A</h2><label>Экспорт Studio <input id="fileA" type="file" accept=".csv,.json"></label><p id="metaA" class="wrap" aria-live="polite"></p></section>
+ <section><h2 class="B">Заезд B</h2><label>Экспорт Studio <input id="fileB" type="file" accept=".csv,.json"></label><p id="metaB" class="wrap" aria-live="polite"></p></section>
+</div>
+<section>
+ <h2>Общий курсор</h2><p class="muted">Секунды от первого сохранённого окна каждого файла, не общий такт ЭБУ. Разрывы не заполняются.</p>
+ <div id="comparison-note" aria-live="polite"></div>
+ <label>Канал <select id="channel" disabled></select></label>
+ <label>Время: <output id="stamp">0.000 с</output><input id="cursor" type="range" min="0" max="0" step="0.001" aria-label="Время курсора" disabled></label>
+ <button id="play" disabled>Пуск</button>
+ <svg id="chart" viewBox="0 0 800 210" role="img" aria-label="График с общим курсором"></svg>
+ <div id="values" aria-live="polite"></div>
+</section>
+<section><h2>Посещение ячеек F0FC</h2>
+ <p class="muted">Число экспортированных окон, в которых ячейка была последним записанным чтением. Это не число всех чтений. Расчётная позиция и отсутствующие записи не выдаются за посещение.</p>
+ <div id="histograms" class="grid"></div>
+</section>
+<script src="logger.js"></script><script src="ui.js"></script>
+</html>
+
