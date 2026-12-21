@@ -25,7 +25,9 @@ import {Surface3D} from './components/Surface3D'
 import {Curve2D} from './components/Curve2D'
 import Timeline from './Timeline'
 import Dme31 from './Dme31'
-const base='7951 • B25', side=['Карты','Поля','Активные']
+import {StudioBrand,StudioNav,StudioStatus,shellState} from './StudioShell'
+import type {StudioArea} from './StudioShell'
+const side=['Карты','Поля','Активные']
 import {mapPaint,MapPalette} from '../shared/math'
 function pref(key:string,values:string[]){
  try{const p=localStorage.getItem('mo4.'+key);if(p&&values.includes(p))return p}catch{}
@@ -80,7 +82,7 @@ function OperatingOverlay({trail,cols,rows,decay,showTrail}:{trail:readonly MapP
 }
 
 function App(){
- const [light,theme]=useState(()=>pref('theme',['classic','dark'])==='classic')
+ const [light,theme]=useState(()=>pref('theme',['dark','classic'])==='classic')
  const [palette,paint]=useState<MapPalette>(()=>pref('palette',['spectrum','blue','mono']) as MapPalette)
  const [panes,dockPanels]=useState([true,true,true])
  useEffect(()=>{try{localStorage.setItem('mo4.theme',light?'classic':'dark');localStorage.setItem('mo4.palette',palette)}catch{}},[light,palette])
@@ -231,7 +233,9 @@ function App(){
  useEffect(()=>{
   const key=(e:KeyboardEvent)=>{
    if(engine&&!popup)return
-   if(e.key==='Escape'){panel('');return}
+   if(e.defaultPrevented)return
+   if(e.key==='Escape'&&tools){closePanel();return}
+   if((e.target as Element|null)?.closest?.('[data-studio-chrome]'))return
    if(archiveOpen||tools||/TEXTAREA|INPUT|SELECT/.test((e.target as HTMLElement).tagName))return
    const cmd=e.ctrlKey||e.metaKey,k=e.key.toLowerCase()
    if(cmd&&['z','y','s','a'].includes(k)){e.preventDefault()
@@ -305,29 +309,59 @@ function App(){
  const chart=one?grid.map(g=>g[0]):grid[plotRow]
  const refCurve=chart.map((_,i)=>convert(cmp[offset+(one?i:plotRow*n+i)],scale))
  const ids=Array.from({length:rows*n},(_,i)=>i)
- const namedDialog=tools==='Поправки по смеси'||tools==='Калибровки A/B'||tools==='Паспорт ЭБУ'||tools==='Лаборатория карты'
+ const diagnosticsOpen=tools==='Диагностика DME31'
+ const namedDialog=diagnosticsOpen||tools==='Поправки по смеси'||tools==='Калибровки A/B'||tools==='Паспорт ЭБУ'||tools==='Лаборатория карты'
+ const diagnosticDialog=useRef<HTMLElement|null>(null)
+ useEffect(()=>{if(diagnosticsOpen)diagnosticDialog.current?.focus({preventScroll:true})},[diagnosticsOpen])
+ const workspaceArea:StudioArea=diagnosticsOpen?'diagnostics':archiveOpen?'logs':'maps'
+ function focusArea(area:StudioArea){
+  requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.studioHeader [data-studio-area="'+area+'"]')?.focus({preventScroll:true}))
+ }
+ function closePanel(){panel('');if(diagnosticsOpen)focusArea('diagnostics')}
+ function goArea(area:StudioArea){
+  if(area==='engine'){panel('');openEngine();return}
+  if(area==='logs'){showArchive();return}
+  setArchiveOpen(false)
+  if(area==='diagnostics'){panel('Диагностика DME31');return}
+  panel('')
+ }
+ const signal={linked,running,frame:!!f,receipt:!!ecuRpm||!!ecuIo||fresh.length>0,pair:!!view.pair,run:view.run,busy}
+ const mainState=shellState({...signal,archive:archiveOpen,archivePin:archiveIndex>=0,engineModel:false,engineOn:false})
  const tsv=()=>TableOps.tsv(grid.slice(r0,r1+1).map(g=>g.slice(c0,c1+1).map(String)))
- return <><main className={light?'classic':'night'} inert={engine&&!popup}>
- <header>
-  <div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span><small>2.0</small></div>
-  <div className="profile">BOSCH 405 <span>/</span> M50B25 <span>/</span> SW 7951{linked&&<b className="cpuClock">VM карт · 12 МГц</b>}</div>
-  <div className="space"/>{['Проект','Редактор XDF','Поиск карт','Диностенд','Диагностика DME31','Паспорт ЭБУ','Лаборатория карты'].map(t=><button className="tool" key={t} onClick={()=>panel(t)}>{t}</button>)}<button className="tool" onClick={()=>panel('О программе')}>Справка</button>
-  {themeSwitch}<button className="on" onClick={openEngine}>Двигатель ↗</button>
-  {linked&&<button className={running?'stop':'run'} disabled={busy} onClick={()=>power()}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
- </header>
- <nav className="bar">
-  <input hidden ref={file} type="file" onChange={e=>{if(e.target.files?.[0])read(e.target.files[0])}}/>
-  <button onClick={()=>choose('project')}><Glyph d="M2 15V4h6l2 2h7v3M2 16l3-7h14l-3 7Z"/>Открыть</button><button onClick={save}><Glyph d="M3 3h11l3 3v11H3ZM6 3v5h7V3M6 17v-6h8v6"/>Сохранить{dirty?' •':''}</button>
-  <button onClick={saveBin}><Glyph d="M3 12v5h14v-5M10 2v11m-4-4 4 4 4-4"/>Экспорт BIN</button><button onClick={()=>choose('compare')}><Glyph d="M2 4h6v12H2ZM12 4h6v12h-6ZM10 2v16"/>Сравнить…</button><button onClick={openHex}>HEX</button>
-  <em/><button onClick={()=>choose('xdf')}>Импорт XDF</button><button onClick={()=>panel('Калибровки A/B')}>Калибровки A/B</button><button onClick={()=>download('B25_Studio.xdf',linearXdf(book.defs))}>↓ XDF</button>
-  <em/><button disabled={!back.length} onClick={()=>history(true)}>↶ Отмена</button><button disabled={!forward.length} onClick={()=>history(false)}>↷ Повтор</button>
-  <em/><button aria-pressed={!archiveOpen} className={!archiveOpen?'on':''} onClick={()=>setArchiveOpen(false)}>Редактор</button>
-  <button aria-pressed={archiveOpen} className={archiveOpen?'on':''} onClick={showArchive}>Логи · архив</button>
-  <button className="experimentBtn" onClick={()=>panel('Карта → мотор')}>Карта → мотор</button>
-  <button className="experimentBtn" onClick={()=>panel('Поправки по смеси')}>Поправки по смеси</button>
-  <div className="space"/><div className="panelTools">
+ return <><main className={(light?'classic':'night')+' studioMain'} inert={engine&&!popup}>
+ <header className="studioHeader" data-studio-chrome="header">
+  <StudioBrand/><StudioNav area={workspaceArea} go={goArea}/>
+  <div className="studioHeaderRight">
+   <div className="panelTools studioDisplayTools" role="group" aria-label="Панели карт">
    {['Каталог карт','График каналов','Приборы VM'].map((name,i)=><button key={name} title={name} aria-label={name} aria-pressed={panes[i]} onClick={()=>{dockPanels(panes.map((v,j)=>j===i?!v:v));layout(k=>k+1)}}><Glyph d={'M2 3h16v14H2Z '+['M8 3v14M4 6h2M4 9h2M4 12h2','M2 12h16M4 9l4-3 4 3 4-4','M12 3v14M14 6h2M14 9h2M14 12h2'][i]}/></button>)}
-  </div><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
+  </div>
+   {linked&&<b className="cpuClock" title="Тактирование виртуального стенда карт">VM карт · 12 МГц</b>}
+   <button className="tool" onClick={()=>panel('Поиск карт')}>Поиск карт</button>
+   <details className="studioExtra"><summary>Ещё ▾</summary><div>
+    {['Проект','Редактор XDF','Диностенд','О программе'].map(t=><button type="button" key={t} onClick={e=>{
+      e.currentTarget.closest('details')?.removeAttribute('open');panel(t)
+     }}>{t==='О программе'?'Справка':t}</button>)}
+   </div></details>
+   {themeSwitch}{linked&&<button className={running?'stop':'run'} disabled={busy} onClick={()=>power()}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
+  </div>
+ </header>
+ <nav className="bar studioActionRail" aria-label="Файлы и инструменты проекта" data-studio-chrome="actions">
+  <input hidden ref={file} type="file" onChange={e=>{if(e.target.files?.[0])read(e.target.files[0])}}/>
+  <div className="studioActionGroup" role="group" aria-label="Проект">
+   <button onClick={()=>choose('project')}><Glyph d="M2 15V4h6l2 2h7v3M2 16l3-7h14l-3 7Z"/>Открыть</button><button onClick={save}><Glyph d="M3 3h11l3 3v11H3ZM6 3v5h7V3M6 17v-6h8v6"/>Сохранить{dirty?' •':''}</button>
+   <button onClick={saveBin}><Glyph d="M3 12v5h14v-5M10 2v11m-4-4 4 4 4-4"/>Экспорт BIN</button><button onClick={()=>choose('compare')}><Glyph d="M2 4h6v12H2ZM12 4h6v12h-6ZM10 2v16"/>Сравнить…</button><button onClick={openHex}>HEX</button>
+  </div><div className="studioActionGroup" role="group" aria-label="XDF">
+   <button onClick={()=>choose('xdf')}>Импорт XDF</button><button onClick={()=>panel('Калибровки A/B')} title="Сопоставление калибровок XDF A/B">Калибровки A/B</button><button onClick={()=>download('B25_Studio.xdf',linearXdf(book.defs))}>↓ XDF</button>
+  </div><div className="studioActionGroup" role="group" aria-label="Изменения">
+   <button disabled={!back.length} onClick={()=>history(true)}>↶ Отмена</button><button disabled={!forward.length} onClick={()=>history(false)}>↷ Повтор</button>
+   {archiveOpen&&<button aria-pressed={false} onClick={()=>goArea('maps')}>Редактор</button>}
+  </div><div className="studioActionGroup studioInvestigation" role="group" aria-label="Исследование">
+   <button onClick={()=>panel('Паспорт ЭБУ')}>Паспорт ЭБУ</button>
+   <button className="experimentBtn" aria-label="Карта → мотор" title="F0FC: предпросмотр влияния правки" onClick={()=>panel('Карта → мотор')}>Карта → мотор <small>F0FC</small></button>
+   <button aria-label="Лаборатория карты" onClick={()=>panel('Лаборатория карты')}>Лаборатория</button>
+   <button className="experimentBtn" onClick={()=>panel('Поправки по смеси')}>Поправки по смеси</button>
+  </div>
+  <div className="space"/><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
  </nav>
  <ArchiveLogger visible={archiveOpen} onLocate={openArchiveCell}/>
  <div hidden={archiveOpen} className={'desk'+(panes[0]?'':' noTree')+(panes[1]?'':' noPlot')+(panes[2]?'':' noMeters')}>
@@ -392,7 +426,7 @@ function App(){
    </>}
   </article>
   <aside className="right">
-   <div className="bar"><button onClick={openEngine}>Стенд M50B25 ↗</button><span className="space"/><small className={f?'green':''}>{f?'● LIVE':'● OFF'}</small></div>
+   <div className="bar"><button onClick={openEngine}>Стенд M50B25 ↗</button><span className="space"/><small>Виртуальный стенд</small></div>
    <div className="scroll"><div className="meter"><small>ОБОРОТЫ МОДЕЛИ</small><div><b>{f?Math.round(f.rpm):'—'}</b> об/мин</div><div className="track"><i style={{width:(f?f.rpm/68:0)+'%'}}/></div>
    <div className="pair mainMaf" title="Расчётное напряжение датчика, не ответ ЭБУ">ДМРВ модели <code>{f?f.model.mafV.toFixed(3)+' В':'—'}</code></div>
    <div className="state">{view.state}</div>
@@ -416,10 +450,10 @@ function App(){
    <div className="hist">{view.history.length?<><small>{f?'Последние события':'История сеанса'} · {view.run?.slice(0,8)}</small>{view.history.map(([a,t,pc,addr,v],i)=><button key={i} title={'PC '+hex(pc)+' · Такт '+t} onClick={()=>openCell(addr-32768)}><code>{maps[a-1].tag}</code><span>{hex(addr)}</span><b>{v}</b></button>)}</>:<p>Здесь появятся фактические чтения виртуального 405.</p>}</div></div>
   </aside>
  </div>
- <footer><span className="green">●</span> {base} <span>·</span> Только виртуальный стенд <span className="space"/>{archiveOpen||archiveIndex>=0?'Офлайн · архив':running&&view.pair?'Парный опыт F0FC · '+view.pair.slots+'/350':running?'VM использует сток':'Проект офлайн'} · {changed.length} изм. <span>│</span> База · {compare.slice(0,28)} <span>│</span> {active?'Сеанс '+view.run?.slice(0,8):'График · архив'}</footer>
+ <footer className="studioFooter"><StudioStatus state={mainState} changes={changed.length} compare={compare} dirty={dirty}/></footer>
  {note&&<div className="toast" role="status" onClick={()=>notify('')}>{note}</div>}
- {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)panel('')}}><section className={tools==='Диагностика DME31'?'dialog disWindow':tools==='Карта → мотор'?'dialog fuelWindow':tools==='Поправки по смеси'?'dialog mixtureWindow':tools==='Калибровки A/B'?'dialog calibrationWindow':tools==='Паспорт ЭБУ'?'dialog ecuExplorerDialog':tools==='Лаборатория карты'?'dialog mapImpactDialog':'dialog'} role={namedDialog?'dialog':undefined} aria-label={namedDialog?tools:undefined}>
-  <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={()=>panel('')}>Закрыть ×</button></div><div className="inside">
+ {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)closePanel()}}><section ref={diagnosticsOpen?diagnosticDialog:undefined} tabIndex={diagnosticsOpen?-1:undefined} className={tools==='Диагностика DME31'?'dialog disWindow':tools==='Карта → мотор'?'dialog fuelWindow':tools==='Поправки по смеси'?'dialog mixtureWindow':tools==='Калибровки A/B'?'dialog calibrationWindow':tools==='Паспорт ЭБУ'?'dialog ecuExplorerDialog':tools==='Лаборатория карты'?'dialog mapImpactDialog':'dialog'} role={namedDialog?'dialog':undefined} aria-label={namedDialog?tools:undefined}>
+  <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={closePanel}>Закрыть ×</button></div><div className="inside">
   {tools==='Карта → мотор'&&<FuelLab vm={vm}/>}
   {tools==='Поправки по смеси'&&<MixtureCorrections/>}
   {tools==='Калибровки A/B'&&<CalibrationReview/>}
@@ -442,6 +476,12 @@ function App(){
    <table><thead><tr><th>Карта</th><th>Название</th><th>Байт</th><th>Режимов</th></tr></thead><tbody>{maps.map((a,i)=><tr key={a.tag} onClick={()=>{pick(i+1);panel('')}}><td>{a.tag}</td><td>{h(a)}</td><td>{totals[i].toLocaleString('ru')}</td><td>{evidence.filter(r=>r[8]===a.tag&&+r[11]>0).length}/8</td></tr>)}</tbody></table></>}
   </div></section></div>}
  </main>
- {engineMounted&&<Engine visible={engine} light={light} themeSwitch={themeSwitch} vm={vm} staged={staged} send={send} power={power} pick={openCell} close={()=>{dock(null);display(false)}} popup={popup} dock={dock}/>}</>
+ {engineMounted&&<Engine visible={engine} light={light} themeSwitch={themeSwitch} vm={vm} staged={staged} send={send} power={power} pick={openCell} close={()=>{dock(null);display(false)}} popup={popup} dock={dock}
+  workspaceNavigation={leave=><><StudioBrand compact/><StudioNav area="engine" docked go={area=>{
+    if(area==='engine')return
+    leave();goArea(area);if(popup)window.focus();if(area!=='diagnostics')focusArea(area)
+   }}/></>}
+  workspaceStatus={(engineModel,engineOn,engineLabel)=><StudioStatus compact changes={changed.length} compare={compare}
+   state={shellState({...signal,archive:false,archivePin:false,engineModel,engineOn,engineLabel})}/>}/>}</>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
