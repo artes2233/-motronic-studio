@@ -1,3 +1,4 @@
+import {defaultPrestart,readyTemperatures,StartProfile,DraftTemps,preparing} from './b25Prestart'
 import StartLifecyclePanel from './StartLifecyclePanel'
 import DynoPanel from './DynoPanel'
 import VmTorqueView from './VmTorqueView'
@@ -60,12 +61,15 @@ function Trend({samples}:{samples:Reading[]}){
  }
  return <div className="engineChart"><div><span>Обороты · 0–7000</span><span>Газ · 0–100 %</span><small>{samples.at(-1)?.model.holdRpm?'Пунктир — цель　·　':''}12 с</small></div><svg viewBox="0 0 800 80" preserveAspectRatio="none"><path d={rows.map((a,i)=>a.model.holdRpm?((!i||!rows[i-1].model.holdRpm||a.tick-rows[i-1].tick>6800000?'M':'L')+((1+(a.tick/8e6-end)/span)*800).toFixed(1)+' '+(75-a.model.holdRpm*.01)):'').join(' ')} stroke="#6fe1ac" strokeDasharray="6 4" fill="none" vectorEffect="non-scaling-stroke"/>{(['rpm','pedal'] as const).map((k,i)=><path key={k} d={path(k)} stroke={i?'#f4bd65':'#5dd8ed'} strokeWidth="1.6" fill="none" vectorEffect="non-scaling-stroke"/>)}</svg></div>
 }
-type Props={light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:(profile?:'start'|'startiacplus'|'startiacminus'|'startcoupled'|'startcoupledgeo')=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
+type Props={light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:(profile?:StartProfile,temperatures?:DraftTemps)=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
 export default function Engine({visible,light,themeSwitch,vm,staged,send,power,pick,close,popup,dock}:Props){
  const [labStart,setLabStart]=useState(false)
  const {view,running,busy,call}=vm
+ const [prepareTemps,selectPrestart]=useState(false),[preDraft,editPreDraft]=useState<DraftTemps>({...defaultPrestart})
+ const pausedForPrestart=running&&preparing(view.prestart)
  const [dynoOpen,showDyno]=useState(false)
- const [iacProfile,pickIacProfile]=useState<'start'|'startiacplus'|'startiacminus'|'startcoupled'|'startcoupledgeo'>('start')
+ const [iacProfile,pickIacProfile]=useState<StartProfile>('start')
+ const mayPrepare=linked&&!running&&iacProfile==='start'&&prepareTemps
  const [solo,local]=useState(!linked),[on,start]=useState(!linked),[paused,freeze]=useState(false),[rate,speed]=useState(1)
  const [input,change]=useState([0,11,20,3000]),[sim,adjust]=useState<Conditions>({}),[last,update]=useState<Reading|null>(null)
  const [hint,hintText]=useState(''),[snap,flash]=useState(false)
@@ -186,7 +190,7 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  useEffect(()=>{if(!only&&!running)cancel()},[only,running,view.run])
  function switchPower(){
   cancel()
-  if(!only){power(iacProfile);return}
+  if(!only){power(iacProfile,mayPrepare?preDraft:undefined);return}
   if(!on){plant.current=warmPlant();log.current=[];crank.current=false}
   change([0,input[1],input[2],input[3]]);update(null);freeze(false);start(!on)
  }
@@ -209,12 +213,12 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
   const rows=log.current.map(x=>['M50_MODEL',x.tick/8e6,x.rpm,x.pedal,x.load,x.air,x.ect,...keys.map(k=>x.model[k]),...flags.map(k=>+x.model[k])].join(','))
   download('M50_model.csv',['source,time_s,model_rpm,pedal_pct,manual_load_pct,air_C,model_ect_C,'+[...keys,...flags].join(','),...rows].join('\r\n'))
  }
- const disabled=!only&&!running
+ const disabled=!only&&(!running||pausedForPrestart)
  function slider(name:string,v:number,unit:string,min:number,max:number,fn?:(n:number)=>void,reset?:()=>void,step=1){
   return <div className="engSlider"><div><span>{name}</span>{reset&&<button onClick={reset}>Авто</button>}<b>{num(v,step===1?0:1)} {unit}</b></div>
    <input aria-label={name} type="range" step={step} min={min} max={max} value={v} disabled={disabled||!fn} onChange={e=>fn?.(+e.target.value)}/></div>
  }
- const state=paused&&only?'Пауза':!live?'Выключен':!f?'Ожидание':m?.starter?'Пуск':m?.running?'Работает':'Заглох'
+ const state=pausedForPrestart?'Подготовка B25':paused&&only?'Пауза':!live?'Выключен':!f?'Ожидание':m?.starter?'Пуск':m?.running?'Работает':'Заглох'
  const hits=view.hits.slice().sort((a,b)=>b[1]-a[1])
  const kw=f?f.model.torque*f.rpm*Math.PI/30000:undefined
  const appliedHold=m?.holdRpm??0,holdPending=f!==null&&hold!==appliedHold
@@ -232,10 +236,10 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <div className="engBar">
  <span className={'engStatus '+(f?'litState':'')}>● {state}</span>
  {linked&&<select aria-label="Источник стенда" value={only?'local':'vm'} disabled={live||busy} onChange={e=>{cancel();local(e.target.value==='local')}}><option value="vm">Виртуальный 405</option><option value="local">Только модель</option></select>}
- {linked&&!only&&<select aria-label="Профиль виртуального двигателя" value={iacProfile} disabled={live||busy} onChange={e=>pickIacProfile(e.target.value as typeof iacProfile)}>
+ {linked&&!only&&<select aria-label="Профиль виртуального двигателя" value={iacProfile} disabled={live||busy} onChange={e=>pickIacProfile(e.target.value as StartProfile)}>
   <option value="start">РХХ: модель</option><option value="startiacplus">Опыт РХХ: HSO3−HSO2</option><option value="startiacminus">Опыт РХХ: HSO2−HSO3</option><option value="startcoupled">Контур 7951 · гипотезы топлива и искры</option><option value="startcoupledgeo">Контур 7951 · геометрический подхват LG1 (модель)</option></select>}
- <button className={'ignition '+(live?'fired':'')} disabled={!only&&busy} onClick={switchPower}><i/>{live?'Зажигание':only?'Пуск модели':'Пуск VM'}</button>
- <button className="starter" title="Прокрутка при оборотах ниже 500" disabled={!live||(!only&&busy)||!!f&&f.rpm>=500} onClick={()=>{if(only)crank.current=true;else call('crank/'+view.run)}}>↻ Стартер</button>
+ <button className={'ignition '+(live?'fired':'')} disabled={!only&&(busy||mayPrepare&&!readyTemperatures(preDraft))} onClick={switchPower}><i/>{live?'Зажигание':only?'Пуск модели':mayPrepare?'Подготовить VM':'Пуск VM'}</button>
+ <button className="starter" title="Прокрутка при оборотах ниже 500" disabled={!live||(!only&&busy)||!!f&&f.rpm>=500||pausedForPrestart&&(!f||view.prestart?.phase!=='APPLIED_AT_REST')} onClick={()=>{if(only)crank.current=true;else call('crank/'+view.run)}}>↻ Стартер</button>
  <button className="engStop" aria-label="Стоп" disabled={!live||(!only&&busy)} onClick={switchPower}>■ Стоп</button>
  {only?<><button disabled={!on} onClick={()=>freeze(!paused)}>{paused?'Продолжить':'Пауза'}</button><button disabled={!on||!paused} onClick={advance}>Шаг 40 мс</button>
  {[1,2].map(r=><button key={r} className={r===rate?'picked':''} onClick={()=>speed(r)}>{r}×</button>)}</>:<span className="dataState">{view.state}</span>}
@@ -246,6 +250,18 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <div className="engineBody">
  <div className="engLeft">
  <div className="engBox env"><div className="engHead">Условия и нагрузка</div>
+ {linked&&!only&&(iacProfile==='start'||view.prestart)&&<div className="engineRecording">
+  <fieldset disabled={running||busy}>
+   <legend>Подготовка виртуального B25</legend>
+   <label><input type="checkbox" checked={prepareTemps} onChange={e=>selectPrestart(e.target.checked)}/> Задать температуры до стартера</label>
+   {prepareTemps&&<div><label>ОЖ <input aria-label="Начальная ОЖ B25" type="number" min={0} max={100} step={1} value={preDraft.coolant} onChange={e=>editPreDraft({...preDraft,coolant:e.target.value})}/> °C</label>
+   {' '}<label>Впуск <input aria-label="Начальный впуск B25" type="number" min={0} max={50} step={1} value={preDraft.intake} onChange={e=>editPreDraft({...preDraft,intake:e.target.value})}/> °C</label></div>}
+  </fieldset>
+  <small>{view.prestart?.phase==='APPLIED_AT_REST'?'Принято окно при 0 об/мин. Теперь можно включить стартер.':
+   view.prestart?.phase==='WAITING_FRAME'?'Ожидание свежего окна без прокрутки.':
+   view.prestart?.phase==='STARTER_SELECTED'?'Начальные условия были внесены до прокрутки.':'По умолчанию +82 °C / +20 °C. Подготовка не запускает стартер.'}</small>
+  {view.prestart&&<small data-id="b25-prestart">Начальные условия модели: ОЖ {view.prestart.requestedCoolantC} °C, впуск {view.prestart.requestedIntakeC} °C. Не ответ ЭБУ.</small>}
+ </div>}
  <details className="engineRecording"><summary>Источник звука: {soundOrigin||'Рядная шестёрка'}</summary>
 
  <label>Свой WAV / MP3 <input type="file" accept="audio/wav,audio/mpeg,audio/ogg,audio/mp4,.wav,.mp3,.m4a,.ogg" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void loadRecording(file)}}/></label>

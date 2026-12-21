@@ -42,6 +42,7 @@ const api=http.createServer((q,p)=>{
   const stop=async()=>{await engine.getByRole('button',{name:'Стоп',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.engineShell select[aria-label="Профиль виртуального двигателя"]')?.disabled);};
   a.equal(await pick.inputValue(),'start');
   await b('Пуск VM').click();await engine.getByText('860',{exact:false}).first().waitFor();a.equal(await panel.count(),0);a.match(await afr.innerText(),/14\.30/);await stop();
+  await engine.getByRole('checkbox',{name:'Задать температуры до стартера'}).check();
   await pick.selectOption('startcoupled');await b('Пуск VM').click();await panel.locator('xpath=self::*[@data-status="ACTIVE_HYPOTHESIS"]').waitFor();
   a.match(await afr.innerText(),/14\.30/);await stop();
   await pick.selectOption('startcoupledgeo');await b('Пуск VM').click();await panel.locator('xpath=self::*[@data-status="ACTIVE_HYPOTHESIS"]').waitFor();

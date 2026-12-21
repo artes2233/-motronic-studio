@@ -20,6 +20,7 @@ internal sealed class ReadBlock {
  internal object Model;
  internal int[] Ram;
  internal BodyHit[] Hits;
+ internal bool PreparedAtRest;
  internal IacWindowReceipt Iac;
  internal LogicalIoWindowReceipt LogicalIo;
 }
@@ -49,15 +50,27 @@ internal sealed class MapMonitor {
  readonly int[] rates=new int[100];
  readonly BodyHit[] last=new BodyHit[100];
  internal readonly string Id=Guid.NewGuid().ToString("N");
- int Pedal,Load=11,Intake=20,Hold;
+ internal readonly B25Prestart InitialTemperatures;
+ int Pedal,Load=11,Intake=B25Prestart.DefaultIntakeC,Hold;
+ volatile bool waitingPrestart;
  internal void SetInputs(int p,int l,int a,int hold){
   Data.Need(p>=0&&p<=100&&l>=0&&l<=60&&a>=0&&a<=50&&(hold==0||hold>=800&&hold<=6400),"Параметр вне диапазона");
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
   Data.Need(IacHypothesis==0||hold==0,"Опыт РХХ требует свободных оборотов");
 #endif
-  lock(sync){Pedal=p;Load=l;Intake=a;Hold=hold;}
+  lock(sync){
+   Data.Need(!waitingPrestart,"Условия подготовки заморожены до стартера");
+   Pedal=p;Load=l;Intake=a;Hold=hold;
+  }
  }
  internal volatile bool Crank=true;
+ internal void RequestCrank(){
+  lock(sync){
+   Data.Need(!InitialTemperatures.Requested||!Stop&&!done&&latest!=null&&clock.ElapsedMilliseconds-latest.Received<850,
+    "Дождитесь подтверждённого окна подготовки B25");
+   Crank=true;
+  }
+ }
  internal volatile bool Stop;
  readonly VmFailureTape diagnostic=new VmFailureTape(MapClock.NativeHz);
  string requestedStop="none";
@@ -66,8 +79,16 @@ internal sealed class MapMonitor {
  object terminalEvidence;
  string state="Ожидание виртуального ЭБУ";
  ReadBlock latest;
- internal MapMonitor(Stock s,MapBodyIndex ix){
+ internal MapMonitor(Stock s,MapBodyIndex ix,B25Prestart init=null){
   Data.Need(ix.VerifyB25(s),"Нужен проверенный профиль B25");stock=s;index=ix;
+  InitialTemperatures=init??B25Prestart.Regular;Intake=InitialTemperatures.IntakeC;
+  waitingPrestart=InitialTemperatures.Requested;Crank=!waitingPrestart;
+ }
+ internal object PrestartView(ReadView v){
+  if(!InitialTemperatures.Requested)return null;
+  var phase=v.Done?"CLOSED":v.Block==null?(waitingPrestart?"WAITING_FRAME":"STARTER_SELECTED"):(v.Block.PreparedAtRest?"APPLIED_AT_REST":"STARTER_SELECTED");
+  return new{source="HOST_MODEL_INPUTS",run=Id,requestedCoolantC=InitialTemperatures.CoolantC,requestedIntakeC=InitialTemperatures.IntakeC,
+   phase=phase,slot=phase=="APPLIED_AT_REST"?(long?)v.Block.Slot:null};
  }
  internal ReadView View(){
   lock(sync){
@@ -121,7 +142,7 @@ internal sealed class MapMonitor {
   var iac=new IacReceiptReader(false);
   var logicalIo=new LogicalIoReceiptReader(false);
 #endif
-  var model=new ApproxM50(ntc);model.ResetStationary(82);
+  var model=new ApproxM50(ntc);InitialTemperatures.Apply(model);
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
   Data.Need(IacHypothesis==0||approvedReceipts,"Для опыта РХХ требуются подтверждённые окна VM");
   model.IacHypothesis=IacHypothesis;
@@ -143,13 +164,14 @@ internal sealed class MapMonitor {
     }
     return;
    }
-   if(Crank){Crank=false;if(model.Rpm<500)startUntil=slot+50;}
+   if(Crank){Crank=false;if(model.Rpm<500){waitingPrestart=false;startUntil=slot+50;}}
+   bool preparedAtRest=waitingPrestart;
    if(model.Rpm>650)startUntil=0;
    model.Starter=slot<startUntil;
    int pedal,load,intake,hold;lock(sync){pedal=Pedal;load=Load;intake=Intake;hold=Hold;}
    model.Set(pedal,intake);model.Load=load;model.HoldRpm=hold;
    if(coupling!=null)model.CoupledActuation=coupling.Next(Id,slot,previous,previousIo,previousAngle,model.CylinderAirflow,model.Rpm);
-   for(int i=0;i<4;i++)model.Step(.01,null);
+   if(!preparedAtRest)for(int i=0;i<4;i++)model.Step(.01,null);
    long rpm=(long)Math.Round(model.Rpm*1000);
    if(coupling!=null)Data.Need(rpm>=0&&rpm<=6800000,"Модель вышла за рабочий диапазон наблюдателя");
    int[] raw=model.RawNow();
@@ -166,7 +188,7 @@ internal sealed class MapMonitor {
     Data.Need(a.Length==15&&a[0]=="S"&&N(a[1],long.MaxValue)==slot&&N(a[2],long.MaxValue)==previous
      &&N(a[5],6800000)==rpm&&N(a[6],99)==hits.Count,"Повреждён кадр VM");
     var b=new ReadBlock{Slot=slot,Start=previous,End=N(a[3],long.MaxValue),Steps=N(a[4],long.MaxValue),Pedal=pedal,Load=load,Intake=intake,
-     Rpm=rpm/1000.0,Ect=model.Ect,
+     Rpm=rpm/1000.0,Ect=model.Ect,PreparedAtRest=preparedAtRest,
      Model=new{holdRpm=model.HoldRpm,brakeNm=model.BrakeNm,mafV=model.MAFv,tpsV=model.TpsV,battery=model.Ubatt,o2=model.O2,afr=model.Afr,
        spark=model.Spark,injector=model.Injector,torque=model.Torque,idle=model.Iacv,dwell=model.Dwell,
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC

@@ -1,3 +1,4 @@
+import {startOperation,StartProfile,DraftTemps,preparing} from './b25Prestart'
 import MapImpactLab from './MapImpactLab'
 import MixtureCorrections from './MixtureCorrections'
 import CalibrationReview from './CalibrationReview'
@@ -247,7 +248,7 @@ function App(){
  const allGroups=Array.from(new Set([...Object.keys(groups),...maps.map(a=>a.category)]))
  const queued=useRef<{run:string,v:number[]}|null>(null)
  const vmNow=useRef(vm);vmNow.current=vm
- const send=(v:number[])=>{stage(v);if(running&&view.run)queued.current={run:view.run,v}}
+ const send=(v:number[])=>{if(running&&preparing(view.prestart))return;stage(v);if(running&&view.run)queued.current={run:view.run,v}}
  useEffect(()=>{
   if(!running){queued.current=null;return}
   const t=window.setInterval(()=>{
@@ -259,11 +260,13 @@ function App(){
   return ()=>clearInterval(t)
  },[running,view.run])
  const openEngine=()=>{if(running&&view.pair){panel("Карта → мотор");return}if(popup&&!popup.closed)popup.focus();else{setEngineMounted(true);display(true)}}
- function power(profile:'start'|'startiacplus'|'startiacminus'|'startcoupled'|'startcoupledgeo'='start'){
+ function power(profile:StartProfile='start',temperatures?:DraftTemps){
   if(!linked){openEngine();return}
   queued.current=null
-  if(!running){stage([0,11,20,0]);setKnown(false)}
-  call(running?'stop/'+view.run:profile)
+  if(running){call('stop/'+view.run);return}
+  const next=startOperation(profile,temperatures)
+  if(!next)return
+  stage([0,11,next.air,0]);setKnown(false);call(next.path)
  }
  const active=!!view.run
  const jump=(i:number)=>{scope(i);panel('Сравнение BIN')}
