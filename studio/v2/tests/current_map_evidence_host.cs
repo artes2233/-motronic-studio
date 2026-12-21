@@ -33,13 +33,6 @@ internal static class Data {
  internal static int Int(object o){return Convert.ToInt32(o);}
 }
 internal static class MonitorPin {internal const string Sha="synthetic";}
-internal sealed class VmFailureTape {
- internal VmFailureTape(int hz){}
- internal void SentOff(){}
- internal void Sent(long slot,string input){}
- internal void Confirm(long slot,string line){}
- internal void QueueSave(string id,string[] pins,DateTime utc,string kind,string request,Tuple<string,uint?,string> exit,Action<bool> callback){throw new NotSupportedException();}
-}
 internal sealed class ApproxM50 {
  internal ApproxM50(int[] ntc){}
  internal void ResetStationary(int t){}

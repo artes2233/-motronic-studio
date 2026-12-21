@@ -82,7 +82,7 @@ jobs:
       - name: Check current map evidence host producer (synthetic)
         run: |
           $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-          $sources = @('host/MapMonitor.cs', 'host/MapClock.cs', 'host/IacReceiptReader.cs', 'host/LogicalIoReceiptReader.cs', 'tests/current_map_evidence_host.cs') | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
+          $sources = @('host/MapMonitor.cs', 'host/MapClock.cs', 'host/IacReceiptReader.cs', 'host/LogicalIoReceiptReader.cs', 'host/VmFailureTape.cs', 'tests/current_map_evidence_host.cs') | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
           & $csc /nologo /codepage:65001 /target:exe /out:CurrentMapEvidenceHostTest.exe /reference:System.Web.Extensions.dll @sources
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./CurrentMapEvidenceHostTest.exe
