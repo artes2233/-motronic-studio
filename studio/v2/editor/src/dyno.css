@@ -1,0 +1,10 @@
+.dynoPanel{padding:clamp(12px,2.5vw,24px);background:var(--bg,#171d25);color:var(--text,#e3ecf2);font-size:14px;min-height:100vh;width:100%;box-sizing:border-box;overflow:auto;position:relative;z-index:10}
+.dynoPanel header{display:flex;align-items:center;gap:16px;margin-bottom:18px}.dynoPanel h2{margin:0 0 2px;font-size:21px}.dynoPanel small{opacity:.82}.dynoLayout{display:grid;grid-template-columns:minmax(235px,310px) minmax(0,780px);gap:16px}
+.dynoSetup,.dynoRead{border:1px solid #435563;border-radius:10px;padding:12px;min-width:0}
+.dynoSetup label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}.dynoSetup input[type=number]{width:85px}.dynoSetup select{max-width:145px}
+.dynoSetup .dynoRange{display:grid;grid-template-columns:1fr;gap:2px;margin:8px 0}.dynoRange b{float:right;color:#80d9e9}
+.dynoSetup summary{cursor:pointer;margin:10px 0}.dynoActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.dynoMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.dynoMetrics div{padding:8px;border:1px solid #435563;border-radius:6px}.dynoMetrics strong{display:block;margin-top:2px;font-size:18px}.dynoMetrics strong small{font-size:11px}
+.dynoRead figure{margin:7px 0}.dynoRead figure svg{display:block;width:100%;height:52px;background:#172431;border-radius:5px}.dynoRead figcaption{font-size:11px;opacity:.8}
+.dynoLegend{display:flex;gap:16px;margin-top:8px;font-size:12px;color:#57c8e8}.dynoLegend span+span{color:#e9aa5b}.dynoPanel input:disabled{opacity:.45}
+@media(max-width:700px){.dynoLayout{grid-template-columns:1fr}.dynoMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

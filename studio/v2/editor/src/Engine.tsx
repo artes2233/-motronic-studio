@@ -1,3 +1,7 @@
+import StartLifecyclePanel from './StartLifecyclePanel'
+import DynoPanel from './DynoPanel'
+import VmTorqueView from './VmTorqueView'
+import {advanceTorque} from './torqueBalance'
 import {stockVmIac,stockVmLogicalIo} from './stockVmObservations'
 import React,{useState,useEffect,useRef} from 'react'
 import {createPortal} from 'react-dom'
@@ -58,7 +62,9 @@ function Trend({samples}:{samples:Reading[]}){
 }
 type Props={light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:(profile?:'start'|'startiacplus'|'startiacminus')=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
 export default function Engine({visible,light,themeSwitch,vm,staged,send,power,pick,close,popup,dock}:Props){
+ const [labStart,setLabStart]=useState(false)
  const {view,running,busy,call}=vm
+ const [dynoOpen,showDyno]=useState(false)
  const [iacProfile,pickIacProfile]=useState<'start'|'startiacplus'|'startiacminus'>('start')
  const [solo,local]=useState(!linked),[on,start]=useState(!linked),[paused,freeze]=useState(false),[rate,speed]=useState(1)
  const [input,change]=useState([0,11,20,3000]),[sim,adjust]=useState<Conditions>({}),[last,update]=useState<Reading|null>(null)
@@ -118,7 +124,7 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
    if(request===audioRequest.current){setSound(false);hintText('Браузер не разрешил запустить звук')}
   }finally{if(request===audioRequest.current)pending(false)}
  }
- useEffect(()=>{audio.current?.update(f,sound&&live&&!(only&&paused),volume)},[f,sound,live,paused,only,volume])
+ useEffect(()=>{audio.current?.update(f,sound&&live&&!dynoOpen&&!(only&&paused),volume)},[f,sound,live,paused,only,volume,dynoOpen])
  useEffect(()=>()=>{++audioRequest.current;audio.current?.close();audio.current=null},[])
  const cfg=only?input:staged,buf=only?log.current:vm.samples
  const hold=cfg[3]||0
@@ -142,10 +148,10 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
   crank.current=false;log.current.push(x);if(log.current.length>12000)log.current.shift();update(x)
  }
  useEffect(()=>{
-  if(!only||!on||paused)return
+  if(!only||!on||paused||labStart||dynoOpen)return
   const id=window.setInterval(()=>{advance();if(rate===2)advance()},40)
   return ()=>window.clearInterval(id)
- },[only,on,paused,rate])
+ },[only,on,paused,rate,labStart,dynoOpen])
  function cancel(){window.clearTimeout(timer.current);timer.current=0;flash(false)}
  function setGas(v:number){cancel();set(0,v)}
  function set(i:number,v:number){
@@ -204,10 +210,11 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
   Math.abs(f.rpm-appliedHold)<=2&&f.model.brakeNm>0?'Удержание':f.model.brakeNm>0?'Подвод':'Ниже цели'
  const setpoint=holdPending?'Запрос '+(hold||'ручной')+' · факт '+(appliedHold||'ручной'):
   appliedHold?'Цель '+appliedHold:hold?'Запрос '+hold:'Ручной режим'
+ if(dynoOpen&&only&&visible){const panel=<DynoPanel close={()=>showDyno(false)}/>;return popup?createPortal(panel,popup.document.body):panel}
  const ui=<div className={light?'engineShell classicEngine':'engineShell'}><div className="enginePanel">
  <div className="engTop"><div className="brand"><i/><i/><i/><strong>MOTRONIC</strong><span>STUDIO</span></div>
  <button onClick={leave}>← Карты</button><strong>Виртуальный двигатель</strong><div className="space"/>
- {themeSwitch}<button onClick={save} disabled={!buf.length}>↓ CSV</button><button onClick={separate}>{popup?'Вернуть в Studio':'Отдельное окно ↗'}</button></div>
+ <button disabled={running||busy} onClick={()=>{setSound(false);audio.current?.update(null,false,0);setLabStart(true)}}>Пуск и прогрев</button>{themeSwitch}{only&&<button onClick={()=>{setSound(false);audio.current?.update(null,false,0);showDyno(true)}}>Динамометр</button>}<button onClick={save} disabled={!buf.length}>↓ CSV</button><button onClick={separate}>{popup?'Вернуть в Studio':'Отдельное окно ↗'}</button></div>
  <div className="engBar">
  <span className={'engStatus '+(f?'litState':'')}>● {state}</span>
  {linked&&<select aria-label="Источник стенда" value={only?'local':'vm'} disabled={live||busy} onChange={e=>{cancel();local(e.target.value==='local')}}><option value="vm">Виртуальный 405</option><option value="local">Только модель</option></select>}
@@ -241,7 +248,7 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  {m?.idleControl==='VM_LOGIC_EXPERIMENT'&&<small>Две логические линии VM · полярность и расход не откалиброваны</small>}
  {m?.idleControl==='MODEL_FALLBACK'&&!only&&<small>Опыт РХХ не активен: нужны тёплый ХХ и свежее окно VM</small>}
  <div className="dynoHold">
- <div><button className={hold?'picked':''} aria-pressed={!!hold} disabled={disabled||(!only&&m?.idleControl!==undefined&&m.idleControl!=='MODEL_LEGACY')} onClick={()=>set(3,hold?0:target)}>{hold?'✓ ':''}Удержание</button>
+ <div><button className={hold?'picked':''} aria-pressed={!!hold} disabled={disabled||!!(only&&sim.balanceStep)||(!only&&m?.idleControl!==undefined&&m.idleControl!=='MODEL_LEGACY')} onClick={()=>set(3,hold?0:target)}>{hold?'✓ ':''}Удержание</button>
  <input aria-label="Цель удержания" type="number" min={800} max={6400} step={1} value={draft} onChange={e=>write(e.target.value)} onBlur={applyGoal} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/><span>об/мин</span></div>
  <input aria-label="Целевые обороты" type="range" min={800} max={6400} step={50} value={target} onChange={e=>goal(+e.target.value)}/>
  </div>
@@ -252,6 +259,8 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  {only||f?slider('Напряжение',only?sim.volts??m?.battery??12.6:m!.battery,'В',9,16,only?v=>adjust({...sim,volts:v}):undefined,only&&sim.volts!==undefined?()=>adjust({...sim,volts:undefined}):undefined,.1):<div>Напряжение　—</div>}
  </div></div>
  {only?<div className="engBox engFaults"><div className="engHead">Опыты с моделью <button onClick={()=>adjust({})}>Сброс</button></div>
+ <button role="switch" aria-checked={!!sim.balanceStep} onClick={()=>{if(!sim.balanceStep)set(3,0);adjust({...sim,balanceStep:sim.balanceStep?undefined:advanceTorque,cutFuel:false,cutSpark:false})}}><i/>Баланс момента · без удержания оборотов</button>
+ {sim.balanceStep&&<>{(['cutFuel','cutSpark'] as const).map((k,i)=><button key={k} role="switch" aria-checked={!!sim[k]} onClick={()=>adjust({...sim,[k]:!sim[k]})}><i/>{['Отключить топливо','Отключить искру'][i]}</button>)}</>}
  {(['leak','noLambda','retard','fan'] as const).map((k,i)=><button key={k} role="switch" aria-checked={!!sim[k]} onClick={()=>adjust({...sim,[k]:!sim[k]})}><i/>{['Дополнительный воздух','Отключить λ-коррекцию','Сдвиг зажигания −6°','Включить вентилятор'][i]}</button>)}</div>:
  <div className="engBox mapReads"><div className="engHead">Чтения VM · {hits.length} карт</div>
  <div>{hits.length?hits.map(([id,t,pc,addr,raw,,,rate])=><button key={id} title={maps[id-1].title+' · PC '+hex(pc)+' · '+t} onClick={()=>{pick(addr-32768);if(!popup)leave();else window.focus()}}><b>{maps[id-1].tag}</b><code>{hex(addr)}</code><span>{raw} RAW</span><small>{rate} Б/с</small></button>):<p>Здесь появятся чтения карт виртуального 405 за последнюю секунду.</p>}</div></div>}
@@ -273,7 +282,8 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <div className="metrics">
  <div className="engineRPM"><div className="rpmTitle">Обороты модели <span data-id="setpoint">{setpoint}</span></div><b data-id="rpm">{num(f?.rpm,0)} <small>об/мин</small></b><div className="revbar"><i style={{width:(f?f.rpm/68:0)+'%'}}/>{!!hold&&<b className="revMarker" style={{left:hold/68+'%'}}/>}</div></div>
  {!only&&<div data-id="ecu-rpm" className="rpmTitle" title="Снимок CD × 40. Не штатный ответ диагностики.">Обороты ЭБУ (VM RAM)<b>{ecuRpm?ecuRpm.rpm+' об/мин':'—'}</b><small>{ecuRpm?'CD '+hex(ecuRpm.raw,2):'Нет свежего кадра'}</small></div>}
- <div className="split"><div>Момент<b>{num(m?.torque)} <small>Н·м</small></b></div><div>Мощность<b>{num(kw===undefined?undefined:kw/.73549875)} <small>л.с.</small></b></div></div>
+ {only&&m?.balance&&<div className="srcNote">Расчёт модели, не показания ЭБУ. На валу после потерь и нагрузки: {num(m.balance.netNm)} Н·м. Работа сгорания: {num(m.balance.combustionJ,2)} Дж за последний шаг 10 мс.</div>}
+ <div className="split"><div>{only&&m?.balance?'Момент сгорания':'Момент'}<b>{num(m?.torque)} <small>Н·м</small></b></div><div>Мощность<b>{num(kw===undefined?undefined:kw/.73549875)} <small>л.с.</small></b></div></div>
  <div className="engineAfr">Состав смеси<b>{m?.fuelCut?'—':num(m?.afr,2)} <small>AFR</small></b><span>λ　{m&&!m.fuelCut?num(m.afr/14.7,3):'—'}　·　{!m?'—':m.fuelCut?'Подача отключена':'Подача топлива'}</span></div>
  <div>Впрыск и РХХ (модель)<div className="engPair"><strong>{num(m?.injector,2)} мс</strong><strong data-id="iac-model-opening" title="Управляющая величина модели РХХ, не ШИМ обмоток">{m?num(m.idle)+' %':'—'}</strong></div>
  {!only&&<div data-id="iac-vm-windings" data-status={iac?'OBSERVED':'UNOBSERVED'} title="Логические уровни IOS0. Не ток обмоток и не положение клапана.">
@@ -281,6 +291,7 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <div className="engPair"><strong>HSO2: {num(iac.hso2.highPct)} % HIGH · {iac.hso2.edges} фронтов</strong></div>
  <div className="engPair"><strong>HSO3: {num(iac.hso3.highPct)} % HIGH · {iac.hso3.edges} фронтов</strong></div></>:
  <small>Обмотки РХХ: нет данных</small>}</div>}</div>
+ {!only&&<VmTorqueView view={view}/>}
  {!only&&<div data-id="logical-vm-outputs" data-status={logical?'OBSERVED':'UNOBSERVED'} title="События виртуальной платы; не сигнал форсунки, не искра и не её угол.">
  {logical?<><small>Логические события VM · окно {num(logical.windowMs)} мс</small>
  <div className="engPair"><strong>6040: принято {logical.fuelAccepted} · {logical.fuelRaw===null?'—':logical.fuelRaw+' RAW'}</strong></div>
@@ -294,5 +305,6 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <div className="engFoot"><span>{hint||(only?'Автономная модель · без прошивки':'VM 405 · '+(view.run?.slice(0,8)||'нет сеанса'))}</span>
  <div className="space"/>{only?'Тяните педаль вверх или нажмите на шкалу':'Чтения карт из VM · приборы по модели'}<div className="space"/><span>Расчёт M50B25 · шаг 10 мс</span></div>
  </div></div>
- return !visible?null:popup?createPortal(ui,popup.document.body):ui
+ const screen=labStart&&!running?<StartLifecyclePanel close={()=>setLabStart(false)}/>:ui
+ return !visible?null:popup?createPortal(screen,popup.document.body):screen
 }
