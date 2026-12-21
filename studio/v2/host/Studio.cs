@@ -49,11 +49,16 @@ internal sealed class StudioHost : IDisposable {
    }catch(Exception){if(!closing)Thread.Sleep(80);}
   }
  }
- void Start(){
+ void Start(bool paired=false){
   Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
   Data.Need(worker==null||worker.IsCompleted,"Сначала завершите текущий сеанс");
   var stock=new Catalog(Path.Combine(root,"data","catalog.json")).Open(Path.Combine(root,"runtime-win","7951.bin"));
   var run=new MapMonitor(stock,MapBodyIndex.Open(root));
+#if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
+  if(paired)run.Trial=new FuelTrial(run.Id);
+#else
+  Data.Need(!paired,"Парный профиль недоступен");
+#endif
   if(profile==null)profile=new R3SandboxProfile();
   if(stop!=null)stop.Dispose();
   stop=new CancellationTokenSource();var token=stop.Token;
@@ -88,9 +93,16 @@ internal sealed class StudioHost : IDisposable {
     lastDiagPoll=clock.ElapsedMilliseconds;if(a[1]=="end")diag.End();return Data.Json().Serialize(diag.View());
    }
    string[] fields=op.Split('/');
-   if(op=="start")Start();
+   if(op=="startpair")Start(true);
+   else if(op=="start")Start();
    else if(op!="state"){
     Data.Need(monitor!=null&&fields.Length>=2&&fields[1]==monitor.Id,"Неверный сеанс");
+#if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
+    if(monitor.Trial!=null){
+     if(fields[0]=="report"&&fields.Length==2&&worker.IsCompleted)return Data.Json().Serialize(monitor.Trial.View(true));
+     Data.Need(fields[0]=="stop","Парный опыт использует фиксированный сценарий");
+    }
+#endif
     if(fields[0]=="stop"&&fields.Length==2)monitor.RequestStop("user_stop");
     else if(fields[0]=="crank"&&fields.Length==2)monitor.Crank=true;
     else if(fields[0]=="inputs"&&(fields.Length==5||fields.Length==6)){
@@ -111,7 +123,11 @@ internal sealed class StudioHost : IDisposable {
    if(b!=null)ioEvidence=new{schema="studio-v2-b25-io/v1",source="STOCK_B25_VM_RAM",run=monitor.Id,
     slot=b.Slot,nativeTick=b.End,nativeHz=MapClock.NativeHz,fuelAddress=0x44d8,fuelRaw=b.Ram[4]+256*b.Ram[5],angleAddress=0xae,angleRaw=b.Ram[3]};
 #endif
-   return Data.Json().Serialize(new{run=monitor.Id,state=v0.State,done=v0.Done&&worker.IsCompleted,source="B25_VM",timingProfile="B25_VM_COMPAT_12MHZ",timer1OscTicks=24,nativeClockHz=MapClock.NativeHz,uiTickHz=MapClock.UiHz,
+   object pair=null;
+#if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
+   if(monitor.Trial!=null)pair=monitor.Trial.View(false);
+#endif
+   return Data.Json().Serialize(new{run=monitor.Id,pair=pair,state=v0.State,done=v0.Done&&worker.IsCompleted,source="B25_VM",timingProfile="B25_VM_COMPAT_12MHZ",timer1OscTicks=24,nativeClockHz=MapClock.NativeHz,uiTickHz=MapClock.UiHz,
     iacEvidence=b==null||b.Iac==null?null:b.Iac.AsEvidence(monitor.Id,MapClock.NativeHz),
     logicalIoEvidence=b==null||b.LogicalIo==null?null:b.LogicalIo.AsEvidence(monitor.Id,MapClock.NativeHz),
     frame=b==null?null:new{slot=b.Slot,tick=MapClock.UiTick(b.End),nativeTick=b.End,rpm=b.Rpm,ect=b.Ect,pedal=b.Pedal,load=b.Load,air=b.Intake,ram=b.Ram,model=b.Model,rpmEvidence=rpmEvidence,ioEvidence=ioEvidence},

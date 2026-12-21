@@ -34,6 +34,9 @@ internal sealed class ReadView {
  internal object MapEvidence;
 }
 internal sealed class MapMonitor {
+#if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
+ internal FuelTrial Trial;
+#endif
  readonly Stock stock;
  readonly MapBodyIndex index;
  readonly object sync=new object();
@@ -189,7 +192,13 @@ internal sealed class MapMonitor {
      try{
       Data.Need(pipe.IsolationConfirmed,"Не подтверждена изоляция VM");
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
-      Pump(pipe,ntc,token,true);
+      if(Trial!=null){
+       using(var twin=new IsolatedWorker(work,token,profile)){
+        Data.Need(twin.IsolationConfirmed,"Нет изоляции второй VM");
+        Trial.Execute(pipe,twin,stock.Bytes,ntc,()=>Stop||token.IsCancellationRequested,()=>{pipe.ProgressBudget();twin.ProgressBudget();});
+       }
+       End(Trial.Complete?"Парный опыт завершён · OFF × 2":"Парный опыт прерван");
+      }else Pump(pipe,ntc,token,true);
 #else
       Pump(pipe,ntc,token);
 #endif

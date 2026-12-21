@@ -15,6 +15,11 @@ internal sealed class ApproxM50 : IM50Plant {
  internal double Load=11;
  internal int HoldRpm; // 0 selects the original manual brake curve
  internal double BrakeNm;
+ // Optional paired-VM experiment. Ratio is dimensionless, never a conversion of 6040 to ms.
+ internal double FuelScale=1;
+ internal bool FuelExperiment;
+ internal ApproxM50 Fork(){return (ApproxM50)MemberwiseClone();} // ntc is immutable
+
  readonly int[] ntc;
  internal ApproxM50(int[] table){ntc=(int[])table.Clone();Rpm=900;Ect=82;}
  static double Clamp(double v,double a,double b){return Math.Max(a,Math.Min(b,v));}
@@ -40,6 +45,10 @@ internal sealed class ApproxM50 : IM50Plant {
   if(FuelCut){Injector=0;Afr=Running?22:14.7;}
   else {
    double targetAfr=14.7/Math.Max(.7,cold*wot*Trim);
+   if(FuelExperiment){
+    Data.Need(FuelScale>=.8&&FuelScale<=1.2,"Коэффициент топлива вне диапазона");
+    targetAfr/=FuelScale;
+   }
    Injector=Clamp((airCyl/targetAfr/(190.2*.745/60))*1000+.72+(13.8-Ubatt)*.08,1.2,24);
    Afr+=(Clamp(targetAfr,11,18.5)-Afr)*Math.Min(1,dt*6);
   }
@@ -55,6 +64,13 @@ internal sealed class ApproxM50 : IM50Plant {
   O2+=(o2Target-O2)*Math.Min(1,dt*(regulate||FuelCut?12:6));
   double a=(Spark-24)/45,eff=Math.Max(.65,1-a*a)+(Running&&Tps<3&&Rpm<target-40?.14:0);
   Torque=FuelCut?0:Math.Min(245,(Airflow*5.2+8.5)*eff);
+  if(FuelExperiment&&!FuelCut&&Running){
+   // Research assumption: estimated fuel flow (g/s), LHV 43 kJ/g, indicated efficiency ceiling .45.
+   // Baseline and experiment share this bound. Enrichment has diminishing returns near lambda 0.86.
+   double fuel=Airflow/Math.Max(1,Afr),energyTorque=.45*43000*fuel/Math.Max(1,Rpm*Math.PI/30);
+   double mixture=Clamp(1-.014*(Afr-12.65)*(Afr-12.65),.45,1);
+   Torque=Math.Min(energyTorque,Torque*mixture);
+  }
   double starter=Starter&&Rpm<550?68:0,fric=8+.016*Rpm;
   double drag=Load/100.0*(Load<=50?18:58+(Load-50)*1.55)*Math.Min(1,Math.Pow(Rpm/900,1.2));
   // Absorption-only dyno. From I*d(omega)/dt = drive - brake, solve for
