@@ -1,14 +1,14 @@
 import FuelLab from './FuelLab'
 import {currentMapReads} from './currentMapEvidence'
 import MafPanel from './MafPanel'
-import {advanceMapTrail,trailForMap,MapTrail} from './mapTrail'
+import {advanceMapTrail,trailForMap,MapTrail,advanceOperatingTrail,operatingPosition,operatingSegments,OperatingTrail,MapPosition} from './mapTrail'
 import DeskControls from './DeskControls'
 import {ViewMode,axisView,choices,cellView,convert,shown,label as viewLabel,stockVmRpm} from './mapUnits'
 import {stockVmIo} from './stockVmIo'
 import Engine from './Engine'
 import {Xdf,Versions,Finder,Hex,Dyno,blank} from './Panels'
 import {newBook,workspace,unpack,importXdf,linearXdf,tableAt} from './lab'
-import React,{useState,useRef,useEffect,useMemo} from 'react'
+import React,{useState,useRef,useEffect,useLayoutEffect,useMemo} from 'react'
 import {createRoot} from 'react-dom/client'
 import {stock,maps,scalars,hex,Table,check,bytesOf,corrected,isProject,download,groups,totals,evidence,coverage,addresses} from './project'
 import {TableOps,cellKey,parseCellKey,Cell,diffClusters,countChangedBytes} from './mac'
@@ -26,6 +26,51 @@ function pref(key:string,values:string[]){
 function Glyph({d}:{d:string}){
  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={d}/></svg>
 }
+
+function OperatingOverlay({trail,cols,rows,decay,showTrail}:{trail:readonly MapPosition[];cols:number;rows:number;decay:number;showTrail:boolean}){
+ const overlay=useRef<SVGSVGElement>(null)
+ const [geometry,setGeometry]=useState<{w:number;h:number;xs:number[];ys:number[]}|null>(null)
+ useLayoutEffect(()=>{
+  const root=overlay.current?.parentElement
+  if(!root)return
+  const measure=()=>{
+   const w=root.clientWidth,h=root.clientHeight
+   const xs:number[]=[],ys:number[]=[]
+   for(let c=0;c<cols;c++){
+    const cell=root.querySelector<HTMLElement>('[data-i="'+c+'"]')
+    if(!cell)return
+    xs.push(cell.offsetLeft+cell.offsetWidth/2)
+   }
+   for(let r=0;r<rows;r++){
+    const cell=root.querySelector<HTMLElement>('[data-i="'+r*cols+'"]')
+    if(!cell)return
+    ys.push(cell.offsetTop+cell.offsetHeight/2)
+   }
+   if(w&&h)setGeometry({w,h,xs,ys})
+  }
+  measure()
+  const observer=new ResizeObserver(measure)
+  observer.observe(root)
+  return ()=>observer.disconnect()
+ },[cols,rows])
+ const at=(axis:number[],q:number)=>{
+  const i=Math.floor(q)
+  return axis[i]+((axis[i+1]??axis[i])-axis[i])*(q-i)
+ }
+ const head=trail.at(-1)
+ const g=geometry
+ return <svg ref={overlay} aria-hidden="true" data-testid="map-operating-overlay"
+  viewBox={g?'0 0 '+g.w+' '+g.h:undefined} preserveAspectRatio="none"
+  style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none',zIndex:5}}>
+  {g&&showTrail&&operatingSegments(trail,decay).map(({from,to,alpha,width})=>
+   <g key={to.tick} opacity={alpha}>
+    <line x1={at(g.xs,from.x)} y1={at(g.ys,from.y)} x2={at(g.xs,to.x)} y2={at(g.ys,to.y)} stroke="#331911" strokeWidth={width+2} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+    <line x1={at(g.xs,from.x)} y1={at(g.ys,from.y)} x2={at(g.xs,to.x)} y2={at(g.ys,to.y)} stroke="#ff805a" strokeWidth={width} strokeLinecap="round" vectorEffect="non-scaling-stroke" data-testid="map-operating-segment"/>
+   </g>)}
+  {g&&head&&<circle data-testid="map-operating-head" cx={at(g.xs,head.x)} cy={at(g.ys,head.y)} r={5} fill="#ffdf52" stroke="#271b06" strokeWidth={2} vectorEffect="non-scaling-stroke"/>}
+ </svg>
+}
+
 function App(){
  const [light,theme]=useState(()=>pref('theme',['classic','dark'])==='classic')
  const [palette,paint]=useState<MapPalette>(()=>pref('palette',['spectrum','blue','mono']) as MapPalette)
@@ -55,11 +100,17 @@ function App(){
  const [trailState,setTrailState]=useState<MapTrail|null>(null)
  useEffect(()=>setTrailState(prev=>advanceMapTrail(prev,view,maps,stock)),[view])
  const [decay,setDecay]=useState(3)
- const trailCells=new Map((trailState?.run===view.run?trailForMap(trailState,id):[])
+ const stockShown=useMemo(()=>bytes===stock||countChangedBytes(bytes,stock)===0,[bytes])
+ const trailCells=new Map((stockShown&&trailState?.run===view.run?trailForMap(trailState,id):[])
   .filter(p=>!f||f.tick>=p.tick&&f.tick-p.tick<=decay*8e6)
   .map(p=>[p.address-32768-offset,p]))
- const fresh=useMemo(()=>currentMapReads(view,maps,stock),[view])
+ const fresh=useMemo(()=>stockShown?currentMapReads(view,maps,stock):[],[view,stockShown])
  const vhit=fresh.find(x=>x.map===id),lit=vhit?vhit.address-32768-offset:-1
+ const operatingKey=view.run+':'+id
+ const operating=useMemo(()=>f&&vhit&&f.nativeTick!==undefined?operatingPosition(m,f.ram,f.slot,f.nativeTick):null,[m,f,vhit])
+ const [operatingState,setOperatingState]=useState<OperatingTrail|null>(null)
+ useEffect(()=>setOperatingState(prev=>advanceOperatingTrail(prev,operatingKey,operating)),[operatingKey,operating])
+ const track=operating?(operatingState?.key===operatingKey&&operatingState.points.at(-1)?.tick===operating.tick?operatingState.points:[operating]):[]
  const strength=(tick:number,count:number|null)=>f?Math.min(1,.18+.70*(1-Math.min(1,Math.max(0,f.tick-tick)/(decay*8e6)))**2+.025*Math.log2(count||1)):.24
  const dots=trailOn?[...trailCells].filter(([i])=>i!==lit).map(([,p])=>({x:p.col,y:p.row,a:strength(p.tick,p.count)})):[]
  const row=Math.floor(end/n),col=end%n
@@ -262,10 +313,11 @@ function App(){
    <div className="caption"><div><h2 title={h(m)}>{h(m)}</h2><small>{labels[id]?'Подпись XDF':m.legacy?'Историческая подпись':'Каталог B25'} · {m.rows} × {n} · 8 бит · {hex(offset+32768)}–{hex(offset+32768+rows*n-1)}</small></div>
     <div className="seg">{['Таблица','2D','3D','Вместе'].map(s=><button key={s} disabled={s==='3D'&&one} className={mode===s?'on':''} onClick={()=>show(s)}>{s}</button>)}</div></div>
    <div className="trackingBar" aria-label="Трекинг карты">
-    <span className={vhit?'trackLiveBadge':''}>{vhit?'● VM сейчас · '+hex(vhit.address)+' · '+vhit.raw+' RAW · R'+(1+Math.floor(lit/n))+' C'+(1+lit%n):f?'Нет свежего чтения этой карты':'Нет свежих данных VM'}</span>
+    <span className={vhit?'trackLiveBadge':''}>{vhit?'Чтение VM · '+hex(vhit.address)+' · '+vhit.raw+' RAW · R'+(1+Math.floor(lit/n))+' C'+(1+lit%n):!stockShown?'Трекинг скрыт: VM читает сток, открыт черновик':f?'Нет свежего чтения этой карты':'Нет свежих данных VM'}</span>
+    {operating&&<small className="trackLegend" title="Расчёт по кодам осей в конце окна, не адрес чтения">● Позиция по RAM</small>}
     <span className="space"/>
     <label><input type="checkbox" checked={trailOn} onChange={e=>setTrailOn(e.target.checked)}/> След</label>
-    <select aria-label="Длительность следа" value={decay} disabled={!trailOn} onChange={e=>setDecay(+e.target.value)}>{[1,3,6,10].map(a=><option key={a} value={a}>{a} с</option>)}</select>
+    <select aria-label="Длительность следа" value={decay} disabled={!trailOn} onChange={e=>setDecay(+e.target.value)}>{[1,3,5].map(a=><option key={a} value={a}>{a} с</option>)}</select>
     <small className="trackLegend">{trailCells.size?(f?'История сеанса: ':'История · VM не активна: ')+trailCells.size:'История: —'}</small>
    </div>
    <div className="mapUnits"><label>Отображение <select aria-label="Шкала карты" value={scaleMode} onChange={e=>chooseView(e.target.value as ViewMode)}>{modes.map(k=><option key={k} value={k}>{viewLabel[k]}</option>)}</select></label>
@@ -279,7 +331,7 @@ function App(){
    <button className={delta?'on':''} title={compare} onClick={()=>showDelta(!delta)}>Δ RAW</button></div>
    <div className={'work '+(mode==='Вместе'?'dual':'')}>
     {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} tabIndex={0} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
-     <div className="matrix traceMatrix" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
+     <div key={id} className="matrix traceMatrix" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
       <div className="axis">{yAxis.short}{one?'':'/'+xAxis.short}</div>
       {Array.from({length:n},(_,k)=><div key={k} className={lit>=0&&k===lit%n?'axis hotAxis':'axis'} title={one?valueUnit:xAxis.source}>{one?valueUnit:xAxis.values[k]}</div>)}
       {ids.map(i=>{const r=Math.floor(i/n),c=i%n,idx=offset+i,v=bytes[idx],d=v-cmp[idx],trailHit=trailOn?trailCells.get(i):undefined
@@ -288,6 +340,7 @@ function App(){
         onPointerDown={e=>{if(e.button===0){move(i,e.shiftKey);table.current?.focus()}}} onPointerEnter={e=>{if(e.buttons===1)point(i)}} onDoubleClick={()=>{const el=document.querySelector<HTMLInputElement>('.editing input');el?.focus();el?.select()}}>
        {delta?(d>0?'+':'')+d:showValue(v)}{lit===i&&<i className="traceHead" aria-hidden="true"/>}{lit!==i&&trailHit&&<i className="trailDot" aria-hidden="true"/>}</div></React.Fragment>})}
 
+      {operating&&<OperatingOverlay trail={track} cols={n} rows={rows} decay={decay} showTrail={trailOn}/>}
      </div>
     </div>}
     {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} scheme={palette} light={light} selectedCell={{r:row,c:col}} trail={dots} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D light={light} values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(plotRow+1))} yUnit={valueUnit} highlightIndex={one?row:plotRow===row?col:-1} liveIndex={lit<0?-1:one?lit:lit%n} trail={dots.filter(p=>one||p.y===plotRow).map(p=>({i:one?p.y:p.x,a:p.a}))}/>}</div>}

@@ -21,7 +21,7 @@ const {chromium}=require('playwright-core');
    const a=hit(selected.a,1), prev=hit(selected.a,0,1), b=hit(selected.b,0);
    const hist=h=>[h.map,h.nativeTick/3*2,h.pc,h.address,h.raw,h.count];
    v.history=[hist(a),hist(prev)].filter(h=>h[1]>=8000000);
-   v.frame={slot,tick:t,nativeTick:n,pedal:0,load:11,air:20,rpm:840,ect:82,ram:[20,0,0,82,0xdc,0x06,0,0],model:{tpsV:.50,mafV:2,battery:13.8,o2:.45,afr:14.7,spark:10,injector:2,torque:28,idle:25,dwell:2,brakeNm:0,holdRpm:0,fuelCut:false,fan:false,starter:false,running:true}};
+   v.frame={slot,tick:t,nativeTick:n,pedal:0,load:11,air:20,rpm:840,ect:82,ram:[...(stage==='diagonal'?[25+(slot%8)*5,40+(slot%8)*11]:[20,0]),0,82,0xdc,0x06,0,0],model:{tpsV:.50,mafV:2,battery:13.8,o2:.45,afr:14.7,spark:10,injector:2,torque:28,idle:25,dwell:2,brakeNm:0,holdRpm:0,fuelCut:false,fan:false,starter:false,running:true}};
    // A valid-looking observation exercises UI handling; this entire HTTP fixture is synthetic.
    if(stage==='B')v.frame.rpmEvidence={schema:'studio-v2-b25-cd/v1',source:'STOCK_B25_VM_RAM',
     run,slot,nativeTick:n,nativeHz:12000000,address:0xcd,raw:20};
@@ -80,7 +80,20 @@ const {chromium}=require('playwright-core');
   await grid(0,'trailCell').waitFor();
   await assertTrace();
   await p.screenshot({path:'Tracking.png'})
+  stage='diagonal';
+  const head=p.getByTestId('map-operating-head');
+  await head.waitFor();
+  await p.waitForFunction(()=>Array.from(document.querySelectorAll('[data-testid=map-operating-segment]')).some(l=>l.getAttribute('x1')!==l.getAttribute('x2')&&l.getAttribute('y1')!==l.getAttribute('y2')));
+  assert.equal(await grid(1,'lit').count(),1);
+  await p.getByRole('textbox',{name:'Значение RAW'}).fill(String((selected.a.bytes[0]+1)%256));
+  await p.getByRole('button',{name:'Применить',exact:true}).click();
+  await head.waitFor({state:'detached'});
+  assert.equal(await p.locator('.cell.lit').count(),0);
+  assert.match(await p.locator('.trackingBar').innerText(),/открыт черновик/);
+  await p.getByRole('button',{name:'Вернуть сток',exact:true}).click();
+  await head.waitFor();
   stage='foreign';
+  await head.waitFor({state:'detached'});
   await grid(1,'lit').waitFor({state:'detached'});
   await grid(1,'trailCell').waitFor();
   await noIo();
@@ -116,6 +129,6 @@ const {chromium}=require('playwright-core');
   await noIo();
   assert.ok(requests.includes('/api/start')&&requests.includes('/api/stop/'+run));
   assert.deepEqual(errors,[]);
-  console.log('PASS editor HTML + localhost synthetic API: live cell, trail, foreign window, map switch, separately admitted CD RPM, stop and archived trail; no native VM');
+  console.log('PASS editor HTML + localhost synthetic API: live cell, fractional diagonal trail, draft/return, foreign window, map switch, separately admitted CD RPM, stop and archived trail; no native VM');
  }finally{if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

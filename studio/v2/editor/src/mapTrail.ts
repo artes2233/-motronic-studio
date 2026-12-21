@@ -82,3 +82,67 @@ export function lineSegments(state:MapTrail|null,mapId:number):Segment[]{
  }
  return out
 }
+
+/** A continuous visual estimate of the current operating point, not ROM read addresses. */
+type PositionAxis={varId:number|null;raw:readonly number[]}
+type PositionMap={index:number;cols:number;rows:number;xAxis:PositionAxis;yAxis:PositionAxis}
+export type MapPosition={x:number;y:number;slot:number;tick:number}
+export type OperatingTrail={key:string;points:readonly MapPosition[]}
+const POSITION_HZ=12000000
+const GAP_SLOTS=4 // 70ms IPC polling can skip VM windows; never bridge a long blind interval.
+const MAX_AGE=5*POSITION_HZ
+
+/** Interpolate raw knots, including decreasing axes; reject ambiguous duplicate breaks. */
+export function fractionalAxis(raw:readonly number[],value:number):number|null{
+ if(!integer(value,0,255)||!raw.length||raw.some(x=>!integer(x,0,255)))return null
+ if(raw.length===1)return 0
+ const direction=Math.sign(raw[1]-raw[0])
+ if(!direction||raw.some((x,i)=>i&&direction*(x-raw[i-1])<=0))return null
+ if(direction*(value-raw[0])<=0)return 0
+ for(let i=1;i<raw.length;i++){
+  if(direction*(value-raw[i])<=0)return i-1+(value-raw[i-1])/(raw[i]-raw[i-1])
+ }
+ return raw.length-1
+}
+
+export function operatingPosition(map:PositionMap,ram:readonly number[],slot:number,tick:number):MapPosition|null{
+ if(!integer(slot,0,Math.floor((Number.MAX_SAFE_INTEGER-200)/480000)-1)||
+    !integer(tick,(slot+1)*480000,(slot+1)*480000+199)||ram.length!==8)return null
+ const raw=(axis:PositionAxis,count:number)=>{
+  if(count===1)return 0
+  // Only the two raw coordinates validated in the Trail prototype. Never
+  // substitute model RPM, displayed units, unrelated RAM, or read-cell index.
+  if(axis.raw.length!==count)return null
+  const k=axis.varId===0xCD?0:axis.varId===0xD2?1:-1
+  return k<0?null:fractionalAxis(axis.raw,ram[k])
+ }
+ const x=raw(map.xAxis,map.cols),y=raw(map.yAxis,map.rows)
+ return x===null||y===null?null:{x,y,slot,tick}
+}
+
+export function advanceOperatingTrail(previous:OperatingTrail|null,key:string,point:MapPosition|null):OperatingTrail|null{
+ if(!point)return null
+ const list=previous?.key===key?previous.points:[]
+ const last=list.at(-1)
+ if(!last)return {key,points:[point]}
+ if(point.slot===last.slot)return point.tick===last.tick?previous:null
+ if(point.slot<last.slot||point.tick<=last.tick)return null
+ if(point.slot-last.slot>GAP_SLOTS)return {key,points:[point]}
+ return {key,points:[...list.filter(p=>point.tick-p.tick<=MAX_AGE),point].slice(-126)}
+}
+
+export function operatingSegments(points:readonly MapPosition[],seconds:number){
+ const end=points.at(-1)
+ if(!end||seconds<=0||!Number.isFinite(seconds))return []
+ const cutoff=end.tick-Math.min(5,seconds)*POSITION_HZ
+ return points.slice(1).flatMap((b,i)=>{
+  const a=points[i]
+  if(b.tick<=cutoff||b.tick<=a.tick||a.x===b.x&&a.y===b.y)return []
+  // Clip the first segment at the selected retention limit instead of drawing
+  // either side of it as a jump.
+  const u=Math.max(0,(cutoff-a.tick)/(b.tick-a.tick))
+  const from={x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u}
+  const alpha=(1-(end.tick-b.tick)/(end.tick-cutoff))**2
+  return [{from,to:b,alpha,width:1+2.5*alpha}]
+ })
+}
