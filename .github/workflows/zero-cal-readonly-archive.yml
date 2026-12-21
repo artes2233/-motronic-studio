@@ -1,0 +1,17 @@
+name: Zero Cal offline archive contract
+on:
+  push:
+    branches: [dot/zero-cal-readonly-evidence]
+permissions:
+  contents: read
+jobs:
+  archive-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Offline negative and synthetic contract tests (no archive, no VM)
+        working-directory: studio/v2/tools/zero-cal-archive
+        run: python3 -B -m unittest -v

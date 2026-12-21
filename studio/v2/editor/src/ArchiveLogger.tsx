@@ -1,6 +1,7 @@
 import React,{memo,useEffect,useMemo,useRef,useState} from 'react'
 import {archiveRead,archiveReport,at,F0FC,MAX_SIZE,parse,segments} from '../../tools/datalogger/logger'
 import type {Archive,ArchiveRead,Channel,Side} from '../../tools/datalogger/logger'
+import {zeroCalArchive} from './zeroCalArchive'
 
 type Id='A'|'B'
 export type ArchiveMapSelection=ArchiveRead & {capture:Id}
@@ -98,10 +99,19 @@ export default function ArchiveLogger({visible,onLocate}:{visible:boolean;onLoca
   const t=effective>=duration?0:effective
   setCursor(t);origin.current={now:performance.now(),t};setPlay(true)
  }
+ const zeroProof=zeroCalArchive(window.MO.zeroCalArchive)
  const same=logs.A.run&&logs.B.run&&logs.A.run.run===logs.B.run.run
  return <section className="archiveLogger" aria-label="Логи · архив" hidden={!visible}>
   <div className="archiveTitle"><span className="archiveBadge">● АРХИВ</span><h2>Сравнение заездов</h2><small>Офлайн · файлы остаются в этой вкладке</small></div>
   <p className="archiveIntro">Откройте два экспорта Studio (VM CSV или F0FC CSV/JSON). Один курсор отсчитывает время от первого окна каждого файла; разрывы не заполняются.</p>
+  <details className="archiveCard" data-source="ARCHIVE" data-runtime="UNAVAILABLE">
+   <summary>Zero Cal · архивное подтверждение</summary>
+   <p>Свежий сеанс Zero Cal недоступен в этой версии. Данные ниже не подключают K-Line, не подменяют стоковый B25 и не становятся показаниями LIVE.</p>
+   {zeroProof?<><p><span className="archiveBadge">АРХИВ · Linux</span> Два отдельных закрытые опыта виртуального ЭБУ; часы модели 8 МГц, не время реального блока.</p>
+    <ul>{zeroProof.runs.map((r,i)=><li key={r.profile}>{i===0?'Короткий опыт':'Длинный опыт'}: {r.namedRpm+r.namedCoolant} полных ответов
+     (обороты: {r.namedRpm}; ОЖ: {r.namedCoolant}), {format(r.modelSeconds)} модельных с; закрытие подтверждено в архиве.</li>)}</ul></>:
+    <p role="status">Сводка архива не прошла точную проверку. Данные не отображаются.</p>}
+  </details>
   <div className="archiveColumns">{captures.map(id=><div key={id} className="archiveCard">
    <label className="archiveChoose">Заезд {id} <input aria-label={'Файл заезда '+id} type="file" accept=".csv,.json,text/csv,application/json" onChange={e=>{
     const f=e.currentTarget.files?.[0];e.currentTarget.value='';void open(id,f)
