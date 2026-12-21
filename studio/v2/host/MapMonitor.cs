@@ -36,6 +36,7 @@ internal sealed class ReadView {
 internal sealed class MapMonitor {
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
  internal FuelTrial Trial;
+ internal bool CoupleEngine;
  internal int IacHypothesis; // Set only at session creation; 0 retains the baseline plant.
 #endif
  readonly Stock stock;
@@ -124,7 +125,11 @@ internal sealed class MapMonitor {
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
   Data.Need(IacHypothesis==0||approvedReceipts,"Для опыта РХХ требуются подтверждённые окна VM");
   model.IacHypothesis=IacHypothesis;
+  Data.Need(!CoupleEngine||approvedReceipts&&IacHypothesis!=0,"Для модели двигателя нужны штатные квитанции VM");
+  model.UncalibratedCoupling=CoupleEngine;
 #endif
+  var coupling=model.UncalibratedCoupling?new EngineCoupling(Id):null;
+  LogicalIoWindowReceipt previousIo=null;int? previousAngle=null;
   var pace=Stopwatch.StartNew();long startUntil=0,previous=0,offset=0;
   for(long slot=0;;slot++){
    token.ThrowIfCancellationRequested();
@@ -142,8 +147,10 @@ internal sealed class MapMonitor {
    model.Starter=slot<startUntil;
    int pedal,load,intake,hold;lock(sync){pedal=Pedal;load=Load;intake=Intake;hold=Hold;}
    model.Set(pedal,intake);model.Load=load;model.HoldRpm=hold;
+   if(coupling!=null)model.CoupledActuation=coupling.Next(Id,slot,previous,previousIo,previousAngle,model.Airflow);
    for(int i=0;i<4;i++)model.Step(.01,null);
    long rpm=(long)Math.Round(model.Rpm*1000);
+   Data.Need(rpm>=0&&rpm<=6800000,"Модель вышла за рабочий диапазон наблюдателя");
    int[] raw=model.RawNow();
    string input="1 "+rpm.ToString(Data.Invariant)+" "+String.Join(" ",raw.Select(x=>x.ToString(Data.Invariant)));
    pipe.Send(input);diagnostic.Sent(slot,input);
@@ -163,6 +170,7 @@ internal sealed class MapMonitor {
        spark=model.Spark,injector=model.Injector,torque=model.Torque,idle=model.Iacv,dwell=model.Dwell,
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
        throttleAirGs=model.ThrottleAirflow,iacAirGs=model.IacAirflow,airGs=model.Airflow,mafAdc=raw[0],idleControl=model.IdleControl,iacHypothesis=IacHypothesis,
+       coupling=model.CoupledActuation==null?null:model.CoupledActuation.Evidence(Id,slot,previous,rpm,raw),
        iacAppliedFromSlot=model.IdleControl=="VM_LOGIC_EXPERIMENT"?(long?)(slot-1):null,
 #endif
        fuelCut=model.FuelCut,fan=model.Fan,starter=model.Starter,running=model.Running},
@@ -178,6 +186,7 @@ internal sealed class MapMonitor {
      model.SetIacLogic(b.Iac.Hso2.HighTicks/span,b.Iac.Hso3.HighTicks/span);
     }
 #endif
+    previousIo=b.LogicalIo;previousAngle=b.Ram[3];
     previous=b.End;break;
    }
    if(slot%125==124)pipe.ProgressBudget();

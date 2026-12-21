@@ -248,7 +248,7 @@ function App(){
   return ()=>clearInterval(t)
  },[running,view.run])
  const openEngine=()=>{if(running&&view.pair){panel("Карта → мотор");return}if(popup&&!popup.closed)popup.focus();else{setEngineMounted(true);display(true)}}
- function power(profile:'start'|'startiacplus'|'startiacminus'='start'){
+ function power(profile:'start'|'startiacplus'|'startiacminus'|'startcoupled'='start'){
   if(!linked){openEngine();return}
   queued.current=null
   if(!running){stage([0,11,20,0]);setKnown(false)}

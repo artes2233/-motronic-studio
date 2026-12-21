@@ -1,0 +1,26 @@
+name: Virtual Engine Coupling Contract
+on:
+  push:
+    branches: [dot/roadmap-engine-coupling]
+permissions:
+  contents: read
+jobs:
+  windows-host-contract:
+    runs-on: windows-2022
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Compile exact desktop sources plus a ROM-independent input witness
+        shell: pwsh
+        working-directory: studio/v2
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          $test = (Resolve-Path tests/EngineCouplingTest.cs).Path
+          $exe = Join-Path $env:RUNNER_TEMP 'CouplingTest.exe'
+          & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.EngineCouplingTest "/out:$exe" $sources $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe
+          exit $LASTEXITCODE

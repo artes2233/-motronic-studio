@@ -1,0 +1,64 @@
+using System;
+
+namespace MotronicNative {
+internal sealed class EngineCoupling {
+ readonly string run;
+ long consumed=-1;
+ double? anchorGs;
+ int anchorRaw;
+ internal EngineCoupling(string runId){Data.Need(!String.IsNullOrEmpty(runId),"Нет идентификатора виртуального сеанса");run=runId;}
+ internal sealed class Input {
+  internal long FromSlot,NativeStart,Observed;
+  internal int? Raw,AnchorRaw,AngleRaw;
+  internal double? FuelGs,Angle;
+  internal string State="NO_CONTIGUOUS_WINDOW";
+  internal object Evidence(string run,long slot,long inputTick,long rpm,int[] adc){
+   return new{schema="studio-v2-engine-coupling/v1",source="PARAMETERIZED_B25_VIRTUAL_PLANT",run=run,slot=slot,
+    consumedSlot=FromSlot<0?(long?)null:FromSlot,nativeInputTick=inputTick,nativeSourceStart=FromSlot<0?(long?)null:NativeStart,
+    acceptedNativeTick=Raw.HasValue?(long?)Observed:null,rawFuel=Raw,anchorRaw=AnchorRaw,angleRaw=AngleRaw,
+    state=State,assumedFuelGs=FuelGs,assumedAngleDeg=Angle,modelRpmMilli=rpm,modelAdc=adc};
+  }
+ }
+ internal Input Next(string runId,long slot,long start,LogicalIoWindowReceipt j,int? angleRaw,double priorAirGs){
+  var r=new Input{FromSlot=-1};
+  if(!String.Equals(run,runId,StringComparison.Ordinal)||j==null||slot<1||j.Slot!=slot-1||j.Slot<=consumed||
+     j.End!=start||j.Start<0||j.End<=j.Start||j.End-j.Start>MapClock.NativeSlotTicks+199)return r;
+  consumed=j.Slot;r.FromSlot=j.Slot;r.NativeStart=j.Start;
+  if(j.FuelAccepted==0){r.State="FUEL_UNOBSERVED";return r;}
+  r.Observed=j.LastAckObserved;r.Raw=j.LastFuelWord;
+  if(!anchorGs.HasValue&&j.LastFuelWord>0&&priorAirGs>=.3&&priorAirGs<300){
+   // Hypothesis: anchor under lean illustrative mass-flow reference, not injector time.
+   anchorGs=.84*priorAirGs/14.7;anchorRaw=j.LastFuelWord;
+  }
+  if(!anchorGs.HasValue){r.State="NO_FUEL_ANCHOR";return r;}
+  r.AnchorRaw=anchorRaw;
+  // Only inside characterized numerical scale of this experiment. No saturating or latching old input.
+  var ratio=(double)j.LastFuelWord/anchorRaw;
+  if(ratio>4){r.State="FUEL_RATIO_OUTSIDE_MODEL";return r;}
+  r.FuelGs=anchorGs.Value*ratio;
+  if(!angleRaw.HasValue||angleRaw.Value<0||angleRaw.Value>255||j.Hso0Fall==0){r.State="SPARK_HYPOTHESIS_UNAVAILABLE";return r;}
+  // AE is a diagnostic angle code, NOT a timestamp or guaranteed spark. The gate is also a hypothesis.
+  var theta=78-.75*angleRaw.Value;r.AngleRaw=angleRaw;
+  if(theta< -25||theta>55){r.State="ANGLE_OUTSIDE_MODEL";return r;}
+  r.Angle=theta;r.State="ACTIVE_HYPOTHESIS";return r;
+ }
+ // Numerical counterpart of the Studio balance, explicit hypothesis coefficients.
+ internal struct Result {internal double Rpm,Nm,AirLimitedGs,ChemicalJ,CombustionJ,ResidualJ;}
+ internal static Result Integrate(double rpm,double dt,double air,Input cmd,double start,double brake,double friction,double pumping){
+  Data.Need(rpm>=0&&dt>0&&dt<=.1&&air>=0&&start>=0&&brake>=0&&friction>=0&&pumping>=0,"Вне области модели момента");
+  const double inertia=.22,eta=.32,rad=Math.PI/30;
+  double w=rpm*rad,fuel=cmd!=null&&cmd.FuelGs.HasValue?cmd.FuelGs.Value:0;
+  bool burn=w>0&&cmd!=null&&cmd.State=="ACTIVE_HYPOTHESIS"&&cmd.Angle.HasValue;
+  double burned=burn?Math.Min(fuel,air/14.7):0,power=burn?burned*43000*eta*Math.Exp(-.5*Math.Pow((cmd.Angle.Value-20)/35,2)):0;
+  double ext=start-brake-friction-pumping,k=dt/(2*inertia),a=w+k*ext,root=Math.Sqrt(a*a+4*k*power);
+  double mid=power==0?Math.Max(0,a):a>=0?(a+root)/2:2*k*power/(root-a);
+  double nm=power>0&&mid>0?Math.Min(320,power/mid):0,net=ext+nm,w1=w+net*dt/inertia,t=dt;
+  if(w1<0){
+   nm=w>0?Math.Min(320,power/(w/2)):0;net=ext+nm;t=w>0&&net<0?Math.Min(dt,-w*inertia/net):0;w1=0;
+  }
+  double theta=(w+w1)/2*t;
+  return new Result{Rpm=w1/rad,Nm=nm,AirLimitedGs=burned,ChemicalJ=fuel*43000*dt,CombustionJ=nm*theta,
+   ResidualJ=net*theta-.5*inertia*(w1*w1-w*w)};
+ }
+}
+}
