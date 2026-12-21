@@ -18,6 +18,19 @@ internal static class VmFailureTapeTest {
    }
    var fault="VM_FAULT cycle=80445438 pc=0xbd9e reset=1 watchdog=0 drops=0 overruns=0 collisions=0";
    var status=Tuple.Create("none_observed",(uint?)null,fault+"\nX-Studio: a-private-token\nVM_FAULT cycle=42 pc=0xffff custom=aabb");
+   var exact=Tuple.Create("none_observed",(uint?)3,fault+"\r\n");
+   Need(VmFailureTape.ConfirmedFault("worker_eof",exact)=="VM сообщила: сброс виртуального ЭБУ, PC 0xBD9E (такт 80445438).","qualified BD9E");
+   Need(VmFailureTape.ConfirmedFault("worker_eof",status)==null,"exit unavailable");
+   Need(VmFailureTape.ConfirmedFault("bad_off",exact)==null,"wrong host reason");
+   Need(VmFailureTape.ConfirmedFault("worker_eof",Tuple.Create("host_stop",(uint?)3,fault))==null,"host stop");
+   Need(VmFailureTape.ConfirmedFault("worker_eof",Tuple.Create("none_observed",(uint?)6,fault))==null,"different exit");
+   Need(VmFailureTape.ConfirmedFault("worker_eof",Tuple.Create("none_observed",(uint?)3,fault+"\n"+fault))==null,"ambiguous report");
+   Need(VmFailureTape.ConfirmedFault("worker_eof",Tuple.Create("none_observed",(uint?)3,fault+"\nVM_FAULT bad"))==null,"malformed competing fault");
+   Need(VmFailureTape.ConfirmedFault("worker_eof",Tuple.Create("none_observed",(uint?)3,fault.Replace("reset=1","reset=0")))==null,"all counters zero");
+   Need(VmFailureTape.ConfirmedFault("worker_eof",Tuple.Create("none_observed",(uint?)3,fault.Replace("reset=1","reset=4294967296")))==null,"overflow counter");
+   Need(VmFailureTape.ConfirmedFault("worker_eof",Tuple.Create("none_observed",(uint?)3,fault.Replace("reset=1","reset=0").Replace("watchdog=0","watchdog=1"))).Contains("сторожевой таймер"),"watchdog not confused with software reset");
+   Need(VmFailureTape.ConfirmedFault("worker_eof",Tuple.Create("none_observed",(uint?)3,fault.Replace("watchdog=0","watchdog=1"))).Contains("несколько признаков"),"combined counters not misclassified");
+
    var file=tape.Save(folder,"4d678cede3c84e2088b86aee4b08b3fd",new string[5],new DateTime(2026,1,2,3,4,5,DateTimeKind.Utc),"worker_eof","none",status);
    var lines=File.ReadAllLines(file);
    Need(lines.Contains("first_sent_slot=2")&&lines.Contains("sent_slot_count=32770")&&lines.Contains("truncated_prefix=True"),"ring bounds");

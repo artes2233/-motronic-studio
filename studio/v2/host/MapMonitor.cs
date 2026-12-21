@@ -211,6 +211,8 @@ internal sealed class MapMonitor {
    if(token.IsCancellationRequested&&requested=="host_close"){End(message);return;}
    var status=exit!=null&&exit.Item2.HasValue?" Код выхода VM: "+exit.Item2.Value.ToString(Data.Invariant)+".":" Код выхода VM недоступен.";
    string kind=cause.Message==lostFrame?"worker_eof":cause.GetType().Name;
+   string observed=VmFailureTape.ConfirmedFault(kind,exit);
+   if(observed!=null)message+=" "+observed;
    End(message+status+" Сохраняется аварийный журнал…");
    try{diagnostic.QueueSave(Id,pins,failureUtc??DateTime.UtcNow,kind,requested,exit,saved=>End(message+status+
     (saved?" Журнал: %LOCALAPPDATA%\\MotronicStudio2\\VM-Diagnostics\\VM_"+Id+".txt":" Не удалось сохранить аварийный журнал.")));}

@@ -14,6 +14,32 @@ internal sealed class VmFailureTape {
  }
  readonly string[] rows=new string[Capacity];
  static readonly Regex FaultLine=new Regex(@"\AVM_FAULT cycle=[0-9]{1,20} pc=0x[0-9A-Fa-f]{1,4} reset=[0-9]{1,10} watchdog=[0-9]{1,10} drops=[0-9]{1,10} overruns=[0-9]{1,10} collisions=[0-9]{1,10}\z",RegexOptions.CultureInvariant);
+ // Only a single, internally consistent report from the worker itself qualifies.
+ internal static string ConfirmedFault(string failure,Tuple<string,uint?,string> exit){
+  if(failure!="worker_eof"||exit==null||exit.Item1!="none_observed"||exit.Item2!=3||String.IsNullOrEmpty(exit.Item3)||exit.Item3.Length>16384)return null;
+  string report=null;
+  foreach(var row in exit.Item3.Split('\n')){
+   string line=row.TrimEnd('\r');
+   if(!line.StartsWith("VM_FAULT",StringComparison.Ordinal))continue;
+   if(report!=null||!FaultLine.IsMatch(line))return null;
+   report=line;
+  }
+  if(report==null)return null;
+  var parts=report.Split(' ');
+  ulong cycle;uint pc;
+  if(!UInt64.TryParse(parts[1].Substring(6),System.Globalization.NumberStyles.None,Data.Invariant,out cycle)||cycle==0||
+    !UInt32.TryParse(parts[2].Substring(5),System.Globalization.NumberStyles.AllowHexSpecifier,Data.Invariant,out pc))return null;
+  var values=new uint[5];
+  for(int i=0;i<values.Length;i++)
+   if(!UInt32.TryParse(parts[3+i].Substring(parts[3+i].IndexOf('=')+1),System.Globalization.NumberStyles.None,Data.Invariant,out values[i]))return null;
+  if(values[0]==0&&values[1]==0&&values[2]==0&&values[3]==0&&values[4]==0)return null;
+  int active=0,index=-1;
+  for(int i=0;i<values.Length;i++)if(values[i]!=0){active++;index=i;}
+  string kind=active!=1?"сразу несколько признаков сбоя":
+   index==0?(pc==0?"сброс виртуального ЭБУ":"сброс виртуального ЭБУ, PC 0x"+pc.ToString("X4",Data.Invariant)):
+   index==1?"сработал сторожевой таймер":index==2?"пропуск захвата сигнала":index==3?"переполнение очереди":"конфликт событий";
+  return "VM сообщила: "+kind+" (такт "+cycle.ToString(Data.Invariant)+").";
+ }
  long next,lastSlot=-1;
  string lastS;
  bool offSent;
