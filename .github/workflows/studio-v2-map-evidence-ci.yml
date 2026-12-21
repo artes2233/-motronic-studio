@@ -54,6 +54,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./CurrentMapEvidenceHostTest.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Fetch existing public B25 reference for the HTML fixture
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 034db16d92f68a85df650e1e2410a45cee4139fb
+          path: b25-profile
+          sparse-checkout: firmware/stock
+          persist-credentials: false
+      - name: Check the built Studio editor through Edge and mocked localhost API
+        run: |
+          New-Item -ItemType Directory -Force runtime-win | Out-Null
+          Copy-Item "$env:GITHUB_WORKSPACE/b25-profile/firmware/stock/7951_B25.bin" runtime-win/7951.bin
+          Copy-Item ../windows/v1.3.6/tests/fixtures/data/* data/ -Recurse -Force
+          Copy-Item ../windows/v1.3.6/tests/fixtures/replay.csv data/dme31.csv
+          Push-Location editor
+          try {
+            npm install --no-fund --no-audit --ignore-scripts --no-save --no-package-lock typescript@5.9.3 playwright-core@1.55.0
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            npm run check
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            node build.cjs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally { Pop-Location }
+          $env:NODE_PATH = (Resolve-Path editor/node_modules).Path
+          node tests/map_evidence_browser.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Record compile and existing tests (no uploads)
         run: |
-          "- Exact Windows build and timing checks: PASS. ECU session and UI not run." | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          "- Windows host/worker build, synthetic host tests and real Edge UI with mocked localhost API: PASS. Native ECU session not run." | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
