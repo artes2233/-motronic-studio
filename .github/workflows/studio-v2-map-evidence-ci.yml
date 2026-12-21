@@ -46,6 +46,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./Dme31ShortTest.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check current map evidence host producer (synthetic)
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          & $csc /nologo /codepage:65001 /target:exe /out:CurrentMapEvidenceHostTest.exe /reference:System.Web.Extensions.dll host/MapMonitor.cs host/MapClock.cs tests/current_map_evidence_host.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./CurrentMapEvidenceHostTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Record compile and existing tests (no uploads)
         run: |
           "- Exact Windows build and timing checks: PASS. ECU session and UI not run." | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
