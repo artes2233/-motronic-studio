@@ -37,7 +37,7 @@ internal sealed class ReadView {
 internal sealed class MapMonitor {
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
  internal FuelTrial Trial;
- internal bool CoupleEngine,GeometricCatch;
+ internal bool CoupleEngine,GeometricCatch,V3AirFilmProfile,V3Lg1Profile;
  internal int IacHypothesis; // Set only at session creation; 0 retains the baseline plant.
 #endif
  readonly Stock stock;
@@ -149,8 +149,10 @@ internal sealed class MapMonitor {
   Data.Need(!CoupleEngine||approvedReceipts&&IacHypothesis!=0,"Для модели двигателя нужны штатные квитанции VM");
   model.UncalibratedCoupling=CoupleEngine;
   model.GeometricStart=GeometricCatch;
+  model.V3Model=V3AirFilmProfile;
+  model.V3WithLg1=V3Lg1Profile;
 #endif
-  var coupling=model.UncalibratedCoupling?new EngineCoupling(Id,model.GeometricStart):null;
+  var coupling=model.UncalibratedCoupling?new EngineCoupling(Id,model.GeometricStart,model.V3Model&&!model.V3WithLg1,model.V3WithLg1):null;
   LogicalIoWindowReceipt previousIo=null;int? previousAngle=null;
   var pace=Stopwatch.StartNew();long startUntil=0,previous=0,offset=0;
   for(long slot=0;;slot++){
@@ -193,6 +195,7 @@ internal sealed class MapMonitor {
        spark=model.Spark,injector=model.Injector,torque=model.Torque,idle=model.Iacv,dwell=model.Dwell,
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
        throttleAirGs=model.ThrottleAirflow,iacAirGs=model.IacAirflow,airGs=model.Airflow,mafAdc=raw[0],idleControl=model.IdleControl,iacHypothesis=IacHypothesis,
+       v3AirFilm=model.V3View(),
        coupling=model.CoupledActuation==null?null:model.CoupledActuation.Evidence(Id,slot,previous,rpm,raw,model.ManifoldPa/1000,model.GeometricStart?(double?)model.CylinderAirflow:null,
         model.GeometricStart?(double?)model.ModelFuelCapacityGs:null),
        iacAppliedFromSlot=model.IdleControl=="VM_LOGIC_EXPERIMENT"?(long?)(slot-1):null,

@@ -3,16 +3,16 @@ using System;
 namespace MotronicNative {
 internal sealed class EngineCoupling {
  readonly string run;
- readonly bool geometric;
+ readonly bool geometric,airFilmOnly,v3WithLg1;
  long consumed=-1;
  double? anchorGs,anchorPerCycleG;
  int anchorRaw;
- internal EngineCoupling(string runId,bool geometricStart=false){Data.Need(!String.IsNullOrEmpty(runId),"Нет идентификатора виртуального сеанса");run=runId;geometric=geometricStart;}
+ internal EngineCoupling(string runId,bool geometricStart=false,bool v3AirFilmOnly=false,bool v3Lg1=false){Data.Need(!String.IsNullOrEmpty(runId),"Нет идентификатора виртуального сеанса");run=runId;geometric=geometricStart;airFilmOnly=v3AirFilmOnly;v3WithLg1=v3Lg1;}
  internal sealed class Input {
   internal long FromSlot,NativeStart,Observed;
   internal int? Raw,AnchorRaw,AngleRaw;
   internal double? FuelGs,Angle,FuelPerCycleGrams;
-  internal bool Geometric;
+  internal bool Geometric,V3,V3WithLg1;
   internal double AtRpm(double rpm){return FuelPerCycleGrams.HasValue?FuelPerCycleGrams.Value*rpm*6/120:FuelGs??0;}
   internal string State="NO_CONTIGUOUS_WINDOW";
   internal object Evidence(string run,long slot,long inputTick,long rpm,int[] adc,double? manifoldKPa=null,double? cylinderGs=null,double? modelFuelCapacityGs=null){
@@ -20,18 +20,19 @@ internal sealed class EngineCoupling {
     consumedSlot=FromSlot<0?(long?)null:FromSlot,nativeInputTick=inputTick,nativeSourceStart=FromSlot<0?(long?)null:NativeStart,
     acceptedNativeTick=Raw.HasValue?(long?)Observed:null,rawFuel=Raw,anchorRaw=AnchorRaw,angleRaw=AngleRaw,
     state=State,assumedFuelGs=FuelGs,assumedAngleDeg=Angle,modelRpmMilli=rpm,modelAdc=adc,
-    calibration=Geometric?"LAB_GEOMETRIC_START_LG1":"UNVERIFIED_RELATIVE_FLOW",assumedFuelPerCycleG=FuelPerCycleGrams,
+    calibration=V3WithLg1?V3AirFilm.WithLg1Profile:V3?V3AirFilm.Profile:Geometric?"LAB_GEOMETRIC_START_LG1":"UNVERIFIED_RELATIVE_FLOW",assumedFuelPerCycleG=FuelPerCycleGrams,
     manifoldKPa=manifoldKPa,cylinderAirGs=cylinderGs,modelFuelCapacityGs=modelFuelCapacityGs,
     grossAfrHypothesis=manifoldKPa.HasValue&&cylinderGs.HasValue&&modelFuelCapacityGs.HasValue&&modelFuelCapacityGs.Value>0?(double?)(cylinderGs.Value/modelFuelCapacityGs.Value):null};
   }
  }
  internal Input Next(string runId,long slot,long start,LogicalIoWindowReceipt j,int? angleRaw,double priorAirGs,double priorRpm=0){
-  var r=new Input{FromSlot=-1,Geometric=geometric};
+  var r=new Input{FromSlot=-1,Geometric=geometric,V3=airFilmOnly,V3WithLg1=v3WithLg1};
   if(!String.Equals(run,runId,StringComparison.Ordinal)||j==null||slot<1||j.Slot!=slot-1||j.Slot<=consumed||
      j.End!=start||j.Start<0||j.End<=j.Start||j.End-j.Start>MapClock.NativeSlotTicks+199)return r;
   consumed=j.Slot;r.FromSlot=j.Slot;r.NativeStart=j.Start;
   if(j.FuelAccepted==0){r.State="FUEL_UNOBSERVED";return r;}
   r.Observed=j.LastAckObserved;r.Raw=j.LastFuelWord;
+  if(airFilmOnly){r.State="CALIBRATION_REQUIRED";return r;} // No AE conversion and no RAW-to-mass in V3.
   var cycleRate=priorRpm*6/120;
   if(!anchorGs.HasValue&&j.LastFuelWord>0&&priorAirGs>=.3&&priorAirGs<300&&(!geometric||cycleRate>0)){
    // Hypothesis: anchor under lean illustrative mass-flow reference, not injector time.
@@ -53,10 +54,10 @@ internal sealed class EngineCoupling {
  }
  // Numerical counterpart of the Studio balance, explicit hypothesis coefficients.
  internal struct Result {internal double Rpm,Nm,AirLimitedGs,ChemicalJ,CombustionJ,ResidualJ;}
- internal static Result Integrate(double rpm,double dt,double air,Input cmd,double start,double brake,double friction,double pumping){
+ internal static Result Integrate(double rpm,double dt,double air,Input cmd,double start,double brake,double friction,double pumping,double? conditionedFuelGs=null){
   Data.Need(rpm>=0&&dt>0&&dt<=.1&&air>=0&&start>=0&&brake>=0&&friction>=0&&pumping>=0,"Вне области модели момента");
   const double inertia=.22,eta=.32,rad=Math.PI/30;
-  double w=rpm*rad,fuel=cmd==null?0:cmd.AtRpm(rpm);
+  double w=rpm*rad,fuel=cmd==null?0:conditionedFuelGs??cmd.AtRpm(rpm);
   bool burn=w>0&&cmd!=null&&cmd.State=="ACTIVE_HYPOTHESIS"&&cmd.Angle.HasValue;
   double burned=burn?Math.Min(fuel,air/14.7):0,power=burn?burned*43000*eta*Math.Exp(-.5*Math.Pow((cmd.Angle.Value-20)/35,2)):0;
   double ext=start-brake-friction-pumping,k=dt/(2*inertia),a=w+k*ext,root=Math.Sqrt(a*a+4*k*power);

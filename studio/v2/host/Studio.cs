@@ -49,7 +49,7 @@ internal sealed class StudioHost : IDisposable {
    }catch(Exception){if(!closing)Thread.Sleep(80);}
   }
  }
- void Start(bool paired=false,int iacHypothesis=0,bool coupled=false,bool geometricCatch=false,B25Prestart initial=null){
+ void Start(bool paired=false,int iacHypothesis=0,bool coupled=false,bool geometricCatch=false,B25Prestart initial=null,bool v3AirFilm=false,bool v3Lg1=false){
   Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
   Data.Need(worker==null||worker.IsCompleted,"Сначала завершите текущий сеанс");
   var stock=new Catalog(Path.Combine(root,"data","catalog.json")).Open(Path.Combine(root,"runtime-win","7951.bin"));
@@ -59,7 +59,7 @@ internal sealed class StudioHost : IDisposable {
   Data.Need((iacHypothesis==0||iacHypothesis==1||iacHypothesis==-1)&&(!paired||iacHypothesis==0),"Неверный профиль РХХ");
   if(paired)run.Trial=new FuelTrial(run.Id);
   run.IacHypothesis=iacHypothesis;
-  Data.Need(!coupled||!paired&&iacHypothesis!=0,"Неверный профиль двигателя");run.CoupleEngine=coupled;run.GeometricCatch=geometricCatch;
+  Data.Need(!coupled||!paired&&iacHypothesis!=0,"Неверный профиль двигателя");run.CoupleEngine=coupled;run.GeometricCatch=geometricCatch;run.V3AirFilmProfile=v3AirFilm;run.V3Lg1Profile=v3Lg1;
 #else
   Data.Need(!paired&&iacHypothesis==0&&!coupled,"Экспериментальный профиль недоступен");
 #endif
@@ -104,6 +104,8 @@ internal sealed class StudioHost : IDisposable {
    else if(op=="startiacminus")Start(false,-1);
    else if(op=="startcoupled")Start(false,1,true); // Application profile only; Pump uses existing worker frames.
    else if(op=="startcoupledgeo")Start(false,1,true,true);
+   else if(op=="startcoupledv3")Start(false,1,true,false,v3AirFilm:true);
+   else if(op=="startcoupledv3experiment")Start(false,1,true,true,v3AirFilm:true,v3Lg1:true);
    else if(op!="state"){
     Data.Need(monitor!=null&&fields.Length>=2&&fields[1]==monitor.Id,"Неверный сеанс");
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC

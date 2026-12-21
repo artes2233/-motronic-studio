@@ -57,12 +57,12 @@ export function couplingWindow(v:CouplingView){
  if(!w||!stockVmLogicalIo(v)||r.nativeInputTick!==w.start||r.modelRpmMilli!==Math.round((f.rpm??NaN)*1000)||
     !n(r.modelRpmMilli,0,6800000)||!Array.isArray(r.modelAdc)||r.modelAdc.length!==6||!r.modelAdc.every(x=>n(x,0,1023))||
     !Number.isFinite(f.model?.mafV)||Math.abs(r.modelAdc[0]-Math.max(0,Math.min(1023,Math.round((f.model!.mafV!-1.899)/.003175))))>1)return null
- if(r.calibration!==undefined&&r.calibration!=='UNVERIFIED_RELATIVE_FLOW'&&r.calibration!=='LAB_GEOMETRIC_START_LG1')return null
+ if(r.calibration!==undefined&&r.calibration!=='UNVERIFIED_RELATIVE_FLOW'&&r.calibration!=='LAB_GEOMETRIC_START_LG1'&&r.calibration!=='MODEL_ONLY_V3_AIR_FILM'&&r.calibration!=='MODEL_ONLY_V3_WITH_LG1_ACTUATION')return null
  if(r.calibration==='LAB_GEOMETRIC_START_LG1'&&
     (typeof r.manifoldKPa!=='number'||!Number.isFinite(r.manifoldKPa)||r.manifoldKPa<=0||r.manifoldKPa>101.3250001||
      typeof r.cylinderAirGs!=='number'||!Number.isFinite(r.cylinderAirGs)||r.cylinderAirGs<0))return null
  const state=r.state
- if(!state||!['NO_CONTIGUOUS_WINDOW','FUEL_UNOBSERVED','NO_FUEL_ANCHOR','FUEL_RATIO_OUTSIDE_MODEL','SPARK_HYPOTHESIS_UNAVAILABLE','ANGLE_OUTSIDE_MODEL','ACTIVE_HYPOTHESIS'].includes(state))return null
+ if(!state||!['NO_CONTIGUOUS_WINDOW','FUEL_UNOBSERVED','NO_FUEL_ANCHOR','FUEL_RATIO_OUTSIDE_MODEL','SPARK_HYPOTHESIS_UNAVAILABLE','ANGLE_OUTSIDE_MODEL','CALIBRATION_REQUIRED','ACTIVE_HYPOTHESIS'].includes(state))return null
  if(r.consumedSlot===null){if(state!=='NO_CONTIGUOUS_WINDOW'||f.slot!==0||r.nativeSourceStart!==null)return null}
  else if(!n(r.consumedSlot,0,f.slot-1)||r.consumedSlot!==f.slot-1||!n(r.nativeSourceStart,Math.max(0,w.start-480199),w.start-1))return null
  if(r.acceptedNativeTick!==null&&(!n(r.acceptedNativeTick,r.nativeSourceStart??-1,w.start)||!n(r.rawFuel,0,65535)))return null
@@ -71,4 +71,22 @@ export function couplingWindow(v:CouplingView){
   if(r.acceptedNativeTick==null||r.assumedFuelGs==null||!n(r.angleRaw,0,255)||r.assumedAngleDeg!==78-.75*r.angleRaw||r.assumedAngleDeg< -25||r.assumedAngleDeg>55)return null
  }else if(r.assumedAngleDeg!==null)return null
  return {...r,slot:f.slot,modelAdc:r.modelAdc,state}
+}
+
+type V3Inputs={source?:unknown;fuelCalibration?:unknown;combustionAuthorized?:unknown;pressureKPa?:unknown;throttleGs?:unknown;iacGs?:unknown;airInGs?:unknown;mafFilteredGs?:unknown;
+ cylinderGs?:unknown;filmStoredG?:unknown;cylinderFuelGs?:unknown;modelDeliveredFuelGs?:unknown;filmMassResidualG?:unknown;airMassResidualG?:unknown}
+type V3Read=CouplingView&{frame:({model:{v3AirFilm?:unknown}})|null}
+export function v3Window(v:V3Read){
+ const c=couplingWindow(v),q=v.frame?.model.v3AirFilm as V3Inputs|undefined,tag=c?.calibration
+ if((tag!=='MODEL_ONLY_V3_AIR_FILM'&&tag!=='MODEL_ONLY_V3_WITH_LG1_ACTUATION')||!q||q.source!==tag||typeof q.combustionAuthorized!=='boolean')return null
+ const plausible=(x:unknown,lo:number,hi:number):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>=lo&&x<=hi
+ const {pressureKPa,throttleGs,iacGs,airInGs,mafFilteredGs,cylinderGs,filmStoredG,cylinderFuelGs,modelDeliveredFuelGs,filmMassResidualG,airMassResidualG}=q
+ if(!plausible(pressureKPa,.0001,300)||!plausible(throttleGs,0,1500)||!plausible(iacGs,0,1500)||!plausible(airInGs,0,1500)||
+    !plausible(mafFilteredGs,0,1500)||!plausible(cylinderGs,0,1500)||!plausible(filmStoredG,0,250)||
+    !plausible(cylinderFuelGs,0,200)||!plausible(modelDeliveredFuelGs,0,200)||!plausible(filmMassResidualG,-1e-6,1e-6)||!plausible(airMassResidualG,-1e-6,1e-6)||
+    Math.abs(airInGs-throttleGs-iacGs)>1e-6)return null
+ if(tag==='MODEL_ONLY_V3_AIR_FILM'){
+  if(q.fuelCalibration!=='UNAVAILABLE'||q.combustionAuthorized||modelDeliveredFuelGs!==0||cylinderFuelGs!==0||filmStoredG!==0)return null
+ }else if(q.fuelCalibration!=='LG1_HYPOTHESIS_NOT_CALIBRATION'||q.combustionAuthorized&&c?.state!=='ACTIVE_HYPOTHESIS')return null
+ return {source:tag,pressureKPa,throttleGs,iacGs,airInGs,mafFilteredGs,cylinderGs,filmStoredG,cylinderFuelGs,modelDeliveredFuelGs}
 }
