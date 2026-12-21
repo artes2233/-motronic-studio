@@ -104,6 +104,8 @@ function App(){
  const [saved,mark]=useState(stock as Uint8Array)
  const file=useRef<HTMLInputElement>(null),purpose=useRef(''),table=useRef<HTMLDivElement>(null),lastFollow=useRef(0)
  const [viewMode,chooseView]=useState<ViewMode>('verified')
+ const gridRanges=useRef(new Map<number,{start:number;end:number}>())
+ const drag=useRef<{pointer:number;last:number}|null>(null),rawInput=useRef<HTMLInputElement>(null)
  const m=maps[id-1],n=m.cols,rows=m.rows,offset=m.dataAddr,at=offset+end,one=n===1
  const archiveIndex=archiveFocus?.map===m.tag&&!mafOpen?archiveFocus.address-32768-offset:-1
  const [trailOn,setTrailOn]=useState(true)
@@ -129,7 +131,7 @@ function App(){
  const changed=useMemo(()=>addresses.filter(i=>bytes[i]!==stock[i]),[bytes])
  const source={bytes,cmp,compare,base:other,toggle}
  const dirty=(book!==lastBook&&JSON.stringify(book)!==JSON.stringify(lastBook))||bytes!==saved&&countChangedBytes(bytes,saved)>0
- useEffect(()=>{if(table.current&&end>=0)table.current.querySelector('[data-i="'+end+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[end,id])
+ useEffect(()=>{if(table.current&&end>=0)table.current.querySelector('[data-i="'+end+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[end,id,mode,mafOpen])
  useEffect(()=>{if(!archiveOpen&&archiveIndex>=0)table.current?.querySelector('[data-i="'+archiveIndex+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[archiveOpen,archiveIndex,id])
  const grid=useMemo(()=>Array.from({length:rows},(_,r)=>Array.from({length:n},(_,c)=>bytes[offset+r*n+c])),[bytes,id])
  const lo=Math.min(...grid.flat()),hi=Math.max(...grid.flat())
@@ -138,13 +140,46 @@ function App(){
  const x=({c}:Cell)=>m.xAxis.raw[c],y=({r}:Cell)=>m.yAxis.raw[r]
  const valid=(cb:()=>void)=>{try{cb()}catch(e){notify((e as Error).message)}}
  const move=(i:number,extend=false)=>{if(!extend)anchor(i);point(i);enter(String(bytes[offset+i]));action('=')}
+ const cursorId=(i:number)=>'maps-cursor-'+id+'-'+i
+ function focusRaw(){rawInput.current?.focus();rawInput.current?.select()}
+ function gridKey(e:React.KeyboardEvent<HTMLDivElement>){
+  if(e.altKey||e.nativeEvent.isComposing)return
+  const cmd=e.ctrlKey||e.metaKey
+  if(cmd&&e.key.toLowerCase()==='a'){e.preventDefault();auto(false);anchor(0);move(rows*n-1,true);return}
+  if(cmd||e.shiftKey&&(e.key==='Enter'||e.key==='F2'))return
+  let r=row,c=col
+  switch(e.key){
+   case 'ArrowLeft': c--;break
+   case 'ArrowRight': c++;break
+   case 'ArrowUp': r--;break
+   case 'ArrowDown': r++;break
+   case 'Home': c=0;break
+   case 'End': c=n-1;break
+   case 'Enter':
+   case 'F2': e.preventDefault();focusRaw();return
+   default:return
+  }
+  e.preventDefault();auto(false)
+  move(Math.max(0,Math.min(rows-1,r))*n+Math.max(0,Math.min(n-1,c)),e.shiftKey)
+ }
+ function gridDrag(e:React.PointerEvent<HTMLDivElement>){
+  const active=drag.current
+  if(!active||active.pointer!==e.pointerId||!(e.buttons&1))return
+  const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-i]')
+  if(!cell||!e.currentTarget.contains(cell))return
+  const i=Number(cell.dataset.i)
+  if(i!==active.last){active.last=i;move(i,true)}
+ }
+ function gridRelease(e:React.PointerEvent<HTMLDivElement>){if(drag.current?.pointer===e.pointerId)drag.current=null}
  function pick(i:number,manual=true){
   setMafOpen(false)
   if(manual)setArchiveFocus(null)
   if(manual)auto(false)
   if(i===id)return
-  if(one&&mode==='3D')show('Вместе');if(maps[i-1].cols===1&&mode==='3D')show('2D');
-  select(i);tabs(prev=>prev.includes(i)?prev:[...prev.slice(-6),i]);point(0);anchor(0);enter(String(bytes[maps[i-1].dataAddr]));action('=')
+  if(maps[i-1].cols===1&&mode==='3D')show('2D');
+  gridRanges.current.set(id,{start,end});drag.current=null
+  const range=gridRanges.current.get(i)??{start:0,end:0}
+  select(i);tabs(prev=>prev.includes(i)?prev:[...prev.slice(-6),i]);point(range.end);anchor(range.start);enter(String(bytes[maps[i-1].dataAddr+range.end]));action('=')
   if(table.current)table.current.scrollTop=0
  }
  useEffect(()=>{if(!archiveOpen&&!archiveFocus&&!tools&&follow&&f&&!vhit&&fresh.length&&f.slot-lastFollow.current>=25){
@@ -222,7 +257,8 @@ function App(){
    b[0x799c]=stock[0x799c];b[0x799d]=stock[0x799d]
    const next=info?.book||newBook(),v=info?.view||{id:27,open:[27,58,57],mode:'Вместе',end:0}
    update(next);remember(next);chooseView(Object.keys(next.xdf||{}).length?'xdf-file':'verified');select(v.id);tabs(v.open);show(v.mode);point(v.end);anchor(v.end);action('=')
-   auto(false);setArchiveFocus(null);setArchiveOpen(false);search('');setPage(0);setKnown(false);showDelta(false);toggle(false);setCmp(stock);setCompare('Сток B25');panel('')
+   gridRanges.current.clear();drag.current=null
+   auto(false);setMafOpen(false);setArchiveFocus(null);setArchiveOpen(false);search('');setPage(0);setKnown(false);showDelta(false);toggle(false);setCmp(stock);setCompare('Сток B25');panel('')
    setBytes(b);undo([]);redo([]);mark(b);enter(String(b[maps[v.id-1].dataAddr+v.end]));notify('Открыт проект B25 • '+item.name)
   }catch(e){notify((e as Error).message)}
  }
@@ -234,11 +270,8 @@ function App(){
    if(e.key==='Escape'){panel('');return}
    if(archiveOpen||tools||/TEXTAREA|INPUT|SELECT/.test((e.target as HTMLElement).tagName))return
    const cmd=e.ctrlKey||e.metaKey,k=e.key.toLowerCase()
-   if(cmd&&['z','y','s','a'].includes(k)){e.preventDefault()
-    if(k==='s')save();else if(k==='a'){anchor(0);point(rows*n-1)}else history(k==='z'&&!e.shiftKey)
-   }else if(k.startsWith('arrow')){
-    e.preventDefault();const d:Record<string,number>={arrowleft:-1,arrowright:1,arrowup:-n,arrowdown:n}
-    move(Math.min(rows*n-1,Math.max(0,end+d[k])),e.shiftKey)
+   if(cmd&&['z','y','s'].includes(k)){e.preventDefault()
+    if(k==='s')save();else history(k==='z'&&!e.shiftKey)
    }
   }
   window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)
@@ -301,10 +334,15 @@ function App(){
  const showValue=(v:number)=>shown(v,scale)
  const valueUnit=scale?.unit||'RAW'
  const plot=mode==='3D'&&!one||mode==='Вместе'&&!one
- const plotRow=lit>=0?Math.floor(lit/n):row
+ const plotRow=row
+ const curveLive=lit<0?-1:one?lit:Math.floor(lit/n)===plotRow?lit%n:-1
  const chart=one?grid.map(g=>g[0]):grid[plotRow]
  const refCurve=chart.map((_,i)=>convert(cmp[offset+(one?i:plotRow*n+i)],scale))
- const ids=Array.from({length:rows*n},(_,i)=>i)
+ const gridRows=Array.from({length:rows},(_,i)=>i)
+ const gridCols=Array.from({length:n},(_,i)=>i)
+ const scaleHint=scale?.label||(scaleMode==='xdf-file'?'Формула XDF неприменима: показаны RAW.':scaleMode==='raw'?'Байты без пересчёта':'Значения ячеек без доказанной шкалы показываются в RAW. Ось CD: об/мин.')
+ const deltaTable=delta&&(mode==='Таблица'||mode==='Вместе')
+ const canInterpolate=r1-r0>1||c1-c0>1
  const namedDialog=tools==='Поправки по смеси'||tools==='Калибровки A/B'||tools==='Паспорт ЭБУ'||tools==='Лаборатория карты'
  const tsv=()=>TableOps.tsv(grid.slice(r0,r1+1).map(g=>g.slice(c0,c1+1).map(String)))
  return <><main className={light?'classic':'night'} inert={engine&&!popup}>
@@ -363,31 +401,37 @@ function App(){
     <small className="trackLegend">{trailCells.size?(f?'История сеанса: ':'История · VM не активна: ')+trailCells.size:'История: —'}</small>
    </div>}
    <div className="mapUnits"><label>Отображение <select aria-label="Шкала карты" value={scaleMode} onChange={e=>chooseView(e.target.value as ViewMode)}>{modes.map(k=><option key={k} value={k}>{viewLabel[k]}</option>)}</select></label>
-    <span className="maps-units-chip" title="Единицы значений таблицы">{valueUnit}</span><small className="scaleInfo">{scale?.label||(scaleMode==='xdf-file'?'Формула XDF не определена для текущих значений: показаны RAW.':scaleMode==='raw'?'Отображение байтов без пересчёта':'Ось CD в об/мин; ячейки и остальные оси без доказанной шкалы остаются кодами.')}</small>
+    <span className="maps-units-chip" title={deltaTable?'Разность байтов таблицы относительно базы: '+compare:scaleHint}>{deltaTable?'Δ RAW':valueUnit}</span><small className="scaleInfo">{scaleHint}</small>
     <span className="space"/><div className="colorKey" title={'Диапазон карты · '+valueUnit}><b>{showValue(lo)}</b><i style={{background:'linear-gradient(to right,'+[0,.2,.4,.6,.8,1].map(t=>mapPaint(t,palette,true,true)).join(',')+')'}}/><b>{showValue(hi)}</b></div>
     <select aria-label="Палитра карты" value={palette} onChange={e=>paint(e.target.value as MapPalette)}><option value="spectrum">Спектр</option><option value="blue">Синяя</option><option value="mono">Моно</option></select></div>
    <div className="editing bar maps-edits" role="group" aria-label="Редактирование выделения в RAW"><span className="maps-op"><small>RAW</small><select value={op} aria-label="Операция" onChange={e=>action(e.target.value)}><option>=</option><option>+</option><option>%</option></select>
-   <input aria-label="Значение RAW" value={input} onChange={e=>enter(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')edit('change')}}/><button className="apply" onClick={()=>edit('change')}>Применить</button></span>
-   <button onClick={()=>edit('interp')}>Интерполяция</button><button onClick={()=>edit('smooth')}>Сгладить</button>
-   <button onClick={()=>edit('reset')}>Вернуть сток</button><span className="space"/>
+   <input ref={rawInput} onFocus={()=>auto(false)} aria-label="Значение RAW" value={input} onChange={e=>enter(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){edit('change');table.current?.focus({preventScroll:true})}else if(e.key==='Escape'){e.stopPropagation();enter(String(bytes[at]));table.current?.focus({preventScroll:true})}}}/><button className="apply" onClick={()=>edit('change')}>Применить</button></span>
+   <span title={canInterpolate?'Заполнить внутренние ячейки между краями выделения':'Для интерполяции нужно не меньше 3 ячеек по одной оси'}><button disabled={!canInterpolate} onClick={()=>edit('interp')}>Интерполяция</button></span>
+   <button title="Сгладить выделение, используя соседние значения" disabled={rows*n===1} onClick={()=>edit('smooth')}>Сгладить</button>
+   <button onClick={()=>edit('reset')}>Вернуть сток</button>
+   <span className="maps-history" role="group" aria-label="История локального черновика"><button title="Отменить правку (Ctrl+Z)" aria-label="Отменить правку" disabled={!back.length} onClick={()=>history(true)}>↶</button><button title="Повторить правку (Ctrl+Y)" aria-label="Повторить правку" disabled={!forward.length} onClick={()=>history(false)}>↷</button></span><span className="space"/>
    <button aria-pressed={delta} className={delta?'on':''} title={compare} onClick={()=>showDelta(!delta)}>Δ RAW</button></div>
    <div className={'work '+(mode==='Вместе'?'dual':'')}>
-    {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} tabIndex={0} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
-     <div key={id} className="matrix traceMatrix" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
-      <div className="axis">{yAxis.short}{one?'':'/'+xAxis.short}</div>
-      {Array.from({length:n},(_,k)=><div key={k} className={lit>=0&&k===lit%n?'axis hotAxis':'axis'} title={one?valueUnit:xAxis.source}>{one?valueUnit:xAxis.values[k]}</div>)}
-      {ids.map(i=>{const r=Math.floor(i/n),c=i%n,idx=offset+i,v=bytes[idx],d=v-cmp[idx],trailHit=trailOn?trailCells.get(i):undefined
-       return <React.Fragment key={i}>{!c&&<div className={lit>=0&&r===Math.floor(lit/n)?'axis hotAxis':'axis'} title={yAxis.source}>{yAxis.values[r]}</div>}
-       <div role="gridcell" aria-selected={cells.has(cellKey({r,c}))} data-i={i} data-archive-pin={archiveIndex===i?hex(idx+32768):undefined} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]+(trailHit?' · История VM; последнее чтение '+(trailHit.tick/8000000).toFixed(3)+' с':'')} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(archiveIndex===i?'archivePin':lit===i?'lit':trailHit?'trailCell':'')} style={{...trailHit?{'--heat':strength(trailHit.tick,trailHit.count)}:{},background:delta?(light?(d===0?'#f3f6fa':d<0?'#ffb4ab':'#93e6cc'):(d===0?'#1c2837':d<0?'#7f4249':'#126461')):tint((v-lo)/Math.max(1,hi-lo))}}
-        onPointerDown={e=>{if(e.button===0){move(i,e.shiftKey);table.current?.focus()}}} onPointerEnter={e=>{if(e.buttons===1)point(i)}} onDoubleClick={()=>{const el=document.querySelector<HTMLInputElement>('.editing input');el?.focus();el?.select()}}>
-       {delta?(d>0?'+':'')+d:showValue(v)}{lit===i&&<i className="traceHead" aria-hidden="true"/>}{lit!==i&&trailHit&&<i className="trailDot" aria-hidden="true"/>}</div></React.Fragment>})}
+    {(mode==='Таблица'||mode==='Вместе')&&<div className="grid" ref={table} role="grid" aria-label={'Ячейки карты '+m.tag+' · '+(deltaTable?'Δ RAW':valueUnit)} aria-describedby="maps-grid-help" aria-activedescendant={cursorId(end)} aria-multiselectable="true" tabIndex={0} onKeyDown={gridKey} onPointerMove={gridDrag} onPointerUp={gridRelease} onPointerCancel={gridRelease} onLostPointerCapture={gridRelease} onCopy={e=>{e.preventDefault();e.clipboardData.setData('text/plain',tsv())}} onPaste={e=>{e.preventDefault();paste(e.clipboardData.getData('text'))}}>
+     <div key={id} className="matrix traceMatrix" role="presentation" style={{gridTemplateColumns:'minmax(36px,1.2fr) repeat('+n+',minmax(25px,1fr))',gridTemplateRows:'repeat('+(rows+1)+',minmax(13px,1fr))'}}>
+      <div className="maps-row" role="row"><div className="axis" role="columnheader">{yAxis.short}{one?'':'/'+xAxis.short}</div>
+      {gridCols.map(k=><div role="columnheader" key={k} className={lit>=0&&k===lit%n?'axis hotAxis':'axis'} title={one?valueUnit:xAxis.source}>{one?(deltaTable?'Δ RAW':valueUnit):xAxis.values[k]}</div>)}</div>
+      {gridRows.map(r=><div className="maps-row" role="row" key={r}><div role="rowheader" className={lit>=0&&r===Math.floor(lit/n)?'axis hotAxis':'axis'} title={yAxis.source}>{yAxis.values[r]}</div>
+       {gridCols.map(c=>{const i=r*n+c,idx=offset+i,v=bytes[idx],d=v-cmp[idx],trailHit=trailOn?trailCells.get(i):undefined
+       return <div key={c} id={cursorId(i)} role="gridcell" aria-selected={cells.has(cellKey({r,c}))} data-active={i===end?'true':undefined} data-i={i} data-archive-pin={archiveIndex===i?hex(idx+32768):undefined} title={'CPU '+hex(idx+32768)+' · RAW '+v+ (scale?' · '+showValue(v)+' '+valueUnit:'')+' · '+compare+' RAW '+cmp[idx]+(trailHit?' · История VM; последнее чтение '+(trailHit.tick/8000000).toFixed(3)+' с':'')} className={'cell '+(cells.has(cellKey({r,c}))?'chosen ':'')+(stock[idx]!==v?'edit ':'')+(archiveIndex===i?'archivePin':lit===i?'lit':trailHit?'trailCell':'')} style={{...trailHit?{'--heat':strength(trailHit.tick,trailHit.count)}:{},background:delta?(light?(d===0?'#f3f6fa':d<0?'#ffb4ab':'#93e6cc'):(d===0?'#1c2837':d<0?'#7f4249':'#126461')):tint((v-lo)/Math.max(1,hi-lo))}}
+        onPointerDown={e=>{
+         if(e.button!==0||!e.isPrimary)return
+         e.preventDefault();auto(false);move(i,e.shiftKey);table.current?.focus({preventScroll:true})
+         drag.current={pointer:e.pointerId,last:i};e.currentTarget.setPointerCapture(e.pointerId)
+        }} onDoubleClick={focusRaw}>
+       {delta?(d>0?'+':'')+d:showValue(v)}{lit===i&&<i className="traceHead" aria-hidden="true"/>}{lit!==i&&trailHit&&<i className="trailDot" aria-hidden="true"/>}</div>})}</div>)}
 
       {operating&&<OperatingOverlay trail={track} cols={n} rows={rows} decay={decay} showTrail={trailOn}/>}
      </div>
     </div>}
-    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart">{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} scheme={palette} light={light} selectedCell={{r:row,c:col}} trail={dots} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D light={light} values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(plotRow+1))} yUnit={valueUnit} highlightIndex={one?row:plotRow===row?col:-1} liveIndex={lit<0?-1:one?lit:lit%n} trail={dots.filter(p=>one||p.y===plotRow).map(p=>({i:one?p.y:p.x,a:p.a}))}/>}</div>}
+    {mode!=='Таблица'&&<div key={mode+resize+id+scaleMode} className="chart" data-maps-row={plot?undefined:plotRow+1} data-maps-curve-read={plot||curveLive<0?undefined:curveLive+1}>{plot?<Surface3D grid={grid.map(line=>line.map(v=>convert(v,scale)))} xLabels={xAxis.values} yLabels={yAxis.values} xName={xAxis.label} yName={yAxis.label} zUnit={valueUnit} scheme={palette} light={light} selectedCell={{r:row,c:col}} trail={dots} livePoint={lit<0?null:{x:lit%n,y:Math.floor(lit/n)}}/>:<Curve2D light={light} values={chart.map(v=>convert(v,scale))} compareValues={refCurve} labels={one?yAxis.values:xAxis.values} xLabel={(one?yAxis.label:xAxis.label)+(one?'':' · строка '+(plotRow+1))} yUnit={valueUnit} highlightIndex={one?row:plotRow===row?col:-1} liveIndex={curveLive} trail={dots.filter(p=>one||p.y===plotRow).map(p=>({i:one?p.y:p.x,a:p.a}))}/>}</div>}
    </div>
-   <div className="strip maps-selection"><span className="maps-cell-index" title="Строка и столбец выделенной ячейки">R{row+1} · C{col+1}</span><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit.address)+' · '+vhit.count+' чт. за окно':'VM —'}</span></div>
+   <div className="strip maps-selection"><span className="maps-cell-index" title="Строка и столбец выделенной ячейки">R{row+1} · C{col+1}</span><code>CPU {hex(at+32768)} / BIN {hex(at)}</code><span>RAW <b>{bytes[at]}</b> · База {cmp[at]}</span>{scale&&<span className="green" title={scale.label}>{showValue(bytes[at])} {valueUnit}</span>}<span>Выделено {cells.size}</span><span className="space"/><span className="maps-keyhelp" id="maps-grid-help" title="Стрелки: переместить курсор. Shift + стрелки или перетаскивание: выделить диапазон. Enter или F2: правка RAW.">Shift + стрелки · F2</span><span className="maps-origin" title="Источник значений таблицы; операции не отправляются в ЭБУ">{stockShown?'Сток B25':'Локальный черновик'}</span><span className={vhit?'green':''}>{vhit?'VM '+hex(vhit.address)+' · '+vhit.count+' чт. за окно':'VM —'}</span></div>
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
    </>}
   </article>
