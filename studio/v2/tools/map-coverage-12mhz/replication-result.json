@@ -1,0 +1,3361 @@
+{
+  "schema": "motronic-B25-12mhz-map-coverage/v1",
+  "scope": "FRESH_STOCK_LINUX_VIRTUAL_WINDOWS_ONLY",
+  "clockHz": 12000000,
+  "sourceCommit": "c9e75be30fe929a69ff605b75ce7c3dcf74e8f59",
+  "sources": {
+    "engine.cpp": "02bdac60aa7f5868f48db1635f069a82723d7b9b171ecc95e73121eece016614",
+    "board.inc": "be8e890258c30f22ccb1c39e6b39eaaed11d096be520ddccfc195ab9ce88cbd3",
+    "core58.inc": "ff3bdd1aa81849c1085cc6058dabd091831ed141f357e1c5eb6fe8afab39de0f",
+    "ranges.inc": "e62511325884638a6d488142afb3cea363193a96951f164c1cd21d69ff0873d0"
+  },
+  "modelPin": "2bd551c9751341b1d8b56c543a3ec0f94ab4d84af877b03c2eed7e856c36b354",
+  "assets": {
+    "7951.bin": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+    "mask.bin": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+    "stand_zero.boot.csv": "416c503e269afee9b76a0995add82b8be6dce378fbaf6ba2fc8c5375ad69eb83",
+    "normal_dme31.json": "fdfaf316ae5ef8a31e0e59ce77fb63403aed41e9385a45f83698edb91124cf60"
+  },
+  "flags": [
+    "-O2",
+    "-std=c++17",
+    "-static",
+    "-DMOTRONIC_MODEL_HZ=12000000ULL",
+    "-DMOTRONIC_B25_COMPAT"
+  ],
+  "workerSha": "c7d78e9f58b1310f593a762eb6e0586e699e6f4f3739fc9a29673060a8cee619",
+  "totals": {
+    "scenarios": 10,
+    "clean": 7,
+    "readMaps": 83,
+    "readControls": 12,
+    "readTargets": 0,
+    "completedCleanWindows": 5944
+  },
+  "freshObserved": [
+    {
+      "id": 1,
+      "tag": "EEFC"
+    },
+    {
+      "id": 2,
+      "tag": "EF1C"
+    },
+    {
+      "id": 3,
+      "tag": "EF24"
+    },
+    {
+      "id": 4,
+      "tag": "EF2E"
+    },
+    {
+      "id": 5,
+      "tag": "EF34"
+    },
+    {
+      "id": 6,
+      "tag": "EF46"
+    },
+    {
+      "id": 8,
+      "tag": "EF60"
+    },
+    {
+      "id": 9,
+      "tag": "EF6A"
+    },
+    {
+      "id": 10,
+      "tag": "EF76"
+    },
+    {
+      "id": 11,
+      "tag": "EF9C"
+    },
+    {
+      "id": 13,
+      "tag": "EFB8"
+    },
+    {
+      "id": 14,
+      "tag": "EFD4"
+    },
+    {
+      "id": 19,
+      "tag": "F077"
+    },
+    {
+      "id": 20,
+      "tag": "F085"
+    },
+    {
+      "id": 22,
+      "tag": "F099"
+    },
+    {
+      "id": 25,
+      "tag": "F0BB"
+    },
+    {
+      "id": 26,
+      "tag": "F0DA"
+    },
+    {
+      "id": 27,
+      "tag": "F0FC"
+    },
+    {
+      "id": 28,
+      "tag": "F1DC"
+    },
+    {
+      "id": 29,
+      "tag": "F1E6"
+    },
+    {
+      "id": 30,
+      "tag": "F1EE"
+    },
+    {
+      "id": 33,
+      "tag": "F20A"
+    },
+    {
+      "id": 34,
+      "tag": "F245"
+    },
+    {
+      "id": 35,
+      "tag": "F261"
+    },
+    {
+      "id": 36,
+      "tag": "F26D"
+    },
+    {
+      "id": 37,
+      "tag": "F289"
+    },
+    {
+      "id": 38,
+      "tag": "F293"
+    },
+    {
+      "id": 39,
+      "tag": "F2AF"
+    },
+    {
+      "id": 40,
+      "tag": "F2CB"
+    },
+    {
+      "id": 41,
+      "tag": "F2D5"
+    },
+    {
+      "id": 42,
+      "tag": "F2DF"
+    },
+    {
+      "id": 43,
+      "tag": "F2E9"
+    },
+    {
+      "id": 44,
+      "tag": "F2F3"
+    },
+    {
+      "id": 45,
+      "tag": "F2FD"
+    },
+    {
+      "id": 46,
+      "tag": "F307"
+    },
+    {
+      "id": 47,
+      "tag": "F311"
+    },
+    {
+      "id": 48,
+      "tag": "F319"
+    },
+    {
+      "id": 49,
+      "tag": "F321"
+    },
+    {
+      "id": 50,
+      "tag": "F32B"
+    },
+    {
+      "id": 51,
+      "tag": "F337"
+    },
+    {
+      "id": 52,
+      "tag": "F345"
+    },
+    {
+      "id": 53,
+      "tag": "F351"
+    },
+    {
+      "id": 54,
+      "tag": "F35B"
+    },
+    {
+      "id": 55,
+      "tag": "F38F"
+    },
+    {
+      "id": 57,
+      "tag": "F3AB"
+    },
+    {
+      "id": 58,
+      "tag": "F425"
+    },
+    {
+      "id": 59,
+      "tag": "F505"
+    },
+    {
+      "id": 60,
+      "tag": "F51C"
+    },
+    {
+      "id": 61,
+      "tag": "F56D"
+    },
+    {
+      "id": 62,
+      "tag": "F58F"
+    },
+    {
+      "id": 63,
+      "tag": "F5FA"
+    },
+    {
+      "id": 64,
+      "tag": "F608"
+    },
+    {
+      "id": 65,
+      "tag": "F63C"
+    },
+    {
+      "id": 66,
+      "tag": "F64A"
+    },
+    {
+      "id": 67,
+      "tag": "F658"
+    },
+    {
+      "id": 68,
+      "tag": "F662"
+    },
+    {
+      "id": 69,
+      "tag": "F66E"
+    },
+    {
+      "id": 70,
+      "tag": "F67A"
+    },
+    {
+      "id": 71,
+      "tag": "F6AE"
+    },
+    {
+      "id": 72,
+      "tag": "F6D4"
+    },
+    {
+      "id": 73,
+      "tag": "F6FA"
+    },
+    {
+      "id": 74,
+      "tag": "F720"
+    },
+    {
+      "id": 75,
+      "tag": "F72E"
+    },
+    {
+      "id": 78,
+      "tag": "F74C"
+    },
+    {
+      "id": 79,
+      "tag": "F756"
+    },
+    {
+      "id": 80,
+      "tag": "F78A"
+    },
+    {
+      "id": 81,
+      "tag": "F7B0"
+    },
+    {
+      "id": 82,
+      "tag": "F7BA"
+    },
+    {
+      "id": 83,
+      "tag": "F7C4"
+    },
+    {
+      "id": 84,
+      "tag": "F7CE"
+    },
+    {
+      "id": 85,
+      "tag": "F7DC"
+    },
+    {
+      "id": 86,
+      "tag": "F7F2"
+    },
+    {
+      "id": 87,
+      "tag": "F7FC"
+    },
+    {
+      "id": 89,
+      "tag": "F810"
+    },
+    {
+      "id": 90,
+      "tag": "F81A"
+    },
+    {
+      "id": 92,
+      "tag": "F82E"
+    },
+    {
+      "id": 93,
+      "tag": "F838"
+    },
+    {
+      "id": 94,
+      "tag": "F88C"
+    },
+    {
+      "id": 95,
+      "tag": "F89A"
+    },
+    {
+      "id": 96,
+      "tag": "F8A4"
+    },
+    {
+      "id": 97,
+      "tag": "F8AE"
+    },
+    {
+      "id": 98,
+      "tag": "F8B8"
+    },
+    {
+      "id": 99,
+      "tag": "F8C4"
+    }
+  ],
+  "targetsRead": [],
+  "targetsNotObserved": [
+    {
+      "id": 7,
+      "tag": "EF58"
+    },
+    {
+      "id": 12,
+      "tag": "EFAA"
+    },
+    {
+      "id": 23,
+      "tag": "F0A7"
+    },
+    {
+      "id": 24,
+      "tag": "F0B1"
+    },
+    {
+      "id": 31,
+      "tag": "F1F6"
+    },
+    {
+      "id": 32,
+      "tag": "F200"
+    },
+    {
+      "id": 56,
+      "tag": "F3A1"
+    },
+    {
+      "id": 77,
+      "tag": "F742"
+    },
+    {
+      "id": 88,
+      "tag": "F806"
+    },
+    {
+      "id": 91,
+      "tag": "F824"
+    }
+  ],
+  "runs": [
+    {
+      "scenario": "warm-idle",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 12,
+          "pedal": 0,
+          "load": 11,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "IDLE_BRAKE",
+          "seconds": 7,
+          "pedal": 0,
+          "load": 34,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "IDLE_UNLOAD",
+          "seconds": 5,
+          "pedal": 0,
+          "load": 0,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "plannedModelInput": {
+        "iatSetpoints": [
+          20
+        ],
+        "modelEctRange": [
+          82,
+          82.7
+        ],
+        "modelRpmRange": [
+          0,
+          934
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "completeNativeModelInput": {
+        "iatSetpoints": [
+          20
+        ],
+        "modelEctRange": [
+          82,
+          82.7
+        ],
+        "modelRpmRange": [
+          0,
+          934
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "status": "CLEAN_OFF",
+      "windows": 642,
+      "nativeSeconds": 25.7,
+      "mapIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        19,
+        20,
+        22,
+        25,
+        28,
+        29,
+        30,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        54,
+        55,
+        59,
+        60,
+        62,
+        63,
+        64,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        78,
+        79,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        89,
+        90,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99
+      ],
+      "modeledCrankObservedWindows": 11,
+      "modelOverrunWindows": 0,
+      "ecuNonzeroCdWindows": 599,
+      "ecuCdRange": [
+        200,
+        920
+      ],
+      "targets": [],
+      "controls": [
+        {
+          "id": 1,
+          "count": 15870,
+          "window": 42,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF11",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 117,
+            "ecuCdRpm": 0
+          }
+        },
+        {
+          "id": 2,
+          "count": 7917,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "EF21",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 8,
+          "count": 7085,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "EF66",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 9,
+          "count": 7907,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF72",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 13,
+          "count": 15834,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3703",
+          "address": "EFC6",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 33,
+          "count": 4788,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F222",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 73,
+          "count": 15814,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "F70E",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 85,
+          "count": 2639,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F7E8",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 64,
+          "count": 14756,
+          "window": 54,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "F620",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 703,
+            "ecuCdRpm": 680
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "intake-zero",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 13,
+          "pedal": 0,
+          "load": 11,
+          "air": 0,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "START_WARMUP",
+          "seconds": 12,
+          "pedal": 0,
+          "load": 11,
+          "air": 0,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "plannedModelInput": {
+        "iatSetpoints": [
+          0
+        ],
+        "modelEctRange": [
+          81.8,
+          82
+        ],
+        "modelRpmRange": [
+          0,
+          914
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "completeNativeModelInput": {
+        "iatSetpoints": [
+          0
+        ],
+        "modelEctRange": [
+          81.8,
+          82
+        ],
+        "modelRpmRange": [
+          0,
+          914
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "status": "CLEAN_OFF",
+      "windows": 667,
+      "nativeSeconds": 26.7,
+      "mapIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        19,
+        20,
+        22,
+        25,
+        28,
+        29,
+        30,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        54,
+        55,
+        59,
+        60,
+        62,
+        63,
+        64,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        78,
+        79,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        89,
+        90,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99
+      ],
+      "modeledCrankObservedWindows": 11,
+      "modelOverrunWindows": 0,
+      "ecuNonzeroCdWindows": 624,
+      "ecuCdRange": [
+        200,
+        880
+      ],
+      "targets": [],
+      "controls": [
+        {
+          "id": 1,
+          "count": 16542,
+          "window": 42,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF11",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 0,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 117,
+            "ecuCdRpm": 0
+          }
+        },
+        {
+          "id": 2,
+          "count": 2751,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "EF21",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 0,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 8,
+          "count": 8071,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "EF66",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 0,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 9,
+          "count": 8243,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF72",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 0,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 13,
+          "count": 16506,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "EFCA",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 0,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 33,
+          "count": 4988,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F222",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 0,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 73,
+          "count": 16482,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "F70E",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 0,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 85,
+          "count": 2751,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F7E8",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 0,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 64,
+          "count": 15624,
+          "window": 54,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "F620",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 0,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 703,
+            "ecuCdRpm": 680
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "intake-fifty",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 10,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "IDLE_BRAKE",
+          "seconds": 10,
+          "pedal": 0,
+          "load": 60,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "IDLE_UNLOAD",
+          "seconds": 5,
+          "pedal": 0,
+          "load": 0,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "plannedModelInput": {
+        "iatSetpoints": [
+          50
+        ],
+        "modelEctRange": [
+          81.8,
+          83.3
+        ],
+        "modelRpmRange": [
+          0,
+          914
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "completeNativeModelInput": {
+        "iatSetpoints": [
+          50
+        ],
+        "modelEctRange": [
+          82,
+          83.3
+        ],
+        "modelRpmRange": [
+          0,
+          914
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "status": "EXCLUDED_NO_CLEAN_OFF",
+      "completedWindows": 332,
+      "requestedWindows": 667,
+      "fault": {
+        "pc": "BD7E",
+        "reset": 1,
+        "watchdog": 0,
+        "drops": 0,
+        "overruns": 0,
+        "collisions": 0
+      }
+    },
+    {
+      "scenario": "progressive-load",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 6,
+          "pedal": 0,
+          "load": 11,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "PART_LOAD_1",
+          "seconds": 5,
+          "pedal": 18,
+          "load": 34,
+          "air": 20,
+          "hold": 1600,
+          "crank": false
+        },
+        {
+          "name": "PART_LOAD_2",
+          "seconds": 6,
+          "pedal": 31,
+          "load": 34,
+          "air": 20,
+          "hold": 2200,
+          "crank": false
+        },
+        {
+          "name": "PART_LOAD_3",
+          "seconds": 7,
+          "pedal": 45,
+          "load": 50,
+          "air": 20,
+          "hold": 2800,
+          "crank": false
+        },
+        {
+          "name": "LIFT",
+          "seconds": 7,
+          "pedal": 0,
+          "load": 11,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "plannedModelInput": {
+        "iatSetpoints": [
+          20
+        ],
+        "modelEctRange": [
+          82,
+          86.2
+        ],
+        "modelRpmRange": [
+          0,
+          2800
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "completeNativeModelInput": {
+        "iatSetpoints": [
+          20
+        ],
+        "modelEctRange": [
+          82,
+          86.2
+        ],
+        "modelRpmRange": [
+          0,
+          2800
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "status": "CLEAN_OFF",
+      "windows": 817,
+      "nativeSeconds": 32.7,
+      "mapIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        19,
+        20,
+        22,
+        25,
+        27,
+        28,
+        29,
+        30,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        58,
+        59,
+        60,
+        62,
+        63,
+        64,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        89,
+        90,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99
+      ],
+      "modeledCrankObservedWindows": 11,
+      "modelOverrunWindows": 12,
+      "ecuNonzeroCdWindows": 774,
+      "ecuCdRange": [
+        200,
+        2800
+      ],
+      "targets": [],
+      "controls": [
+        {
+          "id": 1,
+          "count": 19128,
+          "window": 42,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF11",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 117,
+            "ecuCdRpm": 0
+          }
+        },
+        {
+          "id": 2,
+          "count": 9546,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "EF21",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 8,
+          "count": 8690,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "EF66",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 9,
+          "count": 9536,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF72",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 13,
+          "count": 16688,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3703",
+          "address": "EFC6",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 33,
+          "count": 10988,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F222",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 73,
+          "count": 18426,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "F70E",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 85,
+          "count": 3181,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F7E8",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 64,
+          "count": 17550,
+          "window": 54,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "F620",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 703,
+            "ecuCdRpm": 680
+          }
+        },
+        {
+          "id": 27,
+          "count": 10402,
+          "window": 192,
+          "stage": "PART_LOAD_1",
+          "pc": "3722",
+          "address": "F129",
+          "input": {
+            "pedal": 18,
+            "load": 34,
+            "intakeC": 20,
+            "ectModelC": 82.3,
+            "holdModelRpm": 1600,
+            "starter": false,
+            "modelRpm": 856,
+            "ecuCdRpm": 840
+          }
+        },
+        {
+          "id": 58,
+          "count": 10400,
+          "window": 192,
+          "stage": "PART_LOAD_1",
+          "pc": "3722",
+          "address": "F452",
+          "input": {
+            "pedal": 18,
+            "load": 34,
+            "intakeC": 20,
+            "ectModelC": 82.3,
+            "holdModelRpm": 1600,
+            "starter": false,
+            "modelRpm": 856,
+            "ecuCdRpm": 840
+          }
+        },
+        {
+          "id": 80,
+          "count": 666,
+          "window": 668,
+          "stage": "LIFT",
+          "pc": "3710",
+          "address": "F7A2",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 85.9,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 1525,
+            "ecuCdRpm": 1520
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "steps-and-overrun",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 6,
+          "pedal": 0,
+          "load": 11,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "LOAD_WARM",
+          "seconds": 6,
+          "pedal": 25,
+          "load": 20,
+          "air": 20,
+          "hold": 1700,
+          "crank": false
+        },
+        {
+          "name": "LOAD_TO_3K",
+          "seconds": 8,
+          "pedal": 45,
+          "load": 20,
+          "air": 20,
+          "hold": 3000,
+          "crank": false
+        },
+        {
+          "name": "LIFT_AND_OVERRUN",
+          "seconds": 7,
+          "pedal": 0,
+          "load": 0,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "LOAD_RETURN",
+          "seconds": 6,
+          "pedal": 32,
+          "load": 11,
+          "air": 20,
+          "hold": 2200,
+          "crank": false
+        },
+        {
+          "name": "LIFT_TO_IDLE",
+          "seconds": 6,
+          "pedal": 0,
+          "load": 11,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "plannedModelInput": {
+        "iatSetpoints": [
+          20
+        ],
+        "modelEctRange": [
+          82,
+          86.1
+        ],
+        "modelRpmRange": [
+          0,
+          3000
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "completeNativeModelInput": {
+        "iatSetpoints": [
+          20
+        ],
+        "modelEctRange": [
+          82,
+          86.1
+        ],
+        "modelRpmRange": [
+          0,
+          3000
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "status": "CLEAN_OFF",
+      "windows": 1017,
+      "nativeSeconds": 40.7,
+      "mapIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        19,
+        20,
+        22,
+        25,
+        27,
+        28,
+        29,
+        30,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        58,
+        59,
+        60,
+        62,
+        63,
+        64,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        89,
+        90,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99
+      ],
+      "modeledCrankObservedWindows": 11,
+      "modelOverrunWindows": 20,
+      "ecuNonzeroCdWindows": 974,
+      "ecuCdRange": [
+        200,
+        3000
+      ],
+      "targets": [],
+      "controls": [
+        {
+          "id": 1,
+          "count": 24228,
+          "window": 42,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF11",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 117,
+            "ecuCdRpm": 0
+          }
+        },
+        {
+          "id": 2,
+          "count": 12096,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "EF21",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 8,
+          "count": 9680,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "EF66",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 9,
+          "count": 12086,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF72",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 13,
+          "count": 22256,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3703",
+          "address": "EFC6",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 33,
+          "count": 15788,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F222",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 73,
+          "count": 21333,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "F70E",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 85,
+          "count": 4031,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F7E8",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 64,
+          "count": 22314,
+          "window": 54,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "F620",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 703,
+            "ecuCdRpm": 680
+          }
+        },
+        {
+          "id": 27,
+          "count": 11538,
+          "window": 192,
+          "stage": "LOAD_WARM",
+          "pc": "3722",
+          "address": "F129",
+          "input": {
+            "pedal": 25,
+            "load": 20,
+            "intakeC": 20,
+            "ectModelC": 82.3,
+            "holdModelRpm": 1700,
+            "starter": false,
+            "modelRpm": 857,
+            "ecuCdRpm": 840
+          }
+        },
+        {
+          "id": 58,
+          "count": 11530,
+          "window": 192,
+          "stage": "LOAD_WARM",
+          "pc": "3722",
+          "address": "F452",
+          "input": {
+            "pedal": 25,
+            "load": 20,
+            "intakeC": 20,
+            "ectModelC": 82.3,
+            "holdModelRpm": 1700,
+            "starter": false,
+            "modelRpm": 857,
+            "ecuCdRpm": 840
+          }
+        },
+        {
+          "id": 80,
+          "count": 1356,
+          "window": 568,
+          "stage": "LIFT_AND_OVERRUN",
+          "pc": "3722",
+          "address": "F7A8",
+          "input": {
+            "pedal": 0,
+            "load": 0,
+            "intakeC": 20,
+            "ectModelC": 85.8,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 1607,
+            "ecuCdRpm": 1600
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "twice-blip",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 5,
+          "pedal": 0,
+          "load": 11,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "BLIP_1",
+          "seconds": 2,
+          "pedal": 45,
+          "load": 11,
+          "air": 20,
+          "hold": 2400,
+          "crank": false
+        },
+        {
+          "name": "CLOSED_1",
+          "seconds": 6,
+          "pedal": 0,
+          "load": 11,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "BLIP_2",
+          "seconds": 2,
+          "pedal": 65,
+          "load": 11,
+          "air": 20,
+          "hold": 2800,
+          "crank": false
+        },
+        {
+          "name": "CLOSED_2",
+          "seconds": 7,
+          "pedal": 0,
+          "load": 11,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "plannedModelInput": {
+        "iatSetpoints": [
+          20
+        ],
+        "modelEctRange": [
+          82,
+          83.8
+        ],
+        "modelRpmRange": [
+          0,
+          2800
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "completeNativeModelInput": {
+        "iatSetpoints": [
+          20
+        ],
+        "modelEctRange": [
+          82,
+          83.8
+        ],
+        "modelRpmRange": [
+          0,
+          2800
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "status": "CLEAN_OFF",
+      "windows": 592,
+      "nativeSeconds": 23.7,
+      "mapIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        19,
+        20,
+        22,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        89,
+        90,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99
+      ],
+      "modeledCrankObservedWindows": 11,
+      "modelOverrunWindows": 19,
+      "ecuNonzeroCdWindows": 549,
+      "ecuCdRange": [
+        200,
+        2800
+      ],
+      "targets": [],
+      "controls": [
+        {
+          "id": 1,
+          "count": 14310,
+          "window": 42,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF11",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 117,
+            "ecuCdRpm": 0
+          }
+        },
+        {
+          "id": 2,
+          "count": 7137,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "EF21",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 8,
+          "count": 5595,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "EF66",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 9,
+          "count": 7127,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF72",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 13,
+          "count": 14274,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3703",
+          "address": "EFC6",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 33,
+          "count": 5988,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F222",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 73,
+          "count": 13092,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "F70E",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 85,
+          "count": 2378,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F7E8",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 64,
+          "count": 11224,
+          "window": 54,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "F620",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 703,
+            "ecuCdRpm": 680
+          }
+        },
+        {
+          "id": 27,
+          "count": 1164,
+          "window": 167,
+          "stage": "BLIP_1",
+          "pc": "3722",
+          "address": "F129",
+          "input": {
+            "pedal": 45,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82.2,
+            "holdModelRpm": 2400,
+            "starter": false,
+            "modelRpm": 859,
+            "ecuCdRpm": 840
+          }
+        },
+        {
+          "id": 58,
+          "count": 1164,
+          "window": 167,
+          "stage": "BLIP_1",
+          "pc": "3722",
+          "address": "F452",
+          "input": {
+            "pedal": 45,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82.2,
+            "holdModelRpm": 2400,
+            "starter": false,
+            "modelRpm": 859,
+            "ecuCdRpm": 840
+          }
+        },
+        {
+          "id": 80,
+          "count": 696,
+          "window": 443,
+          "stage": "CLOSED_2",
+          "pc": "3703",
+          "address": "F79C",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 83.7,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 1526,
+            "ecuCdRpm": 1520
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "loaded-warmup",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 7,
+          "pedal": 0,
+          "load": 11,
+          "air": 45,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "HEAT_1",
+          "seconds": 14,
+          "pedal": 45,
+          "load": 34,
+          "air": 45,
+          "hold": 2600,
+          "crank": false
+        },
+        {
+          "name": "HEAT_2",
+          "seconds": 14,
+          "pedal": 55,
+          "load": 50,
+          "air": 45,
+          "hold": 3200,
+          "crank": false
+        },
+        {
+          "name": "WARM_IDLE",
+          "seconds": 13,
+          "pedal": 0,
+          "load": 11,
+          "air": 45,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "plannedModelInput": {
+        "iatSetpoints": [
+          45
+        ],
+        "modelEctRange": [
+          82,
+          95.3
+        ],
+        "modelRpmRange": [
+          0,
+          3200
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "completeNativeModelInput": {
+        "iatSetpoints": [
+          45
+        ],
+        "modelEctRange": [
+          82,
+          95.3
+        ],
+        "modelRpmRange": [
+          0,
+          3200
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "status": "CLEAN_OFF",
+      "windows": 1242,
+      "nativeSeconds": 49.7,
+      "mapIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        19,
+        20,
+        22,
+        25,
+        27,
+        28,
+        29,
+        30,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        58,
+        59,
+        60,
+        62,
+        63,
+        64,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        89,
+        90,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99
+      ],
+      "modeledCrankObservedWindows": 11,
+      "modelOverrunWindows": 16,
+      "ecuNonzeroCdWindows": 1199,
+      "ecuCdRange": [
+        200,
+        3200
+      ],
+      "targets": [],
+      "controls": [
+        {
+          "id": 1,
+          "count": 28923,
+          "window": 42,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF11",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 45,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 117,
+            "ecuCdRpm": 0
+          }
+        },
+        {
+          "id": 2,
+          "count": 14628,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "EF22",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 45,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 8,
+          "count": 13750,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "EF66",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 45,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 9,
+          "count": 14618,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF72",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 45,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 13,
+          "count": 15260,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "EFCE",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 45,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 33,
+          "count": 20788,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F222",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 45,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 73,
+          "count": 24568,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "F70E",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 45,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 85,
+          "count": 4876,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F7E8",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 45,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 64,
+          "count": 27752,
+          "window": 54,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "F620",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 45,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 703,
+            "ecuCdRpm": 680
+          }
+        },
+        {
+          "id": 27,
+          "count": 15996,
+          "window": 217,
+          "stage": "HEAT_1",
+          "pc": "3722",
+          "address": "F129",
+          "input": {
+            "pedal": 45,
+            "load": 34,
+            "intakeC": 45,
+            "ectModelC": 82.8,
+            "holdModelRpm": 2600,
+            "starter": false,
+            "modelRpm": 861,
+            "ecuCdRpm": 840
+          }
+        },
+        {
+          "id": 58,
+          "count": 15996,
+          "window": 217,
+          "stage": "HEAT_1",
+          "pc": "3722",
+          "address": "F452",
+          "input": {
+            "pedal": 45,
+            "load": 34,
+            "intakeC": 45,
+            "ectModelC": 82.8,
+            "holdModelRpm": 2600,
+            "starter": false,
+            "modelRpm": 861,
+            "ecuCdRpm": 840
+          }
+        },
+        {
+          "id": 80,
+          "count": 258,
+          "window": 943,
+          "stage": "WARM_IDLE",
+          "pc": "36F0",
+          "address": "F7A3",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 45,
+            "ectModelC": 95.1,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 1595,
+            "ecuCdRpm": 1560
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "high-pedal",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 7,
+          "pedal": 0,
+          "load": 11,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "RAMP_1",
+          "seconds": 5,
+          "pedal": 32,
+          "load": 34,
+          "air": 20,
+          "hold": 1900,
+          "crank": false
+        },
+        {
+          "name": "RAMP_2",
+          "seconds": 5,
+          "pedal": 55,
+          "load": 50,
+          "air": 20,
+          "hold": 2700,
+          "crank": false
+        },
+        {
+          "name": "HIGH_1",
+          "seconds": 6,
+          "pedal": 80,
+          "load": 60,
+          "air": 20,
+          "hold": 3400,
+          "crank": false
+        },
+        {
+          "name": "HIGH_2",
+          "seconds": 6,
+          "pedal": 96,
+          "load": 60,
+          "air": 20,
+          "hold": 3900,
+          "crank": false
+        },
+        {
+          "name": "CLOSED",
+          "seconds": 8,
+          "pedal": 0,
+          "load": 11,
+          "air": 20,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "plannedModelInput": {
+        "iatSetpoints": [
+          20
+        ],
+        "modelEctRange": [
+          82,
+          97
+        ],
+        "modelRpmRange": [
+          0,
+          3900
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "completeNativeModelInput": {
+        "iatSetpoints": [
+          20
+        ],
+        "modelEctRange": [
+          82,
+          97
+        ],
+        "modelRpmRange": [
+          0,
+          3900
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "status": "CLEAN_OFF",
+      "windows": 967,
+      "nativeSeconds": 38.7,
+      "mapIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        19,
+        20,
+        22,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        89,
+        90,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99
+      ],
+      "modeledCrankObservedWindows": 11,
+      "modelOverrunWindows": 22,
+      "ecuNonzeroCdWindows": 924,
+      "ecuCdRange": [
+        200,
+        3880
+      ],
+      "targets": [],
+      "controls": [
+        {
+          "id": 1,
+          "count": 22840,
+          "window": 42,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF11",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 117,
+            "ecuCdRpm": 0
+          }
+        },
+        {
+          "id": 2,
+          "count": 11487,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "EF21",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 8,
+          "count": 10621,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "EF66",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 9,
+          "count": 11477,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "EF72",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 13,
+          "count": 14642,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3703",
+          "address": "EFC6",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 33,
+          "count": 11388,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F222",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 73,
+          "count": 17205,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "3710",
+          "address": "F70E",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 85,
+          "count": 3829,
+          "window": 43,
+          "stage": "START_AND_IDLE",
+          "pc": "36F0",
+          "address": "F7E8",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": true,
+            "modelRpm": 232,
+            "ecuCdRpm": 200
+          }
+        },
+        {
+          "id": 64,
+          "count": 14346,
+          "window": 54,
+          "stage": "START_AND_IDLE",
+          "pc": "3722",
+          "address": "F620",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 82,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 703,
+            "ecuCdRpm": 680
+          }
+        },
+        {
+          "id": 27,
+          "count": 5692,
+          "window": 217,
+          "stage": "RAMP_1",
+          "pc": "3722",
+          "address": "F129",
+          "input": {
+            "pedal": 32,
+            "load": 34,
+            "intakeC": 20,
+            "ectModelC": 82.3,
+            "holdModelRpm": 1900,
+            "starter": false,
+            "modelRpm": 858,
+            "ecuCdRpm": 840
+          }
+        },
+        {
+          "id": 58,
+          "count": 5702,
+          "window": 217,
+          "stage": "RAMP_1",
+          "pc": "3722",
+          "address": "F452",
+          "input": {
+            "pedal": 32,
+            "load": 34,
+            "intakeC": 20,
+            "ectModelC": 82.3,
+            "holdModelRpm": 1900,
+            "starter": false,
+            "modelRpm": 858,
+            "ecuCdRpm": 840
+          }
+        },
+        {
+          "id": 80,
+          "count": 310,
+          "window": 793,
+          "stage": "CLOSED",
+          "pc": "36F0",
+          "address": "F7A9",
+          "input": {
+            "pedal": 0,
+            "load": 11,
+            "intakeC": 20,
+            "ectModelC": 96.5,
+            "holdModelRpm": 0,
+            "starter": false,
+            "modelRpm": 1709,
+            "ecuCdRpm": 1680
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "hot-recrank-quick",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 5,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "HEAT",
+          "seconds": 25,
+          "pedal": 55,
+          "load": 50,
+          "air": 50,
+          "hold": 3200,
+          "crank": false
+        },
+        {
+          "name": "STALL_ON_BRAKE",
+          "seconds": 3,
+          "pedal": 0,
+          "load": 60,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "HOT_CRANK",
+          "seconds": 9,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": true
+        },
+        {
+          "name": "AFTER_HOT_CRANK",
+          "seconds": 6,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "plannedModelInput": {
+        "iatSetpoints": [
+          50
+        ],
+        "modelEctRange": [
+          82,
+          97
+        ],
+        "modelRpmRange": [
+          0,
+          3200
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          },
+          {
+            "window": 867,
+            "stage": "HOT_CRANK",
+            "ectC": 93.5
+          }
+        ]
+      },
+      "completeNativeModelInput": {
+        "iatSetpoints": [
+          50
+        ],
+        "modelEctRange": [
+          82,
+          97
+        ],
+        "modelRpmRange": [
+          0,
+          3200
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "status": "EXCLUDED_NO_CLEAN_OFF",
+      "completedWindows": 848,
+      "requestedWindows": 1242,
+      "fault": {
+        "pc": "BD7E",
+        "reset": 1,
+        "watchdog": 0,
+        "drops": 0,
+        "overruns": 0,
+        "collisions": 0
+      }
+    },
+    {
+      "scenario": "hot-recrank-soak",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 5,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "HEAT",
+          "seconds": 25,
+          "pedal": 55,
+          "load": 50,
+          "air": 50,
+          "hold": 3200,
+          "crank": false
+        },
+        {
+          "name": "STOPPED_AFTER_BRAKE",
+          "seconds": 10,
+          "pedal": 0,
+          "load": 60,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "SOAK_CRANK",
+          "seconds": 7,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": true
+        },
+        {
+          "name": "AFTER_SOAK_CRANK",
+          "seconds": 8,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "plannedModelInput": {
+        "iatSetpoints": [
+          50
+        ],
+        "modelEctRange": [
+          82,
+          97
+        ],
+        "modelRpmRange": [
+          0,
+          3200
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          },
+          {
+            "window": 1042,
+            "stage": "SOAK_CRANK",
+            "ectC": 89.3
+          }
+        ]
+      },
+      "completeNativeModelInput": {
+        "iatSetpoints": [
+          50
+        ],
+        "modelEctRange": [
+          82,
+          97
+        ],
+        "modelRpmRange": [
+          0,
+          3200
+        ],
+        "modelStarterWindows": [
+          {
+            "window": 42,
+            "stage": "START_AND_IDLE",
+            "ectC": 82
+          }
+        ]
+      },
+      "status": "EXCLUDED_NO_CLEAN_OFF",
+      "completedWindows": 848,
+      "requestedWindows": 1417,
+      "fault": {
+        "pc": "BD7E",
+        "reset": 1,
+        "watchdog": 0,
+        "drops": 0,
+        "overruns": 0,
+        "collisions": 0
+      }
+    }
+  ]
+}
