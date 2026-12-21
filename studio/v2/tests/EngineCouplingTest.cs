@@ -37,15 +37,16 @@ internal static class EngineCouplingTest {
   Ok(z.ChemicalJ>0&&z.CombustionJ==0&&u.ChemicalJ==0&&Math.Abs(y.ResidualJ)<1e-8,"conservation and distinct provenance");
   // Test the actual desktop plant/raw output functions, not a JS replacement.
   var p=new ApproxM50(Enumerable.Range(0,1024).Select(i=>i/8-40).ToArray());p.UncalibratedCoupling=true;p.IacHypothesis=1;
-  p.Starter=true;p.CoupledActuation=a;p.Set(10,20);
+  p.Starter=true;p.CoupledActuation=a;p.Set(62,20);
   for(int i=0;i<32;i++)p.Step(.01,null);
   p.Starter=false;
   var pa=p.Fork();var pb=p.Fork();var no=p.Fork();
   pa.CoupledActuation=a;pb.CoupledActuation=b;no.CoupledActuation=miss;
   for(int i=0;i<4;i++){pa.Step(.01,null);pb.Step(.01,null);no.Step(.01,null);}
-  Ok(pb.Rpm>pa.Rpm&&pa.Rpm>no.Rpm&&no.Torque==0&&pb.RawNow().Length==6,"next inputs reflected in desktop plant");
   Console.WriteLine("J2 fixture, no native guest: A={0:F4}, B={1:F4}, gap={2:F4}; next MAF ADC {3}/{4}/{5}",
     pa.Rpm,pb.Rpm,no.Rpm,pa.RawNow()[0],pb.RawNow()[0],no.RawNow()[0]);
+  Ok(pb.Rpm>pa.Rpm&&pa.Rpm>no.Rpm&&no.Torque==0&&pb.RawNow().Length==6,"next inputs reflected in desktop plant");
+  Ok(pb.RawNow()[0]>no.RawNow()[0],"different raw MAF for next virtual input");
  }
 }
 }
