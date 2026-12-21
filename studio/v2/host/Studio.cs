@@ -49,7 +49,7 @@ internal sealed class StudioHost : IDisposable {
    }catch(Exception){if(!closing)Thread.Sleep(80);}
   }
  }
- void Start(bool paired=false,int iacHypothesis=0,bool coupled=false){
+ void Start(bool paired=false,int iacHypothesis=0,bool coupled=false,bool geometricCatch=false){
   Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
   Data.Need(worker==null||worker.IsCompleted,"Сначала завершите текущий сеанс");
   var stock=new Catalog(Path.Combine(root,"data","catalog.json")).Open(Path.Combine(root,"runtime-win","7951.bin"));
@@ -58,7 +58,7 @@ internal sealed class StudioHost : IDisposable {
   Data.Need((iacHypothesis==0||iacHypothesis==1||iacHypothesis==-1)&&(!paired||iacHypothesis==0),"Неверный профиль РХХ");
   if(paired)run.Trial=new FuelTrial(run.Id);
   run.IacHypothesis=iacHypothesis;
-  Data.Need(!coupled||!paired&&iacHypothesis!=0,"Неверный профиль двигателя");run.CoupleEngine=coupled;
+  Data.Need(!coupled||!paired&&iacHypothesis!=0,"Неверный профиль двигателя");run.CoupleEngine=coupled;run.GeometricCatch=geometricCatch;
 #else
   Data.Need(!paired&&iacHypothesis==0&&!coupled,"Экспериментальный профиль недоступен");
 #endif
@@ -101,6 +101,7 @@ internal sealed class StudioHost : IDisposable {
    else if(op=="startiacplus")Start(false,1);
    else if(op=="startiacminus")Start(false,-1);
    else if(op=="startcoupled")Start(false,1,true); // Application profile only; Pump uses existing worker frames.
+   else if(op=="startcoupledgeo")Start(false,1,true,true);
    else if(op!="state"){
     Data.Need(monitor!=null&&fields.Length>=2&&fields[1]==monitor.Id,"Неверный сеанс");
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC

@@ -1,7 +1,7 @@
 name: Virtual Engine Coupling Contract
 on:
   push:
-    branches: [dot/roadmap-engine-coupling, dot/qa-engine-coupling-integration, dot/studio-dis-logger-mixture-integration]
+    branches: [dot/roadmap-engine-coupling, dot/qa-engine-coupling-integration, dot/qa-lg1-integration, dot/studio-dis-logger-mixture-integration]
 permissions:
   contents: read
 jobs:
@@ -29,6 +29,19 @@ jobs:
           $test = (Resolve-Path tests/EngineCouplingTest.cs).Path
           $exe = Join-Path $env:RUNNER_TEMP 'CouplingTest.exe'
           & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.EngineCouplingTest "/out:$exe" $sources $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe
+          exit $LASTEXITCODE
+      - name: Check opt-in LG1 and unchanged legacy/default model branches
+        shell: pwsh
+        working-directory: studio/v2
+        run: |
+          if (!(Test-Path tests/GeometricCatchTest.cs)) { exit 0 }
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          $test = (Resolve-Path tests/GeometricCatchTest.cs).Path
+          $exe = Join-Path $env:RUNNER_TEMP 'GeometricCatchTest.exe'
+          & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.GeometricCatchTest "/out:$exe" $sources $test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $exe
           exit $LASTEXITCODE

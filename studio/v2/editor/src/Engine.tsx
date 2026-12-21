@@ -60,12 +60,12 @@ function Trend({samples}:{samples:Reading[]}){
  }
  return <div className="engineChart"><div><span>Обороты · 0–7000</span><span>Газ · 0–100 %</span><small>{samples.at(-1)?.model.holdRpm?'Пунктир — цель　·　':''}12 с</small></div><svg viewBox="0 0 800 80" preserveAspectRatio="none"><path d={rows.map((a,i)=>a.model.holdRpm?((!i||!rows[i-1].model.holdRpm||a.tick-rows[i-1].tick>6800000?'M':'L')+((1+(a.tick/8e6-end)/span)*800).toFixed(1)+' '+(75-a.model.holdRpm*.01)):'').join(' ')} stroke="#6fe1ac" strokeDasharray="6 4" fill="none" vectorEffect="non-scaling-stroke"/>{(['rpm','pedal'] as const).map((k,i)=><path key={k} d={path(k)} stroke={i?'#f4bd65':'#5dd8ed'} strokeWidth="1.6" fill="none" vectorEffect="non-scaling-stroke"/>)}</svg></div>
 }
-type Props={light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:(profile?:'start'|'startiacplus'|'startiacminus'|'startcoupled')=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
+type Props={light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:(profile?:'start'|'startiacplus'|'startiacminus'|'startcoupled'|'startcoupledgeo')=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
 export default function Engine({visible,light,themeSwitch,vm,staged,send,power,pick,close,popup,dock}:Props){
  const [labStart,setLabStart]=useState(false)
  const {view,running,busy,call}=vm
  const [dynoOpen,showDyno]=useState(false)
- const [iacProfile,pickIacProfile]=useState<'start'|'startiacplus'|'startiacminus'|'startcoupled'>('start')
+ const [iacProfile,pickIacProfile]=useState<'start'|'startiacplus'|'startiacminus'|'startcoupled'|'startcoupledgeo'>('start')
  const [solo,local]=useState(!linked),[on,start]=useState(!linked),[paused,freeze]=useState(false),[rate,speed]=useState(1)
  const [input,change]=useState([0,11,20,3000]),[sim,adjust]=useState<Conditions>({}),[last,update]=useState<Reading|null>(null)
  const [hint,hintText]=useState(''),[snap,flash]=useState(false)
@@ -75,13 +75,18 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  const ecuRpm=only?null:stockVmRpm(view)
  const couple=only?null:couplingWindow(view)
  // Remember only the confirmed run's profile, never the latest actuation values.
- const [confirmedCouplingRun,setConfirmedCouplingRun]=useState<string|null>(null)
- const confirmedNow=!!couple
+ const [confirmedCoupling,setConfirmedCoupling]=useState<{run:string; geometric:boolean}|null>(null)
+ const confirmedNow=!!couple,geoNow=couple?.calibration==='LAB_GEOMETRIC_START_LG1'
  useEffect(()=>{
   const activeRun=running&&!only?view.run:null
-  setConfirmedCouplingRun(prior=>!activeRun?null:confirmedNow||prior===activeRun?activeRun:null)
- },[running,only,view.run,confirmedNow])
- const coupledDisplay=!only&&running&&view.run!==null&&(confirmedNow||confirmedCouplingRun===view.run)
+  setConfirmedCoupling(prior=>{
+   if(!activeRun)return null
+   if(!confirmedNow)return prior?.run===activeRun?prior:null
+   return prior?.run===activeRun&&prior.geometric===geoNow?prior:{run:activeRun,geometric:geoNow}
+  })
+ },[running,only,view.run,confirmedNow,geoNow])
+ const coupledDisplay=!only&&running&&view.run!==null&&(confirmedNow||confirmedCoupling?.run===view.run)
+ const geoCatch=coupledDisplay&&(confirmedNow?geoNow:confirmedCoupling?.run===view.run&&confirmedCoupling.geometric)
  const iac=only?null:stockVmIac(view),logical=only?null:stockVmLogicalIo(view)
  const [sound,setSound]=useState(false),[volume,setVolume]=useState(45),[loadingSound,setLoadingSound]=useState(false)
  const audio=useRef<EngineSound|null>(null),audioRequest=useRef(0),audioPending=useRef(false)
@@ -228,7 +233,7 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <span className={'engStatus '+(f?'litState':'')}>● {state}</span>
  {linked&&<select aria-label="Источник стенда" value={only?'local':'vm'} disabled={live||busy} onChange={e=>{cancel();local(e.target.value==='local')}}><option value="vm">Виртуальный 405</option><option value="local">Только модель</option></select>}
  {linked&&!only&&<select aria-label="Профиль виртуального двигателя" value={iacProfile} disabled={live||busy} onChange={e=>pickIacProfile(e.target.value as typeof iacProfile)}>
-  <option value="start">РХХ: модель</option><option value="startiacplus">Опыт РХХ: HSO3−HSO2</option><option value="startiacminus">Опыт РХХ: HSO2−HSO3</option><option value="startcoupled">Контур 7951 · гипотезы топлива и искры</option></select>}
+  <option value="start">РХХ: модель</option><option value="startiacplus">Опыт РХХ: HSO3−HSO2</option><option value="startiacminus">Опыт РХХ: HSO2−HSO3</option><option value="startcoupled">Контур 7951 · гипотезы топлива и искры</option><option value="startcoupledgeo">Контур 7951 · геометрический подхват LG1 (модель)</option></select>}
  <button className={'ignition '+(live?'fired':'')} disabled={!only&&busy} onClick={switchPower}><i/>{live?'Зажигание':only?'Пуск модели':'Пуск VM'}</button>
  <button className="starter" title="Прокрутка при оборотах ниже 500" disabled={!live||(!only&&busy)||!!f&&f.rpm>=500} onClick={()=>{if(only)crank.current=true;else call('crank/'+view.run)}}>↻ Стартер</button>
  <button className="engStop" aria-label="Стоп" disabled={!live||(!only&&busy)} onClick={switchPower}>■ Стоп</button>
@@ -293,7 +298,7 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  {!only&&<div data-id="ecu-rpm" className="rpmTitle" title="Снимок CD × 40. Не штатный ответ диагностики.">Обороты ЭБУ (VM RAM)<b>{ecuRpm?ecuRpm.rpm+' об/мин':'—'}</b><small>{ecuRpm?'CD '+hex(ecuRpm.raw,2):'Нет свежего кадра'}</small></div>}
  {only&&m?.balance&&<div className="srcNote">Расчёт модели, не показания ЭБУ. На валу после потерь и нагрузки: {num(m.balance.netNm)} Н·м. Работа сгорания: {num(m.balance.combustionJ,2)} Дж за последний шаг 10 мс.</div>}
  <div className="split"><div>{only&&m?.balance?'Момент сгорания':'Момент'}<b>{num(m?.torque)} <small>Н·м</small></b></div><div>Мощность<b>{num(kw===undefined?undefined:kw/.73549875)} <small>л.с.</small></b></div></div>
- <div className="engineAfr">Состав смеси<b>{m?.fuelCut?'—':num(m?.afr,2)} <small>AFR</small></b><span>λ　{m&&!m.fuelCut?num(m.afr/14.7,3):'—'}　·　{!m?'—':m.fuelCut?'Подача отключена':'Подача топлива'}</span></div>
+ <div className="engineAfr">{geoCatch?<>Состав смеси<b>Не откалиброван</b><span>AFR и λ не измерены · LG1 ограничивает сгорание воздухом</span></>:<>Состав смеси<b>{m?.fuelCut?'—':num(m?.afr,2)} <small>AFR</small></b><span>λ　{m&&!m.fuelCut?num(m.afr/14.7,3):'—'}　·　{!m?'—':m.fuelCut?'Подача отключена':'Подача топлива'}</span></>}</div>
  <div>Впрыск и РХХ (модель)<div className="engPair"><strong>{coupledDisplay?'мс не измерены':num(m?.injector,2)+' мс'}</strong><strong data-id="iac-model-opening" title="Управляющая величина модели РХХ, не ШИМ обмоток">{m?num(m.idle)+' %':'—'}</strong></div>
  {!only&&<div data-id="iac-vm-windings" data-status={iac?'OBSERVED':'UNOBSERVED'} title="Логические уровни IOS0. Не ток обмоток и не положение клапана.">
  {iac?<><small>РХХ · логические выходы VM · окно {num(iac.windowMs)} мс</small>
@@ -302,9 +307,10 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <small>Обмотки РХХ: нет данных</small>}</div>}</div>
  {!only&&!coupledDisplay&&<VmTorqueView view={view}/>}
  {coupledDisplay&&<div data-id="m50-engine-coupling" data-status={couple?.state??'UNAVAILABLE'}>
+ {geoCatch&&<small>LG1: геометрическая модель впуска. Масса топлива, искра и смесь не откалиброваны.</small>}
  <small>Гипотеза: 6040 → относительный расход; AE + HSO0 → модельная искра; РХХ → модель воздуха.</small>
  {couple?<div>Окно {couple.consumedSlot??'—'} → {couple.slot} · {couple.state==='ACTIVE_HYPOTHESIS'?'модель применена':'сгорание не подтверждено'}
- <br/>Топливо {num(couple.assumedFuelGs??undefined,3)} г/с (модель) · ДМРВ ADC {couple.modelAdc[0]}</div>:<div>Нет свежего подтверждения окна</div>}</div>}
+ <br/>{geoCatch?<>Впуск {num(couple.manifoldKPa??undefined)} кПа · в цилиндры {num(couple.cylinderAirGs??undefined,2)} г/с (модель)</>:<>Топливо {num(couple.assumedFuelGs??undefined,3)} г/с (модель)</>} · ДМРВ ADC {couple.modelAdc[0]}</div>:<div>Нет свежего подтверждения окна</div>}</div>}
  {!only&&<div data-id="logical-vm-outputs" data-status={logical?'OBSERVED':'UNOBSERVED'} title="События виртуальной платы; не сигнал форсунки, не искра и не её угол.">
  {logical?<><small>Логические события VM · окно {num(logical.windowMs)} мс</small>
  <div className="engPair"><strong>6040: принято {logical.fuelAccepted} · {logical.fuelRaw===null?'—':logical.fuelRaw+' RAW'}</strong></div>

@@ -18,7 +18,10 @@ internal sealed class ApproxM50 : IM50Plant {
  // Optional paired-VM experiment. Ratio is dimensionless, never a conversion of 6040 to ms.
  internal double FuelScale=1;
  internal bool FuelExperiment;
- internal bool UncalibratedCoupling;
+ internal bool UncalibratedCoupling,GeometricStart;
+ internal double? ManifoldPa;
+ internal double CylinderAirflow{get;private set;}
+ internal double ModelFuelCapacityGs{get;private set;}
  internal EngineCoupling.Input CoupledActuation;
  internal EngineCoupling.Result LastCoupledStep;
  internal double CoupledFuelGs {get{return CoupledActuation!=null&&CoupledActuation.FuelGs.HasValue?CoupledActuation.FuelGs.Value:0;}}
@@ -53,23 +56,30 @@ internal sealed class ApproxM50 : IM50Plant {
    double anti=Rpm<680?35:Rpm<760?16:0;
    Iacv=Clamp(baseIacv+err*.14+IdleIntegral+anti,12,98);kick=Clamp(err*.045,-4,14);
   } else Iacv=Clamp(baseIacv+(Tps>25?12:0),12,98);
-  double rpmEff=Math.Max(Rpm,Starter?180:0),ve=.72+.16*Math.Min(1,rpmEff/4200)-.06*Math.Max(0,(rpmEff-5200)/1300);
+  // Pumping follows physical rotation even after the model's "running" label clears.
+  // This applies only to LG1; existing default and relative-flow profiles remain unchanged.
+  double rpmEff=GeometricStart?Rpm:Math.Max(Rpm,Starter?180:0),ve=.72+.16*Math.Min(1,rpmEff/4200)-.06*Math.Max(0,(rpmEff-5200)/1300);
   double flowFactor=.0020*rpmEff*ve*16,alpha=Math.Min(1,dt*10);
   // Both paths start downstream of the meter and go into the manifold. The baseline .06
   // is retained as measured-path model bleed (not a calibrated leak or a new flow).
-  if(Running||Starter){
+  if(GeometricStart){
+   var charge=GeometricCharge.Integrate(ManifoldPa,Rpm,Ambient,Tps,Iacv,dt);
+   ManifoldPa=charge.PressurePa;ThrottleAirflow=charge.ThrottleGs;IacAirflow=charge.BypassGs;CylinderAirflow=charge.CylinderGs;
+  }else if(Running||Starter){
    ThrottleAirflow+=(flowFactor*(.06+.94*.76*Math.Pow(Tps/100.0,1.35))-ThrottleAirflow)*alpha;
    IacAirflow+=(flowFactor*.94*.24*(Iacv/100.0)-IacAirflow)*alpha;
   } else ThrottleAirflow=IacAirflow=0;
   Airflow=ThrottleAirflow+IacAirflow;
+  if(!GeometricStart)CylinderAirflow=Airflow;
   MAFv=Airflow>0?Clamp(1.90+.215*Math.Pow(Airflow,.515),1.90,5.05):1.90;
   Spark=Clamp(9+Rpm/6500.0*24-Tps/100.0*6+(1-warm)*3+kick,4,40);
   if(verifiedSpark.HasValue){Data.Need(verifiedSpark.Value>=4&&verifiedSpark.Value<=45,"УОЗ вне доказанного модельного диапазона");Spark=verifiedSpark.Value;}
   Dwell=Clamp(2.7+(13.2-Ubatt)*.38,1.8,4.8);
   FuelCut=!Ignition||(Running&&Tps<2&&Rpm>1800)||Rpm>=6500||(!Running&&!Starter);
   double cold=1+.42*(1-warm),wot=1+(Tps>75?.14:0), airCyl=rpmEff>1?Airflow/Math.Max(rpmEff/120.0*6,1):0;
-  if(FuelCut){Injector=0;Afr=Running?22:14.7;}
-  else {
+  if(!GeometricStart){
+   if(FuelCut){Injector=0;Afr=Running?22:14.7;}
+   else {
    double targetAfr=14.7/Math.Max(.7,cold*wot*Trim);
    if(FuelExperiment){
     Data.Need(FuelScale>=.8&&FuelScale<=1.2,"Коэффициент топлива вне диапазона");
@@ -77,17 +87,20 @@ internal sealed class ApproxM50 : IM50Plant {
    }
    Injector=Clamp((airCyl/targetAfr/(190.2*.745/60))*1000+.72+(13.8-Ubatt)*.08,1.2,24);
    Afr+=(Clamp(targetAfr,11,18.5)-Afr)*Math.Min(1,dt*6);
+   }
   }
   if(UncalibratedCoupling){
-   // Do not leak simulated injection milliseconds or a fake immediate lambda return into a coupled frame.
+   // LG1 directly integrates the geometric hypothesis; the existing relative-flow profile retains its baseline calculation.
+   // No conversion into injector duration.
    Injector=0;
-   double ratio=CoupledFuelGs>0?Airflow/CoupledFuelGs:24;
+   ModelFuelCapacityGs=CoupledActuation==null?0:CoupledActuation.AtRpm(Rpm);
+   double ratio=ModelFuelCapacityGs>0?CylinderAirflow/ModelFuelCapacityGs:24;
    Afr+= (Clamp(ratio,8,24)-Afr)*Math.Min(1,dt*6);
    if(CoupledActuation!=null&&CoupledActuation.Angle.HasValue)Spark=CoupledActuation.Angle.Value;
   }
   var regulate=!UncalibratedCoupling&&Running&&!FuelCut&&Ect>50&&Tps<75;
   double o2Target;
-  if(UncalibratedCoupling)o2Target=CoupledActuation!=null&&CoupledActuation.Angle.HasValue&&CoupledFuelGs>0?
+  if(UncalibratedCoupling)o2Target=CoupledActuation!=null&&CoupledActuation.Angle.HasValue&&ModelFuelCapacityGs>0?
     Clamp(.49+.39*Math.Tanh((14.7-Afr)*2.7),.07,.88):.07;
   else if(FuelCut)o2Target=.07;
   else if(regulate){
@@ -119,7 +132,7 @@ internal sealed class ApproxM50 : IM50Plant {
   double omega=Rpm*(2*3.14159265/60);
   if(UncalibratedCoupling){
    Data.Need(HoldRpm==0,"Сценарий двигателя требует свободных оборотов");
-   LastCoupledStep=EngineCoupling.Integrate(Rpm,dt,Airflow,CoupledActuation,starter,drag,6+.013*Rpm,(2+.003*Rpm)*(1-.7*Tps/100));
+   LastCoupledStep=EngineCoupling.Integrate(Rpm,dt,CylinderAirflow,CoupledActuation,starter,drag,6+.013*Rpm,(2+.003*Rpm)*(1-.7*Tps/100));
    Rpm=LastCoupledStep.Rpm;Torque=LastCoupledStep.Nm;
   }else {omega+=(starter+Torque-fric-drag)/.22*dt;Rpm=Clamp(omega*(60/(2*3.14159265)),0,6800);}
   if(Ect>=97)Fan=true;else if(Ect<=91)Fan=false;
@@ -130,7 +143,7 @@ internal sealed class ApproxM50 : IM50Plant {
   double v=Starter&&Rpm<450?10.1:Rpm>650?14-(Fan?.35:0):12.6;
   Ubatt+=(v-Ubatt)*Math.Min(1,dt*8);
  }
- internal void ResetStationary(int ect){Data.Need(ect>=0&&ect<=100,"Температура вне модели");Rpm=0;Ect=ect;Starter=false;Running=false;Ignition=true;iacBalance=null;ThrottleAirflow=IacAirflow=Airflow=0;}
+ internal void ResetStationary(int ect){Data.Need(ect>=0&&ect<=100,"Температура вне модели");Rpm=0;Ect=ect;Starter=false;Running=false;Ignition=true;iacBalance=null;ManifoldPa=null;ThrottleAirflow=IacAirflow=Airflow=CylinderAirflow=ModelFuelCapacityGs=0;}
  public int[] SnapshotRaw(double? spark){for(int k=0;k<25;k++)Step(.01,spark);return RawNow();}
  internal int[] RawNow(){return new[]{Volts(MAFv,.003175,1.899),Volts(TpsV,.005,0),Volts(Ubatt,.017025,0),Volts(O2,.00125,0),Temperature(Ambient),Temperature(Ect)};
  }
