@@ -27,6 +27,7 @@ import Timeline from './Timeline'
 import Dme31 from './Dme31'
 import {StudioBrand,StudioNav,StudioStatus,shellState} from './StudioShell'
 import type {StudioArea} from './StudioShell'
+import {LayoutMenu,PanelDivider,useWorkspaceLayouts} from './WorkspaceLayout'
 const side=['Карты','Поля','Активные']
 import {mapPaint,MapPalette} from '../shared/math'
 function pref(key:string,values:string[]){
@@ -84,7 +85,12 @@ function OperatingOverlay({trail,cols,rows,decay,showTrail}:{trail:readonly MapP
 function App(){
  const [light,theme]=useState(()=>pref('theme',['dark','classic'])==='classic')
  const [palette,paint]=useState<MapPalette>(()=>pref('palette',['spectrum','blue','mono']) as MapPalette)
- const [panes,dockPanels]=useState([true,true,true])
+ const layouts=useWorkspaceLayouts(), mapLayout=layouts.book.maps.current
+ const [catalogShown,plotShown,metersShown]=mapLayout.panes
+ const catalogVisible=catalogShown&&mapLayout.view!=='focus',metersVisible=metersShown&&mapLayout.view!=='focus'
+ const changeLayoutPanel=(index:number)=>layouts.change('maps',{panes:mapLayout.panes.map((v,i)=>i===index?!v:v) as typeof mapLayout.panes})
+ const [diagnosticMounted,mountDiagnostic]=useState(false),[diagPhase,setDiagPhase]=useState<'OFF'|'WAIT'|'OPEN'>('OFF')
+ const diagActive=diagPhase!=='OFF'
  useEffect(()=>{try{localStorage.setItem('mo4.theme',light?'classic':'dark');localStorage.setItem('mo4.palette',palette)}catch{}},[light,palette])
  const tint=(v:number)=>mapPaint(v,palette,light)
  const themeSwitch=<button className="themeBtn" type="button" aria-label="Сменить тему" title={light?'Включить тёмную тему':'Включить светлую тему'} onClick={()=>theme(!light)}><Glyph d={light?'M17 12A8 8 0 1 1 8 2a7 7 0 0 0 9 10Z':'M14 10a4 4 0 1 1-8 0 4 4 0 1 1 8 0M10 1v2m0 14v2M1 10h2m14 0h2M4 4l1 1m10 10 1 1M4 16l1-1M15 5l1-1'}/>{light?'Тёмная':'Светлая'}</button>
@@ -266,6 +272,7 @@ function App(){
  const openEngine=()=>{if(running&&view.pair){panel("Карта → мотор");return}if(popup&&!popup.closed)popup.focus();else{setEngineMounted(true);display(true)}}
  function power(profile:StartProfile='start',temperatures?:DraftTemps){
   if(!linked){openEngine();return}
+  if(diagActive&&!running){notify('Сначала отключите диагностику.');return}
   queued.current=null
   if(running){call('stop/'+view.run);return}
   const next=startOperation(profile,temperatures)
@@ -310,7 +317,7 @@ function App(){
  const refCurve=chart.map((_,i)=>convert(cmp[offset+(one?i:plotRow*n+i)],scale))
  const ids=Array.from({length:rows*n},(_,i)=>i)
  const diagnosticsOpen=tools==='Диагностика DME31'
- const namedDialog=diagnosticsOpen||tools==='Поправки по смеси'||tools==='Калибровки A/B'||tools==='Паспорт ЭБУ'||tools==='Лаборатория карты'
+ const namedDialog=tools==='Поправки по смеси'||tools==='Калибровки A/B'||tools==='Паспорт ЭБУ'||tools==='Лаборатория карты'
  const diagnosticDialog=useRef<HTMLElement|null>(null)
  useEffect(()=>{if(diagnosticsOpen)diagnosticDialog.current?.focus({preventScroll:true})},[diagnosticsOpen])
  const workspaceArea:StudioArea=diagnosticsOpen?'diagnostics':archiveOpen?'logs':'maps'
@@ -322,18 +329,22 @@ function App(){
   if(area==='engine'){panel('');openEngine();return}
   if(area==='logs'){showArchive();return}
   setArchiveOpen(false)
-  if(area==='diagnostics'){panel('Диагностика DME31');return}
+  if(area==='diagnostics'){mountDiagnostic(true);panel('Диагностика DME31');return}
   panel('')
  }
  const signal={linked,running,frame:!!f,receipt:!!ecuRpm||!!ecuIo||fresh.length>0,pair:!!view.pair,run:view.run,busy}
  const mainState=shellState({...signal,archive:archiveOpen,archivePin:archiveIndex>=0,engineModel:false,engineOn:false})
+ const activeLayout=layouts.book[workspaceArea].current,diagnosticLayout=layouts.book.diagnostics.current
+ const dividerProps=(side:'catalog'|'meters')=>({side,width:mapLayout[side],change:(value:number)=>layouts.change('maps',{[side]:value})})
  const tsv=()=>TableOps.tsv(grid.slice(r0,r1+1).map(g=>g.slice(c0,c1+1).map(String)))
- return <><main className={(light?'classic':'night')+' studioMain'} inert={engine&&!popup}>
+ return <><main className={(light?'classic':'night')+' studioMain'} inert={engine&&!popup}
+  data-workspace-area={workspaceArea} data-workspace-view={activeLayout.view} data-workspace-density={activeLayout.density}>
  <header className="studioHeader" data-studio-chrome="header">
   <StudioBrand/><StudioNav area={workspaceArea} go={goArea}/>
   <div className="studioHeaderRight">
+   <LayoutMenu area={workspaceArea} layouts={layouts}/>
    <div className="panelTools studioDisplayTools" role="group" aria-label="Панели карт">
-   {['Каталог карт','График каналов','Приборы VM'].map((name,i)=><button key={name} title={name} aria-label={name} aria-pressed={panes[i]} onClick={()=>{dockPanels(panes.map((v,j)=>j===i?!v:v));layout(k=>k+1)}}><Glyph d={'M2 3h16v14H2Z '+['M8 3v14M4 6h2M4 9h2M4 12h2','M2 12h16M4 9l4-3 4 3 4-4','M12 3v14M14 6h2M14 9h2M14 12h2'][i]}/></button>)}
+   {['Каталог карт','График каналов','Приборы VM'].map((name,i)=><button key={name} title={name} aria-label={name} aria-pressed={i===0?catalogVisible:i===1?plotShown:metersVisible} disabled={i!==1&&mapLayout.view==='focus'} onClick={()=>changeLayoutPanel(i)}><Glyph d={'M2 3h16v14H2Z '+['M8 3v14M4 6h2M4 9h2M4 12h2','M2 12h16M4 9l4-3 4 3 4-4','M12 3v14M14 6h2M14 9h2M14 12h2'][i]}/></button>)}
   </div>
    {linked&&<b className="cpuClock" title="Тактирование виртуального стенда карт">VM карт · 12 МГц</b>}
    <button className="tool" onClick={()=>panel('Поиск карт')}>Поиск карт</button>
@@ -342,7 +353,7 @@ function App(){
       e.currentTarget.closest('details')?.removeAttribute('open');panel(t)
      }}>{t==='О программе'?'Справка':t}</button>)}
    </div></details>
-   {themeSwitch}{linked&&<button className={running?'stop':'run'} disabled={busy} onClick={()=>power()}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
+   {themeSwitch}{linked&&<button className={running?'stop':'run'} disabled={busy||diagActive&&!running} title={diagActive?'Сначала отключите диагностику':undefined} onClick={()=>power()}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
   </div>
  </header>
  <nav className="bar studioActionRail" aria-label="Файлы и инструменты проекта" data-studio-chrome="actions">
@@ -364,7 +375,8 @@ function App(){
   <div className="space"/><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
  </nav>
  <ArchiveLogger visible={archiveOpen} onLocate={openArchiveCell}/>
- <div hidden={archiveOpen} className={'desk'+(panes[0]?'':' noTree')+(panes[1]?'':' noPlot')+(panes[2]?'':' noMeters')}>
+ <div hidden={archiveOpen} className={'desk workspaceDesk'+(catalogVisible?'':' noTree')+(plotShown?'':' noPlot')+(metersVisible?'':' noMeters')}
+  style={{'--studio-catalog-width':mapLayout.catalog+'px','--studio-meters-width':mapLayout.meters+'px'} as React.CSSProperties}>
   <aside><div className="bar"><strong>Каталог B25</strong><span className="space"/><code>{maps.length} карт · {scalars.length} полей</code></div>
    <div className="seg">{side.map((v,i)=><button key={v} className={page===i?'on':''} onClick={()=>{setPage(i);setKnown(false);search('')}}>{v}{i===2?' '+view.hits.length:''}</button>)}</div>
    <div className="find"><input type="search" value={query} placeholder="Карта, адрес, №…" onChange={e=>search(e.target.value)}/>{page!==1&&<label><input type="checkbox" checked={known} onChange={e=>setKnown(e.target.checked)}/> Только изменённые</label>}</div>
@@ -378,6 +390,7 @@ function App(){
    {page!==1&&!list.length&&<p>{page===2?'Нет текущих чтений VM':'Совпадений нет'}</p>}
    </div><button className="arch" onClick={()=>panel('Покрытие карт')}>Архив B25 · 61 из 99 карт ↗</button>
   </aside>
+  <PanelDivider {...dividerProps('catalog')} visible={catalogVisible}/>
   <article>
    {mafOpen?<MafPanel frame={f} close={()=>setMafOpen(false)}/>:<>
    <div className="tabs">{open.map(i=><div className={id===i?'sel':''} key={i}><button onClick={()=>pick(i)}>{maps[i-1].tag}</button>{open.length>1&&<button aria-label={'Закрыть '+maps[i-1].tag} onClick={()=>{const next=open.filter(a=>a!==i);tabs(next);if(i===id)pick(next.at(-1)!)}}>×</button>}</div>)}</div>
@@ -425,6 +438,7 @@ function App(){
    <Timeline samples={vm.samples} vm={active} live={!!f} save={vm.save}/>
    </>}
   </article>
+  <PanelDivider {...dividerProps('meters')} visible={metersVisible}/>
   <aside className="right">
    <div className="bar"><button onClick={openEngine}>Стенд M50B25 ↗</button><span className="space"/><small>Виртуальный стенд</small></div>
    <div className="scroll"><div className="meter"><small>ОБОРОТЫ МОДЕЛИ</small><div><b>{f?Math.round(f.rpm):'—'}</b> об/мин</div><div className="track"><i style={{width:(f?f.rpm/68:0)+'%'}}/></div>
@@ -450,11 +464,23 @@ function App(){
    <div className="hist">{view.history.length?<><small>{f?'Последние события':'История сеанса'} · {view.run?.slice(0,8)}</small>{view.history.map(([a,t,pc,addr,v],i)=><button key={i} title={'PC '+hex(pc)+' · Такт '+t} onClick={()=>openCell(addr-32768)}><code>{maps[a-1].tag}</code><span>{hex(addr)}</span><b>{v}</b></button>)}</>:<p>Здесь появятся фактические чтения виртуального 405.</p>}</div></div>
   </aside>
  </div>
- <footer className="studioFooter"><StudioStatus state={mainState} changes={changed.length} compare={compare} dirty={dirty}/></footer>
+ <footer className="studioFooter"><StudioStatus state={mainState} changes={changed.length} compare={compare} dirty={dirty}/>
+  {diagActive&&<button type="button" className="studioDiagActive" data-diagnostic-workspace="active" onClick={()=>goArea('diagnostics')}>{diagPhase==='WAIT'?'DIS · операция выполняется':diagnosticsOpen?'DIS · сеанс открыт':'Вернуться: DIS · сеанс открыт'}</button>}
+ </footer>
  {note&&<div className="toast" role="status" onClick={()=>notify('')}>{note}</div>}
- {tools&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)closePanel()}}><section ref={diagnosticsOpen?diagnosticDialog:undefined} tabIndex={diagnosticsOpen?-1:undefined} className={tools==='Диагностика DME31'?'dialog disWindow':tools==='Карта → мотор'?'dialog fuelWindow':tools==='Поправки по смеси'?'dialog mixtureWindow':tools==='Калибровки A/B'?'dialog calibrationWindow':tools==='Паспорт ЭБУ'?'dialog ecuExplorerDialog':tools==='Лаборатория карты'?'dialog mapImpactDialog':'dialog'} role={namedDialog?'dialog':undefined} aria-label={namedDialog?tools:undefined}>
+ {diagnosticMounted&&<div className="shade studioDiagnosticShade" hidden={!diagnosticsOpen} inert={!diagnosticsOpen}
+   data-workspace-view={diagnosticLayout.view} data-workspace-density={diagnosticLayout.density} onMouseDown={e=>{if(e.target===e.currentTarget)closePanel()}}>
+  <section ref={diagnosticDialog} tabIndex={-1} className="dialog disWindow" role="dialog" aria-label="Диагностика DME31">
+   <div className="bar studioDiagnosticHeader"><strong>Диагностика DME31</strong>
+    {diagPhase==='OPEN'&&<small>Сеанс остаётся активным после сворачивания. Для завершения нажмите «Отключиться».</small>}
+    <div className="space"/><LayoutMenu area="diagnostics" layouts={layouts}/><button type="button" onClick={closePanel}>Свернуть</button>
+   </div>
+   <div className="inside"><Dme31 view={view} linked={linked} catalog={window.MO.dme31Catalog} startBlocked={running||busy} onWorkspaceActivity={setDiagPhase}/></div>
+  </section>
+ </div>}
+ {tools&&!diagnosticsOpen&&<div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)closePanel()}}><section className={tools==='Карта → мотор'?'dialog fuelWindow':tools==='Поправки по смеси'?'dialog mixtureWindow':tools==='Калибровки A/B'?'dialog calibrationWindow':tools==='Паспорт ЭБУ'?'dialog ecuExplorerDialog':tools==='Лаборатория карты'?'dialog mapImpactDialog':'dialog'} role={namedDialog?'dialog':undefined} aria-label={namedDialog?tools:undefined}>
   <div className="bar"><strong>{tools}</strong><div className="space"/><button onClick={closePanel}>Закрыть ×</button></div><div className="inside">
-  {tools==='Карта → мотор'&&<FuelLab vm={vm}/>}
+  {tools==='Карта → мотор'&&<FuelLab vm={diagActive?{...vm,busy:true}:vm}/>}
   {tools==='Поправки по смеси'&&<MixtureCorrections/>}
   {tools==='Калибровки A/B'&&<CalibrationReview/>}
   {tools==='Паспорт ЭБУ'&&<EcuExplorer onLocate={openPassportEntry}/>}
@@ -470,17 +496,18 @@ function App(){
   {tools==='Редактор XDF'&&<Xdf m={m} raw={bytes[at]} defs={book.defs} set={defs=>{update({...book,defs});panel('');notify('Описание и шкала обновлены · '+m.tag)}}/>}
   {tools==='Проект'&&<Versions book={book} update={update} bytes={bytes} save={save} revert={b=>{replace(b);panel('');notify('Снимок RAW восстановлен. Доступна отмена.')}}/>}
   {tools==='Поиск карт'&&<Finder {...source} defs={book.defs} jump={jump} pick={openCell}/>}
-  {tools==='Диагностика DME31'&&<Dme31 view={view} linked={linked} catalog={window.MO.dme31Catalog}/>}
   {tools==='Диностенд'&&<Dyno log={log} set={setLog}/>}
   {tools==='Покрытие карт'&&<><h3>Архив виртуального B25 · 662,04 с</h3><p>6 305 111 чтений байтов в 8 режимах. Отсутствие чтений в этом прогоне не исключает работу карты в других условиях.</p><button onClick={()=>download('B25_coverage.csv',coverage)}>↓ CSV · 792 строки</button>
    <table><thead><tr><th>Карта</th><th>Название</th><th>Байт</th><th>Режимов</th></tr></thead><tbody>{maps.map((a,i)=><tr key={a.tag} onClick={()=>{pick(i+1);panel('')}}><td>{a.tag}</td><td>{h(a)}</td><td>{totals[i].toLocaleString('ru')}</td><td>{evidence.filter(r=>r[8]===a.tag&&+r[11]>0).length}/8</td></tr>)}</tbody></table></>}
   </div></section></div>}
  </main>
  {engineMounted&&<Engine visible={engine} light={light} themeSwitch={themeSwitch} vm={vm} staged={staged} send={send} power={power} pick={openCell} close={()=>{dock(null);display(false)}} popup={popup} dock={dock}
+  workspaceLayout={{view:layouts.book.engine.current.view,density:layouts.book.engine.current.density,blockVmStart:diagActive}}
   workspaceNavigation={leave=><><StudioBrand compact/><StudioNav area="engine" docked go={area=>{
     if(area==='engine')return
     leave();goArea(area);if(popup)window.focus();if(area!=='diagnostics')focusArea(area)
-   }}/></>}
+   }}/><LayoutMenu area="engine" layouts={layouts}/>
+   {diagActive&&<small className="studioDiagActive">{diagPhase==='WAIT'?'DIS · операция выполняется':'DIS · сеанс свёрнут'}</small>}</>}
   workspaceStatus={(engineModel,engineOn,engineLabel)=><StudioStatus compact changes={changed.length} compare={compare}
    state={shellState({...signal,archive:false,archivePin:false,engineModel,engineOn,engineLabel})}/>}/>}</>
 }

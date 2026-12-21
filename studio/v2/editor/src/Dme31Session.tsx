@@ -16,7 +16,7 @@ const term=(v:Reply|null)=>!v||['CLOSED','FAILED','UNAVAILABLE'].includes(v.stat
 type DisPending={id:string,kind:'LIFECYCLE'|'NATIVE_VM',run:string|null,after:DisWatermark,timer:ReturnType<typeof setTimeout>|null}
 let savedFaultHistory=emptyFaultHistory()
 const teachingStorage=()=>{try{return window.localStorage}catch{return null}}
-export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boolean,renderJobs?:(props:DisJobsViewProps)=>React.ReactNode,engineModel?:DisEngineModel|null}){
+export default function Dme31Session({linked,renderJobs,engineModel,startBlocked=false,onWorkspaceActivity}:{linked:boolean,renderJobs?:(props:DisJobsViewProps)=>React.ReactNode,engineModel?:DisEngineModel|null,startBlocked?:boolean,onWorkspaceActivity?:(activity:'OFF'|'WAIT'|'OPEN')=>void}){
  const [selected,select]=useState(false),[busy,setBusy]=useState(false),[tab,show]=useState('Связь')
  const [data,setData]=useState<Reply|null>(null),[failure,fail]=useState(''),[history,save]=useState<Record<string,Sample[]>>({}),[channel,setChannel]=useState('')
  const [result,setResult]=useState<DisJobResult|null>(null),[busyJobId,setBusyJobId]=useState<string|null>(null)
@@ -35,6 +35,8 @@ export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boo
  const [exportMessage,setExportMessage]=useState('')
  const generation=useRef(0),session=useRef<string|null>(null),pending=useRef(false),command=useRef(false)
  const catalog=window.MO.dme31Catalog
+ const workspaceActivity=busy?'WAIT':session.current?'OPEN':'OFF'
+ useEffect(()=>{onWorkspaceActivity?.(workspaceActivity)},[workspaceActivity,onWorkspaceActivity])
  function finish(job:DisPending,r:DisJobResult){
    if(route.current!==job)return
    if(job.timer!==null)clearTimeout(job.timer)
@@ -107,7 +109,7 @@ export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boo
    })
  }
  async function start(){
-   if(!linked||!selected||command.current||session.current||training.current)return
+   if(!linked||!selected||startBlocked||command.current||session.current||training.current)return
    if(route.current?.id!=='INITIALISIERUNG')setResult(null)
    watermark.current.clear();planStamp.current.clear();epochFloor.current=0
    setExportMessage('');shortRequested.current=true;command.current=true;setBusy(true);setData(null);fail('');save({});setChannel('');show('Связь')
@@ -174,7 +176,7 @@ export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boo
  }
  function execJob(id:string){
   // Guard re-entry synchronously: a button from an old render cannot dispatch on stale discovery.
-  if(route.current||command.current)return
+  if(route.current||command.current||id==='INITIALISIERUNG'&&startBlocked)return
   const run=session.current
   const j=discoverDisJobs(catalog,{linked,selected,run,busy:false,training:!!training.current,local:training.current?.local,
    coInput:coDraft.current,engineModel}).find(j=>j.id===id)
@@ -198,6 +200,7 @@ export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boo
  const foreignModel=result?.kind==='MODEL'&&result.run&&result.run!==engineModel?.run
  const currentResult=staleNative||foreignModel?null:result
  const discovery=discoverDisJobs(catalog,{linked,selected,run:session.current,busy:busy||!!busyJobId,training:!!trainer,local:trainer?.local,coInput,engineModel})
+  .map(j=>startBlocked&&j.id==='INITIALISIERUNG'?{...j,available:false,reason:'Сначала завершите сеанс карт.'}:j)
  const planReport=observed?.run&&!trainer?disCurrentReport(observed,observed.run,epochFloor.current):null
  const evidence=planReport?{run:planReport.run,epoch:planReport.epoch,samples:planReport.samples.flatMap(s=>{
   const stamp=planStamp.current.get(s.job)
@@ -218,7 +221,7 @@ export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boo
  const jobsProps:DisJobsViewProps={
   jobs:discovery,
   result:currentResult,busyJobId,onExecute:execJob,
-  tools:{onShortTest:linked&&selected&&!busy&&!session.current&&!trainer?()=>execJob('INITIALISIERUNG'):undefined,
+  tools:{onShortTest:linked&&selected&&!startBlocked&&!busy&&!session.current&&!trainer?()=>execJob('INITIALISIERUNG'):undefined,
    onFaults:()=>show('Ошибки'),onValues:()=>show('Текущие значения'),onPlan:()=>show('Тест-план'),plan:<GuidedPlan {...planProps} embedded/>,
    onExport:canExport()?exportReport:undefined,onEnd:linked&&!!session.current&&!busy?()=>execJob('DIAGNOSE_ENDE'):undefined,
    connected:!!id,training:{active:!!trainer,canStart:!trainer&&!session.current&&!busy&&!busyJobId,onStart:beginTraining,onReset:resetTraining,
@@ -228,7 +231,7 @@ export default function Dme31Session({linked,renderJobs,engineModel}:{linked:boo
  return <section aria-label="Сеанс диагностики">
   <div className="dme31SessionHead"><div><h2>Сеанс диагностики</h2><p>Виртуальный блок · штатный DME31 · только чтение</p></div>
     <label>Выберите блок <select aria-label="Блок диагностики" value={selected?'405':''} disabled={busy||!!session.current} onChange={e=>select(e.target.value==='405')}><option value="">Не выбран</option><option value="405">Bosch 405 / DME31 · M50B25</option></select></label>
-    <button type="button" onClick={start} disabled={!linked||!selected||busy||!!session.current||!!trainer}>Короткий тест DME 405</button>
+    <button type="button" onClick={start} disabled={!linked||!selected||startBlocked||busy||!!session.current||!!trainer} title={startBlocked?'Сначала завершите сеанс карт':undefined}>Короткий тест DME 405</button>
     <button type="button" onClick={end} disabled={!linked||!session.current||busy}>Отключиться</button>
     <button type="button" onClick={exportReport} disabled={!canExport()}>Сохранить короткий тест (JSON)</button>
   </div>
