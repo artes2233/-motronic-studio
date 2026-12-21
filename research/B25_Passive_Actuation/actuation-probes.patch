@@ -1,0 +1,217 @@
+diff --git a/studio/windows/v1.3.6/monitor/board.inc b/studio/windows/v1.3.6/monitor/board.inc
+index ce47fa5..eb450c5 100644
+--- a/studio/windows/v1.3.6/monitor/board.inc
++++ b/studio/windows/v1.3.6/monitor/board.inc
+@@ -5,6 +5,9 @@ struct Board58 {
+  u64 due=0,last=0; unsigned aborted=0,pairs=0,stream=0,length=9;
+  u8 in0=0,in1=0,tx0=0,tx1=255;
+  u8 bytes[9]{},complete[9]{}; unsigned size=0;u64 stamp=0;
++#ifdef MOTRONIC_PASSIVE_IO_TRACE
++ u64 last_accepted_latch=0;
++#endif
+  void advance(u64 t){
+   if(pos && t-last>12000 && (!pending || t>=due+12000)){
+    ++aborted;pending=false;pos=0;length=9;high=true;
+@@ -13,7 +16,14 @@ struct Board58 {
+    pending=false; high=!high; ++acks;
+    if(pos==length){
+     stamp=due;size=length;for(unsigned i=0;i<size;++i)complete[i]=bytes[i];
+-    if(length==5)++stream;else{
++    if(length==5){
++     ++stream;
++#ifdef MOTRONIC_PASSIVE_IO_TRACE
++     std::printf("I F %llu %llu %llu %u",(unsigned long long)t,(unsigned long long)stamp,(unsigned long long)last_accepted_latch,stream);
++     for(unsigned i=0;i<5;++i)std::printf(" %u",unsigned(complete[i]));
++     std::printf("\n");
++#endif
++    }else{
+     ++frames;if(bytes[0]!=0x55||bytes[1]!=0xaa)++bad;}
+     pos=0;rearm=true;due+=2048;length=9;
+    }
+@@ -22,7 +32,12 @@ struct Board58 {
+  }
+  void write(u64 t,u16 addr,u8 v){
+   advance(t);
+-  if(addr==0x6041){tx1=v;return;}
++  if(addr==0x6041){
++#ifdef MOTRONIC_PASSIVE_IO_TRACE
++   std::printf("I L %llu %u %u\n",(unsigned long long)t,unsigned(tx1),unsigned(v));
++#endif
++   tx1=v;return;
++  }
+   if(addr!=0x6040)return;
+   // The final duplicated strobe can follow the ACK, even after an IRQ.
+   // A single matching repeat in the rearm interval belongs to that packet.
+@@ -37,6 +52,9 @@ struct Board58 {
+   if(!latency)return;
+   if(pending||rearm){++early;return;}
+   bytes[pos++]=v;pending=true;due=t+latency;
++#ifdef MOTRONIC_PASSIVE_IO_TRACE
++  last_accepted_latch=t;
++#endif
+  }
+  void configure(unsigned v){
+   *this=Board58{};enabled=true;latency=v;
+diff --git a/studio/windows/v1.3.6/monitor/core58.inc b/studio/windows/v1.3.6/monitor/core58.inc
+index ecbbf2f..2215025 100644
+--- a/studio/windows/v1.3.6/monitor/core58.inc
++++ b/studio/windows/v1.3.6/monitor/core58.inc
+@@ -96,6 +96,22 @@ void scan(){
+  }
+  promote(slot);
+ }
++enum HsoSource:unsigned { HSO_CAM=0, HSO_DIRECT=1, HSO_RESET=2 };
++#ifdef MOTRONIC_IAC_TRACE
++void (*hso23_observer)(u64,u8,u8,unsigned,void*)=nullptr;
++void *hso23_context=nullptr;
++#endif
++void set_ios0_traced(u8 level,HsoSource source){
++#ifdef MOTRONIC_IAC_TRACE
++ const u8 old=ios0;
++#endif
++ ios0=level;
++#ifdef MOTRONIC_IAC_TRACE
++ if(hso23_observer&&(source==HSO_RESET||((old^level)&12)))hso23_observer(cycles,old,level,source,hso23_context);
++#else
++ (void)source;
++#endif
++}
+ void fire(bool second,u16 value){
+  unsigned set=0,clear=0;
+  for(size_t i=0;i<cam.size();){
+@@ -114,7 +130,14 @@ void fire(bool second,u16 value){
+   if(cmd&16)pending_irq|=a>=8?32:8;
+  }
+  unsigned changed=set^clear;
+- ios2|=changed;ios0=(ios0&~changed)|(set&~clear);
++#ifdef MOTRONIC_PASSIVE_IO_TRACE
++ const unsigned old_hso0=ios0&1;
++#endif
++ ios2|=changed;set_ios0_traced((ios0&~changed)|(set&~clear),HSO_CAM);
++#ifdef MOTRONIC_PASSIVE_IO_TRACE
++ const unsigned new_hso0=ios0&1;
++ if(old_hso0!=new_hso0)std::printf("I H %llu %u %u %u %u\n",(unsigned long long)cycles,second?2u:1u,unsigned(value),old_hso0,new_hso0);
++#endif
+ }
+ void t2edge(){
+  if(edge_seen&&cycles-last_edge<((ioc2&1)?2u:16u)){++short_edges;return;}
+@@ -166,7 +189,7 @@ void events(){
+  }
+  cycles=end;last_tick=end;check_irq();
+ }
+-void device_reset(){cold();PC=PPC=0x2080;PSW=0;pending_irq=0;wd_armed=wd_first=false;wd_deadline=0;timer1_base=cycles;hsi_mode=255;hsi_div.fill(0);extra_hsi=false;extra_tags=0;captures.clear();hsi_valid=false;hsi_due=0;hsi_threshold=hsi_four=false;pending1=mask1=wsr=0;rx=0;rx_unread=false;last_spcon_write=0;tx9=tx9_latch=0;irq_requested=false;inst_state=STATE_FETCH;cam.clear();holding_valid=false;hcmd=0;pwm=0;ioc2=0;t2cap=0;cap_level=false;t2down=false;t2count=0;timer2_base=cycles;ios0=ios1=ios2=0;ioc0=0;ioc1=0x21;adc_result=0x7ff0;adc_deadline=0;con &= 0x17;status &= 0x80;high=false;busy=false;last_tick=cycles;}
++void device_reset(){cold();PC=PPC=0x2080;PSW=0;pending_irq=0;wd_armed=wd_first=false;wd_deadline=0;timer1_base=cycles;hsi_mode=255;hsi_div.fill(0);extra_hsi=false;extra_tags=0;captures.clear();hsi_valid=false;hsi_due=0;hsi_threshold=hsi_four=false;pending1=mask1=wsr=0;rx=0;rx_unread=false;last_spcon_write=0;tx9=tx9_latch=0;irq_requested=false;inst_state=STATE_FETCH;cam.clear();holding_valid=false;hcmd=0;pwm=0;ioc2=0;t2cap=0;cap_level=false;t2down=false;t2count=0;timer2_base=cycles;ios1=ios2=0;set_ios0_traced(0,HSO_RESET);ioc0=0;ioc1=0x21;adc_result=0x7ff0;adc_deadline=0;con &= 0x17;status &= 0x80;high=false;busy=false;last_tick=cycles;}
+ void tick(){if(wd_armed && cycles>=wd_deadline){wd_resets++;device_reset();return;}events();}
+ int external_p23=-1;
+ void (*data_read)(u64,u16,u16,u8)=nullptr;
+@@ -189,9 +212,9 @@ if(a>=0x6000&&a<0x6100){if(board.enabled)board.write(cycles,a,v);bus_accesses++;
+  case 10:case 11:{unsigned k=(a&1)*8;t1=(t1&~(255u<<k))|(unsigned(v)<<k);return;}
+  case 14:case 15:return;
+  case 17:status=v;return;
+- case 21:ios0=v&63;return;
++ case 21:set_ios0_traced(v&63,HSO_DIRECT);return;
+  case 22:ios1=v&63;return;
+- case 23:ios2=v;ios0=(ios0&0xc0)|(v&63);return;}}
++ case 23:ios2=v;set_ios0_traced((ios0&0xc0)|(v&63),HSO_DIRECT);return;}}
+  if(a==12||a==13){unsigned k=(a&1)*8;t2count=(t2count&~(255u<<k))|(unsigned(v)<<k);return;}
+  if(a==11){ioc2=v&127;if(v&128){cam.clear();holding_valid=false;}return;}if(a==3){hsi_mode=v;hsi_div.fill(0);return;}if(a==0x17){if(wsr==15)ios2=v;else pwm=v;return;}if(a==6){hcmd=v;return;}if(a==0x15){ioc0=v&0xfd;if(v&2)reset_t2();return;}if(a==0x16){ioc1=v;return;}if(a==10){watchdog_writes++;if(wd_first && v==0xe1){wd_armed=true;wd_deadline=cycles+65536ull*2;}wd_first=(v==0x1e);return;}if(a==0x14){wsr=v;return;}if(a==0x12){pending1=v;check_irq();return;}if(a==0x13){mask1=v;check_irq();return;}if(a==8){PSW=(PSW&0xff00)|v;check_irq();return;}if(a==9){pending_irq=v;check_irq();return;}if(a==2){adcmd=v&15;if(v&8)start_adc();return;}if(a==0x0e){baud=high?((baud&255)|(v<<8)):((baud&0xff00)|v);high=!high;return;}if(a==0x11){u8 old=con&3;last_spcon_write=con=v&31;if((con&3)!=old)busy=tx_wait=false;return;}if(a==7){
+   unsigned ninth=bool(con&16);
+diff --git a/studio/windows/v1.3.6/monitor/engine.cpp b/studio/windows/v1.3.6/monitor/engine.cpp
+index 6e5a51d..67d79b8 100644
+--- a/studio/windows/v1.3.6/monitor/engine.cpp
++++ b/studio/windows/v1.3.6/monitor/engine.cpp
+@@ -1,4 +1,13 @@
++#if defined(MOTRONIC_PASSIVE_IO_TRACE) && (defined(PIPE_TEST) || defined(INDEX_TEST))
++#error Passive trace requires a standalone native VM
++#endif
+ #include "core58.inc"
++#ifdef MOTRONIC_IAC_TRACE
++#if defined(PIPE_TEST) || defined(INDEX_TEST)
++#error IAC trace requires a standalone native VM
++#endif
++#include "iac_window.h"
++#endif
+ 
+ #include <functional>
+ #include <filesystem>
+@@ -174,6 +183,13 @@ int main(int argc,char** argv){
+  // Test build consumes a read-only reference table. No CPU execution or boot.
+  auto reference=readfile("7951.bin");if(reference.size()!=32768)return 2;
+  copy(reference.begin(),reference.end(),c.mem.begin()+32768);
++#endif
++#ifdef MOTRONIC_IAC_TRACE
++ iac_trace::Window iac;
++ c.hso23_context=&iac;
++ c.hso23_observer=[](u64 at,u8 old,u8 now,unsigned source,void *context){
++  static_cast<iac_trace::Window*>(context)->observe(at,old,now,source);
++ };
+ #endif
+  u64 steps=0;
+  for(u64 slot=0;;++slot){
+@@ -190,6 +206,9 @@ int main(int argc,char** argv){
+   c.mux_analog[0]=v[4];c.mux_analog[1]=v[5];crank.set(c,rpm);
+   const u64 start=c.cycles,until=(slot+1)*SLOT_TICKS;
+   c.data_read=(slot>=25&&rpm>=40000)?record:nullptr;
++#ifdef MOTRONIC_IAC_TRACE
++  iac.begin(start,c.ios0);
++#endif
+ #ifndef PIPE_TEST
+   const auto max_steps=steps+scale8(180000);
+   while(c.cycles<until){
+@@ -205,6 +224,13 @@ int main(int argc,char** argv){
+   }
+   c.mem[0xcd]=u8(rpm/40000);c.mem[0xd2]=v[0]&255;
+   steps+=scale8(22000);c.cycles=until;
++#endif
++#ifdef MOTRONIC_IAC_TRACE
++  if(!iac.finish(c.cycles,c.ios0)){cerr<<"INVALID_IAC_WINDOW slot="<<slot<<'\n';return 8;}
++  cout<<"J1 "<<slot<<" "<<start<<" "<<c.cycles;
++  for(const auto &ch:iac.channels)
++   cout<<" "<<ch.initial<<" "<<ch.final<<" "<<ch.high<<" "<<ch.rises[0]<<" "<<ch.falls[0]<<" "<<ch.rises[1]<<" "<<ch.falls[1];
++  cout<<'\n';
+ #endif
+   unsigned count=0;
+   for(unsigned i=1;i<=99;i++)if(seen[i].count){
+diff --git a/studio/windows/v1.3.6/monitor/iac_window.h b/studio/windows/v1.3.6/monitor/iac_window.h
+new file mode 100644
+index 0000000..f918a52
+--- /dev/null
++++ b/studio/windows/v1.3.6/monitor/iac_window.h
+@@ -0,0 +1,37 @@
++#pragma once
++#include <array>
++#include <cstdint>
++
++namespace iac_trace {
++using Tick=std::uint64_t;
++enum Cause:unsigned { CAM=0,DIRECT=1,RESET=2 };
++struct Channel { Tick high=0; bool initial=false,final=false; std::array<Tick,2> rises{},falls{}; };
++struct Window {
++ std::array<Channel,2> channels{}; Tick start=0,last=0; unsigned level=0; bool active=false,valid=false;
++ constexpr void begin(Tick at,unsigned ios0){
++  channels={};start=last=at;level=ios0&12u;active=valid=true;
++  for(unsigned i=0;i<2;++i)channels[i].initial=(level&(4u<<i))!=0;
++ }
++ constexpr bool advance(Tick at){
++  if(!valid||at<last){valid=false;return false;}
++  for(unsigned i=0;i<2;++i)if(level&(4u<<i))channels[i].high+=at-last;
++  last=at;return true;
++ }
++ constexpr void observe(Tick at,unsigned before,unsigned after,unsigned cause){
++  if(!active)return;
++  before&=12u;after&=12u;
++  if(cause>DIRECT||before!=level){valid=false;return;}
++  if(!advance(at))return;
++  for(unsigned i=0;i<2;++i){unsigned bit=4u<<i;if((before^after)&bit){if(after&bit)++channels[i].rises[cause];else ++channels[i].falls[cause];}}
++  level=after;
++ }
++ constexpr bool finish(Tick at,unsigned ios0){
++  if(!active)return false;
++  active=false;
++  if(at<=start||(ios0&12u)!=level){valid=false;return false;}
++  if(!advance(at))return false;
++  for(unsigned i=0;i<2;++i)channels[i].final=(level&(4u<<i))!=0;
++  return true;
++ }
++};
++}
