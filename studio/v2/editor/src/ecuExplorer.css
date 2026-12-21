@@ -1,0 +1,22 @@
+.dialog.ecuExplorerDialog{width:min(1210px,96vw);max-height:88vh}
+.ecuExplorerDialog>.inside{padding:0}
+.ecuPassport{display:grid;grid-template-rows:auto auto minmax(0,1fr);padding:13px;gap:10px;height:min(75vh,760px);min-height:430px;--ep-border:#485d73;--ep-muted:#9cb0c5;--ep-surface:#202e3d;--ep-accent:#76ded3}
+.classic .ecuPassport{--ep-border:#b1c2d4;--ep-muted:#3e5972;--ep-surface:#edf3fa;--ep-accent:#076c64}
+.epHeader,.epDetailTop,.epTotals,.epAddress,.epStatus,.epFilters,.epSources{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.epHeader,.epDetailTop{justify-content:space-between}
+.epHeader h2,.epHeader p,.epDetailTop h2,.epNavigation p{margin:4px 0}
+.epArchive{color:var(--ep-accent);border:1px solid var(--ep-border);padding:2px 5px;border-radius:4px}
+.epTotals>span,.epAddress>span{border:1px solid var(--ep-border);background:var(--ep-surface);padding:4px 7px;border-radius:4px}
+.epWorkspace{min-height:0;display:grid;grid-template-columns:minmax(260px,28%) minmax(0,1fr);gap:9px}
+.epNavigation,.epDetail{min-height:0;border:1px solid var(--ep-border);border-radius:7px;padding:9px}
+.epNavigation{display:flex;flex-direction:column}.epNavigation input,.epNavigation select{width:100%;box-sizing:border-box}
+.epNavigation input{margin:4px 0}.epFilters>label{min-width:0;flex:1}.epItems{overflow:auto;flex:1;min-height:0}
+.epItems button{display:flex;align-items:center;text-align:left;gap:6px;width:100%;height:auto;min-height:30px;padding:4px 5px;border-radius:3px;margin:2px 0;white-space:normal}
+.epItems button span{flex:1}.epItems button[aria-pressed=true]{box-shadow:inset 3px 0 var(--ep-accent);outline:1px solid var(--ep-border);outline-offset:-1px}
+.epDetail{overflow:auto}.epStatus{align-items:stretch;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0}
+.epStatus>div{background:var(--ep-surface);border:1px solid var(--ep-border);border-radius:4px;padding:5px}
+.epStatus dd{margin:4px 0 0}.epStatus dt,.epMuted{color:var(--ep-muted)}
+.epProof{border-top:1px solid var(--ep-border);padding:7px 0}.epProof h3,.epProof p{margin:4px 0}
+.epProof table{border-collapse:collapse;width:100%;text-align:left}.epProof td,.epProof th{padding:3px 5px;border-bottom:1px solid var(--ep-border)}
+.epProof ul{padding-left:19px;margin:4px 0}.epSources{margin:6px 0}.ecuPassport a{color:var(--ep-accent)}
+@media(max-width:760px){.epWorkspace{grid-template-columns:minmax(200px,42%) minmax(0,1fr)}.epStatus{grid-template-columns:1fr}}
