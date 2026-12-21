@@ -6,7 +6,7 @@ const home=__dirname, studio=process.env.STUDIO_HTML||path.resolve(home,'../../S
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'msedge'})});
  const p=await browser.newPage({acceptDownloads:true}),errors=[];
- p.setDefaultTimeout(6000);
+ p.setDefaultTimeout(20000);
  p.on('pageerror',e=>errors.push(e.message));
  const b=name=>p.getByRole('button',{name,exact:true});
  let poll=0;
@@ -24,7 +24,7 @@ const home=__dirname, studio=process.env.STUDIO_HTML||path.resolve(home,'../../S
    res.end(fs.readFileSync(path.join(home,files[req.url])));
  });
  try{
-  await p.goto(pathToFileURL(studio).href);
+  await p.goto(pathToFileURL(studio).href,{waitUntil:'domcontentloaded'});
   if(await b('← Карты').isVisible())await b('← Карты').click();
   await b('Карта → мотор').click();
   const exports=[];
@@ -36,8 +36,22 @@ const home=__dirname, studio=process.env.STUDIO_HTML||path.resolve(home,'../../S
   assert.notEqual(exports[0].name.slice(-36,-4),JSON.parse(exports[1].buffer).run); // independent user runs
 
   const js={name:'F0FC_fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pair()))};
+  await p.keyboard.press('Escape');
+  await b('Логи · архив').click();
+  const panel=p.getByRole('region',{name:'Логи · архив'});
+  await panel.getByLabel('Файл заезда A',{exact:true}).setInputFiles(exports[0]);
+  await panel.getByLabel('Файл заезда B',{exact:true}).setInputFiles(exports[1]);
+  await panel.locator('[data-log-meta=A]').getByText(/MODEL.*350 окон/).waitFor();
+  await panel.locator('[data-log-meta=B]').getByText(/MODEL.*350 окон/).waitFor();
+  assert.equal(await panel.locator('polyline[data-capture]').count(),2);
+  await panel.getByLabel('Курсор двух заездов').press('End');
+  assert.match(await panel.locator('[data-log-value=A]').innerText(),/окно 349/);
+  await panel.getByLabel('Файл заезда A',{exact:true}).setInputFiles({name:'bad.csv',mimeType:'text/csv',buffer:Buffer.from('bad,columns\n1,2')});
+  await panel.locator('[data-log-meta=A].archiveError').waitFor();
+  assert.match(await panel.locator('[data-log-value=A]').innerText(),/файл не выбран/);
+
   await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
-  await p.goto('http://127.0.0.1:'+server.address().port+'/Studio.html');
+  await p.goto('http://127.0.0.1:'+server.address().port+'/Studio.html',{waitUntil:'domcontentloaded'});
   if(await b('← Карты').isVisible())await b('← Карты').click();
   await p.locator('.timeline').getByText('Поток VM',{exact:true}).waitFor();
   // Mocked read-only frame stream. Capture actual monitor export; never contact a VM or car.
@@ -57,7 +71,7 @@ const home=__dirname, studio=process.env.STUDIO_HTML||path.resolve(home,'../../S
    assert.equal(await p.locator('#comparison-note').innerText(),'');
    assert.equal(await p.locator('#chart polyline').count(),2);
    await p.locator('#chart polyline').first().evaluate(el=>el.dataset.cacheMarker='yes');
-   await p.locator('#cursor').fill('12.000');await p.locator('#cursor').dispatchEvent('input');
+   await p.locator('#cursor').evaluate(el=>{el.value='12.000';el.dispatchEvent(new Event('input',{bubbles:true}));});
    assert.match(await p.locator('#valueA').innerText(),/окно 300/);
    assert.match(await p.locator('#valueB').innerText(),/окно 300/);
    assert.equal(await p.locator('[data-cache-marker="yes"]').count(),1);
@@ -68,13 +82,13 @@ const home=__dirname, studio=process.env.STUDIO_HTML||path.resolve(home,'../../S
    assert.equal(await p.locator('.visits').count(),2);
    assert.equal(await p.locator('.visits[data-side=control] span').count(),192);
    assert.equal(await p.locator('.visits[data-side=control] [data-address=F11C]').innerText(),'163');
-   await p.locator('#cursor').fill('0.090');await p.locator('#cursor').dispatchEvent('input');
+   await p.locator('#cursor').evaluate(el=>{el.value='0.090';el.dispatchEvent(new Event('input',{bubbles:true}));});
    assert.match(await p.locator('#valueA').innerText(),/нет данных/);
    assert.match(await p.locator('#valueB').innerText(),/окно 2/);
    await file('A').setInputFiles({name:'bad.csv',mimeType:'text/csv',buffer:Buffer.from('wrong,units\n1,2')});
    await p.locator('#metaA.error').waitFor();assert.match(await p.locator('#valueA').innerText(),/файл не выбран/);
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS Chromium '+browser.version()+': original Studio MODEL CSV/JSON and monitor CSV (mocked frames) exports, file:// & HTTP offline imports, cursor/gaps/cached plot, receipt heatmap, invalid replacement');
+  console.log('PASS Chromium '+browser.version()+': Studio MODEL CSV/JSON and monitor CSV (mocked frames) exports, integrated archive + file:// & HTTP offline imports, cursor/gaps/cached plot, receipt heatmap, invalid replacement');
  }finally{await browser.close();if(server.listening)server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

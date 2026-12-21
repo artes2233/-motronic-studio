@@ -70,13 +70,17 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally { Pop-Location }
           $env:NODE_PATH = (Resolve-Path editor/node_modules).Path
-          node --test tests/alpha6_stage.test.cjs
+          node --check tests/alpha6_native_cold_load.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/alpha6_stage.test.cjs tests/alpha6_native_cold_load.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $stage = Join-Path $env:RUNNER_TEMP 'a6-model-only'
           node tests/alpha6_stage.cjs model-only . $stage
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:PLAYWRIGHT_MODULE = 'playwright-core'
-          $env:CHROMIUM_EXECUTABLE = (Get-Item -LiteralPath "${env:ProgramFiles(x86)}/Microsoft/Edge/Application/msedge.exe").FullName
+          $edgeCandidates = @("${env:ProgramFiles(x86)}/Microsoft/Edge/Application/msedge.exe", "$env:ProgramFiles/Microsoft/Edge/Application/msedge.exe")
+          $env:CHROMIUM_EXECUTABLE = $edgeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (!$env:CHROMIUM_EXECUTABLE) { throw 'Microsoft Edge stable not available; UI NOT_RUN' }
           $env:STUDIO_HTML = Join-Path $stage 'Studio.html'
           foreach ($entry in @('tests/b25_frost_prestart_browser.cjs','tests/v3_profile_regression_browser.cjs','tools/datalogger/browser.test.cjs')) {
             node $entry
