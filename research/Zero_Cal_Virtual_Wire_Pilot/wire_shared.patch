@@ -1,0 +1,187 @@
+--- a/engine.cpp
++++ b/engine.cpp
+@@ -133,6 +133,14 @@
+ #include "ranges.inc"
+ };
+ static_assert(sizeof(ranges)/sizeof(Range)==99);
++#include "zero_wire_peer.h"
++static void watched_ram(u64 t,u16 pc,u16 a,u8 v,bool w){if(a==0x582c)cerr<<"WIRE_WATCHED_RAM "<<t<<" "<<pc<<" "<<a<<" "<<unsigned(v)<<" "<<w<<'\n';}
++static void wire_profile(u64 t,u16 pc,u8 addr,u8 data,u8 con,u16 baud,bool busy,u64 deadline){
++ if(addr==0xFF)wire_tx_end(t,pc,data);
++ if(addr==0xFE)wire_guest_read(t,pc,data,con,baud);
++ if(addr==0x11||addr==0x0e||addr==0xFF||addr==7)
++  std::cerr<<"WIRE "<<t<<" "<<pc<<" "<<unsigned(addr)<<" "<<unsigned(data)<<" "<<unsigned(con)<<" "<<baud<<" "<<busy<<" "<<deadline<<'\n';
++}
+ struct Event {u64 tick; unsigned count,pc,address,value;};
+ static Event seen[100]{};
+ static unsigned char owner[65536]{};
+@@ -173,7 +181,8 @@
+ }
+ #else
+ int main(int argc,char** argv){
+- if(argc!=2)return 1;
++ if(argc!=3)return 1;
++ if(!wire_prepare(argv[2]))return 12;
+  build_index();
+  mcs96_device c;
+  ModelCrank crank;crank.half=0;
+@@ -182,9 +191,10 @@
+  if(rom.size()!=32768||mask.size()!=8192)return 2;
+  copy(rom.begin(),rom.end(),c.mem.begin()+32768);
+  copy(mask.begin(),mask.end(),c.mem.begin()+8192);
+- c.device_reset();c.echo=false;c.mux_enabled=true;c.external_p23=1;
++ c.device_reset();c.echo=false;c.mux_enabled=true;c.external_p23=1;c.serial_observer=wire_profile;c.ram_observer=watched_ram;
+  for(auto &e:scenario(argv[1])){if(e.t|| (e.kind=="BUS"&&e.v!=1))return 7;apply_event(c,e);}
+- c.inject=[](mcs96_device& d,void* p){static_cast<ModelCrank*>(p)->advance(d);};
++ c.tx_pin_start=wire_tx_start;
++ c.inject=[](mcs96_device& d,void* p){static_cast<ModelCrank*>(p)->advance(d);wire_tick(d);};
+  c.context=&crank;
+ #else
+  // Test build consumes a read-only reference table. No CPU execution or boot.
+@@ -207,6 +217,7 @@
+ #ifndef PIPE_TEST
+    if(!equal(rom.begin(),rom.end(),c.mem.begin()+32768)||!equal(mask.begin(),mask.end(),c.mem.begin()+8192))return 5;
+ #endif
++   wire_finish(c);
+    cout<<"OFF "<<slot<<" "<<c.cycles<<endl;return 0;
+   }
+   c.analog[0]=v[0];c.analog[2]=v[1];c.analog[3]=v[2];c.analog[6]=v[3];
+--- a/core58.inc
++++ b/core58.inc
+@@ -160,12 +160,14 @@
+  unsigned mask=2u<<(pin*2);hsi=state?hsi|mask:hsi&~mask;check_irq();
+ }
+ void hsi0(bool state){hsi_pin(0,state);}
++void (*tx_pin_start)(u64,u16,u8,u8,u16,u64,u8)=nullptr;
+ void start_tx(u8 v,u8 ninth){ 
+  tx=v;tx9=ninth;busy=true;ti_raised=false;
+ 
+  auto bit=u64((baud&32767)+1)*((con&3)?uart_factor:2);
+  auto bits=(con&3)==0?8:(con&3)==1?10:11;
+  deadline=cycles+bits*bit;ti_at=(con&3)?deadline-bit:deadline;
++ if(tx_pin_start)tx_pin_start(cycles,PPC,v,con,baud,bit,ninth);
+ }
+ void (*inject)(mcs96_device&,void*)=nullptr;void *context=nullptr;
+ void events(){
+@@ -204,7 +206,7 @@
+   return (mem[a]&~64)|(board.high?64:0);
+  }
+ 
+-if(a>=0x6000&&a<0x6100){auto v=input_bus[a-0x6000];u8 value=v?v-1:board.enabled&&a==0x6040?board.in0:board.enabled&&a==0x6041?board.in1:mem[a];bus_accesses++;if(observer)observer(cycles,PPC,a,value,false);return value;}if(a<=1)return 0;if(wsr==15||wsr==14){if(a==12||a==13)return t2cap>>(8*(a&1));}if(wsr==15){switch(a){case 2:return adcmd;case 4:return last_hso;case 5:return last_hso>>8;case 10:return wd_armed?u8((65536-(wd_deadline-cycles)/2)>>8):0;case 14:case 15:return 255;case 3:return hsi_mode;case 6:return hcmd;case 7:return tx;case 11:return ioc2|128;case 0x11:return last_spcon_write;case 0x15:return ioc0|2;case 0x16:return ioc1;case 0x17:return pwm;}}if(a==6){hsi_service();return hsi|(hsi_valid?hsi_hold.tags:0); }if(a==0x17){u8 v=ios2;ios2=0;return v;}if(a==0x15)return (ios0&63)|((cam.size()==8||holding_valid)?64:0)|(holding_valid?128:0);if(a==0x16){hsi_service();u8 v=(ios1&63)|(captures.size()>=6?64:0)|(hsi_valid?128:0);ios1&=0xc0;return v;}if(a==0x14)return wsr;if(a==0x12)return pending1;if(a==0x13)return mask1;if(a==8)return PSW; if(a==9)return pending_irq; if(a==2||a==3)return adc_result>>(8*(a-2)); if(a==4||a==5)return any_r16(4)>>(8*(a&1));if(a==10||a==11)return t1>>(8*(a&1));if(a>=12&&a<=13){u16 t=(cycles-(a>=12?timer2_base:timer1_base))/(a>=12?t2div:VM_TIMER1_OSC_TICKS);if(external_t2 && a>=12)t=t2count;return t>>(8*(a&1));}if(a==0x11){u8 v=(status&~8)|(busy?0:8);status&=0x80;return v;}if(a==7){rx_unread=false;return rx;}if(a>=0x4000 && a<0x6000){a=0x4000+((a-0x4000)&mirror);if(ram_observer && PPC==0x2d5a)ram_observer(cycles,PPC,a,mem[a],false);}if(a>=0x18 && a<0x100 && ram_observer && PPC==0x2d5a)ram_observer(cycles,PPC,a,mem[a],false);return a==0?0:mem[a];} u16 any_r16(u16 a){a &= 0xfffe; if(a==4){if(wsr==15)return last_hso;hsi_service();if(!hsi_valid)return 0;auto t=hsi_hold.time;hsi_valid=false;hsi_due=cycles+16;return t;} u8 lo=any_r8(a);u8 hi=any_r8(a+1);return lo|(hi<<8);} void any_w8(u16 a,u8 v){if(a>=0x6080&&a<=0x6780&&(a&255)==0x80){mux_sel=(a-0x6080)>>8;if(mux_observer)mux_observer(cycles,PPC,a,v);}if((a==0x1000||a==0xa7||(a==2&&PPC==0x2b83)||(a>=0x6080&&a<=0x6780&&(a&255)==0x80&&PPC==0x2b7d))&&ram_observer)ram_observer(cycles,PPC,a,v,true);
++if(a>=0x6000&&a<0x6100){auto v=input_bus[a-0x6000];u8 value=v?v-1:board.enabled&&a==0x6040?board.in0:board.enabled&&a==0x6041?board.in1:mem[a];bus_accesses++;if(observer)observer(cycles,PPC,a,value,false);return value;}if(a<=1)return 0;if(wsr==15||wsr==14){if(a==12||a==13)return t2cap>>(8*(a&1));}if(wsr==15){switch(a){case 2:return adcmd;case 4:return last_hso;case 5:return last_hso>>8;case 10:return wd_armed?u8((65536-(wd_deadline-cycles)/2)>>8):0;case 14:case 15:return 255;case 3:return hsi_mode;case 6:return hcmd;case 7:return tx;case 11:return ioc2|128;case 0x11:return last_spcon_write;case 0x15:return ioc0|2;case 0x16:return ioc1;case 0x17:return pwm;}}if(a==6){hsi_service();return hsi|(hsi_valid?hsi_hold.tags:0); }if(a==0x17){u8 v=ios2;ios2=0;return v;}if(a==0x15)return (ios0&63)|((cam.size()==8||holding_valid)?64:0)|(holding_valid?128:0);if(a==0x16){hsi_service();u8 v=(ios1&63)|(captures.size()>=6?64:0)|(hsi_valid?128:0);ios1&=0xc0;return v;}if(a==0x14)return wsr;if(a==0x12)return pending1;if(a==0x13)return mask1;if(a==8)return PSW; if(a==9)return pending_irq; if(a==2||a==3)return adc_result>>(8*(a-2)); if(a==4||a==5)return any_r16(4)>>(8*(a&1));if(a==10||a==11)return t1>>(8*(a&1));if(a>=12&&a<=13){u16 t=(cycles-(a>=12?timer2_base:timer1_base))/(a>=12?t2div:VM_TIMER1_OSC_TICKS);if(external_t2 && a>=12)t=t2count;return t>>(8*(a&1));}if(a==0x11){u8 v=(status&~8)|(busy?0:8);status&=0x80;return v;}if(a==7){if(serial_observer)serial_observer(cycles,PPC,0xfe,rx,con,baud,busy,deadline);rx_unread=false;return rx;}if(a>=0x4000 && a<0x6000){a=0x4000+((a-0x4000)&mirror);if(ram_observer && (PPC==0x2d5a||a==0x582c))ram_observer(cycles,PPC,a,mem[a],false);}if(a>=0x18 && a<0x100 && ram_observer && PPC==0x2d5a)ram_observer(cycles,PPC,a,mem[a],false);return a==0?0:mem[a];} u16 any_r16(u16 a){a &= 0xfffe; if(a==4){if(wsr==15)return last_hso;hsi_service();if(!hsi_valid)return 0;auto t=hsi_hold.time;hsi_valid=false;hsi_due=cycles+16;return t;} u8 lo=any_r8(a);u8 hi=any_r8(a+1);return lo|(hi<<8);} void any_w8(u16 a,u8 v){if(a>=0x6080&&a<=0x6780&&(a&255)==0x80){mux_sel=(a-0x6080)>>8;if(mux_observer)mux_observer(cycles,PPC,a,v);}if((a==0x1000||a==0xa7||(a==2&&PPC==0x2b83)||(a>=0x6080&&a<=0x6780&&(a&255)==0x80&&PPC==0x2b7d))&&ram_observer)ram_observer(cycles,PPC,a,v,true);
+ if(wsr==0&&(a==7||a==0x0e||a==0x11)&&serial_observer)serial_observer(cycles,PPC,u8(a),v,con,baud,busy,deadline);
+ if(a>=0x6000&&a<0x6100){if(board.enabled)board.write(cycles,a,v);bus_accesses++;if(observer)observer(cycles,PPC,a,v,true);}if(a<=1)return;if((wsr==15||wsr==14)&&(a==12||a==13)){unsigned shift=8*(a&1);t2cap=(t2cap&~(255u<<shift))|(unsigned(v)<<shift);return;}if(wsr==15){switch(a){
+  case 2:adc_result=(adc_result&0xff00)|v;return;
+--- /dev/null
++++ b/zero_wire_peer.h
+@@ -0,0 +1,110 @@
++// Virtual one-wire test peer. No physical COM/serial I/O and no guest state writes.
++#include <cstdio>
++#include <cstdint>
++struct WirePlan {
++ u64 period_num=0,period_den=0;
++ struct Packet{u64 at;unsigned byte;u64 num,den;unsigned cells;};std::vector<Packet> host;
++ unsigned feed=0,accepted=0;
++};
++static WirePlan plan;
++struct WireUartRx {
++ bool busy=false, prior=true,fault=false;int item=0;
++ u64 start=0,num=0,den=0;
++ unsigned byte=0,cells=0;bool ninth=false;
++ // The numeric period is oscillator ticks per bit.
++ static u64 rounded(u64 a,u64 b) {return (a+b/2)/b;}
++ void start_at(u64 at,u64 n,u64 d,unsigned count){busy=true;item=0;start=at;num=n;den=d;byte=0;cells=count;ninth=false;fault=false;}
++ template<typename Handler>
++ void sample(u64 now,bool line,u64 n,u64 d,unsigned count,Handler cb){
++  if(!busy&&prior&&!line&&n&&d)start_at(now,n,d,count);
++  prior=line;
++  while(busy&&now>=start+rounded(u64(2*item+1)*num,2*den)){
++    if(item==0&&line)fault=true;
++    if(item>0&&item<9)byte|=unsigned(line)<<(item-1);
++    if(cells==11&&item==9)ninth=line;
++    if(item==int(cells)-1){fault=fault||!line;busy=false;cb(start,now,byte,!fault,ninth);return;}
++    ++item;
++  }
++ }
++};
++struct WireGuestTx {
++ u64 start=0,period=0;unsigned value=0,cells=10,ninth=0;bool active=false;
++ bool level(u64 now) const{
++  if(!active||now<start)return true;
++  const u64 i=(now-start)/period;
++  return i>=cells-1||(cells==11&&i==9?ninth:i>0&&i<=8&&((value>>(i-1))&1u));
++ }
++};
++static WireUartRx guest_rx,peer_rx;
++static WireGuestTx guest_tx;
++static u64 admitted_guest_start=0;
++static unsigned guest_completed=0,guest_errors=0,peer_completed=0,peer_errors=0,wire_overlap=0;
++static bool guest_source_is_echo=false;
++static bool wire_prepare(const char* fixture){
++ std::ifstream f(fixture);if(!(f>>plan.period_num>>plan.period_den)||!plan.period_den||plan.period_den>1000||
++    plan.period_num<10*plan.period_den||plan.period_num>1500*plan.period_den)return false;
++ unsigned a,v,cells;u64 num,den;
++ while(f>>a>>v>>num>>den>>cells){
++  if(v>255||a>100000000||!den||den>1000||num<10*den||num>1500*den||(cells!=10&&cells!=11)||
++     (!plan.host.empty()&&a<plan.host.back().at+
++        WireUartRx::rounded(plan.host.back().cells*plan.host.back().num,plan.host.back().den)+2))return false;
++  if(plan.host.size()>=32)return false;
++  plan.host.push_back({a,v,num,den,cells});
++ }
++ return f.eof()&&!plan.host.empty();
++}
++static bool host_level(u64 now){
++ while(plan.feed<plan.host.size()&&now>=plan.host[plan.feed].at+WireUartRx::rounded(plan.host[plan.feed].cells*plan.host[plan.feed].num,plan.host[plan.feed].den)){
++  const auto &e=plan.host[plan.feed];std::cerr<<"HOST_TX_DONE "<<e.at<<" "<<now<<" "<<e.byte<<'\n';
++  ++plan.feed;
++ }
++ if(plan.feed==plan.host.size()||now<plan.host[plan.feed].at)return true;
++ const auto &e=plan.host[plan.feed];
++ const auto i=(now-e.at)*e.den/e.num;
++ return i>=e.cells-1||(i>0&&i<=8&&((e.byte>>(i-1))&1u));
++}
++static void wire_tick(mcs96_device& d){
++ const bool external_level=host_level(d.cycles);
++ const bool host_driving=plan.feed<plan.host.size()&&d.cycles>=plan.host[plan.feed].at;
++ const bool overlap=host_driving&&guest_tx.active;
++ if(overlap)++wire_overlap;
++ const bool level=external_level&&guest_tx.level(d.cycles);
++ const unsigned mode=d.con&3;
++ const bool accepting=(d.con&8)&&(mode==1||mode==3);
++ const unsigned cells=mode==3?11:10;
++ const u64 divisor=(d.baud&0x8000)?u64((d.baud&32767)+1)*d.uart_factor:0;
++ const bool started=guest_rx.busy;
++ if(!started&&guest_rx.prior&&!level)guest_source_is_echo=guest_tx.active&&!host_driving;
++ if(started&&(!accepting||(divisor!=guest_rx.num||cells!=guest_rx.cells))){
++  std::cerr<<"GUEST_RX_ABORT_CONFIG "<<guest_rx.start<<" "<<d.cycles<<" "<<unsigned(d.con)<<" "<<d.baud<<'\n';
++  guest_rx.busy=false;guest_rx.prior=level;++guest_errors;
++ }
++ guest_rx.sample(d.cycles,level,accepting?divisor:0,1,cells,[&](u64 st,u64 en,unsigned value,bool valid,bool ninth){
++    // Only the simulated UART's external RX boundary gets a decoded byte.
++    if(valid&&accepting&&!overlap){d.receive9(u8(value),ninth,false);++guest_completed;
++      admitted_guest_start=st;
++      std::cerr<<(guest_source_is_echo?"GUEST_ECHO_RX ":"GUEST_RX ")<<st<<" "<<en<<" "<<value<<" "<<unsigned(d.con)<<" "<<d.baud<<" "<<divisor<<" "<<ninth<<'\n';
++    }else{++guest_errors;std::cerr<<"GUEST_RX_BAD "<<st<<" "<<en<<" "<<value<<'\n';}
++ });
++ if(guest_tx.active)
++  peer_rx.sample(d.cycles,level,plan.period_num,plan.period_den,11,[](u64 st,u64 en,unsigned value,bool valid,bool ninth){
++   if(valid)++peer_completed;else ++peer_errors;
++   std::cerr<<"PEER_RX "<<st<<" "<<en<<" "<<value<<" "<<valid<<" "<<ninth<<'\n';
++  });
++}
++static void wire_tx_start(u64 t,u16 pc,u8 value,u8 con,u16 baud,u64 period,u8 ninth){
++ std::cerr<<"GUEST_TX_START "<<t<<" "<<pc<<" "<<unsigned(value)<<" "<<unsigned(con)<<" "<<baud<<" "<<period<<'\n';
++ if(((con&3)==1||(con&3)==3)&&period>0)guest_tx={t,period,value,(con&3)==3?11u:10u,ninth,true};
++}
++static void wire_tx_end(u64 t,u16 pc,u8 data){
++ std::cerr<<"GUEST_TX_DONE "<<t<<" "<<pc<<" "<<unsigned(data)<<" "<<guest_tx.active<<'\n';
++ if(guest_tx.active&&peer_rx.busy){++peer_errors;peer_rx.busy=false;
++    std::cerr<<"PEER_RX_ABORT_FRAME "<<peer_rx.start<<" "<<t<<'\n';}
++ guest_tx.active=false;peer_rx.prior=true;
++}
++static void wire_guest_read(u64 t,u16 pc,u8 data,u8 con,u16 baud){
++ std::cerr<<"GUEST_SBUF_READ "<<t<<" "<<pc<<" "<<unsigned(data)<<" "<<unsigned(con)<<" "<<baud<<'\n';
++}
++static void wire_finish(mcs96_device& d){
++ std::cerr<<"WIRE_END "<<d.cycles<<" "<<plan.feed<<" "<<guest_completed<<" "<<guest_errors<<" "<<peer_completed<<" "<<peer_errors<<" "<<wire_overlap<<'\n';
++}
