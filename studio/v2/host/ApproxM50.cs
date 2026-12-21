@@ -20,6 +20,16 @@ internal sealed class ApproxM50 : IM50Plant {
  internal bool FuelExperiment;
  internal ApproxM50 Fork(){return (ApproxM50)MemberwiseClone();} // ntc is immutable
 
+ // These are illustrative plant flows in g/s, not ECU measurements.
+ internal double ThrottleAirflow{get;private set;}
+ internal double IacAirflow{get;private set;}
+ internal string IdleControl{get;private set;}
+ internal int IacHypothesis; // 0 = legacy plant, +/- = unconfirmed HSO3-HSO2 polarity
+ double? iacBalance;
+ internal void SetIacLogic(double hso2High,double hso3High){
+  Data.Need(hso2High>=0&&hso2High<=1&&hso3High>=0&&hso3High<=1,"Неверные доли РХХ VM");
+  iacBalance=hso3High-hso2High;
+ }
  readonly int[] ntc;
  internal ApproxM50(int[] table){ntc=(int[])table.Clone();Rpm=900;Ect=82;}
  static double Clamp(double v,double a,double b){return Math.Max(a,Math.Min(b,v));}
@@ -27,15 +37,26 @@ internal sealed class ApproxM50 : IM50Plant {
  internal void Step(double dt,double? verifiedSpark){
   dt=Clamp(dt,.001,.1);Time+=dt;Running=Ignition&&Rpm>350;
   double warm=Clamp((Ect-10)/60.0,0,1), target=1150*(1-warm)+850*warm, baseIacv=68*(1-warm)+28*warm,kick=0;
-  if(Running&&Tps<3){
+  bool useVmIac=IacHypothesis!=0&&iacBalance.HasValue&&Running&&Tps<3&&Ect>=75&&Ect<=95;
+  IdleControl=useVmIac?"VM_LOGIC_EXPERIMENT":IacHypothesis==0?"MODEL_LEGACY":"MODEL_FALLBACK";
+  if(useVmIac){
+   // Offset .2896 is a reference from a fixed-input VM trace, not an OEM calibration.
+   double desired=Clamp(.5+IacHypothesis*.85*(iacBalance.Value-.2896),0,1)*100;
+   Iacv+=(desired-Iacv)*(1-Math.Exp(-dt/.18));
+  } else if(Running&&Tps<3){
    double err=target-Rpm;IdleIntegral=Clamp(IdleIntegral+err*.28*dt,-25,62);
    double anti=Rpm<680?35:Rpm<760?16:0;
    Iacv=Clamp(baseIacv+err*.14+IdleIntegral+anti,12,98);kick=Clamp(err*.045,-4,14);
   } else Iacv=Clamp(baseIacv+(Tps>25?12:0),12,98);
-  double area=.24*(Iacv/100.0)+.76*Math.Pow(Tps/100.0,1.35);
   double rpmEff=Math.Max(Rpm,Starter?180:0),ve=.72+.16*Math.Min(1,rpmEff/4200)-.06*Math.Max(0,(rpmEff-5200)/1300);
-  double airTarget=.0020*rpmEff*(.06+.94*area)*ve*16;
-  if(Running||Starter)Airflow+=(airTarget-Airflow)*Math.Min(1,dt*10);else Airflow=0;
+  double flowFactor=.0020*rpmEff*ve*16,alpha=Math.Min(1,dt*10);
+  // Both paths start downstream of the meter and go into the manifold. The baseline .06
+  // is retained as measured-path model bleed (not a calibrated leak or a new flow).
+  if(Running||Starter){
+   ThrottleAirflow+=(flowFactor*(.06+.94*.76*Math.Pow(Tps/100.0,1.35))-ThrottleAirflow)*alpha;
+   IacAirflow+=(flowFactor*.94*.24*(Iacv/100.0)-IacAirflow)*alpha;
+  } else ThrottleAirflow=IacAirflow=0;
+  Airflow=ThrottleAirflow+IacAirflow;
   MAFv=Airflow>0?Clamp(1.90+.215*Math.Pow(Airflow,.515),1.90,5.05):1.90;
   Spark=Clamp(9+Rpm/6500.0*24-Tps/100.0*6+(1-warm)*3+kick,4,40);
   if(verifiedSpark.HasValue){Data.Need(verifiedSpark.Value>=4&&verifiedSpark.Value<=45,"УОЗ вне доказанного модельного диапазона");Spark=verifiedSpark.Value;}
@@ -62,7 +83,7 @@ internal sealed class ApproxM50 : IM50Plant {
   else if(Running)o2Target=Afr<14.2?.72:.52;
   else o2Target=.45;
   O2+=(o2Target-O2)*Math.Min(1,dt*(regulate||FuelCut?12:6));
-  double a=(Spark-24)/45,eff=Math.Max(.65,1-a*a)+(Running&&Tps<3&&Rpm<target-40?.14:0);
+  double a=(Spark-24)/45,eff=Math.Max(.65,1-a*a)+(!useVmIac&&Running&&Tps<3&&Rpm<target-40?.14:0);
   Torque=FuelCut?0:Math.Min(245,(Airflow*5.2+8.5)*eff);
   if(FuelExperiment&&!FuelCut&&Running){
    // Research assumption: estimated fuel flow (g/s), LHV 43 kJ/g, indicated efficiency ceiling .45.
@@ -90,7 +111,7 @@ internal sealed class ApproxM50 : IM50Plant {
   double v=Starter&&Rpm<450?10.1:Rpm>650?14-(Fan?.35:0):12.6;
   Ubatt+=(v-Ubatt)*Math.Min(1,dt*8);
  }
- internal void ResetStationary(int ect){Data.Need(ect>=0&&ect<=100,"Температура вне модели");Rpm=0;Ect=ect;Starter=false;Running=false;Ignition=true;}
+ internal void ResetStationary(int ect){Data.Need(ect>=0&&ect<=100,"Температура вне модели");Rpm=0;Ect=ect;Starter=false;Running=false;Ignition=true;iacBalance=null;ThrottleAirflow=IacAirflow=Airflow=0;}
  public int[] SnapshotRaw(double? spark){for(int k=0;k<25;k++)Step(.01,spark);return RawNow();}
  internal int[] RawNow(){return new[]{Volts(MAFv,.003175,1.899),Volts(TpsV,.005,0),Volts(Ubatt,.017025,0),Volts(O2,.00125,0),Temperature(Ambient),Temperature(Ect)};
  }

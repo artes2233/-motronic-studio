@@ -1,0 +1,35 @@
+name: Alpha 6 Engine Loop
+on:
+  push:
+    branches: [dot/alpha6-engine-loop]
+permissions:
+  contents: read
+jobs:
+  model-contract:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: studio/v2
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Type-check frontend and run the software plant scenario
+        run: |
+          cd editor
+          npm install --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx --yes --package=node@24.12.0 node ../tests/alpha6-airpath.mts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile the Windows host and run its ROM-independent plant test
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          $test = (Resolve-Path tests/Alpha6AirPathTest.cs).Path
+          & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.Alpha6AirPathTest /out:Alpha6AirPathTest.exe @sources $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./Alpha6AirPathTest.exe

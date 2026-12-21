@@ -56,9 +56,10 @@ function Trend({samples}:{samples:Reading[]}){
  }
  return <div className="engineChart"><div><span>Обороты · 0–7000</span><span>Газ · 0–100 %</span><small>{samples.at(-1)?.model.holdRpm?'Пунктир — цель　·　':''}12 с</small></div><svg viewBox="0 0 800 80" preserveAspectRatio="none"><path d={rows.map((a,i)=>a.model.holdRpm?((!i||!rows[i-1].model.holdRpm||a.tick-rows[i-1].tick>6800000?'M':'L')+((1+(a.tick/8e6-end)/span)*800).toFixed(1)+' '+(75-a.model.holdRpm*.01)):'').join(' ')} stroke="#6fe1ac" strokeDasharray="6 4" fill="none" vectorEffect="non-scaling-stroke"/>{(['rpm','pedal'] as const).map((k,i)=><path key={k} d={path(k)} stroke={i?'#f4bd65':'#5dd8ed'} strokeWidth="1.6" fill="none" vectorEffect="non-scaling-stroke"/>)}</svg></div>
 }
-type Props={light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:()=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
+type Props={light?:boolean,themeSwitch?:React.ReactNode,visible:boolean,vm:ReturnType<typeof useMonitor>,staged:number[],send:(v:number[])=>void,power:(profile?:'start'|'startiacplus'|'startiacminus')=>void,pick:(i:number)=>void,close:()=>void,popup:Window|null,dock:(w:Window|null)=>void}
 export default function Engine({visible,light,themeSwitch,vm,staged,send,power,pick,close,popup,dock}:Props){
  const {view,running,busy,call}=vm
+ const [iacProfile,pickIacProfile]=useState<'start'|'startiacplus'|'startiacminus'>('start')
  const [solo,local]=useState(!linked),[on,start]=useState(!linked),[paused,freeze]=useState(false),[rate,speed]=useState(1)
  const [input,change]=useState([0,11,20,3000]),[sim,adjust]=useState<Conditions>({}),[last,update]=useState<Reading|null>(null)
  const [hint,hintText]=useState(''),[snap,flash]=useState(false)
@@ -165,7 +166,7 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  useEffect(()=>{if(!only&&!running)cancel()},[only,running,view.run])
  function switchPower(){
   cancel()
-  if(!only){power();return}
+  if(!only){power(iacProfile);return}
   if(!on){plant.current=warmPlant();log.current=[];crank.current=false}
   change([0,input[1],input[2],input[3]]);update(null);freeze(false);start(!on)
  }
@@ -210,6 +211,8 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <div className="engBar">
  <span className={'engStatus '+(f?'litState':'')}>● {state}</span>
  {linked&&<select aria-label="Источник стенда" value={only?'local':'vm'} disabled={live||busy} onChange={e=>{cancel();local(e.target.value==='local')}}><option value="vm">Виртуальный 405</option><option value="local">Только модель</option></select>}
+ {linked&&!only&&<select aria-label="Управление РХХ" value={iacProfile} disabled={live||busy} onChange={e=>pickIacProfile(e.target.value as typeof iacProfile)}>
+  <option value="start">РХХ: модель</option><option value="startiacplus">Опыт РХХ: HSO3−HSO2</option><option value="startiacminus">Опыт РХХ: HSO2−HSO3</option></select>}
  <button className={'ignition '+(live?'fired':'')} disabled={!only&&busy} onClick={switchPower}><i/>{live?'Зажигание':only?'Пуск модели':'Пуск VM'}</button>
  <button className="starter" title="Прокрутка при оборотах ниже 500" disabled={!live||(!only&&busy)||!!f&&f.rpm>=500} onClick={()=>{if(only)crank.current=true;else call('crank/'+view.run)}}>↻ Стартер</button>
  <button className="engStop" aria-label="Стоп" disabled={!live||(!only&&busy)} onClick={switchPower}>■ Стоп</button>
@@ -234,8 +237,11 @@ export default function Engine({visible,light,themeSwitch,vm,staged,send,power,p
  <small>Синтез · 1–5–3–6–2–4 · выпуск, впуск и механика. Нагрузка и отсечка меняют звук.</small>
  </details>
  <Pedal value={cfg[0]} disabled={disabled} f={f} snap={snap} change={setGas} blip={blip}/>
+ {m?.airGs!==undefined&&<div className="brakeRead"><span>Воздух модели: дроссель + РХХ</span><b>{num(m.throttleAirGs,2)} + {num(m.iacAirGs,2)} = {num(m.airGs,2)} г/с</b></div>}
+ {m?.idleControl==='VM_LOGIC_EXPERIMENT'&&<small>Две логические линии VM · полярность и расход не откалиброваны</small>}
+ {m?.idleControl==='MODEL_FALLBACK'&&!only&&<small>Опыт РХХ не активен: нужны тёплый ХХ и свежее окно VM</small>}
  <div className="dynoHold">
- <div><button className={hold?'picked':''} aria-pressed={!!hold} disabled={disabled} onClick={()=>set(3,hold?0:target)}>{hold?'✓ ':''}Удержание</button>
+ <div><button className={hold?'picked':''} aria-pressed={!!hold} disabled={disabled||(!only&&m?.idleControl!==undefined&&m.idleControl!=='MODEL_LEGACY')} onClick={()=>set(3,hold?0:target)}>{hold?'✓ ':''}Удержание</button>
  <input aria-label="Цель удержания" type="number" min={800} max={6400} step={1} value={draft} onChange={e=>write(e.target.value)} onBlur={applyGoal} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/><span>об/мин</span></div>
  <input aria-label="Целевые обороты" type="range" min={800} max={6400} step={50} value={target} onChange={e=>goal(+e.target.value)}/>
  </div>

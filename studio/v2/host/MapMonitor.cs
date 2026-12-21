@@ -36,6 +36,7 @@ internal sealed class ReadView {
 internal sealed class MapMonitor {
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
  internal FuelTrial Trial;
+ internal int IacHypothesis; // Set only at session creation; 0 retains the baseline plant.
 #endif
  readonly Stock stock;
  readonly MapBodyIndex index;
@@ -50,6 +51,9 @@ internal sealed class MapMonitor {
  int Pedal,Load=11,Intake=20,Hold;
  internal void SetInputs(int p,int l,int a,int hold){
   Data.Need(p>=0&&p<=100&&l>=0&&l<=60&&a>=0&&a<=50&&(hold==0||hold>=800&&hold<=6400),"Параметр вне диапазона");
+#if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
+  Data.Need(IacHypothesis==0||hold==0,"Опыт РХХ требует свободных оборотов");
+#endif
   lock(sync){Pedal=p;Load=l;Intake=a;Hold=hold;}
  }
  internal volatile bool Crank=true;
@@ -117,6 +121,10 @@ internal sealed class MapMonitor {
   var logicalIo=new LogicalIoReceiptReader(false);
 #endif
   var model=new ApproxM50(ntc);model.ResetStationary(82);
+#if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
+  Data.Need(IacHypothesis==0||approvedReceipts,"Для опыта РХХ требуются подтверждённые окна VM");
+  model.IacHypothesis=IacHypothesis;
+#endif
   var pace=Stopwatch.StartNew();long startUntil=0,previous=0,offset=0;
   for(long slot=0;;slot++){
    token.ThrowIfCancellationRequested();
@@ -136,7 +144,8 @@ internal sealed class MapMonitor {
    model.Set(pedal,intake);model.Load=load;model.HoldRpm=hold;
    for(int i=0;i<4;i++)model.Step(.01,null);
    long rpm=(long)Math.Round(model.Rpm*1000);
-   string input="1 "+rpm.ToString(Data.Invariant)+" "+String.Join(" ",model.RawNow().Select(x=>x.ToString(Data.Invariant)));
+   int[] raw=model.RawNow();
+   string input="1 "+rpm.ToString(Data.Invariant)+" "+String.Join(" ",raw.Select(x=>x.ToString(Data.Invariant)));
    pipe.Send(input);diagnostic.Sent(slot,input);
    var hits=new List<BodyHit>();
    while(true){
@@ -152,11 +161,24 @@ internal sealed class MapMonitor {
      Rpm=rpm/1000.0,Ect=model.Ect,
      Model=new{holdRpm=model.HoldRpm,brakeNm=model.BrakeNm,mafV=model.MAFv,tpsV=model.TpsV,battery=model.Ubatt,o2=model.O2,afr=model.Afr,
        spark=model.Spark,injector=model.Injector,torque=model.Torque,idle=model.Iacv,dwell=model.Dwell,
+#if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
+       throttleAirGs=model.ThrottleAirflow,iacAirGs=model.IacAirflow,airGs=model.Airflow,mafAdc=raw[0],idleControl=model.IdleControl,iacHypothesis=IacHypothesis,
+       iacAppliedFromSlot=model.IdleControl=="VM_LOGIC_EXPERIMENT"?(long?)(slot-1):null,
+#endif
        fuelCut=model.FuelCut,fan=model.Fan,starter=model.Starter,running=model.Running},
      Ram=a.Skip(7).Select(x=>(int)N(x,255)).ToArray(),Hits=hits.ToArray()};
     b.Iac=iac.Confirm(b.Slot,b.Start,b.End);
     b.LogicalIo=logicalIo.Confirm(b.Slot,b.Start,b.End);
-    Publish(b);diagnostic.Confirm(slot,line);previous=b.End;break;
+    Publish(b);diagnostic.Confirm(slot,line);
+#if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
+    // Both logical HIGH fractions are taken from one completed, contiguous J1 receipt.
+    // Never treat them as electrical winding duty. Window N affects model input N+1.
+    if(IacHypothesis!=0&&b.Iac!=null){
+     double span=b.Iac.End-b.Iac.Start;
+     model.SetIacLogic(b.Iac.Hso2.HighTicks/span,b.Iac.Hso3.HighTicks/span);
+    }
+#endif
+    previous=b.End;break;
    }
    if(slot%125==124)pipe.ProgressBudget();
    long wait=offset+(slot+1)*40-pace.ElapsedMilliseconds;

@@ -197,11 +197,11 @@ function App(){
   return ()=>clearInterval(t)
  },[running,view.run])
  const openEngine=()=>{if(running&&view.pair){panel("Карта → мотор");return}if(popup&&!popup.closed)popup.focus();else{setEngineMounted(true);display(true)}}
- function power(){
+ function power(profile:'start'|'startiacplus'|'startiacminus'='start'){
   if(!linked){openEngine();return}
   queued.current=null
   if(!running){stage([0,11,20,0]);setKnown(false)}
-  call(running?'stop/'+view.run:'start')
+  call(running?'stop/'+view.run:profile)
  }
  const active=!!view.run
  const jump=(i:number)=>{scope(i);panel('Сравнение BIN')}
@@ -229,7 +229,7 @@ function App(){
   <div className="profile">BOSCH 405 <span>/</span> M50B25 <span>/</span> SW 7951{linked&&<b className="cpuClock">VM карт · 12 МГц</b>}</div>
   <div className="space"/>{['Проект','Редактор XDF','Поиск карт','Диностенд','Диагностика DME31'].map(t=><button className="tool" key={t} onClick={()=>panel(t)}>{t}</button>)}<button className="tool" onClick={()=>panel('О программе')}>Справка</button>
   {themeSwitch}<button className="on" onClick={openEngine}>Двигатель ↗</button>
-  {linked&&<button className={running?'stop':'run'} disabled={busy} onClick={power}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
+  {linked&&<button className={running?'stop':'run'} disabled={busy} onClick={()=>power()}>{running?'■  Выкл. VM':'▶  Пуск VM'}</button>}
  </header>
  <nav className="bar">
   <input hidden ref={file} type="file" onChange={e=>{if(e.target.files?.[0])read(e.target.files[0])}}/>

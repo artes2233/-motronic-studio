@@ -49,15 +49,17 @@ internal sealed class StudioHost : IDisposable {
    }catch(Exception){if(!closing)Thread.Sleep(80);}
   }
  }
- void Start(bool paired=false){
+ void Start(bool paired=false,int iacHypothesis=0){
   Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
   Data.Need(worker==null||worker.IsCompleted,"Сначала завершите текущий сеанс");
   var stock=new Catalog(Path.Combine(root,"data","catalog.json")).Open(Path.Combine(root,"runtime-win","7951.bin"));
   var run=new MapMonitor(stock,MapBodyIndex.Open(root));
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
+  Data.Need((iacHypothesis==0||iacHypothesis==1||iacHypothesis==-1)&&(!paired||iacHypothesis==0),"Неверный профиль РХХ");
   if(paired)run.Trial=new FuelTrial(run.Id);
+  run.IacHypothesis=iacHypothesis;
 #else
-  Data.Need(!paired,"Парный профиль недоступен");
+  Data.Need(!paired&&iacHypothesis==0,"Экспериментальный профиль недоступен");
 #endif
   if(profile==null)profile=new R3SandboxProfile();
   if(stop!=null)stop.Dispose();
@@ -95,6 +97,8 @@ internal sealed class StudioHost : IDisposable {
    string[] fields=op.Split('/');
    if(op=="startpair")Start(true);
    else if(op=="start")Start();
+   else if(op=="startiacplus")Start(false,1);
+   else if(op=="startiacminus")Start(false,-1);
    else if(op!="state"){
     Data.Need(monitor!=null&&fields.Length>=2&&fields[1]==monitor.Id,"Неверный сеанс");
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
@@ -115,11 +119,13 @@ internal sealed class StudioHost : IDisposable {
    var v0=monitor.View();var b=v0.Block;
    var hits=v0.Last.Where(x=>x!=null&&v0.Rates[x.Id]>0).Select(x=>new[]{(long)x.Id,MapClock.UiTick(x.Tick),x.PC,x.Address,x.Raw,x.Row,x.Col,v0.Rates[x.Id],v0.Totals[x.Id]}).ToArray();
    var tail=v0.History.Take(50).Select(x=>new[]{(long)x.Id,MapClock.UiTick(x.Tick),x.PC,x.Address,x.Raw,x.Count}).ToArray();
-   object rpmEvidence=null,ioEvidence=null;
+   object rpmEvidence=null,ioEvidence=null,loadEvidence=null;
 #if !SYNTHETIC
    // Run() validated the stock profile and worker; SYNTHETIC does not observe stock RAM.
    if(b!=null)rpmEvidence=new{schema="studio-v2-b25-cd/v1",source="STOCK_B25_VM_RAM",run=monitor.Id,
     slot=b.Slot,nativeTick=b.End,nativeHz=MapClock.NativeHz,address=0xcd,raw=b.Ram[0]};
+   if(b!=null)loadEvidence=new{schema="studio-v2-b25-load/v1",source="STOCK_B25_VM_RAM",run=monitor.Id,
+    slot=b.Slot,nativeTick=b.End,nativeHz=MapClock.NativeHz,address=0xd2,raw=b.Ram[1]};
    if(b!=null)ioEvidence=new{schema="studio-v2-b25-io/v1",source="STOCK_B25_VM_RAM",run=monitor.Id,
     slot=b.Slot,nativeTick=b.End,nativeHz=MapClock.NativeHz,fuelAddress=0x44d8,fuelRaw=b.Ram[4]+256*b.Ram[5],angleAddress=0xae,angleRaw=b.Ram[3]};
 #endif
@@ -129,6 +135,7 @@ internal sealed class StudioHost : IDisposable {
 #endif
    return Data.Json().Serialize(new{run=monitor.Id,pair=pair,state=v0.State,done=v0.Done&&worker.IsCompleted,source="B25_VM",timingProfile="B25_VM_COMPAT_12MHZ",timer1OscTicks=24,nativeClockHz=MapClock.NativeHz,uiTickHz=MapClock.UiHz,
     iacEvidence=b==null||b.Iac==null?null:b.Iac.AsEvidence(monitor.Id,MapClock.NativeHz),
+    loadEvidence=loadEvidence,
     logicalIoEvidence=b==null||b.LogicalIo==null?null:b.LogicalIo.AsEvidence(monitor.Id,MapClock.NativeHz),
     frame=b==null?null:new{slot=b.Slot,tick=MapClock.UiTick(b.End),nativeTick=b.End,rpm=b.Rpm,ect=b.Ect,pedal=b.Pedal,load=b.Load,air=b.Intake,ram=b.Ram,model=b.Model,rpmEvidence=rpmEvidence,ioEvidence=ioEvidence},
     mapEvidence=v0.MapEvidence,hits=hits,history=tail,totals=v0.Totals,diagnostics=new Dme31Boundary(monitor.Id)});
