@@ -5,12 +5,12 @@ const {chromium}=require('playwright-core');
 const html=fs.readFileSync(path.join(__dirname,'../Studio.html'),'utf8'),KEY='f'.repeat(32),WINDOW=480000;
 const strict='MODEL_ONLY_V3_AIR_FILM',experimental='MODEL_ONLY_V3_WITH_LG1_ACTUATION';
 const strictRoute='startcoupledv3',experimentRoute='startcoupledv3experiment',calFor={ [strictRoute]:strict,[experimentRoute]:experimental };
-const starts=[],calls=[];
+const starts=[],calls=[],pedalInputs=[];
 let origin,v,foreign=false,frozen=false,next=0;
 const defaults={mafV:2.50,tpsV:.5,battery:13.3,o2:.45,afr:14.3,spark:18,injector:2,dwell:2.9,torque:25,idle:55,brakeNm:6,holdRpm:0,fuelCut:false,fan:false,starter:false,running:true};
 function state(){
  const run=v?.run??null,done=!v||v.done;
- const base={run,done,source:run?'B25_VM':'NONE',state:done?'FIXTURE_OFF':'FIXTURE_ON',frame:null,hits:[],history:[],totals:[]};
+ const base={run,done,source:run?'B25_VM':'NONE',state:done?'Тест · выключен':'Тестовые данные',frame:null,hits:[],history:[],totals:[]};
  if(done)return base;
  if(!frozen)++v.slot;
  const slot=v.slot,nativeStart=slot*WINDOW,nativeEnd=nativeStart+WINDOW,w={run,slot,nativeStart,nativeEnd,nativeHz:12000000};
@@ -28,7 +28,7 @@ function state(){
  }:null;
  const logicalIoEvidence={...w,schema:'studio-v2-b25-logical-io/v1',source:'STOCK_B25_VM_IO',hso0:{rise:1,fall:1},
   fuel6040:{accepted:1,lastRaw:1000,lastNativeTick:nativeStart+100},ignition6041:{writes:1}};
- return {...base,frame:{slot,tick:(slot+1)*320000,nativeTick:nativeEnd,rpm:cal&&!controlled?235:860,ect:82,pedal:0,load:11,air:20,
+ return {...base,frame:{slot,tick:(slot+1)*320000,nativeTick:nativeEnd,rpm:cal&&!controlled?235:860,ect:82,pedal:v.pedal??0,load:11,air:20,
   ram:[21,0,0,80,0,0,0,0],rpmEvidence:{schema:'studio-v2-b25-cd/v1',source:'STOCK_B25_VM_RAM',run,slot,nativeTick:nativeEnd,nativeHz:12000000,address:0xcd,raw:21},
   model:{...defaults,torque:cal&&!controlled?0:25,running:!cal||controlled,coupling,v3AirFilm}},logicalIoEvidence,
   mapEvidence:{...w,schema:'studio-v2-map-evidence/v1',semantics:'last-read-per-map-per-slot',epoch:1,kind:'window',hits:[]}};
@@ -41,6 +41,9 @@ const api=http.createServer((req,res)=>{
  if([strictRoute,experimentRoute,'start'].includes(op)){
   assert.ok(!v||v.done);
   starts.push(op);v={run:(++next).toString(16).repeat(32),op,slot:1,done:false};
+ }else if(v&&!v.done&&op.startsWith('inputs/'+v.run+'/')){
+  const [pedal,load,intake,hold]=op.split('/').slice(2).map(Number);
+  assert.ok(Number.isInteger(pedal)&&pedal>=0&&pedal<=100);assert.deepEqual([load,intake,hold],[11,20,0]);v.pedal=pedal;pedalInputs.push(pedal);
  }else if(v&&op==='stop/'+v.run)v.done=true;
  else if(op!=='state')return res.writeHead(403).end();
  res.writeHead(200,{'Content-Type':'application/json'});
@@ -96,6 +99,30 @@ const api=http.createServer((req,res)=>{
   assert.doesNotMatch(await display.innerText(),/2[.,]1|14[.,]30/,'admitted hypothesis is not measured AFR');
   assert.match(await display.innerText(),/не откалиброван/i);
   assert.match(await csvHeader(),/(?:^|,)v3_model_source(?:,|$)/);
+  const overview=engine.getByRole('region',{name:'Основные показатели стенда'}),pedal=engine.getByRole('slider',{name:'Педаль газа',exact:true});
+  for(const width of [1440,390]){
+   if(width===1440)await engine.getByRole('button',{name:'Сменить тему',exact:true}).click();
+   await page.setViewportSize({width,height:width>600?900:844});
+   assert.match(await overview.innerText(),/V3 × LG1 · эксперимент/);
+   assert.match(await overview.locator('[data-id="rpm"]').innerText(),/860/);
+   assert.equal(await cd.innerText(),'840 об/мин');
+   assert.match(await overview.locator('.standTemp').first().innerText(),/82\.0/);
+   assert.match(await overview.locator('.standTemp').last().innerText(),/20/);
+   assert.ok(await engine.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'horizontal overflow at '+width);
+   const shot=process.env.STAND_SCREENSHOT_DIR;
+   if(shot)await page.screenshot({path:path.join(shot,'stand-'+width+'.png')});
+  }
+  await pedal.focus();await page.keyboard.down('Space');
+  await page.waitForFunction(()=>Number(document.querySelector('.standA6 [aria-label="Педаль газа"]')?.getAttribute('aria-valuenow'))>=30);
+  await page.keyboard.up('Space');
+  await page.waitForFunction(()=>document.querySelector('.standA6 [data-id="gasActual"]')?.textContent==='0 %');
+  assert.ok(pedalInputs.some(n=>n>0));assert.equal(pedalInputs.at(-1),0);
+  await pedal.focus();await page.keyboard.down('Space');
+  await page.waitForFunction(()=>Number(document.querySelector('.standA6 [data-id="gasActual"]')?.textContent?.split(' ')[0])>20);
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));await page.keyboard.up('Space');
+  await page.waitForFunction(()=>document.querySelector('.standA6 [data-id="gasActual"]')?.textContent==='0 %');
+  await engine.getByRole('button',{name:'Сменить тему',exact:true}).click();
+  await page.setViewportSize({width:1440,height:960});
   frozen=true;
   await active(experimental).waitFor({state:'hidden'});
   if(await tile.count())assert.doesNotMatch(await tile.innerText(),/0[.,]008|61[.,][0-9]/,'no stale air/film data');
@@ -111,7 +138,7 @@ const api=http.createServer((req,res)=>{
   assert.doesNotMatch(await csvHeader(),/(?:^|,)v3_model_source(?:,|$)/,'stock export has unchanged columns');
   await stop();
   assert.deepEqual(starts,[strictRoute,experimentRoute,'start']);
-  assert.equal(calls.length,6);
+  assert.equal(calls.filter(op=>!op.startsWith('inputs/')).length,6);
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS V3 Chromium fixture: strict vs LG1 model admission, fresh/foreign/stale, separate CD and model RPM, OFF, stock transition; fixture only');
  }finally{if(browser)await browser.close();if(api.listening)await new Promise(r=>api.close(r))}
