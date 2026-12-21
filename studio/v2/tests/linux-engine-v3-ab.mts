@@ -1,4 +1,4 @@
-import {stepV3Air,stepV3Film} from '../editor/src/v3AirFilm.ts'
+import {stepV3Air,stepV3Film,v3ManualBrakeNm} from '../editor/src/v3AirFilm.ts'
 // Runs only the pinned read-only Linux B25 observer. No transport other than its existing stdin frames.
 import {spawn} from 'node:child_process'
 import {createHash} from 'node:crypto'
@@ -101,15 +101,16 @@ function analog(s,ntc){
 }
 function initial(pedal,intake,noLoad){return {rpm:0,valve:75,throttleGs:0,bypassGs:0,lambdaV:.45,battery:12.6,ect:82,afr:14.7,fan:false,
  pedal,intake,load:noLoad?0:11,time:0}}
-function step(s,starter,cmd,mode,ntc){
+function step(s,starter,cmd,mode,ntc,legacyV3Brake=false,frostThermal=false){
  const stock=mode==='stock', geom=geometricMode(mode), v3=mode.startsWith('v3-'), fixed=geom||mode==='candidate', states=[]
  for(let i=0;i<4;i++){
   const rpm=s.rpm,dt=.01,pedal=s.pedal,load=s.load
   s.time+=dt
   const running=rpm>350,warm=clamp((s.ect-10)/60,0,1),target=1150*(1-warm)+850*warm,base=68*(1-warm)+28*warm
   let kick=0
-  if(!stock&&cmd?.source&&running&&pedal<3&&s.ect>=75&&s.ect<=95){
-   const desired=100*clamp(.5+.85*(cmd.source.b.ratio-cmd.source.a.ratio-.2896),0,1)
+  const driven=!!(!stock&&cmd?.source&&running&&pedal<3&&s.ect>=75&&s.ect<=95)
+  if(driven){
+   const desired=cmd.controlValvePct??100*clamp(.5+(s.windingSign??1)*.85*(cmd.source.b.ratio-cmd.source.a.ratio-.2896),0,1)
    s.valve+=(desired-s.valve)*(1-Math.exp(-dt/.18))
   }else if(stock&&running&&pedal<3){
    const err=target-rpm;s.integral=clamp((s.integral??0)+err*.28*dt,-25,62);
@@ -153,7 +154,7 @@ function step(s,starter,cmd,mode,ntc){
   // Legacy FuelCut is used only as the lambda filter timing input by the coupled desktop profile.
   s.lambdaV+=(o2Target-s.lambdaV)*dt*(regulate||cut?12:6)
   const starterNm=starter&&rpm<550?68:0
-  const brakeNm=load/100*(load<=50?18:58+(load-50)*1.55)*Math.min(1,(rpm/900)**1.2)
+  const brakeNm=v3&&!legacyV3Brake?v3ManualBrakeNm(load,rpm):load/100*(load<=50?18:58+(load-50)*1.55)*Math.min(1,(rpm/900)**1.2)
   let combustionNm,work,residual=0,loss,airLimited=false
   if(stock){
    const spark=clamp(9+rpm/6500*24-pedal/100*6+(1-warm)*3+kick,4,40)
@@ -171,10 +172,10 @@ function step(s,starter,cmd,mode,ntc){
   let heat=running?(.18+air*.018)*(cut?.6:1):0
   if(!stock&&combustionNm<=0)heat=0
   const tstat=s.ect>=88?1:s.ect<82?.35:.35+.65*(s.ect-82)/6
-  s.ect=clamp(s.ect+(heat-(s.fan?.028:.0085)*tstat*(s.ect-s.intake))*dt,s.intake,122)
+  s.ect=clamp(s.ect+(heat-(s.fan?.028:.0085)*tstat*(s.ect-s.intake))*dt,frostThermal?-20:s.intake,122)
   const volts=starter&&s.rpm<450?10.1:s.rpm>650?14-(s.fan?.35:0):12.6
   s.battery+=(volts-s.battery)*.08
-  states.push({air,massResidualG,filmResidualG:f?.residualG??0,loss,combustionNm,work,residual,airLimited,starterNm,shaftNm:starterNm+combustionNm-loss})
+  states.push({air,driven,brakeNm,massResidualG,filmResidualG:f?.residualG??0,loss,combustionNm,work,residual,airLimited,starterNm,shaftNm:starterNm+combustionNm-loss})
  }
  return {adc:analog(s,ntc),states}
 }
@@ -189,13 +190,14 @@ async function execute(mode,exe,dir,ntc,cfg){
  const reader=createInterface({input:obs.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]()
  let stdErr='';obs.stderr.on('data',b=>{if(stdErr.length<400)stdErr+=b.toString().slice(0,400)})
  const guard=setTimeout(()=>obs.kill(),50000)
- const gate={consumed:-1,anchor:null},s=initial(cfg.pedal,cfg.intake,cfg.load===0);s.ect=cfg.ect
- let previous=null,cleanOff=false,released=null,starterStop=50,terminal=null
+ const gate={consumed:-1,anchor:null},s=initial(cfg.pedal,cfg.intake,cfg.load===0);s.ect=cfg.ect;s.windingSign=cfg.windingSign??1;assert([1,-1].includes(s.windingSign))
+ const trace=cfg.capture?[]:null
+ let previous=null,frozenOpening=null,cleanOff=false,released=null,starterStop=50,terminal=null
  const recap={initialRpm:s.rpm,firstAdc:null,firstWork:null,nearCatch:null,beforeLoad:null,maxStarterTorqueAfterReleaseNm:0,coldIdleSource:null,states:{},afterReleaseStates:{},afterReleaseFrames:0,positiveWorkWindows:0,afterReleasePositiveWorkWindows:0,afterReleaseNetPositiveWindows:0,
   afterReleaseWorkJ:0,afterReleaseAirLimitedWindows:0,maxRpm:0,maxGuestRpm:0,maxAbsResidualJ:0,maxManifoldMassResidualG:0,maxFilmMassResidualG:0,maxFilmG:0,acceptedNativeFrames:0,freePositiveCombustionFrames:0,postStarterLowest:Infinity,postStarterCountdown:0,postStarterContinuousFrames:0,lastDuringHoldout:null,lastAfterHoldout:null,lastConfirmed:null,samples:[]}
  try{
   for(let slot=0;slot<STOP;slot++){
-   s.load=cfg.loadStep!==false&&slot>=100&&slot<145?30:cfg.load;
+   s.load=cfg.loadStep!==false&&slot>=100&&slot<(cfg.loadEnd??145)?(cfg.stepLoad??30):cfg.load;
    if(s.rpm>650)starterStop=0
    const starter=slot<starterStop
    if(!starter&&released===null)released=slot
@@ -204,7 +206,11 @@ async function execute(mode,exe,dir,ntc,cfg){
    // Negative controls inhibit only the model's use of input; all native observations still pass the same validator.
    if(cfg.cut==='fuel')cmd={...cmd,fuelGs:null,gramsPerCycle:null,spark:null,state:'CONTROL_FUEL_DISABLED'}
    if(cfg.cut==='spark')cmd={...cmd,spark:null,state:'CONTROL_SPARK_DISABLED'}
-   const dyn=step(s,starter,cmd,mode,ntc), rpm=even(s.rpm*1000),adc=dyn.adc
+   if(cfg.freezeValveDuringLoad&&slot>=100&&slot<(cfg.loadEnd??145)){
+    frozenOpening??=s.valve
+    cmd={...cmd,controlValvePct:frozenOpening}
+   }
+   const dyn=step(s,starter,cmd,mode,ntc,cfg.legacyV3Brake===true,cfg.frostThermal===true), rpm=even(s.rpm*1000),adc=dyn.adc
    const w=dyn.states.at(-1),work=dyn.states.reduce((a,b)=>a+b.work,0);
    assert(rpm>=0&&rpm<=6800000)
    const sent=sentFrame(slot,rpm,adc)
@@ -230,6 +236,9 @@ async function execute(mode,exe,dir,ntc,cfg){
    }
    if(terminal)break
    assert(snap);previous=snap;recap.acceptedNativeFrames++;
+   if(trace)trace.push({slot,modelRpm:m.rpm,guestRpm:snap.cd*40,load:s.load,brakeNm:w.brakeNm,ect:s.ect,iat:s.intake,ectAdc:adc[5],iatAdc:adc[4],
+    starter,priorJ1:cmd?.source?.slot??null,hso2Prev:cmd?.source?.a.ratio??null,hso3Prev:cmd?.source?.b.ratio??null,
+    driven:w.driven&&cmd?.controlValvePct==null,valve:s.valve,th:s.throttleGs,bp:s.bypassGs,inlet:m.airInGs,maf:m.mafFilteredGs,adc:adc[0]})
    if(slot===0)recap.firstAdc={maf:adc[0],iat:adc[4],ect:adc[5]}
    if(slot===99)recap.beforeLoad={rpm:rpm/1000,guest:snap.cd*40}
    if(work>0&&!recap.firstWork)recap.firstWork={slot,sourceSlot:cmd?.source?.slot,priorFuelWord:cmd?.source?.fuel,
@@ -267,7 +276,7 @@ async function execute(mode,exe,dir,ntc,cfg){
   const code=await completion;
   assert(terminal?code!==0:code===0)
   for(const v of recap.samples)aggregate({v},'v');aggregate(recap,'lastConfirmed')
-  return {mode,cleanOff,code,terminal,firstStarterOffSlot:released,modelFuelAnchorWord:gate.anchor?.word??null,modelFuelAnchorGs:gate.anchor?.gs??null,modelFuelAnchorGPerCycle:gate.anchor?.perCycleG??null,...recap}
+  return {mode,cleanOff,code,terminal,...(trace?{trace}:{}),firstStarterOffSlot:released,modelFuelAnchorWord:gate.anchor?.word??null,modelFuelAnchorGs:gate.anchor?.gs??null,modelFuelAnchorGPerCycle:gate.anchor?.perCycleG??null,...recap}
  }finally{clearTimeout(guard);if(obs.exitCode===null)obs.kill()}
 }
 function selftest(){
@@ -293,9 +302,9 @@ function selftest(){
 selftest()
 if(process.argv[2]==='--selftest'){console.log('PASS: candidate pumps during unpowered rotation without crank torque, fabricated combustion or stale VM data');process.exit(0)}
 assert.equal(process.platform,'linux');assert.equal(process.arch,'x64')
-assert(process.argv.length===4||process.argv.length===5,'Usage: node linux-engine-v3-ab.mts EXACT_LINUX_WORKER PRIVATE_RUNTIME_DIR [pedalPct | --cold-catch]')
+assert(process.argv.length===4||process.argv.length===5,'Usage: node linux-engine-v3-ab.mts EXACT_LINUX_WORKER PRIVATE_RUNTIME_DIR [pedalPct | --cold-catch | --load-air | --compare-iac-sign]')
 const [exe,dir]=process.argv.slice(2,4).map(x=>resolve(x))
-const coldCatch=process.argv[4]==='--cold-catch';const pedal=Number(coldCatch?'0':process.argv[4]??'0');assert(Number.isInteger(pedal)&&pedal>=0&&pedal<=100)
+const signStudy=process.argv[4]==='--compare-iac-sign',loadStudy=signStudy||process.argv[4]==='--load-air',coldCatch=process.argv[4]==='--cold-catch';const pedal=Number(coldCatch||loadStudy?'0':process.argv[4]??'0');assert(Number.isInteger(pedal)&&pedal>=0&&pedal<=100)
 function pins(){
  for(const [key,expected] of Object.entries(PINS)){
   const path=key==='observer'?exe:join(dir,key)
@@ -305,6 +314,52 @@ function pins(){
 pins();const profile=JSON.parse(readFileSync(join(dir,'normal_dme31.json'),'utf8'))
 assert(Array.isArray(profile.ntc)&&profile.ntc.length===1024&&profile.ntc.every(finite))
 const cfg={pedal,load:11,intake:20,ect:82,crankLimitS:2,crankMaxMotorRpm:550,earlyReleaseRpm:650}
+if(loadStudy){
+ const results=[]
+ const round=(n,d)=>Number(n.toFixed(d))
+ const scenarios=signStudy?[[82,20,64,false,false,1],[82,20,64,false,false,-1],[-20,-20,64,false,false,1],[-20,-20,64,false,false,-1]]:[[82,20,30,true],[82,20,30,false],[82,20,50,false],[82,20,51,true],[82,20,51,false],[82,20,64,true],[82,20,64,false],[82,20,64,false,true],[82,20,68,false],[-20,-20,51,false],[-20,20,51,false]]
+ for(const [ect,iat,stepLoad,legacy,frozen=false,windingSign=1] of scenarios){
+  const run=await execute('v3-lg1',exe,dir,profile.ntc,{...cfg,ect,intake:iat,windingSign,stepLoad,loadEnd:160,legacyV3Brake:legacy,capture:true,frostThermal:true,freezeValveDuringLoad:frozen})
+  const trace=run.trace, at=n=>trace.find(x=>x.slot===n)
+  function summarize(x){
+   if(!x)return null
+   return {slot:x.slot,tSec:round((x.slot+1)*.04,2),brakeNm:round(x.brakeNm,3),rpm:round(x.modelRpm,1),guestRpm:x.guestRpm,
+    prevJ1slot:x.priorJ1,high2:x.hso2Prev==null?null:round(x.hso2Prev,4),high3:x.hso3Prev==null?null:round(x.hso3Prev,4),opening:round(x.valve,2),vmIacEligible:x.driven,
+    throttleGs:round(x.th,4),bypassGs:round(x.bp,4),sumInletGs:round(x.inlet,4),filteredMafGs:round(x.maf,4),mafAdc:x.adc}
+  }
+  for(const x of trace){
+   assert.equal(x.inlet,x.th+x.bp);assert(x.maf>=0&&x.adc>=0&&x.adc<=1023)
+   if(x.driven)assert.equal(x.priorJ1,x.slot-1)
+  }
+  assert.equal(trace[0].iatAdc,profile.ntc.findIndex(t=>t===iat));assert.equal(trace[0].ectAdc,profile.ntc.findIndex(t=>t===ect))
+  assert(trace.every(x=>x.slot<100||!x.starter))
+  const low=trace.filter(x=>x.slot>=100&&x.slot<160).reduce((a,b)=>a==null||a.modelRpm>b.modelRpm?b:a,null)
+  const r={ect,iat,stepLoad,legacy,frozen,windingSign,windows:trace.length,cleanOff:run.cleanOff,terminal:run.terminal,observedMin:summarize(low),
+   points:[99,100,107,120,139,159,160,180,219].map(n=>summarize(at(n))),firstEctAdc:trace[0].ectAdc,firstIatAdc:trace[0].iatAdc,
+   maxAirMassResidualG:run.maxManifoldMassResidualG}
+  results.push(r);console.error('DONE',ect,iat,stepLoad,legacy,r.windows,r.cleanOff,r.observedMin?.rpm)
+ }
+ if(signStudy){
+  const [pos,neg,coldPos,coldNeg]=results
+  assert.deepEqual(coldPos.points,coldNeg.points);assert.equal(coldPos.cleanOff,coldNeg.cleanOff)
+  assert(coldPos.points.every(p=>!p||!p.vmIacEligible))
+  assert(pos.cleanOff&&pos.points[0].vmIacEligible&&neg.points[0]?.vmIacEligible)
+  assert.notDeepEqual(pos.points,neg.points)
+ }else{
+ const warm=results.filter(x=>x.ect===82)
+ assert.deepEqual(warm[0].points,warm[1].points)
+ const driven64=warm.find(x=>x.stepLoad===64&&!x.frozen&&!x.legacy),frozen64=warm.find(x=>x.frozen)
+ assert(driven64.cleanOff&&frozen64.cleanOff&&driven64.observedMin.vmIacEligible)
+ assert(driven64.observedMin.rpm<frozen64.observedMin.rpm)
+ assert.equal(frozen64.observedMin.opening,frozen64.points[0].opening)
+ assert(driven64.observedMin.opening<driven64.points[0].opening)
+ for(const r of warm)assert.deepEqual(r.points[0],warm[0].points[0])
+ for(const r of results.filter(r=>r.cleanOff)){assert.equal(r.windows,220);assert(r.points.at(-1).rpm>r.observedMin.rpm)}
+ assert(results.some(r=>r.cleanOff&&r.stepLoad>50&&r.ect===82&&!r.legacy&&r.observedMin.rpm>=440&&r.observedMin.rpm<=560))
+ }
+ pins()
+ console.log(JSON.stringify({schema:'v3-load-air/v1',nativeHz:HZ,windowMs:40,source:'Linux observer with Studio plant mirror, 7951; all physical quantities are model hypotheses except guest values and previous-window logic fractions',inputSchedule:'zero RPM startup, closed throttle, no hold; external load 11% / step at slot 100 / 11% at 160',results},null,2));process.exit(0)
+}
 if(coldCatch){
  const coldCfg={...cfg,intake:-20,ect:-20}
  assert.equal(profile.ntc.findIndex(x=>x===-20),960)

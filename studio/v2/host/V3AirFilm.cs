@@ -14,6 +14,14 @@ namespace MotronicNative {
    internal double? SparkDeg;
   }
   static double Clamp(double x,double l,double h){return Math.Max(l,Math.Min(h,x));}
+  // V3-only manual absorber: preserve the original <=50% characteristic and full-load endpoint.
+  // Only the upper half is interpolated; this is a virtual stand setting, not OEM engine torque.
+  internal static double ManualBrakeNm(double percent,double rpm){
+   Data.Need(percent>=0&&percent<=100&&rpm>=0&&rpm<=6800,"Неверная нагрузка V3");
+   const double halfGain=18.0,fullGain=58.0+50*1.55;
+   double gain=halfGain+(fullGain-halfGain)*Math.Max(0,(percent-50)/50.0);
+   return percent/100*gain*Math.Min(1,Math.Pow(rpm/900,1.2));
+  }
   static double Flux(double p,double t){
    if(p>=P0)return 0;
    double ratio=Math.Max(Critical,p)/P0;
@@ -33,6 +41,14 @@ namespace MotronicNative {
    double intA=0,intB=0,intC=0,pressure=0;
    int n=(int)Math.Ceiling(dt/.001);double h=dt/n;
    for(int i=0;i<n;i++){
+    // At/above ambient with a stationary shaft, the exact one-way inlet solution is
+    // zero fresh flow. Bisecting an endpoint here made MAF respond to pedal at rest.
+    // Do not zero existing sensor lag or a depressurized manifold's refill transient.
+    double equalMass=P0*Volume/rt;
+    if(rpm==0&&mass>=equalMass){
+     pressure=mass==equalMass?P0:mass*rt/Volume;
+     maf*=Math.Exp(-h/.025);continue;
+    }
     double lo=0,hi=Math.Max(P0,mass*rt/Volume);
     for(int j=0;j<42;j++){
      double p=(lo+hi)/2;

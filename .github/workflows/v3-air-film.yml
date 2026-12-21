@@ -1,7 +1,7 @@
 name: V3 air and film application
 on:
   push:
-    branches: [dot/engine-v3-plant-integration, dot/v3-cold-catch-validation, dot/studio-dis-logger-mixture-integration]
+    branches: [dot/engine-v3-plant-integration, dot/v3-cold-catch-validation, dot/alpha6-v3-load-air-stability, dot/studio-dis-logger-mixture-integration]
 permissions:
   contents: read
 jobs:

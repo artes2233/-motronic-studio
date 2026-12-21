@@ -140,7 +140,7 @@ internal sealed class ApproxM50 : IM50Plant {
    Torque=Math.Min(energyTorque,Torque*mixture);
   }
   double starter=Starter&&Rpm<550?68:0,fric=8+.016*Rpm;
-  double drag=Load/100.0*(Load<=50?18:58+(Load-50)*1.55)*Math.Min(1,Math.Pow(Rpm/900,1.2));
+  double drag=V3Model?V3AirFilm.ManualBrakeNm(Load,Rpm):Load/100.0*(Load<=50?18:58+(Load-50)*1.55)*Math.Min(1,Math.Pow(Rpm/900,1.2));
   // Absorption-only dyno. From I*d(omega)/dt = drive - brake, solve for
   // the smallest brake torque limiting approach speed to error / 80 ms.
   // A lowered setpoint requests deceleration, bounded by brake capacity.
