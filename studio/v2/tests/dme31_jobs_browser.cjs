@@ -37,7 +37,8 @@ async function check(){
   const p=await browser.newPage({viewport:{width:1240,height:900}})
   const errors=[];p.on('pageerror',e=>errors.push(String(e)))
   const button=name=>p.getByRole('button',{name,exact:true})
-  const result=(name,status)=>p.locator('[data-job-result="'+name+'"][data-dis-status="'+status+'"]')
+  const result=(name,status)=>p.locator('[data-job-result="'+name+'"]'+
+   (status==='READ'&&name.startsWith('STATUS_')?':is([data-dis-status="READ"],[data-dis-status="OK"])':'[data-dis-status="'+status+'"]'))
   const act=async(id,status)=>{
    await button(id).click()
    const r=result(id,status)
@@ -76,6 +77,9 @@ async function check(){
    const s=await r.innerText()
    assert.ok(s.includes(display)&&s.includes(runs[0])&&s.includes('эпоха 1'),name)
   }
+  const saved=p.locator('[data-job-result="STATUS_UBATT"][data-dis-status="OK"]')
+  await saved.getByText(/Снимок подтверждённого ответа.*уже не свежий/).waitFor()
+  assert.match(await saved.innerText(),/13\.2 В/)
   assert.match(await (await act('FS_LESEN','READ')).innerText(),/Код 29/)
   dmode='VERIFIED_EMPTY';epoch=2
   assert.match(await (await act('FS_LESEN','VERIFIED_EMPTY')).innerText(),/эпоха 2/)
