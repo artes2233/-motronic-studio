@@ -36,6 +36,16 @@ namespace MotronicNative {
    Ok(!Next(neg,17,.68,.32,crank:true).HasValue,"never command during cranking");
    Ok(!Next(neg,18,.68,.32,combustion:false).HasValue&&!Next(neg,19,.68,.32,pedal:4).HasValue&&
     !Next(neg,20,.68,.32,ect:75).HasValue,"no combustion, no idle, or warm: normal fallback");
+   var plant=new ApproxM50(new int[1024]);
+   plant.ResetStationary(20);plant.Set(0,20);plant.V3Model=true;plant.V3WithLg1=true;plant.GeometricStart=true;
+   plant.UncalibratedCoupling=true;plant.IacHypothesis=1;plant.Starter=true;
+   for(int k=0;k<18;k++)plant.Step(.01,null);
+   plant.Starter=false;
+   var optedIn=plant.Fork();var fallback=plant.Fork();
+   optedIn.Step(.01,null,p);fallback.Step(.01,null);
+   Ok(optedIn.IdleControl==V3ColdIac.ActiveLabel&&fallback.IdleControl=="MODEL_FALLBACK"&&optedIn.IacAirflow>fallback.IacAirflow&&
+    optedIn.Iacv>fallback.Iacv&&Math.Abs(optedIn.Rpm-fallback.Rpm)<1e-9&&optedIn.LastCoupledStep.CombustionJ==0,
+    "real plant hook moves air, does not inject starter or combustion torque or set RPM");
    Console.WriteLine("V3 cold IAC fixture: two signed model hypotheses, fresh paired windows, lag and virtual airflow; no speed target");
   }
  }

@@ -1,0 +1,550 @@
+{
+  "schema": "v3-native-cold-iac/v1",
+  "status": "RELATIVE_COLD_IAC_HYPOTHESIS_ONLY",
+  "clockHz": 12000000,
+  "noRpmTarget": true,
+  "hardwarePolarity": "UNKNOWN",
+  "sameSessionPreviousJ1": true,
+  "droopRelativeToOwnNoStep": {
+    "p30": [
+      74.04199999999992,
+      65.12200000000007,
+      81.21000000000004
+    ],
+    "p50": [
+      154.19100000000003,
+      134.98399999999992,
+      165.66599999999994
+    ]
+  },
+  "runs": [
+    {
+      "spec": {
+        "t": -20,
+        "iacSign": 0,
+        "loadStepPct": 11,
+        "slots": 525
+      },
+      "nativeWindows": 525,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 43,
+        "iat": 960,
+        "ect": 960
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 0,
+      "first1sPeakRpm": 1256.853,
+      "maxModelRpm": 1599.919,
+      "endLoadRpm": 1599.28,
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1598.735,
+        "cdRpm": 1561.6,
+        "modelAperture": 68,
+        "modelIacGs": 6.637
+      },
+      "mean8To9s": {
+        "windows": 25,
+        "modelRpm": 1570.699,
+        "cdRpm": 1560,
+        "modelAperture": 68,
+        "modelIacGs": 6.637
+      },
+      "mean19To20s": {
+        "windows": 25,
+        "modelRpm": 1368.385,
+        "cdRpm": 1360,
+        "modelAperture": 68,
+        "modelIacGs": 6.637
+      }
+    },
+    {
+      "spec": {
+        "t": -20,
+        "iacSign": 0,
+        "loadStepPct": 30,
+        "slots": 525
+      },
+      "nativeWindows": 525,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 43,
+        "iat": 960,
+        "ect": 960
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 0,
+      "first1sPeakRpm": 1256.853,
+      "maxModelRpm": 1587.086,
+      "endLoadRpm": 1525.238,
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1542.899,
+        "cdRpm": 1529.6,
+        "modelAperture": 68,
+        "modelIacGs": 6.637
+      },
+      "mean8To9s": {
+        "windows": 25,
+        "modelRpm": 1572.133,
+        "cdRpm": 1560,
+        "modelAperture": 68,
+        "modelIacGs": 6.637
+      },
+      "mean19To20s": {
+        "windows": 25,
+        "modelRpm": 1368.181,
+        "cdRpm": 1360,
+        "modelAperture": 68,
+        "modelIacGs": 6.637
+      }
+    },
+    {
+      "spec": {
+        "t": -20,
+        "iacSign": 0,
+        "loadStepPct": 50,
+        "slots": 220
+      },
+      "nativeWindows": 220,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 43,
+        "iat": 960,
+        "ect": 960
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 0,
+      "first1sPeakRpm": 1256.853,
+      "maxModelRpm": 1584.77,
+      "endLoadRpm": 1445.089,
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1481.444,
+        "cdRpm": 1467.2,
+        "modelAperture": 68,
+        "modelIacGs": 6.637
+      },
+      "mean8To9s": null,
+      "mean19To20s": null
+    },
+    {
+      "spec": {
+        "t": -20,
+        "iacSign": 1,
+        "loadStepPct": 11,
+        "slots": 525
+      },
+      "nativeWindows": 525,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 43,
+        "iat": 960,
+        "ect": 960
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 459,
+      "first1sPeakRpm": 1256.853,
+      "maxModelRpm": 1640.428,
+      "endLoadRpm": 1640.088,
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1640.098,
+        "cdRpm": 1628.8,
+        "modelAperture": 77.23,
+        "modelIacGs": 7.626
+      },
+      "mean8To9s": {
+        "windows": 25,
+        "modelRpm": 1628.797,
+        "cdRpm": 1600,
+        "modelAperture": 78.07,
+        "modelIacGs": 7.718
+      },
+      "mean19To20s": {
+        "windows": 25,
+        "modelRpm": 1480.405,
+        "cdRpm": 1460.8,
+        "modelAperture": 82.897,
+        "modelIacGs": 8.243
+      }
+    },
+    {
+      "spec": {
+        "t": -20,
+        "iacSign": 1,
+        "loadStepPct": 30,
+        "slots": 525
+      },
+      "nativeWindows": 525,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 43,
+        "iat": 960,
+        "ect": 960
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 459,
+      "firstActive": {
+        "slot": 66,
+        "rpm": 1432.998,
+        "cdRpm": 1400,
+        "commandOpening": 69.85598955231004,
+        "sourceSlot": 65,
+        "hso2High": 0.7161023658136182,
+        "hso3High": 0.28389763418638175,
+        "modelAperture": 68.36982929835257,
+        "modelIacGs": 6.676397062639036,
+        "mafAdc": 186,
+        "load": 11
+      },
+      "maxModelRpm": 1640.206,
+      "first1sPeakRpm": 1256.853,
+      "beforeLoad": {
+        "slot": 99,
+        "rpm": 1605.124,
+        "cdRpm": 1600,
+        "commandOpening": 74.73428463868976,
+        "sourceSlot": 98,
+        "hso2High": 0.6874065123643257,
+        "hso3High": 0.31259348763567424,
+        "modelAperture": 74.2231176306236,
+        "modelIacGs": 7.30213884530593,
+        "mafAdc": 194,
+        "load": 11
+      },
+      "endLoad": {
+        "slot": 144,
+        "rpm": 1574.966,
+        "cdRpm": 1560,
+        "commandOpening": 77.72248044536347,
+        "sourceSlot": 143,
+        "hso2High": 0.6698288899721274,
+        "hso3High": 0.3301711100278726,
+        "modelAperture": 77.69533609458655,
+        "modelIacGs": 7.676887332604301,
+        "mafAdc": 199,
+        "load": 30
+      },
+      "afterUnload": {
+        "slot": 175,
+        "rpm": 1639.936,
+        "cdRpm": 1600,
+        "commandOpening": 77.2842315147965,
+        "sourceSlot": 174,
+        "hso2High": 0.6724068248578154,
+        "hso3High": 0.32759317514218456,
+        "modelAperture": 77.28828321802895,
+        "modelIacGs": 7.6328227437208644,
+        "mafAdc": 198,
+        "load": 11
+      },
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1592.419,
+        "cdRpm": 1576,
+        "modelAperture": 77.623,
+        "modelIacGs": 7.669
+      },
+      "mean8To9s": {
+        "windows": 25,
+        "modelRpm": 1630.503,
+        "cdRpm": 1600,
+        "modelAperture": 78.07,
+        "modelIacGs": 7.717
+      },
+      "mean19To20s": {
+        "windows": 25,
+        "modelRpm": 1480.609,
+        "cdRpm": 1462.4,
+        "modelAperture": 82.89,
+        "modelIacGs": 8.242
+      }
+    },
+    {
+      "spec": {
+        "t": -20,
+        "iacSign": 1,
+        "loadStepPct": 50,
+        "slots": 220
+      },
+      "nativeWindows": 220,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 43,
+        "iat": 960,
+        "ect": 960
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 154,
+      "firstActive": {
+        "slot": 66,
+        "rpm": 1432.998,
+        "cdRpm": 1400,
+        "commandOpening": 69.85598955231004,
+        "sourceSlot": 65,
+        "hso2High": 0.7161023658136182,
+        "hso3High": 0.28389763418638175,
+        "modelAperture": 68.36982929835257,
+        "modelIacGs": 6.676397062639036,
+        "mafAdc": 186,
+        "load": 11
+      },
+      "maxModelRpm": 1641.687,
+      "first1sPeakRpm": 1256.853,
+      "beforeLoad": {
+        "slot": 99,
+        "rpm": 1605.124,
+        "cdRpm": 1600,
+        "commandOpening": 74.73428463868976,
+        "sourceSlot": 98,
+        "hso2High": 0.6874065123643257,
+        "hso3High": 0.31259348763567424,
+        "modelAperture": 74.2231176306236,
+        "modelIacGs": 7.30213884530593,
+        "mafAdc": 194,
+        "load": 11
+      },
+      "endLoad": {
+        "slot": 144,
+        "rpm": 1505.104,
+        "cdRpm": 1480,
+        "commandOpening": 78.1346849744597,
+        "sourceSlot": 143,
+        "hso2High": 0.6674041574480319,
+        "hso3High": 0.3325958425519681,
+        "modelAperture": 78.10249581425738,
+        "modelIacGs": 7.720998143685111,
+        "mafAdc": 200,
+        "load": 50
+      },
+      "afterUnload": {
+        "slot": 175,
+        "rpm": 1641.426,
+        "cdRpm": 1640,
+        "commandOpening": 77.28446355609488,
+        "sourceSlot": 174,
+        "hso2High": 0.6724054599090015,
+        "hso3High": 0.3275945400909985,
+        "modelAperture": 77.29947950568287,
+        "modelIacGs": 7.634034307839195,
+        "mafAdc": 198,
+        "load": 11
+      },
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1543.976,
+        "cdRpm": 1523.2,
+        "modelAperture": 78.031,
+        "modelIacGs": 7.713
+      },
+      "mean8To9s": null,
+      "mean19To20s": null
+    },
+    {
+      "spec": {
+        "t": -20,
+        "iacSign": -1,
+        "loadStepPct": 11,
+        "slots": 220
+      },
+      "nativeWindows": 220,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 43,
+        "iat": 960,
+        "ect": 960
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 154,
+      "first1sPeakRpm": 1256.853,
+      "maxModelRpm": 1556.281,
+      "endLoadRpm": 1527.993,
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1526.522,
+        "cdRpm": 1510.4,
+        "modelAperture": 57.925,
+        "modelIacGs": 5.58
+      },
+      "mean8To9s": null,
+      "mean19To20s": null
+    },
+    {
+      "spec": {
+        "t": -20,
+        "iacSign": -1,
+        "loadStepPct": 30,
+        "slots": 220
+      },
+      "nativeWindows": 220,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 43,
+        "iat": 960,
+        "ect": 960
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 154,
+      "first1sPeakRpm": 1256.853,
+      "maxModelRpm": 1554.318,
+      "endLoadRpm": 1446.783,
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1463.564,
+        "cdRpm": 1446.4,
+        "modelAperture": 57.495,
+        "modelIacGs": 5.535
+      },
+      "mean8To9s": null,
+      "mean19To20s": null
+    },
+    {
+      "spec": {
+        "t": -20,
+        "iacSign": -1,
+        "loadStepPct": 50,
+        "slots": 220
+      },
+      "nativeWindows": 220,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 43,
+        "iat": 960,
+        "ect": 960
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 154,
+      "first1sPeakRpm": 1256.853,
+      "maxModelRpm": 1554.318,
+      "endLoadRpm": 1362.327,
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1397.858,
+        "cdRpm": 1382.4,
+        "modelAperture": 57.152,
+        "modelIacGs": 5.5
+      },
+      "mean8To9s": null,
+      "mean19To20s": null
+    },
+    {
+      "spec": {
+        "t": 0,
+        "iacSign": 0,
+        "loadStepPct": 30,
+        "slots": 220
+      },
+      "nativeWindows": 220,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 42,
+        "iat": 872,
+        "ect": 872
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 0,
+      "first1sPeakRpm": 1461.984,
+      "maxModelRpm": 1659.294,
+      "endLoadRpm": 1572.378,
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1592.552,
+        "cdRpm": 1574.4,
+        "modelAperture": 68,
+        "modelIacGs": 6.39
+      },
+      "mean8To9s": null,
+      "mean19To20s": null
+    },
+    {
+      "spec": {
+        "t": 0,
+        "iacSign": 1,
+        "loadStepPct": 30,
+        "slots": 220
+      },
+      "nativeWindows": 220,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 42,
+        "iat": 872,
+        "ect": 872
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 178,
+      "first1sPeakRpm": 1461.984,
+      "maxModelRpm": 1809.94,
+      "endLoadRpm": 1729.786,
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1749.951,
+        "cdRpm": 1734.4,
+        "modelAperture": 79.512,
+        "modelIacGs": 7.58
+      },
+      "mean8To9s": null,
+      "mean19To20s": null
+    },
+    {
+      "spec": {
+        "t": 20,
+        "iacSign": 0,
+        "loadStepPct": 30,
+        "slots": 220
+      },
+      "nativeWindows": 220,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 39,
+        "iat": 728,
+        "ect": 728
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 0,
+      "first1sPeakRpm": 1528.956,
+      "maxModelRpm": 1528.956,
+      "endLoadRpm": 1283.361,
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1304.043,
+        "cdRpm": 1291.2,
+        "modelAperture": 60.247,
+        "modelIacGs": 5.41
+      },
+      "mean8To9s": null,
+      "mean19To20s": null
+    },
+    {
+      "spec": {
+        "t": 20,
+        "iacSign": 1,
+        "loadStepPct": 30,
+        "slots": 220
+      },
+      "nativeWindows": 220,
+      "cleanOff": true,
+      "firstAdc": {
+        "maf": 39,
+        "iat": 728,
+        "ect": 728
+      },
+      "starterOffSlot": 9,
+      "activeColdWindows": 189,
+      "first1sPeakRpm": 1528.956,
+      "maxModelRpm": 1528.956,
+      "endLoadRpm": 1450.051,
+      "mean5To6s": {
+        "windows": 25,
+        "modelRpm": 1470.03,
+        "cdRpm": 1454.4,
+        "modelAperture": 73.64,
+        "modelIacGs": 6.727
+      },
+      "mean8To9s": null,
+      "mean19To20s": null
+    }
+  ],
+  "implementation": "7cff6d1fa55067450baa76349248c6732a64ae51"
+}
