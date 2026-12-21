@@ -73,8 +73,8 @@ internal sealed class ApproxM50 : IM50Plant {
   // Both paths start downstream of the meter and go into the manifold. The baseline .06
   // is retained as measured-path model bleed (not a calibrated leak or a new flow).
   if(V3Model){
-   var a=V3AirFilm.StepAir(V3Air,Rpm,Tps,Iacv,Ambient,Ect,dt);
-   V3Air=a;ManifoldPa=a.PressurePa;ThrottleAirflow=a.ThrottleGs;IacAirflow=a.IacGs;CylinderAirflow=a.CylinderGs;
+   var v3Charge=V3AirFilm.StepAir(V3Air,Rpm,Tps,Iacv,Ambient,Ect,dt);
+   V3Air=v3Charge;ManifoldPa=v3Charge.PressurePa;ThrottleAirflow=v3Charge.ThrottleGs;IacAirflow=v3Charge.IacGs;CylinderAirflow=v3Charge.CylinderGs;
    var current=V3WithLg1?CoupledActuation:null;
    double? delivered=current!=null&&current.FuelGs.HasValue?(double?)current.AtRpm(Rpm):null;
    double? phase=current!=null&&current.State=="ACTIVE_HYPOTHESIS"?current.Angle:null;
