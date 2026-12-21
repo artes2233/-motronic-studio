@@ -1,0 +1,106 @@
+{
+  "mode": "VIRTUAL_RAM_CALIBRATION_FIXTURE_NOT_KLINE",
+  "maps_in_RAM_baseline_copy": 99,
+  "baseline_maps_read": 77,
+  "tested_cells": 99,
+  "ram_edit_confirmed": 99,
+  "restored_and_clean_off": 99,
+  "all_rom_mask_unchanged": true,
+  "guest_read_changed_byte": 61,
+  "guest_reread_restored_byte": 61,
+  "detected_effects": [
+    {
+      "id": 1,
+      "slot": 141,
+      "signals": [
+        "D4"
+      ],
+      "sampled_return_in_first_six_windows": false
+    },
+    {
+      "id": 15,
+      "slot": 141,
+      "signals": [
+        "44D8",
+        "44E2"
+      ],
+      "sampled_return_in_first_six_windows": true
+    },
+    {
+      "id": 26,
+      "slot": 318,
+      "signals": [
+        "44D8",
+        "44D9",
+        "44E2",
+        "44E3"
+      ],
+      "sampled_return_in_first_six_windows": true
+    },
+    {
+      "id": 27,
+      "slot": 143,
+      "signals": [
+        "44D8"
+      ],
+      "sampled_return_in_first_six_windows": true
+    },
+    {
+      "id": 46,
+      "slot": 141,
+      "signals": [
+        "AE"
+      ],
+      "sampled_return_in_first_six_windows": true
+    },
+    {
+      "id": 51,
+      "slot": 141,
+      "signals": [
+        "AE"
+      ],
+      "sampled_return_in_first_six_windows": true
+    }
+  ],
+  "missing_B_exact_byte_read": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    11,
+    12,
+    16,
+    18,
+    19,
+    20,
+    21,
+    23,
+    24,
+    25,
+    28,
+    29,
+    30,
+    31,
+    32,
+    47,
+    48,
+    49,
+    50,
+    55,
+    56,
+    63,
+    67,
+    68,
+    76,
+    77,
+    80,
+    81,
+    82,
+    87,
+    88,
+    90,
+    91
+  ],
+  "calibration_physical_units": "UNVERIFIED"
+}
