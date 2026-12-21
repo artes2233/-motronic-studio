@@ -5,6 +5,9 @@ import {B25_SHA,B25_SIZE,MAX_LOCAL_BIN,addDraft,calibrationCatalog,canDraft,cell
 import type {Axis,CalibrationEntry,EntryKind,ImageProfile,Overlay} from './calibrationCompare'
 import {MAX_CAL_XDF,exampleCalibrationXdf,parseCalibrationXdf} from './calibrationXdf'
 import type {XdfResult} from './calibrationXdf'
+import CalibrationRecommendation from './CalibrationRecommendation'
+import {editorGeometryMatches,REVIEW_GEOMETRY} from '../../offline/autotune/recommendation-profile.mjs'
+import type {ReviewBundle} from '../../offline/autotune/recommendation-review.mjs'
 
 const scope=calibrationCatalog(maps,scalars)
 const reference=sha===B25_SHA?stock:new Uint8Array()
@@ -33,12 +36,21 @@ export default function CalibrationReview(){
  const [active,choose]=useState('map:F7FC'),[index,setIndex]=useState(0),[value,setValue]=useState(''),[draftError,setDraftError]=useState('')
  const [only,setOnly]=useState(false),[page,setPage]=useState(0),[states,setStates]=useState<Overlay[]>(emptyDraft)
  const [rawPage,setRawPage]=useState(0)
+ const [review,setReview]=useState<ReviewBundle|null>(null),[reviewEpoch,setReviewEpoch]=useState(0)
+ const reviewRevision=useRef(0)
  const inputs={A:useRef<HTMLInputElement>(null),B:useRef<HTMLInputElement>(null)}
  const xdfInput=useRef<HTMLInputElement>(null),sequence=useRef({A:0,B:0,xdf:0})
  const a=pair.A?.profile,b=pair.B?.profile
  const profile=!!(a&&b&&comparablePair(a,b)),overlay=states.at(-1)!
  const diff=useMemo(()=>a&&b?compareBuffers(profile?a.bytes:a.original,profile?b.bytes:b.original):null,[a,b,profile])
  const entry=scope.find(e=>e.id===active)!
+ const reviewEntry=scope.find(e=>e.id===REVIEW_GEOMETRY.mapId)
+ const reviewAdmission=!a||!b?'Сначала откройте оба BIN или тестовые образцы.':
+  a.kind!=='STOCK_B25'||!profile?'Не совпал профиль A/B: A должен совпадать с эталоном B25 7951, B — с его структурой.':
+  !editorGeometryMatches(reviewEntry)?'Не совпали геометрия, оси или единицы F0FC редактора.':null
+ const annotations=!reviewAdmission&&review?.mapId===entry.id?review:null
+ function clearReview(){const next=++reviewRevision.current;setReview(null);setReviewEpoch(next)}
+
  const matched=xdf?.result.rows.get(entry.id)
  const scale=profile?matched?.scale:undefined
  const editable=profile&&canDraft(entry,scope)&&!matched?.blockDraft
@@ -55,7 +67,7 @@ export default function CalibrationReview(){
  async function load(side:Side,file:File){
   const id=++sequence.current[side]
   setPair(old=>({...old,[side]:undefined}));setErrors(old=>({...old,[side]:undefined}));setPending(old=>({...old,[side]:true}))
-  resetDraft();setIndex(0);setPage(0);setRawPage(0)
+  resetDraft();clearReview();setIndex(0);setPage(0);setRawPage(0)
   if(inputs[side].current)inputs[side].current!.value=''
   try{
    if(!file.size||file.size>MAX_LOCAL_BIN)throw Error('Выберите непустой BIN размером до 1 МиБ.')
@@ -79,6 +91,7 @@ export default function CalibrationReview(){
  }
  function demo(){
   ++sequence.current.A;++sequence.current.B;++sequence.current.xdf
+  clearReview()
   setPending({});setErrors({});setXdfPending(false);setXdfError('');setTab('map');setQuery('');setOnly(false);setRawPage(0);resetDraft()
   if(reference.length!==B25_SIZE){setXdfError('Встроенный профиль проверки не загружен.');return}
   const sample=reference.slice()
@@ -102,7 +115,7 @@ export default function CalibrationReview(){
  const cells=profile&&a&&b?Array.from({length:entry.rows*entry.cols},(_,i)=>{
   const from=rawValue(a.bytes,entry,i),to=rawValue(b.bytes,entry,i),draft=cellBytes(b.bytes,entry,i,overlay)
   return {i,from,to,draft}
- }).filter(x=>!only||x.from!==x.to||x.to!==x.draft):[]
+ }).filter(x=>!only||x.from!==x.to||x.to!==x.draft||annotations?.report.cells[x.i]?.correctionPct!=null):[]
  const rawA=a?(profile?a.bytes:a.original):undefined,rawB=b?(profile?b.bytes:b.original):undefined
  return <div className="calReview">
   <div className="calIntro"><div className="calLabel">ОФЛАЙН · ФАЙЛЫ ТОЛЬКО ДЛЯ ЧТЕНИЯ</div>
@@ -133,6 +146,8 @@ export default function CalibrationReview(){
    <button type="button" disabled={states.length===1} onClick={()=>{setStates(prev=>prev.slice(0,-1));setDraftError('')}}>Отменить правку</button>
    <button type="button" disabled={states.length===1} onClick={resetDraft}>Сбросить черновик</button>
   </div>
+  <CalibrationRecommendation key={reviewEpoch} admission={reviewAdmission}
+   onClear={()=>setReview(null)} onOpen={bundle=>{if(reviewAdmission||!reviewEntry||reviewEpoch!==reviewRevision.current)return;setReview(bundle);setTab('map');setOnly(false);setQuery('');resetSelection(reviewEntry)}}/>
   {a&&b&&!profile&&<p className="calWarn" role="status">Профили не совпали. Сравниваются только реальные файлы по смещениям, без подмены B25 и без черновика.</p>}
   <div className="calActions calTabs" aria-label="Разделы сравнения">
    <button type="button" aria-pressed={tab==='map'} onClick={()=>display('map')}>Карты · {catalogCount('map')}</button>
@@ -171,14 +186,24 @@ export default function CalibrationReview(){
      <p role="status" className={scale?'calGood':''}>{matched?.status??'RAW · XDF не выбран.'}{scale?' '+scale.source:''}</p>
      {entry.kind==='maf'&&<p>ADC0: 4 кода на строку; значения — коды ЭБУ, не кг/ч. Физическая кривая расходомера не подтверждена.</p>}
      {entry.axes&&<p>Ось Y: {axisDisplay(entry.axes.y)} · Ось X: {axisDisplay(entry.axes.x)}</p>}
+     {annotations&&<div className="calProposalNote">
+      <strong>{annotations.report.evidence.origin==='SYNTHETIC_FIXTURE'?'Синтетика · не замер':'Заявленный измеренный ШДК · независимо не подтверждён'}</strong>
+      <p>Подсветка показывает предложение по топливу относительно A, не значение B и не изменение BIN. Совпали точные узлы RPM × D2 RAW; промежуточные точки не переносились.</p>
+     </div>}
      <label><input type="checkbox" checked={only} onChange={e=>{setOnly(e.currentTarget.checked);setPage(0)}}/>Только различия</label>
      <div className="calScroll">
-      <table aria-label="Ячейки A/B"><thead><tr><th>Ячейка · BIN</th><th>A · {scale?.unit??'RAW'}</th><th>B · {scale?.unit??'RAW'}</th><th>B − A</th><th>Черновик B</th></tr></thead>
-       <tbody>{cells.slice(page*batch,(page+1)*batch).map(x=><tr key={x.i} data-different={x.from!==x.to} data-draft={x.to!==x.draft}>
+      <table aria-label="Ячейки A/B"><thead><tr><th>Ячейка · BIN</th><th>A · {scale?.unit??'RAW'}</th><th>B · {scale?.unit??'RAW'}</th><th>B − A</th><th>Черновик B</th>{annotations&&<th>Предложение от A · % топлива</th>}</tr></thead>
+       <tbody>{cells.slice(page*batch,(page+1)*batch).map(x=><tr key={x.i} data-different={x.from!==x.to} data-draft={x.to!==x.draft} data-proposal={annotations?.report.cells[x.i]?.correctionPct!=null}>
         <th scope="row"><button type="button" aria-pressed={index===x.i} onClick={()=>{setIndex(x.i);setValue(String(x.draft??''));setDraftError('')}}>Ячейка {x.i+1}</button>
          <small>{hex(entry.start+x.i*entry.width)}{entry.kind==='maf'?' · ADC '+x.i*4+'…'+(x.i*4+3):''}</small></th>
         <td>{effective(x.from)}</td><td>{effective(x.to)}</td>
         <td>{x.from===null||x.to===null?'—':rowDelta(x.to-x.from)}</td><td>{x.draft===x.to?'—':effective(x.draft)}</td>
+        {annotations&&<td>{(()=>{
+         const c=annotations.report.cells[x.i],pct=c.correctionPct
+         if(pct===null)return <span title={c.reason??''}>—</span>
+         const sign=pct>0?'+':''
+         return <strong>{sign}{pct.toLocaleString('ru-RU',{maximumFractionDigits:2})}%<small>{annotations.report.mapMatch.rpmKnots[c.r]} об/мин · D2 {annotations.report.mapMatch.d2Knots[c.c]} · {c.metrics.samples} зам.</small></strong>
+        })()}</td>}
        </tr>)}</tbody>
       </table>
      </div>
@@ -188,7 +213,7 @@ export default function CalibrationReview(){
       <span>{page+1} / {Math.ceil(cells.length/batch)}</span>
       <button type="button" disabled={(page+1)*batch>=cells.length} onClick={()=>setPage(page+1)}>Следующие ячейки</button>
      </div>}
-     {editable?<form className="calActions" onSubmit={e=>{e.preventDefault();edit()}}>
+     {annotations?<p>Правка черновика недоступна в режиме предложений. Закройте подсветку, чтобы вернуться к отдельному ручному черновику.</p>:editable?<form className="calActions" onSubmit={e=>{e.preventDefault();edit()}}>
       <label>Ячейка {index+1} <input aria-label="RAW черновика" inputMode="numeric" value={value} onChange={e=>setValue(e.currentTarget.value)} placeholder="RAW"/></label>
       <button>Изменить черновик</button>
      </form>:<p>Только просмотр: поле каталога или конфликт геометрии и адресов.</p>}

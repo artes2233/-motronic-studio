@@ -1,4 +1,5 @@
 // Import and an offline proposal only. No network, transport, ECU, map file or actuator dependency.
+import {mapBinding} from './recommendation-profile.mjs';
 export const MAX_MSL_BYTES=8_388_608, MAX_REPORT_BYTES=1_048_576;
 const MAX_ROWS=100_000, MAX_AXIS=25;
 const CONTRACT='motronic.wideband.msl-contract.v1', PROJECT='motronic.mixture.msl-project.v1';
@@ -17,7 +18,7 @@ function unit(u){
   case 'sec':case 's':return 's';case 'ms':return 'ms';
   case 'rpm':case '1/min':case 'об/мин':return 'rpm';
   case 'lambda':case 'λ':return 'lambda';case 'afr':return 'AFR';
-  case 'kpa':return 'kPa';case '%':return '%';case 'bool':return 'bool';case 'bit':return 'bool';
+  case 'kpa':return 'kPa';case 'd2_raw':return 'D2_RAW';case '%':return '%';case 'bool':return 'bool';case 'bit':return 'bool';
   default:return null;
  }
 }
@@ -79,6 +80,8 @@ function basis(o){
  if(o.unit==='AFR'&&finite(o.afrBasis,4,30))return o.afrBasis;
  bad('AFR_BASIS','Для каждого AFR нужна собственная документированная шкала AFR при λ=1.');
 }
+const loadUnits=['kPa','%','D2_RAW'];
+const maxLoad=u=>u==='%'?100:u==='D2_RAW'?255:500;
 const edges=(x,lo,hi)=>Array.isArray(x)&&x.length>=2&&x.length<=MAX_AXIS+1&&x.every((v,i)=>finite(v,lo,hi)&&(!i||v>x[i-1]));
 export function analyzeMsl(log,meta,digests){
  const m=parseMsl(log),q=meta?.qualification,t=meta?.timing,cap=meta?.capture,obs=meta?.observed,g=meta?.target;
@@ -99,12 +102,18 @@ export function analyzeMsl(log,meta,digests){
  const channelUnit=k=>unit(m.units[index[k]]);
  if(!obj(obs)||!['lambda','AFR'].includes(obs.unit)||channelUnit('signal')!==obs.unit)
   bad('SIGNAL_UNIT','Единица измеренного канала должна прямо совпасть с λ или AFR; напряжение не принимается.');
- if(channelUnit('rpm')!=='rpm'||!['kPa','%'].includes(meta.loadUnit)||channelUnit('load')!==meta.loadUnit||
+ if(channelUnit('rpm')!=='rpm'||!loadUnits.includes(meta.loadUnit)||channelUnit('load')!==meta.loadUnit||
     FLAG_FIELDS.some(k=>channelUnit(k)!=='bool'&&!(meta.flagEncoding?.unitless01===true&&!m.units[index[k]])))
   bad('STATE_UNIT','RPM, нагрузка и логические флаги должны иметь явные соответствующие единицы MSL.');
- if(!obj(g)||!id(g.id)||!edges(g.rpmEdges,0,25_000)||!edges(g.loadEdges,0,meta.loadUnit==='%'?100:500)||
+ if(!obj(g)||!id(g.id)||!edges(g.rpmEdges,0,25_000)||!edges(g.loadEdges,0,maxLoad(meta.loadUnit))||
     !Array.isArray(g.values)||g.values.length!==g.rpmEdges.length-1)
   bad('TARGET_GRID','Нужна контрольная сетка цели с возрастающими границами RPM/нагрузки.');
+ let binding=null;
+ if(meta.loadUnit==='D2_RAW'||meta.mapMatch!==undefined){
+  if(!/^D2(?:[ _]RAW)?$/i.test(meta.columns.load))
+   bad('D2_SOURCE','Для переноса нужен отдельный синхронный канал D2_RAW, не безымянная нагрузка.');
+  binding=mapBinding(meta.mapMatch,g,meta.loadUnit);
+ }
  const observedBasis=basis(obs),targetBasis=basis(g),type=g.unit;
  const targets=g.values.map(row=>{
   if(!Array.isArray(row)||row.length!==g.loadEdges.length-1||row.some(x=>x!==null&&!finite(x/targetBasis,.6,1.6)||x!==null&&typeof x!=='number'))
@@ -124,10 +133,12 @@ export function analyzeMsl(log,meta,digests){
  const bin=(v,e)=>{for(let i=0;i<e.length-1;i++)if(v>=e[i]&&v<e[i+1])return i;return -1;};
  function operation(item){
   const codes=Object.fromEntries(FLAG_FIELDS.map(k=>[k,flag(item.fields[index[k]])]));
-  const r=bin(numeric(item.fields[index.rpm]),g.rpmEdges),c=bin(numeric(item.fields[index.load]),g.loadEdges);
+  const rr=numeric(item.fields[index.rpm]),cc=numeric(item.fields[index.load]);
+  const r=bin(rr,g.rpmEdges),c=bin(cc,g.loadEdges);
   const why=FLAG_FIELDS.slice(1).some(k=>codes[k]===null)?'STATE_UNKNOWN':!codes.running?'START_OR_STOP':
    !codes.warm?'WARMUP':!codes.steady?'TRANSIENT':codes.fuelCut?'FUEL_CUT':codes.misfire?'MISFIRE':
-   codes.closedLoop?'ACTIVE_FEEDBACK':r<0||c<0?'OUTSIDE_GRID':targets[r][c]===null?'NO_TARGET':null;
+   codes.closedLoop?'ACTIVE_FEEDBACK':r<0||c<0?'OUTSIDE_GRID':
+   binding&&(rr!==binding.rpmKnots[r]||cc!==binding.d2Knots[c])?'NOT_AT_MAP_KNOT':targets[r][c]===null?'NO_TARGET':null;
   return {why,r,c,valid:codes.valid};
  }
  const ops=m.rows.map(operation);
@@ -184,6 +195,7 @@ export function analyzeMsl(log,meta,digests){
    sourceTimeUnit:m.timeUnit,observedUnit:obs.unit,observedAfrBasis:obs.unit==='AFR'?observedBasis:null,
    targetUnit:type,targetAfrBasis:type==='AFR'?targetBasis:null},
   grid:{id:g.id,rpmEdges:[...g.rpmEdges],loadEdges:[...g.loadEdges],loadUnit:meta.loadUnit},
+  ...(binding?{mapMatch:binding}:{}),
   timing:{delayMs:t.delayMs,uncertaintyMs:t.uncertaintyMs,maxGapMs:t.maxGapMs,settleMs:t.settleMs,minSpacingMs:t.minSpacingMs},
   qualification:{minSamples:q.minSamples,minCoverageMs:q.minCoverageMs,maxCorrectionPct:q.maxCorrectionPct,maxMadPct:q.maxMadPct},
   totals:{rows:m.rows.length,accepted,excluded:m.rows.length-accepted,reasons:counts},
@@ -202,7 +214,7 @@ export function reopenMslReport(source){
     !['s','ms'].includes(e.sourceTimeUnit)||!['lambda','AFR'].includes(e.observedUnit)||!['lambda','AFR'].includes(e.targetUnit)||
     !['instrument','calibrationRef','channelRef','stateRef','delayRef'].every(k=>text(e[k],120))||
     !['observed','target'].every(k=>e[k+'Unit']==='AFR'?finite(e[k+'AfrBasis'],4,30):e[k+'AfrBasis']===null)||
-    !obj(g)||!id(g.id)||!['kPa','%'].includes(g.loadUnit)||!edges(g.rpmEdges,0,25_000)||!edges(g.loadEdges,0,g.loadUnit==='%'?100:500)||
+    !obj(g)||!id(g.id)||!loadUnits.includes(g.loadUnit)||!edges(g.rpmEdges,0,25_000)||!edges(g.loadEdges,0,maxLoad(g.loadUnit))||
     !obj(policy)||!Number.isInteger(policy.minSamples)||!finite(policy.minSamples,3,10000)||
     !finite(policy.minCoverageMs,100,120000)||!finite(policy.maxCorrectionPct,.1,10)||!finite(policy.maxMadPct,.1,10)||
     !obj(time)||!finite(time.delayMs,0,5000)||!finite(time.uncertaintyMs,0,Math.min(1000,time.delayMs))||
@@ -210,6 +222,7 @@ export function reopenMslReport(source){
     !obj(tot)||!Number.isInteger(tot.rows)||!Number.isInteger(tot.accepted)||!Number.isInteger(tot.excluded)||
     !finite(tot.rows,2,MAX_ROWS)||tot.accepted<0||tot.excluded<0||tot.accepted+tot.excluded!==tot.rows||!obj(tot.reasons))
   bad('REPORT_SCHEMA','Это не совместимый офлайн-отчёт «Только предложение».');
+ const binding=g.loadUnit==='D2_RAW'||r.mapMatch!==undefined?mapBinding(r.mapMatch,g,g.loadUnit):null;
  const count=g.loadEdges.length-1,ns=(x,lo,hi)=>x===null||finite(x,lo,hi);
  if(!Array.isArray(r.cells)||r.cells.length!==(g.rpmEdges.length-1)*count||
     r.cells.some((c,i)=>!obj(c)||c.r!==Math.floor(i/count)||c.c!==i%count||
@@ -221,7 +234,7 @@ export function reopenMslReport(source){
         c.status==='WITHHELD'&&c.correctionPct===null&&['NO_TARGET','MIN_SAMPLES','MIN_COVERAGE','DISAGREEMENT'].includes(c.reason))))
   bad('REPORT_CELLS','Строки карты не совпадают с формой, метриками или ограничениями отчёта.');
  const allowed=['TIME_GAP_OR_LAST','WIDEBAND_NOT_VALID','SIGNAL_OUT_OF_RANGE','DELAY_WINDOW_UNRESOLVED','STATE_UNKNOWN',
-  'START_OR_STOP','WARMUP','TRANSIENT','FUEL_CUT','MISFIRE','ACTIVE_FEEDBACK','OUTSIDE_GRID','NO_TARGET','BOUNDARY_TRANSITION','SETTLING','CORRELATED'];
+  'START_OR_STOP','WARMUP','TRANSIENT','FUEL_CUT','MISFIRE','ACTIVE_FEEDBACK','OUTSIDE_GRID','NO_TARGET','BOUNDARY_TRANSITION','SETTLING','CORRELATED',...(binding?['NOT_AT_MAP_KNOT']:[])];
  if(Object.entries(tot.reasons).some(([k,n])=>!allowed.includes(k)||!Number.isInteger(n)||!finite(n,1,tot.rows))||
     Object.values(tot.reasons).reduce((a,b)=>a+b,0)!==tot.excluded||
     r.cells.reduce((a,b)=>a+b.metrics.samples,0)!==tot.accepted)
@@ -233,6 +246,7 @@ export function reopenMslReport(source){
    logSha256:e.logSha256,contractSha256:e.contractSha256,format:e.format,sourceTimeUnit:e.sourceTimeUnit,
    observedUnit:e.observedUnit,observedAfrBasis:e.observedAfrBasis,targetUnit:e.targetUnit,targetAfrBasis:e.targetAfrBasis},
   grid:{id:g.id,rpmEdges:g.rpmEdges,loadEdges:g.loadEdges,loadUnit:g.loadUnit},
+  ...(binding?{mapMatch:binding}:{}),
   timing:{delayMs:time.delayMs,uncertaintyMs:time.uncertaintyMs,maxGapMs:time.maxGapMs,settleMs:time.settleMs,minSpacingMs:time.minSpacingMs},
   qualification:{minSamples:policy.minSamples,minCoverageMs:policy.minCoverageMs,maxCorrectionPct:policy.maxCorrectionPct,maxMadPct:policy.maxMadPct},
   totals:{rows:tot.rows,accepted:tot.accepted,excluded:tot.excluded,reasons:tot.reasons},
