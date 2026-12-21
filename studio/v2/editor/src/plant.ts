@@ -8,11 +8,13 @@ export type Reading={slot:number;tick:number;rpm:number;ect:number;pedal:number;
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
 export const keys=['mafV','tpsV','battery','o2','afr','spark','injector','torque','idle','dwell','brakeNm','holdRpm'] as const
 export const flags=['fuelCut','fan','starter','running'] as const
+// Virtual sensor only; the pedal percentage still drives the mechanical model.
+export function throttleVoltage(pedal:number){return .50+(4.80-.50)*(pedal/100)}
 export function validReading(f:Reading){
  const m=f.model
  return Number.isSafeInteger(f.slot)&&f.slot>=0&&Number.isFinite(f.rpm)&&f.rpm>=0&&f.rpm<=6800&&Number.isFinite(f.ect)&&f.ect>=0&&f.ect<=122&&
  [f.pedal,f.load,f.air].every((x,i)=>Number.isInteger(x)&&x>=0&&x<=[100,60,50][i])&&!!m&&
- keys.every(k=>Number.isFinite(m[k]))&&m.brakeNm>=0&&m.brakeNm<=320&&Number.isInteger(m.holdRpm)&&(m.holdRpm===0||m.holdRpm>=800&&m.holdRpm<=6400)&&flags.every(k=>typeof m[k]==='boolean')&&Math.abs(m.tpsV-f.pedal*.05)<1e-6
+ keys.every(k=>Number.isFinite(m[k]))&&m.brakeNm>=0&&m.brakeNm<=320&&Number.isInteger(m.holdRpm)&&(m.holdRpm===0||m.holdRpm>=800&&m.holdRpm<=6400)&&flags.every(k=>typeof m[k]==='boolean')&&Math.abs(m.tpsV-throttleVoltage(f.pedal))<1e-6
 }
 export type Conditions={coolant?:number,volts?:number,fan?:boolean,leak?:boolean,noLambda?:boolean,retard?:boolean}
 export function warmPlant(){
@@ -39,7 +41,7 @@ export function warmPlant(){
    const effRpm=Math.max(rpm,starter?180:0),ve=.72+.16*Math.min(1,effRpm/4200)-.06*Math.max(0,(effRpm-5200)/1300)
    const goal=.002*effRpm*(.06+.94*area)*ve*16+(sim.leak?1.8:0)
    airflow=running||starter?airflow+(goal-airflow)*dt*10:0
-   const mafV=clamp(1.90+.215*airflow**.515,1.90,5.05),tpsV=pedal/100*5
+   const mafV=clamp(1.90+.215*airflow**.515,1.90,5.05),tpsV=throttleVoltage(pedal)
    const spark=clamp(9+rpm/6500*24-pedal/100*6+(1-warm)*3+kick-(sim.retard?6:0),4,40)
    const dwell=clamp(2.7+(13.2-battery)*.38,1.8,4.8)
    const fuelCut=(running&&pedal<2&&rpm>1800)||rpm>=6500||(!running&&!starter)

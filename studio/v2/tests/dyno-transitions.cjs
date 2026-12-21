@@ -26,7 +26,7 @@ function rig() {
   assert.equal(f.slot, slot++)
   assert.equal(f.tick, slot * TICKS_PER_FRAME)
   assert.equal(f.pedal, GAS, 'holding changes brake torque, not commanded throttle')
-  assert.equal(f.model.tpsV, GAS / 20)
+  assert.equal(f.model.tpsV, 4.80)
   assert.equal(f.load, LOAD)
   assert.equal(f.air, AIR)
   assert.equal(f.model.holdRpm, target, 'applied target must follow current input')
@@ -38,6 +38,17 @@ function rig() {
  })
 }
 
+{
+ const advance = warmPlant()
+ for (const [pedal, volts, raw] of [[0,.50,100],[25,1.575,315],[100,4.80,960],[0,.50,100]]) {
+  const f = advance(pedal,11,20)
+  assert.equal(f.pedal,pedal)
+  assert.ok(Math.abs(f.model.tpsV-volts)<1e-9)
+  assert.equal(Math.round(f.model.tpsV/.005),raw)
+  assert.ok(validReading(f))
+  assert.ok(!validReading({...f,model:{...f.model,tpsV:pedal*.05}}))
+ }
+}
 const step = rig()
 const high = step(6400, 350)
 assert.ok(high.every(f => f.rpm <= 6400))

@@ -21,7 +21,7 @@ const {chromium}=require('playwright-core');
    const a=hit(selected.a,1), prev=hit(selected.a,0,1), b=hit(selected.b,0);
    const hist=h=>[h.map,h.nativeTick/3*2,h.pc,h.address,h.raw,h.count];
    v.history=[hist(a),hist(prev)].filter(h=>h[1]>=8000000);
-   v.frame={slot,tick:t,nativeTick:n,pedal:0,load:11,air:20,rpm:840,ect:82,ram:[20,0,0,0,0,0,0,0],model:{tpsV:0,mafV:2,battery:13.8,o2:.45,afr:14.7,spark:10,injector:2,torque:28,idle:25,dwell:2,brakeNm:0,holdRpm:0,fuelCut:false,fan:false,starter:false,running:true}};
+   v.frame={slot,tick:t,nativeTick:n,pedal:0,load:11,air:20,rpm:840,ect:82,ram:[20,0,0,0,0,0,0,0],model:{tpsV:.50,mafV:2,battery:13.8,o2:.45,afr:14.7,spark:10,injector:2,torque:28,idle:25,dwell:2,brakeNm:0,holdRpm:0,fuelCut:false,fan:false,starter:false,running:true}};
    // A valid-looking observation exercises UI handling; this entire HTTP fixture is synthetic.
    if(stage==='B')v.frame.rpmEvidence={schema:'studio-v2-b25-cd/v1',source:'STOCK_B25_VM_RAM',
     run,slot,nativeTick:n,nativeHz:12000000,address:0xcd,raw:20};

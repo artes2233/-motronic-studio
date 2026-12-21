@@ -40,7 +40,7 @@ class BridgeTest{
     var f=Data.Obj(v["frame"]);long s=Data.Long(f,"slot");
     Data.Need(s>=prev&&Data.Arr(f["ram"]).Length==8,"frame");prev=s;cnt++;
     var model=Data.Obj(f["model"]);
-    Data.Need(Math.Abs(Convert.ToDouble(model["tpsV"])-Data.Int(f["pedal"])*.05)<1e-6,"TPS sync");
+    Data.Need(Math.Abs(Convert.ToDouble(model["tpsV"])-(.50+4.30*(Data.Int(f["pedal"])/100.0)))<1e-6,"TPS sync");
     Data.Need(Convert.ToDouble(model["mafV"])>=1.9&&Convert.ToDouble(model["mafV"])<=5.05
      &&Convert.ToDouble(model["battery"])>0&&model["fan"] is bool&&model["fuelCut"] is bool,"model frame");
     if(s>75&&!requested){Post(h,"inputs/"+id+"/50/11/20/3000");requested=true;}
