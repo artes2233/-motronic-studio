@@ -2,6 +2,7 @@ import React,{useMemo,useState} from 'react'
 import type {Frame,View} from './runtime'
 import {archive,download} from './project'
 import Dme31Session from './Dme31Session'
+import {stockCatalogStatuses} from './dme31CatalogStatus'
 import {archiveSamples,namedJob} from './dme31Data'
 import type {Dme31Catalog,Dme31Job,Dme31Sample} from './dme31Data'
 
@@ -30,6 +31,7 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
  const [epoch,setEpoch]=useState(()=>epochs.at(-1)??0),[selected,select]=useState('')
  const [channel,setChannel]=useState('')
  const jobs=catalog.jobs
+ const statuses=useMemo(()=>stockCatalogStatuses(jobs),[jobs])
  const groups=[...new Set(jobs.map(j=>j.category))]
  const q=query.trim().toLowerCase()
  const functions=jobs.filter(j=>(!group||j.category===group)&&(!q||(j.id+' '+j.name+' '+j.category+' '+normalName(j)).toLowerCase().includes(q)))
@@ -37,12 +39,7 @@ export default function Dme31({view,linked,catalog}:{view:View,linked:boolean,ca
  const chosen=jobs.find(j=>j.name===selected)
  const archiveRow=chosen?samples.filter(s=>s.job===chosen.name).at(-1):undefined
  function availability(j:Dme31Job){
-  if(j.scope==='MUTATING')return 'Не выполняется: команда меняет состояние ЭБУ.'
-  if(j.scope==='INIT')return 'Служебная стадия PRG, отдельно не запускается.'
-  if(j.scope==='SERVICE')return 'Сервис вне проверенного профиля чтения.'
-  if(j.scope==='UNKNOWN')return 'Назначение или безопасный штатный источник не подтверждены.'
-  if(samples.some(s=>s.job===j.name)||j.archiveEvidence.length)return 'Есть архивное подтверждение; текущего ответа нет.'
-  return 'Описано в PRG, свежего штатного ответа нет.'
+  return (statuses.get(j.id)||'Статус не подтверждён для этого каталога')+' · не текущий ответ.'
  }
  return <article className="dme31" aria-label="Диагностика DME31">
   <div className="labrow dme31Nav" role="group" aria-label="Разделы диагностики">

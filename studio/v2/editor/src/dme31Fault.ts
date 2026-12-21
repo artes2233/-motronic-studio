@@ -17,9 +17,14 @@ export function checkedFaults(v:any,run:string|null,epoch:number|undefined):Faul
  const records:Fault[]=[]
  for(const r of d.records){
   const code=typeof r?.code==='number'&&uint(r.code)&&r.code<=255?r.code.toString(16).toUpperCase().padStart(2,'0'):r?.code
-  const bytes=typeof r?.raw==='string'?r.raw.trim().replace(/\s+/g,''):null
+  const bytes:string|null=typeof r?.raw==='string'?r.raw.trim().replace(/\s+/g,''):null
   if(typeof code!=='string'||!(/^[0-9a-fA-F]{2}$/.test(code))||!bytes||!(/^[0-9a-fA-F]{10}$/.test(bytes))||bytes.slice(0,2).toUpperCase()!==code.toUpperCase())return unavailable('Запись ошибки не прошла проверку.')
   records.push({code,modelTick:d.responseTick,raw:bytes.match(/../g)!.map(x=>parseInt(x,16))})
  }
  return {status:'READ',records,reason:''}
+}
+
+// Render only the current accepted route reply. This never initiates a read.
+export function currentDiagnosticReply<T extends {run:string|null,status:string}>(v:T|null,run:string|null,linked:boolean,busy:boolean):T|null{
+ return linked&&!busy&&run&&v?.run===run&&['IDENTIFIED','LIVE'].includes(v.status)?v:null
 }
