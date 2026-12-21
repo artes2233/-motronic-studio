@@ -1,3 +1,4 @@
+import MslMixtureReview from './MslMixtureReview'
 import React,{useRef,useState} from 'react'
 import {scenario} from '../../offline/autotune/demo-input.mjs'
 import type {MixtureCell} from '../../offline/autotune/offline-autotune.mjs'
@@ -32,6 +33,13 @@ function download(name:string,text:string,mime:string){
 }
 
 export default function MixtureCorrections(){
+ const [mode,select]=useState<'virtual'|'msl'>('virtual')
+ return <><div className="mixToolbar mixModes" aria-label="Источник данных смеси">
+  <button type="button" aria-pressed={mode==='virtual'} onClick={()=>select('virtual')}>Архив виртуального прогона</button>
+  <button type="button" aria-pressed={mode==='msl'} onClick={()=>select('msl')}>Внешний MSL · ШДК</button>
+ </div>{mode==='virtual'?<VirtualMixtureReview/>:<MslMixtureReview/>}</>
+}
+function VirtualMixtureReview(){
  const [review,setReview]=useState<Review|null>(null)
  const [fileName,setFileName]=useState('')
  const [selected,setSelected]=useState<Set<string>>(new Set())
