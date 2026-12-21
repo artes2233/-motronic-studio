@@ -24,10 +24,12 @@ async function run(){
   await btn('100%');await actual(100)
   await btn('0%');await actual(0)
   const r=await gas.boundingBox(),mx=r.x+.70*r.width,my=r.y+.7*r.height
-  await p.mouse.move(mx,my);await p.mouse.down();await p.mouse.move(mx,my-r.height*.225,{steps:6});await p.mouse.up()
+  await p.mouse.move(mx,my);await p.mouse.down();await p.mouse.move(mx,my-r.height*.225,{steps:6})
   await p.waitForFunction(()=>Math.abs(parseInt(document.querySelector('[data-id=gasActual]').textContent)-34)<=2)
-  await p.mouse.click(r.x+54/170*r.width,r.y+45/120*r.height)
+  await p.mouse.up();await actual(0)
+  await p.mouse.move(r.x+54/170*r.width,r.y+45/120*r.height);await p.mouse.down()
   await p.waitForFunction(()=>Math.abs(parseInt(document.querySelector('[data-id=gasActual]').textContent)-50)<=2)
+  await p.mouse.up();await actual(0)
   await gas.press('Home');await actual(0)
   await gas.press('End');await actual(100)
   const aim=async v=>{const box=eng.getByLabel('Цель удержания');await box.fill(String(v));await box.press('Enter')}
