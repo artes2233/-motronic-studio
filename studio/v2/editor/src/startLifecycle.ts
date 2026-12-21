@@ -1,11 +1,12 @@
+import {prepareThermal,stepThermal,thermalHypothesis,ThermalState} from './thermalBalance'
 import {prepareIdle,stepIdle,accessoryTorque,IdleState,IdleMode} from './idleFeedback'
 import {advanceTorque} from './torqueBalance'
 // Standalone, deterministic model profile. No ECU reads, writes, or hardware.
 export type Stage='stopped'|'cranking'|'first-fire'|'running'|'warming'|'coasting'|'failed'
 export type Inputs={starter:boolean; ignition:boolean; fuel:boolean; spark:boolean; idleMode?:IdleMode; accessoryNm?:number}
-export type Soak={coolantC:number; intakeC:number}
+export type Soak={coolantC:number; intakeC:number; ambientC?:number}
 export type EngineState=Soak & {
-  source:'LIFECYCLE_MODEL'; timeS:number; omega:number; rpm:number; stage:Stage
+  source:'LIFECYCLE_MODEL'; thermal:ThermalState; timeS:number; omega:number; rpm:number; stage:Stage
   starter:boolean; starterS:number; timedOut:boolean; cutout:boolean; attempt:boolean; elapsedTurns:number
   nextCylinderRad:number; fires:number; firstFireS:number|null; stableS:number; idle:IdleState|null; combustionNm:number; shaftNm:number
   sinceFireS:number; pendingFuelG:number; pendingAirG:number; sparkDeg:number|null; stopCause:string
@@ -15,9 +16,9 @@ export type Burn={fuelG:number; airG:number; sparkDeg:number|null}
 export type Combustion=(s:Readonly<EngineState>)=>Burn
 const radPerEvent=2*Math.PI/3,dt=.005
 const bound=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x))
-export function prepare({coolantC,intakeC}:Soak):EngineState {
+export function prepare({coolantC,intakeC,ambientC=intakeC}:Soak):EngineState {
   if(![coolantC,intakeC].every(t=>Number.isFinite(t)&&t>=-40&&t<=110))throw Error('Температуры вне диапазона −40…110 °C')
-  return {source:'LIFECYCLE_MODEL',coolantC,intakeC,timeS:0,omega:0,rpm:0,stage:'stopped',starter:false,starterS:0,timedOut:false,cutout:false,attempt:false,elapsedTurns:0,nextCylinderRad:0,fires:0,firstFireS:null,stableS:0,idle:null,combustionNm:0,shaftNm:0,sinceFireS:0,pendingFuelG:0,pendingAirG:0,sparkDeg:null,stopCause:''}
+  return {source:'LIFECYCLE_MODEL',coolantC,intakeC,thermal:prepareThermal(coolantC,ambientC),timeS:0,omega:0,rpm:0,stage:'stopped',starter:false,starterS:0,timedOut:false,cutout:false,attempt:false,elapsedTurns:0,nextCylinderRad:0,fires:0,firstFireS:null,stableS:0,idle:null,combustionNm:0,shaftNm:0,sinceFireS:0,pendingFuelG:0,pendingAirG:0,sparkDeg:null,stopCause:''}
 }
 // Simple isolated fixture, not a replay of DME fuel/coil commands. Fixed idle air
 // supply limits energy per firing at higher speed without requesting a target RPM.
@@ -50,7 +51,6 @@ export function advanceLifecycle(previous:Readonly<EngineState>,i:Inputs,seconds
       sparkEnabled:driving,fuelEnabled:driving,starterNm:motor,brakeNm:accessoryNm,frictionNm:resistance,pumpingNm:0})
     s.combustionNm=next.combustionNm;s.shaftNm=next.netNm
     const angle=next.displacementRad
-    if(next.combustionJ>0)s.coolantC+=.32*43000*Math.min(air/14.7,fuel)/92000
     s.rpm=next.rpm;s.omega=s.rpm*Math.PI/30
     s.nextCylinderRad+=angle;s.elapsedTurns+=angle/(2*Math.PI)
     s.sinceFireS+=dt
@@ -69,13 +69,12 @@ export function advanceLifecycle(previous:Readonly<EngineState>,i:Inputs,seconds
         if(b.fuelG>0&&b.airG>0&&b.sparkDeg!==null){s.pendingFuelG+=b.fuelG;s.pendingAirG+=b.airG;s.sparkDeg=b.sparkDeg;s.fires++;if(s.firstFireS===null)s.firstFireS=s.timeS;s.sinceFireS=0}
       }
     }
-    // Lumped heat capacity + ambient losses; thermostat increases radiator flow.
-    const conductance=7+bound((s.coolantC-78)/12,0,1)*72
-    s.coolantC-=conductance*(s.coolantC-s.intakeC)*dt/92000
+    s.thermal=stepThermal(s.thermal,{rpm:next.rpm,fuelG:fuel,airG:air,combustionWorkJ:next.combustionJ,frictionWorkJ:next.lossJ},dt)
+    s.coolantC=s.thermal.coolantC
     const firing=driving&&s.fires>0&&s.sinceFireS<.22
     if(firing&&s.rpm>=420&&!s.starter)s.stableS+=dt
     else s.stableS=0
-    if(s.stableS>=.45)s.stage=s.stableS>4&&s.coolantC<78?'warming':'running'
+    if(s.stableS>=.45)s.stage=s.stableS>4&&s.coolantC<thermalHypothesis.thermostatBeginC?'warming':'running'
     else if(firing)s.stage='first-fire'
     else if(s.starter)s.stage='cranking'
     else if(s.omega>0)s.stage='coasting'
