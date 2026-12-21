@@ -21,6 +21,13 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),url=require('n
  await b('Сменить тему').click()
  await p.locator('main.night').waitFor()
  await p.screenshot({path:'Night.png'})
+ await p.reload()
+ await b('← Карты').click()
+ await p.locator('main.night').waitFor()
+ assert.equal(await palette.inputValue(),'mono')
+ await b('2D').click()
+ await p.locator('.chart canvas').waitFor()
+ await b('Вместе').click()
  await b('Сменить тему').click()
  await palette.selectOption('spectrum')
  for(const [button,selector] of [['График каналов','.timeline'],['Каталог карт','.desk>aside:first-child'],['Приборы VM','.desk>.right']]){
@@ -29,6 +36,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),url=require('n
  }
  await p.setViewportSize({width:1366,height:768})
  await p.screenshot({path:'Editor.png'})
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth))
  await b('Диагностика DME31').click()
  await b('Архив DME31').click()
  await p.locator('.disValues button').first().click()

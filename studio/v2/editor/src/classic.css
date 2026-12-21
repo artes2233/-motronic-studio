@@ -141,3 +141,13 @@ main.classic{
 .classicEngine .engFoot{margin:0 -6px;background:#133756;color:white}
 .classicEngine .engFoot span:first-child{color:#baf8ec}
 .classicEngine .engCenter{background:#102238}
+
+.classicEngine .gasRead>span{color:#f0f6ff}
+.classicEngine .engBar button.engStop{color:white;background:#be3341;border-color:#8c1d27}
+.classicEngine .engBar button.starter{color:#6d3c00;background:#fff0d6;border-color:#e2ac6b}
+.classicEngine .engBar button.engStop:hover:not(:disabled){color:white;background:#a22332}
+.classic .desk .tree button.picked{background:#d8eaff;color:#02396d}
+.mapUnits select[aria-label="Палитра карты"]{min-width:78px;flex-shrink:0}
+.classic .mapUnits .scaleInfo{line-height:1.25}
+@media(max-width:1410px){main>header .profile{font-size:0;letter-spacing:0;border:0;margin:0;padding:0}main>header .profile span{margin:0}}
+@media(max-width:1140px){main>header .brand small{display:none}main>header .tool{padding-inline:3px}}

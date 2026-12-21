@@ -222,14 +222,19 @@ export const Surface3D: React.FC<Surface3DProps> = ({
     // Axis labels
     ctx.font = '10px "JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = light?'#244566':'#b8c8dc';
-    const px = project(1.15, -1, 0);
-    const py = project(-1, 1.15, 0);
-    const pz = project(-1, -1, 1.05);
-    const label = (s: string, x: number, y: number) => ctx.fillText(s, Math.min(w-ctx.measureText(s).width-5,Math.max(5,x)), Math.min(h-7,Math.max(30,y)));
-    label(xName, px.sx - 10, px.sy + 4);
-    label(yName, py.sx - 10, py.sy + 4);
-    label(`${zMax.toFixed(1)} ${zUnit}`, pz.sx + 4, pz.sy);
-    label(`${zMin.toFixed(1)}`, corners[0].sx - 24, corners[0].sy + 12);
+    // Stable edge labels stay readable as the surface rotates underneath.
+    ctx.font='11px "Segoe UI", Arial, sans-serif';
+    const tag=(s:string,x:number,y:number,max:number,right=false)=>{
+      const len=Math.min(max,ctx.measureText(s).width)
+      const start=right?x-len:x
+      ctx.fillStyle=light?'rgba(249,252,255,.93)':'rgba(11,19,31,.90)'
+      ctx.fillRect(start-4,y-12,len+8,16)
+      ctx.fillStyle=light?'#28496c':'#c1d3e8'
+      ctx.fillText(s,start,y,max)
+    }
+    tag('X · '+xName,9,h-9,w*.46)
+    tag('Y · '+yName,w-9,h-9,w*.46,true)
+    tag('Z · '+Number(zMin.toFixed(2))+' … '+Number(zMax.toFixed(2))+' '+zUnit,w-9,w<330?36:17,w*.5,true)
   }, [grid, rot, scheme,light,palette, trail, livePoint, selectedCell, xLabels, yLabels, xName, yName, zUnit]);
 
   return (
