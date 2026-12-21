@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {namedJob} from './dme31Data'
-import {canReadDtc,checkedFaults} from './dme31Fault'
+import {canReadDtc,checkedFaults,currentDiagnosticReply} from './dme31Fault'
 import {FaultMemory,GuidedPlan} from './Dme31Guided'
 
 type Sample={job:string,run:string,slot:number,epoch:number,appliedTick:number,requestTick:number,responseTick:number,wireLine:number,raw:number,encoding:string,display:string,unit:string,fresh:boolean}
@@ -66,22 +66,23 @@ export default function Dme31Session({linked}:{linked:boolean}){
    },320)
    return()=>{clearInterval(timer);generation.current++;const run=session.current;session.current=null;if(run)void call('end/'+run).catch(()=>{})}
  },[])
- const id=identity(data)
- const current=data&&id&&data.status==='LIVE'&&Array.isArray(data.samples)?[...new Map(data.samples.filter(s=>valid(s,data)).map(s=>[s.job,s])).values()]:[]
+ const observed=currentDiagnosticReply(data,session.current,linked,busy)
+ const id=identity(observed)
+ const current=observed&&id&&observed.status==='LIVE'&&Array.isArray(observed.samples)?[...new Map(observed.samples.filter(s=>valid(s,observed)).map(s=>[s.job,s])).values()]:[]
  const sensor=current.some(s=>s.job===channel)?channel:current[0]?.job
  const points=sensor&&current.some(s=>s.job===sensor)?history[sensor]||[]:[]
  const now=data?.status||'ОТКЛЮЧЕНО'
  const reason=data?.reason||''
- const readAllowed=!!id&&canReadDtc(data,session.current)
+ const readAllowed=!!id&&canReadDtc(observed,session.current)
  const epochs=[...new Set(current.map(s=>s.epoch))]
- const fault=checkedFaults(data,session.current,epochs.length===1?epochs[0]:undefined)
+ const fault=checkedFaults(observed,session.current,epochs.length===1?epochs[0]:undefined)
  const shortState=!shortRequested.current?'Не запускался':now==='CLOSED'?'Сеанс завершён':busy||now==='OPENING'?'Выполняется':!id?'Блок не ответил или связь потеряна':!current.length?'Идентификация получена; ожидаются параметры':fault.status==='PENDING'?'Читается память ошибок':fault.status==='UNAVAILABLE'?'Частичный: связь и параметры есть, память ошибок не прочитана':'Связь, параметры и память ошибок получены'
  const currentText=current.length?'Свежие ответы получены':'Свежих ответов нет'
  return <section aria-label="Сеанс диагностики">
   <div className="dme31SessionHead"><div><h2>Сеанс диагностики</h2><p>Виртуальный блок · штатный DME31 · только чтение</p></div>
     <label>Выберите блок <select aria-label="Блок диагностики" value={selected?'405':''} disabled={busy||!!session.current} onChange={e=>select(e.target.value==='405')}><option value="">Не выбран</option><option value="405">Bosch 405 / DME31 · M50B25</option></select></label>
     <button type="button" onClick={start} disabled={!linked||!selected||busy||!!session.current}>Короткий тест DME 405</button>
-    <button type="button" onClick={end} disabled={!session.current||busy}>Отключиться</button>
+    <button type="button" onClick={end} disabled={!linked||!session.current||busy}>Отключиться</button>
   </div>
   <p className="dme31Status" role="status" data-source={id&&!term(data)?'DME31_VM':'NONE'}>{!linked?'Офлайн: подключение доступно только из локального приложения.':busy?'Выполняется запрос…':failure||statusNames[now]||now}{reason&&<> · <code>{reason}</code></>}</p>
   <div className="labrow dme31Nav" role="group" aria-label="Шаги диагностики">

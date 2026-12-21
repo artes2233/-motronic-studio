@@ -14,7 +14,7 @@ export function FaultMemory({fault,canRead}:{fault:FaultResult,canRead:boolean})
  return <section aria-label="Память ошибок"><h3>Память ошибок</h3>
  {!canRead&&<button type="button" disabled>Прочитать память ошибок</button>}
  {fault.status==='PENDING'?<p>Выполняется чтение памяти ошибок.</p>:fault.status==='UNAVAILABLE'?<><p>Не прочитано. {fault.reason}</p><small>Это не означает отсутствие ошибок.</small></>:
- fault.status==='VERIFIED_EMPTY'?<p>Ошибок нет: получен подтверждённый полный ответ.</p>:
+ fault.status==='VERIFIED_EMPTY'?<p>Память ошибок пуста по полному ответу этого виртуального сеанса.</p>:
  <table aria-label="Прочитанные ошибки"><thead><tr><th>Код</th><th>RAW</th><th>Такт</th></tr></thead><tbody>{fault.records.map((r,i)=><tr key={i}><td>{r.code}</td><td><code>{r.raw.join(' ')}</code></td><td>{r.modelTick}</td></tr>)}</tbody></table>}
  </section>
 }

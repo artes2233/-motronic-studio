@@ -23,3 +23,8 @@ export function checkedFaults(v:any,run:string|null,epoch:number|undefined):Faul
  }
  return {status:'READ',records,reason:''}
 }
+
+// Render only the current accepted route reply. This never initiates a read.
+export function currentDiagnosticReply<T extends {run:string|null,status:string,source:string,kind:string}>(v:T|null,run:string|null,linked:boolean,busy:boolean):T|null{
+ return linked&&!busy&&run&&v?.run===run&&running(v)?v:null
+}

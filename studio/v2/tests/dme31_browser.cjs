@@ -15,6 +15,15 @@ async function run(){
   if(await page.locator('[data-dme31-job]').count())throw Error('Catalog must not be the landing view')
   await getButton('Функции').click()
   assert.equal(await page.locator('[data-dme31-job]').count(),34)
+  const catalogTable=page.getByRole('table',{name:'Функции DME31'})
+  assert.equal(await catalogTable.getByText('Проверено в общей виртуальной сессии · не текущий ответ.',{exact:true}).count(),10)
+  assert.equal(await catalogTable.getByText('Проверено отдельно в VM · не текущий ответ.',{exact:true}).count(),3)
+  assert.equal(await catalogTable.getByText('Отключено: меняет состояние · не текущий ответ.',{exact:true}).count(),14)
+  const coRow=catalogTable.getByRole('row').filter({hasText:'30 ·'})
+  assert.match(await coRow.innerText(),/Недоступно для этой прошивки · не текущий ответ/)
+  await coRow.getByRole('button').click()
+  assert.match(await page.getByLabel('Карточка функции').innerText(),/Недоступно для этой прошивки · не текущий ответ/)
+
   await getButton('Диагностический сеанс').click()
   assert.equal(await getButton('Короткий тест DME 405').isEnabled(),false)
   // Loopback fixture only. Nothing sent to an ECU or to a native worker.

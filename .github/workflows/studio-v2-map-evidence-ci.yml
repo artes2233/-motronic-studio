@@ -92,6 +92,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/map_evidence_browser.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/dme31_catalog_status.cjs tests/dme31_guided.cjs tests/dme31_offline.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/dme31_browser.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/native_acceptance_receipt.cjs --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Record compile and existing tests (no uploads)
         run: |
           "- Windows host/worker build, synthetic host tests and real Edge UI with mocked localhost API: PASS. Native ECU session not run." | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
