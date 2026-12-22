@@ -249,3 +249,7 @@ table.atg td.add{background:#1E4B66;color:#DDF1FB}table.atg td.cut{background:#6
 /* engine shell: 8 sections must not widen the narrow docked shell */
 .enginePanel .engTop:has(.studioAreaNav) .studioAreaNav{flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
 @media(max-width:760px){.enginePanel .engTop:has(.studioAreaNav) .studioAreaNav button.studioArea span{display:none}}
+/* keep the table tall on laptop screens: one-line guard bar, compact gauges */
+.rdGuardBar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;white-space:nowrap;padding:2px 12px}
+.rdGuardBar button,.rdGuardBar select{height:24px;min-height:0;padding-block:0}
+@media(max-height:860px){.rdGauges{min-height:0}.rdGauge{padding:5px 10px}.rdGauge .v{font-size:19px;margin-top:1px}.rdGauge.na .v{font-size:16px;margin-top:1px}.rdGauge .bar{margin-top:4px}.rdGauge .note{display:none}}

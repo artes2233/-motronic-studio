@@ -376,7 +376,7 @@ function App(){
   auto(false);panel('');setArchiveFocus(null);setArchiveOpen(true)
  }
  function openPassportEntry(entry:EcuEntry){
-  auto(false);setArchiveFocus(null);setArchiveOpen(false)
+  auto(false);setArchiveFocus(null);setArchiveOpen(false);setSection('maps')
   if(entry.kind==='map'){openCell(entry.start-32768);return}
   if(entry.kind==='field'){toggle(false);jump(entry.start-32768);return}
   setMafOpen(true);panel('')
@@ -409,7 +409,7 @@ function App(){
  function goArea(area:Section){
   if(area==='engine'){panel('');openEngine();return}
   if(area==='logs'){showArchive();return}
-  if(area==='diagnostics'){mountDiagnostic(true);panel('Диагностика DME31');return}
+  if(area==='diagnostics'){setArchiveOpen(false);mountDiagnostic(true);panel('Диагностика DME31');return}
   if(area==='autotune'){panel('Поправки по смеси');return}
   panel('');setSection(area)
  }
