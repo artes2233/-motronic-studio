@@ -5,6 +5,12 @@ export type AirV3={massKg:number;pressurePa:number;throttleGs:number;iacGs:numbe
 const P0=101325,R=287.05,G=1.4,V=.0042,D=.002494,critical=P0*(2/(G+1))**(G/(G-1))
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
 const valid=(v:number,a:number,b:number)=>Number.isFinite(v)&&v>=a&&v<=b
+// V3-only model of the bench brake. Original 0..50% and 100% settings retained.
+export function v3ManualBrakeNm(percent:number,rpm:number){
+ if(!valid(percent,0,100)||!valid(rpm,0,6800))throw Error('V3_BRAKE_OUTSIDE_MODEL')
+ const halfGain=18,fullGain=58+50*1.55
+ return percent/100*(halfGain+(fullGain-halfGain)*Math.max(0,(percent-50)/50))*Math.min(1,(rpm/900)**1.2)
+}
 function flux(p:number,t:number){
  if(p>=P0)return 0
  const z=Math.max(critical,p)/P0
@@ -21,6 +27,11 @@ export function stepV3Air(old:AirV3|null,rpm:number,pedal:number,valve:number,am
  const initial=old?.massKg??P0*V/rt;let mass=initial,maf=old?.mafGs??0,ia=0,ib=0,ic=0,pressure=0
  const n=Math.ceil(dt/.001),h=dt/n
  for(let i=0;i<n;i++){
+  const equalMass=P0*V/rt
+  if(rpm===0&&mass>=equalMass){
+   pressure=mass===equalMass?P0:mass*rt/V
+   maf*=Math.exp(-h/.025);continue
+  }
   let lo=0,hi=Math.max(P0,mass*rt/V)
   for(let j=0;j<42;j++){
    const p=(lo+hi)/2

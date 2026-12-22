@@ -14,12 +14,17 @@ const checks={
  STATUS_UBATT:{title:'Напряжение питания',unit:'V',displayUnit:'В',max:1023},
  STATUS_L_SONDE:{title:'Лямбда-зонд',unit:'V',displayUnit:'В',max:1023}
 } as const
-export const namedJob=(name:string)=>Object.hasOwn(checks,name)?checks[name as keyof typeof checks]:undefined
+export const diagnosticLoadJob='STATUS_LAST'
+// Definition for the optional named result on the current session. This does
+// not register a channel or add it to the diagnostic poller.
+const diagnosticLoad={title:'Диагностическая нагрузка (не время впрыска)',unit:'ms',displayUnit:'мс',max:255} as const
+export const namedJob=(name:string)=>name===diagnosticLoadJob?diagnosticLoad:Object.hasOwn(checks,name)?checks[name as keyof typeof checks]:undefined
 const runId=(id:unknown):id is string=>typeof id==='string'&&/^[0-9a-f]{32}$/.test(id)
 const uint=(n:unknown,max=Number.MAX_SAFE_INTEGER):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=max
 const intact=(s:Dme31Sample)=>{
  const proof=namedJob(s?.job)
- return !!proof&&runId(s.run)&&uint(s.epoch)&&s.epoch>0&&uint(s.slot)&&uint(s.requestTick)&&uint(s.responseTick)&&s.responseTick>s.requestTick
+ // The generic monitor/legacy CSV cannot carry optional live-channel proof.
+ return s?.job!==diagnosticLoadJob&&!!proof&&runId(s.run)&&uint(s.epoch)&&s.epoch>0&&uint(s.slot)&&uint(s.requestTick)&&uint(s.responseTick)&&s.responseTick>s.requestTick
   &&uint(s.raw,proof.max)&&typeof s.display==='string'&&/^-?\d{1,6}(?:\.\d{1,9})?$/.test(s.display)
   &&(s.job!=='STATUS_MOTORDREHZAHL'||Number(s.display)===s.raw*40)
   &&s.unit===proof.unit&&uint(s.wireLine)&&s.wireLine>0

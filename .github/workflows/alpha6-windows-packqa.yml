@@ -1,0 +1,91 @@
+name: Alpha 6 private packaging and acceptance
+on:
+  push:
+    branches: [dot/alpha6-windows-packqa]
+permissions:
+  contents: read
+jobs:
+  windows-packqa:
+    runs-on: windows-2022
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: studio/v2
+        shell: pwsh
+    steps:
+      - name: Preserve byte-exact versioned fixtures
+        working-directory: .
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Compile the unmodified host and 12 MHz worker, no session
+        run: |
+          node tests/build_fuel_pair.cjs ../windows/v1.3.6/monitor pair-build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          g++ -std=c++17 -O2 -static -DMOTRONIC_MODEL_HZ=12000000ULL -DMOTRONIC_B25_COMPAT -DINDEX_TEST pair-build/engine.cpp -o ClockIndex.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./ClockIndex.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          g++ -std=c++17 -O2 -static -DMOTRONIC_MODEL_HZ=12000000ULL -DMOTRONIC_B25_COMPAT -DMOTRONIC_IAC_TRACE -DMOTRONIC_PASSIVE_IO_WINDOW pair-build/engine.cpp -o MotronicMapWorker12B25.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash MotronicMapWorker12B25.exe).Hash.ToLowerInvariant()
+          "namespace MotronicNative { internal static class MonitorPin { internal const string Sha=`"$hash`"; } }" | Set-Content -Encoding ascii host/MonitorPin.cs
+          $env:MOTRONIC_ACTUATOR_RECEIPTS = '1'
+          cmd.exe /d /c Build.cmd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Output "WINDOWS COMPILE ONLY: host and worker built; no native session."
+      - name: Run the Windows C# software-model cold and load contracts
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          foreach ($name in @('B25FrostLabTest','Alpha6AirPathTest')) {
+            $test = (Resolve-Path "tests/$name.cs").Path
+            & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe "/main:MotronicNative.$name" "/out:$name.exe" @sources $test
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & "./$name.exe"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Write-Output "MODEL ONLY: no Windows AppContainer session or hardware measurement."
+      - name: Check already-public B25 reference for HTML builder only
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 034db16d92f68a85df650e1e2410a45cee4139fb
+          path: b25-profile
+          sparse-checkout: firmware/stock
+          persist-credentials: false
+      - name: Clean model-only staging and actual Edge UI acceptance
+        run: |
+          New-Item -ItemType Directory runtime-win | Out-Null
+          Copy-Item "$env:GITHUB_WORKSPACE/b25-profile/firmware/stock/7951_B25.bin" runtime-win/7951.bin
+          Copy-Item ../windows/v1.3.6/tests/fixtures/data/* data/ -Recurse -Force
+          Copy-Item ../windows/v1.3.6/tests/fixtures/replay.csv data/dme31.csv
+          Push-Location editor
+          try {
+            npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            npm run check
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            node build.cjs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally { Pop-Location }
+          $env:NODE_PATH = (Resolve-Path editor/node_modules).Path
+          node --check tests/alpha6_native_cold_load.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/alpha6_stage.test.cjs tests/alpha6_native_cold_load.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $stage = Join-Path $env:RUNNER_TEMP 'a6-model-only'
+          node tests/alpha6_stage.cjs model-only . $stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PLAYWRIGHT_MODULE = 'playwright-core'
+          $edgeCandidates = @("${env:ProgramFiles(x86)}/Microsoft/Edge/Application/msedge.exe", "$env:ProgramFiles/Microsoft/Edge/Application/msedge.exe")
+          $env:CHROMIUM_EXECUTABLE = $edgeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (!$env:CHROMIUM_EXECUTABLE) { throw 'Microsoft Edge stable not available; UI NOT_RUN' }
+          $env:STUDIO_HTML = Join-Path $stage 'Studio.html'
+          foreach ($entry in @('tests/b25_frost_prestart_browser.cjs','tests/v3_profile_regression_browser.cjs','tools/datalogger/browser.test.cjs')) {
+            node $entry
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          node tests/mixture-corrections.browser.mjs $env:STUDIO_HTML
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Output 'EDGE UI WITH MOCKS OR OFFLINE ARCHIVES. Native cold catch and physical calibration NOT_RUN.'

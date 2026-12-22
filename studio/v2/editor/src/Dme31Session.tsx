@@ -1,12 +1,12 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {namedJob} from './dme31Data'
+import {diagnosticLoadJob,namedJob} from './dme31Data'
 import {canReadDtc,checkedFaults,currentDiagnosticReply,shortTestReport} from './dme31Fault'
 import {appendFaultHistory,closeFaultHistory,emptyFaultHistory,openFaultHistory} from './dme31FaultHistory'
 import type {FaultHistory,FaultRun} from './dme31FaultHistory'
 import {download} from './project'
 import {FaultMemory,GuidedPlan} from './Dme31Guided'
 import type {FaultResult} from './dme31Fault'
-import {discoverDisJobs,disCurrentReport,disIdentity as identity,disInfo,disLifecycle,disNativeRead,disResult,newDisTraining,pinnedReply as pins,runPattern,simulateDisJob,validDisSample as valid} from './dme31Jobs'
+import {discoverDisJobs,disCurrentReport,disIdentity as identity,disInfo,disLifecycle,disNativeRead,disResult,disWatermark,newDisTraining,pinnedReply as pins,runPattern,simulateDisJob,supportsDiagnosticLoad,validDisSample as valid} from './dme31Jobs'
 import type {DisJobResult,DisJobsViewProps,DisTraining,DisWatermark,Reply,Sample} from './dme31Jobs'
 import {disArchiveSpeed,disEngineModelRead} from './disLocalDiagnostics'
 import type {DisEngineModel} from './disLocalDiagnostics'
@@ -42,7 +42,10 @@ export default function Dme31Session({linked,renderJobs,engineModel,startBlocked
    if(job.timer!==null)clearTimeout(job.timer)
    route.current=null;setBusyJobId(null);setResult(r)
    if(expiry.current!==null)clearTimeout(expiry.current)
-   if(r.kind==='NATIVE_VM'&&r.status==='READ'&&!!namedJob(r.jobId))
+   if(r.kind==='NATIVE_VM'&&r.status==='READ'&&r.jobId===diagnosticLoadJob){
+    expiry.current=setTimeout(()=>setResult(last=>last===r?
+     disResult(r.jobId,'NATIVE_VM','UNAVAILABLE','Образец уже не свежий. Дождитесь нового полного ответа.'):last),850)
+   }else if(r.kind==='NATIVE_VM'&&r.status==='READ'&&!!namedJob(r.jobId))
     expiry.current=setTimeout(()=>setResult(last=>last===r?{
      ...last,status:'OK',message:'Снимок подтверждённого ответа: образец уже не свежий. Можно получить следующий.'
     }:last),850)
@@ -57,6 +60,17 @@ export default function Dme31Session({linked,renderJobs,engineModel,startBlocked
    const expected=job.run??run
    if(job.kind==='NATIVE_VM'&&(!run||expected!==run||v.run!==run)){
     rejectRoute('Ответ не относится к активному сеансу.');return
+   }
+   if(job.id===diagnosticLoadJob){
+    if(!supportsDiagnosticLoad(v,run)){rejectRoute('Штатный канал нагрузки больше не подтверждён.');return}
+    const frame=disCurrentReport(v,expected!,epochFloor.current)
+    if(frame&&job.after&&frame.epoch!==job.after.epoch){rejectRoute('Диагностическая эпоха сменилась. Повторите чтение.');return}
+    // The first qualified poll after the click is only a barrier. A load
+    // sample already in flight at click time can never become the receipt.
+    if(!job.after){
+     if(frame)job.after=disWatermark(v,job.id,run)
+     return
+    }
    }
    const got=job.kind==='LIFECYCLE'?disLifecycle(job.id,v,expected):disNativeRead(job.id,v,expected!,job.after,epochFloor.current)
    if(got)finish(job,got)
@@ -80,7 +94,7 @@ export default function Dme31Session({linked,renderJobs,engineModel,startBlocked
      if(!stamp||stamp.epoch<observed.epoch||stamp.epoch===observed.epoch&&stamp.tick<s.responseTick)
       planStamp.current.set(s.job,{epoch:observed.epoch,tick:s.responseTick,at:performance.now()})
      const before=watermark.current.get(s.job)
-     if(!before||s.responseTick>before.tick)watermark.current.set(s.job,{epoch:observed.epoch,tick:s.responseTick})
+     if(!before||s.responseTick>before.tick)watermark.current.set(s.job,{epoch:observed.epoch,tick:s.responseTick,line:s.wireLine})
     }
    }
    setData(v)
@@ -90,7 +104,11 @@ export default function Dme31Session({linked,renderJobs,engineModel,startBlocked
    }
    if(!term(v))fail('')
    if(v.status!=='LIVE'||!pins(v)||!identity(v))return
-   const rows=(Array.isArray(v.samples)?v.samples:[]).filter(s=>valid(s,v))
+   const rows=(Array.isArray(v.samples)?v.samples:[]).filter(s=>s?.job!==diagnosticLoadJob&&valid(s,v))
+   if(observed&&v.samples){
+    const sample=v.samples.find(s=>s.job===diagnosticLoadJob)
+    if(sample&&loadStillFresh(sample,observed.epoch))rows.push(sample)
+   }
    const scoped=[...new Map(rows.map(s=>[s.job,s])).values()]
    const qualified=shortTestReport(v,session.current,true,false,scoped,'')
    if(qualified){
@@ -142,9 +160,15 @@ export default function Dme31Session({linked,renderJobs,engineModel,startBlocked
     if(run)savedFaultHistory=closeFaultHistory(savedFaultHistory,run,false);if(run)void call('end/'+run).catch(()=>{})
    }
  },[])
+ function loadStillFresh(sample:Sample,epoch:number){
+  const stamp=planStamp.current.get(diagnosticLoadJob)
+  return !!stamp&&stamp.epoch===epoch&&sample.epoch===epoch&&stamp.tick===sample.responseTick&&performance.now()-stamp.at<850
+ }
  const observed=currentDiagnosticReply(data,session.current,linked,busy)
  const id=identity(observed)
- const current=observed&&id&&observed.status==='LIVE'&&Array.isArray(observed.samples)?[...new Map(observed.samples.filter(s=>valid(s,observed)).map(s=>[s.job,s])).values()]:[]
+ const qualifiedLoad=observed?.run?disCurrentReport(observed,observed.run,epochFloor.current):null
+ const current=observed&&id&&observed.status==='LIVE'&&Array.isArray(observed.samples)?
+  [...new Map(observed.samples.filter(s=>valid(s,observed)&&(s.job!==diagnosticLoadJob||!!qualifiedLoad&&loadStillFresh(s,qualifiedLoad.epoch))).map(s=>[s.job,s])).values()]:[]
  const sensor=current.some(s=>s.job===channel)?channel:current[0]?.job
  const points=sensor&&current.some(s=>s.job===sensor)?history[sensor]||[]:[]
  const now=data?.status||'ОТКЛЮЧЕНО'
@@ -179,7 +203,7 @@ export default function Dme31Session({linked,renderJobs,engineModel,startBlocked
   if(route.current||command.current||id==='INITIALISIERUNG'&&startBlocked)return
   const run=session.current
   const j=discoverDisJobs(catalog,{linked,selected,run,busy:false,training:!!training.current,local:training.current?.local,
-   coInput:coDraft.current,engineModel}).find(j=>j.id===id)
+   coInput:coDraft.current,engineModel,reply:observed}).find(j=>j.id===id)
   if(!j||!j.available){setResult(disResult(id,j?.kind??'BLOCKED','BLOCKED',j?.reason??'Функция не входит в каталог.'));return}
   if(j.kind==='METADATA'){setResult(disInfo(catalog));return}
   if(j.kind==='ARCHIVE'){setResult(disArchiveSpeed(catalog));return}
@@ -188,7 +212,7 @@ export default function Dme31Session({linked,renderJobs,engineModel,startBlocked
    const simulated=simulateDisJob(id,training.current,coDraft.current,teachingStorage());updateTrainer(simulated.state);setResult(simulated.result);return
   }
   if(j.kind!=='LIFECYCLE'&&j.kind!=='NATIVE_VM')return
-  const w=watermark.current.get(id)??null
+  const w=id===diagnosticLoadJob?null:watermark.current.get(id)??null
   const next:DisPending={id,kind:j.kind,run,after:w,timer:null}
   route.current=next;setBusyJobId(id);setResult(null)
   next.timer=setTimeout(()=>finish(next,disResult(id,next.kind,'UNAVAILABLE','Не получено подтверждение в текущем сеансе. Архив и модель не подставлены.')),id==='FS_LESEN'||id==='INITIALISIERUNG'?10000:3500)
@@ -199,9 +223,9 @@ export default function Dme31Session({linked,renderJobs,engineModel,startBlocked
   (!observed||result.run!==observed.run||result.epoch&&!epochs.some(e=>String(e)===result.epoch))
  const foreignModel=result?.kind==='MODEL'&&result.run&&result.run!==engineModel?.run
  const currentResult=staleNative||foreignModel?null:result
- const discovery=discoverDisJobs(catalog,{linked,selected,run:session.current,busy:busy||!!busyJobId,training:!!trainer,local:trainer?.local,coInput,engineModel})
+ const discovery=discoverDisJobs(catalog,{linked,selected,run:session.current,busy:busy||!!busyJobId,training:!!trainer,local:trainer?.local,coInput,engineModel,reply:observed})
   .map(j=>startBlocked&&j.id==='INITIALISIERUNG'?{...j,available:false,reason:'Сначала завершите сеанс карт.'}:j)
- const planReport=observed?.run&&!trainer?disCurrentReport(observed,observed.run,epochFloor.current):null
+ const planReport=trainer?null:qualifiedLoad
  const evidence=planReport?{run:planReport.run,epoch:planReport.epoch,samples:planReport.samples.flatMap(s=>{
   const stamp=planStamp.current.get(s.job)
   return stamp&&stamp.epoch===planReport.epoch&&stamp.tick===s.responseTick?[{...s,receivedAt:stamp.at}]:[]
@@ -224,7 +248,7 @@ export default function Dme31Session({linked,renderJobs,engineModel,startBlocked
   tools:{onShortTest:linked&&selected&&!startBlocked&&!busy&&!session.current&&!trainer?()=>execJob('INITIALISIERUNG'):undefined,
    onFaults:()=>show('Ошибки'),onValues:()=>show('Текущие значения'),onPlan:()=>show('Тест-план'),plan:<GuidedPlan {...planProps} embedded/>,
    onExport:canExport()?exportReport:undefined,onEnd:linked&&!!session.current&&!busy?()=>execJob('DIAGNOSE_ENDE'):undefined,
-   connected:!!id,training:{active:!!trainer,canStart:!trainer&&!session.current&&!busy&&!busyJobId,onStart:beginTraining,onReset:resetTraining,
+   connected:!!id,modelLoad:engineModel&&!trainer?disEngineModelRead(diagnosticLoadJob,engineModel):undefined,training:{active:!!trainer,canStart:!trainer&&!session.current&&!busy&&!busyJobId,onStart:beginTraining,onReset:resetTraining,
     coInput:{value:coInput,onChange:changeCo}}}
  }
  const currentText=current.length?'Свежие ответы получены':'Свежих ответов нет'

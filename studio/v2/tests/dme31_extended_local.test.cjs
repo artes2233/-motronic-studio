@@ -16,7 +16,7 @@ test('all 34 catalog positions resolve solely to an explicit supported source cl
  const jobs=discoverDisJobs(catalog,c)
  assert.equal(jobs.length,34)
  assert.deepEqual(Object.fromEntries([...new Set(jobs.map(j=>j.kind))].map(k=>[k,jobs.filter(j=>j.kind===k).length])),
-  {LIFECYCLE:2,METADATA:1,SIMULATED:18,NATIVE_VM:10,ARCHIVE:1,MODEL:2})
+  {LIFECYCLE:2,METADATA:1,SIMULATED:18,NATIVE_VM:10,ARCHIVE:1,MODEL:1,BLOCKED:1})
  assert.ok(localJobs.every(id=>jobs.some(j=>j.id===id&&j.kind==='SIMULATED'&&!j.available)))
  assert.ok(jobs.filter(j=>j.kind==='MODEL').every(j=>j.available))
  assert.ok(discoverDisJobs(catalog,{...c,engineModel:null}).filter(j=>j.kind==='MODEL').every(j=>!j.available))

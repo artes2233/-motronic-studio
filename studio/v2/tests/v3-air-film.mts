@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {stepV3Air,stepV3Film} from '../editor/src/v3AirFilm.ts'
+import {stepV3Air,stepV3Film,v3ManualBrakeNm} from '../editor/src/v3AirFilm.ts'
 import {v3Window} from '../editor/src/stockVmObservations.ts'
 import {startOperation} from '../editor/src/b25Prestart.ts'
 test('mass and MAF lag at standstill, crank and pedal changes',()=>{
@@ -47,4 +47,31 @@ test('V3 profile validates fresh same-run attached fields; OFF/new run and stric
  assert.equal(v3Window({...v,done:true}),null);assert.equal(v3Window({...v,frame:null}),null);assert.equal(v3Window({...v,run:'b'.repeat(32)}),null)
  assert.equal(v3Window({...v,frame:{...f,model:{...model,v3AirFilm:{...model.v3AirFilm,cylinderFuelGs:.3}}}}),null)
  assert.equal(v3Window({...v,frame:{...f,model:{...model,v3AirFilm:{...model.v3AirFilm,airInGs:.1}}}}),null)
+})
+
+test('continuous manual V3 load preserves the 0..50% range and full endpoint at all shaft speeds',()=>{
+ for(const rpm of [0,50,280,500,900,1500,6800]){
+  const k=Math.min(1,(rpm/900)**1.2)
+  for(let pct=0;pct<=50;pct++)assert.equal(v3ManualBrakeNm(pct,rpm),pct/100*18*k)
+  assert.equal(v3ManualBrakeNm(100,rpm),135.5*k)
+  assert(Math.abs(v3ManualBrakeNm(50+1e-6,rpm)-v3ManualBrakeNm(50,rpm))<1e-5)
+  for(let pct=1;pct<=100;pct++)assert(v3ManualBrakeNm(pct,rpm)>=v3ManualBrakeNm(pct-1,rpm))
+ }
+ for(const [p,r] of [[NaN,500],[25,Infinity],[-1,700],[101,700],[25,-1],[25,6801]])assert.throws(()=>v3ManualBrakeNm(p,r))
+})
+
+test('stopped shaft: no phantom pedal flow at equilibrium; sensor tail and manifold refill remain',()=>{
+ for(const [iat,ect] of [[20,82],[-20,-20],[20,-20]]){
+  let x=null
+  for(const pedal of [0,5,100,0])for(const valve of [0,100,0]){
+   x=stepV3Air(x,0,pedal,valve,iat,ect,.01)
+   assert.equal(x.pressurePa,101325);assert.equal(x.throttleGs,0);assert.equal(x.iacGs,0);assert.equal(x.mafGs,0)
+  }
+  const tail=stepV3Air({...x,mafGs:4},0,100,100,iat,ect,.01)
+  assert(Math.abs(tail.mafGs-4*Math.exp(-.01/.025))<1e-12);assert.equal(tail.freshGs,0)
+  const pumped=stepV3Air(x,600,0,60,iat,ect,.04)
+  const stopped=stepV3Air(pumped,0,0,60,iat,ect,.01)
+  assert(stopped.massKg>pumped.massKg&&stopped.freshGs>0&&stopped.cylinderGs===0)
+  assert(Math.abs(stopped.residualG)<1e-7)
+ }
 })

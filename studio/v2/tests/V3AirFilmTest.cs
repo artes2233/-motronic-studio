@@ -10,6 +10,20 @@ internal static class V3AirFilmTest {
    .Select(x=>x.ToString(CultureInfo.InvariantCulture)))).Split(' '));
  }
  static void Main(){
+  foreach(double rpm in new[]{0.0,250,500,900,6500}){
+   double k=Math.Min(1,Math.Pow(rpm/900,1.2));
+   for(int pct=0;pct<=50;pct++)Check(V3AirFilm.ManualBrakeNm(pct,rpm)==pct/100.0*18*k,"lower half preserved");
+   Check(V3AirFilm.ManualBrakeNm(100,rpm)==135.5*k,"upper endpoint preserved");
+   Check(V3AirFilm.ManualBrakeNm(50.000001,rpm)-V3AirFilm.ManualBrakeNm(50,rpm)<.00001,"no jump at 50%");
+  }
+  var rest=V3AirFilm.StepAir(null,0,100,100,20,82,.01);
+  Check(rest.FreshGs==0&&rest.PressurePa==101325&&rest.MafGs==0,"no endpoint false airflow at KOEO");
+  rest.MafGs=4;
+  var tail=V3AirFilm.StepAir(rest,0,100,100,20,82,.01);
+  Check(tail.FreshGs==0&&Math.Abs(tail.MafGs-4*Math.Exp(-.01/.025))<1e-12,"sensor tail");
+  var pumped=V3AirFilm.StepAir(rest,600,0,60,20,82,.04);
+  var stoppedAir=V3AirFilm.StepAir(pumped,0,0,60,20,82,.01);
+  Check(stoppedAir.ManifoldMassKg>pumped.ManifoldMassKg&&stoppedAir.FreshGs>0&&stoppedAir.CylinderGs==0,"stopped refill");
   var a=V3AirFilm.StepAir(null,840,0,36,20,82,.01);
   var b=V3AirFilm.StepAir(a,840,20,36,20,82,.01);
   Check(a.PressurePa<101325&&a.CylinderGs>0&&b.MafGs<b.FreshGs&&b.FreshGs==b.ThrottleGs+b.IacGs,"manifold / sum / filter");
