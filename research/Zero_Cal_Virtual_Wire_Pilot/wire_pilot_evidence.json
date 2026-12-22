@@ -1,0 +1,314 @@
+{
+  "scope": "software virtual line, no real K-Line / physical ECU",
+  "model_hz": 12000000,
+  "firmware_sha": "f0ddb26d396827a4e8e8911abcc824057a2149f74b69284499ce6bb1d63f88fb",
+  "mask_sha": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+  "source_commit": "ab4c44e031e0f3ff92ed33898644e4129d1d7fd2",
+  "readback": null,
+  "write_commands": 0,
+  "trials": {
+    "nominal_14400_8N1": {
+      "log_sha256": "a5cd9767147fbc5cd4d9e33285c5888d9368bdbd2d93da1f9cbaec1f47f8452b",
+      "counts": {
+        "WIRE": 6,
+        "GUEST_RX_BAD": 1,
+        "GUEST_RX_ABORT_CONFIG": 1,
+        "HOST_TX_DONE": 1,
+        "WIRE_END": 1
+      },
+      "uart_before_start": [
+        "WIRE 160488 59871 14 12 0 0 0 0",
+        "WIRE 160496 59874 14 128 0 12 0 0",
+        "WIRE 160504 59877 17 9 0 32780 0 0",
+        "WIRE 164892 8875 14 0 9 32780 0 0",
+        "WIRE 164906 8880 14 128 9 32768 0 0",
+        "WIRE 164920 8885 17 27 9 32768 0 0"
+      ],
+      "summary": {
+        "HOST_TX_DONE": [
+          "HOST_TX_DONE 160520 168854 165"
+        ],
+        "GUEST_RX": [],
+        "GUEST_RX_BAD": [
+          "GUEST_RX_BAD 160520 162496 120"
+        ],
+        "GUEST_RX_ABORT_CONFIG": [
+          "GUEST_RX_ABORT_CONFIG 163854 164894 9 32768"
+        ],
+        "FW_ROUTE": [],
+        "VM_FAULT": [],
+        "WIRE_END": [
+          "WIRE_END 207840002 1 0 2 0 0"
+        ]
+      }
+    },
+    "derived_framing_no_echo": {
+      "log_sha256": "36256ab2246197ff6cd6c1702ab2f33ddfb20aa69e0da16c5f6cb985f221a848",
+      "counts": {
+        "WIRE": 4030,
+        "GUEST_RX": 6,
+        "HOST_TX_DONE": 6,
+        "GUEST_SBUF_READ": 6,
+        "GUEST_TX_START": 2012,
+        "PEER_RX": 2012,
+        "GUEST_TX_DONE": 2012,
+        "FW_ROUTE": 10,
+        "WIRE_END": 1
+      },
+      "uart_before_start": [
+        "WIRE 160488 59871 14 12 0 0 0 0",
+        "WIRE 160496 59874 14 128 0 12 0 0",
+        "WIRE 160504 59877 17 9 0 32780 0 0",
+        "WIRE 164892 8875 14 0 9 32780 0 0",
+        "WIRE 164906 8880 14 128 9 32768 0 0",
+        "WIRE 164920 8885 17 27 9 32768 0 0"
+      ],
+      "summary": {
+        "HOST_TX_DONE": [
+          "HOST_TX_DONE 160520 162600 165",
+          "HOST_TX_DONE 23808000 23808176 82",
+          "HOST_TX_DONE 23820000 23820176 44",
+          "HOST_TX_DONE 23832000 23832176 88",
+          "HOST_TX_DONE 23844000 23844176 1",
+          "HOST_TX_DONE 23856000 23856176 39"
+        ],
+        "GUEST_RX": [
+          "GUEST_RX 160520 162496 165 9 32780 208 0",
+          "GUEST_RX 23808000 23808168 82 11 32768 16 0",
+          "GUEST_RX 23820000 23820168 44 11 32768 16 0",
+          "GUEST_RX 23832000 23832168 88 11 32768 16 0",
+          "GUEST_RX 23844000 23844168 1 11 32768 16 0",
+          "GUEST_RX 23856000 23856168 39 11 32768 16 0"
+        ],
+        "GUEST_RX_BAD": [],
+        "GUEST_RX_ABORT_CONFIG": [],
+        "FW_ROUTE": [
+          "FW_ROUTE 23812250 64151 1 82",
+          "FW_ROUTE 23812288 64164 1 82",
+          "FW_ROUTE 23824892 64151 1 44",
+          "FW_ROUTE 23824930 64164 1 44",
+          "FW_ROUTE 23832966 64151 1 88",
+          "FW_ROUTE 23833004 64164 1 88",
+          "FW_ROUTE 23844320 64151 1 1",
+          "FW_ROUTE 23844358 64164 1 1",
+          "FW_ROUTE 23857374 64151 1 39",
+          "FW_ROUTE 23857412 64164 1 39"
+        ],
+        "VM_FAULT": [],
+        "WIRE_END": [
+          "WIRE_END 36000002 6 6 0 2012 0"
+        ]
+      }
+    },
+    "shared_line_early_request": {
+      "log_sha256": "120e242a811f0511fc7a15e57369d1d041a7fd488a763da54e89adee13dcdaf9",
+      "counts": {
+        "WIRE_WATCHED_RAM": 1,
+        "WIRE": 8,
+        "GUEST_RX": 2,
+        "HOST_TX_DONE": 1,
+        "GUEST_SBUF_READ": 1,
+        "GUEST_TX_START": 1,
+        "GUEST_ECHO_RX": 1,
+        "PEER_RX": 1,
+        "GUEST_TX_DONE": 1,
+        "VM_FAULT": 1
+      },
+      "uart_before_start": [
+        "WIRE 160488 59871 14 12 0 0 0 0",
+        "WIRE 160496 59874 14 128 0 12 0 0",
+        "WIRE 160504 59877 17 9 0 32780 0 0",
+        "WIRE 164892 8875 14 0 9 32780 0 0",
+        "WIRE 164906 8880 14 128 9 32768 0 0",
+        "WIRE 164920 8885 17 27 9 32768 0 0"
+      ],
+      "summary": {
+        "HOST_TX_DONE": [
+          "HOST_TX_DONE 160520 162600 165"
+        ],
+        "GUEST_RX": [
+          "GUEST_RX 160520 162496 165 9 32780 208 0",
+          "GUEST_RX 23808000 23808168 82 11 32768 16 0"
+        ],
+        "GUEST_RX_BAD": [],
+        "GUEST_RX_ABORT_CONFIG": [],
+        "FW_ROUTE": [],
+        "VM_FAULT": [
+          "VM_FAULT cycle=23808170 pc=0x0 reset=0 watchdog=0 drops=0 overruns=1 collisions=0"
+        ],
+        "WIRE_END": []
+      }
+    },
+    "shared_line_interleaved_request": {
+      "log_sha256": "ce789e5ff8e25ad2624634bcd3371a297751db737df1c96d28dcffedae41d83b",
+      "counts": {
+        "WIRE_WATCHED_RAM": 1,
+        "WIRE": 12,
+        "GUEST_RX": 2,
+        "HOST_TX_DONE": 2,
+        "GUEST_SBUF_READ": 3,
+        "GUEST_TX_START": 3,
+        "GUEST_ECHO_RX": 3,
+        "PEER_RX": 3,
+        "GUEST_TX_DONE": 3,
+        "VM_FAULT": 1
+      },
+      "uart_before_start": [
+        "WIRE 160488 59871 14 12 0 0 0 0",
+        "WIRE 160496 59874 14 128 0 12 0 0",
+        "WIRE 160504 59877 17 9 0 32780 0 0",
+        "WIRE 164892 8875 14 0 9 32780 0 0",
+        "WIRE 164906 8880 14 128 9 32768 0 0",
+        "WIRE 164920 8885 17 27 9 32768 0 0"
+      ],
+      "summary": {
+        "HOST_TX_DONE": [
+          "HOST_TX_DONE 160520 162600 165",
+          "HOST_TX_DONE 23824912 23825088 82"
+        ],
+        "GUEST_RX": [
+          "GUEST_RX 160520 162496 165 9 32780 208 0",
+          "GUEST_RX 23824912 23825080 82 11 32768 16 0"
+        ],
+        "GUEST_RX_BAD": [],
+        "GUEST_RX_ABORT_CONFIG": [],
+        "FW_ROUTE": [],
+        "VM_FAULT": [
+          "VM_FAULT cycle=23825378 pc=0x0 reset=0 watchdog=0 drops=0 overruns=1 collisions=0"
+        ],
+        "WIRE_END": []
+      }
+    },
+    "shared_line_no_request": {
+      "log_sha256": "a20dd5eb49efdbe98c12e486ebb0b18491a49dcb31e6da35b75b791f3273f914",
+      "counts": {
+        "WIRE_WATCHED_RAM": 1,
+        "WIRE": 3974,
+        "GUEST_RX": 1,
+        "HOST_TX_DONE": 1,
+        "GUEST_SBUF_READ": 1984,
+        "GUEST_TX_START": 1984,
+        "GUEST_ECHO_RX": 1984,
+        "PEER_RX": 1984,
+        "GUEST_TX_DONE": 1984,
+        "WIRE_END": 1
+      },
+      "uart_before_start": [
+        "WIRE 160488 59871 14 12 0 0 0 0",
+        "WIRE 160496 59874 14 128 0 12 0 0",
+        "WIRE 160504 59877 17 9 0 32780 0 0",
+        "WIRE 164892 8875 14 0 9 32780 0 0",
+        "WIRE 164906 8880 14 128 9 32768 0 0",
+        "WIRE 164920 8885 17 27 9 32768 0 0"
+      ],
+      "summary": {
+        "HOST_TX_DONE": [
+          "HOST_TX_DONE 160520 162600 165"
+        ],
+        "GUEST_RX": [
+          "GUEST_RX 160520 162496 165 9 32780 208 0"
+        ],
+        "GUEST_RX_BAD": [],
+        "GUEST_RX_ABORT_CONFIG": [],
+        "FW_ROUTE": [],
+        "VM_FAULT": [],
+        "WIRE_END": [
+          "WIRE_END 36000004 1 1985 0 1984 0 0"
+        ]
+      }
+    },
+    "key_on_no_crank": {
+      "log_sha256": "ad1c65d176404674c828da0867df9c27c50c649f13db79803489c1b2898ad7d6",
+      "counts": {
+        "WIRE_WATCHED_RAM": 1,
+        "WIRE": 6,
+        "GUEST_RX": 1,
+        "HOST_TX_DONE": 1,
+        "WIRE_END": 1
+      },
+      "uart_before_start": [
+        "WIRE 160488 59871 14 12 0 0 0 0",
+        "WIRE 160496 59874 14 128 0 12 0 0",
+        "WIRE 160504 59877 17 9 0 32780 0 0",
+        "WIRE 164892 8875 14 0 9 32780 0 0",
+        "WIRE 164906 8880 14 128 9 32768 0 0",
+        "WIRE 164920 8885 17 27 9 32768 0 0"
+      ],
+      "summary": {
+        "HOST_TX_DONE": [
+          "HOST_TX_DONE 160520 162600 165"
+        ],
+        "GUEST_RX": [
+          "GUEST_RX 160520 162496 165 9 32780 208 0"
+        ],
+        "GUEST_RX_BAD": [],
+        "GUEST_RX_ABORT_CONFIG": [],
+        "FW_ROUTE": [],
+        "VM_FAULT": [],
+        "WIRE_END": [
+          "WIRE_END 42240020 1 1 0 0 0 0"
+        ]
+      }
+    }
+  },
+  "alternate_profiles": {
+    "2400_at_12MHz_nominal": {
+      "log_sha256": "981d3c1a80194a6d78446a52cf89803c59ae415273713c37f408bd5643713261",
+      "events": [
+        "WIRE 160488 59871 14 77 0 0 0 0",
+        "WIRE 160496 59874 14 128 0 77 0 0",
+        "WIRE 160504 59877 17 9 0 32845 0 0",
+        "WIRE 164892 8875 14 0 9 32845 0 0",
+        "GUEST_RX_ABORT_CONFIG 160520 164894 9 32768",
+        "WIRE 164906 8880 14 128 9 32768 0 0",
+        "WIRE 164920 8885 17 27 9 32768 0 0",
+        "HOST_TX_DONE 160520 210520 165",
+        "WIRE_END 36000004 1 0 1 0 0"
+      ]
+    },
+    "2400_at_12MHz_observed_divider": {
+      "log_sha256": "01e49614e458a5b53248841c53e5963bfb06c2a7da9854ff903ebe623f3e9291",
+      "events": [
+        "WIRE 160488 59871 14 77 0 0 0 0",
+        "WIRE 160496 59874 14 128 0 77 0 0",
+        "WIRE 160504 59877 17 9 0 32845 0 0",
+        "WIRE 164892 8875 14 0 9 32845 0 0",
+        "GUEST_RX_ABORT_CONFIG 160520 164894 9 32768",
+        "WIRE 164906 8880 14 128 9 32768 0 0",
+        "WIRE 164920 8885 17 27 9 32768 0 0",
+        "HOST_TX_DONE 160520 173000 165",
+        "WIRE_END 36000004 1 0 1 0 0"
+      ]
+    },
+    "14400_at_8MHz_nominal": {
+      "log_sha256": "f81eff3256f514883a99518f6aa84523ee90d8f08143a0bf2d3f85bbfbf55064",
+      "events": [
+        "WIRE 160488 59871 14 12 0 0 0 0",
+        "WIRE 160496 59874 14 128 0 12 0 0",
+        "WIRE 160504 59877 17 9 0 32780 0 0",
+        "GUEST_RX 160520 162496 140 9 32780 208",
+        "GUEST_RX_BAD 162744 164720 112",
+        "WIRE 164892 8875 14 0 9 32780 0 0",
+        "WIRE 164906 8880 14 128 9 32768 0 0",
+        "WIRE 164920 8885 17 27 9 32768 0 0",
+        "HOST_TX_DONE 160520 166076 165",
+        "WIRE_END 2560010 1 1 1 0 0"
+      ]
+    },
+    "2400_at_8MHz_nominal": {
+      "log_sha256": "4314da2c97eeb03c65a159cfcef0bef9feadd4a6e5498cbf5c514006d1616852",
+      "events": [
+        "WIRE 160488 59871 14 77 0 0 0 0",
+        "WIRE 160496 59874 14 128 0 77 0 0",
+        "WIRE 160504 59877 17 9 0 32845 0 0",
+        "WIRE 164892 8875 14 0 9 32845 0 0",
+        "GUEST_RX_ABORT_CONFIG 160520 164894 9 32768",
+        "WIRE 164906 8880 14 128 9 32768 0 0",
+        "WIRE 164920 8885 17 27 9 32768 0 0",
+        "HOST_TX_DONE 160520 193854 165",
+        "WIRE_END 2560010 1 0 1 0 0"
+      ]
+    }
+  },
+  "zero2400_sha": "e62e9639cb24aa6c75d82a887851bebdf4169a388ce93aae2631c212c6382184"
+}

@@ -1,0 +1,61 @@
+{
+  "schema": "motronic-b25-starter-gate/v1",
+  "scope": "fresh ordinary stock virtual starts, not actual hot restart",
+  "clockHz": 12000000,
+  "source": "ordinary S window D4 predicate aggregate only",
+  "thresholdRule": "strict unsigned D4 > 237; no degrees conversion",
+  "runs": [
+    {
+      "airModelC": 0,
+      "initialCoolantModelC": 82,
+      "normalWindowCount": 167,
+      "qualifiedCrankWindows": 11,
+      "qualifiedLaterWindows": 114,
+      "crankWindowsAboveRequiredD4": 0,
+      "laterWindowsAboveRequiredD4": 0,
+      "targetReads": [],
+      "positiveControls": [
+        1,
+        2,
+        28,
+        29,
+        30
+      ]
+    },
+    {
+      "airModelC": 20,
+      "initialCoolantModelC": 82,
+      "normalWindowCount": 167,
+      "qualifiedCrankWindows": 11,
+      "qualifiedLaterWindows": 114,
+      "crankWindowsAboveRequiredD4": 0,
+      "laterWindowsAboveRequiredD4": 0,
+      "targetReads": [],
+      "positiveControls": [
+        1,
+        2,
+        28,
+        29,
+        30
+      ]
+    },
+    {
+      "airModelC": 50,
+      "initialCoolantModelC": 82,
+      "normalWindowCount": 167,
+      "qualifiedCrankWindows": 11,
+      "qualifiedLaterWindows": 114,
+      "crankWindowsAboveRequiredD4": 0,
+      "laterWindowsAboveRequiredD4": 0,
+      "targetReads": [],
+      "positiveControls": [
+        1,
+        2,
+        28,
+        29,
+        30
+      ]
+    }
+  ],
+  "note": "No BF byte was read, no coolant override, no RAW values or UART. Outcome reflects completed windows, not every in-window firmware instruction."
+}

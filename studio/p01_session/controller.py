@@ -5,7 +5,7 @@ from copy import deepcopy
 from p02_adapter import P02Plant, MODEL_ID
 from cpu_adapter import Expected, validate, SCOPE, CLOCK, TTL_NS, STEP, integer
 
-NATIVE = 'B25_R3_WARM_FIXED_LOAD_TRANSIENT_ABA_15'
+from native_join import PROFILE as NATIVE, blocked_native
 class Fault(Exception):
     def __init__(self, code, http=409):
         self.code, self.http = code, http
@@ -70,8 +70,7 @@ class Studio:
             if route=='open':
                 require(type(body) is dict and set(body)=={'profile'}, 'PROFILE_REQUIRED',400)
                 if body['profile'] in ('native',NATIVE):
-                    return 409, blank('BLOCKED_NATIVE_PROFILE',run_id=None,source=None,
-                        reason='0E1_FIXED_LOAD_0_AIR_20',profile=NATIVE,profile_confirmed=False)
+                    return 409, blank('BLOCKED_NATIVE_PROFILE', **blocked_native())
                 require(body['profile']=='model','UNKNOWN_PROFILE',400)
                 require(self.device is None,'ALREADY_OPEN')
                 device = P02Plant(self.cv, self._publish, self._terminal)

@@ -1,0 +1,40 @@
+{
+  "scope": "OFFLINE B25 VM + SYNTHETIC SHADOW PLANT; UNKNOWN PHYSICAL CALIBRATION",
+  "windows_per_run": 588,
+  "load_slots_start_inclusive_end_exclusive": [
+    338,
+    488
+  ],
+  "feedback_delay_slots": 1,
+  "identical_observations_and_inputs_through_first_loaded_step": true,
+  "pre_digest": "af058039c0135e210babc5ce23a32d5d058124b2c7b6bb195ef9e92e63e963bf",
+  "frozen": {
+    "min_model_rpm": 728.0,
+    "loaded_tail_model_rpm_mean": 728.0,
+    "loaded_tail_cd_rpm": [
+      720,
+      720
+    ],
+    "learned_warm_logical_difference": 0.08665013574585942,
+    "counts": {
+      "fuel_accepts": 762,
+      "hso0_timer_edges": 3042
+    },
+    "clean_off": true
+  },
+  "live_shadow": {
+    "min_model_rpm": 747.973,
+    "loaded_tail_model_rpm_mean": 749.85176,
+    "loaded_tail_cd_rpm": [
+      720,
+      720
+    ],
+    "learned_warm_logical_difference": 0.08665013574585942,
+    "counts": {
+      "fuel_accepts": 773,
+      "hso0_timer_edges": 3090
+    },
+    "clean_off": true
+  },
+  "worker_sha256": "4d86fdcded97679423ffded867e9201dcf07dd11d56e348c7d2534209a87540c"
+}

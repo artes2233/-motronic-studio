@@ -1,0 +1,205 @@
+{
+  "schema": "m50-reference-intake/1",
+  "assessment": {
+    "id": null,
+    "rpm_metrics": {
+      "period": null,
+      "jitter": null,
+      "baseline": null,
+      "load": null,
+      "recovery": null,
+      "band": null,
+      "onset": null,
+      "settle": null
+    },
+    "window_guards": {
+      "min_load_step_Nm": null,
+      "rest_load_band_Nm": null,
+      "pedal_spread_pct": null,
+      "iat_spread_degC": null,
+      "ect_spread_degC": null
+    }
+  },
+  "captures": [
+    {
+      "run": null,
+      "acquisition": null,
+      "split": "calibration",
+      "engine": "M50B25",
+      "engine_id": null,
+      "origin": null,
+      "firmware_sha256": null,
+      "instrument": null,
+      "mode": "warm_idle_load_step",
+      "clock": null,
+      "timebase": "monotonic_elapsed_s",
+      "csv": "calibration.csv",
+      "channels": {
+        "rpm": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "rpm",
+          "source_unit": "rpm",
+          "conversion": "identity",
+          "quantity": "observed_speed",
+          "nominal_hz": null
+        },
+        "iat": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "degC",
+          "source_unit": "degC",
+          "conversion": "identity",
+          "quantity": "intake_air_temperature",
+          "nominal_hz": null
+        },
+        "ect": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "degC",
+          "source_unit": "degC",
+          "conversion": "identity",
+          "quantity": "coolant_temperature",
+          "nominal_hz": null
+        },
+        "load": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "Nm",
+          "source_unit": "Nm",
+          "conversion": "identity",
+          "quantity": "measured_load_torque",
+          "nominal_hz": null
+        },
+        "pedal": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "pct",
+          "source_unit": "pct",
+          "conversion": "identity",
+          "quantity": "measured_pedal_position",
+          "nominal_hz": null
+        },
+        "injector_pulse": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "ms",
+          "source_unit": "ms",
+          "conversion": "identity",
+          "quantity": "measured_edge_pair",
+          "edges": [
+            "injector_open",
+            "injector_close"
+          ]
+        },
+        "coil_dwell": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "ms",
+          "source_unit": "ms",
+          "conversion": "identity",
+          "quantity": "measured_edge_pair",
+          "edges": [
+            "dwell_start",
+            "dwell_end"
+          ]
+        }
+      },
+      "events": {
+        "definition": "observed_load_edges",
+        "step_s": null,
+        "release_s": null
+      }
+    },
+    {
+      "run": null,
+      "acquisition": null,
+      "split": "holdout",
+      "engine": "M50B25",
+      "engine_id": null,
+      "origin": null,
+      "firmware_sha256": null,
+      "instrument": null,
+      "mode": "warm_idle_load_step",
+      "clock": null,
+      "timebase": "monotonic_elapsed_s",
+      "csv": "holdout.csv",
+      "channels": {
+        "rpm": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "rpm",
+          "source_unit": "rpm",
+          "conversion": "identity",
+          "quantity": "observed_speed",
+          "nominal_hz": null
+        },
+        "iat": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "degC",
+          "source_unit": "degC",
+          "conversion": "identity",
+          "quantity": "intake_air_temperature",
+          "nominal_hz": null
+        },
+        "ect": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "degC",
+          "source_unit": "degC",
+          "conversion": "identity",
+          "quantity": "coolant_temperature",
+          "nominal_hz": null
+        },
+        "load": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "Nm",
+          "source_unit": "Nm",
+          "conversion": "identity",
+          "quantity": "measured_load_torque",
+          "nominal_hz": null
+        },
+        "pedal": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "pct",
+          "source_unit": "pct",
+          "conversion": "identity",
+          "quantity": "measured_pedal_position",
+          "nominal_hz": null
+        },
+        "injector_pulse": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "ms",
+          "source_unit": "ms",
+          "conversion": "identity",
+          "quantity": "measured_edge_pair",
+          "edges": [
+            "injector_open",
+            "injector_close"
+          ]
+        },
+        "coil_dwell": {
+          "source_channel": null,
+          "clock": null,
+          "unit": "ms",
+          "source_unit": "ms",
+          "conversion": "identity",
+          "quantity": "measured_edge_pair",
+          "edges": [
+            "dwell_start",
+            "dwell_end"
+          ]
+        }
+      },
+      "events": {
+        "definition": "observed_load_edges",
+        "step_s": null,
+        "release_s": null
+      }
+    }
+  ]
+}

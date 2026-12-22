@@ -68,12 +68,16 @@ internal sealed class ApproxM50 : IM50Plant {
  internal ApproxM50(int[] table){ntc=(int[])table.Clone();Rpm=900;Ect=82;}
  static double Clamp(double v,double a,double b){return Math.Max(a,Math.Min(b,v));}
  public void Set(int pedal,int intake){Data.Need(pedal>=0&&pedal<=100&&intake>=0&&intake<=50,"Вне модельных границ");Tps=pedal;Ambient=intake;}
- internal void Step(double dt,double? verifiedSpark){
+ internal void Step(double dt,double? verifiedSpark,V3ColdIac.Command? coldIdle=null){
   dt=Clamp(dt,.001,.1);Time+=dt;Running=Ignition&&Rpm>350;
   double warm=Clamp((Ect-10)/60.0,0,1), target=1150*(1-warm)+850*warm, baseIacv=68*(1-warm)+28*warm,kick=0;
   bool useVmIac=IacHypothesis!=0&&iacBalance.HasValue&&Running&&Tps<3&&Ect>=75&&Ect<=95;
   IdleControl=useVmIac?"VM_LOGIC_EXPERIMENT":IacHypothesis==0?"MODEL_LEGACY":"MODEL_FALLBACK";
-  if(useVmIac){
+  if(coldIdle.HasValue&&!Starter&&Ect>=-30&&Ect<75&&Running&&Tps<3){
+   Data.Need(V3Model&&V3WithLg1&&GeometricStart&&UncalibratedCoupling&&HoldRpm==0,
+    "Команда холодного РХХ не соответствует опыту V3/LG1");
+   Iacv+=(coldIdle.Value.Opening-Iacv)*(1-Math.Exp(-dt/V3ColdIac.ApertureLagS));IdleControl=V3ColdIac.ActiveLabel;
+  }else if(useVmIac){
    // Offset .2896 is a reference from a fixed-input VM trace, not an OEM calibration.
    double desired=Clamp(.5+IacHypothesis*.85*(iacBalance.Value-.2896),0,1)*100;
    Iacv+=(desired-Iacv)*(1-Math.Exp(-dt/.18));

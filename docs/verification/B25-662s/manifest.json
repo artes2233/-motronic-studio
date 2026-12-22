@@ -1,0 +1,31 @@
+{
+  "run": "379fd460737e448591f19fd50b51a57e",
+  "ui_pid": 12504,
+  "source_commit": "70f23055d0b7d2329079bcda3956cd8ccc26c70f",
+  "source_digests": {
+    "raw_archive_sha256": "30c58b8354cc1d6414cea9391ffc0651a82a9a1c61142e4a59bb3abd6599d665",
+    "primary_receipt_sha256": "176d4a30a64887eb27c67ac5fd2050debf026be1d652d140de2f0f4677667c5c",
+    "applied_slot_receipt_sha256": "fadf8f62a3d51f0a05d1067b7ca12d82e4421736011352555d08302abefa6343",
+    "run_wrapper_receipt_sha256": "e86d182ac9a9512ed42cba6f02ea973abc92c1111f3f4a539069ccc1f55777fd",
+    "profile_receipt_sha256": "72132d6925457a6bf14c506e0ab4d4c1738fc58a6308a4235b129494cd297585",
+    "rom_sha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+    "studio_sha256": "7edc6b88d63d96bff7170ed48b8030ebe0cb861b3891a0c7654ae495749547b2",
+    "worker_sha256": "2313cc1c81b1b1b8b6183b9bbf1a54ef797d29a03855edb4677572ce602fa4f4"
+  },
+  "delivery_files": {
+    "README.md": {
+      "bytes": 4975,
+      "sha256": "e6a3669b2dddea1542c6c7ee5d1834548f1a1346150257efa70b9be66a193d19"
+    },
+    "summary.json": {
+      "bytes": 4104,
+      "sha256": "1c6dd1519b44cb8b7dbe123a2dc4d069255eb5bc084eba09a156c445ee94080c"
+    },
+    "applied-mode-map-coverage.csv": {
+      "bytes": 74137,
+      "sha256": "f7d342f69dec35527d223c63e99580549dbd970298e5ea053ed3021972fb73a6"
+    }
+  },
+  "verified_source_member_count": 16,
+  "private_archived_inputs_omitted": true
+}

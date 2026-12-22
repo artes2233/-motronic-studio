@@ -16,6 +16,7 @@ internal static class Data {
  public const string B20="e211d46693c03002f74ff6abf4e817d5052e3d758e60141bd312881912644c44";
  public const string Cfaf="7eba438b820cc14dc31d2b2c44b36c021353f3b859ebb3239bb928cafa862f35";
  public const string Mask="5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8";
+ public const int OfflineBinMaxBytes=4*1024*1024;
  public const string Prg="e92eeb2b994374e2b6621f5ae73211724488f38ccac21206eea9a2353e5ee47b";
  public static JavaScriptSerializer Json() { return new JavaScriptSerializer{MaxJsonLength=1000000,RecursionLimit=32}; }
  public static byte[] Bounded(string path,int cap) {
@@ -23,6 +24,16 @@ internal static class Data {
    var length=s.Length; Need(length>=0&&length<=cap,"Размер файла вне допустимого диапазона");
    var b=new byte[(int)length]; int start=0;
    while(start<b.Length){int count=s.Read(b,start,b.Length-start);if(count==0)throw new IOException("Файл изменился при чтении");start+=count;}return b;
+  }
+ }
+ public static byte[] ReadOfflineBin(string path) {
+  using(var s=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)) {
+   long size=s.Length;
+   Need(size>0&&size<=OfflineBinMaxBytes,"Для офлайн-просмотра нужен непустой BIN не более 4 МиБ");
+   var b=new byte[(int)size];
+   for(int at=0;at<b.Length;){int count=s.Read(b,at,b.Length-at);if(count==0)throw new IOException("BIN изменился при чтении");at+=count;}
+   if(s.Length!=size||s.ReadByte()!=-1)throw new IOException("BIN изменился при чтении");
+   return b;
   }
  }
  public static string Sha(byte[] b){using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(b)).Replace("-","").ToLowerInvariant();}
@@ -60,9 +71,42 @@ internal sealed class Stock {
  public readonly byte[] Bytes;public readonly string Path,Hash,Key,Name;public readonly List<Map> Maps;public readonly List<Scalar> Scalars;
  public bool Known {get{return Maps!=null;}}
  public Stock(byte[] bytes,string path,string hash,string key,List<Map> maps,List<Scalar> scalars){
-  Bytes=bytes;Path=path;Hash=hash;Key=key;Maps=maps;Scalars=scalars??new List<Scalar>();Name=key=="b25"?"M50B25 · 7951":key=="b20"?"M50B20 · 405":key=="cfaf"?"CFAF · 405":"Неизвестный ROM";
+  Bytes=bytes;Path=path;Hash=hash;Key=key;Maps=maps;Scalars=scalars??new List<Scalar>();Name=key=="b25"?"M50B25 · 7951":key=="b20"?"M50B20 · 405":key=="cfaf"?"CFAF · 405":"Неизвестный BIN";
  }
  public int[] Cells(Map m){if(m.Synthetic)throw new InvalidOperationException();var a=new int[m.Rows*m.Cols];for(int i=0;i<a.Length;i++)a[i]=Bytes[m.Offset+i];return a;}
+}
+internal sealed class RawBinComparison {
+ public readonly int CommonBytes,ChangedCommon,OnlyCurrentTail,OnlyBaseTail;
+ public int ChangedTotal {get{return ChangedCommon+OnlyCurrentTail+OnlyBaseTail;}}
+ internal RawBinComparison(byte[] current,byte[] baseline){
+  CommonBytes=Math.Min(current.Length,baseline.Length);
+  for(int i=0;i<CommonBytes;i++)if(current[i]!=baseline[i])ChangedCommon++;
+  OnlyCurrentTail=current.Length-CommonBytes;OnlyBaseTail=baseline.Length-CommonBytes;
+ }
+ public string Summary {get{return String.Format(Data.Invariant,
+  "Общая часть: {0} / {1} байт различаются. Хвост открытого: {2} байт; хвост базы: {3} байт.",
+  ChangedCommon,CommonBytes,OnlyCurrentTail,OnlyBaseTail);}}
+}
+internal sealed class RawBinLine {
+ public readonly string FileOffset,Hex,Ascii;
+ public RawBinLine(byte[] bytes,int offset,int limit){
+  FileOffset="0x"+offset.ToString("X8",Data.Invariant);var hex=new StringBuilder(48);var ascii=new StringBuilder(16);
+  for(int i=offset;i<limit;i++){
+   if(i!=offset)hex.Append(' ');hex.Append(bytes[i].ToString("X2",Data.Invariant));
+   ascii.Append(bytes[i]>=32&&bytes[i]<=126?(char)bytes[i]:'.');
+  }
+  Hex=hex.ToString();Ascii=ascii.ToString();
+ }
+}
+internal static class RawBinView {
+ public const int PageBytes=256;
+ public static int PageCount(Stock image){return (image.Bytes.Length+PageBytes-1)/PageBytes;}
+ public static List<RawBinLine> Page(Stock image,int page){
+  Data.Need(page>=0&&page<PageCount(image),"Страница вне границ BIN");int start=page*PageBytes,stop=Math.Min(start+PageBytes,image.Bytes.Length);
+  var rows=new List<RawBinLine>(16);
+  for(int offset=start;offset<stop;offset+=16)rows.Add(new RawBinLine(image.Bytes,offset,Math.Min(offset+16,stop)));
+  return rows;
+ }
 }
 internal sealed class Catalog {
  readonly Dictionary<string,List<Map>> maps=new Dictionary<string,List<Map>>(StringComparer.Ordinal);
@@ -127,9 +171,12 @@ internal sealed class Catalog {
   return null;
  }
  public Stock Open(string path) {
-  var b=Data.Bounded(path,32768);Data.Need(b.Length==32768,"Нужен BIN размером ровно 32 768 байт");
-  var sha=Data.Sha(b);List<Map> list;List<Scalar> ss;string k;
-  maps.TryGetValue(sha,out list);scalars.TryGetValue(sha,out ss);keys.TryGetValue(sha,out k);
+  var b=Data.ReadOfflineBin(path);
+  var sha=Data.Sha(b);List<Map> list=null;List<Scalar> ss=null;string k=null;
+  // Do not infer a profile, choose a bank or look up a hash of a subimage.
+  if(b.Length==32768){
+   maps.TryGetValue(sha,out list);scalars.TryGetValue(sha,out ss);keys.TryGetValue(sha,out k);
+  }
   if(list!=null)foreach(var m in list){var body=new byte[m.Expected.Length];Array.Copy(b,m.Offset,body,0,body.Length);Data.Need(Data.Sha(body)==m.BodyHash&&body.Select(x=>(int)x).SequenceEqual(m.Expected),"Нет точного совпадения данных "+m.Address);}
   if(ss!=null)foreach(var p in ss)Data.Need(p.Value(b)==p.Expected,"Не совпадают байты поля "+p.Address);
   return new Stock(b,path,sha,k,list,ss);

@@ -1,0 +1,94 @@
+{
+  "read_ok": 0,
+  "write_commands": 0,
+  "valid_frame_selection_only": true,
+  "runs": [
+    {
+      "post_valid_telemetry_idle_cycles": 96,
+      "events": {
+        "HOST_TX_DONE": [
+          "HOST_TX_DONE 160520 162600 165",
+          "HOST_TX_DONE 23978554 23978730 82"
+        ],
+        "GUEST_RX": [
+          "GUEST_RX 160520 162496 165 9 32780 208 0",
+          "GUEST_RX 23978554 23978722 82 11 32768 16 0"
+        ],
+        "VM_FAULT": [
+          "VM_FAULT cycle=23978730 pc=0x0 reset=0 watchdog=0 drops=0 overruns=1 collisions=0"
+        ]
+      },
+      "counts": {
+        "WIRE_WATCHED_RAM": 1,
+        "WIRE": 58,
+        "GUEST_RX": 2,
+        "HOST_TX_DONE": 2,
+        "GUEST_SBUF_READ": 26,
+        "GUEST_TX_START": 26,
+        "GUEST_ECHO_RX": 26,
+        "PEER_RX": 26,
+        "GUEST_TX_DONE": 26,
+        "VM_FAULT": 1
+      },
+      "sha256": "3b7f71f5e2e4446da41acf6a75d5cc2577929dbbd3bd0aae9c0473b0d54073f7"
+    },
+    {
+      "post_valid_telemetry_idle_cycles": 160,
+      "events": {
+        "HOST_TX_DONE": [
+          "HOST_TX_DONE 160520 162600 165",
+          "HOST_TX_DONE 23978618 23978794 82"
+        ],
+        "GUEST_RX": [
+          "GUEST_RX 160520 162496 165 9 32780 208 0",
+          "GUEST_RX 23978618 23978786 82 11 32768 16 0"
+        ],
+        "VM_FAULT": [
+          "VM_FAULT cycle=23978796 pc=0x0 reset=0 watchdog=0 drops=0 overruns=1 collisions=0"
+        ]
+      },
+      "counts": {
+        "WIRE_WATCHED_RAM": 1,
+        "WIRE": 58,
+        "GUEST_RX": 2,
+        "HOST_TX_DONE": 2,
+        "GUEST_SBUF_READ": 26,
+        "GUEST_TX_START": 26,
+        "GUEST_ECHO_RX": 26,
+        "PEER_RX": 26,
+        "GUEST_TX_DONE": 26,
+        "VM_FAULT": 1
+      },
+      "sha256": "bae9b64d98b62380e0a8ab7f17de6b2c53e2429cf328f08e9993d9ba12f3410c"
+    },
+    {
+      "post_valid_telemetry_idle_cycles": 224,
+      "events": {
+        "HOST_TX_DONE": [
+          "HOST_TX_DONE 160520 162600 165",
+          "HOST_TX_DONE 23978682 23978858 82"
+        ],
+        "GUEST_RX": [
+          "GUEST_RX 160520 162496 165 9 32780 208 0",
+          "GUEST_RX 23978682 23978850 82 11 32768 16 0"
+        ],
+        "VM_FAULT": [
+          "VM_FAULT cycle=23978862 pc=0x0 reset=0 watchdog=0 drops=0 overruns=1 collisions=0"
+        ]
+      },
+      "counts": {
+        "WIRE_WATCHED_RAM": 1,
+        "WIRE": 58,
+        "GUEST_RX": 2,
+        "HOST_TX_DONE": 2,
+        "GUEST_SBUF_READ": 26,
+        "GUEST_TX_START": 26,
+        "GUEST_ECHO_RX": 26,
+        "PEER_RX": 26,
+        "GUEST_TX_DONE": 26,
+        "VM_FAULT": 1
+      },
+      "sha256": "253de7ea9e938720b15634d12d65ea0a871250d55b06165a342c6d47c25fec6b"
+    }
+  ]
+}

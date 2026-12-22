@@ -1,0 +1,162 @@
+{
+  "schema": "native-linux-b25-feedback-witness/v1",
+  "status": "CLOSED_LOOP_HYPOTHESIS_WITNESSED",
+  "platform": "Linux x86-64, not Windows/AppContainer",
+  "clockHz": 12000000,
+  "unchangedRuntime": true,
+  "applicationPin": "787af83f113aef4e3b09f7346b75f846a802b275",
+  "loadPlan": {
+    "stepOnSlot": 145,
+    "stepOffSlot": 183,
+    "requestedNm": 13
+  },
+  "pins": {
+    "observer": "7ec20ef43bd1aac06dc7a4dcc3084c33cea2815dab81b5a80d578fd26fa402d3",
+    "7951.bin": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+    "mask.bin": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+    "stand_zero.boot.csv": "416c503e269afee9b76a0995add82b8be6dce378fbaf6ba2fc8c5375ad69eb83",
+    "normal_dme31.json": "fdfaf316ae5ef8a31e0e59ce77fb63403aed41e9385a45f83698edb91124cf60"
+  },
+  "sourceClaims": {
+    "rpm": "S echoes RPM; guest CD separately",
+    "adc": "sent model values, not echoed by guest",
+    "combustion": "parameterized simulated shaft, not a physical measurement"
+  },
+  "control": {
+    "mode": "control",
+    "status": "CLEAN_OFF",
+    "completedNativeFrames": 220,
+    "forcedBootstrapFrames": 120,
+    "dynamicFrames": 100,
+    "cleanOff": true,
+    "nativeExitCode": 0,
+    "receiptComparisonHash": "b814f68646146af0ddacf417f8d7abdcaa666f1a0af6de2421adfc873288b478",
+    "states": {
+      "CONTROL_NATIVE_OUTPUT_IGNORED": 100
+    },
+    "positiveCombustionFrames": 100,
+    "activeNativeWindows": 0,
+    "matchedRpmEchoFrames": 220,
+    "maxObservationToApplicationMs": 0,
+    "maxObservationToConfirmationMs": 0,
+    "frozenFuelRpmEffectFrames": 0,
+    "frozenAngleRpmEffectFrames": 0,
+    "maxFrozenFuelDeltaRpm": 0,
+    "maxFrozenAngleDeltaRpm": 0,
+    "fuelDifferenceWitness": null,
+    "distinctQualifiedFuelWords": 0,
+    "distinctQualifiedAngleCodes": 0,
+    "idleAirEffectAdcFrames": 0,
+    "maxResidualJ": 2.859934511434403e-13,
+    "guestRpmRange": [
+      520,
+      880
+    ],
+    "samples": [
+      {
+        "slot": 144,
+        "consumedSlot": null,
+        "status": "MODEL_ONLY_NO_VM_FEEDBACK",
+        "rpm": 894.853,
+        "guestCdRpm": 880,
+        "modelMafAdc": 112,
+        "modelLambdaAdc": 81,
+        "brakeNm": 0,
+        "modelCombustionNm": 22.3166
+      },
+      {
+        "slot": 182,
+        "consumedSlot": null,
+        "status": "MODEL_ONLY_NO_VM_FEEDBACK",
+        "rpm": 552.123,
+        "guestCdRpm": 520,
+        "modelMafAdc": 88,
+        "modelLambdaAdc": 80,
+        "brakeNm": 7.245,
+        "modelCombustionNm": 22.2741
+      },
+      {
+        "slot": 219,
+        "consumedSlot": null,
+        "status": "MODEL_ONLY_NO_VM_FEEDBACK",
+        "rpm": 747.597,
+        "guestCdRpm": 720,
+        "modelMafAdc": 101,
+        "modelLambdaAdc": 80,
+        "brakeNm": 0,
+        "modelCombustionNm": 21.8899
+      }
+    ]
+  },
+  "feedback": {
+    "mode": "feedback",
+    "status": "CLEAN_OFF",
+    "completedNativeFrames": 220,
+    "forcedBootstrapFrames": 120,
+    "dynamicFrames": 100,
+    "cleanOff": true,
+    "nativeExitCode": 0,
+    "receiptComparisonHash": "b814f68646146af0ddacf417f8d7abdcaa666f1a0af6de2421adfc873288b478",
+    "states": {
+      "ACTIVE_HYPOTHESIS": 100
+    },
+    "positiveCombustionFrames": 100,
+    "activeNativeWindows": 100,
+    "matchedRpmEchoFrames": 220,
+    "maxObservationToApplicationMs": 36.35316666666667,
+    "maxObservationToConfirmationMs": 76.352,
+    "frozenFuelRpmEffectFrames": 1,
+    "frozenAngleRpmEffectFrames": 92,
+    "maxFrozenFuelDeltaRpm": 0.067,
+    "maxFrozenAngleDeltaRpm": 1.878,
+    "fuelDifferenceWitness": {
+      "slot": 121,
+      "sourceSlot": 120,
+      "rpm": 880.683,
+      "counterfactualRpm": 880.75
+    },
+    "distinctQualifiedFuelWords": 91,
+    "distinctQualifiedAngleCodes": 11,
+    "idleAirEffectAdcFrames": 93,
+    "maxResidualJ": 2.866595849582154e-13,
+    "guestRpmRange": [
+      520,
+      880
+    ],
+    "samples": [
+      {
+        "slot": 144,
+        "consumedSlot": 143,
+        "status": "ACTIVE_HYPOTHESIS",
+        "rpm": 805.473,
+        "guestCdRpm": 800,
+        "modelMafAdc": 95,
+        "modelLambdaAdc": 703,
+        "brakeNm": 0,
+        "modelCombustionNm": 19.9308
+      },
+      {
+        "slot": 182,
+        "consumedSlot": 181,
+        "status": "ACTIVE_HYPOTHESIS",
+        "rpm": 533.993,
+        "guestCdRpm": 520,
+        "modelMafAdc": 77,
+        "modelLambdaAdc": 704,
+        "brakeNm": 6.9624,
+        "modelCombustionNm": 21.4784
+      },
+      {
+        "slot": 219,
+        "consumedSlot": 218,
+        "status": "ACTIVE_HYPOTHESIS",
+        "rpm": 759.794,
+        "guestCdRpm": 720,
+        "modelMafAdc": 101,
+        "modelLambdaAdc": 704,
+        "brakeNm": 0,
+        "modelCombustionNm": 24.0114
+      }
+    ]
+  }
+}
