@@ -65,7 +65,7 @@ const api=http.createServer((req,res)=>{
   await page.locator('.tree button').filter({has:page.getByText('F0FC',{exact:true})}).click();
   await page.locator('button.run').click();
   await page.locator('.cell.lit').waitFor();
-  await button('Двигатель ↗').click();
+  await button('Виртуальный стенд').click();
   const eng=page.locator('.engineShell'),gas=eng.locator('[data-id="gasActual"]');
   await eng.getByText('840',{exact:false}).first().waitFor();
   assert.equal(await gas.innerText(),'0 %');

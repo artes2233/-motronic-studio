@@ -1,19 +1,26 @@
 import React,{useRef} from 'react'
 
 export type StudioArea='maps'|'engine'|'diagnostics'|'logs'
-const areas=[
+// Product sections of the redesigned shell. Layout presets stay keyed by StudioArea.
+export type Section='dash'|'maps'|'live'|'engine'|'diagnostics'|'logs'|'autotune'|'expert'
+const areas:readonly (readonly [Section,string,string,string])[]=[
+ ['dash','Панель','Панель приборов','M3 13a7 7 0 1 1 14 0M10 13l3-4M3 16h14'],
  ['maps','Карты','Карты','M3 3h14v14H3Zm0 5h14M3 12h14M8 3v14m4-14v14'],
- ['engine','Двигатель','Двигатель ↗','M6 6h7l2 3h3v5h-3l-2 2H7l-3-3H2V8h4Zm1-3h6M10 3v3'],
+ ['live','Онлайн-настройка','Онлайн-настройка','M2 10h3l2-5 3 10 2-5h6'],
+ ['engine','Стенд','Виртуальный стенд','M6 6h7l2 3h3v5h-3l-2 2H7l-3-3H2V8h4Zm1-3h6M10 3v3'],
  ['diagnostics','Диагностика','Диагностика DME31','M3 3h14v14H3Zm2 7h3l2-4 2 8 2-4h1'],
- ['logs','Логи','Логи · архив','M5 2h8l3 3v13H5ZM8 7h5m-5 4h5m-5 4h5']
-] as const
+ ['logs','Журнал','Журнал · архив','M5 2h8l3 3v13H5ZM8 7h5m-5 4h5m-5 4h5'],
+ ['autotune','AutoTune','AutoTune','M4 14l4-4 3 3 5-6M13 7h3v3'],
+ ['expert','ECU Explorer','ECU Explorer','M3 4h14v9H3Zm4 13h6M10 13v4M6 8h3m2 0h3']
+]
+export const sectionTitle=Object.fromEntries(areas.map(([id,label])=>[id,label])) as Record<Section,string>
 export function StudioBrand({compact=false}:{compact?:boolean}){
  return <div className={'studioWordmark'+(compact?' studioWordmarkCompact':'')} aria-label="Motronic Studio">
   <span className="studioWordmarkMark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 17V7l4 7 4-7v10m3-2 2-5 2 4 3-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
   <span className="studioWordmarkText"><strong>Motronic Studio</strong>{!compact&&<small>405 / M50B25 / 7951</small>}</span>
  </div>
 }
-export function StudioNav({area,go,docked=false}:{area:StudioArea,go:(area:StudioArea)=>void,docked?:boolean}){
+export function StudioNav({area,go,docked=false}:{area:Section,go:(area:Section)=>void,docked?:boolean}){
  const refs=useRef<(HTMLButtonElement|null)[]>([])
  return <nav className="studioAreaNav" data-studio-chrome="nav" aria-label="Рабочие зоны Studio">
   {areas.map(([id,label,name,icon],i)=><button type="button" key={id} ref={b=>{refs.current[i]=b}}

@@ -17,7 +17,7 @@ try{
  await page.goto(target.href)
  // The actual autonomous entry point opens the engine pane first.
  await page.getByRole('button',{name:'← Карты',exact:true}).click()
- const launch=page.getByRole('button',{name:'Поправки по смеси',exact:true})
+ const launch=page.getByRole('button',{name:'AutoTune',exact:true})
  await launch.click()
  const modal=page.getByRole('dialog',{name:'Поправки по смеси'})
  await modal.getByText('Нет данных',{exact:true}).waitFor()

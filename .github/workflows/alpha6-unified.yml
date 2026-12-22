@@ -84,6 +84,14 @@ jobs:
           ln -s "$PWD/studio/v2/editor/node_modules" "$B/editor/node_modules"
           (cd "$B/editor" && npm run build)
           KW71_BEFORE_HTML="$B/Studio.html" PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/node_modules/playwright" node studio/v2/tests/kw71_browser.cjs
+      - name: Redesign UI (status line, 8 sections, edit guards, ROM write dialog, wizard) and moved tool entry points
+        run: |
+          node --test --experimental-strip-types studio/v2/tests/redesign-guards.test.mts
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules" STUDIO_HTML="$PWD/studio/v2/Studio.html"
+          export STUDIO_BROWSER="$(ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome | head -1)"
+          export CHROMIUM_PATH="$STUDIO_BROWSER"
+          for t in redesign_browser.cjs studio_modern_shell_browser.cjs maps-workspace.browser.cjs ecu-explorer-browser.cjs; do echo "== $t"; node studio/v2/tests/$t; done
+          for t in mixture-corrections.browser.mjs calibration-review.browser.mjs msl-mixture.browser.mjs; do echo "== $t"; PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/node_modules/playwright" node studio/v2/tests/$t; done
       - name: Offline mixture, logger, receipt and map-proof regressions
         run: |
           node --test studio/v2/offline/autotune/*.test.mjs

@@ -92,7 +92,7 @@ async function main(){
   for(const coupled of [false,true]){
    active=new ShortRun(coupled,lastRun);
    await eng.getByLabel('Профиль виртуального двигателя').selectOption(coupled?'startcoupled':'start');
-   await btn('Пуск VM').click();started=true;
+   await btn('Пуск стенда').click();started=true;
    assert(await sample(15000,false,()=>active.stats.frames>=2),'VM_ON_NOT_CONFIRMED');
    assert.equal(active.receipt.last.rpm,0,'EXPECTED_STATIONARY_START');
    await eng.locator('button.starter').click();

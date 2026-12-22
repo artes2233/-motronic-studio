@@ -17,7 +17,7 @@ const a=require('node:assert/strict'),{chromium}=require('playwright-core'),path
   const studio=process.env.STUDIO_HTML||path.resolve(__dirname,'../Studio.html');
   await p.goto(pathToFileURL(studio).href,{waitUntil:'domcontentloaded',timeout:90000});
   await b('← Карты').click();
-  await b('Лаборатория карты').click();
+  await b('ECU Explorer').click();await b('Лаборатория карты').click();
   const lab=p.getByRole('region',{name:'Лаборатория карты',exact:true});
   a.match(await lab.locator('[data-ref-stage=B]').innerText(),/6040.*77\/77/);
   a.match(await lab.locator('[data-ref-stage=A2]').innerText(),/0\/77.*точный возврат/);

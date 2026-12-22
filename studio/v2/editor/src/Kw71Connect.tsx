@@ -27,6 +27,11 @@ export default function Kw71Connect(){
  }
  async function act(op:string){if(pending.current)return;pending.current=true;setBusy(true);setError('');try{accept(await call(op))}catch(e){setError(String(e));setView(v=>v?{...v,state:'DISCONNECTED'}:v)}finally{pending.current=false;setBusy(false)}}
  useEffect(()=>{if(!active||!view)return;const id=setInterval(()=>void act('state/'+view.runId),300);return()=>clearInterval(id)},[active,view?.runId])
+ useEffect(()=>{
+  // New session wizard: explicit user connect with the same idle consent; this component owns the session.
+  const on=(e:Event)=>{const d=(e as CustomEvent).detail||{};if(d.idle!==true||!/^COM[1-9][0-9]{0,3}$/.test(d.port||''))return;setPort(d.port);setIdle(true);seen.current.clear();void act(`connect/${d.port.toLowerCase()}/${d.baud||'0'}/${d.echo===false?'noecho':'echo'}/idle`)}
+  window.addEventListener('studio:kw71-connect',on);return()=>window.removeEventListener('studio:kw71-connect',on)
+ },[])
  useEffect(()=>{if(open){dialog.current?.showModal();return()=>{dialog.current?.close();trigger.current?.focus()}}},[open])
  const latest=view?Object.fromEntries(view.samples.map(s=>[s.key,s])):{}
  return <><button type="button" ref={trigger} onClick={()=>setOpen(true)}>Стоковая прошивка · KW71</button>

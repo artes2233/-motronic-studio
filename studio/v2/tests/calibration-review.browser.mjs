@@ -21,7 +21,7 @@ try{
  page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
  await page.goto(new URL('../Studio.html',import.meta.url).href)
  await page.getByRole('button',{name:'← Карты',exact:true}).click()
- await page.getByRole('button',{name:'Калибровки A/B',exact:true}).click()
+ await page.getByRole('button',{name:'ECU Explorer',exact:true}).click();await page.getByRole('button',{name:'Калибровки A/B',exact:true}).click()
  const d=page.getByRole('dialog',{name:'Калибровки A/B',exact:true})
  await d.getByText('Выберите оба BIN для сравнения').waitFor()
  const open=async (button,name,content,type)=>{

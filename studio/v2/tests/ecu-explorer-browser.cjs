@@ -9,7 +9,7 @@ const a=require('node:assert/strict'),{ chromium }=require('playwright-core'),pa
  const b=name=>p.getByRole('button',{name,exact:true});
  const q=()=>p.getByRole('searchbox',{name:'Поиск по паспорту'});
  const entry=()=>p.locator('[data-passport-entry]');
- const opens=async()=>{await b('Паспорт ЭБУ').click();await p.getByRole('region',{name:'Паспорт карт ЭБУ'}).waitFor();};
+ const opens=async()=>{await b('ECU Explorer').click();await b('Паспорт ЭБУ').click();await p.getByRole('region',{name:'Паспорт карт ЭБУ'}).waitFor();};
  try{
   const source=process.env.STUDIO_HTML||path.resolve(__dirname,'../Studio.html');
   await p.goto(pathToFileURL(source).href,{waitUntil:'domcontentloaded',timeout:90000});
