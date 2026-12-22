@@ -69,3 +69,15 @@ main.studioMain{grid-template-rows:auto auto minmax(0,1fr) auto}
 .studioMain .studioDisplayTools button[aria-pressed=true]{background:var(--shell-current);color:var(--shell-accent);border-color:var(--shell-border)}
 .studioMain .studioActionRail .space{min-width:0;flex:1 1 0}
 @media(max-width:1180px){.studioMain .studioAreaNav .studioArea{padding-inline:6px}.studioMain .studioAreaNav svg{width:13px}.studioMain .studioHeaderRight{gap:3px}.studioDisplayTools{padding-right:2px}}
+
+/* Connect is intentionally an extension of the existing Studio shell. */
+.klineDialog{padding:0;width:min(920px,94vw);max-height:92vh;color:inherit;background:var(--bg,#20242a);border:1px solid #59616d;position:fixed;inset:0;margin:auto;z-index:30}
+.klineDialog::backdrop{background:#0009}
+.klineInside{padding:16px;display:grid;gap:12px;max-height:82vh;overflow:auto;white-space:normal;color:#e3e5e8;background:#20242a;font:13px/1.5 system-ui,sans-serif}
+.klineInside h3,.klineInside p{margin:0}.klineInside h3{font-size:15px;margin-top:8px}.klineInside label{display:grid;gap:5px}.klineInside select{max-width:100%;min-width:0;padding:6px;background:#292e36;color:inherit;border:1px solid #59616d}
+.klineFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.klineActions{display:flex;flex-wrap:wrap;gap:8px}.klineActions button{white-space:normal;padding:7px 10px}.klineInside button:disabled{opacity:.5}
+.klineChecks{display:grid;gap:5px;overflow-wrap:anywhere;background:#15191e;padding:12px}.klineInside [role=alert]{color:#ffb0a1}.klineMeters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.klineMeters .pair{display:grid;grid-template-columns:1fr auto;gap:5px}.klineMeters meter{grid-column:1/-1;width:100%}.klineFooter{font-size:11px;padding:0 8px;white-space:nowrap}
+.classic .klineInside{background:#f1f2f4;color:#17202a}.classic .klineChecks{background:#e0e4e9}.classic .klineInside select{background:white;color:#17202a}
+@media(max-width:650px){.klineFields,.klineMeters{grid-template-columns:1fr}.klineFooter{white-space:normal}.klineDialog{width:96vw}.klineInside{padding:12px}}
+
+.klineInside select{height:auto;min-height:34px;line-height:20px;font:inherit}.klineInside .klineEcho{display:flex;align-items:center;gap:8px}.klineEcho input{width:auto;flex:0 0 auto}.klineFooter{color:#afbfcd}

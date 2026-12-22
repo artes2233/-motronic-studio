@@ -22,6 +22,9 @@ internal sealed class StudioHost : IDisposable {
  readonly object gate=new object();
  AemWideband wideband;
  R3SandboxProfile profile; MapMonitor monitor;
+ KlineConnection kline; long lastKlinePoll;
+ readonly Func<string,KlineConnection> createKline;
+ internal StudioHost(Func<string,KlineConnection> factory=null){createKline=factory??(path=>new KlineConnection(path));}
  Dme31WinSession diag; long lastDiagPoll;
  Task worker; CancellationTokenSource stop;
  string origin,html;
@@ -48,11 +51,13 @@ internal sealed class StudioHost : IDisposable {
      if(wideband!=null)wideband.Expire();
      if(monitor!=null&&worker!=null&&!worker.IsCompleted&&clock.ElapsedMilliseconds-lastPoll>30000)monitor.RequestStop("frontend_inactive_30s");
      if(diag!=null&&diag.Active&&clock.ElapsedMilliseconds-lastDiagPoll>30000)diag.End();
+     if(kline!=null&&kline.Active&&clock.ElapsedMilliseconds-lastKlinePoll>30000)kline.Dispose();
     }
    }catch(Exception){if(!closing)Thread.Sleep(80);}
   }
  }
  void Start(bool paired=false,int iacHypothesis=0,bool coupled=false,bool geometricCatch=false,B25Prestart initial=null,bool v3AirFilm=false,bool v3Lg1=false){
+  Data.Need(kline==null||!kline.Active,"Сначала отключите K-line");
   Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
   Data.Need(worker==null||worker.IsCompleted,"Сначала завершите текущий сеанс");
   var stock=new Catalog(Path.Combine(root,"data","catalog.json")).Open(Path.Combine(root,"runtime-win","7951.bin"));
@@ -90,7 +95,15 @@ internal sealed class StudioHost : IDisposable {
     if(wideband==null)wideband=new AemWideband(()=>clock.ElapsedMilliseconds);
     return wideband.Dispatch(op);
    }
+   if(op.StartsWith("kline/",StringComparison.Ordinal)) {
+    Data.Need(worker==null||worker.IsCompleted,"Сначала завершите VM");
+    Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
+    if(kline==null)kline=createKline(root);
+    var result=kline.Dispatch(op.Substring(6).Split('/'));
+    lastKlinePoll=clock.ElapsedMilliseconds;return Data.Json().Serialize(result);
+   }
    if(op=="diag/start"){
+    Data.Need(kline==null||!kline.Active,"Сначала отключите K-line");
     Data.Need(worker==null||worker.IsCompleted,"Сначала завершите сеанс карт");
     Data.Need(diag==null||!diag.Active,"Диагностика уже работает");
     if(diag!=null){diag.Dispose();diag=null;}
@@ -180,7 +193,7 @@ internal sealed class StudioHost : IDisposable {
    if(first.Length!=3||"http://"+get("Host")!=origin)return;
    string status="200 OK",type="application/json",msg;
    if(first[0]=="GET"&&first[1]=="/"){type="text/html";msg=html;}
-   else if(first[0]=="POST"&&get("Origin")==origin&&get("X-Studio")==ticket&&Regex.IsMatch(first[1],@"^/api/[a-z0-9/]{2,90}$")){
+   else if(first[0]=="POST"&&get("Origin")==origin&&get("X-Studio")==ticket&&Regex.IsMatch(first[1],@"^/api/[a-z0-9/]{2,4096}$")){
     try{msg=Dispatch(first[1].Substring(5));}catch(Exception e){status="400 Bad Request";msg=Data.Json().Serialize(new{error=e.Message});}
    }else{status="404 Not Found";msg="{}";}
    byte[] b=Encoding.UTF8.GetBytes(msg);
@@ -196,6 +209,7 @@ internal sealed class StudioHost : IDisposable {
    if(worker!=null&&!worker.Wait(1800)){stop.Cancel();worker.Wait();}
    if(stop!=null)stop.Dispose();
    if(diag!=null){diag.Dispose();diag=null;}
+   if(kline!=null)kline.Dispose();
    if(profile!=null)Data.Need(profile.Cleanup(),"Windows не подтвердила удаление временного профиля");
   }
  }
