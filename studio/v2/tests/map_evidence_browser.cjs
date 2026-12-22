@@ -48,7 +48,7 @@ const {chromium}=require('playwright-core');
   browser=await chromium.launch(process.env.CHROMIUM_PATH?{headless:true,executablePath:process.env.CHROMIUM_PATH}:{headless:true,channel:'msedge'});
   const p=await browser.newPage({viewport:{width:1440,height:900}}), errors=[];
   p.on('pageerror',e=>errors.push(e.message));
-  p.setDefaultTimeout(8000);
+  p.setDefaultTimeout(18000);
   await p.goto('http://127.0.0.1:'+server.address().port);
   await p.locator('.matrix').waitFor();
   selected=await p.evaluate(()=>{
@@ -78,6 +78,28 @@ const {chromium}=require('playwright-core');
   assert.equal(await ecuDisplayed.innerText(),'—');
   await noIo();
   await grid(0,'trailCell').waitFor();
+  await assertTrace();
+  const graph=async(live,trail,source)=>{
+   await p.waitForFunction(([l,t,s])=>{
+    const g=document.querySelector('.chart');
+    return g?.getAttribute('data-stock-graph-live')===String(l)&&Number(g?.getAttribute('data-stock-graph-trail'))===t&&
+      document.querySelector('.trackingBar')?.getAttribute('data-map-source')===s;
+   },[live,trail,source]);
+  };
+  await graph(true,1,'stock-equal');
+  const stock=Buffer.from(await p.evaluate(()=>window.MO.bin),'base64'), draft=Buffer.from(stock);
+  draft[selected.a.dataAddr]=(draft[selected.a.dataAddr]+1)&255;
+  const importBin=(name,buffer)=>p.locator('input[type=file]').setInputFiles({name,mimeType:'application/octet-stream',buffer});
+  await importBin('edited-f0fc.bin',draft);
+  await graph(false,0,'local-draft');
+  await assertTrace();
+  await p.locator('.trackLiveBadge').filter({hasText:/Сток 7951.*RAW/}).waitFor();
+  await p.getByText('График черновика без следа стока',{exact:true}).waitFor();
+  await p.getByRole('button',{name:'2D',exact:true}).click();
+  await graph(false,0,'local-draft');
+  await p.getByRole('button',{name:'Вместе',exact:true}).click();
+  await importBin('original-b25.bin',stock);
+  await graph(true,1,'stock-equal');
   await assertTrace();
   await p.screenshot({path:'Tracking.png'})
   stage='diagonal';
