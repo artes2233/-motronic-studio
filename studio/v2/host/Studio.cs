@@ -191,23 +191,23 @@ internal sealed class StudioHost : IDisposable {
   }
  }
 #if !SYNTHETIC
- [STAThread]static void Main(){
+ [STAThread]static int Main(string[] args){
   Application.EnableVisualStyles();
+  Application.SetCompatibleTextRenderingDefault(false);
   try{
-   using(var svc=new StudioHost()){
-    svc.Open();
-    using(var form=new Form{Text="Motronic Studio 2.0  •  B25",Width=480,Height=202,StartPosition=FormStartPosition.CenterScreen,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedSingle}){
-     var label=new Label{Left=18,Top=16,Width=430,Height=38,Text="Локальное окно Studio запущено. Для завершения сеанса и удаления временного профиля закройте это окно."};
-     var url=new TextBox{Left=18,Top=60,Width=420,Text=svc.Url,ReadOnly=true};
-     var launch=new Button{Text="Открыть Studio",Left=18,Top=98,Width=200,Height=34};
-     var quit=new Button{Text="Завершить и выйти",Left=238,Top=98,Width=200,Height=34};
-     launch.Click+=(s,e)=>{try{Process.Start(new ProcessStartInfo(svc.Url){UseShellExecute=true});}catch{MessageBox.Show("Откройте адрес в браузере вручную");}};
-     quit.Click+=(s,e)=>form.Close();
-     form.Controls.AddRange(new Control[]{label,url,launch,quit});form.Shown+=(s,e)=>launch.PerformClick();
-     Application.Run(form);
+   using(var instance=new StudioInstance()){
+    if(!instance.IsFirst){instance.Activate();return 0;}
+    using(var svc=new StudioHost()){
+     svc.Open();
+     using(var form=new StudioWindow(svc.Url,args)){
+      instance.Attach(form);
+      Application.Run(form);
+      if(form.SmokeFailed)return 2;
+     }
     }
    }
-  }catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message,"Motronic Studio");}
+   return 0;
+  }catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message,"Motronic Studio");return 1;}
  }
 #endif
 }
