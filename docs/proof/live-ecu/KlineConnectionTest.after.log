@@ -1,0 +1,17 @@
+PASS CH340 USB and FTDI VCP registry hints
+PASS constructor/state never opens a device
+PASS echo fragmented + noise full ROM SHA read + RAM snapshot
+PASS read-only rejects writes before transport
+PASS one-map write read-back compare rollback diff project
+PASS explicit apply shares real-source edit path, stale run/preimage cannot write
+PASS all 99 whitelist bodies accepted, invalid ID/length blocked
+PASS idempotent ROM retry once, no reopen
+PASS full ROM verification has a bounded total deadline
+PASS ROM timeout closes port leaves native blocked
+PASS wrong patch/SHA never permits session or write
+PASS echo mismatch fails closed
+PASS unplug after write acceptance uncertain, no write retry or rollback
+PASS batched AA55 frames keep sequence, monotonic observation and no physical units
+PASS disconnect clears telemetry, diff and log
+PASS virtual bench never creates serial port
+PASS KlineConnectionTest: 16 cases; fake serial / MODEL only; 0 physical ports

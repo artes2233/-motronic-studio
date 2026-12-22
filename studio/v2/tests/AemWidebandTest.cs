@@ -27,7 +27,7 @@ internal static class AemWidebandTest {
   foreach(double v in new[]{-.1,0,.49,4.51,5.0}){var a=Data.Obj(Data.Json().DeserializeObject(Data.Json().Serialize(AemParser.Analog(v))));Check(a["lambda"]==null,"analog invalid "+v);}
   try{new AemParser(0,1000);throw new Exception("bad stoich accepted");}catch(ArgumentException){count++;}
   long clock=0;using(var host=new AemWideband(()=>clock)){
-   Check(host.Dispatch("wideband/state").Contains("DISCONNECTED"),"poll never connects");clock=40000;host.Expire();Check(host.Dispatch("wideband/state").Contains("BLOCKED_NATIVE_PROFILE"),"native block retained");
+   Check(host.Dispatch("wideband/state").Contains("DISCONNECTED"),"poll never connects");clock=40000;host.Expire();Check(host.Dispatch("wideband/state").Contains("EXPLICIT_USER_APPLY_VERIFIED_SESSION"),"ECU policy no longer globally blocked");
    try{host.Dispatch("wideband/connect/com0/1470/1000");throw new Exception("invalid COM");}catch(InvalidDataException){count++;}
    Check(host.Dispatch("wideband/disconnect").Contains("DISCONNECTED"),"idempotent disconnect");
   }

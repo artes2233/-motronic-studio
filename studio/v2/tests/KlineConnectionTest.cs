@@ -70,7 +70,7 @@ internal static class KlineConnectionTest {
    var fake=new FakeSerial{Fragment=1};using(var svc=Service(fake)) {
     Connect(svc,false);var v=Obj(svc.View());
     Check((bool)v["patch_read_verified"]&&fake.RomRequests==1024,"ROM evidence");
-    Check((int)v["differs"]==0&&(string)v["native_profile"]=="BLOCKED_NATIVE_PROFILE","RAM and gate");
+    Check((int)v["differs"]==0&&(string)v["native_profile"]=="VERIFIED_ZERO_CAL_ROM_HARDWARE_UNTESTED","RAM and gate");
    }Check(fake.Closed,"clean close");
   });
   Case("read-only rejects writes before transport",()=>{
@@ -87,6 +87,19 @@ internal static class KlineConnectionTest {
     var project=Obj(svc.Dispatch(new[]{"project"}));
     Check((string)project["format"]=="Studio2/B25/1"&&Data.Arr(project["patch"]).Length>0,"diff");
     svc.Dispatch(new[]{"rollback"});Check((int)Obj(svc.View())["differs"]==0,"restored");
+   }
+  });
+  Case("explicit apply shares real-source edit path, stale run/preimage cannot write",()=>{
+   var fake=new FakeSerial();using(var svc=Service(fake)) {
+    Connect(svc,true);string run=(string)Obj(svc.View())["run"];
+    string before=string.Concat(Data.Arr(Obj(svc.Dispatch(new[]{"map","1"}))["data"]).Select(v=>Data.Int(v).ToString("x2")));
+    Fails<InvalidOperationException>(()=>svc.Dispatch(new[]{"apply","old","1",before,new string('0',30),"user"}));
+    Fails<InvalidOperationException>(()=>svc.Dispatch(new[]{"apply",run,"1",new string('0',30),before,"user"}));
+    Check(fake.Writes==0,"stale requests do not write");
+    svc.Dispatch(new[]{"apply",run,"1",before,new string('0',30),"user"});
+    Check(fake.Writes==1&&(bool)Obj(svc.View())["can_apply"],"user apply readback");
+    svc.Dispatch(new[]{"rollback"});
+    Check((int)Obj(svc.View())["differs"]==0,"user undo");
    }
   });
   Case("all 99 whitelist bodies accepted, invalid ID/length blocked",()=>{

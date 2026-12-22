@@ -76,7 +76,7 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
   {open&&<>
   <div className="bar"><strong id="klineTitle">Подключение · Bosch 405 / Zero Cal</strong><span className="space"/><button type="button" onClick={()=>show(false)}>Свернуть</button></div>
   <div className="inside klineInside">
-   <p>Только явное подключение. 8N1, без DTR/RTS и flow control. Автоподключения нет. Нативный VM-профиль остаётся <code>BLOCKED_NATIVE_PROFILE</code>.</p>
+   <p>Только явное подключение. 8N1, без DTR/RTS и flow control. Автоподключения нет. Запись RAM разрешена в режиме онлайн после полного совпадения ROM с профилем. На физическом ЭБУ не испытано.</p>
    {!linked&&<p role="alert">Экран доступен в StudioHost на 127.0.0.1. Статический HTML не открывает COM.</p>}
    <div className="klineFields">
     <label>Источник<select aria-label="Источник" value={source} disabled={active||busy} onChange={e=>setSource(e.target.value)}><option value="ecu">ЭБУ по K-line</option><option value="bench">Виртуальный протокольный стенд</option></select></label>
