@@ -1,0 +1,17 @@
+{
+  "classification": "BLOCKED_NATIVE_PROFILE",
+  "nativeExecuted": false,
+  "windowsExecuted": false,
+  "negativeTestsPassed": 20,
+  "commit": "5b64861731371336019549c64278d38b215bc4d8",
+  "tpsRaw10ByAba": [
+    100,
+    315,
+    100
+  ],
+  "blockers": [
+    "MISSING_NATIVE_WORKER_AND_PIN",
+    "WINDOWS_APP_CONTAINER_UNAVAILABLE",
+    "MODEL_RPM_IS_NOT_GUEST_CD_AND_ADC2_WITNESS_MISSING"
+  ]
+}
