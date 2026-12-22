@@ -427,4 +427,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    print("RETIRED: BOOTWIN_Q evidence only; Q/exit is absent in ZERO_CAL. "
+          "Use the C# StudioHost BootwinProtocol core and virtual-model tests. "
+          "No serial adapter is qualified (BLOCKED_NATIVE_PROFILE).", file=sys.stderr)
+    raise SystemExit(2)
