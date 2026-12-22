@@ -21,3 +21,12 @@
 - Python-модель из ZIP не заменяет используемые Studio исходники `EngineCoupling*.cs`/`plant.ts`. Архивные A/B-данные не объявляются новым запуском.
 - Паспорт `Motronic_Project_State.md` и дополнительные `extra_refs` в этот комплект репозитория не включены.
 - Собранный `Studio.html` содержит встроенный штатный образ и остаётся локальным продуктом сборки; в этот коммит не включён.
+
+
+## Воспроизводимый Zero Cal и протокол StudioHost
+
+См. [ZERO_CAL_PROFILE_RU.md](ZERO_CAL_PROFILE_RU.md): offline builder из stock,
+`zero_cal_delta.json` (target-derived provenance), отдельные 99 maps / 51 fields
+в `zero_cal_manifest.json`, C# BOOTWIN core и MODEL_ONLY tests.
+Старый BOOTWIN_Q CLI выведен из эксплуатации: `Q/exit` в Zero Cal отсутствует.
+COM/native допуск не включён; `BLOCKED_NATIVE_PROFILE` сохранён.

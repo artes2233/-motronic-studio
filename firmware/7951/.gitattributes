@@ -1,0 +1,3 @@
+# The C# profile pin is over exact UTF-8 bytes, also on Windows checkouts.
+zero_cal_manifest.json -text
+zero_cal_delta.json -text
