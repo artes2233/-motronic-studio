@@ -1,0 +1,155 @@
+{
+  "scope": "EXACT STOCK VIRTUAL ECU + HYPOTHETICAL ROTOR PLANT; NOT CALIBRATION",
+  "windows_per_run": 588,
+  "phase_slots": {
+    "A1": [
+      288,
+      338
+    ],
+    "B": [
+      338,
+      488
+    ],
+    "A2": [
+      488,
+      588
+    ]
+  },
+  "feedback_delay_slots": 1,
+  "identical_warm_A1": true,
+  "matched_first_B_by_amplitude": true,
+  "driver_semantics": "-forcing is artificial rpm/s, not measured torque; gain sign is hypothetical",
+  "matrix": {
+    "140": {
+      "0": {
+        "min_B_model_rpm": 784.0,
+        "B_tail_model_rpm_mean": 784.0,
+        "B_deficit_rpm_sec": 315.84008,
+        "B_model_bound_hits": 0,
+        "B_tail_cd_rpm": [
+          760,
+          760
+        ],
+        "A2_tail_model_rpm_mean": 839.99304,
+        "A2_tail_cd_rpm": [
+          800,
+          840
+        ],
+        "warm_A1_logical_difference": 0.08665013574585942,
+        "counts": {
+          "fuel_accepts": 779,
+          "hso0_timer_edges": 3110
+        },
+        "clean_off": true
+      },
+      "-1": {
+        "min_B_model_rpm": 759.025,
+        "B_tail_model_rpm_mean": 759.39744,
+        "B_deficit_rpm_sec": 438.61296000000004,
+        "B_model_bound_hits": 0,
+        "B_tail_cd_rpm": [
+          720,
+          720
+        ],
+        "A2_tail_model_rpm_mean": 802.86604,
+        "A2_tail_cd_rpm": [
+          800,
+          800
+        ],
+        "warm_A1_logical_difference": 0.08665013574585942,
+        "counts": {
+          "fuel_accepts": 766,
+          "hso0_timer_edges": 3062
+        },
+        "clean_off": true
+      },
+      "1": {
+        "min_B_model_rpm": 807.146,
+        "B_tail_model_rpm_mean": 822.77072,
+        "B_deficit_rpm_sec": 149.69808,
+        "B_model_bound_hits": 0,
+        "B_tail_cd_rpm": [
+          800,
+          800
+        ],
+        "A2_tail_model_rpm_mean": 894.69808,
+        "A2_tail_cd_rpm": [
+          880,
+          880
+        ],
+        "warm_A1_logical_difference": 0.08665013574585942,
+        "counts": {
+          "fuel_accepts": 797,
+          "hso0_timer_edges": 3182
+        },
+        "clean_off": true
+      }
+    },
+    "280": {
+      "0": {
+        "min_B_model_rpm": 728.0,
+        "B_tail_model_rpm_mean": 728.0,
+        "B_deficit_rpm_sec": 631.68012,
+        "B_model_bound_hits": 0,
+        "B_tail_cd_rpm": [
+          720,
+          720
+        ],
+        "A2_tail_model_rpm_mean": 839.98612,
+        "A2_tail_cd_rpm": [
+          800,
+          840
+        ],
+        "warm_A1_logical_difference": 0.08665013574585942,
+        "counts": {
+          "fuel_accepts": 762,
+          "hso0_timer_edges": 3042
+        },
+        "clean_off": true
+      },
+      "-1": {
+        "min_B_model_rpm": 709.897,
+        "B_tail_model_rpm_mean": 710.2686,
+        "B_deficit_rpm_sec": 733.2676399999999,
+        "B_model_bound_hits": 0,
+        "B_tail_cd_rpm": [
+          680,
+          680
+        ],
+        "A2_tail_model_rpm_mean": 811.14708,
+        "A2_tail_cd_rpm": [
+          800,
+          800
+        ],
+        "warm_A1_logical_difference": 0.08665013574585942,
+        "counts": {
+          "fuel_accepts": 752,
+          "hso0_timer_edges": 3005
+        },
+        "clean_off": true
+      },
+      "1": {
+        "min_B_model_rpm": 747.973,
+        "B_tail_model_rpm_mean": 749.85176,
+        "B_deficit_rpm_sec": 517.2536799999999,
+        "B_model_bound_hits": 0,
+        "B_tail_cd_rpm": [
+          720,
+          720
+        ],
+        "A2_tail_model_rpm_mean": 874.45132,
+        "A2_tail_cd_rpm": [
+          840,
+          840
+        ],
+        "warm_A1_logical_difference": 0.08665013574585942,
+        "counts": {
+          "fuel_accepts": 773,
+          "hso0_timer_edges": 3090
+        },
+        "clean_off": true
+      }
+    }
+  },
+  "worker_sha256": "c2751dc3c05ef6844f6a7dbcd45a2b157f49e97a38c21d72150cf6fe09bab01f"
+}
