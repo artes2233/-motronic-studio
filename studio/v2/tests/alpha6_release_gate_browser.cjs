@@ -7,6 +7,7 @@ const html=fs.readFileSync(path.resolve(process.argv[2]||'Studio.html'),'utf8'),
  runs=['a'.repeat(32),'b'.repeat(32)],history=[],seen=[],unexpected=[];
 let active=false,which=-1,slot=35,mode='good',pending=null,holdNext=false,seq=0;
 const controls={freeze:false};
+let dtcMode='none';
 function state(){
  const run=runs[which]||null,view={source:'B25_VM',run,done:!active,state:active?'Окно теста':'Питание выключено',frame:null,hits:[],history:[],totals:[]};
  if(!active||mode==='missing')return view;
@@ -16,6 +17,13 @@ function state(){
  view.frame={slot,tick,nativeTick,pedal:0,load:11,air:20,ect:82,rpm:1173,ram:[raw,0,0,82,0xdc,6,0,0],
  rpmEvidence:{schema:'studio-v2-b25-cd/v1',source:'STOCK_B25_VM_RAM',run:owner,slot,nativeTick,nativeHz:12000000,address:205,raw},
  model:{tpsV:.5,mafV:2,battery:13.8,o2:.45,afr:14.7,spark:10,injector:2,torque:28,idle:25,dwell:2,brakeNm:0,holdRpm:0,fuelCut:false,fan:false,starter:false,running:true}};
+ if(dtcMode!=='none'){
+  view.frame.diagnosticEpoch=1;
+  view.diagnostics={schema:'studio-v2-engine-dtc/v1',kind:'FIXTURE',source:'SYNTHETIC_DTC_FIXTURE',status:'READY',
+    sameEngineReadDtc:true,run,epoch:1,dtc:{complete:true,run:dtcMode==='foreign'?runs[1-which]:run,epoch:1,slot,
+      readId:run+':1',clockHz:12e6,requestTick:nativeTick-120000,responseTick:nativeTick-60000,status:dtcMode==='empty'?'VERIFIED_EMPTY':'READ',
+      records:dtcMode==='empty'?[]:[{code:41,raw:'29 00 00 00 00'}]}};
+ }
  return view;
 }
 const server=http.createServer((req,res)=>{
@@ -46,6 +54,13 @@ try{
  const cd=text=>page.waitForFunction(expected=>document.querySelector('[data-id=ecu-rpm-sidebar] code')?.textContent===expected,text);
  await main.locator('button.run').click();await status('LIVE').waitFor();await cd('800 об/мин');seen.push('A: fresh RAM');
  await click(nav,'Двигатель ↗');const engine=page.locator('.engineShell');await engine.locator('[data-source-status=LIVE]').waitFor();
+ const card=engine.locator('[data-id="engine-dtc-window"]');
+ await card.getByText(/не прочитана/).waitFor();
+ dtcMode='read';await card.getByText('0x29 · 29 00 00 00 00').waitFor();assert.equal(await card.getAttribute('data-origin'),'FIXTURE');
+ assert.match(await card.innerText(),/800 об\/мин.*ОЖ модели 82.*впуск модели 20/s);
+ dtcMode='foreign';await card.getByText(/той же диагностической эпохи/).waitFor();assert.equal(await card.locator('code').count(),0);
+ dtcMode='empty';await card.getByText(/Подтверждён пустой ответ/).waitFor();
+ dtcMode='none';await card.getByText(/не прочитана/).waitFor();seen.push('same-window DTC: unavailable, fixture read, foreign rejected, verified empty, cleared');
  mode='foreign';await engine.locator('[data-source-status=MODEL]').waitFor();
  await click(engine,'← Карты');await cd('—');await status('MODEL').waitFor();seen.push('foreign evidence: model only on Engine and Maps');
  await click(nav,'Логи · архив');await status('ARCHIVE').waitFor();mode='good';

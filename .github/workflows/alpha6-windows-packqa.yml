@@ -1,7 +1,7 @@
 name: Alpha 6 private packaging and acceptance
 on:
   push:
-    branches: [dot/alpha6-windows-packqa, dot/alpha6-combined-acceptance]
+    branches: [dot/alpha6-windows-packqa, dot/alpha6-combined-acceptance, dot/alpha6-physics-dtc-integrated]
 permissions:
   contents: read
 jobs:
@@ -70,6 +70,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally { Pop-Location }
           $env:NODE_PATH = (Resolve-Path editor/node_modules).Path
+          node tests/engine-fault-window.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check tests/alpha6_native_cold_load.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --test tests/alpha6_stage.test.cjs tests/alpha6_native_cold_load.test.cjs

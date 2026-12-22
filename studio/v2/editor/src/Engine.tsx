@@ -1,3 +1,5 @@
+import EngineFaultCard from './EngineFaultCard'
+import {engineFaultWindow} from './engineFaultWindow'
 import {beginRamp,position,releaseRamp,type PedalRamp} from './deskPedal'
 import {defaultPrestart,readyTemperatures,StartProfile,DraftTemps,preparing,isFrostPrestart,FrostIntake} from './b25Prestart'
 import StartLifecyclePanel from './StartLifecyclePanel'
@@ -177,6 +179,7 @@ export default function Engine({visible,light,themeSwitch,workspaceNavigation,wo
  const plant=useRef(warmPlant()),log=useRef<Reading[]>([]),crank=useRef(false)
  const timer=useRef(0),prior=useRef(0)
  const only=solo&&!running,live=only?on:running,f=only?last:view.frame,m=f?.model
+ const fault=engineFaultWindow(view,!only&&linked,busy)
  const ecuRpm=only?null:stockVmRpm(view)
  const couple=only?null:couplingWindow(view)
  // Remember only the confirmed run's profile, never the latest actuation values.
@@ -439,6 +442,7 @@ export default function Engine({visible,light,themeSwitch,workspaceNavigation,wo
  <div className="engPair"><strong>HSO2: {num(iac.hso2.highPct)} % HIGH · {iac.hso2.edges} фронтов</strong></div>
  <div className="engPair"><strong>HSO3: {num(iac.hso3.highPct)} % HIGH · {iac.hso3.edges} фронтов</strong></div></>:
  <small>Обмотки РХХ: нет данных</small>}</div>}</div>
+ {!only&&<EngineFaultCard fault={fault}/>}
  {!only&&!coupledDisplay&&<VmTorqueView view={view}/>}
  {v3Catch&&<div data-id="v3-air-film" data-source={v3?.source??'UNAVAILABLE'}>
  <small>V3 MODEL · {activeCalibration==='MODEL_ONLY_V3_AIR_FILM'?'горение запрещено без калибровки · 0 Н·м от сгорания':'подача и фаза — гипотезы LG1, не измерения'}</small>
