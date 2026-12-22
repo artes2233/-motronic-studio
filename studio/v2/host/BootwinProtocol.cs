@@ -140,8 +140,10 @@ internal sealed class BootwinSession : IDisposable {
  readonly BootwinParser parser=new BootwinParser();readonly object gate=new object();
  bool busy,closed,entered,faulted;
  internal bool Uncertain {get;private set;}
+ internal Action<BootwinPacket> Telemetry;
+ internal void Poll(int timeoutMs) {lock(gate){Need();foreach(var packet in parser.Feed(wire.Read(timeoutMs)))if(packet.Kind==0xAA&&Telemetry!=null)Telemetry(packet);}}
  internal BootwinSession(BootwinProfile p,IBootwinWire w) {
-  if(w.Source!="VIRTUAL_MODEL"||p.FirmwareSha!=w.FirmwareSha)
+  if((w.Source!="VIRTUAL_MODEL"&&!(w is KlineWire&&((KlineWire)w).Verified))||p.FirmwareSha!=w.FirmwareSha)
    throw new InvalidOperationException("BLOCKED_NATIVE_PROFILE_OR_WRONG_PROFILE");
   profile=p;wire=w;
  }
@@ -156,8 +158,10 @@ internal sealed class BootwinSession : IDisposable {
   while(timer.ElapsedMilliseconds<timeoutMs) {
    var bytes=wire.Read(Math.Max(1,timeoutMs-(int)timer.ElapsedMilliseconds));
    if(bytes.Length==0)break;
-   foreach(var packet in parser.Feed(bytes))
+   foreach(var packet in parser.Feed(bytes)) {
+    if(packet.Kind==0xAA&&Telemetry!=null)Telemetry(packet);
     if(packet.Kind==0x5B&&packet.Address==address&&packet.Data.Length==length)return packet.Data;
+   }
   }
   faulted=true;throw new TimeoutException("BOOTWIN_READ_TIMEOUT_NEW_SESSION_REQUIRED");
  }
