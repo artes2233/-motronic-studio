@@ -1,0 +1,79 @@
+name: Alpha 6 unified offline and Windows source checks
+on:
+  push:
+    branches: [dot/alpha6-unified]
+  pull_request:
+    branches: [dot/alpha6-physics-dtc-integrated]
+permissions:
+  contents: read
+concurrency:
+  group: alpha6-unified-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+      - run: python3 -B tools/check_host.py
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+        working-directory: studio/v2/editor
+      - run: npm run check
+        working-directory: studio/v2/editor
+      - name: Offline mixture, logger, receipt and map-proof regressions
+        run: |
+          node --test studio/v2/offline/autotune/*.test.mjs
+          node studio/v2/tools/datalogger/logger.test.cjs
+          node --test studio/v2/tools/map-coverage-12mhz/proof.test.mjs studio/v2/tools/bd7e-model-boundary/check.test.mjs studio/v2/tools/map-missing-trigger-proof/starter-gate.test.mjs
+          node studio/v2/tests/dme31_catalog_status.cjs
+          node studio/v2/tests/b25_prestart_contract.cjs
+          node --test studio/v2/tests/dme31_native_readonly_next.test.cjs studio/v2/tests/dme31_native_ten_receipt.test.cjs studio/v2/tests/native_proof_short.test.cjs studio/v2/tests/dme31_jobs.test.cjs studio/v2/tests/dme31_fault_history.test.cjs
+      - name: Model-only contracts; never start a native worker
+        run: |
+          node --test studio/v2/tests/lg1-calibration-contract.mts studio/v2/tests/v3-air-film.mts studio/v2/tests/alpha6-airpath.mts studio/v2/tests/iac-paired-component.mts studio/v2/tests/fuel-shaft-energy.mts studio/v2/tests/roadmap-engine-torque.mts
+          node studio/v2/tests/linux-engine-v3-ab.mts --selftest
+          node studio/v2/tests/linux-engine-start-stall.mts --selftest
+          node studio/v2/tests/linux-engine-virtual-catch.mts --selftest
+      - name: Added Python fixture regressions
+        run: |
+          python3 -B -m unittest discover -s tools/motronic_validation/map_receipt -p 'test*.py'
+          python3 -B -m unittest discover -s tools/motronic_validation/preflight136 -p 'test*.py'
+          python3 -I -B tools/motronic_validation/model_migration/test_p01_r3_model_migration.py .
+          python3 -B -m unittest discover -s tools/motronic_validation/reference_intake -p 'test*.py'
+          python3 -B studio/v2/tests/native_proof_inputs_test.py
+  windows-model:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: studio/v2
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Compile exact host and ROM-independent model tests
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          foreach ($test in @('StudioHost','V3AirFilmTest','V3ColdIacTest','GeometricCatchTest','EngineCouplingTest','CoupledStartStallModelTest','Alpha6AirPathTest','ModelThrottleTest')) {
+            $extra = @()
+            if ($test -ne 'StudioHost') { $extra = @((Resolve-Path "tests/$test.cs").Path) }
+            $exe = Join-Path $env:RUNNER_TEMP "$test.exe"
+            & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe "/main:MotronicNative.$test" "/out:$exe" $sources $extra
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($test -ne 'StudioHost') { & $exe; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+          }
+      - name: Compile legacy v1.3.4 WinForms source checks
+        working-directory: studio/windows/v1.3.4
+        run: |
+          cmd /c Build.cmd test
+          exit $LASTEXITCODE

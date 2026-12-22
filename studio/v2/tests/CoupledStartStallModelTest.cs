@@ -4,7 +4,7 @@ namespace MotronicNative {
 internal static class CoupledStartStallModelTest {
  static void Ok(bool condition,string label){if(!condition)throw new Exception(label);}
  static void Main(){
-  var p=new ApproxM50(new int[1024]);p.ResetStationary(82);p.UncalibratedCoupling=true;
+  var p=new ApproxM50(new int[1024]);p.ResetStationary(82);p.UncalibratedCoupling=true;p.GeometricStart=true;
   p.Step(.01,null);double a=p.Afr;
   Ok(p.Airflow==0&&p.Rpm==0&&p.Torque==0,"stationary: no created air or torque");
   p.Step(.01,null);
@@ -16,7 +16,7 @@ internal static class CoupledStartStallModelTest {
   Ok(p.LastCoupledStep.CombustionJ==0&&energyBefore==0&&p.Torque==0,"no substitute fuel or spark");
   var stock=new ApproxM50(new int[1024]);stock.ResetStationary(82);stock.Step(.01,null);
   Ok(stock.Afr==14.7&&stock.Airflow==0&&stock.Rpm==0,"legacy plant unaffected");
-  Console.WriteLine("Coupled plant coast: RPM {0:F3} -> {1:F3}; air {2:F4} g/s; torque {3:F2} Nm",before,p.Rpm,p.Airflow,p.Torque);
+  Console.WriteLine("LG1 geometric plant coast: RPM {0:F3} -> {1:F3}; air {2:F4} g/s; torque {3:F2} Nm",before,p.Rpm,p.Airflow,p.Torque);
  }
 }
 }
