@@ -1,0 +1,38 @@
+{
+  "scope": "LINUX_EXACT_STOCK_VM_WORKER_ONLY",
+  "windows": 1698,
+  "native_tick": 815040014,
+  "model_seconds": 67.92000116666667,
+  "map_ids_observed": 81,
+  "map_window_receipts": 89351,
+  "f0fc_id": 27,
+  "f0fc_windows": 521,
+  "segments": {
+    "A1": {
+      "input_rpm_command": 840,
+      "input_adc2": 100,
+      "input_adc0": 126,
+      "final_100_cd_rpm_min": 800,
+      "final_100_cd_rpm_max": 840,
+      "final_100_cd_rpm_median": 800.0
+    },
+    "B": {
+      "input_rpm_command": 1800,
+      "input_adc2": 315,
+      "input_adc0": 520,
+      "final_100_cd_rpm_min": 1760,
+      "final_100_cd_rpm_max": 1800,
+      "final_100_cd_rpm_median": 1760.0
+    },
+    "A2": {
+      "input_rpm_command": 840,
+      "input_adc2": 100,
+      "input_adc0": 126,
+      "final_100_cd_rpm_min": 800,
+      "final_100_cd_rpm_max": 840,
+      "final_100_cd_rpm_median": 800.0
+    }
+  },
+  "exit_code": 0,
+  "off_confirmed": true
+}
