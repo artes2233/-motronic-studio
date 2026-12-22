@@ -14,7 +14,7 @@ internal static class KlineConnectionTest {
  sealed class FakeSerial : IKlinePort {
   internal BootwinVirtualWire ecu=new BootwinVirtualWire(profile,stock);
   internal bool Echo=true,Noise=true,Closed,Timeout,Unplug,WrongRom;
-  internal int Writes,Reads,DropFirstRom,RomRequests,Fragment=7;
+  internal int Writes,Reads,DropFirstRom,RomRequests,Fragment=7,ReadDelayMs;
   readonly Queue<byte> bytes=new Queue<byte>();
   public void Write(byte[] request) {
    if(Closed)throw new IOException("UNPLUGGED");
@@ -41,6 +41,7 @@ internal static class KlineConnectionTest {
    while((chunk=ecu.Read(1)).Length>0)foreach(byte b in chunk)bytes.Enqueue(b);
   }
   public byte[] Read(int ms) {
+   if(ReadDelayMs>0)System.Threading.Thread.Sleep(ReadDelayMs);
    if(Closed)throw new IOException("UNPLUGGED");
    var chunk=new List<byte>();
    while(bytes.Count>0&&chunk.Count<Fragment)chunk.Add(bytes.Dequeue());
@@ -106,6 +107,11 @@ internal static class KlineConnectionTest {
    var fake=new FakeSerial{DropFirstRom=1};using(var svc=Service(fake)) {
     Connect(svc,false);Check(fake.RomRequests==1025,"one retry");
    }
+  });
+  Case("full ROM verification has a bounded total deadline",()=>{
+   var fake=new FakeSerial{ReadDelayMs=5};var wire=new KlineWire(fake,true);
+   try{Fails<TimeoutException>(()=>wire.Verify(profile,1));}finally{wire.Close();}
+   Check(fake.Closed&&fake.Writes==0,"deadline closes without writes");
   });
   Case("ROM timeout closes port leaves native blocked",()=>{
    var fake=new FakeSerial{Timeout=true};using(var svc=Service(fake)) {

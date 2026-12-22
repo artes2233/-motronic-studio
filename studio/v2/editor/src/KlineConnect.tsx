@@ -16,7 +16,7 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
  const active=view.state==='ONLINE'||view.state==='READ_ONLY'
  const selected=maps[id-1]
  async function call(op:string){
-  const response=await fetch('/api/kline/'+op,{method:'POST',headers:{'X-Studio':window.STUDIO_KEY},signal:AbortSignal.timeout(op.startsWith('connect/')?180000:30000)})
+  const response=await fetch('/api/kline/'+op,{method:'POST',headers:{'X-Studio':window.STUDIO_KEY},signal:AbortSignal.timeout(op.startsWith('connect/')?360000:30000)})
   const data=await response.json()
   if(!response.ok)throw Error(data.error||'Ошибка K-line')
   return data

@@ -31,6 +31,7 @@ Bosch 405 / M50B25 / 7951; основной вариант владельца �
    SHA выбранного Zero Cal: тем самым проверяются и байты patch. SHA — идентичность
    считанного содержимого, **не криптографическая аутентификация ЭБУ**.
 4. На timeout R в этой проверке — только один повтор того же адреса (750 мс на попытку).
+   Весь ROM-handshake ограничен 300 с; UI ждёт до 360 с (2400 бод требует более 180 с с overhead).
    Ошибка/несовпадение ROM закрывает порт. Никакого автоматического reopen/reconnect.
 5. Считываются все 3996 байт CAL RAM; статус показывает количество отличий от ROM-image
    (CAL Zero Cal совпадает со stock). Для модели показывается отдельный model-profile,
@@ -100,7 +101,7 @@ window.dispatchEvent(new CustomEvent('studio:telemetry', {detail: {
 инструкции сборки. Никакие дополнительные serial NuGet-пакеты не нужны для .NET Framework.
 
 - `BootwinProtocolTest`: 34 кейса исходного core.
-- `KlineConnectionTest`: 14 кейсов, fake `IKlinePort` вокруг ECU protocol model:
+- `KlineConnectionTest`: 15 кейсов, fake `IKlinePort` вокруг ECU protocol model:
   echo/noise/fragmentation, полный ROM SHA, whitelist99, read-only, diff/rollback,
   read retry/timeout, неверный ROM, unplug после принятия записи, batch sequence,
   no-autoconnect и clean close. **Ноль физических портов.**

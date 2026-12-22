@@ -50,10 +50,13 @@ internal sealed class KlineWire : IBootwinWire {
  // Full ROM identity read is deliberately outside the RAM-only session codec.
  // R has no address guard in the pinned patch. Read is idempotent: at most one
  // retry of the same address, never retry W/B or silently reopen a connection.
- internal void Verify(BootwinProfile profile) {
+ internal void Verify(BootwinProfile profile,int totalTimeoutMs=300000) {
+  if(totalTimeoutMs<1)throw new ArgumentOutOfRangeException("totalTimeoutMs");
+  var overall=Stopwatch.StartNew();
   Send(new byte[]{0xA5});
   var parser=new BootwinParser();var rom=new byte[32768];
   for(int offset=0;offset<rom.Length;offset+=32) {
+   if(overall.ElapsedMilliseconds>=totalTimeoutMs)throw new TimeoutException("PROFILE_TOTAL_DEADLINE");
    int address=0x8000+offset;bool found=false;
    for(int attempt=0;attempt<2&&!found;attempt++) {
     var request=new byte[]{(byte)'R',(byte)address,(byte)(address>>8),32,0};
