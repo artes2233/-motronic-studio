@@ -18,7 +18,7 @@ const {chromium}=require('playwright-core');
    });
    await page.goto(pathToFileURL(path.join(__dirname,'../Studio.html')).href);
    await page.getByRole('button',{name:'← Карты',exact:true}).click();
-   await page.getByRole('button',{name:'Логи · архив',exact:true}).click();
+   await page.getByRole('button',{name:'Журнал · архив',exact:true}).click();
    const area=page.getByRole('region',{name:'Логи · архив'});
    await area.waitFor();
    await area.getByText('Zero Cal · архивное подтверждение',{exact:true}).click();

@@ -132,7 +132,7 @@ async function main(){
   }
   if(mode!=='soak'){
    activePair=true;await chain;if(err)throw err;
-   await button('Карта → мотор').click();
+   await button('ECU Explorer').click();await button('Карта → мотор').click();
    await button('Запустить две VM · +8 RAW').click();
    await page.locator('.fuelState').filter({hasText:/Парный опыт завершён · OFF × 2/}).waitFor({timeout:90000});
    await page.getByText('Выход изменился и вернулся',{exact:true}).waitFor({timeout:30000});

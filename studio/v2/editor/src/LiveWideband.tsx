@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react'
 import {LiveAutoTune,defaultTarget} from '../../offline/autotune/live-autotune.mjs'
 import type {Sample,Telemetry} from '../../offline/autotune/live-autotune.mjs'
 import {warmPlant} from './plant'
+import {publishReport,publishWideband} from './autotuneStore'
 
 type Sensor={status:string;clockMs:number;session:string;port:string;error:string;reading:(Omit<Sample,'session'>&{mode:string;ageMs:number|null})|null}
 const linked=location.hostname==='127.0.0.1'&&/^[0-9a-f]{32}$/.test(window.STUDIO_KEY)
@@ -21,6 +22,9 @@ export default function LiveWideband(){
  const [view,setView]=useState<Sensor|null>(null),[report,setReport]=useState<ReturnType<LiveAutoTune['report']>|null>(null)
  const [preview,setPreview]=useState<{cell:string;before:number;after:number;predictedLambda:number;targetLambda:number}|null>(null)
  const settings=useRef({stoich,target,delay,settle,minimum,coolant,tpsDelta,loadDelta,stale})
+ // Share the latest proposals with the Datalogger side panel (read-only, never applied).
+ useEffect(()=>{const s=session.current;publishReport(report&&s?{runId:s.runId,source:s.source,accepted:report.accepted,excluded:report.excluded,cells:report.cells as never,rpm:(s as unknown as {target:{rpm:number[]}}).target.rpm,load:(s as unknown as {target:{load:number[]}}).target.load,at:Date.now()}:null)},[report])
+ useEffect(()=>{const r=view?.reading;publishWideband(r?{lambda:r.quality==='VALID'?r.lambda:null,quality:r.quality,source:r.source,at:performance.now()}:null)},[view])
  const configured=()=>{const s=settings.current;return {stoichAfr:s.stoich,target:JSON.parse(s.target),options:{delayMs:s.delay,settleMs:s.settle,minSamples:s.minimum,minCoverageMs:s.minimum,minCoolant:s.coolant,maxThrottleDelta:s.tpsDelta,maxLoadDelta:s.loadDelta,staleMs:s.stale}}}
  function reset(){session.current=null;latestTelemetry.current=null;setReport(null);setPreview(null)}
  function stopBench(){if(bench.current!==null)clearInterval(bench.current);bench.current=null}

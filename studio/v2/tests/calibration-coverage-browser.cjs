@@ -14,7 +14,7 @@ const a=require('node:assert/strict'),{chromium}=require('playwright-core'),path
   const src=process.env.STUDIO_HTML||path.resolve(__dirname,'../Studio.html');
   await p.goto(pathToFileURL(src).href,{waitUntil:'domcontentloaded',timeout:90000});
   if(await b('← Карты').isVisible())await b('← Карты').click();
-  await b('Паспорт ЭБУ').click();
+  await b('ECU Explorer').click();await b('Паспорт ЭБУ').click();
   a.match(await p.getByLabel('Сводка паспорта').innerText(),/89 \/ 99.*архив Linux 8 МГц.*28 только стенд.*10 не наблюдались.*3 локальных/s);
   a.equal(await entries.count(),151);
   await filter.selectOption('missing');a.equal(await entries.count(),10);

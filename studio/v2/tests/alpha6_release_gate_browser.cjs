@@ -53,7 +53,7 @@ try{
  const click=(el,name)=>el.getByRole('button',{name,exact:true}).click();
  const cd=text=>page.waitForFunction(expected=>document.querySelector('[data-id=ecu-rpm-sidebar] code')?.textContent===expected,text);
  await main.locator('button.run').click();await status('LIVE').waitFor();await cd('800 об/мин');seen.push('A: fresh RAM');
- await click(nav,'Двигатель ↗');const engine=page.locator('.engineShell');await engine.locator('[data-source-status=LIVE]').waitFor();
+ await click(nav,'Виртуальный стенд');const engine=page.locator('.engineShell');await engine.locator('[data-source-status=LIVE]').waitFor();
  const card=engine.locator('[data-id="engine-dtc-window"]');
  await card.getByText(/не прочитана/).waitFor();
  dtcMode='read';await card.getByText('0x29 · 29 00 00 00 00').waitFor();assert.equal(await card.getAttribute('data-origin'),'FIXTURE');
@@ -63,7 +63,7 @@ try{
  dtcMode='none';await card.getByText(/не прочитана/).waitFor();seen.push('same-window DTC: unavailable, fixture read, foreign rejected, verified empty, cleared');
  mode='foreign';await engine.locator('[data-source-status=MODEL]').waitFor();
  await click(engine,'← Карты');await cd('—');await status('MODEL').waitFor();seen.push('foreign evidence: model only on Engine and Maps');
- await click(nav,'Логи · архив');await status('ARCHIVE').waitFor();mode='good';
+ await click(nav,'Журнал · архив');await status('ARCHIVE').waitFor();mode='good';
  await click(nav,'Карты');await cd('800 об/мин');await status('LIVE').waitFor();
  await click(nav,'Диагностика DME31');const dis=page.getByRole('dialog',{name:'Диагностика DME31'});
  await dis.getByLabel('Блок диагностики').selectOption('405');

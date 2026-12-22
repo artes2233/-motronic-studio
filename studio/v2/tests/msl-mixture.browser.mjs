@@ -14,7 +14,7 @@ try{
  page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
  await page.goto(new URL('../Studio.html',import.meta.url).href)
  await page.getByRole('button',{name:'← Карты',exact:true}).click()
- await page.getByRole('button',{name:'Поправки по смеси',exact:true}).click()
+ await page.getByRole('button',{name:'AutoTune',exact:true}).click()
  const d=page.getByRole('dialog',{name:'Поправки по смеси'})
  const click=label=>d.getByRole('button',{name:label,exact:true}).click()
  await click('Внешний MSL · ШДК')

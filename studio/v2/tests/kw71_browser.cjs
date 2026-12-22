@@ -40,7 +40,7 @@ const server=http.createServer((req,res)=>{
   await dialog.getByRole('button',{name:'Отключить KW71',exact:true}).click();await page.waitForFunction(()=>document.querySelector('dialog.kw71Dialog').textContent.includes('DISCONNECTED'))
   await dialog.getByRole('combobox').nth(1).selectOption('ads');assert.equal(await connect.isEnabled(),false);await dialog.getByText(/распиновка RTS\/DTR/i).waitFor()
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
-  await page.getByRole('button',{name:'Логи · архив',exact:true}).click();await page.getByLabel('Файл заезда A',{exact:true}).setInputFiles(downloadPath);await page.locator('[data-log-meta="A"]').filter({hasText:'STOCK_KW71'}).waitFor();await page.screenshot({path:path.join(out,'archive.png')})
+  await page.getByRole('button',{name:'Журнал · архив',exact:true}).click();await page.getByLabel('Файл заезда A',{exact:true}).setInputFiles(downloadPath);await page.locator('[data-log-meta="A"]').filter({hasText:'STOCK_KW71'}).waitFor();await page.screenshot({path:path.join(out,'archive.png')})
   assert.deepEqual(errors,[]);assert.ok(calls.some(x=>x.startsWith('end/')));assert.ok(!calls.some(x=>/write|clear|actuator/.test(x)))
   console.log('PASS KW71 browser: real product controls, consent guard, 2 sparse telemetry events, fault read, download/import existing logger, disconnect, ADS guard; FAKE_BACKEND_ONLY')
  }finally{await browser.close();server.close()}
