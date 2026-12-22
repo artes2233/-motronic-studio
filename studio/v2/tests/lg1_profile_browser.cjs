@@ -55,11 +55,11 @@ const api=http.createServer((q,p)=>{
   await sources(false);
  };
   a.equal(await pick.inputValue(),'start');
-  await b('Пуск VM').click();await engine.getByText('860',{exact:false}).first().waitFor();a.equal(await panel.count(),0);a.match(await afr.innerText(),/14\.30/);await sources(true);await stop();
+  await b('Пуск стенда').click();await engine.getByText('860',{exact:false}).first().waitFor();a.equal(await panel.count(),0);a.match(await afr.innerText(),/14\.30/);await sources(true);await stop();
   await engine.getByRole('checkbox',{name:'Задать температуры до стартера'}).check();
-  await pick.selectOption('startcoupled');await b('Пуск VM').click();await panel.locator('xpath=self::*[@data-status="ACTIVE_HYPOTHESIS"]').waitFor();
+  await pick.selectOption('startcoupled');await b('Пуск стенда').click();await panel.locator('xpath=self::*[@data-status="ACTIVE_HYPOTHESIS"]').waitFor();
   a.match(await afr.innerText(),/14\.30/);a.match(await panel.innerText(),/Топливо 0\.340 г\/с \(модель\)/iu);await sources(true);await stop();
-  await pick.selectOption('startcoupledgeo');await b('Пуск VM').click();await panel.locator('xpath=self::*[@data-status="ACTIVE_HYPOTHESIS"]').waitFor();
+  await pick.selectOption('startcoupledgeo');await b('Пуск стенда').click();await panel.locator('xpath=self::*[@data-status="ACTIVE_HYPOTHESIS"]').waitFor();
   await sources(true);a.match(await panel.innerText(),/геометрическая модель впуска/);a.doesNotMatch(await panel.innerText(),/заводская калибровка/i);a.equal(await afr.innerText(),'Не откалиброван');a.doesNotMatch(await engine.locator('.engineAfr').innerText(),/2[.,]1/);
   frozen=true;await panel.locator('xpath=self::*[@data-status="UNAVAILABLE"]').waitFor();
   a.equal(await afr.innerText(),'Не откалиброван','mark stale LG1 by confirmed run, not by selection');

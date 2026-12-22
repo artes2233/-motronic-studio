@@ -2,13 +2,19 @@ import React,{useEffect,useRef,useState} from 'react'
 import {linked} from './runtime'
 import {maps,download,restore,corrected,hex} from './project'
 
-type LinkView={
+export type LinkView={
  frames:{observed_ms:number;sequence:number;raw:number[];quality:string}[];state:string;error:string;source:string;run:string|null;clockMs:number;profile_sha:string|null;
  patch_read_verified:boolean;model_profile:boolean;uncertain:boolean;rollback:boolean;differs:number|null;
  telemetry:{observed_ms:number;raw:number[];quality:string}|null
 }
 const off:LinkView={frames:[],state:'DISCONNECTED',error:'',source:'',run:null,clockMs:0,profile_sha:null,patch_read_verified:false,model_profile:false,uncertain:false,rollback:false,differs:null,telemetry:null}
-export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:Uint8Array;apply:(id:number,data:number[])=>void;onStatus:(text:string)=>void}){
+export type KlineCommand={op:string;done?:(r:{ok:boolean;data?:any;error?:string})=>void}
+/** Other screens (New session wizard, write/compare dialogs) send commands through this event;
+ * this component stays the single owner of the K-line session, polling and telemetry. */
+export function klineCommand(op:string){
+ return new Promise<{ok:boolean;data?:any;error?:string}>(resolve=>window.dispatchEvent(new CustomEvent<KlineCommand>('studio:kline-command',{detail:{op,done:resolve}})))
+}
+export default function KlineConnect({id,bytes,apply,onStatus,onView}:{id:number;bytes:Uint8Array;apply:(id:number,data:number[])=>void;onStatus:(text:string)=>void;onView?:(v:LinkView)=>void}){
  const [open,show]=useState(false),[view,setView]=useState(off),[ports,setPorts]=useState<{name:string;hint:string}[]>([])
  const [source,setSource]=useState('ecu'),[port,setPort]=useState(''),[baud,setBaud]=useState('14400'),[mode,setMode]=useState('ro'),[echo,setEcho]=useState(true)
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
@@ -22,7 +28,7 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
   return data
  }
  function accept(v:LinkView){
-  setView(v)
+  setView(v);onView?.(v)
   const tag=v.source==='VIRTUAL_MODEL'?'МОДЕЛЬ K-line':'K-line'
   onStatus(`${tag} · ${v.state} · RAM ≠ ROM: ${v.differs??'—'}${v.uncertain?' · ЗАПИСЬ НЕОПРЕДЕЛЕНА':''}`)
   for(const t of v.frames||[]) {
@@ -47,7 +53,26 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
   finally{pending.current=false;commandPending.current=false;setBusy(false)}
  }
  useEffect(()=>{
-  if(!linked)return
+  const on=(e:Event)=>{
+   const {op,done}=(e as CustomEvent<KlineCommand>).detail||{op:''}
+   void (async()=>{
+    if(!linked){done?.({ok:false,error:'K-line доступна только в приложении MotronicStudio2.exe'});return}
+    if(commandPending.current){done?.({ok:false,error:'K-line занята предыдущей операцией'});return}
+    commandPending.current=true;setBusy(true);setError('')
+    while(pending.current)await new Promise(resolve=>setTimeout(resolve,10))
+    pending.current=true
+    try{const data=await call(op);if(data&&typeof data==='object'&&'state' in data&&'frames' in data)accept(data);done?.({ok:true,data})}
+    catch(err){const msg=String(err).replace('Error: ','');setError(msg);try{accept(await call('state'))}catch{accept({...off,state:'NO_RESPONSE'})};done?.({ok:false,error:msg})}
+    finally{pending.current=false;commandPending.current=false;setBusy(false)}
+   })()
+  }
+  window.addEventListener('studio:kline-command',on)
+  return()=>window.removeEventListener('studio:kline-command',on)
+ },[])
+ useEffect(()=>{
+  // Poll only while a session is active or the dialog is open: an idle Studio
+  // must not generate K-line traffic (other screens assert /api/state-only polling).
+  if(!linked||!(active||open))return
   const tick=async()=>{
    if(pending.current||commandPending.current)return
    pending.current=true
@@ -56,7 +81,7 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
   }
   tick();const timer=setInterval(tick,250)
   return()=>clearInterval(timer)
- },[])
+ },[active,open])
  useEffect(()=>{
   const node=dialog.current;if(!node)return
   if(open&&!node.open){node.showModal();if(linked)act('ports',setPorts)}
@@ -70,6 +95,8 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
  }
  return <><button ref={trigger} type="button" className="tool" onClick={()=>show(true)}>Подключение · {active?'●':'○'}</button>
  <dialog ref={dialog} className="dialog klineDialog" aria-labelledby="klineTitle" onCancel={()=>show(false)} onClose={()=>show(false)}>
+  {/* Content only while open: closed dialog must not add duplicate texts (BLOCKED_NATIVE_PROFILE etc.) to the page. */}
+  {open&&<>
   <div className="bar"><strong id="klineTitle">Подключение · Bosch 405 / Zero Cal</strong><span className="space"/><button type="button" onClick={()=>show(false)}>Свернуть</button></div>
   <div className="inside klineInside">
    <p>Только явное подключение. 8N1, без DTR/RTS и flow control. Автоподключения нет. Нативный VM-профиль остаётся <code>BLOCKED_NATIVE_PROFILE</code>.</p>
@@ -115,5 +142,6 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
    <p>Контроль SUM8. Неизвестные единицы и флаги не подставляются в VM и AutoTune. Данные скрываются после 850 мс без нового кадра.</p>
    <div className="klineMeters">{metrics.length?metrics.map(([name,value,max])=><div className="pair" key={name}><span>{name}</span><b>{value}</b><meter min={0} max={max} value={value}/></div>):<p>Нет свежих AA55 данных</p>}</div>
   </div>
+ </>}
  </dialog></>
 }

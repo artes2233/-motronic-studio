@@ -14,7 +14,7 @@ try{
  const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(pathToFileURL(resolve('studio/v2/Studio.html')).href);
- async function open(p){await p.getByRole('button',{name:'Поправки по смеси',exact:true}).or(p.getByRole('button',{name:'← Карты',exact:true})).first().waitFor();if(await p.getByRole('button',{name:'← Карты',exact:true}).isVisible())await p.getByRole('button',{name:'← Карты',exact:true}).click();await p.getByRole('button',{name:'Поправки по смеси',exact:true}).click();await p.getByRole('button',{name:'AEM · live AutoTune',exact:true}).click();return p.getByRole('region',{name:'AEM live AutoTune'});}
+ async function open(p){await p.getByRole('button',{name:'AutoTune',exact:true}).or(p.getByRole('button',{name:'← Карты',exact:true})).first().waitFor();if(await p.getByRole('button',{name:'← Карты',exact:true}).isVisible())await p.getByRole('button',{name:'← Карты',exact:true}).click();await p.getByRole('button',{name:'AutoTune',exact:true}).click();await p.getByRole('button',{name:'AEM · live AutoTune',exact:true}).click();return p.getByRole('region',{name:'AEM live AutoTune'});}
  let panel=await open(page);
  check(await panel.getByRole('button',{name:'Подключить ШДК',exact:true}).isDisabled(),'offline real connect disabled');
  await panel.getByRole('button',{name:'Виртуальный стенд',exact:true}).click();

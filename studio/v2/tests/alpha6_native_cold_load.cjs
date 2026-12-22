@@ -66,7 +66,7 @@ async function main(){
   }
   await page.goto(host)
   await until(()=>idle,'fresh host')
-  await page.getByRole('button',{name:'Двигатель ↗',exact:true}).click()
+  await page.getByRole('button',{name:'Виртуальный стенд',exact:true}).click()
   const starter=engine.getByRole('button',{name:/^↻ Стартер/})
   const open=(cold,prior)=>{startedStop=false;return active={cold,receipt:new Receipt(prior),rows:[],opened:false,atRest:false}}
   const stop=async()=>{
@@ -95,7 +95,7 @@ async function main(){
   const coldOff=await stop()
   const warm=open(false,cold.receipt.run)
   await engine.getByLabel('Мороз (лаборатория)',{exact:true}).uncheck()
-  await b('Пуск VM').click()
+  await b('Пуск стенда').click()
   await until(()=>warm.rows.length>0,'normal warm VM window')
   await starter.click()
   await until(()=>{

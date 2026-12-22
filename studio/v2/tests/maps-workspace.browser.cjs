@@ -31,6 +31,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
    await field.fill('ДМРВ');await page.locator('.mafTreeButton').click();await page.getByRole('region',{name:'Таблица ДМРВ B25'}).waitFor();
    assert.equal(await page.locator('.mafTreeButton').getAttribute('aria-pressed'),'true');
    await b('← Карты').click();await field.fill('');await page.locator('.tabs').getByRole('button',{name:'F0FC',exact:true}).click();
+   await b('ECU Explorer').click();
    for(const [label,component] of [['Калибровки A/B','.calibrationWindow'],['Паспорт ЭБУ','.ecuExplorerDialog'],['Карта → мотор','.fuelWindow'],['Лаборатория карты','.mapImpactDialog']]){
     await b(label).click();await page.locator(component).waitFor();await page.locator(component).getByRole('button',{name:'Закрыть ×'}).click();
    }

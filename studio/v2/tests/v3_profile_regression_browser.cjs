@@ -86,7 +86,7 @@ const api=http.createServer((req,res)=>{
   assert.equal(await tile.count(),0,'saved selection is not active proof');
   assert.deepEqual(calls,[]);
   foreign=true;
-  await b('Пуск VM').click();
+  await b('Пуск стенда').click();
   await engine.getByText('235',{exact:false}).first().waitFor();
   assert.equal(await active(strict).count(),0,'foreign coupling cannot enable V3 evidence');
   foreign=false;
@@ -99,7 +99,7 @@ const api=http.createServer((req,res)=>{
   assert.equal(await b('↻ Стартер активен').getAttribute('aria-pressed'),'true');
   await stop();
   await profile.selectOption(experimentRoute);
-  await b('Пуск VM').click();
+  await b('Пуск стенда').click();
   await active(experimental).waitFor();
   assert.match(await tile.innerText(),/гипотезы LG1, не измерения/i);
   assert.match(await tile.innerText(),/Прогрев · модель, не датчик ЭБУ/);

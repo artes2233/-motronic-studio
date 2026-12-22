@@ -47,7 +47,7 @@ async function main(){
   await page.goto(url.href);assert.equal((await state()).run,null,'Use a fresh approved VM process');
   await page.getByRole('button',{name:'Стенд M50B25 ↗',exact:true}).click();
   await page.getByLabel('Профиль виртуального двигателя').selectOption('startcoupled');
-  await page.getByRole('button',{name:'Пуск VM',exact:true}).click();started=true;
+  await page.getByRole('button',{name:'Пуск стенда',exact:true}).click();started=true;
   await harvest(3);
   await page.getByRole('button',{name:'25%',exact:true}).click();await harvest(3);
   await page.getByRole('button',{name:'0%',exact:true}).click();await harvest(3);
