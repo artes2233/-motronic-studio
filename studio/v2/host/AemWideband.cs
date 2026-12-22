@@ -59,6 +59,7 @@ internal sealed class AemWideband : IDisposable {
  SerialPort port;Thread reader;volatile bool closing;AemParser parser;
  string status="DISCONNECTED",name="",error="",session="";long lastPoll;
  internal AemWideband(Func<long> monotonicMs){now=monotonicMs;}
+ internal string Port{get{lock(sync){return port!=null?name:"";}}}
  internal string Dispatch(string op){
   string[] a=op.Split('/');
   if(op=="wideband/ports")return Data.Json().Serialize(new{ports=SerialPort.GetPortNames()});

@@ -34,13 +34,17 @@ export class LiveAutoTune {
  }
  frame(frame){
   need(frame.runId===this.runId&&frame.source===this.source,'foreign telemetry');
-  need(finite(frame.timeMs)&&frame.timeMs>=0&&['rpm','load','throttle','coolant'].every(k=>finite(frame[k])),'telemetry numbers');
-  need(frame.rpm>=0&&frame.rpm<=10000&&frame.load>=0&&frame.load<=100&&frame.throttle>=0&&frame.throttle<=100&&frame.coolant>=-50&&frame.coolant<=150,'telemetry range');
+  // Zero Cal AA55 arrives with RAW words only until scales are proven: rpm/load/throttle/coolant
+  // are null (unknown), never guessed. Such frames are kept for the log/O2 channel and block proposals.
+  const fields=['rpm','load','throttle','coolant'];
+  need(finite(frame.timeMs)&&frame.timeMs>=0&&fields.every(k=>frame[k]===null||finite(frame[k])),'telemetry numbers');
+  const range={rpm:[0,10000],load:[0,100],throttle:[0,100],coolant:[-50,150]};
+  need(fields.every(k=>frame[k]===null||frame[k]>=range[k][0]&&frame[k]<=range[k][1]),'telemetry range');
   need(!this.frames.length||frame.timeMs>this.frames.at(-1).timeMs,'telemetry order');
   need(frame.narrowbandVolts==null||finite(frame.narrowbandVolts)&&frame.narrowbandVolts>=0&&frame.narrowbandVolts<=5,'narrowband volts');
   need(frame.o2Integrator==null||Number.isInteger(frame.o2Integrator)&&frame.o2Integrator>=0&&frame.o2Integrator<=65535,'O2 integrator RAW16');
   // NB voltage is a separate comparison channel, never a lambda measurement.
-  this.frames.push({...frame,narrowbandVolts:frame.narrowbandVolts??null});if(this.frames.length>4000)this.frames.shift();
+  this.frames.push({...frame,narrowbandVolts:frame.narrowbandVolts??null,o2Integrator:frame.o2Integrator??null});if(this.frames.length>4000)this.frames.shift();
  }
  measurement(sample,nowMs){
   const expected=this.source==='VIRTUAL_BENCH'?'SYNTHETIC_WIDEBAND':'AEM_30_0300_SERIAL';
@@ -62,6 +66,12 @@ export class LiveAutoTune {
    const f=this.frames[i-1],next=this.frames[i];
    if(next.timeMs-f.timeMs>o.maxFrameGapMs)continue;
    const both=k=>typeof f[k]==='boolean'&&typeof next[k]==='boolean';
+   const qualified=g=>['rpm','load','throttle','coolant'].every(k=>finite(g[k]));
+   if(!qualified(f)||!qualified(next)){
+    // Unknown physical state: an UNKNOWN_STATE window, never a map cell.
+    operatingWindows.push({runId:this.runId,startMs:f.timeMs,endMs:next.timeMs,cell:'UNQUALIFIED_TELEMETRY',running:null,warm:null,steady:null,fuelCut:null,misfire:null,closedLoop:null});
+    continue;
+   }
    const steady=Math.abs(next.throttle-f.throttle)<=o.maxThrottleDelta&&Math.abs(next.load-f.load)<=o.maxLoadDelta&&this.cell(f)===this.cell(next);
    operatingWindows.push({runId:this.runId,startMs:f.timeMs,endMs:next.timeMs,cell:this.cell(f),
     running:both('running')?f.running&&next.running:null,warm:Math.min(f.coolant,next.coolant)>=o.minCoolant,steady,

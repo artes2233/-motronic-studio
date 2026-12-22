@@ -60,6 +60,17 @@ try{
  const dl2=page.waitForEvent('download');await panel.getByRole('button',{name:'Скачать лог + предложения JSON'}).click();const native=JSON.parse(await readFile(await (await dl2).path(),'utf8'));
  check(native.frames.at(-1).narrowbandVolts===null&&native.frames.at(-1).o2Integrator===123,'no inferred NB voltage');
  const physical=parse(JSON.stringify(native));check(physical.source==='WIDEBAND_LIVE','existing logger imports fake physical provenance');check(physical.samples.at(-1).vals.widebandLambda===null,'stale lambda not held');
+ // Integration with PR #6: exact KlineConnect AA55 detail (RAW only, unknown physics = null).
+ lambda=1.02;
+ for(let i=0;i<6;i++){
+  clock+=200;
+  await page.evaluate(timeMs=>window.dispatchEvent(new CustomEvent('studio:telemetry',{detail:{runId:'kline_raw',timeMs,clockMs:timeMs,source:'ZEROCAL_AA55',rpm:null,load:null,throttle:null,coolant:null,running:null,fuelCut:null,misfire:null,closedLoop:null,narrowbandVolts:null,o2Integrator:456,raw:Array.from({length:26},(_,j)=>j===16?200:j===17?1:0),quality:'AA55_SUM8_RAW_UNITS_UNQUALIFIED'}})),clock);
+  await page.waitForTimeout(210);
+ }
+ check(!(await panel.innerText()).includes('telemetry numbers'),'raw AA55 frames accepted without contract error');
+ check((await panel.innerText()).includes('O₂ integrator RAW16: 456'),'AA55 RAW16 integrator reaches AutoTune panel');
+ check((await panel.innerText()).includes('run kline_raw'),'AA55 run starts its own AutoTune session');
+ check(await panel.locator('button:not([disabled])').filter({hasText:'Предпросмотр'}).count()===0,'unqualified AA55 never yields a proposal');
  await panel.getByRole('button',{name:'Отключить',exact:true}).click();await panel.getByText('DISCONNECTED',{exact:true}).waitFor();check(connects===1,'no reconnect');
  check(errors.length===0,errors.join('\n'));
  console.log(`PASS AEM browser: ${assertions} assertions; real UI controls, virtual engine, fake HTTP + fake telemetry, 0 hardware`);

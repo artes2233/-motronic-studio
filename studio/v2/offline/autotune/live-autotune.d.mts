@@ -1,6 +1,6 @@
 import {proposeLive} from './offline-autotune.mjs'
 export type Target={unit:'lambda'|'AFR';rpm:number[];load:number[];values:number[][]}
-export type Telemetry={runId:string;timeMs:number;source:'ZEROCAL_AA55'|'VIRTUAL_BENCH';rpm:number;load:number;throttle:number;coolant:number;running:boolean|null;fuelCut:boolean|null;misfire:boolean|null;closedLoop:boolean|null;narrowbandVolts:number|null;o2Integrator?:number|null}
+export type Telemetry={runId:string;timeMs:number;source:'ZEROCAL_AA55'|'VIRTUAL_BENCH';rpm:number|null;load:number|null;throttle:number|null;coolant:number|null;running:boolean|null;fuelCut:boolean|null;misfire:boolean|null;closedLoop:boolean|null;narrowbandVolts:number|null;o2Integrator?:number|null}
 export type Sample={source:string;quality:string;lambda:number|null;receivedMs:number;sequence:number;session:string}
 export function defaultTarget():Target
 export function analogConversion(volts:number):{source:string;quality:string;lambda:number|null;afrGasoline:number|null}

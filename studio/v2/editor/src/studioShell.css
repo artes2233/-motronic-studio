@@ -81,3 +81,5 @@ main.studioMain{grid-template-rows:auto auto minmax(0,1fr) auto}
 @media(max-width:650px){.klineFields,.klineMeters{grid-template-columns:1fr}.klineFooter{white-space:normal}.klineDialog{width:96vw}.klineInside{padding:12px}}
 
 .klineInside select{height:auto;min-height:34px;line-height:20px;font:inherit}.klineInside .klineEcho{display:flex;align-items:center;gap:8px}.klineEcho input{width:auto;flex:0 0 auto}.klineFooter{color:#afbfcd}
+/* .dialog sets display:flex; a closed native <dialog> must stay hidden (K-line dialog is always mounted). */
+.klineDialog:not([open]){display:none}

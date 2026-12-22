@@ -65,3 +65,25 @@ test('logger never fills stale, invalid or missing sensor observations',async()=
  const p=parse(JSON.stringify(doc));assert.equal(p.samples[2].vals.widebandLambda,null);
  doc.rawReadings[2].quality='VALID';doc.rawReadings[2].lambda=1.05;assert.throws(()=>parse(JSON.stringify(doc)));
 });
+
+// Exact detail shape KlineConnect.tsx emits for every accepted AA55 frame (PR #6).
+const aa55=(timeMs,o2=300)=>({runId:'kline_run',timeMs,clockMs:timeMs+5,source:'ZEROCAL_AA55',rpm:null,load:null,throttle:null,coolant:null,
+ running:null,fuelCut:null,misfire:null,closedLoop:null,narrowbandVolts:null,o2Integrator:o2,raw:Array.from({length:26},(_,i)=>i===16?o2&255:i===17?o2>>8:0),quality:'AA55_SUM8_RAW_UNITS_UNQUALIFIED'});
+test('K-line AA55 RAW telemetry feeds the studio:telemetry AutoTune contract and blocks proposals',async()=>{
+ const s=new LiveAutoTune({runId:'kline_run',source:'ZEROCAL_AA55'});
+ for(let t=0;t<=2000;t+=100)s.frame(aa55(t,300+t/100));
+ for(let t=500;t<1800;t+=100)measure(s,t,1.05);
+ const r=s.report();
+ assert.equal(s.frames.length,21);assert.equal(s.frames.at(-1).o2Integrator,320);
+ assert.equal(r.accepted,0);assert.equal(r.exclusionCounts.UNKNOWN_STATE,13);
+ assert.ok(r.cells.every(c=>c.status!=='PROPOSAL_ONLY'));assert.equal(r.applied,false);
+ const {createRequire}=await import('node:module');const {parse}=createRequire(import.meta.url)('../../tools/datalogger/logger.js');
+ const log=parse(JSON.stringify(s.exportLog()));assert.equal(log.source,'WIDEBAND_LIVE');
+ const point=log.samples.find(p=>p.vals.o2Integrator===305);assert.ok(point);assert.equal(point.vals.rpm,null);assert.equal(point.vals.coolant,null);
+ assert.throws(()=>s.frame({...aa55(2100),rpm:NaN}));assert.throws(()=>s.frame({...aa55(2200),coolant:200}));
+});
+test('mixed qualified and AA55-null frames never join into one proposal window',()=>{
+ const s=fixture();for(let t=0;t<=2000;t+=100)s.frame(t===1000?{...aa55(t),runId:'test'}:frame(t));
+ for(let t=500;t<1800;t+=100)measure(s,t);const r=s.report();
+ assert.ok(r.exclusionCounts.UNKNOWN_STATE>=1);assert.ok(r.accepted<13);
+});

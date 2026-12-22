@@ -123,8 +123,9 @@
     let prior=-1;
     for(const f of doc.frames){
       need(f.runId===doc.runId&&f.source===doc.telemetrySource&&f.timeMs>prior,'Чужой/неупорядоченный кадр ШДК');prior=f.timeMs;
-      const p=row(f.timeMs);p.vals.rpm=num(f.rpm,'RPM',0,10000);p.vals.load=num(f.load,'Нагрузка',0,100);
-      p.vals.coolant=num(f.coolant,'ОЖ',-50,150);p.vals.throttle=num(f.throttle,'Дроссель',0,100);
+      // AA55 without proven scales exports null physical channels; keep them empty, never 0.
+      const p=row(f.timeMs);p.vals.rpm=optional(f.rpm,'RPM',0,10000);p.vals.load=optional(f.load,'Нагрузка',0,100);
+      p.vals.coolant=optional(f.coolant,'ОЖ',-50,150);p.vals.throttle=optional(f.throttle,'Дроссель',0,100);
       p.vals.narrowbandV=optional(f.narrowbandVolts,'УДК В',0,5);p.vals.o2Integrator=optional(f.o2Integrator,'O2 integrator',0,65535,true);
     }
     const observations=doc.rawReadings??doc.measurements;

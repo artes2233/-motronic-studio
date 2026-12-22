@@ -37,7 +37,7 @@ const server=http.createServer((req,res)=>{
   for(const e of events){assert.equal(e.source,'STOCK_KW71');assert.equal(e.provenance,'DME31.prg');assert.equal(e.load,null);assert.equal(e.throttle,null);assert.equal(e.running,null);assert.equal(e.fuelCut,null);assert.equal(e.closedLoop,null);assert.equal(e.hardware,'UNVERIFIED_ON_HARDWARE')}
   await dialog.getByRole('button',{name:'Прочитать память ошибок · RAW',exact:true}).click();await dialog.getByText(/0102030405/).waitFor()
   const downloadPromise=page.waitForEvent('download');await dialog.getByRole('button',{name:'Сохранить журнал KW71',exact:true}).click();const download=await downloadPromise,downloadPath=path.join(out,'STOCK_KW71.json');await download.saveAs(downloadPath)
-  await dialog.getByRole('button',{name:'Отключить KW71',exact:true}).click();await page.waitForFunction(()=>document.querySelector('dialog').textContent.includes('DISCONNECTED'))
+  await dialog.getByRole('button',{name:'Отключить KW71',exact:true}).click();await page.waitForFunction(()=>document.querySelector('dialog.kw71Dialog').textContent.includes('DISCONNECTED'))
   await dialog.getByRole('combobox').nth(1).selectOption('ads');assert.equal(await connect.isEnabled(),false);await dialog.getByText(/распиновка RTS\/DTR/i).waitFor()
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
   await page.getByRole('button',{name:'Логи · архив',exact:true}).click();await page.getByLabel('Файл заезда A',{exact:true}).setInputFiles(downloadPath);await page.locator('[data-log-meta="A"]').filter({hasText:'STOCK_KW71'}).waitFor();await page.screenshot({path:path.join(out,'archive.png')})

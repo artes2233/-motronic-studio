@@ -24,7 +24,15 @@ internal sealed class StudioHost : IDisposable {
  R3SandboxProfile profile; MapMonitor monitor;
  KlineConnection kline; long lastKlinePoll;
  readonly Func<string,KlineConnection> createKline;
- internal StudioHost(Func<string,KlineConnection> factory=null){createKline=factory??(path=>new KlineConnection(path));}
+ readonly Func<string,int,bool,IKw71Port> createKw71Port;
+ string klinePort="",kw71Port="";
+ internal StudioHost(Func<string,KlineConnection> factory=null,Func<string,int,bool,IKw71Port> kw71Factory=null){
+  createKline=factory??(path=>new KlineConnection(path));
+  createKw71Port=kw71Factory??((name,rate,echo)=>new Kw71KklPort(name,rate,echo));
+ }
+ string KlinePortInUse(){return kline!=null&&kline.Active?klinePort:"";}
+ string Kw71PortInUse(){return stockKw71!=null&&stockKw71.Active?kw71Port:"";}
+ string AemPortInUse(){return wideband==null?"":wideband.Port;}
  Dme31WinSession diag; long lastDiagPoll;
  Kw71Session stockKw71; long lastKw71Poll;
  Task worker; CancellationTokenSource stop;
@@ -98,13 +106,22 @@ internal sealed class StudioHost : IDisposable {
    // Independent second COM port: only explicit authenticated UI connect opens it.
    if(op.StartsWith("wideband/",StringComparison.Ordinal)){
     if(wideband==null)wideband=new AemWideband(()=>clock.ElapsedMilliseconds);
+    var w=op.Split('/');
+    if(w.Length>2&&w[1]=="connect")SessionGuard.PortFree("aem",w[2],KlinePortInUse(),Kw71PortInUse(),"");
     return wideband.Dispatch(op);
    }
    if(op.StartsWith("kline/",StringComparison.Ordinal)) {
     Data.Need(worker==null||worker.IsCompleted,"Сначала завершите VM");
     Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
+    var k=op.Substring(6).Split('/');bool connecting=k[0]=="connect";
+    if(connecting){
+     // Mirror of the KW71 guard: one ECU session on the K-line at a time.
+     Data.Need(stockKw71==null||!stockKw71.Active,"Сначала отключите STOCK KW71");
+     if(k.Length>2&&k[1]=="ecu")SessionGuard.PortFree("kline",k[2],"",Kw71PortInUse(),AemPortInUse());
+    }
     if(kline==null)kline=createKline(root);
-    var result=kline.Dispatch(op.Substring(6).Split('/'));
+    var result=kline.Dispatch(k);
+    if(connecting&&kline.Active)klinePort=k.Length>2&&k[1]=="ecu"?SessionGuard.Norm(k[2]):"";
     lastKlinePoll=clock.ElapsedMilliseconds;return Data.Json().Serialize(result);
    }
    if(op.StartsWith("kw71/",StringComparison.Ordinal)){
@@ -112,9 +129,11 @@ internal sealed class StudioHost : IDisposable {
     if(a.Length==6&&a[1]=="connect"&&(a[4]=="echo"||a[4]=="noecho")&&a[5]=="idle"){
      Data.Need((worker==null||worker.IsCompleted)&&(diag==null||!diag.Active),"Сначала завершите VM/диагностику");
      Data.Need(stockKw71==null||!stockKw71.Active,"KW71 уже подключён");
+     Data.Need(kline==null||!kline.Active,"Сначала отключите K-line");
+     SessionGuard.PortFree("kw71",a[2],KlinePortInUse(),"",AemPortInUse());
      int baud=int.Parse(a[3],CultureInfo.InvariantCulture);
      if(stockKw71!=null)stockKw71.Dispose();
-     stockKw71=Kw71Connect.Open(rate=>new Kw71KklPort(a[2].ToUpperInvariant(),rate,a[4]=="echo"),baud,true);
+     stockKw71=Kw71Connect.Open(rate=>createKw71Port(a[2].ToUpperInvariant(),rate,a[4]=="echo"),baud,true);kw71Port=SessionGuard.Norm(a[2]);
      lastKw71Poll=clock.ElapsedMilliseconds;return Data.Json().Serialize(stockKw71.View());
     }
     Data.Need(a.Length==3&&stockKw71!=null&&a[2]==stockKw71.Run,"Неверный сеанс KW71");
