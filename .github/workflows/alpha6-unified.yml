@@ -3,7 +3,7 @@ on:
   push:
     branches: [dot/alpha6-unified]
   pull_request:
-    branches: [dot/alpha6-physics-dtc-integrated]
+    branches: [dot/alpha6-physics-dtc-integrated, dot/alpha6-unified]
 permissions:
   contents: read
 concurrency:
@@ -24,6 +24,14 @@ jobs:
         with:
           node-version: '24.12.0'
       - run: python3 -B tools/check_host.py
+      - name: ZeroCal pinned layout and reconstruction (no hardware)
+        run: python3 -B -m unittest discover -s tools/zero_cal -p 'test_*.py' -v
+      - name: ZeroCal C# protocol MODEL_ONLY (Linux Mono cross-check)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mono-mcs libmono-system-web-extensions4.0-cil
+          mcs -r:System.Web.Extensions.dll -out:/tmp/BootwinProtocolTest.exe -main:MotronicNative.BootwinProtocolTest studio/v2/host/BootwinProtocol.cs studio/v2/tests/BootwinProtocolTest.cs
+          mono /tmp/BootwinProtocolTest.exe firmware/7951
       - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
         working-directory: studio/v2/editor
       - run: npm run check
@@ -64,13 +72,14 @@ jobs:
         run: |
           $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
-          foreach ($test in @('StudioHost','V3AirFilmTest','V3ColdIacTest','GeometricCatchTest','EngineCouplingTest','CoupledStartStallModelTest','Alpha6AirPathTest','ModelThrottleTest')) {
+          foreach ($test in @('StudioHost','BootwinProtocolTest','V3AirFilmTest','V3ColdIacTest','GeometricCatchTest','EngineCouplingTest','CoupledStartStallModelTest','Alpha6AirPathTest','ModelThrottleTest')) {
             $extra = @()
             if ($test -ne 'StudioHost') { $extra = @((Resolve-Path "tests/$test.cs").Path) }
             $exe = Join-Path $env:RUNNER_TEMP "$test.exe"
             & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe "/main:MotronicNative.$test" "/out:$exe" $sources $extra
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            if ($test -ne 'StudioHost') { & $exe; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+            if ($test -eq 'BootwinProtocolTest') { & $exe "../../firmware/7951"; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+            elseif ($test -ne 'StudioHost') { & $exe; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
           }
       - name: Compile legacy v1.3.4 WinForms source checks
         working-directory: studio/windows/v1.3.4
