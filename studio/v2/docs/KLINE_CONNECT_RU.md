@@ -106,7 +106,7 @@ window.dispatchEvent(new CustomEvent('studio:telemetry', {detail: {
   no-autoconnect и clean close. **Ноль физических портов.**
 - `KlineWebFixture` запрещает физический serial factory даже при ошибке browser-теста.
 - `kline_browser.cjs`: Chromium → настоящий HTTP StudioHost → виртуальный протокольный
-  стенд, 11 проверок. Connect/read-only/read/write/rollback/downloads/source/null/
+  стенд, 12 проверок. Connect/read-only/read/write/rollback/downloads/source/null/
   disconnect, узкий viewport и отсутствие browser exceptions. Не Windows/WebView2 proof.
 - CI сохраняет прежние offline/Windows source checks и добавляет эти тесты.
 

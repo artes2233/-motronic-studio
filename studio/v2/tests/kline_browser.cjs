@@ -48,9 +48,16 @@ async function fixture(){
   await dialog.getByText('МОДЕЛЬ · READ_ONLY',{exact:true}).waitFor()
   assert.equal(await dialog.getByRole('button',{name:'Записать → прочитать → сравнить'}).isDisabled(),true)
   pass('bench read-only disallows write controls')
+  let heldResolve;const held=new Promise(resolve=>heldResolve=resolve);let delayOnce=true
+  await page.route('**/api/kline/state',async route=>{
+   if(delayOnce){delayOnce=false;heldResolve();await new Promise(resolve=>setTimeout(resolve,350))}
+   await route.continue()
+  })
+  await held
   await dialog.getByRole('button',{name:'Читать карту в редактор'}).click()
   await dialog.getByText('Тело карты считано в редактор',{exact:true}).waitFor()
   pass('map read populates existing editor through host route')
+  pass('user command waits for in-flight state poll, never dropped')
   await dialog.getByRole('button',{name:'Отключиться',exact:true}).click()
   await dialog.getByText('DISCONNECTED',{exact:true}).waitFor()
   await dialog.getByLabel('Режим',{exact:true}).selectOption('online')

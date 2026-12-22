@@ -12,7 +12,7 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
  const [open,show]=useState(false),[view,setView]=useState(off),[ports,setPorts]=useState<{name:string;hint:string}[]>([])
  const [source,setSource]=useState('ecu'),[port,setPort]=useState(''),[baud,setBaud]=useState('14400'),[mode,setMode]=useState('ro'),[echo,setEcho]=useState(true)
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
- const pending=useRef(false),lastSample=useRef(''),dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null)
+ const commandPending=useRef(false),pending=useRef(false),lastSample=useRef(''),dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null)
  const active=view.state==='ONLINE'||view.state==='READ_ONLY'
  const selected=maps[id-1]
  async function call(op:string){
@@ -37,16 +37,19 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
   }
  }
  async function act(op:string,action?:(data:any)=>void){
-  if(pending.current)return
-  pending.current=true;setBusy(true);setError('');setNotice('')
+  if(commandPending.current)return
+  commandPending.current=true;setBusy(true);setError('');setNotice('')
+  // User commands wait for an in-flight state poll; never silently drop a click.
+  while(pending.current)await new Promise(resolve=>setTimeout(resolve,10))
+  pending.current=true
   try{const data=await call(op);if(action)action(data);else accept(data)}
   catch(e){setError(String(e).replace('Error: ',''));try{accept(await call('state'))}catch{accept({...off,state:'NO_RESPONSE'})}}
-  finally{pending.current=false;setBusy(false)}
+  finally{pending.current=false;commandPending.current=false;setBusy(false)}
  }
  useEffect(()=>{
   if(!linked)return
   const tick=async()=>{
-   if(pending.current)return
+   if(pending.current||commandPending.current)return
    pending.current=true
    try{accept(await call('state'))}catch{accept({...off,state:'NO_RESPONSE'})}
    finally{pending.current=false}
