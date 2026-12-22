@@ -3,7 +3,7 @@ on:
   push:
     branches: [dot/alpha6-unified]
   pull_request:
-    branches: [dot/alpha6-physics-dtc-integrated]
+    branches: [dot/alpha6-physics-dtc-integrated, dot/alpha6-unified]
 permissions:
   contents: read
 concurrency:
@@ -28,6 +28,21 @@ jobs:
         working-directory: studio/v2/editor
       - run: npm run check
         working-directory: studio/v2/editor
+      - name: Build Studio UI for fake-only browser test
+        run: |
+          mkdir -p studio/v2/runtime-win
+          cp firmware/7951/7951.bin studio/v2/runtime-win/7951.bin
+          cp -rn studio/windows/v1.3.6/tests/fixtures/data/. studio/v2/data/
+          cp studio/windows/v1.3.6/tests/fixtures/replay.csv studio/v2/data/dme31.csv
+          cd studio/v2/editor && npm run build
+      - name: AEM virtual engine and fake serial UI (no hardware)
+        run: |
+          mkdir -p "$RUNNER_TEMP/aem-browser"
+          cd "$RUNNER_TEMP/aem-browser"
+          npm install --no-package-lock --no-audit --no-fund playwright@1.66.1
+          npx playwright install --with-deps chromium
+          cd "$GITHUB_WORKSPACE"
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/aem-browser/node_modules/playwright" node studio/v2/tests/aem-wideband.browser.mjs
       - name: Offline mixture, logger, receipt and map-proof regressions
         run: |
           node --test studio/v2/offline/autotune/*.test.mjs
@@ -64,7 +79,7 @@ jobs:
         run: |
           $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
-          foreach ($test in @('StudioHost','V3AirFilmTest','V3ColdIacTest','GeometricCatchTest','EngineCouplingTest','CoupledStartStallModelTest','Alpha6AirPathTest','ModelThrottleTest')) {
+          foreach ($test in @('StudioHost','V3AirFilmTest','V3ColdIacTest','GeometricCatchTest','EngineCouplingTest','CoupledStartStallModelTest','Alpha6AirPathTest','ModelThrottleTest','AemWidebandTest')) {
             $extra = @()
             if ($test -ne 'StudioHost') { $extra = @((Resolve-Path "tests/$test.cs").Path) }
             $exe = Join-Path $env:RUNNER_TEMP "$test.exe"

@@ -38,8 +38,10 @@ function windowIndex(windows,t) {
   while(lo<hi){const i=lo+Math.floor((hi-lo)/2);if(windows[i].endMs<=t)lo=i+1;else hi=i;}
   return lo;
 }
-export function proposeOffline(input) {
-  if (!input || input.mode!=="OFFLINE_VIRTUAL" || input.timeUnit!=="ms" ||
+export function proposeOffline(input) { return analyze(input,false); }
+export function proposeLive(input) { return analyze(input,true); }
+function analyze(input,live) {
+  if (!input || input.mode!==(live?"LIVE_REVIEW":"OFFLINE_VIRTUAL") || input.timeUnit!=="ms" ||
       typeof input.runId!=="string" || !input.runId.trim()) error("explicit offline run and ms required");
   const {operatingWindows:ops,measurements:obs,targets,options:o}=input;
   checkIntervals(ops,"operatingWindows"); checkIntervals(obs,"measurements");
@@ -74,7 +76,7 @@ export function proposeOffline(input) {
     const start=r.startMs-o.delayMs,end=r.endMs-o.delayMs,w=ops[windowIndex(ops,start)];
     const aligned=w&&start>=w.startMs&&end<=w.endMs?w:null;
     const drop=reason=>reject(j,r,reason,aligned?.cell);
-    if(!["SYNTHETIC_WIDEBAND","WIDEBAND_ARCHIVE"].includes(r.source)) {drop("UNSUPPORTED_SENSOR");continue;}
+    if(!(live?["SYNTHETIC_WIDEBAND","AEM_30_0300_SERIAL"]:["SYNTHETIC_WIDEBAND","WIDEBAND_ARCHIVE"]).includes(r.source)) {drop("UNSUPPORTED_SENSOR");continue;}
     if(r.quality!=="VALID") {drop("MEASUREMENT_INVALID");continue;}
     if(!units.has(r.unit)||(r.unit==="AFR"&&!pos(input.stoichAfr))) {drop("UNKNOWN_UNIT");continue;}
     const l=ratio(r.value,r.unit,input.stoichAfr);
@@ -111,7 +113,7 @@ export function proposeOffline(input) {
       limited:Math.abs(rawPct)>o.maxCorrectionPct+1e-10,
       confidence:rows.length>=o.minSamples*2&&coverageMs>=o.minCoverageMs*2?"HIGH_REPEATABILITY":"PRELIMINARY"});
   }
-  return {schema:"motronic.autotune.offline.v1",mode:"OFFLINE_VIRTUAL",runId:input.runId,applied:false,
+  return {schema:live?"motronic.autotune.live.v1":"motronic.autotune.offline.v1",mode:live?"LIVE_REVIEW":"OFFLINE_VIRTUAL",runId:input.runId,applied:false,
     formula:"relative fuel % = 100 × (observed lambda / target lambda − 1)",
     assumption:"Steady air, proportional effective fuel mass and inactive fuel feedback. No inferred map byte, injector time, calibration or actuator output.",
     accepted:obs.length-exclusions.length,excluded:exclusions.length,exclusionCounts,exclusions,cells};

@@ -20,6 +20,7 @@ internal sealed class StudioHost : IDisposable {
  readonly TcpListener server=new TcpListener(IPAddress.Loopback,0);
  readonly Stopwatch clock=Stopwatch.StartNew();
  readonly object gate=new object();
+ AemWideband wideband;
  R3SandboxProfile profile; MapMonitor monitor;
  Dme31WinSession diag; long lastDiagPoll;
  Task worker; CancellationTokenSource stop;
@@ -28,6 +29,7 @@ internal sealed class StudioHost : IDisposable {
  internal string Url{get{return origin+"/";}}
  internal string Key{get{return ticket;}}
  internal void Open(){
+  wideband=new AemWideband(()=>clock.ElapsedMilliseconds);
   html=File.ReadAllText(Path.Combine(root,"Studio.html"),Encoding.UTF8);
   Data.Need(html.Contains("__MOTRONIC_LOCAL__"),"Отсутствует шаблон Studio 2.0");
   html=html.Replace("__MOTRONIC_LOCAL__",ticket);
@@ -43,6 +45,7 @@ internal sealed class StudioHost : IDisposable {
      ThreadPool.QueueUserWorkItem(x=>{using(client)try{Serve(client);}catch(IOException){}catch(SocketException){}catch(Exception ex){Debug.WriteLine(ex.Message);}});
     }else Thread.Sleep(12);
     lock(gate){
+     if(wideband!=null)wideband.Expire();
      if(monitor!=null&&worker!=null&&!worker.IsCompleted&&clock.ElapsedMilliseconds-lastPoll>30000)monitor.RequestStop("frontend_inactive_30s");
      if(diag!=null&&diag.Active&&clock.ElapsedMilliseconds-lastDiagPoll>30000)diag.End();
     }
@@ -82,6 +85,11 @@ internal sealed class StudioHost : IDisposable {
  internal string Dispatch(string op){
   lock(gate){
    Data.Need(!closing,"Выход");
+   // Independent second COM port: only explicit authenticated UI connect opens it.
+   if(op.StartsWith("wideband/",StringComparison.Ordinal)){
+    if(wideband==null)wideband=new AemWideband(()=>clock.ElapsedMilliseconds);
+    return wideband.Dispatch(op);
+   }
    if(op=="diag/start"){
     Data.Need(worker==null||worker.IsCompleted,"Сначала завершите сеанс карт");
     Data.Need(diag==null||!diag.Active,"Диагностика уже работает");
@@ -183,6 +191,7 @@ internal sealed class StudioHost : IDisposable {
  public void Dispose(){
   closing=true;server.Stop();
   lock(gate){
+   if(wideband!=null)wideband.Dispose();
    if(monitor!=null)monitor.RequestStop("host_close");
    if(worker!=null&&!worker.Wait(1800)){stop.Cancel();worker.Wait();}
    if(stop!=null)stop.Dispose();

@@ -110,15 +110,55 @@
     });
     return done('Studio F0FC JSON · окно 40 мс',run,doc.source,native?[...FUEL_CH,...WORD_CH]:FUEL_CH,samples,counts);
   }
+  function widebandJson(doc){
+    need(doc.timeUnit==='ms'&&['HOST_MONOTONIC_MS','MODEL_MONOTONIC_MS'].includes(doc.clock),'Нет часов ШДК');
+    need(typeof doc.runId==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(doc.runId),'Нет run ШДК');
+    const model=doc.telemetrySource==='VIRTUAL_BENCH',physical=doc.telemetrySource==='ZEROCAL_AA55';
+    need(model||physical||doc.telemetrySource==='UNAVAILABLE','Источник телеметрии ШДК');
+    need(model?doc.clock==='MODEL_MONOTONIC_MS':doc.clock==='HOST_MONOTONIC_MS','Часы не соответствуют источнику');
+    const expected=model?'SYNTHETIC_WIDEBAND':'AEM_30_0300_SERIAL';
+    const points=new Map();
+    function row(ms){ms=num(ms,'Время ШДК',0);if(!points.has(ms))points.set(ms,{clock:ms/1000,vals:{},maxGap:.5,exactOnly:true});return points.get(ms);}
+    need(Array.isArray(doc.frames)&&doc.frames.length<=MAX_ROWS,'Кадры ШДК');
+    let prior=-1;
+    for(const f of doc.frames){
+      need(f.runId===doc.runId&&f.source===doc.telemetrySource&&f.timeMs>prior,'Чужой/неупорядоченный кадр ШДК');prior=f.timeMs;
+      const p=row(f.timeMs);p.vals.rpm=num(f.rpm,'RPM',0,10000);p.vals.load=num(f.load,'Нагрузка',0,100);
+      p.vals.coolant=num(f.coolant,'ОЖ',-50,150);p.vals.throttle=num(f.throttle,'Дроссель',0,100);
+      p.vals.narrowbandV=optional(f.narrowbandVolts,'УДК В',0,5);p.vals.o2Integrator=optional(f.o2Integrator,'O2 integrator',0,65535,true);
+    }
+    const observations=doc.rawReadings??doc.measurements;
+    need(Array.isArray(observations)&&observations.length<=MAX_ROWS,'Замеры ШДК');prior=-1;
+    for(const m of observations){
+      need(m.source===expected,'Смешан источник ШДК');
+      const raw=doc.rawReadings!==undefined,ms=raw?m.observedMs:m.startMs;
+      need(ms>prior,'Не возрастают часы замеров ШДК');prior=ms;
+      const p=row(ms);let value=null;
+      if(raw){
+        if(m.quality==='VALID'){
+          const age=ms-num(m.receivedMs,'Получение ШДК',0),ttl=num(m.staleMs??1000,'TTL ШДК',100,10000);
+          need(age>=0&&age<=ttl,'Устаревший замер ШДК');value=num(m.lambda,'ШДК λ',.55,2);
+        }
+      }else{
+        need(m.runId===doc.runId&&m.unit==='lambda'&&m.quality==='VALID','Контракт замера ШДК');value=num(m.value,'ШДК λ',.55,2);
+      }
+      p.vals.widebandLambda=value;
+    }
+    const samples=[...points.values()].sort((a,b)=>a.clock-b.clock).map((p,slot)=>({...p,slot}));bounded(samples);
+    const layer=model?'Модель · синтетический ШДК':'Архив · заявленный AEM serial';
+    const channels=[ch('widebandLambda','AEM · λ','λ',layer),ch('narrowbandV','Штатный узкополосный','В',model?'Модель':'ЭБУ · напряжение, если доступно'),
+      ch('o2Integrator','O₂ integrator','RAW16',model?'Модель':'ЭБУ · AA55'),ch('rpm','Обороты','об/мин',layer),ch('load','Нагрузка','%',layer),ch('throttle','Дроссель','%',layer),ch('coolant','ОЖ','°C',layer)];
+    return done('Studio Wideband JSON · точки без интерполяции',doc.runId,model?'MODEL_WIDEBAND':'WIDEBAND_LIVE',channels,samples);
+  }
   function parse(text){
     need(typeof text==='string'&&text.length<=MAX_SIZE,'Файл больше допустимого размера');
-    if(text.trimStart().replace(/^\uFEFF/,'').startsWith('{'))return fuelJson(JSON.parse(text.replace(/^\uFEFF/,'')));
+    if(text.trimStart().replace(/^\uFEFF/,'').startsWith('{')){const doc=JSON.parse(text.replace(/^\uFEFF/,''));return doc.schema==='motronic.wideband.log.v1'?widebandJson(doc):fuelJson(doc);}
     const {header,rows}=csv(text);
     if(header[0]==='run_id')return mapCsv(header,rows);
     if(header[0]==='source')return fuelCsv(header,rows);
     throw Error('Неизвестный формат: нужен Studio VM CSV или F0FC CSV/JSON');
   }
-  function continuous(a,b){return b.slot===a.slot+1&&b.t-a.t<=WINDOW*1.5+1e-9;}
+  function continuous(a,b){return b.slot===a.slot+1&&b.t-a.t<=(a.maxGap??WINDOW*1.5)+1e-9;}
   function at(run,t){
     if(!run||!Number.isFinite(t)||t<0||t>run.duration+1e-9)return null;
     const s=run.samples;let lo=0,hi=s.length;
@@ -126,7 +166,7 @@
     const a=s[lo-1],b=s[lo];
     if(b&&Math.abs(b.t-t)<1e-9)return b;
     if(a&&Math.abs(a.t-t)<1e-9)return a;
-    if(!a||!b||!continuous(a,b))return null;
+    if(!a||!b||a.exactOnly||!continuous(a,b))return null;
     const nearest=t-a.t<=b.t-t?a:b;
     return Math.abs(t-nearest.t)<=WINDOW/2+1e-9?nearest:null;
   }
@@ -172,6 +212,7 @@
       item('TELEMETRY_UNAVAILABLE',missing.start,missing.end,'В этих окнах нет слова 6040.',{side});
       waiting[side]=null;
     };
+    if(run.source==='WIDEBAND_LIVE'||run.source==='MODEL_WIDEBAND'){signals.rpm=run.source==='MODEL_WIDEBAND'?'Модель':'Архив AA55; не проверен физически';signals.telemetry='Точки AEM λ, УДК В и O2 integrator раздельно; нет интерполяции';return {issues,signals};}
     if(!vm&&!pair)item('TELEMETRY_UNAVAILABLE',run.samples[0],run.samples.at(-1),'Экспорт только модели: нет данных ЭБУ.',{});
     for(let i=0;i<run.samples.length;i++){
       const a=run.samples[i-1],b=run.samples[i], gap=a&&!continuous(a,b);
