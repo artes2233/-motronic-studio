@@ -1,0 +1,36 @@
+{
+  "timing_candidate": "occupancy",
+  "worker_sha": "a18d5733cb66aa4a350a3a6b7346997234a6196232ac59a1dcf37a93c510a94b",
+  "firmware_sha": "f0ddb26d396827a4e8e8911abcc824057a2149f74b69284499ce6bb1d63f88fb",
+  "passive_stdout_sha": "9e0726652e7f4829d8caa1a7a29e8498b023ae4ca8d1e5b9db7a79e050c10111",
+  "passive_stderr_sha": "b38f97060730addb604779155d48e6aa604aeb8b35db428c417cc177f0c276d8",
+  "writes": 0,
+  "results": [
+    {
+      "delay": 96,
+      "read_result": null,
+      "trace_sha256": "182d6d2ddedf1efd359d69127679afa793815be9344176068932481ff0cb9a67",
+      "boot_framing_matches": [
+        "GUEST_RX 160520 162288 165 9 32780 208 0"
+      ],
+      "terminal": [
+        "RX_OCCUPANCY 162288 0 0 165 0",
+        "RX_OCCUPANCY 23978706 1 235 82 0",
+        "VM_FAULT cycle=23978714 pc=0x0 reset=0 watchdog=0 drops=0 overruns=1 collisions=0"
+      ],
+      "status_counts": {
+        "WIRE_WATCHED_RAM": 1,
+        "WIRE": 58,
+        "RX_OCCUPANCY": 2,
+        "GUEST_RX": 2,
+        "HOST_TX_DONE": 1,
+        "GUEST_SBUF_READ": 26,
+        "GUEST_TX_START": 26,
+        "GUEST_ECHO_RX": 26,
+        "PEER_RX": 26,
+        "GUEST_TX_DONE": 26,
+        "VM_FAULT": 1
+      }
+    }
+  ]
+}

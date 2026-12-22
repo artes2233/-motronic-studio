@@ -1,0 +1,149 @@
+{
+  "schema": "motronic-zero-cal-quiet-virtual-read-v1",
+  "clock_hz": 12000000,
+  "timing": "measured virtual UART bit config, not nominal physical 14400",
+  "worker_sha256": "c4e71bd357371c8a65d8df40f059c540ee1b77c6b7ce5801d544d128800d7901",
+  "tape_sha256": "18e819d3bf8487a165adac4f858157d7c8dc849b8f52c70f81f7ae26ec16d438",
+  "controls": {
+    "no_physical_serial": true,
+    "no_write_requests": true,
+    "no_direct_guest_ram_edits": true,
+    "stock_image_unchanged": true
+  },
+  "baseline": {
+    "rom_sha256": "f0ddb26d396827a4e8e8911abcc824057a2149f74b69284499ce6bb1d63f88fb",
+    "passive_valid_telemetry_peer_bytes": 6768,
+    "first_frame_end": 23978458,
+    "trials": [
+      {
+        "gap": 96,
+        "spacing": 1000,
+        "result": null,
+        "outcome": "RX_OVERRUN",
+        "trace_sha256": "b3474cf5847ecddefcc98a1240663f45fa6163582511313671fbff19740463d6"
+      },
+      {
+        "gap": 2048,
+        "spacing": 1000,
+        "result": null,
+        "outcome": "RX_OVERRUN",
+        "trace_sha256": "4f1a7ee9f772a41542d94905c439490afdd62f1ab55d06a9e87ab6f594c844b2"
+      },
+      {
+        "gap": 2048,
+        "spacing": 4000,
+        "result": null,
+        "outcome": "RX_OVERRUN",
+        "trace_sha256": "4f1a7ee9f772a41542d94905c439490afdd62f1ab55d06a9e87ab6f594c844b2"
+      },
+      {
+        "gap": 4096,
+        "spacing": 12000,
+        "result": null,
+        "outcome": "RX_OVERRUN",
+        "trace_sha256": "148d7f66bf1755cefdd5ba139117df5bc17a7813482ae7a5cf39491eccf775dc"
+      },
+      {
+        "gap": 4096,
+        "spacing": 24000,
+        "result": null,
+        "outcome": "RX_OVERRUN",
+        "trace_sha256": "148d7f66bf1755cefdd5ba139117df5bc17a7813482ae7a5cf39491eccf775dc"
+      },
+      {
+        "gap": 16000,
+        "spacing": 12000,
+        "result": null,
+        "outcome": "RX_OVERRUN",
+        "trace_sha256": "8b0e4fd101cbf9009c20ee1f34d4c08deef4ccda53bcf711267b2e3cd84599d7"
+      }
+    ]
+  },
+  "private_test_variant": {
+    "rom_sha256": "91636c345d712c7987592b78ce1debebadedc3e1853d93bac2adc4eb9d820dda",
+    "passive_valid_telemetry_peer_bytes": 26,
+    "first_frame_end": 23978458,
+    "trials": [
+      {
+        "gap": 96,
+        "spacing": 1000,
+        "result": null,
+        "outcome": "RX_OVERRUN",
+        "trace_sha256": "b3474cf5847ecddefcc98a1240663f45fa6163582511313671fbff19740463d6"
+      },
+      {
+        "gap": 2048,
+        "spacing": 1000,
+        "result": null,
+        "outcome": "RX_OVERRUN",
+        "trace_sha256": "577c24759988456006e3480b56e44d88a7c9f040b1d5204d900ce05870aa4023"
+      },
+      {
+        "gap": 2048,
+        "spacing": 4000,
+        "result": null,
+        "outcome": "RX_OVERRUN",
+        "trace_sha256": "782061e69ccdd1f0701042ad736a93bc2c64f647bfc9d68c4bf8f1d11310f004"
+      },
+      {
+        "gap": 4096,
+        "spacing": 12000,
+        "result": "55",
+        "outcome": "CLEAN_OFF",
+        "trace_sha256": "b7331a43360ebe6ffbd509eb6ff9fa38dede42f1de3b2950a88aa4fb39008585"
+      },
+      {
+        "gap": 4096,
+        "spacing": 24000,
+        "result": "55",
+        "outcome": "CLEAN_OFF",
+        "trace_sha256": "3f973803c65eb14b79a88257c3f803edadcb435eb031bbb06a246075ab829284"
+      },
+      {
+        "gap": 16000,
+        "spacing": 12000,
+        "result": "55",
+        "outcome": "CLEAN_OFF",
+        "trace_sha256": "ba0c332501348dcaba2cb4aa38e0296ef6bcb7a123498ecbd38c67a988b4419a"
+      }
+    ]
+  },
+  "joined_positive_receipts": [
+    {
+      "address": "582C",
+      "off_tick": 66240002,
+      "protocol_load_tick": 24085204,
+      "reply_completed_tick": 24092702,
+      "reply_hex": "aa5b2c580155da",
+      "request_completed_tick": 24030730,
+      "result": "ONE_BYTE_VIRTUAL_READ",
+      "trace_sha256": "b7331a43360ebe6ffbd509eb6ff9fa38dede42f1de3b2950a88aa4fb39008585",
+      "value": "55"
+    },
+    {
+      "address": "582C",
+      "off_tick": 66240002,
+      "protocol_load_tick": 24108520,
+      "reply_completed_tick": 24111334,
+      "reply_hex": "aa5b2c580155da",
+      "request_completed_tick": 24078730,
+      "result": "ONE_BYTE_VIRTUAL_READ",
+      "trace_sha256": "3f973803c65eb14b79a88257c3f803edadcb435eb031bbb06a246075ab829284",
+      "value": "55"
+    },
+    {
+      "address": "582C",
+      "off_tick": 66240002,
+      "protocol_load_tick": 24093564,
+      "reply_completed_tick": 24099516,
+      "reply_hex": "aa5b2c580155da",
+      "request_completed_tick": 24042634,
+      "result": "ONE_BYTE_VIRTUAL_READ",
+      "trace_sha256": "ba0c332501348dcaba2cb4aa38e0296ef6bcb7a123498ecbd38c67a988b4419a",
+      "value": "55"
+    }
+  ],
+  "simultaneous_telemetry_and_read": "NOT_TESTED_IN_QUIET_PROFILE",
+  "cell_write": "NOT_RUN",
+  "shipping": "NO"
+}

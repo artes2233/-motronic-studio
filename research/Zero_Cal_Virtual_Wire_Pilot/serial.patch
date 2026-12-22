@@ -1,0 +1,22 @@
+--- a/engine.cpp
++++ b/engine.cpp
+@@ -133,6 +133,10 @@
+ #include "ranges.inc"
+ };
+ static_assert(sizeof(ranges)/sizeof(Range)==99);
++static void wire_profile(u64 t,u16 pc,u8 addr,u8 data,u8 con,u16 baud,bool busy,u64 deadline){
++ if(addr==0x11||addr==0x0e||addr==0xFF||addr==7)
++  std::cerr<<"WIRE "<<t<<" "<<pc<<" "<<unsigned(addr)<<" "<<unsigned(data)<<" "<<unsigned(con)<<" "<<baud<<" "<<busy<<" "<<deadline<<'\n';
++}
+ struct Event {u64 tick; unsigned count,pc,address,value;};
+ static Event seen[100]{};
+ static unsigned char owner[65536]{};
+@@ -182,7 +186,7 @@
+  if(rom.size()!=32768||mask.size()!=8192)return 2;
+  copy(rom.begin(),rom.end(),c.mem.begin()+32768);
+  copy(mask.begin(),mask.end(),c.mem.begin()+8192);
+- c.device_reset();c.echo=false;c.mux_enabled=true;c.external_p23=1;
++ c.device_reset();c.echo=false;c.mux_enabled=true;c.external_p23=1;c.serial_observer=wire_profile;
+  for(auto &e:scenario(argv[1])){if(e.t|| (e.kind=="BUS"&&e.v!=1))return 7;apply_event(c,e);}
+  c.inject=[](mcs96_device& d,void* p){static_cast<ModelCrank*>(p)->advance(d);};
+  c.context=&crank;

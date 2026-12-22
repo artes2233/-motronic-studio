@@ -1,0 +1,5 @@
+10/10 synthetic; fixture positive is not wire proof
+after_aa55_controls.json REJECT_OVERRUN 3
+timing_mid_data.json REJECT_OVERRUN 3
+timing_stop_edge.json REJECT_OVERRUN 3
+timing_occupancy.json REJECT_OVERRUN 1

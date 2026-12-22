@@ -1,0 +1,50 @@
+{
+  "candidate_sha256": "91636c345d712c7987592b78ce1debebadedc3e1853d93bac2adc4eb9d820dda",
+  "trace_sha256": "6b5e02b9376110b302cc2451d3171228edf1a9484d4219c4f351a31818e2aeb6",
+  "same_virtual_run": true,
+  "timing_hz": 12000000,
+  "reads": [
+    {
+      "host_end": 24030730,
+      "mem": 24085204,
+      "reply_end": 24092702,
+      "value": "55"
+    },
+    {
+      "host_end": 24510730,
+      "mem": 24550474,
+      "reply_end": 24553992,
+      "value": "55"
+    },
+    {
+      "host_end": 24990730,
+      "mem": 25022846,
+      "reply_end": 25034016,
+      "value": "55"
+    },
+    {
+      "host_end": 25470730,
+      "mem": 25526110,
+      "reply_end": 25532976,
+      "value": "55"
+    },
+    {
+      "host_end": 25950730,
+      "mem": 25988902,
+      "reply_end": 25991372,
+      "value": "55"
+    },
+    {
+      "host_end": 26430730,
+      "mem": 26466146,
+      "reply_end": 26472460,
+      "value": "55"
+    }
+  ],
+  "terminal": "OFF 138 66240022",
+  "writes": 0,
+  "scope": "Six same-run reads of one authorized calibration byte using the quiet private virtual variant; telemetry did not resume between reads",
+  "request_spacing_in_virtual_oscillator_ticks": 480000,
+  "verified_startup_telemetry_frames": 1,
+  "zero_cal_continuous_logging_during_reads": "NOT_TESTED"
+}
