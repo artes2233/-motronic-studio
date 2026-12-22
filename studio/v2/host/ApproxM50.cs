@@ -11,6 +11,18 @@ internal sealed class ApproxM50 : IM50Plant {
  public double Airflow{get;private set;} public double Torque{get;private set;}
  internal double Ambient=20, Tps, MAFv=1.90, Ubatt=12.6, O2=.45, Afr=14.7, Iacv=75, Injector, Spark=10, Dwell=2.9,Time,IdleIntegral,Trim=1;
  internal double TpsV {get{return ModelThrottle.Voltage(Tps);}}
+ // External thermal boundary, not the air-temperature sensor. Default scenario: +20 C.
+ internal double ThermalOutsideC=20;
+ internal V3ThermalBalance? ThermalComponent;
+ // Only the explicitly selected V3 x LG1 experiment can activate this for a continuous session.
+ internal void ConfigureV3ThermalExperiment(bool frost){
+  if(!V3WithLg1)return;
+  Data.Need(V3Model&&UncalibratedCoupling&&GeometricStart&&!ThermalComponent.HasValue&&Time==0,"Неверный старт теплового опыта V3 × LG1");
+  EnableThermalComponent(frost?FrostLabTemperatureC:20);
+ }
+ internal void EnableThermalComponent(double surroundingC){
+  Data.Need(V3Model&&UncalibratedCoupling,"Тепловой компонент требует модель V3");ThermalComponent=V3ThermalBalance.Prepare(Ect,surroundingC);ThermalOutsideC=surroundingC;
+ }
  internal bool Fan,FuelCut,Running;internal bool Ignition=true,Starter=false;
  internal double Load=11;
  internal int HoldRpm; // 0 selects the original manual brake curve
@@ -24,6 +36,10 @@ internal sealed class ApproxM50 : IM50Plant {
  internal object V3View(){
   if(!V3Model||!V3Air.HasValue)return null;var a=V3Air.Value;
   return new{source=V3WithLg1?V3AirFilm.WithLg1Profile:V3AirFilm.Profile,
+   thermal=ThermalComponent.HasValue?(object)new{source=V3ThermalBalance.Source,meaning="PARAMETERIZED_MODEL_NOT_ECU",
+    coolantC=ThermalComponent.Value.CoolantC,metalC=ThermalComponent.Value.MetalC,radiatorC=ThermalComponent.Value.RadiatorC,
+    outsideC=ThermalComponent.Value.OutsideC,iatC=Ambient,residualJ=ThermalComponent.Value.ResidualJ,
+    combustionHeatJ=ThermalComponent.Value.CombustionHeatJ,frictionHeatJ=ThermalComponent.Value.FrictionHeatJ}:null,
    fuelCalibration=V3WithLg1?"LG1_HYPOTHESIS_NOT_CALIBRATION":"UNAVAILABLE",
    combustionAuthorized=V3WithLg1&&V3Film.SparkDeg.HasValue,pressureKPa=a.PressurePa/1000,
    throttleGs=a.ThrottleGs,iacGs=a.IacGs,airInGs=a.FreshGs,mafFilteredGs=a.MafGs,cylinderGs=a.CylinderGs,
@@ -149,20 +165,24 @@ internal sealed class ApproxM50 : IM50Plant {
    drag=Clamp(starter+Torque-fric-accelTorque,0,320);
   }
   BrakeNm=drag;
-  double omega=Rpm*(2*3.14159265/60);
+  double priorRpm=Rpm,omega=Rpm*(2*3.14159265/60);
   if(UncalibratedCoupling){
    Data.Need(HoldRpm==0,"Сценарий двигателя требует свободных оборотов");
    LastCoupledStep=EngineCoupling.Integrate(Rpm,dt,CylinderAirflow,V3Model&&!V3Film.SparkDeg.HasValue?null:CoupledActuation,starter,drag,6+.013*Rpm,(2+.003*Rpm)*(1-.7*Tps/100),V3Model?(double?)V3Film.CylinderGs:null);
    Rpm=LastCoupledStep.Rpm;Torque=LastCoupledStep.Nm;
   }else {omega+=(starter+Torque-fric-drag)/.22*dt;Rpm=Clamp(omega*(60/(2*3.14159265)),0,6800);}
   if(Ect>=97)Fan=true;else if(Ect<=91)Fan=false;
-  double heat=!Running?0:(.18+Airflow*.018)*(FuelCut?.6:1);
-  if(UncalibratedCoupling)heat=Torque>0?heat:0;
+  bool fired=UncalibratedCoupling?LastCoupledStep.CombustionJ>0:(Running&&!FuelCut&&Torque>0);
+  double heat=fired?.18+Airflow*.018:0;
   double tstat=Ect>=88?1:Ect<82?.35:.35+.65*(Ect-82)/6;
-  double nextEct=Ect+(heat-(Fan?.028:.0085)*tstat*(Ect-Ambient))*dt;
-  // Only the isolated frost laboratory can begin below the surrounding intake temperature.
-  // Heat exchange is still time-integrated; do not snap cold coolant to warm intake.
-  Ect=frostLabThermal?Clamp(nextEct,FrostLabTemperatureC,122):Math.Max(Ambient,Math.Min(122,nextEct));
+  double nextEct=Ect+(heat-(Fan?.028:.0085)*tstat*(Ect-ThermalOutsideC))*dt;
+  // No jump from cold coolant to warm intake. Keep existing allowed operating range.
+  if(ThermalComponent.HasValue){
+   var z=LastCoupledStep;
+   // Friction alone here: pumping, absorber, starter work are NOT all heat into coolant.
+   ThermalComponent=ThermalComponent.Value.Step(Rpm,z.AirLimitedGs*43000*dt,z.CombustionJ,(6+.013*priorRpm)*z.ThetaRad,dt);
+   Ect=ThermalComponent.Value.CoolantC;Fan=ThermalComponent.Value.Fan;
+  }else Ect=Clamp(nextEct,frostLabThermal?FrostLabTemperatureC:0,122);
   double v=Starter&&Rpm<450?10.1:Rpm>650?14-(Fan?.35:0):12.6;
   Ubatt+=(v-Ubatt)*Math.Min(1,dt*8);
  }
@@ -171,10 +191,10 @@ internal sealed class ApproxM50 : IM50Plant {
  internal void ResetFrostLab(int intake){
   Data.Need(intake==FrostLabTemperatureC||intake==FrostLabIntakeControlC,"Недопустимый контроль лаборатории");
   Data.Need(ntc.Length==1024&&ntc.Contains(FrostLabTemperatureC),"Проверенная шкала не содержит точки лабораторного мороза");
-  ResetStationaryCore(FrostLabTemperatureC);frostLabThermal=true;Ambient=intake;Tps=0;
+  ResetStationaryCore(FrostLabTemperatureC);frostLabThermal=true;ThermalOutsideC=intake;Ambient=intake;Tps=0;
  }
  internal void ResetStationary(int ect){Data.Need(ect>=0&&ect<=100,"Температура вне модели");ResetStationaryCore(ect);}
- void ResetStationaryCore(int ect){frostLabThermal=false;Rpm=0;Ect=ect;Starter=false;Running=false;Ignition=true;iacBalance=null;ManifoldPa=null;V3Air=null;V3Film=new V3AirFilm.Film();ThrottleAirflow=IacAirflow=Airflow=CylinderAirflow=ModelFuelCapacityGs=0;}
+ void ResetStationaryCore(int ect){ThermalComponent=null;ThermalOutsideC=20;frostLabThermal=false;Rpm=0;Ect=ect;Starter=false;Running=false;Ignition=true;iacBalance=null;ManifoldPa=null;V3Air=null;V3Film=new V3AirFilm.Film();ThrottleAirflow=IacAirflow=Airflow=CylinderAirflow=ModelFuelCapacityGs=0;}
  public int[] SnapshotRaw(double? spark){for(int k=0;k<25;k++)Step(.01,spark);return RawNow();}
  internal int[] RawNow(){return new[]{Volts(MAFv,.003175,1.899),Volts(TpsV,.005,0),Volts(Ubatt,.017025,0),Volts(O2,.00125,0),Temperature(Ambient),Temperature(Ect)};
  }

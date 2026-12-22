@@ -73,7 +73,7 @@ export function couplingWindow(v:CouplingView){
  return {...r,slot:f.slot,modelAdc:r.modelAdc,state}
 }
 
-type V3Inputs={source?:unknown;fuelCalibration?:unknown;combustionAuthorized?:unknown;pressureKPa?:unknown;throttleGs?:unknown;iacGs?:unknown;airInGs?:unknown;mafFilteredGs?:unknown;
+type V3Inputs={thermal?:unknown;source?:unknown;fuelCalibration?:unknown;combustionAuthorized?:unknown;pressureKPa?:unknown;throttleGs?:unknown;iacGs?:unknown;airInGs?:unknown;mafFilteredGs?:unknown;
  cylinderGs?:unknown;filmStoredG?:unknown;cylinderFuelGs?:unknown;modelDeliveredFuelGs?:unknown;filmMassResidualG?:unknown;airMassResidualG?:unknown}
 type V3Read=CouplingView&{frame:({model:{v3AirFilm?:unknown}})|null}
 export function v3Window(v:V3Read){
@@ -88,5 +88,10 @@ export function v3Window(v:V3Read){
  if(tag==='MODEL_ONLY_V3_AIR_FILM'){
   if(q.fuelCalibration!=='UNAVAILABLE'||q.combustionAuthorized||modelDeliveredFuelGs!==0||cylinderFuelGs!==0||filmStoredG!==0)return null
  }else if(q.fuelCalibration!=='LG1_HYPOTHESIS_NOT_CALIBRATION'||q.combustionAuthorized&&c?.state!=='ACTIVE_HYPOTHESIS')return null
- return {source:tag,pressureKPa,throttleGs,iacGs,airInGs,mafFilteredGs,cylinderGs,filmStoredG,cylinderFuelGs,modelDeliveredFuelGs}
+ // Optional, present only in fresh qualified experiment frames. Old snapshots do not prove a thermal source.
+ const t=q.thermal as Record<string,unknown>|undefined
+ const thermal=tag==='MODEL_ONLY_V3_WITH_LG1_ACTUATION'&&t&&t.source==='MODEL_THERMAL_3NODE_V1'&&t.meaning==='PARAMETERIZED_MODEL_NOT_ECU'&&
+  plausible(t.coolantC,-40,125)&&plausible(t.iatC,-30,100)&&plausible(t.outsideC,-40,110)&&plausible(t.residualJ,-.001,.001)?
+  {coolantC:t.coolantC,iatC:t.iatC,outsideC:t.outsideC}:null
+ return {thermal,source:tag,pressureKPa,throttleGs,iacGs,airInGs,mafFilteredGs,cylinderGs,filmStoredG,cylinderFuelGs,modelDeliveredFuelGs}
 }

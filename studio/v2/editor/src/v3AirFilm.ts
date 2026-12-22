@@ -22,6 +22,7 @@ function cylinder(p:number,rpm:number,rt:number){
 }
 export function stepV3Air(old:AirV3|null,rpm:number,pedal:number,valve:number,ambient:number,ect:number,dt:number):AirV3{
  if(!valid(rpm,0,6800)||!valid(pedal,0,100)||!valid(valve,0,100)||!valid(ambient,-30,100)||!valid(ect,-40,125)||!valid(dt,1e-6,.05))throw Error('V3_AIR_OUTSIDE_MODEL')
+ if(old!==null&&(!Number.isFinite(old.massKg)||old.massKg<=0||!Number.isFinite(old.mafGs)||old.mafGs<0))throw Error('V3_AIR_INVALID_HISTORY')
  const t=ambient+273.15,rt=R*(t+.22*Math.max(0,ect-ambient)),q=pedal/100
  const a=1.6e-6+2.45e-3*(.24*q+.76*q**2.1),b=1.4e-6+3.8e-5*(valve/100)**1.15
  const initial=old?.massKg??P0*V/rt;let mass=initial,maf=old?.mafGs??0,ia=0,ib=0,ic=0,pressure=0

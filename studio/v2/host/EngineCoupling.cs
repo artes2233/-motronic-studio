@@ -63,11 +63,16 @@ internal sealed class EngineCoupling {
   r.Angle=theta;r.State="ACTIVE_HYPOTHESIS";return r;
  }
  // Numerical counterpart of the Studio balance, explicit hypothesis coefficients.
- internal struct Result {internal double Rpm,Nm,AirLimitedGs,ChemicalJ,CombustionJ,ResidualJ;}
+ internal struct Result {internal double Rpm,Nm,AirLimitedGs,ChemicalJ,CombustionJ,ThetaRad,StarterJ,BrakeJ,LossJ,ShaftDeltaJ,ResidualJ;}
+ static bool FiniteNonnegative(double n){return n>=0&&!Double.IsInfinity(n);}
  internal static Result Integrate(double rpm,double dt,double air,Input cmd,double start,double brake,double friction,double pumping,double? conditionedFuelGs=null){
-  Data.Need(rpm>=0&&dt>0&&dt<=.1&&air>=0&&start>=0&&brake>=0&&friction>=0&&pumping>=0,"Вне области модели момента");
+  Data.Need(FiniteNonnegative(rpm)&&dt>0&&dt<=.1&&FiniteNonnegative(air)&&FiniteNonnegative(start)&&FiniteNonnegative(brake)&&FiniteNonnegative(friction)&&FiniteNonnegative(pumping),"Вне области модели момента");
   const double inertia=.22,eta=.32,rad=Math.PI/30;
-  double w=rpm*rad,fuel=cmd==null?0:conditionedFuelGs??cmd.AtRpm(rpm);
+  // Cylinder charge is a mass/energy input independent of ignition permission.
+  // A wet film may release fuel when the current command/phase is missing.
+  double w=rpm*rad,fuel=conditionedFuelGs??(cmd==null?0:cmd.AtRpm(rpm));
+  Data.Need(FiniteNonnegative(fuel),"Неверная масса топлива модели");
+  Data.Need(cmd==null||!cmd.Angle.HasValue||(!Double.IsNaN(cmd.Angle.Value)&&!Double.IsInfinity(cmd.Angle.Value)),"Неверная фаза модели");
   bool burn=w>0&&cmd!=null&&cmd.State=="ACTIVE_HYPOTHESIS"&&cmd.Angle.HasValue;
   double burned=burn?Math.Min(fuel,air/14.7):0,power=burn?burned*43000*eta*Math.Exp(-.5*Math.Pow((cmd.Angle.Value-20)/35,2)):0;
   double ext=start-brake-friction-pumping,k=dt/(2*inertia),a=w+k*ext,root=Math.Sqrt(a*a+4*k*power);
@@ -77,8 +82,11 @@ internal sealed class EngineCoupling {
    nm=w>0?Math.Min(320,power/(w/2)):0;net=ext+nm;t=w>0&&net<0?Math.Min(dt,-w*inertia/net):0;w1=0;
   }
   double theta=(w+w1)/2*t;
-  return new Result{Rpm=w1/rad,Nm=nm,AirLimitedGs=burned,ChemicalJ=fuel*43000*dt,CombustionJ=nm*theta,
-   ResidualJ=net*theta-.5*inertia*(w1*w1-w*w)};
+  double combustionJ=nm*theta,starterJ=start*theta,brakeJ=brake*theta,lossJ=(friction+pumping)*theta;
+  double shaftJ=.5*inertia*(w1*w1-w*w);
+  return new Result{Rpm=w1/rad,Nm=nm,AirLimitedGs=burned,ChemicalJ=fuel*43000*dt,CombustionJ=combustionJ,
+   ThetaRad=theta,StarterJ=starterJ,BrakeJ=brakeJ,LossJ=lossJ,ShaftDeltaJ=shaftJ,
+   ResidualJ=combustionJ+starterJ-brakeJ-lossJ-shaftJ};
  }
 }
 }

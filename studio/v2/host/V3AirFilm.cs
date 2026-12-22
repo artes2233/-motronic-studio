@@ -35,6 +35,9 @@ namespace MotronicNative {
   internal static Air StepAir(Air? previous,double rpm,double pedal,double valve,double ambient,double ect,double dt){
    Data.Need(rpm>=0&&rpm<=6800&&pedal>=0&&pedal<=100&&valve>=0&&valve<=100&&ambient>=-30&&ambient<=100&&ect>=-40&&ect<=125&&dt>0&&dt<=.05,
     "Вне области расчёта V3");
+   if(previous.HasValue){var last=previous.Value;
+    Data.Need(last.ManifoldMassKg>0&&!Double.IsInfinity(last.ManifoldMassKg)&&last.MafGs>=0&&!Double.IsInfinity(last.MafGs),"V3_AIR_INVALID_HISTORY");
+   }
    double t=ambient+273.15,rt=R*(t+.22*Math.Max(0,ect-ambient)),q=pedal/100;
    double a=1.6e-6+2.45e-3*(.24*q+.76*Math.Pow(q,2.10)),b=1.4e-6+3.8e-5*Math.Pow(valve/100,1.15);
    double old=previous.HasValue?previous.Value.ManifoldMassKg:P0*Volume/rt,mass=old,maf=previous.HasValue?previous.Value.MafGs:0;
@@ -76,4 +79,43 @@ namespace MotronicNative {
     ResidualG=incoming-charge-(next-old),SparkDeg=deliveredGs.HasValue?currentSpark:null};
   }
  }
+
+// Isolated V3 hypothesis; the same constants/three-node topology as thermalBalance.ts.
+// No command, channel, sensor calibration or inference of heat from mere fuel availability.
+internal struct V3ThermalBalance {
+ internal const string Source="MODEL_THERMAL_3NODE_V1";
+ internal double OutsideC,MetalC,CoolantC,RadiatorC,Thermostat,InitialJ,StoredDeltaJ,
+  ReleasedFuelJ,CrankWorkJ,CombustionHeatJ,FrictionHeatJ,UnmodeledJ,OutsideJ,ResidualJ,RadiatorFlowW;
+ internal bool Fan;
+ static double Limit(double n){return Math.Max(0,Math.Min(1,n));}
+ static bool Nonnegative(double n){return n>=0&&!Double.IsInfinity(n);}
+ static double Stored(double metal,double coolant,double radiator){return 32000*metal+28000*coolant+8000*radiator;}
+ internal static V3ThermalBalance Prepare(double coolant,double outside){
+  Data.Need(coolant>=-40&&coolant<=110&&outside>=-40&&outside<=110,"Вне области теплового компонента");
+  return new V3ThermalBalance{OutsideC=outside,MetalC=coolant,CoolantC=coolant,RadiatorC=outside,InitialJ=Stored(coolant,coolant,outside)};
+ }
+ // All energy arguments are joules for THIS interval (not watts or torque).
+ // AirLimitedChemicalJ comes from a qualified model charge, and is not fully burned when ignition is absent.
+ internal V3ThermalBalance Step(double rpm,double airLimitedChemicalJ,double crankCombustionJ,double frictionJ,double dt){
+  Data.Need(Nonnegative(rpm)&&Nonnegative(airLimitedChemicalJ)&&Nonnegative(crankCombustionJ)&&Nonnegative(frictionJ)&&dt>0&&dt<=.1,"Вне области теплового шага");
+  double released=crankCombustionJ>0?airLimitedChemicalJ:0;
+  Data.Need(crankCombustionJ<=released,"Работа сгорания превышает химическую энергию модели");
+  double ch=Math.Min(.5*released,released-crankCombustionJ),fh=.5*frictionJ,flow=Limit(rpm/850);
+  var n=this;
+  n.Thermostat=Thermostat+(Limit((CoolantC-80)/14)-Thermostat)*(1-Math.Exp(-dt/4));
+  n.Fan=Fan?CoolantC>91:CoolantC>=94;
+  double metalCool=(24+100*flow)*(MetalC-CoolantC)*dt;
+  n.RadiatorFlowW=(1+180*flow*n.Thermostat)*(CoolantC-RadiatorC);
+  double coolRad=n.RadiatorFlowW*dt,metalOut=(5+1.5*flow)*(MetalC-OutsideC)*dt,
+   coolOut=2*(CoolantC-OutsideC)*dt,radOut=(10+52*flow+(n.Fan?42:0))*(RadiatorC-OutsideC)*dt;
+  n.MetalC+=(.76*ch+fh-metalCool-metalOut)/32000;
+  n.CoolantC+=(.24*ch+metalCool-coolRad-coolOut)/28000;
+  n.RadiatorC+=(coolRad-radOut)/8000;
+  n.OutsideJ+=metalOut+coolOut+radOut;n.CombustionHeatJ+=ch;n.FrictionHeatJ+=fh;
+  n.ReleasedFuelJ+=released;n.CrankWorkJ+=crankCombustionJ;n.UnmodeledJ+=released-ch-crankCombustionJ;
+  n.StoredDeltaJ=Stored(n.MetalC,n.CoolantC,n.RadiatorC)-n.InitialJ;
+  n.ResidualJ=n.StoredDeltaJ-(n.CombustionHeatJ+n.FrictionHeatJ-n.OutsideJ);
+  return n;
+ }
+}
 }

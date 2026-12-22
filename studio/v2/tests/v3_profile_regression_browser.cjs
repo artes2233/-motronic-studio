@@ -24,6 +24,7 @@ function state(){
  const v3AirFilm=cal?{
   source:cal,fuelCalibration:controlled?'LG1_HYPOTHESIS_NOT_CALIBRATION':'UNAVAILABLE',combustionAuthorized:controlled,
   pressureKPa:61,throttleGs:2.1,iacGs:1.1,airInGs:3.2,mafFilteredGs:3.2,cylinderGs:2.1,
+  thermal:controlled?{source:'MODEL_THERMAL_3NODE_V1',meaning:'PARAMETERIZED_MODEL_NOT_ECU',coolantC:82,iatC:20,outsideC:15,residualJ:0}:null,
   filmStoredG:controlled?.008:0,cylinderFuelGs:controlled?.19:0,modelDeliveredFuelGs:controlled?.20:0,filmMassResidualG:0,airMassResidualG:0,
  }:null;
  const logicalIoEvidence={...w,schema:'studio-v2-b25-logical-io/v1',source:'STOCK_B25_VM_IO',hso0:{rise:1,fall:1},
@@ -54,7 +55,7 @@ const api=http.createServer((req,res)=>{
  let browser;
  try{
   await new Promise(r=>api.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+api.address().port;
-  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']}:{channel:'msedge'})});
+  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,chromiumSandbox:true,args:['--disable-dev-shm-usage']}:{channel:'msedge'})});
   const page=await browser.newPage({viewport:{width:1440,height:960}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(10000);
   await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
@@ -90,6 +91,7 @@ const api=http.createServer((req,res)=>{
   assert.equal(await active(strict).count(),0,'foreign coupling cannot enable V3 evidence');
   foreign=false;
   await active(strict).waitFor();
+  assert.doesNotMatch(await tile.innerText(),/Прогрев · модель, не датчик ЭБУ/);
   assert.match(await tile.innerText(),/горение запрещено без калибровки · 0 Н·м от сгорания/i);
   assert.doesNotMatch(await display.innerText(),/14[.,]30/,'strict must not advertise calibrated-looking AFR');
   assert.match(await csvHeader(),/(?:^|,)v3_model_source(?:,|$)/);
@@ -100,6 +102,7 @@ const api=http.createServer((req,res)=>{
   await b('Пуск VM').click();
   await active(experimental).waitFor();
   assert.match(await tile.innerText(),/гипотезы LG1, не измерения/i);
+  assert.match(await tile.innerText(),/Прогрев · модель, не датчик ЭБУ/);
   assert.doesNotMatch(await display.innerText(),/2[.,]1|14[.,]30/,'admitted hypothesis is not measured AFR');
   assert.match(await display.innerText(),/не откалиброван/i);
   assert.match(await csvHeader(),/(?:^|,)v3_model_source(?:,|$)/);

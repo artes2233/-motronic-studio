@@ -5,7 +5,7 @@ function load(f,deps={}){
  const code=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText,e={}
  new Function('exports','require',code)(e,k=>{assert.ok(k in deps);return deps[k]});return e
 }
-const {prepare,advanceLifecycle}=load('startLifecycle',{'./torqueBalance':load('torqueBalance'),'./idleFeedback':load('idleFeedback'),'./thermalBalance':load('thermalBalance',{'./torqueBalance':load('torqueBalance')})})
+const {prepare,advanceLifecycle}=load('startLifecycle',{'./torqueBalance':load('torqueBalance'),'./idleFeedback':load('idleFeedback'),'./thermalBalance':load('thermalBalance',{'./thermalCore':load('thermalCore'),'./torqueBalance':load('torqueBalance')})})
 const drive={ignition:true,starter:true,fuel:true,spark:true}
 function step(s,i,t){return advanceLifecycle(s,i,t)}
 function trial(c,t){

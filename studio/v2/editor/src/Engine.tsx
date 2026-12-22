@@ -444,6 +444,7 @@ export default function Engine({visible,light,themeSwitch,workspaceNavigation,wo
  <small>V3 MODEL · {activeCalibration==='MODEL_ONLY_V3_AIR_FILM'?'горение запрещено без калибровки · 0 Н·м от сгорания':'подача и фаза — гипотезы LG1, не измерения'}</small>
  {v3?<div>Ресивер {num(v3.pressureKPa)} кПа · дроссель {num(v3.throttleGs,2)} + РХХ {num(v3.iacGs,2)} г/с
  <br/>ДМРВ (фильтр) {num(v3.mafFilteredGs,2)} · в цилиндры {num(v3.cylinderGs,2)} г/с
+ {v3.thermal&&<><br/>Прогрев · модель, не датчик ЭБУ: ОЖ {num(v3.thermal.coolantC,1)} °C · впуск {num(v3.thermal.iatC,1)} °C · внешняя среда {num(v3.thermal.outsideC,1)} °C</>}
  <br/>Плёнка {num(v3.filmStoredG,4)} г · топливо в цилиндры {num(v3.cylinderFuelGs,3)} г/с (модель)</div>:<div>Нет свежего окна V3</div>}</div>}
  {coupledDisplay&&!v3Catch&&<div data-id="m50-engine-coupling" data-status={couple?.state??'UNAVAILABLE'}>
  {geoCatch&&<small>LG1: геометрическая модель впуска. Масса топлива, искра и смесь не откалиброваны.</small>}

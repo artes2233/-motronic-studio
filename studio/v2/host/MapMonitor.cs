@@ -152,6 +152,7 @@ internal sealed class MapMonitor {
   model.GeometricStart=GeometricCatch;
   model.V3Model=V3AirFilmProfile;
   model.V3WithLg1=V3Lg1Profile;
+  model.ConfigureV3ThermalExperiment(InitialTemperatures.FrostLab);
 #endif
   var coupling=model.UncalibratedCoupling?new EngineCoupling(Id,model.GeometricStart,model.V3Model&&!model.V3WithLg1,model.V3WithLg1):null;
   LogicalIoWindowReceipt previousIo=null;int? previousAngle=null;

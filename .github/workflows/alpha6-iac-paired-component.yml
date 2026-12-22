@@ -1,0 +1,17 @@
+name: Paired IAC component sensitivity
+on:
+  push:
+    branches: [dot/alpha6-iac-paired-component]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  model-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Compare three actuator slopes and matched controls
+        run: node studio/v2/tests/iac-paired-component.mts

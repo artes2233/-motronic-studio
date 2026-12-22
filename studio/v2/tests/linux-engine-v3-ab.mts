@@ -6,7 +6,8 @@ import {readFileSync} from 'node:fs'
 import {createInterface} from 'node:readline'
 import {resolve,join} from 'node:path'
 import assert from 'node:assert/strict'
-import {advanceTorque} from '../editor/src/torqueBalance.ts'
+import {advanceTorque,illustrativeTorque} from '../editor/src/torqueBalance.ts'
+import {prepareThermal,stepThermalEnergy} from '../editor/src/thermalCore.ts'
 
 const PINS={
  observer:'7ec20ef43bd1aac06dc7a4dcc3084c33cea2815dab81b5a80d578fd26fa402d3',
@@ -166,13 +167,21 @@ function step(s,starter,cmd,mode,ntc,legacyV3Brake=false,frostThermal=false){
    const x=advanceTorque({rpm,dt,airGs:air,fuelGs:fuel,sparkDeg:canBurn?cmd.spark:null,fuelEnabled:fuel>0,sparkEnabled:canBurn,
     starterNm,brakeNm,frictionNm,pumpingNm})
    s.rpm=x.rpm;combustionNm=x.combustionNm;work=x.combustionJ;residual=x.residualJ;loss=frictionNm+pumpingNm+brakeNm
+   if(s.heatModel){
+    const chem=Math.min(fuel,air/illustrativeTorque.stoich)*illustrativeTorque.lhvJg*dt
+    s.heatModel=stepThermalEnergy(s.heatModel,{rpm:x.rpm,availableChemicalJ:chem,combustionWorkJ:x.combustionJ,frictionWorkJ:frictionNm*x.displacementRad},dt)
+    assert(Math.abs(s.heatModel.balanceErrorJ)<1e-3)
+   }
    airLimited=canBurn&&air/14.7<fuel
   }
+  if(s.heatModel){s.ect=s.heatModel.coolantC;s.fan=s.heatModel.fan}
+  else {
   if(s.ect>=97)s.fan=true;else if(s.ect<=91)s.fan=false
   let heat=running?(.18+air*.018)*(cut?.6:1):0
   if(!stock&&combustionNm<=0)heat=0
   const tstat=s.ect>=88?1:s.ect<82?.35:.35+.65*(s.ect-82)/6
   s.ect=clamp(s.ect+(heat-(s.fan?.028:.0085)*tstat*(s.ect-s.intake))*dt,frostThermal?-20:s.intake,122)
+  }
   const volts=starter&&s.rpm<450?10.1:s.rpm>650?14-(s.fan?.35:0):12.6
   s.battery+=(volts-s.battery)*.08
   states.push({air,driven,brakeNm,massResidualG,filmResidualG:f?.residualG??0,loss,combustionNm,work,residual,airLimited,starterNm,shaftNm:starterNm+combustionNm-loss})
@@ -191,6 +200,7 @@ async function execute(mode,exe,dir,ntc,cfg){
  let stdErr='';obs.stderr.on('data',b=>{if(stdErr.length<400)stdErr+=b.toString().slice(0,400)})
  const guard=setTimeout(()=>obs.kill(),50000)
  const gate={consumed:-1,anchor:null},s=initial(cfg.pedal,cfg.intake,cfg.load===0);s.ect=cfg.ect;s.windingSign=cfg.windingSign??1;assert([1,-1].includes(s.windingSign))
+ if(mode==='v3-lg1')s.heatModel=prepareThermal(s.ect,cfg.outsideC??(cfg.ect===-20?-20:20))
  const trace=cfg.capture?[]:null
  let previous=null,frozenOpening=null,cleanOff=false,released=null,starterStop=50,terminal=null
  const recap={initialRpm:s.rpm,firstAdc:null,firstWork:null,nearCatch:null,beforeLoad:null,maxStarterTorqueAfterReleaseNm:0,coldIdleSource:null,states:{},afterReleaseStates:{},afterReleaseFrames:0,positiveWorkWindows:0,afterReleasePositiveWorkWindows:0,afterReleaseNetPositiveWindows:0,
@@ -221,6 +231,8 @@ async function execute(mode,exe,dir,ntc,cfg){
    for(let i=0;i<103;i++){
     const q=await reader.next()
     if(q.done){
+     // stdout can close before the final bounded stderr event. Do not infer or erase a reset.
+     await completion
      // Published only as a bounded fault classification; no raw log or caller path.
      const fault=stdErr.match(/^VM_FAULT cycle=(\d+) pc=0x([0-9a-f]+) reset=(\d+) watchdog=(\d+) drops=(\d+) overruns=(\d+) collisions=(\d+)/i)
      terminal={slot,requestedRpm:rpm/1000,cause:fault?'VM_REPORTED_FAULT':'TERMINATED_BEFORE_S',
@@ -263,9 +275,13 @@ async function execute(mode,exe,dir,ntc,cfg){
     if(dyn.states.some(x=>x.airLimited))recap.afterReleaseAirLimitedWindows++
     recap.afterReleaseWorkJ+=work
    }
-   if([0,1,30,48,49,50,51,54,60,65,70,80,90,100,110,120,140,160,170,174,175,190,219].includes(slot)||slot===released)
+   if([0,1,6,7,24,30,48,49,50,51,54,60,65,70,80,90,99,100,110,120,140,160,170,174,175,190,219].includes(slot)||slot===released)
     recap.samples.push(m)
    if(slot===144)recap.lastDuringHoldout=m;if(slot===219)recap.lastAfterHoldout=m;
+   if(s.heatModel){const t=s.heatModel;m.thermal={source:t.profile,meaning:'PARAMETERIZED_MODEL_NOT_ECU',coolantC:t.coolantC,iatC:s.intake,outsideC:t.ambientC,
+    metalC:t.metalC,radiatorC:t.radiatorC,releasedFuelJ:t.releasedFuelJ,shaftCombustionJ:t.shaftCombustionJ,
+    combustionHeatJ:t.combustionHeatJ,frictionHeatJ:t.frictionHeatJ,balanceErrorJ:t.balanceErrorJ,
+    idleOpeningPct:s.valve,idleSource:w.driven?'VM_LOGIC_EXPERIMENT':'MODEL_FALLBACK',rpmSource:'MODEL_SHAFT',guestRpmSource:'VM_CD_X40'}}
    recap.lastConfirmed=m
   }
   if(!terminal){
@@ -364,6 +380,7 @@ if(coldCatch){
  const coldCfg={...cfg,intake:-20,ect:-20}
  assert.equal(profile.ntc.findIndex(x=>x===-20),960)
  const run=(options={})=>execute('v3-lg1',exe,dir,profile.ntc,{...coldCfg,...options})
+ const zero=await run({ect:0,intake:0,outsideC:0})
  const before=await run({anchorComplete:false}),cold=await run(),noLoadStep=await run({loadStep:false})
  const noFuel=await run({cut:'fuel'}),noSpark=await run({cut:'spark'})
  const warm=await run({ect:82,intake:20}),mixedBoundary=await run({intake:20}),coldIat=await run({ect:82})
@@ -371,8 +388,12 @@ if(coldCatch){
  const sustained=m=>m.cleanOff&&m.code===0&&m.terminal===null&&m.initialRpm===0&&m.firstWork?.sourceSlot===m.firstWork?.slot-1&&
    m.firstWork?.priorHsoFall>0&&m.maxStarterTorqueAfterReleaseNm===0&&m.postStarterContinuousFrames>=125&&m.afterReleasePositiveWorkWindows>=125
  assert.deepEqual([cold.firstAdc.ect,cold.firstAdc.iat],[960,960])
- // The old thermal model floors coolant at ambient. Do not accept a mixed-temperature run as cold-OЖ evidence.
- assert.deepEqual([mixedBoundary.firstAdc.ect,mixedBoundary.firstAdc.iat],[warm.firstAdc.iat,warm.firstAdc.iat])
+ const zeroAdc=profile.ntc.findIndex(x=>x===0);assert(zeroAdc>=0)
+ assert.deepEqual([zero.firstAdc.ect,zero.firstAdc.iat],[zeroAdc,zeroAdc])
+ assert.equal(zero.lastConfirmed.thermal.outsideC,0);assert.equal(zero.lastConfirmed.thermal.iatC,0)
+ assert(zero.samples.every(p=>p.thermal.idleSource==='MODEL_FALLBACK'))
+ // The integrated experimental ledger preserves the cold coolant with warm intake.
+ assert.deepEqual([mixedBoundary.firstAdc.ect,mixedBoundary.firstAdc.iat],[cold.firstAdc.ect,warm.firstAdc.iat])
  assert.equal(coldIat.firstAdc.ect,warm.firstAdc.ect);assert.equal(coldIat.firstAdc.iat,960)
  assert.equal(before.nearCatch.priorHsoFall,0);assert.equal(before.beforeLoad,null)
  assert.equal(cold.nearCatch.priorFuelWord,500);assert.equal(cold.modelFuelAnchorWord,cold.nearCatch.nextObservedWord)
@@ -381,22 +402,26 @@ if(coldCatch){
   assert(bad.acceptedNativeFrames>0&&bad.firstStarterOffSlot>0&&bad.firstWork===null&&bad.positiveWorkWindows===0&&
     bad.afterReleasePositiveWorkWindows===0&&bad.maxStarterTorqueAfterReleaseNm===0&&!bad.cleanOff&&bad.terminal?.pc==='BD7E')
  }
- for(const ok of [cold,noLoadStep,warm,coldIat])assert(sustained(ok))
+ for(const ok of [cold,noLoadStep,warm,coldIat,mixedBoundary])assert(sustained(ok))
+ for(const bad of [noFuel,noSpark])assert.equal(bad.lastConfirmed.thermal.combustionHeatJ,0)
+ assert(cold.lastConfirmed.thermal.coolantC>-20&&cold.lastConfirmed.thermal.coolantC<0)
+ assert.equal(mixedBoundary.lastConfirmed.thermal.outsideC,-20);assert.equal(mixedBoundary.lastConfirmed.thermal.iatC,20)
+ assert(cold.lastConfirmed.thermal.combustionHeatJ>0&&cold.lastConfirmed.thermal.frictionHeatJ>0)
  assert.deepEqual(cold.beforeLoad,noLoadStep.beforeLoad)
  assert(cold.lastDuringHoldout.rpm<noLoadStep.lastDuringHoldout.rpm&&cold.lastConfirmed.rpm>cold.lastDuringHoldout.rpm)
  assert(noFuel.maxFilmG===0&&noSpark.maxFilmG>0)
- const bounded=m=>({nativeWindows:m.acceptedNativeFrames,cleanOff:m.cleanOff,terminal:m.terminal,initialRpm:m.initialRpm,firstAdc:m.firstAdc,firstWork:m.firstWork,
+ const bounded=m=>({thermalEnd:m.lastConfirmed.thermal,thermalSamples:m.samples.filter(p=>[0,6,7,24,49,99,100,140,219].includes(p.slot)).map(p=>({slot:p.slot,tSec:Number(((p.slot+1)*.04).toFixed(2)),starter:p.starter,idleOpeningPct:p.thermal.idleOpeningPct,modelRpm:p.rpm,guestRpm:p.guest,coolantC:p.thermal.coolantC,iatC:p.thermal.iatC,idleSource:p.thermal.idleSource})),nativeWindows:m.acceptedNativeFrames,cleanOff:m.cleanOff,terminal:m.terminal,initialRpm:m.initialRpm,firstAdc:m.firstAdc,firstWork:m.firstWork,
   afterOffWindows:m.afterReleaseFrames,positiveWorkAfterOff:m.afterReleasePositiveWorkWindows,continuousAbove350:m.postStarterContinuousFrames,
   starterOffSlot:m.firstStarterOffSlot,maxStarterTorqueAfterReleaseNm:m.maxStarterTorqueAfterReleaseNm,maxRpm:m.maxRpm,maxGuestRpm:m.maxGuestRpm,
   lastRpm:m.lastConfirmed.rpm,coldIdleSource:m.coldIdleSource,firstQualifiedFuelAnchorWord:m.modelFuelAnchorWord,statesAfterOff:m.afterReleaseStates,
   beforeLoad:m.beforeLoad,loadEndRpm:m.lastDuringHoldout?.rpm??null,maxFilmG:m.maxFilmG,maxManifoldResidualG:m.maxManifoldMassResidualG,maxFilmResidualG:m.maxFilmMassResidualG})
- console.log(JSON.stringify({schema:'v3-native-cold-catch/v1',status:'MODEL_COLD_CATCH_PASS',base:'d32ba946e32abf9cef553c08240908fa7b8e6c8d',clockHz:HZ,
+ console.log(JSON.stringify({schema:'v3-native-cold-catch/v2',status:'MODEL_COLD_CATCH_PASS',scopeThermal:'EXPERIMENTAL_MODEL_3NODE',historicalHarnessBase:'d32ba946e32abf9cef553c08240908fa7b8e6c8d',clockHz:HZ,
   scope:'Linux x86-64 exact pinned 7951 worker; Studio physics and framing mirror; no desktop GUI, user PC, or physical ECU',unchangedRuntime:true,
   noSeedsNoGovernor:true,injectionIgnition:'Existing dimensionless LG1 hypothesis; not injector duration, electrical edge, or calibrated angle',
   inputSchedule:{...coldCfg,externalPedal:0,load30From:100,load11From:145},nearCatch:cold.nearCatch,
-  before:bounded(before),cold:bounded(cold),noLoadStep:bounded(noLoadStep),noFuel:bounded(noFuel),noSpark:bounded(noSpark),
+  zeroC:bounded(zero),before:bounded(before),cold:bounded(cold),noLoadStep:bounded(noLoadStep),noFuel:bounded(noFuel),noSpark:bounded(noSpark),
   warm:bounded(warm),coldIat:bounded(coldIat),mixedTemperatureBoundary:{requestedEctC:-20,requestedIatC:20,
-   firstAdc:mixedBoundary.firstAdc,status:'NOT_TESTED_AS_REQUESTED_AMBIENT_FLOOR'}},null,2))
+   firstAdc:mixedBoundary.firstAdc,status:'SEPARATE_COLD_COOLANT_WARM_INTAKE',end:bounded(mixedBoundary).thermalEnd}},null,2))
  process.exit(0)
 }
 const lg1=await execute('geometry',exe,dir,profile.ntc,cfg)

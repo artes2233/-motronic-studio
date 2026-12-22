@@ -20,7 +20,7 @@ export function validReading(f:Reading,frostLabIntake?:-20|20){
  (frostLab?f.air===frostLabIntake:Number.isInteger(f.air)&&f.air>=0&&f.air<=50)&&!!m&&
  keys.every(k=>Number.isFinite(m[k]))&&m.brakeNm>=0&&m.brakeNm<=320&&Number.isInteger(m.holdRpm)&&(m.holdRpm===0||m.holdRpm>=800&&m.holdRpm<=6400)&&flags.every(k=>typeof m[k]==='boolean')&&Math.abs(m.tpsV-throttleVoltage(f.pedal))<1e-6
 }
-export type Conditions={fuelScale?:number,coolant?:number,volts?:number,fan?:boolean,leak?:boolean,noLambda?:boolean,retard?:boolean,
+export type Conditions={outsideC?:number,fuelScale?:number,coolant?:number,volts?:number,fan?:boolean,leak?:boolean,noLambda?:boolean,retard?:boolean,
  balanceStep?:typeof advanceTorque,actuation?:{source:'VM_RATIO_MODEL_ANCHOR';fuelGs:number;sparkDeg:number|null},cutFuel?:boolean,cutSpark?:boolean,
  iacFixture?:{hso2High:number,hso3High:number,sign:1|-1}}
 // Synthetic model test input; never decoded or displayed as a native output.
@@ -34,6 +34,8 @@ export function warmPlant(){
     !(sim.actuation.sparkDeg===null||Number.isFinite(sim.actuation.sparkDeg))))throw Error('Неквалифицированный вход виртуального исполнительного устройства')
   const iac=sim.iacFixture
   if(iac&&!([iac.hso2High,iac.hso3High].every(x=>x>=0&&x<=1)&&(iac.sign===1||iac.sign===-1)&&holdRpm===0))throw Error('Проверка РХХ требует корректных долей и свободных оборотов')
+  const outsideC=sim.outsideC??20 // Surroundings, not IAT. WarmPlant is a non-frost fixture.
+  if(!Number.isFinite(outsideC)||outsideC<0||outsideC>50)throw Error('Вне области внешней температуры тёплого стенда')
   if(sim.coolant!==undefined)ect=sim.coolant
   if(sim.volts!==undefined)battery=sim.volts
   if(crank&&rpm<500)until=slot+50
@@ -105,9 +107,9 @@ export function warmPlant(){
    else rpm=clamp(omega*(60/(2*3.14159265)),0,6800)
    if(sim.fan||ect>=97)fan=true
    else if(ect<=91)fan=false
-   const heat=running?(.18+airflow*.018)*(fuelCut?.6:1):0
+   const heat=(balance?balance.combustionJ>0:running&&!fuelCut&&torque>0)?.18+airflow*.018:0
    const stat=ect>=88?1:ect<82?.35:.35+.65*(ect-82)/6
-   ect=sim.coolant??clamp(ect+(heat-(fan?.028:.0085)*stat*(ect-air))*dt,air,122)
+   ect=sim.coolant??clamp(ect+(heat-(fan?.028:.0085)*stat*(ect-outsideC))*dt,0,122)
    if(sim.volts===undefined)battery+=((starter&&rpm<450?10.1:rpm>650?14-(fan?.35:0):12.6)-battery)*dt*8
    model={balance,holdRpm,brakeNm,mafV,tpsV,battery,o2,afr,spark,injector,torque,idle,dwell,fan,starter,running,fuelCut,
      throttleAirGs,iacAirGs,airGs,idleControl:useIac?'MODEL_FIXTURE':iac?'MODEL_FALLBACK':'MODEL_LEGACY'}

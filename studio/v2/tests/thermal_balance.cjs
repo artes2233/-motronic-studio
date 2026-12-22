@@ -6,7 +6,7 @@ function load(f,deps={}){
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText,e={}
  new Function('exports','require',code)(e,k=>{assert.ok(k in deps,'unexpected dependency '+k);return deps[k]});return e
 }
-const torque=load('torqueBalance'),thermal=load('thermalBalance',{'./torqueBalance':torque})
+const torque=load('torqueBalance'),thermal=load('thermalBalance',{'./thermalCore':load('thermalCore'),'./torqueBalance':torque})
 const {prepare,advanceLifecycle}=load('startLifecycle',{'./torqueBalance':torque,'./idleFeedback':load('idleFeedback'),'./thermalBalance':thermal})
 const live={ignition:true,starter:false,fuel:true,spark:true,idleMode:'hso3-opens',accessoryNm:0}
 const parked={...live,ignition:false}
@@ -20,6 +20,7 @@ function verify(s){
 function step(s,i,t){s=advanceLifecycle(s,i,t);verify(s);return s}
 const round=(x,n=3)=>+x.toFixed(n)
 const point=s=>({t:round(s.timeS),stage:s.stage,rpm:round(s.rpm,1),target:s.idle?.targetRpm==null?null:round(s.idle.targetRpm,1),
+ iacSource:s.idle?.source??null,iacOpenPct:s.idle?round(s.idle.opening*100,2):null,tempSource:s.thermal.profile,
  cltC:round(s.coolantC),iatC:s.intakeC,ambientC:s.thermal.ambientC,metalC:round(s.thermal.metalC),radiatorC:round(s.thermal.radiatorC),
  thermPct:round(s.thermal.thermostat*100,2),fan:s.thermal.fan,radiatorW:round(s.thermal.radiatorFlowW,1),
  heatKJ:round(s.thermal.combustionHeatJ/1000,2),ambientKJ:round(s.thermal.surroundingsJ/1000,2),netJ:round(s.thermal.storedDeltaJ,2),
@@ -92,6 +93,12 @@ assert.ok(t.fan&&t.thermostat>.8)
 for(let n=0;n<90000;n++)t=thermal.stepThermal(t,off,.05)
 assert.ok(!t.fan&&t.thermostat<.2)
 assert.throws(()=>thermal.stepThermal(t,{...off,combustionWorkJ:1},.05))
+// Same vector as the isolated C# ledger. No fuel/air, even tiny positive work is nonphysical.
+assert.throws(()=>thermal.stepThermal(t,{...off,combustionWorkJ:1e-8},.05))
+const pulse=thermal.stepThermal(thermal.prepareThermal(20,20),{rpm:700,fuelG:1000/43000,airG:1,combustionWorkJ:320,frictionWorkJ:30},.01)
+assert(Math.abs(pulse.storedDeltaJ-515)<1e-8&&Math.abs(pulse.balanceErrorJ)<1e-8)
+assert(Math.abs((pulse.metalC-20)*32000-395)<1e-8&&Math.abs((pulse.coolantC-20)*28000-120)<1e-8)
+assert.equal(running.idle?.source,'MODEL_IDLE_LOOP');assert.equal(running.thermal.profile,'MODEL_THERMAL_3NODE_V1')
 console.log(JSON.stringify({source:'MODEL_ONLY',profile:thermal.thermalHypothesis.id,coldFirstFireS:round(coldFire),warmFirstFireS:round(warm.firstFireS),
  firstOpen,firstWork,reached,warmup,parked:[point(running),point(stopped),point(cool)],
  hotRestart:{delayS:round(restart.firstFireS-cool.timeS),...point(restart)},
