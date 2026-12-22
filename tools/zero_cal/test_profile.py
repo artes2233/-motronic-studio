@@ -106,11 +106,20 @@ class ZeroCalProfileTests(unittest.TestCase):
         self.assertIn(b"RETIRED", result.stderr)
 
     def assert_host_manifest_pin(self, cs):
-        # Ignore comments and inspect the actual named constant, not any old SHA.
-        code = re.sub(r"//[^\n]*|/\*.*?\*/", "", cs, flags=re.DOTALL)
-        declared = re.findall(
-            r'\binternal\s+const\s+string\s+ManifestSha\s*=\s*"([0-9a-f]{64})"\s*;',
-            code)
+        # Tokenize the C# syntax used by the Framework host: strings/chars must
+        # stay opaque, otherwise URLs become comments or quoted declarations
+        # become code. This is not a general C# parser (e.g. raw strings).
+        lexemes = re.findall(
+            r'@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|'
+            r"'(?:\\.|[^'\\])*'|//[^\n]*|/\*.*?\*/|"
+            r'[A-Za-z_][A-Za-z_0-9]*|[^\s]', cs, flags=re.DOTALL)
+        tokens = [t for t in lexemes if not t.startswith(("//", "/*"))]
+        prefix = ["internal", "const", "string", "ManifestSha", "="]
+        declared = []
+        for i in range(len(tokens) - 6):
+            if tokens[i:i+5] == prefix and tokens[i+6] == ";":
+                value = re.fullmatch(r'"([0-9a-f]{64})"', tokens[i+5])
+                declared.append(value.group(1) if value else None)
         self.assertEqual(declared, [
             profile.sha((profile.PACK / "zero_cal_manifest.json").read_bytes())])
 
@@ -124,6 +133,27 @@ class ZeroCalProfileTests(unittest.TestCase):
         stale = cs.replace(expected, "0" * 64) + "\n/* old correct SHA: " + expected + " */\n"
         with self.assertRaises(AssertionError):
             self.assert_host_manifest_pin(stale)
+
+    def test_host_pin_accepts_comment_markers_in_strings(self):
+        expected = profile.sha((profile.PACK / "zero_cal_manifest.json").read_bytes())
+        declaration = 'internal const string ManifestSha = "' + expected + '";'
+        prefixes = (
+            'const string Url = "https://example.invalid"; ',
+            'const string Marker = "/*"; ',
+            r'const string Escaped = "\"//"; ',
+            'const string Verbatim = @"a""///*"; ',
+            r"const char Slash = '/'; ",
+        )
+        for prefix in prefixes:
+            with self.subTest(prefix=prefix):
+                self.assert_host_manifest_pin(prefix + declaration)
+
+    def test_host_pin_rejects_declaration_inside_string(self):
+        expected = profile.sha((profile.PACK / "zero_cal_manifest.json").read_bytes())
+        decoy = 'internal const string ManifestSha = "' + expected + '";'
+        for source in (json.dumps(decoy), '@"' + decoy.replace('"', '""') + '"'):
+            with self.subTest(source=source), self.assertRaises(AssertionError):
+                self.assert_host_manifest_pin("const string Decoy = " + source + ";")
 
     def test_manifest_reproducibility_rejects_crlf_bytes(self):
         rendered = profile.dump(self.layout).encode()
