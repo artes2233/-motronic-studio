@@ -22,6 +22,7 @@ export type MixtureReport={
   applied:false
   formula:string
   assumption:string
+  warnings:string[]
   accepted:number
   excluded:number
   exclusionCounts:Record<string,number>

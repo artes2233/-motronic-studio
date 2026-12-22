@@ -82,7 +82,7 @@ internal sealed class AemWideband : IDisposable {
   catch(Exception ex){lock(sync){status="ERROR";error=ex.GetType().Name;parser=null;if(port!=null){port.Dispose();port=null;}}}
  }
  internal void Expire(){if(port!=null&&now()-lastPoll>30000)Dispose();}
- string View(){lock(sync){lastPoll=now();return Data.Json().Serialize(new{schema="motronic.wideband.v1",clockMs=now(),session=session,status=status,port=name,error=error,reading=parser==null?null:parser.View(now()),nativeProfile="BLOCKED_NATIVE_PROFILE"});}}
+ string View(){lock(sync){lastPoll=now();return Data.Json().Serialize(new{schema="motronic.wideband.v1",clockMs=now(),session=session,status=status,port=name,error=error,reading=parser==null?null:parser.View(now()),ecuWritePolicy="EXPLICIT_USER_APPLY_VERIFIED_SESSION",telemetryScales="UNQUALIFIED_AA55"});}}
  public void Dispose(){
   closing=true;var t=reader;if(t!=null)t.Join(1500);reader=null;
   lock(sync){if(port!=null){port.Dispose();port=null;}parser=null;status="DISCONNECTED";session="";}

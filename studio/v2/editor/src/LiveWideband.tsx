@@ -115,7 +115,7 @@ export default function LiveWideband(){
  return <section className="mixReview" aria-label="AEM live AutoTune">
   <div className="mixHero"><div className="mixBadge">ШДК · ТОЛЬКО ПРЕДЛОЖЕНИЯ</div><h2>AEM X-Series 30-0300</h2>
    <p>Второй COM: синий провод, RS-232 → USB (не TTL), 9600 8N1. Режим дисплея λ или AFR; O₂ % не поддерживается. Подключение только кнопкой.</p>
-   <p>ECU: BLOCKED_NATIVE_PROFILE. ШДК не снимает блокировку ЭБУ, не отправляет команды и не применяет поправки.</p></div>
+   <p>Запись — только вашим нажатием в проверенном сеансе K-line. ШДК сама не пишет. AA55 пока без подтверждённых физических шкал: автоматический перевод λ в байты карты недоступен.</p></div>
   <div className="mixToolbar">
    <label>COM ШДК <input aria-label="COM ШДК" value={port} placeholder="COM5" onChange={e=>setPort(e.target.value)} disabled={busy}/></label>
    <button disabled={!linked||busy} onClick={()=>{void request('ports').then(d=>setPorts(d.ports)).catch(e=>setError(String(e)))}}>Список портов</button>
@@ -139,13 +139,14 @@ export default function LiveWideband(){
     ['Минимум замеров',minimum,setMinimum,1],['Минимум ОЖ °C',coolant,setCoolant,1],['Макс. Δдросселя %/кадр',tpsDelta,setTpsDelta,1],['Макс. Δнагрузки %/кадр',loadDelta,setLoadDelta,1]
    ].map(([label,value,setter,step])=><label key={String(label)}>{String(label)} <input aria-label={String(label)} type="number" step={Number(step)} value={value as number} onChange={e=>(setter as (v:number)=>void)(Number(e.target.value))}/></label>)}</div>
    <button onClick={apply}>Применить настройки / сбросить</button>
-   <p>Независимые замеры ≥100 мс, разрыв кадров &gt;500 мс исключается. Прогрев, переходные режимы, отсечка, пропуски и активная обратная связь блокируют расчёт; неизвестные флаги тоже. Аналоговый вход пока только формулы: λ=0.1621×V+0.4990, AFR=2.3750×V+7.3125; &lt;0.5 V не готов, &gt;4.5 V ошибка.</p>
+   <p>Независимые замеры ≥100 мс, разрыв кадров &gt;500 мс исключается. Прогрев, переходные режимы, отсечка, пропуски и активная обратная связь блокируют расчёт. Неизвестные флаги — предупреждение, не запрет; обороты ниже 600 и бедный выбег (≥1500 об/мин, нагрузка ≤5%, λ≥1.2) исключаются. Аналоговый вход пока только формулы: λ=0.1621×V+0.4990, AFR=2.3750×V+7.3125; &lt;0.5 V не готов, &gt;4.5 V ошибка.</p>
   </details>
   <div className="mixToolbar"><span>Принято {report?.accepted??0} · исключено {report?.excluded??0} · run {session.current?.runId??'—'}</span>
    <button disabled={!session.current&&!rawReadings.current.length} onClick={exportLog}>Скачать лог + предложения JSON</button></div>
   <p className="mixNote">{latest?'Накопление по текущему сеансу.':'Нужен поток телеметрии Zero Cal с подтверждёнными состояниями или виртуальный стенд. Без него ШДК показывает λ, но AutoTune не строит предложения.'} При потере данных не подставляется последняя λ.</p>
   {report&&<div className="mixTableScroll"><table><thead><tr><th>Ячейка нагрузка:об/мин</th><th>Цель λ</th><th>Факт λ</th><th>Замеры</th><th>Поправка</th><th>Статус / фильтр</th><th>Модель</th></tr></thead>
    <tbody>{report.cells.map(c=><tr key={c.cell}><th>{c.cell}</th><td>{nf(c.targetLambda)}</td><td>{nf(c.observedLambda)}</td><td>{c.samples}</td><td>{c.correctionPct===null?'—':nf(c.correctionPct,2)+'%'}</td><td>{c.reason??c.status}</td><td><button disabled={c.status!=='PROPOSAL_ONLY'} onClick={()=>previewCell(c.cell)}>Предпросмотр</button></td></tr>)}</tbody></table></div>}
+  {!!report?.warnings.length&&<p role="alert" className="mixNote">Неизвестные признаки: {report.warnings.join(", ")}. Риск неверной поправки; применение только после ручной проверки.</p>}
   {report&&report.excluded>0&&<p className="mixNote">Фильтры: {Object.entries(report.exclusionCounts).map(([k,v])=>k+': '+v).join(' · ')}</p>}
   {preview&&<p role="status" className="mixNote">Виртуальный двигатель · ячейка {preview.cell}: λ {nf(preview.before)} → {nf(preview.after)}. Отдельный модельный режим 2500 об/мин, 25% дросселя; это не прогноз физического двигателя. Пропорциональный расчёт по данным ячейки: {nf(preview.predictedLambda)} (цель {nf(preview.targetLambda)}). Ничего не применено.</p>}
  </section>

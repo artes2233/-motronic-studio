@@ -1,0 +1,5 @@
+PASS pure port guard
+PASS K-line Zero Cal active refuses stock KW71 and diagnostics
+PASS stock KW71 active refuses K-line (bench and ECU), diag and same-port AEM
+PASS ending KW71 releases the K-line for Zero Cal
+SessionGuardTest PASS 4 cases

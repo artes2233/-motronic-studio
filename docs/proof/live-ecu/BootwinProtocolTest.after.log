@@ -1,0 +1,35 @@
+PASS golden W XOR
+PASS golden B XOR
+PASS golden R XOR
+PASS golden C RAM
+PASS golden C ROM
+PASS Q forbidden before wire
+PASS C3..5 side effects forbidden
+PASS wrong baud/profile rejected
+PASS unknown profile rejected
+PASS tampered manifest rejected
+PASS physical adapter fails closed
+PASS read window and length
+PASS write outside manifest and fields
+PASS block host limit and crossing body
+PASS read reply SUM excludes 5B
+PASS all fragmentation boundaries
+PASS noise checksum recovery telemetry and reply
+PASS bounded noisy stream
+PASS requires enter intent
+PASS model W/R A B A readback
+PASS all99 model protocol body read-write-restore
+PASS model ignores bad request checksum
+PASS model firmware guard rejects 5ECE
+PASS C mode has no acknowledgement
+PASS bad response checksum times out
+PASS timeout poisons session and rejects late response
+PASS lost write reply is uncertain and no retry
+PASS write readback mismatch is uncertain
+PASS foreign address and telemetry not read evidence
+PASS late A5 after boot window cannot connect
+PASS model boot-window silence or noise falls back KW71
+PASS model A5 enters MODE1 telemetry and locked W endpoints
+PASS disconnect and old session rejected
+PASS 2400 same protocol separate identity
+PASS BootwinProtocolTest: 34 cases; VIRTUAL_MODEL only; BLOCKED_NATIVE_PROFILE
