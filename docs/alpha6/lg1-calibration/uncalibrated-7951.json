@@ -1,0 +1,8 @@
+{
+  "schema": "lg1-charge-calibration/v1",
+  "id": "stock-7951-digital-only",
+  "romSha256": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+  "fuelInput": "DIGITAL_6040_ONLY",
+  "phaseInput": "DIAGNOSTIC_AE_AND_LOGICAL_HSO",
+  "airInput": "MODEL_ONLY"
+}
