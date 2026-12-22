@@ -18,6 +18,7 @@ internal sealed class KlineConnection : IDisposable {
  bool online,uncertain;string source="",state="DISCONNECTED",error="",run;
  BootwinPacket last;readonly Stopwatch clock=Stopwatch.StartNew();long lastAt;
  readonly Queue<object> log=new Queue<object>();
+ readonly Queue<object> fresh=new Queue<object>();long sequence;
  internal bool Active{get{return session!=null;}}
  internal KlineConnection(string root) {
   pack=Path.Combine(root,"firmware","7951");
@@ -44,6 +45,7 @@ internal sealed class KlineConnection : IDisposable {
    layout=Data.Json().Deserialize<BootwinProfile.Layout>(System.Text.Encoding.UTF8.GetString(layoutBytes));
    if(baud!=14400&&baud!=2400)throw new InvalidDataException("SUPPORTED_PROFILE_BAUD_14400_OR_2400");
    profile=BootwinProfile.Load(Path.Combine(pack,"zero_cal_manifest.json"),baud,layout.baud_variants[baud.ToString()]);
+   if(BootwinProfile.Sha(Stock())!=profile.StockSha)throw new InvalidDataException("WRONG_STOCK");
    IBootwinWire wire=null;
    try {
     source=model?"VIRTUAL_MODEL":"ECU_KLINE";online=args[4]=="online";uncertain=false;error="";
@@ -115,13 +117,15 @@ internal sealed class KlineConnection : IDisposable {
  }
  void Receive(BootwinPacket packet) {
   last=packet;lastAt=clock.ElapsedMilliseconds;
-  log.Enqueue(new{run=run,source=source,observed_ms=lastAt,quality="AA55_SUM8_RAW_UNITS_UNQUALIFIED",raw=packet.Data.Select(b=>(int)b).ToArray()});
+  var sample=new{run=run,source=source,observed_ms=lastAt,sequence=++sequence,quality="AA55_SUM8_RAW_UNITS_UNQUALIFIED",raw=packet.Data.Select(b=>(int)b).ToArray()};
+  log.Enqueue(sample);fresh.Enqueue(sample);while(fresh.Count>512)fresh.Dequeue();
   while(log.Count>12000)log.Dequeue();
  }
  internal object View() {
   var baseline=Active?Stock():null;
+  var frames=fresh.ToArray();fresh.Clear();
   return new{state=state,error=error,source=source,run=run,native_profile=BootwinProfile.NativeStatus,
-   clockMs=clock.ElapsedMilliseconds,
+   clockMs=clock.ElapsedMilliseconds,frames=frames,
    profile_sha=Active?profile.FirmwareSha:null,patch_read_verified=Active&&source=="ECU_KLINE",
    model_profile=Active&&source=="VIRTUAL_MODEL",uncertain=uncertain,rollback=Active&&undo!=null,
    differs=Active&&ram!=null?(int?)Enumerable.Range(0,ram.Length).Count(i=>ram[i]!=baseline[0x6A00+i]):null,
@@ -130,7 +134,7 @@ internal sealed class KlineConnection : IDisposable {
  void Fault(Exception ex){error=ex.Message;Dispose();state="FAULT";}
  public void Dispose() {
   if(session!=null){session.Dispose();session=null;}
-  last=null;ram=null;undo=null;undoMap=-1;log.Clear();state="DISCONNECTED";
+  last=null;ram=null;undo=null;undoMap=-1;source="";run=null;log.Clear();fresh.Clear();state="DISCONNECTED";
  }
 }
 }

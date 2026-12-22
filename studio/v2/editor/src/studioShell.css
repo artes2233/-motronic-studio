@@ -79,3 +79,5 @@ main.studioMain{grid-template-rows:auto auto minmax(0,1fr) auto}
 .klineChecks{display:grid;gap:5px;overflow-wrap:anywhere;background:#15191e;padding:12px}.klineInside [role=alert]{color:#ffb0a1}.klineMeters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.klineMeters .pair{display:grid;grid-template-columns:1fr auto;gap:5px}.klineMeters meter{grid-column:1/-1;width:100%}.klineFooter{font-size:11px;padding:0 8px;white-space:nowrap}
 .classic .klineInside{background:#f1f2f4;color:#17202a}.classic .klineChecks{background:#e0e4e9}.classic .klineInside select{background:white;color:#17202a}
 @media(max-width:650px){.klineFields,.klineMeters{grid-template-columns:1fr}.klineFooter{white-space:normal}.klineDialog{width:96vw}.klineInside{padding:12px}}
+
+.klineInside select{height:auto;min-height:34px;line-height:20px;font:inherit}.klineInside .klineEcho{display:flex;align-items:center;gap:8px}.klineEcho input{width:auto;flex:0 0 auto}.klineFooter{color:#afbfcd}

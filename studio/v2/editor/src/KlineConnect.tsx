@@ -1,13 +1,13 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {linked} from './runtime'
-import {maps,stock,download,restore,corrected,hex} from './project'
+import {maps,download,restore,corrected,hex} from './project'
 
 type LinkView={
- state:string;error:string;source:string;run:string|null;clockMs:number;profile_sha:string|null;
+ frames:{observed_ms:number;sequence:number;raw:number[];quality:string}[];state:string;error:string;source:string;run:string|null;clockMs:number;profile_sha:string|null;
  patch_read_verified:boolean;model_profile:boolean;uncertain:boolean;rollback:boolean;differs:number|null;
  telemetry:{observed_ms:number;raw:number[];quality:string}|null
 }
-const off:LinkView={state:'DISCONNECTED',error:'',source:'',run:null,clockMs:0,profile_sha:null,patch_read_verified:false,model_profile:false,uncertain:false,rollback:false,differs:null,telemetry:null}
+const off:LinkView={frames:[],state:'DISCONNECTED',error:'',source:'',run:null,clockMs:0,profile_sha:null,patch_read_verified:false,model_profile:false,uncertain:false,rollback:false,differs:null,telemetry:null}
 export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:Uint8Array;apply:(id:number,data:number[])=>void;onStatus:(text:string)=>void}){
  const [open,show]=useState(false),[view,setView]=useState(off),[ports,setPorts]=useState<{name:string;hint:string}[]>([])
  const [source,setSource]=useState('ecu'),[port,setPort]=useState(''),[baud,setBaud]=useState('14400'),[mode,setMode]=useState('ro'),[echo,setEcho]=useState(true)
@@ -25,8 +25,9 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
   setView(v)
   const tag=v.source==='VIRTUAL_MODEL'?'МОДЕЛЬ K-line':'K-line'
   onStatus(`${tag} · ${v.state} · RAM ≠ ROM: ${v.differs??'—'}${v.uncertain?' · ЗАПИСЬ НЕОПРЕДЕЛЕНА':''}`)
-  const t=v.telemetry,key=v.run+':'+t?.observed_ms
-  if(t&&v.run&&key!==lastSample.current){
+  for(const t of v.frames||[]) {
+   const key=v.run+':'+t.sequence
+   if(!v.run||key===lastSample.current)continue
    lastSample.current=key
    // AA55 checksum and RAW layout are known, physical scales/flags are not yet qualified.
    // Never pass raw integers as physical readings to AutoTune.
@@ -71,12 +72,12 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
    <p>Только явное подключение. 8N1, без DTR/RTS и flow control. Автоподключения нет. Нативный VM-профиль остаётся <code>BLOCKED_NATIVE_PROFILE</code>.</p>
    {!linked&&<p role="alert">Экран доступен в StudioHost на 127.0.0.1. Статический HTML не открывает COM.</p>}
    <div className="klineFields">
-    <label>Источник<select value={source} disabled={active||busy} onChange={e=>setSource(e.target.value)}><option value="ecu">ЭБУ по K-line</option><option value="bench">Виртуальный протокольный стенд</option></select></label>
+    <label>Источник<select aria-label="Источник" value={source} disabled={active||busy} onChange={e=>setSource(e.target.value)}><option value="ecu">ЭБУ по K-line</option><option value="bench">Виртуальный протокольный стенд</option></select></label>
     <label>Порт<select aria-label="COM порт" value={port} disabled={active||busy||source==='bench'} onChange={e=>setPort(e.target.value)}><option value="">Выберите COM</option>{ports.map(p=><option key={p.name} value={p.name}>{p.name} · {p.hint}</option>)}</select></label>
-    <label>Скорость<select value={baud} disabled={active||busy} onChange={e=>setBaud(e.target.value)}><option>14400</option><option>2400</option></select></label>
-    <label>Режим<select value={mode} disabled={active||busy} onChange={e=>setMode(e.target.value)}><option value="ro">Только чтение</option><option value="online">Онлайн · whitelist 99 карт</option></select></label>
+    <label>Скорость<select aria-label="Скорость" value={baud} disabled={active||busy} onChange={e=>setBaud(e.target.value)}><option>14400</option><option>2400</option></select></label>
+    <label>Режим<select aria-label="Режим" value={mode} disabled={active||busy} onChange={e=>setMode(e.target.value)}><option value="ro">Только чтение</option><option value="online">Онлайн · whitelist 99 карт</option></select></label>
    </div>
-   <label><input type="checkbox" checked={echo} disabled={active||busy} onChange={e=>setEcho(e.target.checked)}/> Адаптер возвращает K-line echo (точное удаление эха)</label>
+   <label className="klineEcho"><input type="checkbox" checked={echo} disabled={active||busy} onChange={e=>setEcho(e.target.checked)}/> Адаптер возвращает K-line echo (точное удаление эха)</label>
    <div className="klineActions">
     <button type="button" disabled={!linked||busy||active||source==='ecu'&&!port} onClick={connect}>Подключиться</button>
     <button type="button" disabled={!linked||busy||!active} onClick={()=>act('disconnect')}>Отключиться</button>

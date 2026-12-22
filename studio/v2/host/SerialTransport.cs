@@ -1,4 +1,5 @@
-// Serial ownership lives in StudioHost. No constructor enumerates or opens a port.
+// Explicit-open serial seam, shared by protocol adapters.
+// SystemKlinePort constructor opens the selected port; never construct on startup.
 using System;
 using System.IO;
 using System.IO.Ports;

@@ -74,25 +74,32 @@ internal sealed class KlineWire : IBootwinWire {
   FirmwareSha=profile.FirmwareSha;Verified=true;
  }
  public void Close(){if(!closed){closed=true;Verified=false;pending.Clear();port.Dispose();}}
+ internal static string AdapterHint(string device) {
+  if(Regex.IsMatch(device,@"VID_1A86[&+]PID_7523",RegexOptions.IgnoreCase))return "CH340 · 1A86:7523";
+  if(Regex.IsMatch(device,@"VID_0403[&+]PID_6001",RegexOptions.IgnoreCase))return "FT232 · 0403:6001";
+  return null;
+ }
  internal static object[] Ports() {
-  // Registry metadata only: never open a device to identify it.
+  // Registry metadata only: FTDI VCP PortName commonly lives under FTDIBUS.
   var hints=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
   try {
-   using(var usb=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USB")) {
-    if(usb!=null)foreach(var device in usb.GetSubKeyNames()) {
-     string hint=device.IndexOf("VID_1A86&PID_7523",StringComparison.OrdinalIgnoreCase)>=0?"CH340 · 1A86:7523":
-      device.IndexOf("VID_0403&PID_6001",StringComparison.OrdinalIgnoreCase)>=0?"FT232 · 0403:6001":null;
-     if(hint==null)continue;
-     using(var key=usb.OpenSubKey(device))foreach(var instance in key.GetSubKeyNames())
-      using(var parameters=key.OpenSubKey(instance+@"\Device Parameters")) {
-       var name=parameters==null?null:parameters.GetValue("PortName") as string;
-       if(name!=null)hints[name]=hint;
+   foreach(string bus in new[]{"USB","FTDIBUS"})
+    using(var usb=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\"+bus)) {
+     if(usb==null)continue;
+     foreach(var device in usb.GetSubKeyNames()) {
+      string hint=AdapterHint(device);if(hint==null)continue;
+      using(var key=usb.OpenSubKey(device)) {
+       if(key==null)continue;
+       foreach(var instance in key.GetSubKeyNames())
+        using(var parameters=key.OpenSubKey(instance+@"\Device Parameters")) {
+         var name=parameters==null?null:parameters.GetValue("PortName") as string;
+         if(name!=null)hints[name]=hint;
+        }
       }
+     }
     }
-   }
   }catch(System.Security.SecurityException){}catch(UnauthorizedAccessException){}
   return SerialPort.GetPortNames().OrderBy(n=>n).Select(n=>(object)new{name=n,hint=hints.ContainsKey(n)?hints[n]:"USB VID/PID неизвестен"}).ToArray();
  }
 }
-
 }

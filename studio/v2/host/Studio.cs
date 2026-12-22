@@ -22,6 +22,8 @@ internal sealed class StudioHost : IDisposable {
  readonly object gate=new object();
  R3SandboxProfile profile; MapMonitor monitor;
  KlineConnection kline; long lastKlinePoll;
+ readonly Func<string,KlineConnection> createKline;
+ internal StudioHost(Func<string,KlineConnection> factory=null){createKline=factory??(path=>new KlineConnection(path));}
  Dme31WinSession diag; long lastDiagPoll;
  Task worker; CancellationTokenSource stop;
  string origin,html;
@@ -88,7 +90,7 @@ internal sealed class StudioHost : IDisposable {
    if(op.StartsWith("kline/",StringComparison.Ordinal)) {
     Data.Need(worker==null||worker.IsCompleted,"Сначала завершите VM");
     Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
-    if(kline==null)kline=new KlineConnection(root);
+    if(kline==null)kline=createKline(root);
     var result=kline.Dispatch(op.Substring(6).Split('/'));
     lastKlinePoll=clock.ElapsedMilliseconds;return Data.Json().Serialize(result);
    }

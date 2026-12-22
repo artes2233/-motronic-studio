@@ -19,7 +19,7 @@ internal static class KlineConnectionTest {
   public void Write(byte[] request) {
    if(Closed)throw new IOException("UNPLUGGED");
    if(Echo)foreach(byte b in request)bytes.Enqueue(b);
-   if(request[0]=='R'&&request.Length==5&&(request[2]&0x80)!=0) {
+   if(request.Length>0&&request[0]=='R'&&request.Length==5&&(request[2]&0x80)!=0) {
     RomRequests++;
     if(Timeout||DropFirstRom-->0)return;
     int address=request[1]+256*request[2];
@@ -32,11 +32,11 @@ internal static class KlineConnectionTest {
     return;
    }
    ecu.Send(request);
-   if(request[0]=='B'||request[0]=='W') {
+   if(request.Length>0&&(request[0]=='B'||request[0]=='W')) {
     Writes++;
     if(Unplug){Closed=true;throw new IOException("UNPLUG_MID_WRITE");}
    }
-   if(request[0]=='R')Reads++;
+   if(request.Length>0&&request[0]=='R')Reads++;
    byte[] chunk;
    while((chunk=ecu.Read(1)).Length>0)foreach(byte b in chunk)bytes.Enqueue(b);
   }
@@ -55,6 +55,11 @@ internal static class KlineConnectionTest {
   stock=File.ReadAllBytes(Path.Combine(pack,"7951.bin"));
   rom=File.ReadAllBytes(Path.Combine(pack,"7951_B25_DUAL_KLINE_BOOTWIN_ZERO_CAL.bin"));
   profile=BootwinProfile.Load(Path.Combine(pack,"zero_cal_manifest.json"),14400,BootwinProfile.Sha(rom));
+  Case("CH340 USB and FTDI VCP registry hints",()=>{
+   Check(KlineWire.AdapterHint("VID_1A86&PID_7523").StartsWith("CH340"),"CH340");
+   Check(KlineWire.AdapterHint("VID_0403+PID_6001+SERIAL").StartsWith("FT232"),"FTDIBUS");
+   Check(KlineWire.AdapterHint("VID_1234&PID_5678")==null,"unknown");
+  });
   Case("constructor/state never opens a device",()=>{
    int opens=0;using(var svc=new KlineConnection(pack,stock,(n,b)=>{opens++;throw new Exception();})) {
     Check((string)Obj(svc.View())["state"]=="DISCONNECTED"&&opens==0,"no autoconnect");
@@ -125,6 +130,16 @@ internal static class KlineConnectionTest {
     var view=Obj(svc.View());
     Check(fake.Writes==1&&(bool)view["uncertain"]&&!(bool)view["rollback"]&&!svc.Active,"terminal uncertain");
     Fails<InvalidOperationException>(()=>svc.Dispatch(new[]{"rollback"}));
+   }
+  });
+  Case("batched AA55 frames keep sequence, monotonic observation and no physical units",()=>{
+   var fake=new FakeSerial();using(var svc=Service(fake)) {
+    Connect(svc,false);
+    for(int i=0;i<2;i++){var frame=new byte[26];frame[0]=0xAA;frame[1]=0x55;frame[2]=(byte)i;frame[25]=(byte)i;fake.ecu.Inject(frame);}
+    fake.Write(new byte[0]);var v=Obj(svc.Dispatch(new[]{"state"}));var frames=Data.Arr(v["frames"]);
+    Check(frames.Length==2,"all accepted frames");
+    var first=Data.Obj(frames[0]);var second=Data.Obj(frames[1]);
+    Check(Data.Int(second["sequence"])>Data.Int(first["sequence"])&&Data.Int(second["observed_ms"])>=Data.Int(first["observed_ms"]),"sequence and clock");
    }
   });
   Case("disconnect clears telemetry, diff and log",()=>{

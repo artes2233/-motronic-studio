@@ -36,6 +36,16 @@ jobs:
         working-directory: studio/v2/editor
       - run: npm run check
         working-directory: studio/v2/editor
+      - name: K-line exact-host browser / MODEL only, serial factory forbidden
+        run: |
+          sudo apt-get install -y -qq libmono-system-windows-forms4.0-cil
+          cp -r studio/windows/v1.3.6/tests/fixtures/data/. studio/v2/data/
+          cp studio/windows/v1.3.6/tests/fixtures/replay.csv studio/v2/data/dme31.csv
+          (cd studio/v2/editor && npm run build)
+          mcs -define:MOTRONIC_ACTUATOR_RECEIPTS -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Web.Extensions.dll -main:MotronicNative.KlineWebFixture -out:studio/v2/KlineWebFixture.exe studio/v2/host/*.cs studio/v2/tests/KlineWebFixture.cs
+          npm install --prefix "$RUNNER_TEMP/kline-browser" --no-package-lock --ignore-scripts playwright@1.66.1
+          "$RUNNER_TEMP/kline-browser/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/kline-browser/node_modules/playwright" node studio/v2/tests/kline_browser.cjs
       - name: Offline mixture, logger, receipt and map-proof regressions
         run: |
           node --test studio/v2/offline/autotune/*.test.mjs
