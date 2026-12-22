@@ -1,3 +1,4 @@
+import Kw71Connect from './Kw71Connect'
 import {startOperation,StartProfile,DraftTemps,preparing,isFrostPrestart,FrostIntake} from './b25Prestart'
 import MapImpactLab from './MapImpactLab'
 import MixtureCorrections from './MixtureCorrections'
@@ -411,7 +412,7 @@ function App(){
    <button aria-label="Лаборатория карты" onClick={()=>panel('Лаборатория карты')}>Лаборатория</button>
    <button className="experimentBtn" onClick={()=>panel('Поправки по смеси')}>Поправки по смеси</button>
   </div>
-  <div className="space"/><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
+  <Kw71Connect/><div className="space"/><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
  </nav>
  <ArchiveLogger visible={archiveOpen} onLocate={openArchiveCell}/>
  <div hidden={archiveOpen} className={'desk workspaceDesk'+(catalogVisible?'':' noTree')+(plotShown?'':' noPlot')+(metersVisible?'':' noMeters')}
