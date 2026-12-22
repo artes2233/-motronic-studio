@@ -1,0 +1,301 @@
+{
+  "scope": "EXACT_STOCK_VIRTUAL_IO_ONLY",
+  "model_seconds": 47.120000833333336,
+  "windows": 1178,
+  "clean_off": true,
+  "stages": {
+    "OFF": {
+      "windows": 48,
+      "hso0": {
+        "T1_0_to_1": 1,
+        "T1_1_to_0": 1
+      },
+      "latch_writes": 16371,
+      "receiver_frames": 0,
+      "fuel_word_min_max": null,
+      "cd_rpm_min_max": [
+        0,
+        0
+      ],
+      "iac": [
+        {
+          "cam_rises": 192,
+          "cam_falls": 192,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 11520000,
+          "high_fraction": 0.4999996961807402
+        },
+        {
+          "cam_rises": 193,
+          "cam_falls": 192,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 11473742,
+          "high_fraction": 0.4979919717062672
+        }
+      ],
+      "observed_ticks": 23040014
+    },
+    "CRANK_160": {
+      "windows": 30,
+      "hso0": {
+        "T2_0_to_1": 10,
+        "T1_1_to_0": 10
+      },
+      "latch_writes": 543,
+      "receiver_frames": 7,
+      "fuel_word_min_max": [
+        500,
+        1633
+      ],
+      "cd_rpm_min_max": [
+        0,
+        160
+      ],
+      "iac": [
+        {
+          "cam_rises": 120,
+          "cam_falls": 119,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 12519100,
+          "high_fraction": 0.8693825481823251
+        },
+        {
+          "cam_rises": 119,
+          "cam_falls": 120,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 1880890,
+          "high_fraction": 0.13061745181767487
+        }
+      ],
+      "observed_ticks": 14399990
+    },
+    "CRANK_270": {
+      "windows": 60,
+      "hso0": {
+        "T2_0_to_1": 66,
+        "T1_1_to_0": 66
+      },
+      "latch_writes": 66,
+      "receiver_frames": 32,
+      "fuel_word_min_max": [
+        921,
+        1320
+      ],
+      "cd_rpm_min_max": [
+        200,
+        240
+      ],
+      "iac": [
+        {
+          "cam_rises": 240,
+          "cam_falls": 240,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 25781758,
+          "high_fraction": 0.8951999927222217
+        },
+        {
+          "cam_rises": 240,
+          "cam_falls": 240,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 3018240,
+          "high_fraction": 0.10480000727777829
+        }
+      ],
+      "observed_ticks": 28799998
+    },
+    "WARM_840": {
+      "windows": 260,
+      "hso0": {
+        "T2_0_to_1": 874,
+        "T1_1_to_0": 874
+      },
+      "latch_writes": 874,
+      "receiver_frames": 437,
+      "fuel_word_min_max": [
+        879,
+        1769
+      ],
+      "cd_rpm_min_max": [
+        800,
+        840
+      ],
+      "iac": [
+        {
+          "cam_rises": 1040,
+          "cam_falls": 1041,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 63879478,
+          "high_fraction": 0.5118547998694679
+        },
+        {
+          "cam_rises": 1041,
+          "cam_falls": 1040,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 60920520,
+          "high_fraction": 0.48814520013053203
+        }
+      ],
+      "observed_ticks": 124799998
+    },
+    "FORCED_DROOP_650": {
+      "windows": 120,
+      "hso0": {
+        "T2_0_to_1": 312,
+        "T1_1_to_0": 312
+      },
+      "latch_writes": 312,
+      "receiver_frames": 156,
+      "fuel_word_min_max": [
+        1908,
+        2269
+      ],
+      "cd_rpm_min_max": [
+        640,
+        760
+      ],
+      "iac": [
+        {
+          "cam_rises": 480,
+          "cam_falls": 480,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 26456784,
+          "high_fraction": 0.45931910287234684
+        },
+        {
+          "cam_rises": 480,
+          "cam_falls": 480,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 31143224,
+          "high_fraction": 0.5406808971276532
+        }
+      ],
+      "observed_ticks": 57600008
+    },
+    "RETURN_840": {
+      "windows": 220,
+      "hso0": {
+        "T2_0_to_1": 738,
+        "T1_1_to_0": 738
+      },
+      "latch_writes": 738,
+      "receiver_frames": 370,
+      "fuel_word_min_max": [
+        1755,
+        2116
+      ],
+      "cd_rpm_min_max": [
+        800,
+        840
+      ],
+      "iac": [
+        {
+          "cam_rises": 880,
+          "cam_falls": 880,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 47081304,
+          "high_fraction": 0.4458456649300884
+        },
+        {
+          "cam_rises": 880,
+          "cam_falls": 880,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 58518700,
+          "high_fraction": 0.5541543350699115
+        }
+      ],
+      "observed_ticks": 105600004
+    },
+    "ONE_THROTTLE_STEP": {
+      "windows": 220,
+      "hso0": {
+        "T2_0_to_1": 1585,
+        "T1_1_to_0": 1585
+      },
+      "latch_writes": 1585,
+      "receiver_frames": 792,
+      "fuel_word_min_max": [
+        1759,
+        9360
+      ],
+      "cd_rpm_min_max": [
+        1760,
+        1800
+      ],
+      "iac": [
+        {
+          "cam_rises": 880,
+          "cam_falls": 880,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 56132184,
+          "high_fraction": 0.5315548230639037
+        },
+        {
+          "cam_rises": 880,
+          "cam_falls": 880,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 49467806,
+          "high_fraction": 0.4684451769360963
+        }
+      ],
+      "observed_ticks": 105599990
+    },
+    "RELEASE": {
+      "windows": 220,
+      "hso0": {
+        "T2_0_to_1": 739,
+        "T1_1_to_0": 739
+      },
+      "latch_writes": 739,
+      "receiver_frames": 369,
+      "fuel_word_min_max": [
+        1755,
+        10274
+      ],
+      "cd_rpm_min_max": [
+        800,
+        960
+      ],
+      "iac": [
+        {
+          "cam_rises": 880,
+          "cam_falls": 880,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 48444696,
+          "high_fraction": 0.45875655615480637
+        },
+        {
+          "cam_rises": 880,
+          "cam_falls": 880,
+          "direct_rises": 0,
+          "direct_falls": 0,
+          "high_ticks": 57155312,
+          "high_fraction": 0.5412434438451936
+        }
+      ],
+      "observed_ticks": 105600008
+    }
+  },
+  "baseline_h_s_off_identical": true,
+  "baseline_stdout_sha256": "c8e45019942fb00ffb290e34cadab02331f18fbc196ef7703f569d04bb9a9758",
+  "observed_modes": {
+    "receiver_frames": true,
+    "latch_writes": true,
+    "hso0": true,
+    "hso2_and_3_cam_transitions": true
+  }
+}
