@@ -1,0 +1,81 @@
+{
+  "scope": "B6.1 and candidate map activity only; no closed-loop target claim",
+  "data": [
+    {
+      "rpm_input": 840,
+      "tps_raw10": 100,
+      "maf_raw10": 126,
+      "stable_window": 50,
+      "b6_counts": {
+        "2": 50
+      },
+      "b6_1_set": 50,
+      "cb_counts": {
+        "0": 50
+      },
+      "map25_count": 50,
+      "map87_count": 0,
+      "off": "OFF 388 186240004",
+      "sha_unobserved": "768a12d21ffb3db03474068102e55d33848a607cc94db5d3938b44bd56235561",
+      "sha_observed": "8b9f0fffa2fb41781df0bba9a2caf21d13788b7bed0cb06d832e54939cf4505d",
+      "same_without_observer": true
+    },
+    {
+      "rpm_input": 840,
+      "tps_raw10": 80,
+      "maf_raw10": 126,
+      "stable_window": 50,
+      "b6_counts": {
+        "2": 50
+      },
+      "b6_1_set": 50,
+      "cb_counts": {
+        "0": 50
+      },
+      "map25_count": 50,
+      "map87_count": 0,
+      "off": "OFF 388 186240008",
+      "sha_unobserved": "8d61ae6d2bb0782556b020bb9ed79e92baa20d49859526e5aa3907f3e8d8a449",
+      "sha_observed": "f795689cccd3d3ba5a1f8ec99aa0d16102e76128eaf520bb7b48cfd8b94f4951",
+      "same_without_observer": true
+    },
+    {
+      "rpm_input": 840,
+      "tps_raw10": 140,
+      "maf_raw10": 126,
+      "stable_window": 50,
+      "b6_counts": {
+        "0": 50
+      },
+      "b6_1_set": 0,
+      "cb_counts": {
+        "9": 50
+      },
+      "map25_count": 0,
+      "map87_count": 0,
+      "off": "OFF 388 186240008",
+      "sha_unobserved": "17a87f617a50cf6f152d29b4725fe262948879aeb1a14a52ee5c0257cffb6234",
+      "sha_observed": "a2eb3d0b8c8ad5829cce1c6e5a78e95174d6fc91a64c81b73af16491aa39c912",
+      "same_without_observer": true
+    },
+    {
+      "rpm_input": 700,
+      "tps_raw10": 80,
+      "maf_raw10": 190,
+      "stable_window": 50,
+      "b6_counts": {
+        "2": 50
+      },
+      "b6_1_set": 50,
+      "cb_counts": {
+        "0": 50
+      },
+      "map25_count": 50,
+      "map87_count": 0,
+      "off": "OFF 388 186240010",
+      "sha_unobserved": "d905bb8128d02b0a0b10c9287c3c719a17f3e12874899c92a138b017d089e1dc",
+      "sha_observed": "bb54b148b7dd947d8cbb9a7ab58932fb8a080e2ae6715300d5cfe1c1bacfd145",
+      "same_without_observer": true
+    }
+  ]
+}

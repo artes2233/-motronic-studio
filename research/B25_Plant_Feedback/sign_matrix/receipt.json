@@ -1,0 +1,510 @@
+{
+  "scope": "sign hypotheses only; not board proof",
+  "air_c": 20,
+  "coolant_c": 82,
+  "tps_raw": 100,
+  "model_window_s": 0.04,
+  "a1_s": 6,
+  "load_s": 6,
+  "recovery_s": 20,
+  "num_runs": 12,
+  "result": "FAIL",
+  "pass_scope": "recovery to original settled phase within 25 rpm, tail range at most 20 rpm, at least 10 rpm less disturbance than disconnected relative to own sham at every load",
+  "arms": [
+    {
+      "load_nm": 3,
+      "sign": -1,
+      "A1": {
+        "rpm": 782.08,
+        "span": 5.66,
+        "h2": 0.41336,
+        "h3": 0.58664,
+        "pos": 0.42782,
+        "B6_set": 25,
+        "count": 25
+      },
+      "B": {
+        "rpm": 673.6,
+        "span": 2.26,
+        "h2": 0.42587,
+        "h3": 0.57413,
+        "pos": 0.44696,
+        "B6_set": 25,
+        "count": 25
+      },
+      "min_B_rpm": 666.462,
+      "A2": {
+        "rpm": 742.11,
+        "span": 1.48,
+        "h2": 0.39101,
+        "h3": 0.60899,
+        "pos": 0.38871,
+        "B6_set": 25,
+        "count": 25
+      },
+      "A2_sham": {
+        "rpm": 738.11,
+        "span": 0,
+        "h2": 0.3896,
+        "h3": 0.6104,
+        "pos": 0.38597,
+        "B6_set": 25,
+        "count": 25
+      },
+      "b_deficit_vs_sham": -84.84,
+      "A2_error_vs_A1": -39.97,
+      "A2_error_vs_sham": 4,
+      "A2_pass": false,
+      "return_vs_A1_s": 1,
+      "return_vs_sham_s": 0.52,
+      "off": "OFF 1088 522240012",
+      "sham_off": "OFF 1088 522240002",
+      "sha": [
+        "0713cd92926c672c72b5faf2670466742439d86e2a30110b1fcb8dc9946b9ee1",
+        "fb98120e28293c56a8f1e905ce41b7cd15cfc47f5355b42c7380f054eee5b017"
+      ],
+      "B_gain_vs_disconnected_relative_to_each_sham": 32.07,
+      "test_pass": false
+    },
+    {
+      "load_nm": 3,
+      "sign": 0,
+      "A1": {
+        "rpm": 840,
+        "span": 0,
+        "h2": 0.40865,
+        "h3": 0.59135,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "B": {
+        "rpm": 723.09,
+        "span": 0.29,
+        "h2": 0.4006,
+        "h3": 0.5994,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "min_B_rpm": 722.968,
+      "A2": {
+        "rpm": 840,
+        "span": 0,
+        "h2": 0.3552,
+        "h3": 0.6448,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "A2_sham": {
+        "rpm": 840,
+        "span": 0,
+        "h2": 0.3552,
+        "h3": 0.6448,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "b_deficit_vs_sham": -116.91,
+      "A2_error_vs_A1": 0,
+      "A2_error_vs_sham": 0,
+      "A2_pass": true,
+      "return_vs_A1_s": 1.28,
+      "return_vs_sham_s": 1.28,
+      "off": "OFF 1088 522240008",
+      "sham_off": "OFF 1088 522240014",
+      "sha": [
+        "11a1289ea935e24b24ecd86af452a2e812db372fb2fb151bf40ad5846fe2ad3d",
+        "9fa042ec851b88a29ae462bfac3a6fda5b10f22fb523837db81a0636e8dc73bd"
+      ],
+      "B_gain_vs_disconnected_relative_to_each_sham": 0,
+      "test_pass": false
+    },
+    {
+      "load_nm": 3,
+      "sign": 1,
+      "A1": {
+        "rpm": 898.84,
+        "span": 7.81,
+        "h2": 0.40865,
+        "h3": 0.59135,
+        "pos": 0.57965,
+        "B6_set": 25,
+        "count": 25
+      },
+      "B": {
+        "rpm": 832.54,
+        "span": 7.42,
+        "h2": 0.37349,
+        "h3": 0.62651,
+        "pos": 0.63941,
+        "B6_set": 25,
+        "count": 25
+      },
+      "min_B_rpm": 816.415,
+      "A2": {
+        "rpm": 975.34,
+        "span": 0,
+        "h2": 0.3578,
+        "h3": 0.6422,
+        "pos": 0.66809,
+        "B6_set": 25,
+        "count": 25
+      },
+      "A2_sham": {
+        "rpm": 975.34,
+        "span": 0,
+        "h2": 0.3578,
+        "h3": 0.6422,
+        "pos": 0.66809,
+        "B6_set": 25,
+        "count": 25
+      },
+      "b_deficit_vs_sham": -113.95,
+      "A2_error_vs_A1": 76.5,
+      "A2_error_vs_sham": 0,
+      "A2_pass": false,
+      "return_vs_A1_s": null,
+      "return_vs_sham_s": 1.36,
+      "off": "OFF 1088 522240008",
+      "sham_off": "OFF 1088 522240010",
+      "sha": [
+        "d0dc80ad3c8aecb952e7d20a58cef228e92280d5bf3c051fb770f6d0b8f36077",
+        "2654ac50ef71e0649c64b2772c5f9ac4f63a17b1a4d5d2a41833e01241e12459"
+      ],
+      "B_gain_vs_disconnected_relative_to_each_sham": 2.96,
+      "test_pass": false
+    },
+    {
+      "load_nm": 7,
+      "sign": -1,
+      "A1": {
+        "rpm": 782.08,
+        "span": 5.66,
+        "h2": 0.41336,
+        "h3": 0.58664,
+        "pos": 0.42782,
+        "B6_set": 25,
+        "count": 25
+      },
+      "B": {
+        "rpm": 646.36,
+        "span": 6.48,
+        "h2": 0.50945,
+        "h3": 0.49055,
+        "pos": 0.58607,
+        "B6_set": 25,
+        "count": 25
+      },
+      "min_B_rpm": 590.708,
+      "A2": {
+        "rpm": 768.29,
+        "span": 3.24,
+        "h2": 0.40643,
+        "h3": 0.59357,
+        "pos": 0.41525,
+        "B6_set": 25,
+        "count": 25
+      },
+      "A2_sham": {
+        "rpm": 738.11,
+        "span": 0,
+        "h2": 0.3896,
+        "h3": 0.6104,
+        "pos": 0.38597,
+        "B6_set": 25,
+        "count": 25
+      },
+      "b_deficit_vs_sham": -112.08,
+      "A2_error_vs_A1": -13.79,
+      "A2_error_vs_sham": 30.18,
+      "A2_pass": true,
+      "return_vs_A1_s": 13.4,
+      "return_vs_sham_s": null,
+      "off": "OFF 1088 522240010",
+      "sham_off": "OFF 1088 522240002",
+      "sha": [
+        "dcd5047205f9082b05397964b02ab35d2ee56fee7f0bf2d34992c3af99a21381",
+        "fb98120e28293c56a8f1e905ce41b7cd15cfc47f5355b42c7380f054eee5b017"
+      ],
+      "B_gain_vs_disconnected_relative_to_each_sham": 147.85,
+      "test_pass": true
+    },
+    {
+      "load_nm": 7,
+      "sign": 0,
+      "A1": {
+        "rpm": 840,
+        "span": 0,
+        "h2": 0.40865,
+        "h3": 0.59135,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "B": {
+        "rpm": 580.07,
+        "span": 0.39,
+        "h2": 0.5428,
+        "h3": 0.4572,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "min_B_rpm": 579.913,
+      "A2": {
+        "rpm": 840,
+        "span": 0,
+        "h2": 0.37249,
+        "h3": 0.62751,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "A2_sham": {
+        "rpm": 840,
+        "span": 0,
+        "h2": 0.3552,
+        "h3": 0.6448,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "b_deficit_vs_sham": -259.93,
+      "A2_error_vs_A1": 0,
+      "A2_error_vs_sham": 0,
+      "A2_pass": true,
+      "return_vs_A1_s": 1.96,
+      "return_vs_sham_s": 1.96,
+      "off": "OFF 1088 522240006",
+      "sham_off": "OFF 1088 522240014",
+      "sha": [
+        "48ffece7696c8805b8bcfb47ec86563d0a755a4a07e7e4b38c3cb951d08c3c01",
+        "9fa042ec851b88a29ae462bfac3a6fda5b10f22fb523837db81a0636e8dc73bd"
+      ],
+      "B_gain_vs_disconnected_relative_to_each_sham": 0,
+      "test_pass": false
+    },
+    {
+      "load_nm": 7,
+      "sign": 1,
+      "A1": {
+        "rpm": 898.84,
+        "span": 7.81,
+        "h2": 0.40865,
+        "h3": 0.59135,
+        "pos": 0.57965,
+        "B6_set": 25,
+        "count": 25
+      },
+      "B": {
+        "rpm": 575.11,
+        "span": 68.95,
+        "h2": 0.51525,
+        "h3": 0.48475,
+        "pos": 0.42692,
+        "B6_set": 25,
+        "count": 25
+      },
+      "min_B_rpm": 535.776,
+      "A2": {
+        "rpm": 933.11,
+        "span": 7.55,
+        "h2": 0.38351,
+        "h3": 0.61649,
+        "pos": 0.62237,
+        "B6_set": 25,
+        "count": 25
+      },
+      "A2_sham": {
+        "rpm": 975.34,
+        "span": 0,
+        "h2": 0.3578,
+        "h3": 0.6422,
+        "pos": 0.66809,
+        "B6_set": 25,
+        "count": 25
+      },
+      "b_deficit_vs_sham": -371.38,
+      "A2_error_vs_A1": 34.27,
+      "A2_error_vs_sham": -42.23,
+      "A2_pass": false,
+      "return_vs_A1_s": 12.16,
+      "return_vs_sham_s": null,
+      "off": "OFF 1088 522240014",
+      "sham_off": "OFF 1088 522240010",
+      "sha": [
+        "569d9d178640e86d4dc2de23632b59b8bb224912f348bf099da5ff9f71b8d406",
+        "2654ac50ef71e0649c64b2772c5f9ac4f63a17b1a4d5d2a41833e01241e12459"
+      ],
+      "B_gain_vs_disconnected_relative_to_each_sham": -111.45,
+      "test_pass": false
+    },
+    {
+      "load_nm": 10,
+      "sign": -1,
+      "A1": {
+        "rpm": 782.08,
+        "span": 5.66,
+        "h2": 0.41336,
+        "h3": 0.58664,
+        "pos": 0.42782,
+        "B6_set": 25,
+        "count": 25
+      },
+      "B": {
+        "rpm": 599.03,
+        "span": 3.52,
+        "h2": 0.53804,
+        "h3": 0.46196,
+        "pos": 0.63894,
+        "B6_set": 25,
+        "count": 25
+      },
+      "min_B_rpm": 543.645,
+      "A2": {
+        "rpm": 759.94,
+        "span": 2.87,
+        "h2": 0.40137,
+        "h3": 0.59863,
+        "pos": 0.40653,
+        "B6_set": 25,
+        "count": 25
+      },
+      "A2_sham": {
+        "rpm": 738.11,
+        "span": 0,
+        "h2": 0.3896,
+        "h3": 0.6104,
+        "pos": 0.38597,
+        "B6_set": 25,
+        "count": 25
+      },
+      "b_deficit_vs_sham": -159.41,
+      "A2_error_vs_A1": -22.14,
+      "A2_error_vs_sham": 21.83,
+      "A2_pass": true,
+      "return_vs_A1_s": 10.72,
+      "return_vs_sham_s": 18.48,
+      "off": "OFF 1088 522240014",
+      "sham_off": "OFF 1088 522240002",
+      "sha": [
+        "a2b4432689aa26d38d740a4e5c1c3300f84c060e3a06e04e54bb087a7bc58498",
+        "fb98120e28293c56a8f1e905ce41b7cd15cfc47f5355b42c7380f054eee5b017"
+      ],
+      "B_gain_vs_disconnected_relative_to_each_sham": 194.08,
+      "test_pass": true
+    },
+    {
+      "load_nm": 10,
+      "sign": 0,
+      "A1": {
+        "rpm": 840,
+        "span": 0,
+        "h2": 0.40865,
+        "h3": 0.59135,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "B": {
+        "rpm": 486.51,
+        "span": 0.28,
+        "h2": 0.5552,
+        "h3": 0.4448,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "min_B_rpm": 486.402,
+      "A2": {
+        "rpm": 840,
+        "span": 0,
+        "h2": 0.3601,
+        "h3": 0.6399,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "A2_sham": {
+        "rpm": 840,
+        "span": 0,
+        "h2": 0.3552,
+        "h3": 0.6448,
+        "pos": 0.5,
+        "B6_set": 25,
+        "count": 25
+      },
+      "b_deficit_vs_sham": -353.49,
+      "A2_error_vs_A1": 0,
+      "A2_error_vs_sham": 0,
+      "A2_pass": true,
+      "return_vs_A1_s": 2.2,
+      "return_vs_sham_s": 2.2,
+      "off": "OFF 1088 522240012",
+      "sham_off": "OFF 1088 522240014",
+      "sha": [
+        "beaa6d06a12eb195c9482bb0f8eebe12e55486b9a9fa87a423106d68b37fdf73",
+        "9fa042ec851b88a29ae462bfac3a6fda5b10f22fb523837db81a0636e8dc73bd"
+      ],
+      "B_gain_vs_disconnected_relative_to_each_sham": 0,
+      "test_pass": false
+    },
+    {
+      "load_nm": 10,
+      "sign": 1,
+      "A1": {
+        "rpm": 898.84,
+        "span": 7.81,
+        "h2": 0.40865,
+        "h3": 0.59135,
+        "pos": 0.57965,
+        "B6_set": 25,
+        "count": 25
+      },
+      "B": {
+        "rpm": 350.55,
+        "span": 1.71,
+        "h2": 0.5552,
+        "h3": 0.4448,
+        "pos": 0.33251,
+        "B6_set": 25,
+        "count": 25
+      },
+      "min_B_rpm": 349.914,
+      "A2": {
+        "rpm": 932.35,
+        "span": 7.56,
+        "h2": 0.38407,
+        "h3": 0.61593,
+        "pos": 0.62142,
+        "B6_set": 25,
+        "count": 25
+      },
+      "A2_sham": {
+        "rpm": 975.34,
+        "span": 0,
+        "h2": 0.3578,
+        "h3": 0.6422,
+        "pos": 0.66809,
+        "B6_set": 25,
+        "count": 25
+      },
+      "b_deficit_vs_sham": -595.94,
+      "A2_error_vs_A1": 33.51,
+      "A2_error_vs_sham": -42.99,
+      "A2_pass": false,
+      "return_vs_A1_s": 12.24,
+      "return_vs_sham_s": null,
+      "off": "OFF 1088 522240012",
+      "sham_off": "OFF 1088 522240010",
+      "sha": [
+        "b557d256935566195f5c7f751b37f3e6d1f9ae2321596c363e7547192d599bcd",
+        "2654ac50ef71e0649c64b2772c5f9ac4f63a17b1a4d5d2a41833e01241e12459"
+      ],
+      "B_gain_vs_disconnected_relative_to_each_sham": -242.45,
+      "test_pass": false
+    }
+  ]
+}
