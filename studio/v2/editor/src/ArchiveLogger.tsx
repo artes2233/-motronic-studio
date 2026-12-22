@@ -103,7 +103,7 @@ export default function ArchiveLogger({visible,onLocate}:{visible:boolean;onLoca
  const same=logs.A.run&&logs.B.run&&logs.A.run.run===logs.B.run.run
  return <section className="archiveLogger" aria-label="Логи · архив" hidden={!visible}>
   <div className="archiveTitle"><span className="archiveBadge">● АРХИВ</span><h2>Сравнение заездов</h2><small>Офлайн · файлы остаются в этой вкладке</small></div>
-  <p className="archiveIntro">Откройте два экспорта Studio (VM CSV или F0FC CSV/JSON). Один курсор отсчитывает время от первого окна каждого файла; разрывы не заполняются.</p>
+  <p className="archiveIntro">Откройте два экспорта Studio (VM CSV, F0FC CSV/JSON или STOCK_KW71.json). Один курсор отсчитывает время от первого окна каждого файла; разрывы не заполняются.</p>
   <details className="archiveCard" data-source="ARCHIVE" data-runtime="UNAVAILABLE">
    <summary>Zero Cal · архивное подтверждение</summary>
    <p>Свежий сеанс Zero Cal недоступен в этой версии. Данные ниже не подключают K-Line, не подменяют стоковый B25 и не становятся показаниями LIVE.</p>

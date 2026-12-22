@@ -26,6 +26,7 @@ internal sealed class StudioHost : IDisposable {
  readonly Func<string,KlineConnection> createKline;
  internal StudioHost(Func<string,KlineConnection> factory=null){createKline=factory??(path=>new KlineConnection(path));}
  Dme31WinSession diag; long lastDiagPoll;
+ Kw71Session stockKw71; long lastKw71Poll;
  Task worker; CancellationTokenSource stop;
  string origin,html;
  long lastPoll;volatile bool closing;
@@ -52,12 +53,16 @@ internal sealed class StudioHost : IDisposable {
      if(monitor!=null&&worker!=null&&!worker.IsCompleted&&clock.ElapsedMilliseconds-lastPoll>30000)monitor.RequestStop("frontend_inactive_30s");
      if(diag!=null&&diag.Active&&clock.ElapsedMilliseconds-lastDiagPoll>30000)diag.End();
      if(kline!=null&&kline.Active&&clock.ElapsedMilliseconds-lastKlinePoll>30000)kline.Dispose();
+     if(stockKw71!=null&&stockKw71.Active){
+      if(clock.ElapsedMilliseconds-lastKw71Poll>5000)stockKw71.Dispose();else stockKw71.Tick();
+     }
     }
    }catch(Exception){if(!closing)Thread.Sleep(80);}
   }
  }
  void Start(bool paired=false,int iacHypothesis=0,bool coupled=false,bool geometricCatch=false,B25Prestart initial=null,bool v3AirFilm=false,bool v3Lg1=false){
   Data.Need(kline==null||!kline.Active,"Сначала отключите K-line");
+  Data.Need(stockKw71==null||!stockKw71.Active,"Сначала отключите STOCK KW71");
   Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
   Data.Need(worker==null||worker.IsCompleted,"Сначала завершите текущий сеанс");
   var stock=new Catalog(Path.Combine(root,"data","catalog.json")).Open(Path.Combine(root,"runtime-win","7951.bin"));
@@ -102,8 +107,27 @@ internal sealed class StudioHost : IDisposable {
     var result=kline.Dispatch(op.Substring(6).Split('/'));
     lastKlinePoll=clock.ElapsedMilliseconds;return Data.Json().Serialize(result);
    }
+   if(op.StartsWith("kw71/",StringComparison.Ordinal)){
+    var a=op.Split('/');
+    if(a.Length==6&&a[1]=="connect"&&(a[4]=="echo"||a[4]=="noecho")&&a[5]=="idle"){
+     Data.Need((worker==null||worker.IsCompleted)&&(diag==null||!diag.Active),"Сначала завершите VM/диагностику");
+     Data.Need(stockKw71==null||!stockKw71.Active,"KW71 уже подключён");
+     int baud=int.Parse(a[3],CultureInfo.InvariantCulture);
+     if(stockKw71!=null)stockKw71.Dispose();
+     stockKw71=Kw71Connect.Open(rate=>new Kw71KklPort(a[2].ToUpperInvariant(),rate,a[4]=="echo"),baud,true);
+     lastKw71Poll=clock.ElapsedMilliseconds;return Data.Json().Serialize(stockKw71.View());
+    }
+    Data.Need(a.Length==3&&stockKw71!=null&&a[2]==stockKw71.Run,"Неверный сеанс KW71");
+    lastKw71Poll=clock.ElapsedMilliseconds;
+    if(a[1]=="end")stockKw71.Dispose();
+    else if(a[1]=="log")return Data.Json().Serialize(stockKw71.Export());
+    else if(a[1]=="faults"){try{stockKw71.ReadFaults();}catch(IOException){}}
+    else Data.Need(a[1]=="state","Неизвестная read-only операция KW71");
+    return Data.Json().Serialize(stockKw71.View());
+   }
    if(op=="diag/start"){
     Data.Need(kline==null||!kline.Active,"Сначала отключите K-line");
+    Data.Need(stockKw71==null||!stockKw71.Active,"Сначала отключите STOCK KW71");
     Data.Need(worker==null||worker.IsCompleted,"Сначала завершите сеанс карт");
     Data.Need(diag==null||!diag.Active,"Диагностика уже работает");
     if(diag!=null){diag.Dispose();diag=null;}
@@ -210,6 +234,7 @@ internal sealed class StudioHost : IDisposable {
    if(stop!=null)stop.Dispose();
    if(diag!=null){diag.Dispose();diag=null;}
    if(kline!=null)kline.Dispose();
+   if(stockKw71!=null){stockKw71.Dispose();stockKw71=null;}
    if(profile!=null)Data.Need(profile.Cleanup(),"Windows не подтвердила удаление временного профиля");
   }
  }
