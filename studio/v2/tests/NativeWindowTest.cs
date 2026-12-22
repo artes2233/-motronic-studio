@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace MotronicNative {
@@ -44,7 +45,15 @@ internal static class NativeWindowTest {
     thread.Start();thread.Join();Need(!duplicate,"duplicate rejected");
    }
    using(var next=new StudioInstance()){Need(next.IsFirst,"mutex released");}
-   Console.WriteLine("PASS_NATIVE_WINDOW: bounds, maximized, invalid/offscreen state, single instance; no VM/transport");
+   using(var window=new StudioWindow("http://127.0.0.1:12345/",new string[0])){
+    string opened=null,notice=null;
+    window.ShowBrowserFallback(x=>opened=x,x=>notice=x);
+    Need(opened=="http://127.0.0.1:12345/","fallback opens host in browser");
+    Need(notice!=null&&notice.Contains(StudioWindow.RuntimeDownload),"fallback message has official runtime link");
+    Need(window.Controls.OfType<LinkLabel>().Single().Text==StudioWindow.RuntimeDownload,"fallback clickable download");
+    Need(window.Controls.OfType<TextBox>().Single().ReadOnly,"fallback manual address");
+   }
+   Console.WriteLine("PASS_NATIVE_WINDOW: bounds, maximized, invalid/offscreen state, single instance, browser fallback; no VM/transport");
    return 0;
   }finally{Directory.Delete(dir,true);}
  }

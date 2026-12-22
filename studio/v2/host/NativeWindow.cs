@@ -102,7 +102,8 @@ internal sealed class StudioWindow : Form {
    }catch(Exception ex){
     if(IsDisposed)return;
     if(smokeDir!=null){File.WriteAllText(Path.Combine(smokeDir,"error.txt"),ex.ToString());SmokeFailed=true;Close();return;}
-    ShowBrowserFallback(ex);
+    Debug.WriteLine(ex);
+    ShowBrowserFallback(OpenExternal,message=>MessageBox.Show(this,message,"Motronic Studio — WebView2",MessageBoxButtons.OK,MessageBoxIcon.Information));
    }
   };
   if(smokeDir!=null){
@@ -110,20 +111,19 @@ internal sealed class StudioWindow : Form {
    deadline.Tick+=(s,e)=>{SmokeFailed=true;Close();};deadline.Start();
   }
  }
- void ShowBrowserFallback(Exception error){
+ internal void ShowBrowserFallback(Action<string> open,Action<string> notify){
   if(web!=null){Controls.Remove(web);web.Dispose();web=null;}
   var message="Не удалось запустить WebView2. Установите Microsoft Edge WebView2 Runtime:\r\n"+RuntimeDownload+
    "\r\n\r\nStudio откроется в системном браузере. Для остановки локального сервера и виртуального ЭБУ закройте это окно.";
   var text=new Label{Dock=DockStyle.Top,Height=125,Padding=new Padding(16),Text=message};
   var link=new LinkLabel{Dock=DockStyle.Top,Height=35,Padding=new Padding(16,0,0,0),Text=RuntimeDownload};
-  link.LinkClicked+=(s,e)=>OpenExternal(RuntimeDownload);
+  link.LinkClicked+=(s,e)=>open(RuntimeDownload);
   var address=new TextBox{Dock=DockStyle.Top,ReadOnly=true,Text=url};
-  var open=new Button{Dock=DockStyle.Top,Height=40,Text="Открыть Studio в браузере"};
-  open.Click+=(s,e)=>OpenExternal(url);
-  Controls.Add(open);Controls.Add(address);Controls.Add(link);Controls.Add(text);
-  Debug.WriteLine(error);
-  MessageBox.Show(this,message,"Motronic Studio — WebView2",MessageBoxButtons.OK,MessageBoxIcon.Information);
-  OpenExternal(url);
+  var openButton=new Button{Dock=DockStyle.Top,Height=40,Text="Открыть Studio в браузере"};
+  openButton.Click+=(s,e)=>open(url);
+  Controls.Add(openButton);Controls.Add(address);Controls.Add(link);Controls.Add(text);
+  notify(message);
+  open(url);
  }
  void OpenExternal(string target){
   try{Process.Start(new ProcessStartInfo(target){UseShellExecute=true});}
