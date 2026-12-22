@@ -1,7 +1,7 @@
 name: V3 air and film application
 on:
   push:
-    branches: [dot/engine-v3-plant-integration, dot/v3-cold-catch-validation, dot/alpha6-v3-load-air-stability, dot/studio-dis-logger-mixture-integration, dot/alpha6-combined-acceptance]
+    branches: [dot/engine-v3-plant-integration, dot/v3-cold-catch-validation, dot/alpha6-v3-load-air-stability, dot/studio-dis-logger-mixture-integration, dot/alpha6-combined-acceptance, dot/v3-cold-iac-witness]
 permissions:
   contents: read
 jobs:
@@ -20,7 +20,7 @@ jobs:
         run: |
           $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
-          foreach ($test in @('StudioHost','V3AirFilmTest','GeometricCatchTest','EngineCouplingTest')) {
+          foreach ($test in @('StudioHost','V3AirFilmTest','V3ColdIacTest','GeometricCatchTest','EngineCouplingTest')) {
             $arguments = @()
             if ($test -ne 'StudioHost') { $arguments = @((Resolve-Path "tests/$test.cs").Path) }
             $exe = Join-Path $env:RUNNER_TEMP "$test.exe"
