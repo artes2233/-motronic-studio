@@ -11,11 +11,13 @@ internal static class NativeWindowTest {
   Directory.CreateDirectory(dir);var file=Path.Combine(dir,"window.txt");
   try{
    using(var form=new Form()){
-    form.Bounds=new Rectangle(80,90,900,650);
+    var area=Screen.PrimaryScreen.WorkingArea;
+    var expected=new Rectangle(area.Left+20,area.Top+20,Math.Min(900,area.Width-40),Math.Min(650,area.Height-40));
+    form.Bounds=expected;
     StudioWindowState.Save(form,file);
     form.Bounds=new Rectangle(0,0,640,480);
     StudioWindowState.Load(form,file);
-    Need(form.Bounds==new Rectangle(80,90,900,650),"round trip bounds");
+    Need(form.Bounds==expected,"round trip bounds");
     form.WindowState=FormWindowState.Maximized;
     StudioWindowState.Save(form,file);
     Need(File.ReadAllText(file).EndsWith(",1"),"maximized persisted");
