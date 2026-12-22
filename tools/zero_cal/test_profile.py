@@ -1,10 +1,12 @@
 import importlib.util
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("zero_cal_profile", Path(__file__).with_name("profile.py"))
 profile = importlib.util.module_from_spec(spec)
@@ -45,8 +47,8 @@ class ZeroCalProfileTests(unittest.TestCase):
                 profile.reconstruct(data)
 
     def test_manifest_reproducible(self):
-        self.assertEqual(profile.dump(self.layout),
-                         (profile.PACK / "zero_cal_manifest.json").read_text())
+        self.assertEqual(profile.dump(self.layout).encode(),
+                         (profile.PACK / "zero_cal_manifest.json").read_bytes())
 
     def test_maps_99_disjoint_bodies(self):
         maps = self.layout["maps"]
@@ -73,8 +75,8 @@ class ZeroCalProfileTests(unittest.TestCase):
                 "research/7951_BOOTWIN_ZERO_CAL_FINAL/build_bootwin_zero_cal.py"),
                 "--out-dir", str(Path(temp) / "output")], cwd=temp, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr.decode())
-            self.assertEqual((Path(temp) / "output/zero_cal_manifest.json").read_text(),
-                             profile.dump(self.layout))
+            self.assertEqual((Path(temp) / "output/zero_cal_manifest.json").read_bytes(),
+                             profile.dump(self.layout).encode())
 
     def test_rom_dispatch_and_policy_evidence(self):
         rom = self.outputs[profile.NAME + ".bin"]
@@ -103,9 +105,46 @@ class ZeroCalProfileTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn(b"RETIRED", result.stderr)
 
+    def assert_host_manifest_pin(self, cs):
+        # Ignore comments and inspect the actual named constant, not any old SHA.
+        code = re.sub(r"//[^\n]*|/\*.*?\*/", "", cs, flags=re.DOTALL)
+        declared = re.findall(
+            r'\binternal\s+const\s+string\s+ManifestSha\s*=\s*"([0-9a-f]{64})"\s*;',
+            code)
+        self.assertEqual(declared, [
+            profile.sha((profile.PACK / "zero_cal_manifest.json").read_bytes())])
+
     def test_host_manifest_pin(self):
         cs = (profile.ROOT / "studio/v2/host/BootwinProtocol.cs").read_text()
-        self.assertIn(profile.sha((profile.PACK / "zero_cal_manifest.json").read_bytes()), cs)
+        self.assert_host_manifest_pin(cs)
+
+    def test_host_pin_rejects_stale_constant_with_correct_hash_in_comment(self):
+        cs = (profile.ROOT / "studio/v2/host/BootwinProtocol.cs").read_text()
+        expected = profile.sha((profile.PACK / "zero_cal_manifest.json").read_bytes())
+        stale = cs.replace(expected, "0" * 64) + "\n/* old correct SHA: " + expected + " */\n"
+        with self.assertRaises(AssertionError):
+            self.assert_host_manifest_pin(stale)
+
+    def test_manifest_reproducibility_rejects_crlf_bytes(self):
+        rendered = profile.dump(self.layout).encode()
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / "zero_cal_manifest.json").write_bytes(
+                rendered.replace(b"\n", b"\r\n"))
+            with patch.object(profile, "PACK", Path(temp)):
+                with self.assertRaises(AssertionError):
+                    self.test_manifest_reproducible()
+
+    def test_relocation_independent_rom_and_catalog_anchors(self):
+        # Independent literal anchors: 6A00+8000 is EA00, NOT E200.
+        # A change from -9A00 to -9200 must fail, not shift every expectation.
+        rom = self.outputs[profile.NAME + ".bin"]
+        self.assertEqual(rom[0x7DD6:0x7DDE], bytes.fromhex("5000 50fe 51fa 5ece"))
+        self.assertEqual(rom[0x7C9E:0x7CA2], bytes.fromhex("a1 00 50 68"))
+        field = next(f for f in self.layout["fields"] if f["rom_file_offset"] == 0x6A16)
+        self.assertEqual((field["rom_cpu_address"], field["ram_address"]), (0xEA16, 0x5016))
+        fuel = next(m for m in self.layout["maps"] if m["id"] == 27)
+        self.assertEqual((fuel["rom_file_offset"], fuel["rom_cpu_address"],
+                          fuel["ram_address"]), (0x711C, 0xF11C, 0x571C))
 
 
 if __name__ == "__main__":

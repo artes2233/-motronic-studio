@@ -158,7 +158,7 @@ mono /tmp/BootwinProtocolTest.exe firmware/7951
 
 Windows CI компилирует тест тем же Framework csc, вместе с обычными host sources.
 Linux Mono — дополнительная проверка, не Windows GUI proof.
-Python: 12 cases. C#: 34 named cases, включая все границы фрагментации,
+Python: 15 cases. C#: 34 named cases, включая все границы фрагментации,
 99 map bodies protocol read/write/read-back/restore, плохие checksum,
 timeout/late reply, wrong profile, fields/outside-manifest/locked writes,
 запрет Q/C3..5/physical adapter.
