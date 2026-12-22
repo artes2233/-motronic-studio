@@ -1,0 +1,163 @@
+{
+  "scope": "EXACT_STOCK_VIRTUAL_ADC3_ONLY",
+  "trial": {
+    "windows": 1158,
+    "modelSeconds": 46.32,
+    "cleanOff": true,
+    "e22d_joined_any_r76": 1753,
+    "e22d_joined_r76_2": 351,
+    "r76_2_same_snapshot_lag": 0,
+    "r76_2_not_same_snapshot_lag": 351,
+    "joined_4649_operand_read": 351,
+    "unmatched_4649_operand_read": 0,
+    "virtual_6040_frames": 1753,
+    "segments": {
+      "A1": {
+        "d5": {
+          "202": 100
+        },
+        "lag4649": {
+          "47": 100
+        },
+        "fuel44d8": {
+          "1756": 72,
+          "1755": 28
+        },
+        "rx6040Fuel": {
+          "1756": 128,
+          "1755": 40
+        },
+        "rx6040Lag": {
+          "47": 33
+        },
+        "ef6aWindows": 100
+      },
+      "B": {
+        "d5": {
+          "154": 100
+        },
+        "lag4649": {
+          "98": 100
+        },
+        "fuel44d8": {
+          "1756": 72,
+          "1755": 28
+        },
+        "rx6040Fuel": {
+          "1756": 128,
+          "1755": 40
+        },
+        "rx6040Lag": {
+          "98": 33
+        },
+        "ef6aWindows": 100
+      },
+      "A2": {
+        "d5": {
+          "202": 100
+        },
+        "lag4649": {
+          "47": 100
+        },
+        "fuel44d8": {
+          "1756": 72,
+          "1755": 28
+        },
+        "rx6040Fuel": {
+          "1756": 128,
+          "1755": 40
+        },
+        "rx6040Lag": {
+          "47": 34
+        },
+        "ef6aWindows": 100
+      }
+    },
+    "adc3_stimulus": [
+      811,
+      620,
+      811
+    ],
+    "baselineUnchanged": true
+  },
+  "sham": {
+    "windows": 1158,
+    "modelSeconds": 46.32000016666667,
+    "cleanOff": true,
+    "e22d_joined_any_r76": 1753,
+    "e22d_joined_r76_2": 351,
+    "r76_2_same_snapshot_lag": 0,
+    "r76_2_not_same_snapshot_lag": 351,
+    "joined_4649_operand_read": 351,
+    "unmatched_4649_operand_read": 0,
+    "virtual_6040_frames": 1753,
+    "segments": {
+      "A1": {
+        "d5": {
+          "202": 100
+        },
+        "lag4649": {
+          "47": 100
+        },
+        "fuel44d8": {
+          "1756": 72,
+          "1755": 28
+        },
+        "rx6040Fuel": {
+          "1756": 128,
+          "1755": 40
+        },
+        "rx6040Lag": {
+          "47": 33
+        },
+        "ef6aWindows": 100
+      },
+      "B": {
+        "d5": {
+          "202": 100
+        },
+        "lag4649": {
+          "47": 100
+        },
+        "fuel44d8": {
+          "1756": 72,
+          "1755": 28
+        },
+        "rx6040Fuel": {
+          "1756": 128,
+          "1755": 40
+        },
+        "rx6040Lag": {
+          "47": 33
+        },
+        "ef6aWindows": 100
+      },
+      "A2": {
+        "d5": {
+          "202": 100
+        },
+        "lag4649": {
+          "47": 100
+        },
+        "fuel44d8": {
+          "1756": 72,
+          "1755": 28
+        },
+        "rx6040Fuel": {
+          "1756": 128,
+          "1755": 40
+        },
+        "rx6040Lag": {
+          "47": 34
+        },
+        "ef6aWindows": 100
+      }
+    },
+    "adc3_stimulus": [
+      811,
+      811,
+      811
+    ],
+    "baselineUnchanged": true
+  }
+}
