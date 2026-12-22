@@ -72,7 +72,8 @@ jobs:
           $refs = @('/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll')
           & $csc /nologo /codepage:65001 /define:MOTRONIC_ACTUATOR_RECEIPTS /target:exe /main:MotronicNative.StudioHost "/out:$env:RUNNER_TEMP/StudioHost.exe" $refs $sources
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $csc /nologo /codepage:65001 /define:MOTRONIC_ACTUATOR_RECEIPTS /target:exe /main:MotronicNative.Kw71ProtocolTest "/out:$env:RUNNER_TEMP/Kw71ProtocolTest.exe" $refs $sources tests/Kw71ProtocolTest.cs
+          $testSource = (Resolve-Path "tests/Kw71ProtocolTest.cs").Path
+          & $csc /nologo /codepage:65001 /define:MOTRONIC_ACTUATOR_RECEIPTS /target:exe /main:MotronicNative.Kw71ProtocolTest "/out:$env:RUNNER_TEMP/Kw71ProtocolTest.exe" $refs $sources $testSource
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$env:RUNNER_TEMP/Kw71ProtocolTest.exe"
           exit $LASTEXITCODE
