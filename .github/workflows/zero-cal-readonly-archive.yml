@@ -1,7 +1,7 @@
 name: Zero Cal offline archive contract
 on:
   push:
-    branches: [dot/zero-cal-readonly-evidence]
+    branches: [dot/zero-cal-readonly-evidence, dot/alpha6-combined-acceptance]
 permissions:
   contents: read
 jobs:

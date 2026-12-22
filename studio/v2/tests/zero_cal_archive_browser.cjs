@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const {chromium}=require('playwright-core');
 (async()=>{
- const packaged=require('@sparticuz/chromium'), bundled=packaged.default??packaged;
- const exe=process.env.CHROMIUM_PATH||await bundled.executablePath();
+ let exe=process.env.CHROMIUM_PATH;
+ if(!exe){const packaged=require('@sparticuz/chromium');exe=await (packaged.default??packaged).executablePath();}
  const browser=await chromium.launch({headless:true,executablePath:exe,args:['--no-sandbox','--disable-dev-shm-usage']});
  try {
   for(const corrupt of [false,true]){

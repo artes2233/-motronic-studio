@@ -1,7 +1,7 @@
 name: Alpha 6 private packaging and acceptance
 on:
   push:
-    branches: [dot/alpha6-windows-packqa]
+    branches: [dot/alpha6-windows-packqa, dot/alpha6-combined-acceptance]
 permissions:
   contents: read
 jobs:
@@ -84,6 +84,14 @@ jobs:
           $env:STUDIO_HTML = Join-Path $stage 'Studio.html'
           foreach ($entry in @('tests/b25_frost_prestart_browser.cjs','tests/v3_profile_regression_browser.cjs','tools/datalogger/browser.test.cjs')) {
             node $entry
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $env:CHROMIUM_PATH = $env:CHROMIUM_EXECUTABLE
+          $env:STUDIO_BROWSER = $env:CHROMIUM_EXECUTABLE
+          node --test tests/dme31_jobs.test.cjs tests/dme31_extended_local.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($case in @('alpha6_release_gate_browser.cjs','dme31_diagnostic_load_browser.cjs','dme31_extended_local_browser.cjs','zero_cal_archive_browser.cjs','alpha6_catalog_acceptance.browser.cjs')) {
+            node (Join-Path 'tests' $case)
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           node tests/mixture-corrections.browser.mjs $env:STUDIO_HTML
