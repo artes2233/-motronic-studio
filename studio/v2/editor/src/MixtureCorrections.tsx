@@ -1,3 +1,4 @@
+import LiveWideband from './LiveWideband'
 import MslMixtureReview from './MslMixtureReview'
 import React,{useRef,useState} from 'react'
 import {scenario} from '../../offline/autotune/demo-input.mjs'
@@ -33,11 +34,12 @@ function download(name:string,text:string,mime:string){
 }
 
 export default function MixtureCorrections(){
- const [mode,select]=useState<'virtual'|'msl'>('virtual')
+ const [mode,select]=useState<'virtual'|'msl'|'live'>('virtual')
  return <><div className="mixToolbar mixModes" aria-label="Источник данных смеси">
   <button type="button" aria-pressed={mode==='virtual'} onClick={()=>select('virtual')}>Архив виртуального прогона</button>
   <button type="button" aria-pressed={mode==='msl'} onClick={()=>select('msl')}>Внешний MSL · ШДК</button>
- </div>{mode==='virtual'?<VirtualMixtureReview/>:<MslMixtureReview/>}</>
+  <button type="button" aria-pressed={mode==='live'} onClick={()=>select('live')}>AEM · live AutoTune</button>
+ </div>{mode==='live'?<LiveWideband/>:mode==='virtual'?<VirtualMixtureReview/>:<MslMixtureReview/>}</>
 }
 function VirtualMixtureReview(){
  const [review,setReview]=useState<Review|null>(null)
