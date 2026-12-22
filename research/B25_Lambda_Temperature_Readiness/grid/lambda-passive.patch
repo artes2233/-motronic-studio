@@ -1,0 +1,24 @@
+--- a/studio/windows/v1.3.6/monitor/engine.cpp
++++ b/studio/windows/v1.3.6/monitor/engine.cpp
+@@ -194,7 +194,21 @@
+   const auto max_steps=steps+scale8(180000);
+   while(c.cycles<until){
+    if(++steps>max_steps)return 6;
++#ifdef MOTRONIC_LAMBDA_OBSERVE
++   const auto p=c.PC;const auto t=c.cycles;
++   const bool keep=p==0xc74e||p==0xc757||p==0xc637||p==0xc640||p==0xc64c||p==0xca24||p==0xc689;
++   constexpr u16 addrs[]={0x00c1,0x00b7,0x00b6,0x00c5,0x00d0,0x00d2,0x00d4,0x00cd,0x4640,0x4650,0x001c,0x001d,0x44de,0x44df,0x0026,0x0027};
++   unsigned prior[sizeof(addrs)/sizeof(*addrs)]{};
++   if(keep)for(unsigned i=0;i<sizeof(addrs)/sizeof(*addrs);++i)prior[i]=c.mem[addrs[i]];
++#endif
+    step(c);c.board.advance(c.cycles);
++#ifdef MOTRONIC_LAMBDA_OBSERVE
++   if(keep&&c.PPC==p){
++    cout<<"L "<<slot<<" "<<t<<" "<<p<<" "<<c.PC;
++    for(auto a:prior)cout<<" "<<a;
++    cout<<'\n';
++   }
++#endif
+    if(c.resets||c.wd_resets||c.capture_drops||c.overruns||c.collisions){std::cerr<<"VM_FAULT cycle="<<c.cycles<<" pc=0x"<<std::hex<<c.reset_pc<<std::dec<<" reset="<<c.resets<<" watchdog="<<c.wd_resets<<" drops="<<c.capture_drops<<" overruns="<<c.overruns<<" collisions="<<c.collisions<<'\n';return 3;}
+   }
+   c.output.clear();c.output9.clear();
