@@ -47,7 +47,9 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
   finally{pending.current=false;commandPending.current=false;setBusy(false)}
  }
  useEffect(()=>{
-  if(!linked)return
+  // Poll only while a session is active or the dialog is open: an idle Studio
+  // must not generate K-line traffic (other screens assert /api/state-only polling).
+  if(!linked||!(active||open))return
   const tick=async()=>{
    if(pending.current||commandPending.current)return
    pending.current=true
@@ -56,7 +58,7 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
   }
   tick();const timer=setInterval(tick,250)
   return()=>clearInterval(timer)
- },[])
+ },[active,open])
  useEffect(()=>{
   const node=dialog.current;if(!node)return
   if(open&&!node.open){node.showModal();if(linked)act('ports',setPorts)}
@@ -70,6 +72,8 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
  }
  return <><button ref={trigger} type="button" className="tool" onClick={()=>show(true)}>Подключение · {active?'●':'○'}</button>
  <dialog ref={dialog} className="dialog klineDialog" aria-labelledby="klineTitle" onCancel={()=>show(false)} onClose={()=>show(false)}>
+  {/* Content only while open: closed dialog must not add duplicate texts (BLOCKED_NATIVE_PROFILE etc.) to the page. */}
+  {open&&<>
   <div className="bar"><strong id="klineTitle">Подключение · Bosch 405 / Zero Cal</strong><span className="space"/><button type="button" onClick={()=>show(false)}>Свернуть</button></div>
   <div className="inside klineInside">
    <p>Только явное подключение. 8N1, без DTR/RTS и flow control. Автоподключения нет. Нативный VM-профиль остаётся <code>BLOCKED_NATIVE_PROFILE</code>.</p>
@@ -115,5 +119,6 @@ export default function KlineConnect({id,bytes,apply,onStatus}:{id:number;bytes:
    <p>Контроль SUM8. Неизвестные единицы и флаги не подставляются в VM и AutoTune. Данные скрываются после 850 мс без нового кадра.</p>
    <div className="klineMeters">{metrics.length?metrics.map(([name,value,max])=><div className="pair" key={name}><span>{name}</span><b>{value}</b><meter min={0} max={max} value={value}/></div>):<p>Нет свежих AA55 данных</p>}</div>
   </div>
+ </>}
  </dialog></>
 }
