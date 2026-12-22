@@ -1,8 +1,8 @@
-name: Studio 2 fault journal
+name: Studio 2 relative phase and fault journal
 on:
   push:
-    branches: [dot/studio-v2-fault-journal]
-    paths: [studio/v2/host/**, studio/v2/tests/VmFailureTapeTest.cs, .github/workflows/studio-v2-diagnostics.yml]
+    branches: [dot/studio-v2-phase-recovery]
+    paths: [studio/v2/host/**, studio/v2/tests/VmFailureTapeTest.cs, studio/windows/v1.3.6/monitor/**, .github/workflows/studio-v2-diagnostics.yml]
 permissions:
   contents: read
 jobs:
@@ -17,6 +17,12 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+      - name: Build the isolated VM worker and bind its hash to the host
+        run: |
+          g++ -std=c++17 -O2 -static -Wl,--no-insert-timestamp -DSTUDIO2_RELATIVE_PHASE ..\windows\v1.3.6\monitor\engine.cpp -o MotronicMapWorker.exe
+          if errorlevel 1 exit /b 1
+          powershell -NoProfile -Command "$h=(Get-FileHash -Algorithm SHA256 MotronicMapWorker.exe).Hash.ToLowerInvariant(); $p='host/MonitorPin.cs'; [IO.File]::WriteAllText($p,([IO.File]::ReadAllText($p) -replace '[0-9a-f]{64}', $h)); Write-Output ('worker sha256='+$h)"
+          if errorlevel 1 exit /b 1
       - name: Compile production Windows host
         run: call Build.cmd
       - name: Compile and run bounded local journal test
@@ -26,7 +32,10 @@ jobs:
           VmFailureTapeTest.exe
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Studio2-fault-journal-host
-          path: studio/v2/MotronicStudio2.exe
+          name: Studio2-phase-recovery-host-worker
+          path: |
+            studio/v2/MotronicStudio2.exe
+            studio/v2/MotronicMapWorker.exe
+            studio/v2/host/MonitorPin.cs
           if-no-files-found: error
           retention-days: 14
