@@ -6,7 +6,8 @@ internal static class CoupledStartStallModelTest {
  static void Main(){
   var p=new ApproxM50(new int[1024]);p.ResetStationary(82);p.UncalibratedCoupling=true;p.GeometricStart=true;
   p.Step(.01,null);double a=p.Afr;
-  Ok(p.Airflow==0&&p.Rpm==0&&p.Torque==0,"stationary: no created air or torque");
+  // LG1 solves the plenum orifice numerically; inlet roundoff is not cylinder pumping.
+  Ok(p.CylinderAirflow==0&&Math.Abs(p.Airflow)<1e-5&&p.Rpm==0&&p.Torque==0,"stationary: no cylinder pumping or torque");
   p.Step(.01,null);
   Ok(Math.Abs(a-(14.7+(24-14.7)*.06))<1e-9&&Math.Abs(p.Afr-(a+(24-a)*.06))<1e-9,"one AFR integration per step, no fallback reset");
   p.Starter=true;for(int i=0;i<5;i++)p.Step(.01,null);
