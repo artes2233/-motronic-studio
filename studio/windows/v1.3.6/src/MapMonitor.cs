@@ -29,6 +29,31 @@ internal sealed class ReadView {
  internal bool Done;
 }
 internal sealed class MapMonitor {
+ readonly object traceLock=new object();
+ System.IO.StreamWriter trace; int traceSeq,requestRevision; bool traceBroken;
+ readonly string hostPid=Process.GetCurrentProcess().Id.ToString(Data.Invariant);
+ readonly bool capture=Environment.GetEnvironmentVariable("MOTRONIC_MAP_RECEIPT")=="1";
+ void OpenTrace(string workerSha){
+  if(!capture)return;
+  var d=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Motronic","MapReceipts");Directory.CreateDirectory(d);
+  lock(sync){
+   Data.Need(requestRevision==0,"Для журнала начните без изменения педали");
+   trace=new StreamWriter(new FileStream(Path.Combine(d,Id+".tsv"),FileMode.CreateNew,FileAccess.Write,FileShare.Read),new System.Text.UTF8Encoding(false));trace.AutoFlush=true;
+   Record("OPEN","VM",Environment.OSVersion.Platform.ToString(),"isolated",Data.Sha(stock.Bytes),Data.Sha(File.ReadAllBytes(typeof(MapMonitor).Assembly.Location)),workerSha);
+  }
+ }
+ void Record(params string[] fields){
+  lock(traceLock){
+   if(trace==null||traceBroken)return;
+   try{trace.WriteLine(String.Join("\t",new[]{(traceSeq++).ToString(Data.Invariant),Id,hostPid,clock.ElapsedMilliseconds.ToString(Data.Invariant)}.Concat(fields).ToArray()));}
+   catch(IOException){traceBroken=true;}catch(UnauthorizedAccessException){traceBroken=true;}
+  }
+ }
+ internal void DisposeReceipt(){lock(traceLock){if(trace!=null){trace.Dispose();trace=null;}}}
+ internal void UiPedal(int value){lock(sync){if(Pedal!=value){Pedal=value;requestRevision++;Record("INPUT",requestRevision.ToString(Data.Invariant),value.ToString(Data.Invariant),(latest==null?0:latest.End).ToString(Data.Invariant));}}}
+ internal void UiFrame(ReadView v,BodyHit h,int logs,bool liveRam,bool liveRows,bool marked){
+  if(!capture)return;var b=v.Block;Record("VIEW",b==null?"-":b.Slot.ToString(Data.Invariant),h==null?"-":h.Tick.ToString(Data.Invariant),h==null?"-":h.Id.ToString(Data.Invariant),h==null?"-":h.Address.ToString(Data.Invariant),h==null?"-":h.Raw.ToString(Data.Invariant),logs.ToString(Data.Invariant),liveRam?"1":"0",liveRows?"1":"0",v.Done?"1":"0",marked?"1":"0");
+ }
  readonly Stock stock;
  readonly MapBodyIndex index;
  readonly object sync=new object();
@@ -91,28 +116,28 @@ internal sealed class MapMonitor {
    token.ThrowIfCancellationRequested();
    if(Stop){
     pipe.Send("0 0 0 0 0 0 0 0");
-    Data.Need(pipe.ReadLine()=="OFF "+slot+" "+previous&&pipe.Join()==0,"Нет подтверждения выключения");
+    var off=pipe.ReadLine();Data.Need(off=="OFF "+slot+" "+previous&&pipe.Join()==0,"Нет подтверждения выключения"); Record("OFF",off);
     End("Питание выключено");return;
    }
    if(Crank){Crank=false;if(model.Rpm<500)startUntil=slot+50;}
    if(model.Rpm>650)startUntil=0;
    model.Starter=slot<startUntil;
-   int pedal=Pedal,load=Load,intake=Intake;
+   int pedal,revision;lock(sync){pedal=Pedal;revision=requestRevision;}int load=Load,intake=Intake;
    model.Set(pedal,intake);model.Load=load;
    for(int i=0;i<4;i++)model.Step(.01,null);
    long rpm=(long)Math.Round(model.Rpm*1000);
-   pipe.Send("1 "+rpm+" "+String.Join(" ",model.RawNow().Select(x=>x.ToString(Data.Invariant))));
+   string sent="1 "+rpm+" "+String.Join(" ",model.RawNow().Select(x=>x.ToString(Data.Invariant)));pipe.Send(sent);var rawHits=capture?new List<string>():null;
    var hits=new List<BodyHit>();
    while(true){
     string line=pipe.ReadLine();
     Data.Need(line!=null,"Виртуальный процесс завершился без кадра");
     var a=line.Split(' ');
-    if(a[0]=="H"&&hits.Count<99){hits.Add(Decode(a));continue;}
+    if(a[0]=="H"&&hits.Count<99){hits.Add(Decode(a));if(capture)rawHits.Add(line);continue;}
     Data.Need(a.Length==15&&a[0]=="S"&&N(a[1],long.MaxValue)==slot&&N(a[2],long.MaxValue)==previous
      &&N(a[5],6800000)==rpm&&N(a[6],99)==hits.Count,"Повреждён кадр VM");
     var b=new ReadBlock{Slot=slot,End=N(a[3],long.MaxValue),Steps=N(a[4],long.MaxValue),Pedal=pedal,Load=load,Intake=intake,
      Rpm=rpm/1000.0,Ect=model.Ect,Ram=a.Skip(7).Select(x=>(int)N(x,255)).ToArray(),Hits=hits.ToArray()};
-    Publish(b);previous=b.End;break;
+    lock(sync){Publish(b);if(capture)Record(new[]{"SLOT",revision.ToString(Data.Invariant),pedal.ToString(Data.Invariant),sent,line,"HITS"}.Concat(rawHits).ToArray());}previous=b.End;break;
    }
    if(slot%125==124)pipe.ProgressBudget();
    long wait=offset+(slot+1)*40-pace.ElapsedMilliseconds;
@@ -132,7 +157,7 @@ internal sealed class MapMonitor {
     foreach(var f in new[]{Tuple.Create("7951.bin",r.Rom),Tuple.Create("mask.bin",r.Mask),Tuple.Create("boot.csv",boot),Tuple.Create("MotronicStockR3Worker.exe",exe)})
      using(var o=new FileStream(Path.Combine(work,f.Item1),FileMode.CreateNew,FileAccess.Write))o.Write(f.Item2,0,f.Item2.Length);
     using(var pipe=new IsolatedWorker(work,token,profile)){
-     Data.Need(pipe.IsolationConfirmed,"Не подтверждена изоляция VM");Pump(pipe,r.Ntc,token);
+     Data.Need(pipe.IsolationConfirmed,"Не подтверждена изоляция VM");if(capture)OpenTrace(Data.Sha(exe));Pump(pipe,r.Ntc,token);
     }
    }finally{foreach(string f in new[]{"7951.bin","mask.bin","boot.csv","MotronicStockR3Worker.exe"})File.Delete(Path.Combine(work,f));Directory.Delete(work);}
   }catch(Exception e){End("Сеанс прерван. "+e.GetBaseException().Message);}
