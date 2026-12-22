@@ -1,0 +1,180 @@
+{
+  "run_id": "379fd460737e448591f19fd50b51a57e",
+  "ui_pid": 12504,
+  "evidence": "verified archived Windows QA run of stock B25; virtual, not physical",
+  "model_seconds": 662.0400005,
+  "wall_seconds": 662.062,
+  "all_slots": 16551,
+  "conditions": [
+    {
+      "pedal": 0,
+      "load": 11,
+      "air_C": 20,
+      "windows": 9973,
+      "eligible": 9948,
+      "reads": 3799045,
+      "records": 454053,
+      "peak_rpm_milli": 1699671,
+      "maps_observed": 61,
+      "revs": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10
+      ]
+    },
+    {
+      "pedal": 0,
+      "load": 34,
+      "air_C": 0,
+      "windows": 1500,
+      "eligible": 1500,
+      "reads": 564948,
+      "records": 67500,
+      "peak_rpm_milli": 850000,
+      "maps_observed": 45,
+      "revs": [
+        2
+      ]
+    },
+    {
+      "pedal": 0,
+      "load": 34,
+      "air_C": 20,
+      "windows": 1501,
+      "eligible": 1501,
+      "reads": 572451,
+      "records": 67545,
+      "peak_rpm_milli": 855806,
+      "maps_observed": 45,
+      "revs": [
+        2
+      ]
+    },
+    {
+      "pedal": 0,
+      "load": 34,
+      "air_C": 50,
+      "windows": 1500,
+      "eligible": 1500,
+      "reads": 573016,
+      "records": 67500,
+      "peak_rpm_milli": 850000,
+      "maps_observed": 45,
+      "revs": [
+        2
+      ]
+    },
+    {
+      "pedal": 1,
+      "load": 11,
+      "air_C": 20,
+      "windows": 2050,
+      "eligible": 2050,
+      "reads": 785542,
+      "records": 94551,
+      "peak_rpm_milli": 851782,
+      "maps_observed": 48,
+      "revs": [
+        1,
+        9
+      ]
+    },
+    {
+      "pedal": 10,
+      "load": 11,
+      "air_C": 20,
+      "windows": 13,
+      "eligible": 13,
+      "reads": 4657,
+      "records": 650,
+      "peak_rpm_milli": 849617,
+      "maps_observed": 50,
+      "revs": [
+        3
+      ]
+    },
+    {
+      "pedal": 45,
+      "load": 11,
+      "air_C": 20,
+      "windows": 7,
+      "eligible": 7,
+      "reads": 2607,
+      "records": 353,
+      "peak_rpm_milli": 1036848,
+      "maps_observed": 51,
+      "revs": [
+        5
+      ]
+    },
+    {
+      "pedal": 100,
+      "load": 11,
+      "air_C": 20,
+      "windows": 7,
+      "eligible": 7,
+      "reads": 2845,
+      "records": 334,
+      "peak_rpm_milli": 1459497,
+      "maps_observed": 52,
+      "revs": [
+        7
+      ]
+    }
+  ],
+  "pulse_count_bases": [
+    {
+      "pedal": 10,
+      "actual_applied_rev": 3,
+      "first_applied_slot": 10625,
+      "last_applied_slot": 10637,
+      "actual_applied_windows": 13,
+      "actual_applied_model_seconds": 0.520002,
+      "next_revision_zero_applies_slot": 10638,
+      "last_known_slot_at_release_request": 10636,
+      "release_request_lower_tick": 3403840014,
+      "before_release_request_windows": 12,
+      "before_release_request_model_seconds": 0.48000175,
+      "committed_slots_finishing_after_release_request": [
+        10637
+      ]
+    },
+    {
+      "pedal": 45,
+      "actual_applied_rev": 5,
+      "first_applied_slot": 12251,
+      "last_applied_slot": 12257,
+      "actual_applied_windows": 7,
+      "actual_applied_model_seconds": 0.28000025,
+      "next_revision_zero_applies_slot": 12258,
+      "last_known_slot_at_release_request": 12257,
+      "release_request_lower_tick": 3922560014,
+      "before_release_request_windows": 7,
+      "before_release_request_model_seconds": 0.28000025,
+      "committed_slots_finishing_after_release_request": []
+    },
+    {
+      "pedal": 100,
+      "actual_applied_rev": 7,
+      "first_applied_slot": 13875,
+      "last_applied_slot": 13881,
+      "actual_applied_windows": 7,
+      "actual_applied_model_seconds": 0.28,
+      "next_revision_zero_applies_slot": 13882,
+      "last_known_slot_at_release_request": 13880,
+      "release_request_lower_tick": 4441920016,
+      "before_release_request_windows": 6,
+      "before_release_request_model_seconds": 0.24000025,
+      "committed_slots_finishing_after_release_request": [
+        13881
+      ]
+    }
+  ],
+  "coverage_expected_catalog_maps": 99,
+  "observed_maps": 61,
+  "hit_records": 752486,
+  "map_byte_reads": 6305111
+}

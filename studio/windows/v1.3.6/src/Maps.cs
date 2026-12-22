@@ -14,8 +14,8 @@ internal sealed partial class Studio {
  string SavePath(string title,string filter,string file){
   using(var d=new SaveFileDialog{Title=title,Filter=filter,FileName=file,OverwritePrompt=true,AddExtension=true})return d.ShowDialog(this)==DialogResult.OK?d.FileName:null;
  }
- static int Differences(byte[] a,byte[] b){int n=0;for(int i=0;i<a.Length;i++)if(a[i]!=b[i])n++;return n;}
- internal int BinDiff{get{return Stock!=null&&BaseStock!=null?Differences(Stock.Bytes,BaseStock.Bytes):-1;}}
+ internal RawBinComparison OfflineComparison {get;private set;}
+ internal int BinDiff{get{return OfflineComparison==null?-1:OfflineComparison.ChangedTotal;}}
  internal int VisibleMaps{get;private set;}internal int VisibleConstants{get;private set;}
  internal int GridRows{get{return grid.Rows.Count;}} internal int GridColumns{get{return grid.Columns.Count;}}
  internal bool GridWritable{get{return !grid.ReadOnly;}}
@@ -29,20 +29,20 @@ internal sealed partial class Studio {
  internal string ModeLabel{get{return mode.Text;}}
  internal bool HasCsv{get{return export.Enabled;}}
 
- void ChooseBin(){var p=Pick("Открыть исходный BIN (только чтение)","Образ 32 KiB (*.bin)|*.bin|Все файлы (*.*)|*.*");if(p!=null)LoadBin(p);}
- void ChooseBase(){if(Stock==null){status.Text="Сначала откройте исходный BIN.";return;}var p=Pick("Образ для сравнения","Образ 32 KiB (*.bin)|*.bin|Все файлы (*.*)|*.*");if(p!=null)LoadBase(p);}
- internal void LoadBin(string p){SourceChangeAllowed();var m=catalog.Open(p);if(unified.Bound){LeaveSession();RunUi();}Stock=m;BaseStock=null;SelectedScalar=null;SelectedMap=m.Known?m.Maps.FirstOrDefault(x=>x.Address=="F20A")??m.Maps[0]:null;
+ void ChooseBin(){var p=Pick("Открыть исходный BIN (только чтение)","Образ BIN (*.bin)|*.bin|Все файлы (*.*)|*.*");if(p!=null)LoadBin(p);}
+ void ChooseBase(){if(Stock==null){status.Text="Сначала откройте исходный BIN.";return;}var p=Pick("Образ для сравнения","Образ BIN (*.bin)|*.bin|Все файлы (*.*)|*.*");if(p!=null)LoadBase(p);}
+ internal void LoadBin(string p){SourceChangeAllowed();var m=catalog.Open(p);if(unified.Bound){LeaveSession();RunUi();}Stock=m;BaseStock=null;OfflineComparison=null;SelectedScalar=null;SelectedMap=m.Known?m.Maps.FirstOrDefault(x=>x.Address=="F20A")??m.Maps[0]:null;
   Text="Motronic Studio 1.3.6  •  "+m.Name+"  •  "+Path.GetFileName(p);
-  profile.Text=m.Name+"  |  SHA "+m.Hash.Substring(0,12);
-  status.Text=m.Known?"Открыт точный стоковый профиль; сохранение BIN запрещено.":"Неизвестный ROM: только идентификация и общий побайтный подсчёт.";
+  profile.Text=m.Name+"  |  "+m.Bytes.Length.ToString("N0",Data.Invariant)+" B  |  SHA "+m.Hash.Substring(0,12);
+  status.Text=m.Known?"Открыт точный стоковый профиль; сохранение BIN запрещено.":"Неизвестный BIN открыт только для чтения; профиль и карты не назначены.";
   Rebuild();
  }
- internal void LoadBase(string p){Data.Need(Stock!=null,"Сначала откройте исходный BIN");var b=catalog.Open(p);BaseStock=b;
-  status.Text="Сравнение: "+BinDiff+" из 32 768 байт различаются. База: "+b.Name;RefreshMap();
+ internal void LoadBase(string p){Data.Need(Stock!=null,"Сначала откройте исходный BIN");var b=catalog.Open(p);OfflineComparison=new RawBinComparison(Stock.Bytes,b.Bytes);BaseStock=b;
+  status.Text=OfflineComparison.Summary;RefreshMap();
  }
  void CheckStock(){
   if(Stock==null){status.Text="Нет открытого BIN.";return;}
-  MessageBox.Show(this,Stock.Name+"\n\nSHA-256\n"+Stock.Hash+"\n\n"+(Stock.Known?"Профиль идентифицирован; тело каждой из 99 карт сверено по SHA и байтам.":"Байты прочитаны; профиль не установлен.")+"\n\nЭто проверка профиля, не штатная контрольная сумма ECU.","Проверка образа");
+  MessageBox.Show(this,Stock.Name+"\nРазмер: "+Stock.Bytes.Length.ToString(Data.Invariant)+" байт\n\nSHA-256\n"+Stock.Hash+"\n\n"+(Stock.Known?"Профиль идентифицирован; тело каждой из 99 карт сверено по SHA и байтам.":"Байты прочитаны; профиль не установлен.")+"\n\nЭто проверка профиля, не штатная контрольная сумма ECU.","Проверка образа");
  }
  void Rebuild(){
   changing=true;Tree.BeginUpdate();try{
@@ -100,6 +100,7 @@ internal sealed partial class Studio {
    grid.Rows.Add(val,raw,baseS==null?"Нет совместимого поля":(val-baseS.Value(BaseStock.Bytes)).ToString("+0;-0;0"));
    grid.Rows[0].HeaderCell.Value="0x"+p.Address;info.Text=p.Role+"  |  "+p.Refs;FillRows();return;
   }
+  if(m==null&&Stock!=null&&!Stock.Known){ShowRawPreview();return;}
   if(m==null){mapFrame.Title.Text="Рабочая карта";info.Text="Откройте подтверждённый BIN или выберите отдельную учебную карту.";hint.Text="Активная точка: нет";return;}
   mapFrame.Title.Text=m.Caption+"   •   "+(draft?"синтетика / правка разрешена":Stock.Name+" / только чтение");
   var cells=draft?(int[])Draft.Cells.Clone():Stock.Cells(m);
@@ -125,6 +126,23 @@ internal sealed partial class Studio {
   } else {mapPlot.Map=m;mapPlot.Values=shown;mapPlot.Is3d=View=="3d";mapPlot.Invalidate();}
   viewHelp.Text="  |   X "+m.X.Tag+" RAW"+(m.Y==null?"":"  ·  Y "+m.Y.Tag+" RAW");
   info.Text=extra+m.Reason+"  |  "+m.Refs;SyncCell();
+ }
+ void ShowRawBin(){
+  if(Stock==null){status.Text="Сначала откройте BIN.";return;}
+  using(var dialog=new OfflineBinDialog(Stock,BaseStock,OfflineComparison))dialog.ShowDialog(this);
+ }
+ void ShowRawPreview(){
+  mapFrame.Title.Text="Байты BIN · первая страница";
+  viewHelp.Text="  |   Сырые байты · только чтение";
+  grid.Columns.Add("hex","Байты HEX");
+  grid.Columns[0].AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill;
+  grid.Columns.Add("ascii","ASCII");grid.Columns[1].Width=126;
+  foreach(var row in RawBinView.Page(Stock,0)){
+   int index=grid.Rows.Add(row.Hex,row.Ascii);grid.Rows[index].HeaderCell.Value="0x"+row.FileOffset.Substring(6);
+  }
+  info.Text="Смещения в файле, не адреса ЭБУ. Все страницы: Проект → Байты BIN…";
+  hint.Text="Нет подтверждённой карты";
+  FillRows();
  }
  void ColorTable(bool delta,int[] a){
   var lo=a.Min();var hi=a.Max();int abs=Math.Max(1,Math.Max(-lo,hi));int cols=grid.Columns.Count;

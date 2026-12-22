@@ -31,3 +31,7 @@ python3 -B knowledge/kb44/lookup.py F0FC --limit 3
 python3 -B knowledge/kb44/lookup.py 00D2 --limit 3
 python3 -B knowledge/kb44/test_catalog.py
 ```
+
+## Срез стенда и результаты
+
+[Индекс виртуального ЭБУ, M50B25, Windows и прошивок](docs/verification/PROJECT_SNAPSHOT.md) · [матрица прогона B25](docs/verification/B25-662s/applied-mode-map-coverage.csv).

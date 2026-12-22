@@ -47,11 +47,12 @@ internal sealed partial class Studio {
  internal void StartIntegratedStand(bool fast,int temperature){
   Safe(()=>{
    Data.Need(!StandRunning&&(workerTask==null||workerTask.IsCompleted),"Сначала завершите предыдущий виртуальный сеанс");
+   StandRuntimeAdmission.Require(root,StudioRuntimeMode.VirtualEngine);
    string asset=Path.Combine(root,"runtime-win");
    string x=Path.Combine(asset,"MotronicStockR3ContinuousWorker.exe");
-   Data.Need(Data.ShaText(ContinuousWorkerPin.WindowsSha)&&File.Exists(x),"Исполнитель виртуального стенда для Windows ещё не собран; фиктивных ответов не будет");
+   Data.Need(Data.ShaText(ContinuousWorkerPin.WindowsSha)&&File.Exists(x),"runtime-win/MotronicStockR3ContinuousWorker.exe: отсутствует, недоступен или не задана контрольная сумма");
    byte[] image=Data.Bounded(x,8000000);
-   Data.Need(Data.Sha(image)==ContinuousWorkerPin.WindowsSha,"Исполнитель Windows не совпал с выпуском");
+   Data.Need(Data.Sha(image)==ContinuousWorkerPin.WindowsSha,"runtime-win/MotronicStockR3ContinuousWorker.exe: не совпал SHA-256");
    byte[] boot=Data.Bounded(Path.Combine(asset,"stand_zero.boot.csv"),4096);
    Data.Need(Data.Sha(boot)=="416c503e269afee9b76a0995add82b8be6dce378fbaf6ba2fc8c5375ad69eb83","Не совпали начальные условия виртуальной платы");
    var baseline=R3Inputs.Open(root,"demo",false);

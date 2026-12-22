@@ -12,7 +12,7 @@ namespace MotronicNative {
 internal sealed class IsolatedWorker : IStandPipe, IStandWorkerFault {
  const uint Suspended=4, NoWindow=0x08000000, Ext=0x00080000, UnicodeEnv=0x00000400, NeedStd=0x100;
  const int TokenQuery=8, IsContainer=29, Capabilities=30;
- const uint ParentNotInherited=1, WaitOk=0;
+ const uint ParentNotInherited=1, WaitOk=0, WaitTimeout=258, WaitUnknown=UInt32.MaxValue;
  static readonly UIntPtr HandleListAttr=new UIntPtr(0x00020002);
  static readonly UIntPtr CapAttr=new UIntPtr(0x00020009);
 
@@ -52,6 +52,7 @@ internal sealed class IsolatedWorker : IStandPipe, IStandWorkerFault {
  [DllImport("advapi32.dll",SetLastError=true)] static extern bool GetTokenInformation(IntPtr t,int cls,IntPtr data,int size,out int used);
 
  IntPtr job, proc;
+ WorkerStopOrigin stopOrigin;bool stopSucceeded,stopSawRunning,shutdownTimedOut;
  FileStream rx,err;
  StreamWriter tx;
  Thread drain;
@@ -148,7 +149,7 @@ internal sealed class IsolatedWorker : IStandPipe, IStandWorkerFault {
    err=new FileStream(new SafeFileHandle(errR,true),FileAccess.Read,4096,false);errR=IntPtr.Zero;
    tx=new StreamWriter(new FileStream(new SafeFileHandle(inW,true),FileAccess.Write,4096,false),Encoding.ASCII){AutoFlush=true,NewLine="\n"};inW=IntPtr.Zero;
    drain=new Thread(Drain){IsBackground=true};drain.Start();
-   wall=new Timer(_=>Stop(),null,45000,Timeout.Infinite);cancelled=token.Register(()=>Stop());
+   wall=new Timer(_=>StopFor(WorkerStopOrigin.WallDeadline),null,45000,Timeout.Infinite);cancelled=token.Register(()=>StopFor(WorkerStopOrigin.UserCancellation));
    token.ThrowIfCancellationRequested();
    Windows(ResumeThread(p.Thread)!=UInt32.MaxValue,"ResumeThread");
    ok=true;
@@ -193,26 +194,48 @@ internal sealed class IsolatedWorker : IStandPipe, IStandWorkerFault {
   using(var dst=new MemoryStream())try{
    var b=new byte[4096];var parser=observer==null?null:new NativeObserverFramer(observer,observer.Target is ContinuousStand);
    int n;while((n=err.Read(b,0,b.Length))>0){
-    if(dst.Length+n>ErrorCap){observationFailure="Превышен общий объём журнала VM";ErrorOverflow=true;Stop();break;}
+    if(dst.Length+n>ErrorCap){observationFailure="Превышен общий объём журнала VM";ErrorOverflow=true;StopFor(WorkerStopOrigin.ErrorLogCap);break;}
     dst.Write(b,0,n);if(parser!=null)parser.Push(b,n);
    }
-  }catch(IOException){}catch(ObjectDisposedException){}catch(InvalidDataException x){observationFailure=x.Message;ErrorOverflow=true;Stop();}finally{errorBytes=dst.ToArray();}
+  }catch(IOException){}catch(ObjectDisposedException){}catch(InvalidDataException x){observationFailure=x.Message;ErrorOverflow=true;StopFor(WorkerStopOrigin.ErrorLogFraming);}finally{errorBytes=dst.ToArray();}
  }
- public void Stop(){lock(sync){if(job!=IntPtr.Zero)TerminateJobObject(job,126);}}
+ void StopFor(WorkerStopOrigin origin){
+  lock(sync){if(job!=IntPtr.Zero){
+   bool active=proc!=IntPtr.Zero&&WaitForSingleObject(proc,0)==WaitTimeout;
+   bool ok=TerminateJobObject(job,126);
+   // Retain the first observed active+successful stop; later Dispose must not relabel it.
+   if(stopOrigin==WorkerStopOrigin.None||(!(stopSucceeded&&stopSawRunning)&&ok&&active)){
+    stopOrigin=origin;stopSucceeded=ok;stopSawRunning=active;
+   }
+  }}
+ }
+ public void Stop(){StopFor(WorkerStopOrigin.Other);}
+ internal WorkerExitSnapshot PeekExit(){
+  lock(sync){
+   uint wait=proc==IntPtr.Zero?WaitUnknown:WaitForSingleObject(proc,0);
+   uint status=0;bool have=wait==WaitOk&&GetExitCodeProcess(proc,out status);
+   return new WorkerExitSnapshot{Pid=ProcessId,IsolationConfirmed=IsolationConfirmed,PollResult=wait,
+    State=wait==WaitOk?WorkerHandleState.Exited:wait==WaitTimeout?WorkerHandleState.Running:WorkerHandleState.Unknown,
+    NativeStatus=status,HasExitCode=have,Origin=stopOrigin,StopSucceeded=stopSucceeded,
+    StopSawRunning=stopSawRunning,ShutdownTimedOut=shutdownTimedOut};
+  }
+ }
  public uint Join(){
-  Windows(WaitForSingleObject(proc,3000)==WaitOk,"Worker did not exit");
+  uint wait=WaitForSingleObject(proc,3000);
+  lock(sync){shutdownTimedOut=wait==WaitTimeout;}
+  Windows(wait==WaitOk,"Worker did not exit");
   uint code;Windows(GetExitCodeProcess(proc,out code),"GetExitCodeProcess");
   Data.Need(drain.Join(2000)&&!ErrorOverflow,"Некорректное завершение журнала VM");
   return code;
  }
  public void Dispose(){
   if(wall!=null){wall.Dispose();wall=null;}
-  cancelled.Dispose();Stop();
+  cancelled.Dispose();StopFor(WorkerStopOrigin.Dispose);
   if(proc!=IntPtr.Zero)WaitForSingleObject(proc,1500);
   if(drain!=null)drain.Join(1200);
   if(tx!=null){try{tx.Dispose();}catch(IOException){}tx=null;}
   if(rx!=null){rx.Dispose();rx=null;}if(err!=null){err.Dispose();err=null;}
-  Drop(ref proc);lock(sync){Drop(ref job);}
+  lock(sync){Drop(ref proc);Drop(ref job);}
  }
 }
 }
