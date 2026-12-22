@@ -1,0 +1,290 @@
+{
+  "schema": "alpha5-f0fc-fixed-plateau-native-read-only-v1",
+  "longest_read_to_latch_ticks": 111152,
+  "native_hz": 12000000,
+  "exact_repeat_reported_by_runner": true,
+  "evidence_json_sha256": "2145d99dc8d362a3a018529bffc38fabddf8f766d9252926aaa26174c5f6d14c",
+  "app_host_run": false,
+  "physical_run": false,
+  "mode": "3000-fixed300",
+  "windows": 350,
+  "stocks": 3,
+  "control_equals_unmodified_worker": true,
+  "pins": {
+    "7951.bin": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+    "mask.bin": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+    "stand_zero.boot.csv": "416c503e269afee9b76a0995add82b8be6dce378fbaf6ba2fc8c5375ad69eb83"
+  },
+  "sha": {
+    "base": "65d1658c0e63c12211c40b6b689a3746f3ddb129e94e66c2fe0fa44bb8c27d1a",
+    "worker": "705652f5cd2472276213109b7a92f82a9008e6a14d91928061d27683fa64357d",
+    "f0fc_tape.py": "5717281ee7486fcf69a6a83365bc8e022def335e586e3a05cf34d6b2b0993af0",
+    "3000-fixed300-1.stdout": "f4e3d510e80569f990cf9ad21986c8495fc8eb0a3b6e9f4f027496c6de319e23",
+    "3000-fixed300-2.stdout": "fd2c41cf07362ed4b848ee6667c0a0a0fe321ae858d466d466e23f8067aaee11",
+    "3000-fixed300-3.stdout": "fb7a5dc23d492a47766dc43bc60cbcafb493494be72105cfd0330b005ba8c1fd"
+  },
+  "tape_sha": "462bced781ba1fd08984c79edceac8f00ca40fbfa6bf7bd624a3293d482eeb88",
+  "phases": {
+    "A1": {
+      "matched": 4,
+      "differing_raw": 0,
+      "differing_word": 0,
+      "first": {
+        "slot": 146,
+        "address": 61808,
+        "pc": 14114,
+        "raw": [
+          130,
+          130
+        ],
+        "word": [
+          1542,
+          1542
+        ],
+        "frames": [
+          [
+            57,
+            10,
+            1,
+            6,
+            6
+          ],
+          [
+            57,
+            10,
+            1,
+            6,
+            6
+          ]
+        ],
+        "latch": [
+          70538934,
+          70538934
+        ],
+        "read": [
+          70484250,
+          70484250
+        ],
+        "ack": [
+          70538966,
+          70538966
+        ]
+      },
+      "last": {
+        "slot": 149,
+        "address": 61809,
+        "pc": 14114,
+        "raw": [
+          130,
+          130
+        ],
+        "word": [
+          1811,
+          1811
+        ],
+        "frames": [
+          [
+            121,
+            255,
+            1,
+            19,
+            7
+          ],
+          [
+            121,
+            255,
+            1,
+            19,
+            7
+          ]
+        ],
+        "latch": [
+          71978544,
+          71978544
+        ],
+        "read": [
+          71913104,
+          71913104
+        ],
+        "ack": [
+          71978576,
+          71978576
+        ]
+      }
+    },
+    "B": {
+      "matched": 77,
+      "differing_raw": 77,
+      "differing_word": 77,
+      "first": {
+        "slot": 150,
+        "address": 61809,
+        "pc": 14114,
+        "raw": [
+          130,
+          138
+        ],
+        "word": [
+          1811,
+          1922
+        ],
+        "frames": [
+          [
+            121,
+            47,
+            1,
+            19,
+            7
+          ],
+          [
+            121,
+            47,
+            1,
+            130,
+            7
+          ]
+        ],
+        "latch": [
+          72459238,
+          72459238
+        ],
+        "read": [
+          72441844,
+          72441844
+        ],
+        "ack": [
+          72459270,
+          72459270
+        ]
+      },
+      "last": {
+        "slot": 248,
+        "address": 61809,
+        "pc": 14114,
+        "raw": [
+          130,
+          138
+        ],
+        "word": [
+          1743,
+          1850
+        ],
+        "frames": [
+          [
+            121,
+            47,
+            1,
+            207,
+            6
+          ],
+          [
+            121,
+            47,
+            1,
+            58,
+            7
+          ]
+        ],
+        "latch": [
+          119497844,
+          119497844
+        ],
+        "read": [
+          119479300,
+          119479300
+        ],
+        "ack": [
+          119497876,
+          119497876
+        ]
+      }
+    },
+    "A2": {
+      "matched": 77,
+      "differing_raw": 0,
+      "differing_word": 0,
+      "first": {
+        "slot": 250,
+        "address": 61809,
+        "pc": 14114,
+        "raw": [
+          130,
+          130
+        ],
+        "word": [
+          1743,
+          1743
+        ],
+        "frames": [
+          [
+            121,
+            47,
+            1,
+            207,
+            6
+          ],
+          [
+            121,
+            47,
+            1,
+            207,
+            6
+          ]
+        ],
+        "latch": [
+          120457846,
+          120457846
+        ],
+        "read": [
+          120398976,
+          120398976
+        ],
+        "ack": [
+          120457878,
+          120457878
+        ]
+      },
+      "last": {
+        "slot": 348,
+        "address": 61809,
+        "pc": 14114,
+        "raw": [
+          130,
+          130
+        ],
+        "word": [
+          1743,
+          1743
+        ],
+        "frames": [
+          [
+            121,
+            47,
+            1,
+            207,
+            6
+          ],
+          [
+            121,
+            47,
+            1,
+            207,
+            6
+          ]
+        ],
+        "latch": [
+          167498248,
+          167498248
+        ],
+        "read": [
+          167464432,
+          167464432
+        ],
+        "ack": [
+          167498280,
+          167498280
+        ]
+      }
+    }
+  }
+}
