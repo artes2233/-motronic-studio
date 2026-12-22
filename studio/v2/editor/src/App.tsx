@@ -1,3 +1,5 @@
+import KlineConnect from './KlineConnect'
+import Kw71Connect from './Kw71Connect'
 import {startOperation,StartProfile,DraftTemps,preparing,isFrostPrestart,FrostIntake} from './b25Prestart'
 import MapImpactLab from './MapImpactLab'
 import MixtureCorrections from './MixtureCorrections'
@@ -83,6 +85,7 @@ function OperatingOverlay({trail,cols,rows,decay,showTrail}:{trail:readonly MapP
 }
 
 function App(){
+ const [klineStatus,setKlineStatus]=useState('K-line · DISCONNECTED · RAM ≠ ROM: —')
  const [light,theme]=useState(()=>pref('theme',['dark','classic'])==='classic')
  const [palette,paint]=useState<MapPalette>(()=>pref('palette',['spectrum','blue','mono']) as MapPalette)
  const layouts=useWorkspaceLayouts(), mapLayout=layouts.book.maps.current
@@ -381,6 +384,7 @@ function App(){
  <header className="studioHeader" data-studio-chrome="header">
   <StudioBrand/><StudioNav area={workspaceArea} go={goArea}/>
   <div className="studioHeaderRight">
+   <KlineConnect id={id} bytes={bytes} onStatus={setKlineStatus} apply={(mapId,data)=>{const map=maps[mapId-1];if(!map||data.length!==map.rows*map.cols||!data.every(v=>Number.isInteger(v)&&v>=0&&v<=255))throw Error("Неполное тело карты");setBytes(previous=>{const next=previous.slice();next.set(data,map.dataAddr);return next})}}/>
    <LayoutMenu area={workspaceArea} layouts={layouts}/>
    <div className="panelTools studioDisplayTools" role="group" aria-label="Панели карт">
    {['Каталог карт','График каналов','Приборы VM'].map((name,i)=><button key={name} title={name} aria-label={name} aria-pressed={i===0?catalogVisible:i===1?plotShown:metersVisible} disabled={i!==1&&mapLayout.view==='focus'} onClick={()=>changeLayoutPanel(i)}><Glyph d={'M2 3h16v14H2Z '+['M8 3v14M4 6h2M4 9h2M4 12h2','M2 12h16M4 9l4-3 4 3 4-4','M12 3v14M14 6h2M14 9h2M14 12h2'][i]}/></button>)}
@@ -411,7 +415,7 @@ function App(){
    <button aria-label="Лаборатория карты" onClick={()=>panel('Лаборатория карты')}>Лаборатория</button>
    <button className="experimentBtn" onClick={()=>panel('Поправки по смеси')}>Поправки по смеси</button>
   </div>
-  <div className="space"/><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
+  <Kw71Connect/><div className="space"/><button className={changed.length?'gold':''} onClick={()=>panel('Правки')}>Правки · {changed.length}</button>
  </nav>
  <ArchiveLogger visible={archiveOpen} onLocate={openArchiveCell}/>
  <div hidden={archiveOpen} className={'desk workspaceDesk'+(catalogVisible?'':' noTree')+(plotShown?'':' noPlot')+(metersVisible?'':' noMeters')}
@@ -509,7 +513,7 @@ function App(){
    <div className="hist">{view.history.length?<><small>{f?'Последние события':'История сеанса'} · {view.run?.slice(0,8)}</small>{view.history.map(([a,t,pc,addr,v],i)=><button key={i} title={'PC '+hex(pc)+' · Такт '+t} onClick={()=>openCell(addr-32768)}><code>{maps[a-1].tag}</code><span>{hex(addr)}</span><b>{v}</b></button>)}</>:<p>Здесь появятся фактические чтения виртуального 405.</p>}</div></div>
   </aside>
  </div>
- <footer className="studioFooter"><StudioStatus state={mainState} changes={changed.length} compare={compare} dirty={dirty}/>
+ <footer className="studioFooter"><span className="klineFooter" role="status">{klineStatus}</span><StudioStatus state={mainState} changes={changed.length} compare={compare} dirty={dirty}/>
   {diagActive&&<button type="button" className="studioDiagActive" data-diagnostic-workspace="active" onClick={()=>goArea('diagnostics')}>{diagPhase==='WAIT'?'DIS · операция выполняется':diagnosticsOpen?'DIS · сеанс открыт':'Вернуться: DIS · сеанс открыт'}</button>}
  </footer>
  {note&&<div className="toast" role="status" onClick={()=>notify('')}>{note}</div>}

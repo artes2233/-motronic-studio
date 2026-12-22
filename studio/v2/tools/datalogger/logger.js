@@ -110,15 +110,76 @@
     });
     return done('Studio F0FC JSON · окно 40 мс',run,doc.source,native?[...FUEL_CH,...WORD_CH]:FUEL_CH,samples,counts);
   }
+  function widebandJson(doc){
+    need(doc.timeUnit==='ms'&&['HOST_MONOTONIC_MS','MODEL_MONOTONIC_MS'].includes(doc.clock),'Нет часов ШДК');
+    need(typeof doc.runId==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(doc.runId),'Нет run ШДК');
+    const model=doc.telemetrySource==='VIRTUAL_BENCH',physical=doc.telemetrySource==='ZEROCAL_AA55';
+    need(model||physical||doc.telemetrySource==='UNAVAILABLE','Источник телеметрии ШДК');
+    need(model?doc.clock==='MODEL_MONOTONIC_MS':doc.clock==='HOST_MONOTONIC_MS','Часы не соответствуют источнику');
+    const expected=model?'SYNTHETIC_WIDEBAND':'AEM_30_0300_SERIAL';
+    const points=new Map();
+    function row(ms){ms=num(ms,'Время ШДК',0);if(!points.has(ms))points.set(ms,{clock:ms/1000,vals:{},maxGap:.5,exactOnly:true});return points.get(ms);}
+    need(Array.isArray(doc.frames)&&doc.frames.length<=MAX_ROWS,'Кадры ШДК');
+    let prior=-1;
+    for(const f of doc.frames){
+      need(f.runId===doc.runId&&f.source===doc.telemetrySource&&f.timeMs>prior,'Чужой/неупорядоченный кадр ШДК');prior=f.timeMs;
+      // AA55 without proven scales exports null physical channels; keep them empty, never 0.
+      const p=row(f.timeMs);p.vals.rpm=optional(f.rpm,'RPM',0,10000);p.vals.load=optional(f.load,'Нагрузка',0,100);
+      p.vals.coolant=optional(f.coolant,'ОЖ',-50,150);p.vals.throttle=optional(f.throttle,'Дроссель',0,100);
+      p.vals.narrowbandV=optional(f.narrowbandVolts,'УДК В',0,5);p.vals.o2Integrator=optional(f.o2Integrator,'O2 integrator',0,65535,true);
+    }
+    const observations=doc.rawReadings??doc.measurements;
+    need(Array.isArray(observations)&&observations.length<=MAX_ROWS,'Замеры ШДК');prior=-1;
+    for(const m of observations){
+      need(m.source===expected,'Смешан источник ШДК');
+      const raw=doc.rawReadings!==undefined,ms=raw?m.observedMs:m.startMs;
+      need(ms>prior,'Не возрастают часы замеров ШДК');prior=ms;
+      const p=row(ms);let value=null;
+      if(raw){
+        if(m.quality==='VALID'){
+          const age=ms-num(m.receivedMs,'Получение ШДК',0),ttl=num(m.staleMs??1000,'TTL ШДК',100,10000);
+          need(age>=0&&age<=ttl,'Устаревший замер ШДК');value=num(m.lambda,'ШДК λ',.55,2);
+        }
+      }else{
+        need(m.runId===doc.runId&&m.unit==='lambda'&&m.quality==='VALID','Контракт замера ШДК');value=num(m.value,'ШДК λ',.55,2);
+      }
+      p.vals.widebandLambda=value;
+    }
+    const samples=[...points.values()].sort((a,b)=>a.clock-b.clock).map((p,slot)=>({...p,slot}));bounded(samples);
+    const layer=model?'Модель · синтетический ШДК':'Архив · заявленный AEM serial';
+    const channels=[ch('widebandLambda','AEM · λ','λ',layer),ch('narrowbandV','Штатный узкополосный','В',model?'Модель':'ЭБУ · напряжение, если доступно'),
+      ch('o2Integrator','O₂ integrator','RAW16',model?'Модель':'ЭБУ · AA55'),ch('rpm','Обороты','об/мин',layer),ch('load','Нагрузка','%',layer),ch('throttle','Дроссель','%',layer),ch('coolant','ОЖ','°C',layer)];
+    return done('Studio Wideband JSON · точки без интерполяции',doc.runId,model?'MODEL_WIDEBAND':'WIDEBAND_LIVE',channels,samples);
+  }
+// DME31.prg e92eeb2b994374e2b6621f5ae73211724488f38ccac21206eea9a2353e5ee47b; T_NTC @43747, display conventions only.
+  const KW71_NTC=[194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194,185,185,185,185,178,178,178,178,172,172,172,172,167,167,167,167,162,162,162,162,157,157,157,157,153,153,153,153,150,150,150,150,146,146,146,146,143,143,143,143,140,140,140,140,138,138,138,138,135,135,135,135,133,133,133,133,130,130,130,130,128,128,128,128,126,126,126,126,124,124,124,124,122,122,122,122,120,120,120,120,119,119,119,119,117,117,117,117,115,115,115,115,114,114,114,114,112,112,112,112,111,111,111,111,110,110,110,110,108,108,108,108,107,107,107,107,106,106,106,106,104,104,104,104,103,103,103,103,102,102,102,102,101,101,101,101,100,100,100,100,99,99,99,99,98,98,98,98,97,97,97,97,96,96,96,96,95,95,95,95,94,94,94,94,93,93,93,93,92,92,92,92,91,91,91,91,90,90,90,90,89,89,89,89,88,88,88,88,87,87,87,87,86,86,86,86,86,86,86,86,85,85,85,85,84,84,84,84,83,83,83,83,82,82,82,82,82,82,82,82,81,81,81,81,80,80,80,80,80,80,80,80,79,79,79,79,78,78,78,78,77,77,77,77,77,77,77,77,76,76,76,76,75,75,75,75,75,75,75,75,74,74,74,74,73,73,73,73,73,73,73,73,72,72,72,72,71,71,71,71,71,71,71,71,70,70,70,70,70,70,70,70,69,69,69,69,68,68,68,68,68,68,68,68,67,67,67,67,67,67,67,67,66,66,66,66,66,66,66,66,65,65,65,65,64,64,64,64,64,64,64,64,63,63,63,63,63,63,63,63,62,62,62,62,62,62,62,62,61,61,61,61,60,60,60,60,60,60,60,60,60,60,60,60,59,59,59,59,59,59,59,59,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,56,56,56,56,56,56,56,56,55,55,55,55,55,55,55,55,54,54,54,54,54,54,54,54,53,53,53,53,53,53,53,53,52,52,52,52,52,52,52,52,51,51,51,51,51,51,51,51,50,50,50,50,50,50,50,50,49,49,49,49,49,49,49,49,48,48,48,48,48,48,48,48,47,47,47,47,47,47,47,47,47,47,47,47,46,46,46,46,46,46,46,46,45,45,45,45,45,45,45,45,44,44,44,44,44,44,44,44,43,43,43,43,43,43,43,43,43,43,43,43,42,42,42,42,42,42,42,42,41,41,41,41,41,41,41,41,40,40,40,40,40,40,40,40,39,39,39,39,39,39,39,39,39,39,39,39,38,38,38,38,38,38,38,38,37,37,37,37,37,37,37,37,36,36,36,36,36,36,36,36,35,35,35,35,35,35,35,35,35,35,35,35,34,34,34,34,34,34,34,34,33,33,33,33,33,33,33,33,32,32,32,32,32,32,32,32,31,31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,29,29,29,29,29,29,29,29,28,28,28,28,28,28,28,28,27,27,27,27,27,27,27,27,26,26,26,26,26,26,26,26,26,26,26,26,25,25,25,25,25,25,25,25,24,24,24,24,24,24,24,24,23,23,23,23,23,23,23,23,22,22,22,22,22,22,22,22,21,21,21,21,21,21,21,21,20,20,20,20,20,20,20,20,19,19,19,19,19,19,19,19,19,19,19,19,18,18,18,18,18,18,18,18,17,17,17,17,17,17,17,17,16,16,16,16,16,16,16,16,15,15,15,15,14,14,14,14,14,14,14,14,13,13,13,13,13,13,13,13,12,12,12,12,12,12,12,12,11,11,11,11,11,11,11,11,10,10,10,10,10,10,10,10,9,9,9,9,9,9,9,9,8,8,8,8,7,7,7,7,7,7,7,7,6,6,6,6,6,6,6,6,5,5,5,5,4,4,4,4,4,4,4,4,3,3,3,3,2,2,2,2,2,2,2,2,1,1,1,1,0,0,0,0,0,0,0,0,-1,-1,-1,-1,-2,-2,-2,-2,-3,-3,-3,-3,-3,-3,-3,-3,-4,-4,-4,-4,-5,-5,-5,-5,-6,-6,-6,-6,-6,-6,-6,-6,-7,-7,-7,-7,-8,-8,-8,-8,-9,-9,-9,-9,-10,-10,-10,-10,-11,-11,-11,-11,-12,-12,-12,-12,-13,-13,-13,-13,-14,-14,-14,-14,-15,-15,-15,-15,-16,-16,-16,-16,-17,-17,-17,-17,-18,-18,-18,-18,-20,-20,-20,-20,-21,-21,-21,-21,-22,-22,-22,-22,-24,-24,-24,-24,-25,-25,-25,-25,-27,-27,-27,-27,-29,-29,-29,-29,-31,-31,-31,-31,-33,-33,-33,-33,-35,-35,-35,-35,-38,-38,-38,-38,-41,-41,-41,-41,-45,-45,-45,-45,-49,-49,-49,-49,-56,-56,-56,-56,-65,-65,-65,-65];
+  function stockJson(doc){
+    need(doc.schema==='studio-stock-kw71/v1'&&doc.source==='STOCK_KW71'&&doc.clock==='host monotonic ms'&&doc.hardware==='UNVERIFIED_ON_HARDWARE','Неверный профиль KW71');
+    const units={rpm:'1/min',loadMs:'ms',ignition:'Grad KW',mafVolts:'V',tpsVolts:'V',batteryVolts:'V',narrowbandVolts:'V',intake:'Grad C',coolant:'Grad C'};
+    const channels=Object.entries(units).map(([k,u])=>ch(k,k,u,'STOCK_KW71 · DME31.prg'));
+    const samples=bounded(doc.samples).map(s=>{
+      need(s.source==='STOCK_KW71'&&s.provenance==='DME31.prg'&&s.quality==='DME31_PRG_DISPLAY_UNCALIBRATED'&&Object.hasOwn(units,s.key)&&s.unit===units[s.key],'Неизвестный канал / источник KW71');
+      need(typeof s.payloadHex==='string'&&/^[0-9a-f]{4}$/.test(s.payloadHex),'RAW KW71');
+      const raw=num(s.raw,'raw',0,['rpm','loadMs','ignition'].includes(s.key)?255:1023,true);
+      need(raw===(['rpm','loadMs','ignition'].includes(s.key)?parseInt(s.payloadHex.slice(0,2),16):parseInt(s.payloadHex,16)),'RAW payload не совпадает');
+      const scale={rpm:[40,0],loadMs:[.05,0],ignition:[-.75,78],mafVolts:[.003175,1.899],tpsVolts:[.005,0],batteryVolts:[.017025,0],narrowbandVolts:[.00125,0]}[s.key];
+      const display=scale?raw*scale[0]+scale[1]:KW71_NTC[raw];
+      need(Math.abs(num(s.value,'display')-display)<1e-8,'Пересчёт не совпадает с DME31.prg');
+      const seq=num(s.sequence,'counter',3,255,true);need(seq%2===1,'Нечётный ответ KW71');
+      return pos((seq-3)/2,{clock:num(s.timeMs,'timeMs',0,Number.MAX_SAFE_INTEGER)/1000,vals:{[s.key]:display}});
+    });
+    need(samples.length<=127,'Лимит KW71');
+    return done('Stock KW71 JSON · раздельные блоки',ident(doc.run),'STOCK_KW71',channels,samples);
+  }
   function parse(text){
     need(typeof text==='string'&&text.length<=MAX_SIZE,'Файл больше допустимого размера');
-    if(text.trimStart().replace(/^\uFEFF/,'').startsWith('{'))return fuelJson(JSON.parse(text.replace(/^\uFEFF/,'')));
+    if(text.trimStart().replace(/^\uFEFF/,'').startsWith('{')){const doc=JSON.parse(text.replace(/^\uFEFF/,''));return doc.schema==='motronic.wideband.log.v1'?widebandJson(doc):doc.schema==='studio-stock-kw71/v1'?stockJson(doc):fuelJson(doc);}
     const {header,rows}=csv(text);
     if(header[0]==='run_id')return mapCsv(header,rows);
     if(header[0]==='source')return fuelCsv(header,rows);
     throw Error('Неизвестный формат: нужен Studio VM CSV или F0FC CSV/JSON');
   }
-  function continuous(a,b){return b.slot===a.slot+1&&b.t-a.t<=WINDOW*1.5+1e-9;}
+  function continuous(a,b){return b.slot===a.slot+1&&b.t-a.t<=(a.maxGap??WINDOW*1.5)+1e-9;}
   function at(run,t){
     if(!run||!Number.isFinite(t)||t<0||t>run.duration+1e-9)return null;
     const s=run.samples;let lo=0,hi=s.length;
@@ -126,7 +187,7 @@
     const a=s[lo-1],b=s[lo];
     if(b&&Math.abs(b.t-t)<1e-9)return b;
     if(a&&Math.abs(a.t-t)<1e-9)return a;
-    if(!a||!b||!continuous(a,b))return null;
+    if(!a||!b||a.exactOnly||!continuous(a,b))return null;
     const nearest=t-a.t<=b.t-t?a:b;
     return Math.abs(t-nearest.t)<=WINDOW/2+1e-9?nearest:null;
   }
@@ -151,6 +212,7 @@
     const issues=[];
     const signals={rpm:'Только модель в этом формате',telemetry:'Не экспортируется',dtc:'DTC отсутствуют в схеме, состояние ошибок неизвестно'};
     if(!run)return {issues,signals};
+    if(run.source==='STOCK_KW71')return {issues,signals:{rpm:'DME31.prg: RAM CD × 40, не калиброванный замер',telemetry:'Раздельные read-only KW71 блоки; между блоками неизвестно',dtc:'Память ошибок читается отдельно, отсутствие DTC из этого лога не следует'}};
     const vm=run.source==='VM', pair=run.source==='VM_PAIR';
     if(vm){signals.rpm='Модель и оценка по RAM CD × 40; нет отдельной квитанции RPM';signals.telemetry='Снимок RAM виртуального ЭБУ';}
     if(pair)signals.telemetry='Логические слова 6040, не импульсы форсунок';
@@ -172,6 +234,7 @@
       item('TELEMETRY_UNAVAILABLE',missing.start,missing.end,'В этих окнах нет слова 6040.',{side});
       waiting[side]=null;
     };
+    if(run.source==='WIDEBAND_LIVE'||run.source==='MODEL_WIDEBAND'){signals.rpm=run.source==='MODEL_WIDEBAND'?'Модель':'Архив AA55; не проверен физически';signals.telemetry='Точки AEM λ, УДК В и O2 integrator раздельно; нет интерполяции';return {issues,signals};}
     if(!vm&&!pair)item('TELEMETRY_UNAVAILABLE',run.samples[0],run.samples.at(-1),'Экспорт только модели: нет данных ЭБУ.',{});
     for(let i=0;i<run.samples.length;i++){
       const a=run.samples[i-1],b=run.samples[i], gap=a&&!continuous(a,b);

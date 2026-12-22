@@ -28,3 +28,5 @@ export type MixtureReport={
   cells:MixtureCell[]
 }
 export function proposeOffline(input:unknown):MixtureReport
+
+export function proposeLive(input:unknown):Omit<MixtureReport,"schema"|"mode"|"cells"> & {schema:"motronic.autotune.live.v1";mode:"LIVE_REVIEW";cells:(Omit<MixtureCell,"sources"> & {sources:string[]})[]}

@@ -20,14 +20,28 @@ internal sealed class StudioHost : IDisposable {
  readonly TcpListener server=new TcpListener(IPAddress.Loopback,0);
  readonly Stopwatch clock=Stopwatch.StartNew();
  readonly object gate=new object();
+ AemWideband wideband;
  R3SandboxProfile profile; MapMonitor monitor;
+ KlineConnection kline; long lastKlinePoll;
+ readonly Func<string,KlineConnection> createKline;
+ readonly Func<string,int,bool,IKw71Port> createKw71Port;
+ string klinePort="",kw71Port="";
+ internal StudioHost(Func<string,KlineConnection> factory=null,Func<string,int,bool,IKw71Port> kw71Factory=null){
+  createKline=factory??(path=>new KlineConnection(path));
+  createKw71Port=kw71Factory??((name,rate,echo)=>new Kw71KklPort(name,rate,echo));
+ }
+ string KlinePortInUse(){return kline!=null&&kline.Active?klinePort:"";}
+ string Kw71PortInUse(){return stockKw71!=null&&stockKw71.Active?kw71Port:"";}
+ string AemPortInUse(){return wideband==null?"":wideband.Port;}
  Dme31WinSession diag; long lastDiagPoll;
+ Kw71Session stockKw71; long lastKw71Poll;
  Task worker; CancellationTokenSource stop;
  string origin,html;
  long lastPoll;volatile bool closing;
  internal string Url{get{return origin+"/";}}
  internal string Key{get{return ticket;}}
  internal void Open(){
+  wideband=new AemWideband(()=>clock.ElapsedMilliseconds);
   html=File.ReadAllText(Path.Combine(root,"Studio.html"),Encoding.UTF8);
   Data.Need(html.Contains("__MOTRONIC_LOCAL__"),"Отсутствует шаблон Studio 2.0");
   html=html.Replace("__MOTRONIC_LOCAL__",ticket);
@@ -43,13 +57,20 @@ internal sealed class StudioHost : IDisposable {
      ThreadPool.QueueUserWorkItem(x=>{using(client)try{Serve(client);}catch(IOException){}catch(SocketException){}catch(Exception ex){Debug.WriteLine(ex.Message);}});
     }else Thread.Sleep(12);
     lock(gate){
+     if(wideband!=null)wideband.Expire();
      if(monitor!=null&&worker!=null&&!worker.IsCompleted&&clock.ElapsedMilliseconds-lastPoll>30000)monitor.RequestStop("frontend_inactive_30s");
      if(diag!=null&&diag.Active&&clock.ElapsedMilliseconds-lastDiagPoll>30000)diag.End();
+     if(kline!=null&&kline.Active&&clock.ElapsedMilliseconds-lastKlinePoll>30000)kline.Dispose();
+     if(stockKw71!=null&&stockKw71.Active){
+      if(clock.ElapsedMilliseconds-lastKw71Poll>5000)stockKw71.Dispose();else stockKw71.Tick();
+     }
     }
    }catch(Exception){if(!closing)Thread.Sleep(80);}
   }
  }
  void Start(bool paired=false,int iacHypothesis=0,bool coupled=false,bool geometricCatch=false,B25Prestart initial=null,bool v3AirFilm=false,bool v3Lg1=false){
+  Data.Need(kline==null||!kline.Active,"Сначала отключите K-line");
+  Data.Need(stockKw71==null||!stockKw71.Active,"Сначала отключите STOCK KW71");
   Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
   Data.Need(worker==null||worker.IsCompleted,"Сначала завершите текущий сеанс");
   var stock=new Catalog(Path.Combine(root,"data","catalog.json")).Open(Path.Combine(root,"runtime-win","7951.bin"));
@@ -82,7 +103,50 @@ internal sealed class StudioHost : IDisposable {
  internal string Dispatch(string op){
   lock(gate){
    Data.Need(!closing,"Выход");
+   // Independent second COM port: only explicit authenticated UI connect opens it.
+   if(op.StartsWith("wideband/",StringComparison.Ordinal)){
+    if(wideband==null)wideband=new AemWideband(()=>clock.ElapsedMilliseconds);
+    var w=op.Split('/');
+    if(w.Length>2&&w[1]=="connect")SessionGuard.PortFree("aem",w[2],KlinePortInUse(),Kw71PortInUse(),"");
+    return wideband.Dispatch(op);
+   }
+   if(op.StartsWith("kline/",StringComparison.Ordinal)) {
+    Data.Need(worker==null||worker.IsCompleted,"Сначала завершите VM");
+    Data.Need(diag==null||!diag.Active,"Сначала завершите диагностику");
+    var k=op.Substring(6).Split('/');bool connecting=k[0]=="connect";
+    if(connecting){
+     // Mirror of the KW71 guard: one ECU session on the K-line at a time.
+     Data.Need(stockKw71==null||!stockKw71.Active,"Сначала отключите STOCK KW71");
+     if(k.Length>2&&k[1]=="ecu")SessionGuard.PortFree("kline",k[2],"",Kw71PortInUse(),AemPortInUse());
+    }
+    if(kline==null)kline=createKline(root);
+    var result=kline.Dispatch(k);
+    if(connecting&&kline.Active)klinePort=k.Length>2&&k[1]=="ecu"?SessionGuard.Norm(k[2]):"";
+    lastKlinePoll=clock.ElapsedMilliseconds;return Data.Json().Serialize(result);
+   }
+   if(op.StartsWith("kw71/",StringComparison.Ordinal)){
+    var a=op.Split('/');
+    if(a.Length==6&&a[1]=="connect"&&(a[4]=="echo"||a[4]=="noecho")&&a[5]=="idle"){
+     Data.Need((worker==null||worker.IsCompleted)&&(diag==null||!diag.Active),"Сначала завершите VM/диагностику");
+     Data.Need(stockKw71==null||!stockKw71.Active,"KW71 уже подключён");
+     Data.Need(kline==null||!kline.Active,"Сначала отключите K-line");
+     SessionGuard.PortFree("kw71",a[2],KlinePortInUse(),"",AemPortInUse());
+     int baud=int.Parse(a[3],CultureInfo.InvariantCulture);
+     if(stockKw71!=null)stockKw71.Dispose();
+     stockKw71=Kw71Connect.Open(rate=>createKw71Port(a[2].ToUpperInvariant(),rate,a[4]=="echo"),baud,true);kw71Port=SessionGuard.Norm(a[2]);
+     lastKw71Poll=clock.ElapsedMilliseconds;return Data.Json().Serialize(stockKw71.View());
+    }
+    Data.Need(a.Length==3&&stockKw71!=null&&a[2]==stockKw71.Run,"Неверный сеанс KW71");
+    lastKw71Poll=clock.ElapsedMilliseconds;
+    if(a[1]=="end")stockKw71.Dispose();
+    else if(a[1]=="log")return Data.Json().Serialize(stockKw71.Export());
+    else if(a[1]=="faults"){try{stockKw71.ReadFaults();}catch(IOException){}}
+    else Data.Need(a[1]=="state","Неизвестная read-only операция KW71");
+    return Data.Json().Serialize(stockKw71.View());
+   }
    if(op=="diag/start"){
+    Data.Need(kline==null||!kline.Active,"Сначала отключите K-line");
+    Data.Need(stockKw71==null||!stockKw71.Active,"Сначала отключите STOCK KW71");
     Data.Need(worker==null||worker.IsCompleted,"Сначала завершите сеанс карт");
     Data.Need(diag==null||!diag.Active,"Диагностика уже работает");
     if(diag!=null){diag.Dispose();diag=null;}
@@ -172,7 +236,7 @@ internal sealed class StudioHost : IDisposable {
    if(first.Length!=3||"http://"+get("Host")!=origin)return;
    string status="200 OK",type="application/json",msg;
    if(first[0]=="GET"&&first[1]=="/"){type="text/html";msg=html;}
-   else if(first[0]=="POST"&&get("Origin")==origin&&get("X-Studio")==ticket&&Regex.IsMatch(first[1],@"^/api/[a-z0-9/]{2,90}$")){
+   else if(first[0]=="POST"&&get("Origin")==origin&&get("X-Studio")==ticket&&Regex.IsMatch(first[1],@"^/api/[a-z0-9/]{2,4096}$")){
     try{msg=Dispatch(first[1].Substring(5));}catch(Exception e){status="400 Bad Request";msg=Data.Json().Serialize(new{error=e.Message});}
    }else{status="404 Not Found";msg="{}";}
    byte[] b=Encoding.UTF8.GetBytes(msg);
@@ -183,31 +247,34 @@ internal sealed class StudioHost : IDisposable {
  public void Dispose(){
   closing=true;server.Stop();
   lock(gate){
+   if(wideband!=null)wideband.Dispose();
    if(monitor!=null)monitor.RequestStop("host_close");
    if(worker!=null&&!worker.Wait(1800)){stop.Cancel();worker.Wait();}
    if(stop!=null)stop.Dispose();
    if(diag!=null){diag.Dispose();diag=null;}
+   if(kline!=null)kline.Dispose();
+   if(stockKw71!=null){stockKw71.Dispose();stockKw71=null;}
    if(profile!=null)Data.Need(profile.Cleanup(),"Windows не подтвердила удаление временного профиля");
   }
  }
 #if !SYNTHETIC
- [STAThread]static void Main(){
+ [STAThread]static int Main(string[] args){
   Application.EnableVisualStyles();
+  Application.SetCompatibleTextRenderingDefault(false);
   try{
-   using(var svc=new StudioHost()){
-    svc.Open();
-    using(var form=new Form{Text="Motronic Studio 2.0  •  B25",Width=480,Height=202,StartPosition=FormStartPosition.CenterScreen,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedSingle}){
-     var label=new Label{Left=18,Top=16,Width=430,Height=38,Text="Локальное окно Studio запущено. Для завершения сеанса и удаления временного профиля закройте это окно."};
-     var url=new TextBox{Left=18,Top=60,Width=420,Text=svc.Url,ReadOnly=true};
-     var launch=new Button{Text="Открыть Studio",Left=18,Top=98,Width=200,Height=34};
-     var quit=new Button{Text="Завершить и выйти",Left=238,Top=98,Width=200,Height=34};
-     launch.Click+=(s,e)=>{try{Process.Start(new ProcessStartInfo(svc.Url){UseShellExecute=true});}catch{MessageBox.Show("Откройте адрес в браузере вручную");}};
-     quit.Click+=(s,e)=>form.Close();
-     form.Controls.AddRange(new Control[]{label,url,launch,quit});form.Shown+=(s,e)=>launch.PerformClick();
-     Application.Run(form);
+   using(var instance=new StudioInstance()){
+    if(!instance.IsFirst){instance.Activate();return 0;}
+    using(var svc=new StudioHost()){
+     svc.Open();
+     using(var form=new StudioWindow(svc.Url,args)){
+      instance.Attach(form);
+      Application.Run(form);
+      if(form.SmokeFailed)return 2;
+     }
     }
    }
-  }catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message,"Motronic Studio");}
+   return 0;
+  }catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message,"Motronic Studio");return 1;}
  }
 #endif
 }
