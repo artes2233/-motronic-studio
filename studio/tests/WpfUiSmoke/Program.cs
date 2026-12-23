@@ -11,6 +11,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Xml;
 using System.Xml.Linq;
@@ -40,6 +41,7 @@ internal static class Program
     };
 
     private static bool _layoutOnly;
+    private static string? _previewDirectory;
     private static readonly Dictionary<Window, WorkspaceLayout> Layouts = new();
     private static readonly Dictionary<Window, int> LastNavigation = new();
     private static readonly string[] NavNames = { "TabTuneBtn", "TabLogBtn", "TabDiagBtn", "TabDiffBtn" };
@@ -47,8 +49,9 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        _layoutOnly = args.SequenceEqual(new[] { "--layout-only" });
-        if (args.Length != 0 && !_layoutOnly) { Console.Error.WriteLine("Expected no arguments or --layout-only"); return 2; }
+        bool preview = args.Length == 3 && args[0] == "--layout-only" && args[1] == "--preview-dir" && !string.IsNullOrWhiteSpace(args[2]);
+        _layoutOnly = args.SequenceEqual(new[] { "--layout-only" }) || preview;
+        if (args.Length != 0 && !_layoutOnly) { Console.Error.WriteLine("Expected no arguments, --layout-only, or --layout-only --preview-dir PATH"); return 2; }
         Console.WriteLine(_layoutOnly ? "MODE: WPF_LAYOUT_ONLY (no visible windows)" : "MODE: NATIVE_WINDOW (strict readiness)");
         string directory = Path.Combine(Path.GetTempPath(), "MotronicWpfUiSmoke-" + Guid.NewGuid().ToString("N"));
         string preferences = Path.Combine(directory, "layout.xml");
@@ -57,12 +60,18 @@ internal static class Program
         try
         {
             Directory.CreateDirectory(directory);
+            if (preview)
+            {
+                _previewDirectory = Path.GetFullPath(args[2]);
+                Directory.CreateDirectory(_previewDirectory);
+            }
             app.Resources.MergedDictionaries.Add((ResourceDictionary)LoadPresentation("InstrumentPaper.source.xaml", false));
             window = Open(preferences);
             VerifyDefault(window);
             Check(LastNavigation[window] == 0 && !File.Exists(preferences), "first startup routes to maps without rewriting preferences");
             Resize(window, 1024, 640);
             Resize(window, 1500, 880);
+            CaptureMainPreview(window, "01-maps-default-isolated-no-data.png");
             VerifyFocus(window);
             var mapScroll = Find<ScrollViewer>(window, "CalTableScroll");
             Check(mapScroll.Focusable && mapScroll.IsTabStop && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(mapScroll)), "table has explicit keyboard focus target");
@@ -219,6 +228,67 @@ internal static class Program
         }
     }
 
+
+    private static void CaptureMainPreview(Window w, string name)
+    {
+        if (_previewDirectory == null) return;
+        // Existing presentation labels clarify that this is a neutral XAML-only preview.
+        // Do not fill the empty catalog/table/gauges/plot placeholders or start any source.
+        var banner = Find<TextBlock>(w, "PlantStateText");
+        var catalog = Find<TextBlock>(w, "BinStatusText");
+        string priorBanner = banner.Text, priorCatalog = catalog.Text;
+        try
+        {
+            banner.Text = "Изолированный WPF-просмотр · без подключения, модели и измерений";
+            catalog.Text = "BIN/XDF не загружены · таблица пуста";
+            CapturePreview(w, name);
+        }
+        finally
+        {
+            banner.Text = priorBanner;
+            catalog.Text = priorCatalog;
+            MeasureContent(w, "restore preview-only labels");
+        }
+    }
+
+    private static void CapturePreview(Window w, string name)
+    {
+        if (_previewDirectory == null) return;
+        Check(_layoutOnly && !w.IsVisible && PresentationSource.FromVisual(w) == null,
+            "preview must use an unshown WPF view without a presentation source");
+        MeasureContent(w, "capture " + name);
+        var content = (FrameworkElement)w.Content;
+        int width = checked((int)Math.Ceiling(content.ActualWidth));
+        int height = checked((int)Math.Ceiling(content.ActualHeight));
+        Check(width > 0 && height > 0 && width <= 4096 && height <= 4096, "bounded preview dimensions");
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(content);
+        // A blank or uniform offscreen render is not a screenshot. Fail rather than fake one.
+        int stride = checked(width * 4);
+        byte[] pixels = new byte[checked(stride * height)];
+        bitmap.CopyPixels(pixels, stride, 0);
+        var colors = new HashSet<int>();
+        int opaque = 0;
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            if (pixels[i + 3] >= 250) ++opaque;
+            if (colors.Count < 128 && pixels[i + 3] >= 250)
+                colors.Add(pixels[i] | pixels[i + 1] << 8 | pixels[i + 2] << 16);
+        }
+        Check(opaque > width * height / 2 && colors.Count >= 32, "offscreen render missing or uniform: " + name);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var encoded = new MemoryStream();
+        encoder.Save(encoded);
+        byte[] png = encoded.ToArray();
+        Check(png.Length > 8 && png.Take(8).SequenceEqual(new byte[] { 137,80,78,71,13,10,26,10 }),
+            "valid PNG signature: " + name);
+        string path = Path.Combine(_previewDirectory, name);
+        using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            output.Write(png, 0, png.Length);
+        Console.WriteLine($"PREVIEW: {name} ({width}x{height}, isolated XAML, no device/model)");
+    }
+
     private static void VerifyLocalBackup(string directory)
     {
         string folder = Path.Combine(directory, "neutral-backup");
@@ -273,7 +343,20 @@ internal static class Program
         // Fail closed on unexpected namespace, embedded code, model/control or external dictionary.
         foreach (var el in root.DescendantsAndSelf())
         {
-            Check(el.Name.Namespace == P && Visuals.Contains(el.Name.LocalName.Split('.')[0]), "presentation-only element " + el.Name);
+            // The new named-diagnostic list is a neutral ItemsControl with an empty data template.
+            // Permit only this exact visual subtree; do not globally admit arbitrary item controls,
+            // templates or data providers into the isolated XAML loader.
+            bool namedList = el.Name == P + "ItemsControl" && (string?)el.Attribute(X + "Name") == "NamedDiagnosticRows" &&
+                el.Attribute("ItemsSource") == null && el.Attribute("DataContext") == null &&
+                el.Elements().Select(x => x.Name).SequenceEqual(new[] { P + "ItemsControl.ItemTemplate" });
+            bool namedTemplateProperty = el.Name == P + "ItemsControl.ItemTemplate" &&
+                el.Parent?.Name == P + "ItemsControl" && (string?)el.Parent.Attribute(X + "Name") == "NamedDiagnosticRows" &&
+                el.Elements().Select(x => x.Name).SequenceEqual(new[] { P + "DataTemplate" });
+            bool namedTemplate = el.Name == P + "DataTemplate" && el.Parent?.Name == P + "ItemsControl.ItemTemplate" &&
+                el.Parent.Parent?.Name == P + "ItemsControl" && (string?)el.Parent.Parent.Attribute(X + "Name") == "NamedDiagnosticRows" &&
+                !el.HasAttributes && el.Elements().Select(x => x.Name).SequenceEqual(new[] { P + "Border" });
+            Check(el.Name.Namespace == P && (Visuals.Contains(el.Name.LocalName.Split('.')[0]) || namedList || namedTemplateProperty || namedTemplate),
+                "presentation-only element " + el.Name);
             foreach (var a in el.Attributes())
             {
                 if (a.IsNamespaceDeclaration)
@@ -323,6 +406,10 @@ internal static class Program
             }
             Check(MeasuredVisible(Find<FrameworkElement>(w, "GaugeStrip")), "gauges arranged and visible within view");
             Check(Find<TextBlock>(w, "DtcStatusText").Text.Contains("UNAVAILABLE"), "no diagnostic result is fabricated by isolated view");
+            var rows = Find<ItemsControl>(w, "NamedDiagnosticRows");
+            Check(rows.ItemsSource == null && rows.Items.Count == 0 &&
+                Find<TextBlock>(w, "NamedDiagnosticStatusText").Text.Contains("UNAVAILABLE"),
+                "isolated named diagnostic list remains empty and unavailable");
             return w;
         }
         catch { Layouts.Remove(w); LastNavigation.Remove(w); w.Close(); throw; }
@@ -348,6 +435,7 @@ internal static class Program
             Check(Find<TextBlock>(preview, "CoolantText").Text == "—", "no synthetic coolant");
             Check(!Find<FrameworkElement>(preview, "ModelActionsPanel").IsEnabled, "standalone preview has no model owner");
             Check(MeasuredVisible(Find<FrameworkElement>(preview, "Trend")), "placeholder trend area measured");
+            CapturePreview(preview, "03-engine-isolated-no-data.png");
         }
         finally
         {
@@ -412,6 +500,7 @@ internal static class Program
               charts.TranslatePoint(new Point(0,0), tune).X < table.TranslatePoint(new Point(0,0), tune).X &&
               table.TranslatePoint(new Point(0,0), tune).X < catalog.TranslatePoint(new Point(0,0), tune).X,
               "actual measured map layout places original central table between left charts and right catalog");
+        CaptureMainPreview(w, "02-maps-swapped-isolated-no-data.png");
         ResizeModule(w, "ChartColumn", "CatalogGrip", 285);
         ResizeModule(w, "CatalogColumn", "ChartGrip", 405);
         Check(SavedWidth(preferences, 0, 0) == 285 && SavedWidth(preferences, 0, 1) == 405,

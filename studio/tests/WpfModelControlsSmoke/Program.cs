@@ -487,6 +487,65 @@ internal static class Program
             chart.UpdateFrames(modelClock,-1,modelClock,LogViewOrigin.SavedModel);
             Check(chart.AOrigin==LogViewOrigin.SavedModel&&chart.AnalyzeModelA().SampleCount==3&&chart.CompareFrameCount==0,
                 "stored local recording remains distinct; B refuses non-imported direct MODEL frames");
+
+            // Optional playback is a presentation view of an explicit local
+            // recorded/imported log, never a current or recording MODEL mode.
+            Check(chart.CanPlayback,"explicit saved capture can be viewed");
+            Click(FindButton(panel,"▶ Просмотр записи"));
+            Check(chart.IsPlaybackRunning&&chart.ActiveCursorIndex==0,"saved playback starts at an existing frame");
+            chart.UpdateFrames(modelClock,-1,Array.Empty<TelemetryFrame>(),LogViewOrigin.RecordingModel);
+            Check(!chart.CanPlayback&&!chart.IsPlaybackRunning&&
+                !FindButton(panel,"▶ Просмотр записи").IsEnabled,"recording mode stops and disables playback");
+            chart.TogglePlayback();
+            Check(!chart.IsPlaybackRunning,"recording guard also enforced by chart action");
+
+            var gapPair=RoundTripPair(new[]{Frame(0,700),Frame(.1,900),Frame(1,1100),Frame(1.2,1300)},fixtureB);
+            chart.UpdateFrames(gapPair.A,-1,gapPair.B,LogViewOrigin.ImportedA);
+            Click(FindButton(panel,"▶ Просмотр записи"));
+            Check(chart.IsPlaybackRunning&&chart.ActiveCursorIndex==0&&
+                chart.TryGetCursor(out var pbStart)&&pbStart.SourceTag=="IMPORTED_MODEL",
+                "imported playback is explicitly nonlive and starts on real sample");
+            // Exercise the timer's deterministic advancement core through the
+            // actual WPF control; no dispatcher-clock timing assumptions.
+            chart.AdvancePlaybackBy(.05);
+            Check(chart.ActiveCursorIndex==0,"playback holds the first frame before the next timestamp");
+            chart.AdvancePlaybackBy(.05);
+            Check(chart.ActiveCursorIndex==1&&Eq(chart.CursorElapsed,.1),"playback reaches the actual next sample time");
+            chart.AdvancePlaybackBy(.6);
+            Check(chart.ActiveCursorIndex==1&&chart.PlaybackStatus.Contains("разрыв"),"playback holds cursor across a gap");
+            Click(FindButton(panel,"⏸ Пауза просмотра"));
+            chart.AdvancePlaybackBy(1);
+            Check(!chart.IsPlaybackRunning&&chart.ActiveCursorIndex==1,"paused presentation ignores advancement");
+            Click(FindButton(panel,"▶ Просмотр записи"));
+            chart.AdvancePlaybackBy(.31);
+            Check(chart.IsPlaybackRunning&&chart.ActiveCursorIndex==2&&Eq(chart.CursorElapsed,1),
+                "resume retains elapsed gap progress, selects actual next frame");
+            Click(next);
+            Check(!chart.IsPlaybackRunning&&chart.ActiveCursorIndex==3&&chart.FrameCount==4,
+                "manual frame step pauses without adding data");
+            Click(FindButton(panel,"■ К началу записи"));
+            Check(!chart.IsPlaybackRunning&&chart.ActiveCursorIndex==0,"stop returns to first actual sample");
+
+            Click(next);Click(start);Click(next);Click(end);
+            Check(chart.HasInterval&&chart.AnalyzeModelA().SampleCount==2,"selected playback interval contains two samples");
+            Click(FindButton(panel,"▶ Просмотр записи"));
+            Check(chart.IsPlaybackRunning&&chart.ActiveCursorIndex==1,"playback respects selected interval start");
+            chart.AdvancePlaybackBy(.95);
+            Check(!chart.IsPlaybackRunning&&chart.ActiveCursorIndex==2&&chart.HasInterval&&
+                chart.AnalyzeModelA().SampleCount==2&&chart.PlaybackStatus.Contains("завершён"),
+                "playback stops at actual interval end without changing analysis");
+            Click(FindButton(panel,"▶ Просмотр записи"));
+            chart.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent,chart));
+            Check(!chart.IsPlaybackRunning,"unloaded chart stops presentation timer");
+            Click(FindButton(panel,"▶ Просмотр записи"));
+            chart.UpdateFrames(onlyB.A,-1,singleB,LogViewOrigin.ImportedA);
+            Check(!chart.IsPlaybackRunning&&!chart.HasInterval&&chart.FrameCount==1,
+                "replacement clears playback and prior interval");
+            Click(FindButton(panel,"▶ Просмотр записи"));
+            Check(!chart.IsPlaybackRunning&&chart.ActiveCursorIndex==0&&chart.PrimaryIsB,
+                "B-only single-frame playback finishes without starting timer");
+            chart.UpdateFrames(modelClock,-1,Array.Empty<TelemetryFrame>(),LogViewOrigin.CurrentModel);
+            Check(!chart.CanPlayback&&!chart.IsPlaybackRunning,"current MODEL cannot start archived playback");
         }
         finally { w.Close(); }
     }

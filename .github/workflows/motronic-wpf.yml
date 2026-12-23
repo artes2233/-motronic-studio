@@ -78,6 +78,12 @@ jobs:
         timeout-minutes: 5
         run: dotnet run -c Release --project ../tests/WpfNamedDiagnosticsViewProbe/WpfNamedDiagnosticsViewProbe.csproj
 
+      - name: Render isolated WPF visual preview (optional, no device)
+        id: offscreen_preview
+        continue-on-error: true
+        timeout-minutes: 5
+        run: dotnet run -c Release --project ../tests/WpfUiSmoke/WpfUiSmoke.csproj -- --layout-only --preview-dir ./wpf-preview
+
       - name: Publish WPF (net8, exact source)
         run: |
           if (Test-Path -LiteralPath publish) { throw "Publish directory already exists; expected a clean isolated CI checkout" }
@@ -109,6 +115,14 @@ jobs:
             'qa=isolated WPF measure/handlers + pure MODEL clock + pure logger files + curve axis + named session contract fixtures + production WPF MODEL controls/handlers + local MODEL AutoTune scope fixtures + KB44 descriptive catalog + named diagnostic display fixtures',
             'qa-limit=displayed Window/ContentRendered/OS input NOT_RUN; full MainWindow and external source acceptance NOT_RUN'
           ) | Set-Content -Path publish/BUILD_INFO.txt -Encoding utf8
+
+      - name: Upload isolated WPF preview images
+        if: success() && steps.offscreen_preview.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotronicStudio-WPF-isolated-preview
+          path: studio/wpf/wpf-preview/*.png
+          if-no-files-found: error
 
       - name: Upload MotronicStudio.exe artifact
         uses: actions/upload-artifact@v4

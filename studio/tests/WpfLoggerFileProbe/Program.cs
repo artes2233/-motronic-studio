@@ -50,6 +50,21 @@ var outside=LogTimeline.VisibleSpan(bridge,.5,.8,f=>f.Rpm);
 Check(outside.First==outside.EndExclusive,"outside data interval remains empty");
 Check(LogTimeline.VisibleSpan(new[]{bridge[0]},0,.1,f=>f.Rpm)==(0,1),"single sample remains a marker");
 
+// Presentation playback never interpolates frames. The selected interval
+// is inclusive, and a telemetry gap holds the prior actual observation.
+Check(LogTimeline.PlaybackBounds(a,.11,.22)==(1,2),"playback uses actual indices of selected elapsed interval");
+Check(LogTimeline.PlaybackBounds(a,.12,.18)==(-1,-1),"no invented playback frame inside empty selection");
+Check(LogTimeline.PlaybackIndexAtOrBefore(a,0,2,.05)==0&&
+    LogTimeline.PlaybackIndexAtOrBefore(a,0,2,.15)==1,"playback advances only when an actual sample time is reached");
+Check(LogTimeline.PlaybackIndexAtOrBefore(a,1,2,0)==-1,"playback does not invent a frame before first selected sample");
+Check(LogTimeline.PlaybackIndexAtOrBefore(gap,0,1,.5)==0&&
+    LogTimeline.PlaybackIndexAtOrBefore(gap,0,1,LogTimeline.Elapsed(gap,1))==1,"playback holds the last actual frame across a long gap");
+Check(LogTimeline.PlaybackBounds(gap,-1,-.5)==(-1,-1)&&
+    LogTimeline.PlaybackBounds(gap,double.NaN,.5)==(-1,-1),"invalid or departed interval cannot start playback");
+Check(LogTimeline.PlaybackBounds(Array.Empty<TelemetryFrame>())==(-1,-1)&&
+    LogTimeline.PlaybackBounds(new[]{a[0]})==(0,0),"empty and single-frame playback spans");
+Check(LogTimeline.PlaybackIndexAtOrBefore(a,0,2,double.PositiveInfinity)==-1,"nonfinite playback position rejected");
+
 var logger=new SessionLogger();var initialRun=Guid.NewGuid();
 Check(!logger.Start(),"capture without a host-owned local run token is refused");
 Check(logger.Start(modelRunId:initialRun),"first bound start");

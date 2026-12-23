@@ -39,6 +39,32 @@ internal static class LogTimeline
         return gap>0&&gap<=0.5;
     }
 
+    // Local playback follows only existing chronological sample indices.
+    // It shares the selected elapsed interval with the analysis and never
+    // synthesizes a frame between observations. A gap holds its prior index.
+    internal static (int First,int Last) PlaybackBounds(IReadOnlyList<TelemetryFrame> data,
+        double? from=null,double? to=null)
+    {
+        if(data.Count==0)return(-1,-1);
+        double start=from??0,end=to??Elapsed(data,data.Count-1);
+        if(!double.IsFinite(start)||!double.IsFinite(end)||start>end)return(-1,-1);
+        const double epsilon=1e-9;
+        int lo=0,hi=data.Count;
+        while(lo<hi){int m=lo+(hi-lo)/2;if(Elapsed(data,m)<start-epsilon)lo=m+1;else hi=m;}
+        int first=lo;lo=0;hi=data.Count;
+        while(lo<hi){int m=lo+(hi-lo)/2;if(Elapsed(data,m)<=end+epsilon)lo=m+1;else hi=m;}
+        int last=lo-1;
+        return first<=last?(first,last):(-1,-1);
+    }
+    internal static int PlaybackIndexAtOrBefore(IReadOnlyList<TelemetryFrame> data,
+        int first,int last,double elapsed)
+    {
+        if(first<0||last<first||last>=data.Count||!double.IsFinite(elapsed))return -1;
+        int lo=first,hi=last+1;
+        while(lo<hi){int m=lo+(hi-lo)/2;if(Elapsed(data,m)<=elapsed)lo=m+1;else hi=m;}
+        return lo>first?lo-1:-1;
+    }
+
     // Render only original samples, extending the visible span by at most
     // one adjacent endpoint at either edge when that edge lies inside a
     // continuous, finite segment. The renderer clips the connecting line;

@@ -70,7 +70,10 @@ double[] State(M50B25PlantSource plant) => new[] { plant.ModelTimeSeconds, plant
     plant.ConstraintTorqueNm, plant.NetShaftTorqueNm, (double)plant.MotionState,
     plant.Running ? 1.0 : 0, plant.FanOn ? 1.0 : 0, plant.IacvLimited ? 1.0 : 0,
     plant.ModelCombustionPowerW, plant.ModelHeatInputW, plant.ModelHeatRejectionW,
-    plant.ModelNetHeatW, plant.ModelHeatConductanceWPerK };
+    plant.ModelNetHeatW, plant.ModelHeatConductanceWPerK, plant.ModelMetalC,
+    plant.ModelRadiatorC, plant.ModelStoredThermalEnergyJ, plant.ModelStoredThermalDeltaJ,
+    plant.ModelCumulativeHeatInputJ, plant.ModelCumulativeHeatRejectionJ,
+    plant.ModelThermalBalanceErrorJ, plant.ModelRadiatorFlowW };
 var atomic = new M50B25PlantSource();
 var atomicControl = new M50B25PlantSource();
 for (int i = 0; i < 5; i++) { Sample(atomic); Sample(atomicControl); }
@@ -110,19 +113,29 @@ void VerifyShaftStep(M50B25PlantSource plant, double beforeRpm)
         throw new Exception("MODEL shaft torque or RPM balance mismatch");
 }
 // Energy conservation is a numerical MODEL assertion, not measured engine calibration.
-void VerifyThermalStep(M50B25PlantSource plant, double beforeEct)
+void VerifyThermalStep(M50B25PlantSource plant, double beforeStoredJ)
 {
     double dt = M50B25PlantSource.SamplePeriodMilliseconds / 1000.0;
     double expectedNet = plant.ModelHeatInputW - plant.ModelHeatRejectionW;
-    double expectedRejection = (beforeEct - plant.AmbientC) * plant.ModelHeatConductanceWPerK;
-    double storedEnergyChange = (plant.EctC - beforeEct) * M50B25PlantSource.ModelThermalCapacityJPerK;
+    // Independently account for each node, not ECT × aggregate capacity.
+    double stored = ModelThermalNodes.MetalCapacityJPerK * plant.ModelMetalC +
+        ModelThermalNodes.CoolantCapacityJPerK * plant.EctC +
+        ModelThermalNodes.RadiatorCapacityJPerK * plant.ModelRadiatorC;
+    double storedEnergyChange = stored - beforeStoredJ;
+    double cumulativeNet = plant.ModelCumulativeHeatInputJ - plant.ModelCumulativeHeatRejectionJ;
     if (!new[] { plant.ModelHeatInputW, plant.ModelHeatRejectionW, plant.ModelNetHeatW,
-                 plant.ModelHeatConductanceWPerK, plant.ModelCombustionPowerW }.All(double.IsFinite) ||
+                 plant.ModelHeatConductanceWPerK, plant.ModelCombustionPowerW,
+                 plant.ModelMetalC, plant.EctC, plant.ModelRadiatorC, plant.ModelRadiatorFlowW,
+                 plant.ModelStoredThermalEnergyJ, plant.ModelStoredThermalDeltaJ,
+                 plant.ModelCumulativeHeatInputJ, plant.ModelCumulativeHeatRejectionJ,
+                 plant.ModelThermalBalanceErrorJ }.All(double.IsFinite) ||
         plant.ModelHeatInputW < 0 || plant.ModelCombustionPowerW < 0 || plant.ModelHeatConductanceWPerK <= 0 ||
         Math.Abs(plant.ModelNetHeatW - expectedNet) > 1e-8 ||
-        Math.Abs(plant.ModelHeatRejectionW - expectedRejection) > 1e-8 ||
-        Math.Abs(storedEnergyChange - expectedNet * dt) > 1e-6)
-        throw new Exception("MODEL thermal energy/heat-flow balance mismatch");
+        Math.Abs(plant.ModelStoredThermalEnergyJ - stored) > 1e-8 ||
+        Math.Abs(storedEnergyChange - expectedNet * dt) > 1e-6 ||
+        Math.Abs(plant.ModelStoredThermalDeltaJ - cumulativeNet) > 1e-3 ||
+        Math.Abs(plant.ModelThermalBalanceErrorJ) > 1e-3)
+        throw new Exception("MODEL three-node thermal energy/heat-flow balance mismatch");
 }
 
 // A current MODEL frame can retain finite nominal fields for old file formats,
@@ -218,8 +231,9 @@ var ambientHeating = new M50B25PlantSource();
 ambientHeating.SetColdStart(-20, 20);
 ambientHeating.Ignition = false;
 double beforeAmbientHeating = ambientHeating.EctC;
+double beforeAmbientStored = ambientHeating.ModelStoredThermalEnergyJ;
 Sample(ambientHeating);
-VerifyThermalStep(ambientHeating, beforeAmbientHeating);
+VerifyThermalStep(ambientHeating, beforeAmbientStored);
 Check(ambientHeating.ModelHeatInputW == 0 && ambientHeating.ModelHeatRejectionW < 0 &&
     ambientHeating.ModelNetHeatW > 0 && ambientHeating.EctC > beforeAmbientHeating,
     "MODEL warmer ambient supplies heat without combustion");
@@ -229,8 +243,9 @@ stoppedLoaded.SetColdStart(50, 20);
 stoppedLoaded.Ignition = false;
 stoppedLoaded.BrakeNm = M50B25PlantSource.MaximumBrakeNm;
 double beforeStopped = stoppedLoaded.EctC;
+double beforeStoppedStored = stoppedLoaded.ModelStoredThermalEnergyJ;
 Sample(stoppedLoaded);
-VerifyThermalStep(stoppedLoaded, beforeStopped);
+VerifyThermalStep(stoppedLoaded, beforeStoppedStored);
 Check(stoppedLoaded.ModelCombustionPowerW == 0 && stoppedLoaded.ModelHeatInputW == 0 &&
     stoppedLoaded.ModelHeatRejectionW > 0 && stoppedLoaded.EctC < beforeStopped,
     "MODEL stationary opposing load cannot produce combustion heat");
@@ -241,10 +256,10 @@ var loadedSameInput = new M50B25PlantSource { PedalPct = 12, BrakeNm = 100 };
 foreach (var testPlant in new[] { lowPower, highPower, loadedSameInput })
 {
     double beforeRpm = testPlant.Rpm;
-    double beforeEct = testPlant.EctC;
+    double beforeStored = testPlant.ModelStoredThermalEnergyJ;
     Sample(testPlant);
     VerifyShaftStep(testPlant, beforeRpm);
-    VerifyThermalStep(testPlant, beforeEct);
+    VerifyThermalStep(testPlant, beforeStored);
     double power = testPlant.CombustionTorqueNm *
         (beforeRpm + testPlant.Rpm) * 0.5 / M50B25PlantSource.RpmPerRadPerSecond;
     if (Math.Abs(power - testPlant.ModelCombustionPowerW) > 1e-8)
@@ -253,8 +268,9 @@ foreach (var testPlant in new[] { lowPower, highPower, loadedSameInput })
 Check(highPower.ModelCombustionPowerW > lowPower.ModelCombustionPowerW &&
     highPower.ModelHeatInputW > lowPower.ModelHeatInputW &&
     highPower.EctC > lowPower.EctC &&
-    Near(highPower.ModelHeatRejectionW, lowPower.ModelHeatRejectionW),
-    "MODEL higher shaft power increases heat with same initial cooling");
+    highPower.ModelStoredThermalDeltaJ > lowPower.ModelStoredThermalDeltaJ &&
+    highPower.ModelCumulativeHeatInputJ > lowPower.ModelCumulativeHeatInputJ,
+    "MODEL higher shaft power increases heat and stored energy from same initial thermal state");
 Check(Near(loadedSameInput.CombustionTorqueNm, lowPower.CombustionTorqueNm) &&
     loadedSameInput.ModelCombustionPowerW < lowPower.ModelCombustionPowerW &&
     loadedSameInput.ModelHeatInputW < lowPower.ModelHeatInputW,
@@ -263,30 +279,99 @@ Check(Near(loadedSameInput.CombustionTorqueNm, lowPower.CombustionTorqueNm) &&
 highPower.SetColdStart(20, 20);
 Check(highPower.ModelCombustionPowerW == 0 && highPower.ModelHeatInputW == 0 &&
     highPower.ModelHeatRejectionW == 0 && highPower.ModelNetHeatW == 0 &&
-    highPower.ModelHeatConductanceWPerK == 0 && highPower.ModelTimeSeconds == 0,
-    "MODEL reset clears previous-step thermal flows");
+    highPower.ModelHeatConductanceWPerK == 0 && highPower.ModelRadiatorFlowW == 0 &&
+    highPower.ModelMetalC == 20 && highPower.ModelRadiatorC == 20 &&
+    highPower.ModelStoredThermalDeltaJ == 0 && highPower.ModelCumulativeHeatInputJ == 0 &&
+    highPower.ModelCumulativeHeatRejectionJ == 0 && highPower.ModelThermalBalanceErrorJ == 0 &&
+    highPower.ModelTimeSeconds == 0,
+    "MODEL reset clears all node history and previous-step thermal flows");
+
+// Separate pure-node lag and passive tests: no real-world timing claim.
+var equalNodes = ModelThermalNodes.Prepare(20, 20);
+var equalStep = ModelThermalNodes.Advance(equalNodes, 0, 0, .11);
+Check(equalStep.State == equalNodes && equalStep.HeatRejectionW == 0,
+    "MODEL three-node equal temperatures and no heat sources remain in equilibrium");
+var lagStart = ModelThermalNodes.Prepare(94, 20) with { Thermostat = 0 };
+var lagStep = ModelThermalNodes.Advance(lagStart, 850, 0, .11);
+Check(lagStep.State.Thermostat > 0 && lagStep.State.Thermostat < 0.1,
+    "MODEL thermostat approaches its target with lag rather than instant opening");
+try { _ = ModelThermalNodes.Advance(equalNodes, 0, double.NaN, .11); throw new Exception("NaN thermal source accepted"); }
+catch (ArgumentOutOfRangeException) { Check(equalNodes == ModelThermalNodes.Prepare(20, 20), "invalid thermal step leaves input state unchanged"); }
 
 var passive = new M50B25PlantSource();
 passive.SetColdStart(110, 20);
 passive.Ignition = false;
-bool enteredBelowFanThreshold = false, fanReleased = false;
 for (int i = 0; i < 300; i++)
 {
-    var oldTemperature = passive.EctC;
+    var oldStored = passive.ModelStoredThermalEnergyJ;
     var oldRpm = passive.Rpm;
-    var oldFan = passive.FanOn;
     Sample(passive);
     VerifyShaftStep(passive, oldRpm);
-    VerifyThermalStep(passive, oldTemperature);
-    if (passive.EctC >= oldTemperature || passive.EctC <= passive.AmbientC ||
+    VerifyThermalStep(passive, oldStored);
+    if (passive.ModelStoredThermalEnergyJ >= oldStored || passive.EctC <= passive.AmbientC ||
+        passive.ModelHeatInputW != 0 || passive.ModelCumulativeHeatInputJ != 0 ||
         passive.ThermostatOpenPct < 0 || passive.ThermostatOpenPct > 100)
-        throw new Exception("MODEL passive thermal trend or thermostat bounds");
-    if (oldFan && oldTemperature >= 89 && !passive.FanOn)
-        throw new Exception("MODEL fan released before lower hysteresis threshold");
-    if (oldTemperature < 89) enteredBelowFanThreshold = true;
-    if (enteredBelowFanThreshold && !passive.FanOn) fanReleased = true;
+        throw new Exception("MODEL passive total energy trend/source or thermostat bounds");
 }
-Check(enteredBelowFanThreshold && fanReleased, "passive cooling releases fan only after lower threshold");
+Check(passive.EctC < 110 && passive.ModelRadiatorC > passive.AmbientC && passive.FanOn,
+    "MODEL passive heat transfers to radiator before fan release");
+
+// Fan release on a bounded independent pure thermal run. The old single-node
+// time limit is no longer applicable; do not equate this duration with a car.
+var passiveNodes = ModelThermalNodes.Prepare(110, 20);
+bool fanReleased = false;
+int passiveLimit = (int)Math.Ceiling(3600.0 / .11);
+for (int i = 0; i < passiveLimit; i++)
+{
+    var old = passiveNodes;
+    passiveNodes = ModelThermalNodes.Advance(old, 0, 0, .11).State;
+    if (passiveNodes.StoredJ > old.StoredJ || passiveNodes.SuppliedJ != 0 ||
+        Math.Abs(passiveNodes.BalanceErrorJ) > 1e-3)
+        throw new Exception("MODEL passive node ledger");
+    if (old.FanOn && !passiveNodes.FanOn)
+    {
+        if (Math.Min(old.CoolantC, passiveNodes.CoolantC) >= ModelThermalNodes.FanOffC)
+            throw new Exception("MODEL fan released before lower hysteresis threshold");
+        fanReleased = true;
+        break;
+    }
+}
+Check(fanReleased, "MODEL passive cooling releases fan only below lower threshold");
+
+// Actual standalone MODEL warm-up and shutdown: hot metal can continue heating
+// coolant even while total thermal storage decreases and heat supply stays zero.
+var soak = new M50B25PlantSource { PedalPct = 35, BrakeNm = 25 };
+int heatingFrames = (int)Math.Ceiling(90_000.0 / M50B25PlantSource.SamplePeriodMilliseconds);
+for (int i = 0; i < heatingFrames; i++)
+{
+    double beforeStored = soak.ModelStoredThermalEnergyJ;
+    Sample(soak);
+    VerifyThermalStep(soak, beforeStored);
+}
+soak.Ignition = false;
+soak.PedalPct = 0;
+double suppliedAtOff = soak.ModelCumulativeHeatInputJ;
+for (int i = 0; i < 1000 && soak.Rpm > 0; ++i)
+{
+    double beforeStored = soak.ModelStoredThermalEnergyJ;
+    Sample(soak);
+    VerifyThermalStep(soak, beforeStored);
+    if (soak.ModelHeatInputW != 0 || soak.ModelCumulativeHeatInputJ != suppliedAtOff)
+        throw new Exception("MODEL supplied combustion heat after ignition off");
+}
+Check(soak.Rpm == 0 && soak.ModelMetalC > soak.EctC,
+    "MODEL shaft stopped with retained metal heat");
+double soakedFromC = soak.EctC;
+double storedAtStop = soak.ModelStoredThermalEnergyJ;
+for (int i = 0; i < (int)Math.Ceiling(20_000.0 / M50B25PlantSource.SamplePeriodMilliseconds); i++)
+{
+    double beforeStored = soak.ModelStoredThermalEnergyJ;
+    Sample(soak);
+    VerifyThermalStep(soak, beforeStored);
+}
+Check(soak.EctC > soakedFromC && soak.ModelStoredThermalEnergyJ < storedAtStop &&
+    soak.ModelCumulativeHeatInputJ == suppliedAtOff && soak.ModelHeatInputW == 0,
+    "MODEL residual metal heat raises coolant while total stored heat falls after shutdown");
 
 // Demonstrate the local controller's recovery at two attainable synthetic loads.
 // No claim that these are measured engine loads or a validated real-world idle target.
@@ -299,10 +384,10 @@ foreach (double brake in new[] { 15.0, 20.0 })
         for (int i = 0; i < segment; i++)
         {
             double beforeRpm = idle.Rpm;
-            double beforeEct = idle.EctC;
+            double beforeStored = idle.ModelStoredThermalEnergyJ;
             Sample(idle);
             VerifyShaftStep(idle, beforeRpm);
-            VerifyThermalStep(idle, beforeEct);
+            VerifyThermalStep(idle, beforeStored);
         }
     }
     AdvanceSegment();
@@ -324,12 +409,15 @@ var count = (int)Math.Ceiling(600_000.0 / M50B25PlantSource.SamplePeriodMillisec
 List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan, ModelMotionState Phase,
     double IdleTarget, double AirFactor, double Thermostat, double Combustion, double StarterMoment,
     double Friction, double Brake, double Constraint, double Net,
-    double Power, double HeatInput, double HeatRejection, double NetHeat, double Conductance)> Scenario(M50B25PlantSource plant)
+    double Power, double HeatInput, double HeatRejection, double NetHeat, double Conductance,
+    double Metal, double Radiator, double StoredDelta, double Supplied, double Rejected,
+    double ThermalError, double RadiatorFlow)> Scenario(M50B25PlantSource plant)
 {
     plant.SetColdStart(0, 10);
     var frames = new List<(TelemetryFrame, double, double, bool, bool, ModelMotionState,
         double, double, double, double, double, double, double, double, double,
-        double, double, double, double, double)>(count);
+        double, double, double, double, double,
+        double, double, double, double, double, double, double)>(count);
     double prior = 0;
     for (int i = 0; i < count; i++)
     {
@@ -347,10 +435,12 @@ List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan,
         plant.PedalPct = t >= 120 && t < 180 ? 35 : t >= 240 && t < 300 ? 45 : 0;
         plant.BrakeNm = t >= 120 && t < 180 ? 25 : t >= 240 && t < 300 ? 40 : 0;
         double beforeRpm = plant.Rpm;
-        double beforeEct = plant.EctC;
+        double beforeStored = plant.ModelStoredThermalEnergyJ;
         var f = Sample(plant);
         VerifyShaftStep(plant, beforeRpm);
-        VerifyThermalStep(plant, beforeEct);
+        VerifyThermalStep(plant, beforeStored);
+        if (!plant.Ignition && plant.ModelHeatInputW != 0)
+            throw new Exception("MODEL combustion heat after ignition off");
         VerifyCombustionPresentation(plant, f);
         if (f.SourceTag != "MODEL" || f.ModelTimeSeconds is not double elapsed ||
             !Near(elapsed - prior, .11) || !Near(elapsed, (i + 1) * .11))
@@ -373,7 +463,9 @@ List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan,
             plant.ModelAirFactor, plant.ThermostatOpenPct, plant.CombustionTorqueNm,
             plant.StarterTorqueNm, plant.FrictionTorqueNm, plant.BrakeTorqueNm,
             plant.ConstraintTorqueNm, plant.NetShaftTorqueNm, plant.ModelCombustionPowerW,
-            plant.ModelHeatInputW, plant.ModelHeatRejectionW, plant.ModelNetHeatW, plant.ModelHeatConductanceWPerK));
+            plant.ModelHeatInputW, plant.ModelHeatRejectionW, plant.ModelNetHeatW, plant.ModelHeatConductanceWPerK,
+            plant.ModelMetalC, plant.ModelRadiatorC, plant.ModelStoredThermalDeltaJ, plant.ModelCumulativeHeatInputJ,
+            plant.ModelCumulativeHeatRejectionJ, plant.ModelThermalBalanceErrorJ, plant.ModelRadiatorFlowW));
         prior = elapsed;
     }
     return frames;

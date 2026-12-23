@@ -49,3 +49,18 @@ This mode constructs the same XAML tree on STA, performs real WPF Measure/Arrang
 ### Portable WPF layouts
 
 `Панели → Экспорт раскладок… / Импорт раскладок…` transfers one XML book (`workspaces version="1" schema="motronic.studio.wpf-layout"`, maximum 32 KiB), with three built-in profiles and up to twelve named ones. The portable WPF format is distinct from the browser layout JSON. The existing local settings XML continues to load without the portable schema marker; omitted optional presentation fields use existing defaults. Only names, panel visibility/dimensions, table zoom, graph ratio, dock sides and selected profile/tab are permitted; no project, calibration, measurements, connection settings, source choice or popup state. Import validates the whole file and explicitly confirms replacement before writing local settings atomically and applying them. File failures or cancellation preserve the current book. The test exercises both internal file operations used by the native dialogs, strict schema rejection (including DTD and oversized data), cancel/locked-file rollback, exact selected profile widths/navigation, source label unchanged, and existing popup retained/closed according to imported visibility. It does not drive the native Open/Save dialogs or confirmation dialog; the isolated test provides a neutral confirmation callback.
+
+### Optional actual offscreen presentation PNGs (Windows STA only)
+
+    dotnet run -c Release --project studio/tests/WpfUiSmoke/WpfUiSmoke.csproj -- --layout-only --preview-dir ./wpf-preview
+
+Use a fresh output directory. This explicit layout-only flag renders the actual measured WPF content via RenderTargetBitmap and native PNG encoder at 96 DPI, without showing windows. No production application, model, ECU, device or data source launches. The existing isolated loader still strips code-behind events and replaces specialized plotting controls with neutral Borders. Maps, logs and instrument readings remain empty; preview-only captions in the two maps images clarify that no data is loaded and are restored immediately.
+
+Expected files (if all checks pass):
+- `01-maps-default-isolated-no-data.png`
+- `02-maps-swapped-isolated-no-data.png` (actual layout menu handler already changed module placement)
+- `03-engine-isolated-no-data.png`
+
+The harness rejects transparent/uniform offscreen output and verifies PNG signature; a failed capture fails the optional run. Files are never overwritten. Do not label these as a screenshot of the full running program, its Windows titlebar, or proof of functioning maps/telemetry/ECU. The popup menu is a separate native visual tree and is not opened/captured; these images show the real workspace before/after an actual menu action. Production native-window acceptance remains NOT_RUN in layout-only mode. Use only the images from a successful whole smoke run; ignore partial files from failed runs.
+
+The named-diagnostic list's exact ItemsControl / ItemTemplate / DataTemplate subtree is explicitly allowlisted in isolation; generic item-provider types remain disallowed. The smoke verifies that the list has no ItemsSource, has zero items, and displays UNAVAILABLE. This is only empty presentation validation, not a diagnostic run.

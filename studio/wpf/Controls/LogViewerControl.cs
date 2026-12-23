@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using MotronicStudio.Wpf.Models;
 
 namespace MotronicStudio.Wpf.Controls;
@@ -24,6 +26,105 @@ public sealed class LogViewerControl : FrameworkElement
     private double? _center;
     public event Action<int>? CursorChanged;
     internal event Action? AnalysisChanged;
+    // Optional local capture comparison playback: this timer only advances
+    // presentation of already present observations, never an engine/source.
+    internal event Action? PlaybackChanged;
+    private DispatcherTimer? _playTimer;
+    private double? _playPosition;
+    private long _playTick;
+    private bool _playFinished;
+    private IReadOnlyList<TelemetryFrame>? _playPrimary;
+    private int _playAcount,_playBcount;
+    private (int First,int Last) PlaybackSpan()
+    {
+        if(_aOrigin!=LogViewOrigin.ImportedA&&_aOrigin!=LogViewOrigin.SavedModel)return(-1,-1);
+        var range=SelectedElapsed();
+        return LogTimeline.PlaybackBounds(Primary,range.From,range.To);
+    }
+    internal bool CanPlayback=>PlaybackSpan().First>=0;
+    internal bool IsPlaybackRunning=>_playTimer?.IsEnabled==true;
+    internal string PlaybackStatus
+    {
+        get
+        {
+            const string prefix="Просмотр записи · не текущие измерения";
+            if(_aOrigin!=LogViewOrigin.ImportedA&&_aOrigin!=LogViewOrigin.SavedModel)
+                return "Просмотр записи доступен только для открытого импорта или сохранённой локальной записи";
+            if(!CanPlayback)return prefix+" · нет кадров в интервале";
+            if(!_playPosition.HasValue)return prefix+" · 1×";
+            string state=IsPlaybackRunning?"1×":_playFinished?"завершён":"пауза";
+            string gap=IsPlaybackRunning&&_playPosition.Value-CursorElapsed>0.5?
+                " · разрыв: курсор на последнем кадре":"";
+            return $"{prefix} · {state} · {_playPosition.Value:F2} с · кадр {CursorElapsed:F2} с{gap}";
+        }
+    }
+    private bool SamePlaybackData()=>ReferenceEquals(_playPrimary,Primary)&&
+        _playAcount==_frames.Count&&_playBcount==_compareFrames.Count;
+    private void RememberPlaybackData()
+    {_playPrimary=Primary;_playAcount=_frames.Count;_playBcount=_compareFrames.Count;}
+    private void ResetPlayback()
+    {_playTimer?.Stop();_playPosition=null;_playPrimary=null;_playFinished=false;}
+    private void PausePlayback()
+    {_playTimer?.Stop();}
+    private void NotifyPlayback(bool graphChanged)
+    {if(graphChanged)InvalidateVisual();PlaybackChanged?.Invoke();}
+    private void FollowPlaybackCursor()
+    {
+        if(_zoom<=1)return;
+        var view=Viewport();double t=CursorElapsed;
+        if(t<view.From||t>view.To)_center=t;
+    }
+    internal void TogglePlayback()
+    {
+        if(IsPlaybackRunning){PausePlayback();NotifyPlayback(false);return;}
+        var span=PlaybackSpan();if(span.First<0)return;
+        double start=LogTimeline.Elapsed(Primary,span.First),end=LogTimeline.Elapsed(Primary,span.Last);
+        bool resume=_playPosition.HasValue&&!_playFinished&&SamePlaybackData()&&
+            _playPosition.Value>=start&&_playPosition.Value<end;
+        double position=resume?_playPosition!.Value:
+            _cursorAnchor.HasValue&&ActiveCursorIndex>=span.First&&ActiveCursorIndex<span.Last?CursorElapsed:start;
+        _playPosition=position;_playFinished=position>=end;RememberPlaybackData();
+        int index=LogTimeline.PlaybackIndexAtOrBefore(Primary,span.First,span.Last,position);
+        if(index>=0)SetCursor(index);FollowPlaybackCursor();
+        if(!_playFinished)
+        {
+            if(_playTimer==null)
+            {
+                _playTimer=new DispatcherTimer(DispatcherPriority.Background,Dispatcher)
+                    {Interval=TimeSpan.FromMilliseconds(50)};
+                _playTimer.Tick+=(_,_)=>{
+                    long now=Stopwatch.GetTimestamp();
+                    double delta=Stopwatch.GetElapsedTime(_playTick,now).TotalSeconds;
+                    _playTick=now;AdvancePlaybackBy(delta);
+                };
+            }
+            _playTick=Stopwatch.GetTimestamp();_playTimer.Start();
+        }
+        NotifyPlayback(true);
+    }
+    internal void PlaybackToStart()
+    {
+        ResetPlayback();var span=PlaybackSpan();
+        if(span.First>=0){SetCursor(span.First);FollowPlaybackCursor();}
+        NotifyPlayback(true);
+    }
+    // Deterministic core used by the UI timer and neutral control tests.
+    // At a gap the prior actual frame remains selected until the next sample.
+    internal void AdvancePlaybackBy(double seconds)
+    {
+        if(!IsPlaybackRunning)return;
+        var span=PlaybackSpan();
+        if(span.First<0||!SamePlaybackData()||!_playPosition.HasValue||
+            !double.IsFinite(seconds)||seconds<0)
+        {ResetPlayback();NotifyPlayback(true);return;}
+        double end=LogTimeline.Elapsed(Primary,span.Last),position=_playPosition.Value;
+        _playPosition=seconds>=end-position?end:position+seconds;
+        int index=LogTimeline.PlaybackIndexAtOrBefore(Primary,span.First,span.Last,_playPosition.Value);
+        bool moved=index>=0&&index!=ActiveCursorIndex;
+        if(moved){SetCursor(index);FollowPlaybackCursor();}
+        if(_playPosition.Value>=end){PausePlayback();_playFinished=true;}
+        NotifyPlayback(moved);
+    }
     private static readonly (string Id,string Label,Func<TelemetryFrame,double> Select,Color Color)[] Signals={
         ("rpm","RPM, об/мин",f=>f.Rpm,Color.FromRgb(56,189,248)),
         ("load_ms","Нагрузка, мс",f=>f.LoadMs,Color.FromRgb(245,158,11)),
@@ -105,6 +206,7 @@ public sealed class LogViewerControl : FrameworkElement
     }
     private void RebaseSelection(IReadOnlyList<TelemetryFrame> oldPrimary,IReadOnlyList<TelemetryFrame> newPrimary)
     {
+        ResetPlayback();
         if(oldPrimary.Count==0||newPrimary.Count==0){ClearSelection();return;}
         if(_cursorAnchor.HasValue)
         {
@@ -158,11 +260,11 @@ public sealed class LogViewerControl : FrameworkElement
         if(index>=0)SetCursor(index); // select an actual sample, never interpolate
         NotifyAnalysis();
     }
-    internal void ShowWholeInterval(){_rangeA=_rangeB=null;NotifyAnalysis();}
-    internal void MoveCursor(int offset){if(ActiveCursorIndex<0)return;SetCursor(Math.Clamp(ActiveCursorIndex+offset,0,Primary.Count-1));NotifyAnalysis();}
+    internal void ShowWholeInterval(){ResetPlayback();_rangeA=_rangeB=null;NotifyAnalysis();}
+    internal void MoveCursor(int offset){if(ActiveCursorIndex<0)return;ResetPlayback();SetCursor(Math.Clamp(ActiveCursorIndex+offset,0,Primary.Count-1));NotifyAnalysis();}
     internal void SetIntervalBoundary(bool start)
     {
-        if(ActiveCursorIndex<0)return;var anchor=LogTimeline.Anchor(Primary[ActiveCursorIndex]);
+        if(ActiveCursorIndex<0)return;ResetPlayback();var anchor=LogTimeline.Anchor(Primary[ActiveCursorIndex]);
         if(start){_rangeA=anchor;_rangeB??=LogTimeline.Anchor(Primary[^1]);if(LogTimeline.Compare(_rangeB.Value,anchor)<0)_rangeB=anchor;}
         else{_rangeB=anchor;_rangeA??=LogTimeline.Anchor(Primary[0]);if(LogTimeline.Compare(_rangeA.Value,anchor)>0)_rangeA=anchor;}NotifyAnalysis();
     }
@@ -172,7 +274,12 @@ public sealed class LogViewerControl : FrameworkElement
     private void NotifyAnalysis(){InvalidateVisual();AnalysisChanged?.Invoke();}
     private void SetCursor(int idx)
     {if(idx<0||idx>=Primary.Count)return;_cursorIndex=idx;_cursorAnchor=LogTimeline.Anchor(Primary[idx]);CursorChanged?.Invoke(PrimaryIsB?-1:idx);}
-    public LogViewerControl(){ClipToBounds=true;Cursor=Cursors.Cross;}
+    public LogViewerControl()
+    {
+        ClipToBounds=true;Cursor=Cursors.Cross;
+        Unloaded+=(_,_)=>{ResetPlayback();NotifyPlayback(false);};
+        IsVisibleChanged+=(_,_)=>{if(!IsVisible&&IsPlaybackRunning){PausePlayback();NotifyPlayback(false);}};
+    }
     // Existing isolated display fixtures may use the three-argument overload;
     // the real WPF application always supplies an explicit typed source selection.
     public void UpdateFrames(IReadOnlyList<TelemetryFrame> frames,int cursorIndex=-1,IReadOnlyList<TelemetryFrame>? compareFrames=null)=>
@@ -209,7 +316,8 @@ public sealed class LogViewerControl : FrameworkElement
             else if(!ReferenceEquals(_previousPrimary,primary))RebaseSelection(_previousPrimary,primary);
         }
         _previousPrimary=primary;
-        if(cursorIndex>=0&&cursorIndex<Primary.Count)SetCursor(cursorIndex);
+        if(_playPosition.HasValue&&!SamePlaybackData())ResetPlayback();
+        if(cursorIndex>=0&&cursorIndex<Primary.Count){ResetPlayback();SetCursor(cursorIndex);}
         else if(_cursorAnchor.HasValue)
         {
             int lo=0,hi=Primary.Count;while(lo<hi){int m=lo+(hi-lo)/2;if(LogTimeline.Compare(LogTimeline.Anchor(Primary[m]),_cursorAnchor.Value)<0)lo=m+1;else hi=m;}
@@ -218,7 +326,7 @@ public sealed class LogViewerControl : FrameworkElement
         }
         else _cursorIndex=-1;NotifyAnalysis();
     }
-    private void ClearSelection(){_cursorIndex=-1;_cursorAnchor=null;_rangeA=_rangeB=_pointerAnchor=null;_selectingRange=false;_zoom=1;_center=null;if(IsMouseCaptured)ReleaseMouseCapture();CursorChanged?.Invoke(-1);}
+    private void ClearSelection(){ResetPlayback();_cursorIndex=-1;_cursorAnchor=null;_rangeA=_rangeB=_pointerAnchor=null;_selectingRange=false;_zoom=1;_center=null;if(IsMouseCaptured)ReleaseMouseCapture();CursorChanged?.Invoke(-1);}
     public void ResetCursor(){ClearSelection();NotifyAnalysis();}
     private double SharedDuration()=>Math.Max(0.001,Math.Max(_frames.Count==0?0:LogTimeline.Elapsed(_frames,_frames.Count-1),_compareFrames.Count==0?0:LogTimeline.Elapsed(_compareFrames,_compareFrames.Count-1)));
     private (double From,double To) Viewport(){double duration=SharedDuration(),width=duration/_zoom,start=Math.Clamp((_center??(duration-width/2))-width/2,0,Math.Max(0,duration-width));return(start,start+width);}
@@ -303,7 +411,7 @@ public sealed class LogViewerControl : FrameworkElement
     }
     private int PointerIndex(double x){var view=Viewport();double t=view.From+Math.Clamp((x-PadL)/Math.Max(1,ActualWidth-PadL-PadR),0,1)*(view.To-view.From);return Nearest(Primary,t);}
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
-    {base.OnMouseLeftButtonDown(e);int i=PointerIndex(e.GetPosition(this).X);if(i<0)return;SetCursor(i);_pointerStartX=e.GetPosition(this).X;_selectingRange=false;_pointerAnchor=CaptureMouse()&&IsMouseCaptured?LogTimeline.Anchor(Primary[i]):null;e.Handled=true;NotifyAnalysis();}
+    {base.OnMouseLeftButtonDown(e);int i=PointerIndex(e.GetPosition(this).X);if(i<0)return;ResetPlayback();SetCursor(i);_pointerStartX=e.GetPosition(this).X;_selectingRange=false;_pointerAnchor=CaptureMouse()&&IsMouseCaptured?LogTimeline.Anchor(Primary[i]):null;e.Handled=true;NotifyAnalysis();}
     private void UpdatePointerRange(double x)
     {if(!_pointerAnchor.HasValue||Primary.Count==0)return;if(!_selectingRange&&Math.Abs(x-_pointerStartX)<SystemParameters.MinimumHorizontalDragDistance)return;_selectingRange=true;int i=PointerIndex(x);if(i<0)return;_rangeA=_pointerAnchor;_rangeB=LogTimeline.Anchor(Primary[i]);SetCursor(i);NotifyAnalysis();}
     protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);if(IsMouseCaptured&&e.LeftButton==MouseButtonState.Pressed)UpdatePointerRange(e.GetPosition(this).X);}

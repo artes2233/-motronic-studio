@@ -31,6 +31,9 @@ public sealed class LogIntervalPanel : Border
     private readonly Button[] _buttons;
     private readonly CheckBox[] _signalChecks=new CheckBox[8];
     private bool _syncingSignals;
+    private readonly WrapPanel _playbackPanel;
+    private readonly Button _playbackButton,_playbackStart;
+    private readonly TextBlock _playbackStatus=new(){FontSize=10.5,TextWrapping=TextWrapping.Wrap};
 
     public LogIntervalPanel()
     {
@@ -66,6 +69,15 @@ public sealed class LogIntervalPanel : Border
             MakeButton("Сохранить A/B", "Сохранить кадры A/B и состояние анализа в локальный JSON", () => SavePairRequested?.Invoke())})
         {b.IsEnabled=true;io.Children.Add(b);}
         body.Children.Add(io);
+        _playbackPanel=new WrapPanel{Margin=new Thickness(0,0,0,4),Visibility=Visibility.Collapsed};
+        _playbackButton=MakeButton("▶ Просмотр записи","Воспроизвести или приостановить просмотр записи 1×",
+            ()=>Chart?.TogglePlayback());
+        _playbackStart=MakeButton("■ К началу записи","Остановить просмотр и выбрать первый кадр интервала",
+            ()=>Chart?.PlaybackToStart());
+        _playbackStatus.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush");
+        _playbackStatus.Margin=new Thickness(2,3,0,3);
+        _playbackPanel.Children.Add(_playbackButton);_playbackPanel.Children.Add(_playbackStart);
+        _playbackPanel.Children.Add(_playbackStatus);body.Children.Add(_playbackPanel);
         var signals=new WrapPanel{Margin=new Thickness(0,0,0,4)};
         var labels=LogViewerControl.SignalLabels;
         for(int i=0;i<labels.Count;i++)
@@ -139,14 +151,38 @@ public sealed class LogIntervalPanel : Border
     private static void ChartChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var panel = (LogIntervalPanel)d;
-        if (e.OldValue is LogViewerControl oldChart) oldChart.AnalysisChanged -= panel.Refresh;
-        if (e.NewValue is LogViewerControl newChart) newChart.AnalysisChanged += panel.Refresh;
+        if (e.OldValue is LogViewerControl oldChart)
+        {oldChart.AnalysisChanged-=panel.Refresh;oldChart.PlaybackChanged-=panel.RefreshPlaybackAndCursor;}
+        if (e.NewValue is LogViewerControl newChart)
+        {newChart.AnalysisChanged+=panel.Refresh;newChart.PlaybackChanged+=panel.RefreshPlaybackAndCursor;}
         panel.Refresh();
     }
 
     private static string Format(double? value, int digits) =>
         value.HasValue ? value.Value.ToString("F" + digits.ToString(CultureInfo.InvariantCulture), CultureInfo.CurrentCulture) : "—";
 
+    // Playback ticks change only the cursor/status; no repeated full A/B
+    // statistical scan while holding a sample or advancing presentation.
+    private void RefreshPlaybackAndCursor()
+    {
+        var chart=Chart;
+        bool explicitRecord=chart?.AOrigin is LogViewOrigin.ImportedA or LogViewOrigin.SavedModel;
+        _playbackPanel.Visibility=explicitRecord?Visibility.Visible:Visibility.Collapsed;
+        _playbackButton.IsEnabled=chart?.CanPlayback==true;
+        _playbackStart.IsEnabled=chart?.CanPlayback==true;
+        _playbackButton.Content=chart?.IsPlaybackRunning==true?"⏸ Пауза просмотра":"▶ Просмотр записи";
+        _playbackStatus.Text=chart?.PlaybackStatus??"";
+        if(chart!=null&&chart.TryGetCursor(out _))
+        {
+            string V(TelemetryFrame f)=>$"RPM {f.Rpm:0} · Нагр. {f.LoadMs:F2} · AFR {f.Afr:F2}/{f.TargetAfr:F2} · УОЗ {f.IgnDeg:F1}° · ОЖ {f.EctC:F1}°C · ДПДЗ {f.TpsPct:F1}% · {f.Vbat:F2} В";
+            _cursor.Text=$"Курсор {chart.CursorElapsed:F2} с (ближайшие кадры, без интерполяции)";
+            if(chart.TryGetACursor(out var fa,out double timeA))_cursor.Text+=$"\nA {timeA:F2} с: {V(fa)}";
+            else _cursor.Text+="\nA: нет сопоставимого кадра";
+            if(chart.TryGetCompareCursor(out var fb,out double timeB))_cursor.Text+=$"\nB {timeB:F2} с: {V(fb)}";
+            else if(chart.CompareFrameCount>0)_cursor.Text+="\nB: нет сопоставимого кадра";
+        }
+        else _cursor.Text="Клик — курсор; тяни по времени — интервал.";
+    }
     private void Refresh()
     {
         var chart = Chart;
@@ -173,16 +209,7 @@ public sealed class LogIntervalPanel : Border
         }
         _summary.Text=Summary(a,aName)+(chart==null?"":" · "+chart.AClockLabel);
         _compareSummary.Text=Summary(b,"Импорт B · не текущая модель")+(chart==null?"":" · "+chart.BClockLabel)+" · пунктир розовый; шкала общая A/B для каждого канала";
-        if(chart!=null&&chart.TryGetCursor(out _))
-        {
-            string V(TelemetryFrame f)=>$"RPM {f.Rpm:0} · Нагр. {f.LoadMs:F2} · AFR {f.Afr:F2}/{f.TargetAfr:F2} · УОЗ {f.IgnDeg:F1}° · ОЖ {f.EctC:F1}°C · ДПДЗ {f.TpsPct:F1}% · {f.Vbat:F2} В";
-            _cursor.Text=$"Курсор {chart.CursorElapsed:F2} с (ближайшие кадры, без интерполяции)";
-            if(chart.TryGetACursor(out var fa,out double timeA))_cursor.Text+=$"\nA {timeA:F2} с: {V(fa)}";
-            else _cursor.Text+="\nA: нет сопоставимого кадра";
-            if(chart.TryGetCompareCursor(out var fb,out double timeB))_cursor.Text+=$"\nB {timeB:F2} с: {V(fb)}";
-            else if(chart.CompareFrameCount>0)_cursor.Text+="\nB: нет сопоставимого кадра";
-        }
-        else _cursor.Text="Клик — курсор; тяни по времени — интервал.";
+        RefreshPlaybackAndCursor();
         for(int i=0;i<a.Channels.Count&&i<_labels.Length;i++)
         {
             LogChannelSummary x=a.Channels[i],y=b.Channels[i];
