@@ -132,6 +132,51 @@ try
     }
     Check(ab.B.Count==1&&Near(ab.B[0].Rpm,700)&&ab.B[0].SourceTag=="IMPORTED_MODEL","single frame B retained and imported");
 
+    // Backward-compatible optional A/B analysis presentation.
+    string legacyPair=File.ReadAllText(pair);
+    var oldFormat=SessionLogger.LoadPairWithView(pair);
+    Check(!legacyPair.Contains("\"View\"")&&oldFormat.View==null&&oldFormat.A.Count==3&&oldFormat.B.Count==1,
+        "v1 data-only pair remains compatible without optional state");
+    var state=new SessionLogger.PairViewState(new[]{"afr","rpm"},.11,.11,.22,2,.165);
+    SessionLogger.SavePair(pair,a,b,state);
+    var reopened=SessionLogger.LoadPairWithView(pair);var restored=reopened.View;
+    Check(restored!=null&&restored.VisibleChannels.SequenceEqual(state.VisibleChannels)&&
+        Near(restored.CursorElapsed!.Value,.11)&&Near(restored.IntervalFrom!.Value,.11)&&
+        Near(restored.IntervalTo!.Value,.22)&&Near(restored.Zoom,2)&&Near(restored.CenterElapsed!.Value,.165),
+        "optional pair channel/cursor/range/viewport roundtrip");
+    Check(reopened.A.All(f=>f.SourceTag=="IMPORTED_MODEL")&&reopened.B.All(f=>f.SourceTag=="IMPORTED_MODEL")&&
+        reopened.A.Count==3&&reopened.B.Count==1,"saved presentation does not promote imported frames or alter data");
+    Check(SessionLogger.LoadPair(pair).A.Count==3,"earlier data-only API accepts a pair with valid optional state");
+    string preservedView=File.ReadAllText(pair);
+    foreach(var badView in new[]{
+        state with{VisibleChannels=new[]{"unknown"}},state with{VisibleChannels=new[]{"rpm","rpm"}},
+        state with{CursorElapsed=double.NaN},state with{CursorElapsed=1},
+        state with{IntervalFrom=-1},state with{IntervalTo=null},state with{IntervalFrom=.2,IntervalTo=.1},
+        state with{Zoom=0},state with{CenterElapsed=1}})
+        Fails(()=>SessionLogger.SavePair(pair,a,b,badView),"invalid optional view accepted by save");
+    Check(File.ReadAllText(pair)==preservedView,"bad optional view cannot replace the valid prior file");
+    string badViewPath=Path.Combine(root,"invalid-view.json");
+    foreach(string payload in new[]{
+        "{}","[]",
+        "{\"VisibleChannels\":[\"unknown\"],\"Zoom\":1}",
+        "{\"VisibleChannels\":[\"rpm\",\"rpm\"],\"Zoom\":1}",
+        "{\"VisibleChannels\":[\"rpm\"],\"CursorElapsed\":-1,\"Zoom\":1}",
+        "{\"VisibleChannels\":[\"rpm\"],\"IntervalFrom\":0,\"Zoom\":1}",
+        "{\"VisibleChannels\":[\"rpm\"],\"Zoom\":100}",
+        "{\"VisibleChannels\":[\"rpm\"],\"CenterElapsed\":5,\"Zoom\":2}"})
+    {
+        File.WriteAllText(badViewPath,legacyPair.TrimEnd()[..^1]+",\"View\":"+payload+"}");
+        Fails(()=>SessionLogger.LoadPairWithView(badViewPath),"malformed optional view accepted by open");
+    }
+    // All channels hidden and a B-only single frame are legitimate states.
+    var emptyMask=new SessionLogger.PairViewState(Array.Empty<string>(),0,0,0,2,.0005);
+    SessionLogger.SavePair(pair,Array.Empty<TelemetryFrame>(),b,emptyMask);
+    var bOnly=SessionLogger.LoadPairWithView(pair);
+    Check(bOnly.A.Count==0&&bOnly.B.Count==1&&bOnly.View is { } bView&&bView.VisibleChannels.Length==0&&
+        bView.CursorElapsed==0&&bView.IntervalFrom==0&&bView.IntervalTo==0,
+        "B-only pair persists intentional empty signal mask and single-sample selection");
+    SessionLogger.SavePair(pair,a,b,state);
+
     // Invalid save must not replace any previous user-selected output.
     var bad=new[]{a[0],a[1] with{Afr=double.NaN}};
     string oldCsv=File.ReadAllText(csv),oldMsl=File.ReadAllText(msl),oldPair=File.ReadAllText(pair);
@@ -160,7 +205,7 @@ try
 }
 finally
 {
-    foreach(string name in new[]{"a.csv","a.msl","pair.json","invalid.csv","invalid.msl"})
+    foreach(string name in new[]{"a.csv","a.msl","pair.json","invalid.csv","invalid.msl","invalid-view.json"})
     {string path=Path.Combine(root,name);if(File.Exists(path))File.Delete(path);}
     // Deliberately non-recursive; this isolated test folder contains only named files.
     Directory.Delete(root);

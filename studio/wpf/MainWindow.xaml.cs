@@ -1507,14 +1507,14 @@ public partial class MainWindow : Window
     {
         if(!CanOpenArchive())return;
         var dlg=new OpenFileDialog{Filter="Motronic A/B JSON (*.json)|*.json"};if(dlg.ShowDialog()!=true)return;
-        try{var pair=SessionLogger.LoadPair(dlg.FileName);_importedA=pair.A;_logB=pair.B;RefreshLogView(resetCursor:true);RefreshLogPresentation("Локальный импорт A/B; текущий источник не изменён");}
+        try{var pair=SessionLogger.LoadPairWithView(dlg.FileName);_importedA=pair.A;_logB=pair.B;RefreshLogView(resetCursor:true);LogViewer.RestorePairView(pair.View);RefreshLogPresentation("Локальный импорт A/B; текущий источник не изменён");}
         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or FormatException){MessageBox.Show(ex.Message,"A/B не загружен; прежние данные сохранены",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
     private void SaveLogPair()
     {
         if(DisplayedLog.Count==0&&_logB.Count==0){MessageBox.Show("В A/B нет кадров.","Пустой лог");return;}
         var dlg=new SaveFileDialog{FileName="motronic_log_AB.json",Filter="Motronic A/B JSON (*.json)|*.json"};if(dlg.ShowDialog()!=true)return;
-        try{SessionLogger.SavePair(dlg.FileName,DisplayedLog,_logB);LogRecText.Text=$"A/B сохранён: {DisplayedLog.Count}/{_logB.Count} кадров";}
+        try{RefreshLogView();SessionLogger.SavePair(dlg.FileName,DisplayedLog,_logB,LogViewer.CapturePairView());LogRecText.Text=$"A/B сохранён: {DisplayedLog.Count}/{_logB.Count} кадров и состояние анализа";}
         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or FormatException or System.Text.Json.JsonException or ArgumentException){MessageBox.Show(ex.Message,"A/B не сохранён",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
 

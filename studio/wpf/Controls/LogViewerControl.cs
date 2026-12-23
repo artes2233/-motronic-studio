@@ -24,15 +24,15 @@ public sealed class LogViewerControl : FrameworkElement
     private double? _center;
     public event Action<int>? CursorChanged;
     internal event Action? AnalysisChanged;
-    private static readonly (string Label,Func<TelemetryFrame,double> Select,Color Color)[] Signals={
-        ("RPM, об/мин",f=>f.Rpm,Color.FromRgb(56,189,248)),
-        ("Нагрузка, мс",f=>f.LoadMs,Color.FromRgb(245,158,11)),
-        ("AFR",f=>f.Afr,Color.FromRgb(16,185,129)),
-        ("Цель AFR",f=>f.TargetAfr,Color.FromRgb(148,163,184)),
-        ("УОЗ, °",f=>f.IgnDeg,Color.FromRgb(192,132,252)),
-        ("ДТОЖ, °C",f=>f.EctC,Color.FromRgb(248,113,113)),
-        ("ДПДЗ, %",f=>f.TpsPct,Color.FromRgb(34,211,238)),
-        ("Бортсеть, В",f=>f.Vbat,Color.FromRgb(253,224,71))};
+    private static readonly (string Id,string Label,Func<TelemetryFrame,double> Select,Color Color)[] Signals={
+        ("rpm","RPM, об/мин",f=>f.Rpm,Color.FromRgb(56,189,248)),
+        ("load_ms","Нагрузка, мс",f=>f.LoadMs,Color.FromRgb(245,158,11)),
+        ("afr","AFR",f=>f.Afr,Color.FromRgb(16,185,129)),
+        ("target_afr","Цель AFR",f=>f.TargetAfr,Color.FromRgb(148,163,184)),
+        ("ign_deg","УОЗ, °",f=>f.IgnDeg,Color.FromRgb(192,132,252)),
+        ("ect_c","ДТОЖ, °C",f=>f.EctC,Color.FromRgb(248,113,113)),
+        ("tps_pct","ДПДЗ, %",f=>f.TpsPct,Color.FromRgb(34,211,238)),
+        ("vbat","Бортсеть, В",f=>f.Vbat,Color.FromRgb(253,224,71))};
     private readonly bool[] _visible={true,true,true,true,true,false,false,false};
     internal static IReadOnlyList<string> SignalLabels=>Signals.Select(x=>x.Label).ToArray();
     internal bool IsSignalVisible(int i)=>_visible[i];
@@ -76,13 +76,29 @@ public sealed class LogViewerControl : FrameworkElement
         IReadOnlyList<TelemetryFrame> newPrimary,LogTimeAnchor? anchor)
     {
         if(!anchor.HasValue||oldPrimary.Count==0||newPrimary.Count==0)return null;
-        double t=ElapsedAtAnchor(oldPrimary,anchor.Value);
-        if(!double.IsFinite(t))return null;
-        var first=LogTimeline.Anchor(newPrimary[0]);
+        return AnchorAtElapsed(newPrimary,ElapsedAtAnchor(oldPrimary,anchor.Value));
+    }
+    private static LogTimeAnchor? AnchorAtElapsed(IReadOnlyList<TelemetryFrame> data,double t)
+    {
+        if(data.Count==0||!double.IsFinite(t))return null;
+        var first=LogTimeline.Anchor(data[0]);
         if(first.ModelSeconds is double start)
         {
             double seconds=start+t;
             return double.IsFinite(seconds)?new LogTimeAnchor(seconds,first.ObservationUtc):null;
+        }
+        // Imported clocks have integer DateTime ticks. For a valid in-data
+        // bound, clamp rounding to existing endpoint ticks (including an
+        // extreme last timestamp) so a parsed pair's view cannot overflow.
+        double duration=Duration(data);
+        if(t>=0&&t<=duration&&!LogTimeline.HasModelClock(data[^1]))
+        {
+            long maxTicks=(data[^1].TimestampUtc-first.ObservationUtc).Ticks;
+            if(maxTicks>=0)
+            {
+                long delta=Math.Clamp((long)Math.Round(t*TimeSpan.TicksPerSecond),0L,maxTicks);
+                return new LogTimeAnchor(null,first.ObservationUtc.AddTicks(delta));
+            }
         }
         try{return new LogTimeAnchor(null,first.ObservationUtc.AddSeconds(t));}
         catch(ArgumentOutOfRangeException){return null;}
@@ -109,6 +125,39 @@ public sealed class LogViewerControl : FrameworkElement
     {if(!HasInterval||Primary.Count==0)return(null,null);double a=ElapsedAtAnchor(Primary,_rangeA!.Value),b=ElapsedAtAnchor(Primary,_rangeB!.Value);return(Math.Min(a,b),Math.Max(a,b));}
     internal LogIntervalSummary AnalyzeModelA(){var range=SelectedElapsed();return LogIntervalStatistics.Calculate(_frames,allowImported:true,elapsedFrom:range.From,elapsedTo:range.To);}
     internal LogIntervalSummary AnalyzeB(){var range=SelectedElapsed();return LogIntervalStatistics.Calculate(_compareFrames,allowImported:true,elapsedFrom:range.From,elapsedTo:range.To);}
+    // Local comparison presentation is captured by elapsed coordinates. A
+    // rolling-buffer range outside retained samples is clipped or omitted;
+    // neither the export nor the view recreates discarded observations.
+    internal SessionLogger.PairViewState CapturePairView()
+    {
+        double duration=Duration(Primary);
+        double? cursor=_cursorAnchor.HasValue&&ActiveCursorIndex>=0?Math.Clamp(CursorElapsed,0,duration):null;
+        var (from,to)=SelectedElapsed();
+        if(!from.HasValue||!to.HasValue||to.Value<0||from.Value>duration)from=to=null;
+        else{from=Math.Clamp(from.Value,0,duration);to=Math.Clamp(to.Value,0,duration);}
+        var viewport=Viewport();
+        double? center=_zoom>1?(viewport.From+viewport.To)/2:null;
+        return new SessionLogger.PairViewState(Signals.Where((_,i)=>_visible[i]).Select(s=>s.Id).ToArray(),
+            cursor,from,to,_zoom,center);
+    }
+    internal void RestorePairView(SessionLogger.PairViewState? view)
+    {
+        // Old pair files have no view; keep the ordinary source-switch reset
+        // and user's current channel preference. Only valid explicit state
+        // can restore an interval, cursor or visible-channel selection.
+        if(view==null||Primary.Count==0)return;
+        var state=SessionLogger.ValidatePairView(view,Duration(Primary));
+        var first=state.IntervalFrom.HasValue?AnchorAtElapsed(Primary,state.IntervalFrom.Value):null;
+        var last=state.IntervalTo.HasValue?AnchorAtElapsed(Primary,state.IntervalTo.Value):null;
+        if(state.IntervalFrom.HasValue&&(!first.HasValue||!last.HasValue))
+            throw new FormatException("Не удалось восстановить интервал анализа A/B.");
+        int index=state.CursorElapsed.HasValue?Nearest(Primary,state.CursorElapsed.Value):-1;
+        ClearSelection();
+        for(int i=0;i<Signals.Length;i++)_visible[i]=state.VisibleChannels.Contains(Signals[i].Id,StringComparer.Ordinal);
+        _rangeA=first;_rangeB=last;_zoom=state.Zoom;_center=state.CenterElapsed;
+        if(index>=0)SetCursor(index); // select an actual sample, never interpolate
+        NotifyAnalysis();
+    }
     internal void ShowWholeInterval(){_rangeA=_rangeB=null;NotifyAnalysis();}
     internal void MoveCursor(int offset){if(ActiveCursorIndex<0)return;SetCursor(Math.Clamp(ActiveCursorIndex+offset,0,Primary.Count-1));NotifyAnalysis();}
     internal void SetIntervalBoundary(bool start)

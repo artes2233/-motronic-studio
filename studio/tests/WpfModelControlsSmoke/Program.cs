@@ -429,6 +429,39 @@ internal static class Program
                   chart.AnalyzeB().SampleCount==2 && Eq(chart.AnalyzeB().Channels[0].Mean,350),
                 "rebased fractional interval preserves exact A/B sample counts");
 
+            // Actual chart actions -> local pair file -> imported chart.
+            // The restored channel controls, interval and cursor must match
+            // the same independent A/B samples and the elapsed viewport.
+            for(int i=0;i<LogViewerControl.SignalLabels.Count;i++)
+                toggles.Single(x=>x.Content?.ToString()==LogViewerControl.SignalLabels[i]).IsChecked=i==2;
+            Click(FindButton(panel, "+"));Click(FindButton(panel, "←"));
+            var savedViewport=ReadViewport(chart);
+            var savedComparison=RoundTripPair(growing,longB,chart.CapturePairView());
+            Check(savedComparison.View!=null&&savedComparison.View.VisibleChannels.SequenceEqual(new[]{"afr"}),
+                "actual chart captures only selected stable channel ID");
+            chart.UpdateFrames(savedComparison.A,-1,savedComparison.B,LogViewOrigin.ImportedA);
+            Check(!chart.HasInterval&&Eq(ReadViewport(chart).To,.33),"opening data replaces old analysis before restoring saved view");
+            foreach(var toggle in toggles)toggle.IsChecked=true;
+            chart.RestorePairView(savedComparison.View);
+            Check(LogViewerControl.SignalLabels.Select((label,i)=>
+                chart.IsSignalVisible(i)==(i==2)&&
+                (toggles.Single(x=>x.Content?.ToString()==label).IsChecked==true)==(i==2)).All(x=>x),
+                "restored channel checkboxes match actual graph visibility");
+            Check(chart.HasInterval&&Eq(chart.CursorElapsed,.22)&&chart.TryGetACursor(out var savedA)&&
+                savedA.SourceTag=="IMPORTED_MODEL"&&Eq(savedA.Rpm,1100)&&chart.TryGetCompareCursor(out var savedB)&&
+                savedB.SourceTag=="IMPORTED_MODEL"&&Eq(savedB.Rpm,400),"restored cursor points at actual imported samples");
+            Check(chart.AnalyzeModelA().SampleCount==2&&chart.AnalyzeB().SampleCount==2&&
+                Eq(chart.AnalyzeModelA().Channels[0].Mean,1000)&&Eq(chart.AnalyzeB().Channels[0].Mean,350),
+                "restored analysis interval computes the original independent means");
+            var restoredViewport=ReadViewport(chart);
+            Check(Eq(savedViewport.From,restoredViewport.From)&&Eq(savedViewport.To,restoredViewport.To),
+                "restored zoom and pan match the saved viewport");
+            chart.UpdateFrames(imported.A,-1,imported.B,LogViewOrigin.ImportedA);chart.RestorePairView(imported.View);
+            Check(imported.View==null&&!chart.HasInterval&&Eq(ReadViewport(chart).To,.11)&&chart.IsSignalVisible(2),
+                "older data-only pair retains ordinary reset and current channel preference");
+            for(int i=0;i<LogViewerControl.SignalLabels.Count;i++)
+                toggles.Single(x=>x.Content?.ToString()==LogViewerControl.SignalLabels[i]).IsChecked=i<5;
+
             var shortA = new[]{Frame(20, 500)};
             chart.UpdateFrames(shortA,-1,longB,LogViewOrigin.CurrentModel);
             Click(start); Click(end); Click(FindButton(panel, "+"));
@@ -466,15 +499,16 @@ internal static class Program
             ?? throw new InvalidOperationException("No viewport"));
     }
 
-    private static (List<TelemetryFrame> A, List<TelemetryFrame> B) RoundTripPair(IReadOnlyList<TelemetryFrame> a, IReadOnlyList<TelemetryFrame> b)
+    private static (List<TelemetryFrame> A, List<TelemetryFrame> B, SessionLogger.PairViewState? View) RoundTripPair(
+        IReadOnlyList<TelemetryFrame> a,IReadOnlyList<TelemetryFrame> b,SessionLogger.PairViewState? view=null)
     {
         string dir = Path.Combine(Path.GetTempPath(), "MotronicNeutralChartPair-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
         {
             string path = Path.Combine(dir, "roundtrip.json");
-            SessionLogger.SavePair(path, a, b);
-            return SessionLogger.LoadPair(path);
+            SessionLogger.SavePair(path,a,b,view);
+            return SessionLogger.LoadPairWithView(path);
         }
         finally { Directory.Delete(dir, true); }
     }

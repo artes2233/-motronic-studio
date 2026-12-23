@@ -29,6 +29,8 @@ public sealed class LogIntervalPanel : Border
     private readonly UniformGrid _cards = new() { Columns = 4, Rows = 2 };
     private readonly TextBlock[] _labels = new TextBlock[8], _values = new TextBlock[8], _counts = new TextBlock[8];
     private readonly Button[] _buttons;
+    private readonly CheckBox[] _signalChecks=new CheckBox[8];
+    private bool _syncingSignals;
 
     public LogIntervalPanel()
     {
@@ -61,7 +63,7 @@ public sealed class LogIntervalPanel : Border
             MakeButton("Открыть A", "Импортировать сохранённый CSV/MSL как A", () => OpenARequested?.Invoke()),
             MakeButton("Закрыть импорт A", "Закрыть импорт A; показать выбранную локальную историю, если доступна", () => ClearARequested?.Invoke()),
             MakeButton("Открыть A/B", "Открыть локальный JSON сравнения", () => OpenPairRequested?.Invoke()),
-            MakeButton("Сохранить A/B", "Сохранить видимые кадры A и B в локальный JSON", () => SavePairRequested?.Invoke())})
+            MakeButton("Сохранить A/B", "Сохранить кадры A/B и состояние анализа в локальный JSON", () => SavePairRequested?.Invoke())})
         {b.IsEnabled=true;io.Children.Add(b);}
         body.Children.Add(io);
         var signals=new WrapPanel{Margin=new Thickness(0,0,0,4)};
@@ -70,8 +72,9 @@ public sealed class LogIntervalPanel : Border
         {
             int channel=i;var cb=new CheckBox{Content=labels[i],IsChecked=i<5,Margin=new Thickness(0,0,8,2),FontSize=10};
             cb.SetResourceReference(Control.ForegroundProperty,"TextBrush");AutomationProperties.SetName(cb,"Канал "+labels[i]);
-            cb.Checked+=(_,_)=>Chart?.SetSignalVisible(channel,true);cb.Unchecked+=(_,_)=>Chart?.SetSignalVisible(channel,false);
-            signals.Children.Add(cb);
+            cb.Checked+=(_,_)=>{if(!_syncingSignals)Chart?.SetSignalVisible(channel,true);};
+            cb.Unchecked+=(_,_)=>{if(!_syncingSignals)Chart?.SetSignalVisible(channel,false);};
+            _signalChecks[i]=cb;signals.Children.Add(cb);
         }
         body.Children.Add(signals);
 
@@ -149,6 +152,14 @@ public sealed class LogIntervalPanel : Border
         var chart = Chart;
         bool hasFrames = chart != null && chart.FrameCount > 0;
         foreach (var button in _buttons) button.IsEnabled = hasFrames;
+        if(chart!=null)
+        {
+            // Restoring pair presentation must also restore the visible UI
+            // checkboxes, without recursively changing the chart state.
+            _syncingSignals=true;
+            try{for(int i=0;i<_signalChecks.Length;i++)_signalChecks[i].IsChecked=chart.IsSignalVisible(i);}
+            finally{_syncingSignals=false;}
+        }
         var a=chart?.AnalyzeModelA()??LogIntervalStatistics.Calculate(Array.Empty<TelemetryFrame>());
         var b=chart?.AnalyzeB()??LogIntervalStatistics.Calculate(Array.Empty<TelemetryFrame>());
         string mode=chart?.HasInterval==true?"Выделение":"Всё время";

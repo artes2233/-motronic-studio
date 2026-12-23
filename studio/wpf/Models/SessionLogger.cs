@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace MotronicStudio.Wpf.Models;
 
@@ -210,7 +211,43 @@ public sealed class SessionLogger
         if(result.Count==0)throw new FormatException("Файл не содержит кадров.");return result;
     }
     public sealed record PairPoint(double[] Values,string Origin);
-    public sealed record PairFile(string Schema,PairPoint[] A,PairPoint[] B);
+    // Optional local analysis presentation. The frame schema and each point's
+    // original import classification remain unchanged. Stable channel IDs are
+    // independent of localized captions; no stored view can acquire new data.
+    public sealed record PairViewState(string[] VisibleChannels,double? CursorElapsed,
+        double? IntervalFrom,double? IntervalTo,double Zoom,double? CenterElapsed);
+    public sealed record PairFile(string Schema,PairPoint[] A,PairPoint[] B,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] PairViewState? View=null);
+    private static readonly string[] KnownPairChannels={"rpm","load_ms","afr","target_afr","ign_deg","ect_c","tps_pct","vbat"};
+    internal static double PairDuration(IReadOnlyList<TelemetryFrame> a,IReadOnlyList<TelemetryFrame> b)=>
+        Math.Max(a.Count==0?0:LogTimeline.Elapsed(a,a.Count-1),b.Count==0?0:LogTimeline.Elapsed(b,b.Count-1));
+    // The imported file clock rounds to DateTime ticks (100 ns). Permit only
+    // that sub-microsecond boundary difference on reopen, then normalize.
+    internal static PairViewState ValidatePairView(PairViewState view,double duration)
+    {
+        if(!double.IsFinite(duration)||duration<0)throw new FormatException("Некорректная шкала анализа A/B.");
+        if(view.VisibleChannels is null||view.VisibleChannels.Length>KnownPairChannels.Length||
+            view.VisibleChannels.Any(id=>!KnownPairChannels.Contains(id,StringComparer.Ordinal))||
+            view.VisibleChannels.Distinct(StringComparer.Ordinal).Count()!=view.VisibleChannels.Length)
+            throw new FormatException("Неизвестные или повторяющиеся каналы анализа A/B.");
+        if(!double.IsFinite(view.Zoom)||view.Zoom<1||view.Zoom>64)
+            throw new FormatException("Недопустимый масштаб анализа A/B.");
+        if(view.IntervalFrom.HasValue!=view.IntervalTo.HasValue||
+            (view.IntervalFrom.HasValue&&view.IntervalFrom.Value>view.IntervalTo!.Value))
+            throw new FormatException("Недопустимый интервал анализа A/B.");
+        static double? Bound(double? value,double maximum)
+        {
+            if(!value.HasValue)return null;
+            double v=value.Value;
+            if(!double.IsFinite(v)||v<0||v-maximum>1e-7)
+                throw new FormatException("Координата анализа A/B вне диапазона.");
+            return Math.Min(v,maximum);
+        }
+        var cursor=Bound(view.CursorElapsed,duration);
+        var from=Bound(view.IntervalFrom,duration);var to=Bound(view.IntervalTo,duration);
+        var center=Bound(view.CenterElapsed,Math.Max(.001,duration));
+        return new PairViewState(view.VisibleChannels.ToArray(),cursor,from,to,view.Zoom,view.Zoom==1?null:center);
+    }
     private static PairPoint[] ValidateExport(IReadOnlyList<TelemetryFrame> data,bool allowEmpty)
     {
         if((!allowEmpty&&data.Count==0)||data.Count>MaxFrames)throw new FormatException("Недопустимое число кадров для сохранения.");
@@ -228,11 +265,13 @@ public sealed class SessionLogger
         }
         return points;
     }
-    public static void SavePair(string path,IReadOnlyList<TelemetryFrame> a,IReadOnlyList<TelemetryFrame> b)
+    public static void SavePair(string path,IReadOnlyList<TelemetryFrame> a,IReadOnlyList<TelemetryFrame> b,PairViewState? view=null)
     {
         if(a.Count==0&&b.Count==0)throw new FormatException("Нет кадров для сохранения A/B.");
         if(a.Count>MaxFrames||b.Count>MaxFrames)throw new FormatException("Превышен лимит кадров.");
-        var pair=new PairFile(PairSchema,ValidateExport(a,true),ValidateExport(b,true));
+        var pa=ValidateExport(a,true);var pb=ValidateExport(b,true);
+        var validatedView=view==null?null:ValidatePairView(view,PairDuration(a,b));
+        var pair=new PairFile(PairSchema,pa,pb,validatedView);
         AtomicWrite(path,stream=>JsonSerializer.Serialize(stream,pair));
     }
     private static List<TelemetryFrame> FromPoints(PairPoint[] points)
@@ -243,11 +282,20 @@ public sealed class SessionLogger
         {var p=points[i];if(p==null||(p.Origin!="MODEL"&&p.Origin!="UNKNOWN"))throw new FormatException($"Кадр {i+1}: неизвестное происхождение.");result.Add(ParseFrame(p.Values,p.Origin=="MODEL",ref prior,i+1));}
         return result;
     }
+    // Keep the existing data-only API for callers and v1 files without View.
     public static (List<TelemetryFrame> A,List<TelemetryFrame> B) LoadPair(string path)
+    {
+        var pair=LoadPairWithView(path);return(pair.A,pair.B);
+    }
+    public static (List<TelemetryFrame> A,List<TelemetryFrame> B,PairViewState? View) LoadPairWithView(string path)
     {
         CheckSize(path);using var r=File.OpenRead(path);
         PairFile? pair;try{pair=JsonSerializer.Deserialize<PairFile>(r);}catch(JsonException e){throw new FormatException("Неверный формат A/B JSON.",e);}
         if(pair==null||pair.Schema!=PairSchema)throw new FormatException("Неизвестная версия формата A/B.");
-        var a=FromPoints(pair.A);var b=FromPoints(pair.B);if(a.Count==0&&b.Count==0)throw new FormatException("Пустая сессия A/B.");return(a,b);
+        var a=FromPoints(pair.A);var b=FromPoints(pair.B);if(a.Count==0&&b.Count==0)throw new FormatException("Пустая сессия A/B.");
+        // Validate the entire optional presentation before returning any frames;
+        // malformed state cannot partially replace the user's current pair.
+        var view=pair.View==null?null:ValidatePairView(pair.View,PairDuration(a,b));
+        return(a,b,view);
     }
 }
