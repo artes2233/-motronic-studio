@@ -19,9 +19,14 @@ internal static class Program
     private static int _checks;
     private static readonly DateTime Epoch = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
+    private static bool _layoutOnly;
+
     [STAThread]
-    public static int Main()
+    public static int Main(string[] args)
     {
+        _layoutOnly = args.SequenceEqual(new[] { "--layout-only" });
+        if (args.Length != 0 && !_layoutOnly) { Console.Error.WriteLine("Expected no arguments or --layout-only"); return 2; }
+        Console.WriteLine(_layoutOnly ? "MODE: WPF_LAYOUT_ONLY (no visible windows)" : "MODE: NATIVE_WINDOW (strict readiness)");
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -34,7 +39,10 @@ internal static class Program
             });
             VerifyEngineControls();
             VerifyLoggerControls();
-            Console.WriteLine($"PASS: NATIVE_MODEL_CONTROLS ({_checks} checks, production handlers, neutral fixtures)");
+            Console.WriteLine(_layoutOnly
+                ? $"PASS: WPF_MODEL_MEASURE_AND_HANDLERS ({_checks} checks, neutral fixtures; no displayed windows)"
+                : $"PASS: NATIVE_MODEL_CONTROLS ({_checks} checks, production handlers, neutral fixtures)");
+            if (_layoutOnly) Console.WriteLine("NOT_RUN: visible Window, ContentRendered, native rendering and OS input.");
             Console.WriteLine("NOT_RUN: MainWindow integration, engine window launch from MainWindow, physical mouse/capture, external source; separate acceptance required.");
             return 0;
         }
@@ -102,7 +110,7 @@ internal static class Program
             });
             var trend = new[] { Trend(0, 800, 22), Trend(1, 900, 23) };
             view.ApplySnapshot(sample, trend);
-            view.UpdateLayout();
+            if (_layoutOnly) MeasureContent(view, "updated engine view"); else view.UpdateLayout();
             Check(panel.IsEnabled, "local MODEL actions available");
             Check(Find<TextBlock>(view, "RpmText").Text == "800", "current MODEL RPM");
             Check(Find<TextBlock>(view, "OriginText").Text.Contains("MODEL"), "MODEL origin label");
@@ -168,7 +176,7 @@ internal static class Program
             var a = new[] { Frame(0, 700), Frame(2, 900, double.NaN), Frame(4, 1100) };
             var b = new[] { Frame(0, 99999), Frame(4, 99999) };
             chart.UpdateFrames(a, -1, b);
-            w.UpdateLayout();
+            if (_layoutOnly) MeasureContent(w, "populated logger view"); else w.UpdateLayout();
             Check(all.IsEnabled && prev.IsEnabled && next.IsEnabled && start.IsEnabled && end.IsEnabled, "populated logger enables buttons");
             Check(chart.ActiveCursorIndex == 2, "latest MODEL A frame default cursor");
             Check(chart.AnalyzeModelA().SampleCount == 3 && Eq(chart.AnalyzeModelA().Channels[0].Mean, 900), "analysis excludes B");
@@ -234,8 +242,21 @@ internal static class Program
     private static Button FindButton(DependencyObject root, string text) =>
         Descendants(root).OfType<Button>().Single(x => string.Equals(x.Content?.ToString(), text, StringComparison.Ordinal));
 
+    private static void MeasureContent(Window w, string label)
+    {
+        var content = w.Content as FrameworkElement ?? throw new InvalidOperationException(label + ": missing content");
+        Check(double.IsFinite(w.Width) && double.IsFinite(w.Height) && w.Width > 0 && w.Height > 0, label + ": finite bounds");
+        content.Measure(new Size(w.Width, w.Height));
+        content.Arrange(new Rect(0, 0, w.Width, w.Height));
+        content.UpdateLayout();
+        Check(content.IsMeasureValid && content.IsArrangeValid, label + ": WPF measure/arrange valid");
+        Check(double.IsFinite(content.ActualWidth) && double.IsFinite(content.ActualHeight) &&
+              content.ActualWidth > 0 && content.ActualHeight > 0, label + ": nonempty measured content");
+    }
+
     private static void Show(Window w, string label)
     {
+        if (_layoutOnly) { MeasureContent(w, label); return; }
         bool loaded = false, rendered = false;
         w.Loaded += (_, _) => loaded = true;
         w.ContentRendered += (_, _) => rendered = true;

@@ -9,3 +9,9 @@ This isolated runner compiles the production EngineWindow XAML and handlers, Eng
 Assertions cover native Loaded/ContentRendered, valid local MODEL frame presentation, callback routing, snapshot feedback suppression, unavailable-source guard and clear, fresh reopen, logger empty/populated controls, A-only statistics despite supplied B, invalid values, actual interval buttons, and clear. There is no OS-level input injection or physical starter/mouse-capture test. The test also does not claim to exercise the actual MainWindow owner, its launch path, its map editing handlers, or a full packaged application. Those remain separate acceptance cases.
 
 A missing interactive WPF session is a test failure, not an automatic PASS. The workflow runs this and the independent isolated layout smoke before publishing the artifact. Current patch authoring environment was Linux without .NET SDK; native Windows runtime status is NOT_RUN.
+
+### Explicit CI mode (noninteractive)
+
+    dotnet run -c Release --project ../tests/WpfModelControlsSmoke/WpfModelControlsSmoke.csproj -- --layout-only
+
+This mode constructs the same production controls and invokes their actual handlers with neutral fixtures on STA while measuring/arranging real WPF content, without showing a Window. Native rendering/ContentRendered and OS input are NOT_RUN. Default execution without a flag still strictly requires displayed-window readiness. A layout/handler exception fails both modes; this is not a fallback after a failed native run.

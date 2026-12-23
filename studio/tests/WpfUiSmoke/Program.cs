@@ -39,9 +39,15 @@ internal static class Program
         "GradientStop", "LinearGradientBrush", "DropShadowEffect", "PathGeometry", "GeometryGroup", "PathFigure", "LineSegment"
     };
 
+    private static bool _layoutOnly;
+    private static readonly Dictionary<Window, WorkspaceLayout> Layouts = new();
+
     [STAThread]
-    public static int Main()
+    public static int Main(string[] args)
     {
+        _layoutOnly = args.SequenceEqual(new[] { "--layout-only" });
+        if (args.Length != 0 && !_layoutOnly) { Console.Error.WriteLine("Expected no arguments or --layout-only"); return 2; }
+        Console.WriteLine(_layoutOnly ? "MODE: WPF_LAYOUT_ONLY (no visible windows)" : "MODE: NATIVE_WINDOW (strict readiness)");
         string directory = Path.Combine(Path.GetTempPath(), "MotronicWpfUiSmoke-" + Guid.NewGuid().ToString("N"));
         string preferences = Path.Combine(directory, "layout.xml");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -85,8 +91,8 @@ internal static class Program
             Check(tuneClick == 1, "large map routes navigation through tab click");
             Check(Find<FrameworkElement>(window, "CatalogPane").Visibility == Visibility.Collapsed &&
                   Find<FrameworkElement>(window, "ChartPane").Visibility == Visibility.Collapsed, "large map hides side panels");
-            Check(Find<FrameworkElement>(window, "CalTableGrid").IsVisible &&
-                  Find<FrameworkElement>(window, "GaugeStrip").IsVisible, "large map retains table and gauges");
+            Check(MeasuredTableVisible(window) &&
+                  MeasuredVisible(Find<FrameworkElement>(window, "GaugeStrip")), "large map retains table and gauges");
             InvokeMenu(window, "Сбросить эту раскладку");
             Check(Find<FrameworkElement>(window, "CatalogPane").Visibility == Visibility.Visible &&
                   Find<FrameworkElement>(window, "ChartPane").Visibility == Visibility.Visible, "reset restores custom default");
@@ -106,7 +112,12 @@ internal static class Program
             VerifyDefault(window);
             Check(Find<TextBlock>(window, "LayoutStatus").Text.Contains("не прочитан"), "invalid settings fallback is visible");
             Close(window); window = null;
-            Console.WriteLine("PASS: ISOLATED_NATIVE_WPF_LAYOUT (not full Studio, no engine or diagnostic provider)");
+            if (_layoutOnly)
+            {
+                Console.WriteLine("PASS: ISOLATED_WPF_MEASURE_AND_HANDLERS (layout-only, not displayed-window acceptance)");
+                Console.WriteLine("NOT_RUN: displayed Window, ContentRendered, native popup and OS keyboard focus/interaction.");
+            }
+            else Console.WriteLine("PASS: ISOLATED_NATIVE_WPF_LAYOUT (not full Studio, no engine or diagnostic provider)");
             return 0;
         }
         catch (Exception e)
@@ -179,18 +190,27 @@ internal static class Program
         try
         {
             var layout = new WorkspaceLayout(w, preferences); // Exact production layout controller, isolated settings.
+            Layouts.Add(w, layout);
             onLayout?.Invoke(layout);
-            bool rendered = false, loaded = false;
-            w.Loaded += (_, _) => loaded = true;
-            w.ContentRendered += (_, _) => rendered = true;
-            w.Show();
-            PumpUntil(() => loaded && rendered, TimeSpan.FromSeconds(8));
-            Check(w.IsLoaded && w.IsVisible && PresentationSource.FromVisual(w) != null, "native window loaded/rendered");
-            Check(Find<FrameworkElement>(w, "GaugeStrip").IsVisible, "gauges strip visible");
+            if (_layoutOnly)
+            {
+                layout.AdaptForWidth(w.Width);
+                MeasureContent(w, "main view");
+            }
+            else
+            {
+                bool rendered = false, loaded = false;
+                w.Loaded += (_, _) => loaded = true;
+                w.ContentRendered += (_, _) => rendered = true;
+                w.Show();
+                PumpUntil(() => loaded && rendered, TimeSpan.FromSeconds(8), "main view Loaded/ContentRendered");
+                Check(w.IsLoaded && w.IsVisible && PresentationSource.FromVisual(w) != null, "native window loaded/rendered");
+            }
+            Check(MeasuredVisible(Find<FrameworkElement>(w, "GaugeStrip")), "gauges arranged and visible within view");
             Check(Find<TextBlock>(w, "DtcStatusText").Text.Contains("UNAVAILABLE"), "no diagnostic result is fabricated by isolated view");
             return w;
         }
-        catch { w.Close(); throw; }
+        catch { Layouts.Remove(w); w.Close(); throw; }
     }
 
     private static void VerifyEnginePreview(Window owner)
@@ -198,22 +218,26 @@ internal static class Program
         var preview = (Window)LoadPresentation("EngineWindow.source.xaml", true);
         try
         {
-            preview.Owner = owner;
-            bool loaded = false, rendered = false;
-            preview.Loaded += (_, _) => loaded = true;
-            preview.ContentRendered += (_, _) => rendered = true;
-            preview.Show();
-            PumpUntil(() => loaded && rendered, TimeSpan.FromSeconds(8));
-            Check(preview.IsLoaded && PresentationSource.FromVisual(preview) != null, "isolated engine view loaded/rendered");
+            if (_layoutOnly) MeasureContent(preview, "isolated engine view");
+            else
+            {
+                preview.Owner = owner;
+                bool loaded = false, rendered = false;
+                preview.Loaded += (_, _) => loaded = true;
+                preview.ContentRendered += (_, _) => rendered = true;
+                preview.Show();
+                PumpUntil(() => loaded && rendered, TimeSpan.FromSeconds(8), "engine preview Loaded/ContentRendered");
+                Check(preview.IsLoaded && PresentationSource.FromVisual(preview) != null, "isolated engine view loaded/rendered");
+            }
             Check(Find<TextBlock>(preview, "RpmText").Text == "—", "no synthetic RPM");
             Check(Find<TextBlock>(preview, "CoolantText").Text == "—", "no synthetic coolant");
             Check(!Find<FrameworkElement>(preview, "ModelActionsPanel").IsEnabled, "standalone preview has no model owner");
-            Check(Find<FrameworkElement>(preview, "Trend").IsVisible, "placeholder trend area measured");
+            Check(MeasuredVisible(Find<FrameworkElement>(preview, "Trend")), "placeholder trend area measured");
         }
         finally
         {
             preview.Close();
-            owner.Activate();
+            if (!_layoutOnly) owner.Activate();
         }
     }
 
@@ -232,9 +256,18 @@ internal static class Program
     private static void Resize(Window w, double width, double height)
     {
         w.Width = width; w.Height = height;
-        w.UpdateLayout();
-        PumpUntil(() => Math.Abs(w.ActualWidth - width) < 2 && Math.Abs(w.ActualHeight - height) < 2, TimeSpan.FromSeconds(3));
-        Check(Find<FrameworkElement>(w, "CalTableGrid").IsVisible, "table visible after resize");
+        if (_layoutOnly)
+        {
+            Layouts[w].AdaptForWidth(width);
+            MeasureContent(w, $"resize {width}x{height}");
+        }
+        else
+        {
+            w.UpdateLayout();
+            PumpUntil(() => Math.Abs(w.ActualWidth - width) < 2 && Math.Abs(w.ActualHeight - height) < 2,
+                      TimeSpan.FromSeconds(3), $"native resize {width}x{height}");
+        }
+        Check(MeasuredTableVisible(w), "table visible after resize");
         Check(Find<FrameworkElement>(w, "GaugeStrip").ActualWidth > 0, "gauges measured after resize");
     }
 
@@ -249,6 +282,7 @@ internal static class Program
             "layout control has accessible automation name");
         FocusManager.SetFocusedElement(w, search);
         Check(ReferenceEquals(FocusManager.GetFocusedElement(w), search), "logical focus reaches search");
+        if (_layoutOnly) return; // logical focus above, OS keyboard focus not exercised.
         w.Activate();
         if (w.IsActive)
         {
@@ -263,9 +297,13 @@ internal static class Program
     private static void InvokeMenu(Window w, params string[] headers)
     {
         var button = Find<Button>(w, "LayoutButton");
-        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
         var menu = button.ContextMenu ?? throw new InvalidOperationException("missing menu");
-        PumpUntil(() => menu.IsOpen, TimeSpan.FromSeconds(2));
+        if (!_layoutOnly)
+        {
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+            PumpUntil(() => menu.IsOpen, TimeSpan.FromSeconds(2), "native layout popup");
+        }
+        // Layout-only: use the actual menu built by WorkspaceLayout without opening a native popup.
         ItemsControl items = menu;
         MenuItem? selected = null;
         foreach (string header in headers)
@@ -275,8 +313,16 @@ internal static class Program
         }
         // Routed Click exercises the actual layout handler, not physical pointer/OS input.
         selected!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, selected));
-        menu.IsOpen = false;
-        w.UpdateLayout();
+        if (_layoutOnly)
+        {
+            Layouts[w].AdaptForWidth(w.Width);
+            MeasureContent(w, "layout menu " + string.Join(" / ", headers));
+        }
+        else
+        {
+            menu.IsOpen = false;
+            w.UpdateLayout();
+        }
     }
 
     private static void CheckScale(Window w, double scale)
@@ -295,13 +341,48 @@ internal static class Program
 
     private static void Close(Window w)
     {
+        Layouts.Remove(w);
+        if (_layoutOnly) { w.Close(); return; }
         bool closed = false;
         w.Closed += (_, _) => closed = true;
         w.Close();
-        PumpUntil(() => closed && !w.IsVisible, TimeSpan.FromSeconds(2));
+        PumpUntil(() => closed && !w.IsVisible, TimeSpan.FromSeconds(2), "native window Close");
     }
 
-    private static void PumpUntil(Func<bool> ready, TimeSpan timeout)
+    private static void MeasureContent(Window w, string label)
+    {
+        var content = w.Content as FrameworkElement ?? throw new InvalidOperationException(label + ": missing content");
+        Check(double.IsFinite(w.Width) && double.IsFinite(w.Height) && w.Width > 0 && w.Height > 0, label + ": finite bounds");
+        content.Measure(new Size(w.Width, w.Height));
+        content.Arrange(new Rect(0, 0, w.Width, w.Height));
+        content.UpdateLayout();
+        Check(content.IsMeasureValid && content.IsArrangeValid, label + ": WPF measure/arrange valid");
+        Check(double.IsFinite(content.ActualWidth) && double.IsFinite(content.ActualHeight) &&
+              content.ActualWidth > 0 && content.ActualHeight > 0, label + ": nonempty measured content");
+    }
+
+    private static bool MeasuredTableVisible(Window w)
+    {
+        var table = Find<FrameworkElement>(w, "CalTableGrid");
+        // In the isolated tree there are no generated cells. Measure the real scroll viewport,
+        // not the intentionally empty table's zero desired size.
+        return _layoutOnly
+            ? table.Visibility == Visibility.Visible && MeasuredVisible(Find<FrameworkElement>(w, "CalTableScroll"))
+            : table.IsVisible;
+    }
+
+    private static bool MeasuredVisible(FrameworkElement e)
+    {
+        if (!_layoutOnly) return e.IsVisible;
+        if (e.ActualWidth <= 0 || e.ActualHeight <= 0 ||
+            !double.IsFinite(e.ActualWidth) || !double.IsFinite(e.ActualHeight)) return false;
+        // An unshown Window itself is intentionally not visible; measure its actual content.
+        for (DependencyObject? n = e; n != null && n is not Window; n = LogicalTreeHelper.GetParent(n))
+            if (n is UIElement u && u.Visibility != Visibility.Visible) return false;
+        return true;
+    }
+
+    private static void PumpUntil(Func<bool> ready, TimeSpan timeout, string stage)
     {
         if (ready()) return;
         var frame = new DispatcherFrame();
@@ -311,7 +392,7 @@ internal static class Program
         timer.Start();
         try { Dispatcher.PushFrame(frame); }
         finally { timer.Stop(); }
-        if (!ready()) throw new TimeoutException("WPF readiness timeout.");
+        if (!ready()) throw new TimeoutException("WPF readiness timeout: " + stage);
     }
 
     private static void Check(bool ok, string label)

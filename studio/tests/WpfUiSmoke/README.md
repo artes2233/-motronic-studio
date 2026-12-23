@@ -31,3 +31,9 @@ STATIC 14/14; NATIVE NOT_RUN
 Native executable not run: cloud Linux is read-only apart from explicitly authorized temp artifacts, .NET compiler absent. No user PC use.
 
 Combined R2 adaptation: exact four source modes, wrap-safe header, separate engine view and new interval panel. The original 14 static checks describe the original module; combined static allowlist and identities checked separately. Native runtime NOT_RUN.
+
+### Explicit CI mode (noninteractive)
+
+    dotnet run -c Release --project studio/tests/WpfUiSmoke/WpfUiSmoke.csproj -- --layout-only
+
+This mode constructs the same XAML tree on STA, performs real WPF Measure/Arrange at specified bounds, applies the actual layout controller with explicit width, invokes the actual routed menu-item handlers, and verifies arranged content and preferences. It never shows a Window or opens a native popup. Displayed window/ContentRendered, native popup and OS keyboard focus/interaction are reported NOT_RUN. Layout and handler failures still fail. The default interactive command above retains strict displayed-window readiness; there is no automatic fallback to this mode after a failure.

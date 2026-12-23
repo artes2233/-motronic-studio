@@ -40,17 +40,17 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $sdk -notmatch '^8\.') { throw "Expected .NET SDK 8, got $sdk" }
           Write-Host "Using .NET SDK $sdk"
 
-      - name: WPF layout smoke (isolated view)
+      - name: WPF layout smoke (noninteractive actual WPF measure/handlers)
         timeout-minutes: 5
-        run: dotnet run -c Release --project ../tests/WpfUiSmoke/WpfUiSmoke.csproj
+        run: dotnet run -c Release --project ../tests/WpfUiSmoke/WpfUiSmoke.csproj -- --layout-only
 
       - name: MODEL clock probe (pure model)
         timeout-minutes: 5
         run: dotnet run -c Release --project ../tests/WpfModelClockProbe/WpfModelClockProbe.csproj
 
-      - name: Native WPF MODEL controls smoke (neutral samples)
+      - name: WPF MODEL controls smoke (noninteractive, neutral samples)
         timeout-minutes: 5
-        run: dotnet run -c Release --project ../tests/WpfModelControlsSmoke/WpfModelControlsSmoke.csproj
+        run: dotnet run -c Release --project ../tests/WpfModelControlsSmoke/WpfModelControlsSmoke.csproj -- --layout-only
 
       - name: Publish WPF (net8, exact source)
         run: |
@@ -65,8 +65,8 @@ jobs:
             'framework=net8.0-windows',
             'runtime=win-x64',
             'self-contained=true',
-            'qa=isolated-view layout smoke + MODEL clock probe + native MODEL control smoke with neutral frames',
-            'qa-limit=no full MainWindow acceptance, no physical input or ECU sessions'
+            'qa=isolated WPF measure/handlers + pure MODEL clock + production WPF MODEL controls/handlers',
+            'qa-limit=displayed Window/ContentRendered/OS input NOT_RUN; full MainWindow and external source acceptance NOT_RUN'
           ) | Set-Content -Path publish/BUILD_INFO.txt -Encoding utf8
 
       - name: Upload MotronicStudio.exe artifact
