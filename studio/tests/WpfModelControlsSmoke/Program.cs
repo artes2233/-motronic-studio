@@ -281,7 +281,7 @@ internal static class Program
             var singleB = onlyB.B;
             chart.UpdateFrames(onlyB.A, -1, singleB);
             Check(chart.FrameCount == 1 && chart.PrimaryIsB && chart.ActiveCursorIndex == 0 &&
-                  chart.TryGetCursor(out var onlyB) && Eq(onlyB.Rpm, 1234), "single B frame is a valid primary cursor");
+                  chart.TryGetCursor(out var onlyBFrame) && Eq(onlyBFrame.Rpm, 1234), "single B frame is a valid primary cursor");
             Check(!chart.TryGetACursor(out _) && chart.TryGetCompareCursor(out var compare) && Eq(compare.Rpm, 1234),
                 "B-only cursor never fabricated as A");
             Check(chart.AnalyzeModelA().SampleCount == 0 && chart.AnalyzeB().SampleCount == 1 && prev.IsEnabled,
