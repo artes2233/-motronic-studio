@@ -1,0 +1,117 @@
+<Window x:Class="MotronicStudio.Wpf.EngineWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="clr-namespace:MotronicStudio.Wpf.Controls"
+        Title="Motronic Studio · Двигатель M50B25" Width="1120" Height="760" MinWidth="860" MinHeight="610"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}">
+    <Window.Resources>
+        <Style x:Key="EngineCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="16"/>
+            <Setter Property="Margin" Value="0,0,8,8"/>
+        </Style>
+        <Style x:Key="EngineLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="EngineValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontFamily" Value="{StaticResource NumericFace}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="22">
+        <Border DockPanel.Dock="Top" Style="{StaticResource EngineCard}" Margin="0,0,0,14">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="ОБЩИЙ СТЕНД / ЛОКАЛЬНАЯ МОДЕЛЬ" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
+                    <TextBlock Text="M50B25" FontSize="30" FontWeight="Bold" Margin="0,4,0,2"/>
+                    <TextBlock Text="Один экземпляр модели, общие органы управления Studio" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                </StackPanel>
+                <Border Grid.Column="1" CornerRadius="8" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="12" VerticalAlignment="Center" Margin="12,0,0,0" MaxWidth="335">
+                    <StackPanel>
+                        <TextBlock x:Name="OriginText" Text="UNAVAILABLE" FontWeight="Bold" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="EngineStateText" Text="Нет кадра" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                        <TextBlock x:Name="FrameTimeText" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="310"/></Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                    <Border Style="{StaticResource EngineCard}" Margin="0,0,0,12" Background="{StaticResource InstrumentBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="ОБОРОТЫ · MODEL" Foreground="{StaticResource InstrumentMutedBrush}" FontWeight="SemiBold" FontSize="12"/>
+                                <TextBlock x:Name="RpmText" Text="—" FontFamily="{StaticResource NumericFace}" FontSize="58" FontWeight="Bold" Foreground="White"/>
+                                <TextBlock Text="об/мин" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="12"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,0,4,0">
+                                <TextBlock Text="ОХЛАЖДЕНИЕ" Foreground="{StaticResource InstrumentMutedBrush}" FontWeight="SemiBold" FontSize="12"/>
+                                <TextBlock x:Name="CoolantText" Text="—" Foreground="White" FontFamily="{StaticResource NumericFace}" FontSize="30" FontWeight="SemiBold" Margin="0,6,0,2"/>
+                                <TextBlock x:Name="FanText" Text="Вентилятор —" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="12"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <UniformGrid Columns="3" Margin="0,0,-8,4">
+                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Момент" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="TorqueText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
+                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Нагрузка" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="LoadText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
+                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="РХХ" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="IacText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
+                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="AFR · расчёт" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="AfrText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
+                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Цель AFR" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="TargetAfrText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
+                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="УОЗ · модель" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="SparkText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
+                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="ДПДЗ" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="TpsText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
+                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Бортсеть" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="BatteryText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
+                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Воздух · уставка" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="AmbientText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
+                    </UniformGrid>
+                    <Border Style="{StaticResource EngineCard}" Margin="0">
+                        <StackPanel>
+                            <TextBlock Text="История текущей модели" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock Text="Обороты (бирюзовый) · ОЖ (янтарный) · время, с" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,8"/>
+                            <ctrl:EngineTrendControl x:Name="Trend" Height="225" AutomationProperties.Name="График фактических кадров локальной модели"/>
+                            <TextBlock x:Name="TrendStatusText" Text="Нет кадров MODEL" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <Border Grid.Column="1" Style="{StaticResource EngineCard}" Margin="0" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="Органы управления" FontSize="19" FontWeight="SemiBold"/>
+                        <TextBlock Text="Действия изменяют ту же локальную модель в основном окне." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,15"/>
+                        <StackPanel x:Name="ModelActionsPanel" IsEnabled="False">
+                            <Button x:Name="IgnitionControl" Content="Зажигание —" Click="Ignition_Click" Style="{StaticResource DarkBtn}" Padding="10" Margin="0,0,0,8"/>
+                            <Button x:Name="StarterControl" Content="Стартер · удерживать мышь" Style="{StaticResource DarkBtn}" Padding="10" Margin="0,0,0,8"
+                                    PreviewMouseLeftButtonDown="Starter_Down" PreviewMouseLeftButtonUp="Starter_Up"
+                                    ToolTip="Удерживайте кнопку. При отпускании мыши, смене фокуса или закрытии окна стартер отключается."/>
+                            <Button Content="Холодный пуск · 10 °C" Click="ColdStart_Click" Style="{StaticResource DarkBtn}" Padding="10" Margin="0,0,0,8"/>
+                            <Button x:Name="AdvanceControl" Content="Пуск / пауза MODEL" Click="Advance_Click" Style="{StaticResource DarkBtn}" Padding="10" Margin="0,0,0,18"/>
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock Text="Педаль" FontSize="13" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="PedalValueText" Text="—" DockPanel.Dock="Right" FontFamily="{StaticResource NumericFace}" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <Slider x:Name="PedalControl" Minimum="0" Maximum="100" TickFrequency="10" IsSnapToTickEnabled="False" ValueChanged="Pedal_Changed" Margin="0,0,0,18" AutomationProperties.Name="Педаль модели, проценты"/>
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock Text="Нагрузка стенда" FontSize="13" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="BrakeValueText" Text="—" DockPanel.Dock="Right" FontFamily="{StaticResource NumericFace}" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <Slider x:Name="BrakeControl" Minimum="0" Maximum="180" TickFrequency="20" IsSnapToTickEnabled="False" ValueChanged="Brake_Changed" Margin="0,0,0,18" AutomationProperties.Name="Нагрузка локальной модели, ньютон-метры"/>
+                        </StackPanel>
+                        <Border Background="{StaticResource Panel2Brush}" CornerRadius="8" Padding="11">
+                            <TextBlock Text="Источник MODEL — расчётное поведение. Это не показания, идентификация или диагностика ЭБУ." Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

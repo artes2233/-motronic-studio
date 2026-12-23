@@ -1,0 +1,33 @@
+# Isolated WPF layout smoke — d75473a8
+
+Copy the project to studio/tests/WpfUiSmoke/ (not into studio/wpf; the production SDK project glob would otherwise ingest the test entry point).
+
+Windows .NET 8 SDK, interactive WPF desktop:
+  dotnet run -c Release --project studio/tests/WpfUiSmoke/WpfUiSmoke.csproj
+
+This compiles only WorkspaceLayout.cs and the test entry point. Current MainWindow.xaml, EngineWindow.xaml and InstrumentPaper.xaml are copied as source data; the harness removes original event hookups and substitutes neutral Border placeholders for the explicitly allowlisted plotting controls (including EngineTrendControl) and LogIntervalPanel. A closed presentation namespace/type list rejects unexpected source/data provider constructs. No reference to production MainWindow class, virtual engine, diagnostics, process or firmware components. Preferences use a new temporary XML file.
+
+Actual WPF runtime assertions: Loaded/ContentRendered/PresentationSource, view default and gauge presence (empty gauge strip, not data), two resizes, accessible button name, focus style, logical focus and keyboard focus if active; routed Click (not physical pointer) through production layout and preset items, 150% scaling, 2D chart row visibility, splitter DragCompleted save, close/reopen persistence of width and layout, large-map/restore, corrupt preference fallback. The additional isolated EngineWindow preview verifies empty RPM/coolant, disabled model actions without owner and native readiness; no model engine is instantiated. No assertion about actual engine, map data, production application command handlers or physical input. If no interactive active window, keyboard focus is reported NOT_RUN. If native readiness is not reached, run fails with timeout.
+
+CI: Windows .NET 8 build on a Windows runner, then execute this project on a runner with native interactive WPF session. Do not convert compile-only success to a runtime pass. The test should have a CI job timeout. A failed/absent interactive readiness is not a successful smoke.
+
+Source base: d75473a8c18edbd9748173005b26d37e7b829d47. Static cross-check:
+PASS 50 code-behind event hookups removed
+PASS exact three custom controls replaced
+PASS all XAML elements covered by presentation allowlist
+PASS no code directives or external sources
+PASS 19 required view names and exact types
+PASS two graph rows with unique visual children
+PASS diagnostic text default UNAVAILABLE
+PASS accessible layout name
+PASS keyboard cues on production style
+PASS actual controller constructor, handlers and labels
+PASS only layout C# linked, no project reference
+PASS two XAML data sources
+PASS no full app or worker launch
+PASS WPF net8 and STA entry
+STATIC 14/14; NATIVE NOT_RUN
+
+Native executable not run: cloud Linux is read-only apart from explicitly authorized temp artifacts, .NET compiler absent. No user PC use.
+
+Combined R2 adaptation: exact four source modes, wrap-safe header, separate engine view and new interval panel. The original 14 static checks describe the original module; combined static allowlist and identities checked separately. Native runtime NOT_RUN.

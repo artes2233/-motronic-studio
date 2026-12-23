@@ -141,7 +141,9 @@
     <Style TargetType="Button" BasedOn="{StaticResource DarkBtn}"/>
     <!-- Selected tab follows the existing panel's Visibility, not focus or an independent state. -->
     <Style x:Key="NavButtonStyle" TargetType="Button" BasedOn="{StaticResource DarkBtn}">
-        <Setter Property="Padding" Value="9,4"/>
+        <Setter Property="Padding" Value="11,5"/>
+        <Setter Property="MinHeight" Value="29"/>
+        <Setter Property="MinWidth" Value="90"/>
         <Setter Property="Background" Value="{StaticResource TitleBandBrush}"/>
         <Setter Property="BorderBrush" Value="{StaticResource TitleBandBrush}"/>
         <Style.Triggers>
@@ -182,6 +184,49 @@
         <Setter Property="BorderBrush" Value="{StaticResource AccentDeepBrush}"/>
             </MultiDataTrigger>
         </Style.Triggers>
+    </Style>
+    <!-- Compact workstation tool groups. The native controls and existing handlers
+         keep their identity; visual hierarchy does not invent a new command. -->
+    <Style x:Key="ToolGroupPanelStyle" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource TitleBandBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="5"/>
+        <Setter Property="Padding" Value="5,3"/>
+        <Setter Property="Margin" Value="0,0,5,5"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+    </Style>
+    <Style x:Key="ToolGroupCaptionStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource UiFace}"/>
+        <Setter Property="FontSize" Value="10"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+        <Setter Property="Margin" Value="0,0,0,3"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style x:Key="CompactToolStyle" TargetType="Button" BasedOn="{StaticResource DarkBtn}">
+        <Setter Property="Padding" Value="6,2"/>
+        <Setter Property="MinHeight" Value="25"/>
+        <Setter Property="MinWidth" Value="27"/>
+        <Setter Property="Margin" Value="0,0,3,3"/>
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+    </Style>
+    <Style x:Key="MapModeSelectedStyle" TargetType="Button" BasedOn="{StaticResource CompactToolStyle}">
+        <Setter Property="Background" Value="{StaticResource AccentDeepBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AccentDeepBrush}"/>
+        <!-- Selected mode follows MainWindow's real display-mode value. -->
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource AccentBrush}"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{StaticResource AccentDeepBrush}"/></Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="WorkspaceTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource UiFace}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontSize" Value="17"/>
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
     <Style TargetType="TextBox" x:Key="DarkBox">
         <Setter Property="FontFamily" Value="{StaticResource UiFace}"/>

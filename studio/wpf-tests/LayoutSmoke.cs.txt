@@ -69,5 +69,32 @@ internal static class LayoutSmoke {
         System.IO.File.WriteAllText(p,"<workspaces unsafe='wrong'/>");var invalid=New();
         Sure(F<ColumnDefinition>(invalid,"CatalogColumn").Width.Value==260&&F<TextBlock>(invalid,"LayoutStatus").Text.Contains("не прочитан"),"corrupt preferences recover");
         Sure(!System.IO.Directory.EnumerateFiles(System.IO.Path.GetDirectoryName(p)!,"*.tmp").Any(),"no temporary file after save");
+        var namedPath=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(p)!,"named-layout.xml");
+        var nw=new MainWindow();var ctl=new WorkspaceLayout(nw,namedPath);
+        Pick(nw,"125%");Pick(nw,"Только 3D");
+        Sure(ctl.CreateProfile("Трасса")&&!ctl.CreateProfile(" трасса ")&&!ctl.CreateProfile("Карты"),"named layout copies current settings and rejects duplicate names");
+        Pick(nw,"150%");Pick(nw,"Только 2D");
+        Sure(ctl.RenameProfile("Трасса 2")&&!ctl.RenameProfile("Графики"),"named layout can be renamed without overriding built-in profiles");
+        Pick(nw,"Карты");Sure(Zoom(nw)==1.25,"named and built-in layouts remain independent");
+        Sure(!ctl.RenameProfile("Нельзя"),"cannot rename the three built-in layouts");
+        Pick(nw,"Трасса 2");Sure(Zoom(nw)==1.5&&F<Grid>(nw,"ChartPane").RowDefinitions[0].Height.Value==0,"named zoom and split preserved");
+        var saved=XElement.Load(namedPath);
+        Sure(saved.Elements("profile").Count()==3&&saved.Elements("named").Count()==1&&(string?)saved.Attribute("selectedNamed")=="Трасса 2","old profiles retained in v1 XML with named extension");
+        var fresh=new MainWindow();var freshCtl=new WorkspaceLayout(fresh,namedPath);
+        Sure(Zoom(fresh)==1.5&&F<TextBlock>(fresh,"LayoutStatus").Text.Contains("Трасса 2"),"reopen restores selected named layout");
+        string before=System.IO.File.ReadAllText(namedPath);
+        freshCtl.AdaptForWidth(680);
+        Sure(F<FrameworkElement>(fresh,"ChartPane").Visibility==Visibility.Collapsed&&F<FrameworkElement>(fresh,"GaugeStrip").Visibility==Visibility.Visible,"narrow window prioritizes table without hiding gauges");
+        freshCtl.AdaptForWidth(1600);
+        Sure(F<FrameworkElement>(fresh,"ChartPane").Visibility==Visibility.Visible&&System.IO.File.ReadAllText(namedPath)==before,"wide window restores panels without changing saved settings");
+        Pick(fresh,"Логгер (профиль Графики)");
+        Sure(F<Grid>(fresh,"ViewLog").Visibility==Visibility.Visible,"quick logger opens real logger view");
+        Pick(fresh,"Карта (профиль Карты)");
+        Sure(F<Grid>(fresh,"ViewTune").Visibility==Visibility.Visible,"quick maps opens real map view");
+        System.IO.File.WriteAllText(namedPath,"<workspaces version='99'/>");
+        var broken=new MainWindow();_=new WorkspaceLayout(broken,namedPath);
+        Pick(broken,"125%");
+        Sure(System.IO.Directory.GetFiles(System.IO.Path.GetDirectoryName(namedPath)!,"named-layout.xml.unreadable-*.xml").Any(f=>System.IO.File.ReadAllText(f)=="<workspaces version='99'/>"),"unreadable preferences preserved on next explicit save");
+
     }
 }

@@ -9,44 +9,54 @@
         PreviewKeyDown="Window_PreviewKeyDown">
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="44"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="38"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="60"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- TOPBAR -->
-        <Border x:Name="LayoutTitleBand" Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="12,0">
-            <DockPanel LastChildFill="False">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <Ellipse Width="8" Height="8" Fill="{StaticResource AmberBrush}" Margin="0,0,8,0"/>
-                    <TextBlock Text="Motronic Studio" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center"/>
-                    <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
-                        <TextBlock x:Name="EcuBadgeText" Text="M3.1 · 405 · 7951" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                    </Border>
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="TabTuneBtn" Content="Настройка" Style="{StaticResource DarkBtn}" Margin="0,0,4,0" Click="Tab_Click" Tag="0"/>
-                    <Button x:Name="TabLogBtn" Content="Логгер и AutoTune" Style="{StaticResource DarkBtn}" Margin="0,0,4,0" Click="Tab_Click" Tag="1"/>
-                    <Button x:Name="TabDiagBtn" Content="Диагностика" Style="{StaticResource DarkBtn}" Margin="0,0,4,0" Click="Tab_Click" Tag="2"/>
-                    <Button x:Name="TabDiffBtn" Content="Сравнение" Style="{StaticResource DarkBtn}" Click="Tab_Click" Tag="3"/>
-                </StackPanel>
-
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <ComboBox x:Name="SourceCombo" Width="170" Margin="0,0,8,0" SelectionChanged="SourceCombo_SelectionChanged" SelectedIndex="0" ToolTip="Переключает режим интерфейса. Не устанавливает соединение и не меняет источник модельных приборов.">
-                        <ComboBoxItem Content="Модель M50B25"/>
-                        <ComboBoxItem Content="KW71 · режим чтения"/>
-                        <ComboBoxItem Content="Zero Cal · режим UI"/>
+        <!-- TOPBAR: actual project context above a separate wrap-safe workspace rail.
+             Auto row height avoids cutting off commands at compact widths/DPI. -->
+        <Border x:Name="LayoutTitleBand" Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,5,10,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" LastChildFill="True" Margin="0,0,0,2">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,4">
+                        <Border Width="27" Height="27" CornerRadius="5" Background="{StaticResource AccentDeepBrush}" Margin="0,0,7,0">
+                            <TextBlock Text="M" FontWeight="Bold" FontSize="15" Foreground="{StaticResource OnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Motronic Studio" Style="{StaticResource WorkspaceTitleStyle}"/>
+                            <TextBlock x:Name="EcuBadgeText" Text="M3.1 · 405 · 7951" FontFamily="{StaticResource NumericFace}" FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,2,0,0">
+                    <ComboBox x:Name="SourceCombo" Width="218" Margin="0,0,6,4" SelectionChanged="SourceCombo_SelectionChanged" SelectedIndex="0" ToolTip="MODEL — локальная модель. Остальные варианты не получают общие данные двигателя: приборы и текущая запись недоступны. Диагностика отдельно.">
+                        <ComboBoxItem Tag="MODEL" Content="MODEL · M50B25"/>
+                        <ComboBoxItem Tag="KW71" Content="KW71 · режим чтения"/>
+                        <ComboBoxItem Tag="ZEROCAL" Content="Zero Cal · режим UI"/>
+                        <ComboBoxItem Tag="VIRTUAL" Content="Виртуальный 7951 · UNAVAILABLE"/>
                     </ComboBox>
-                    <Button x:Name="RamSyncBtn" Content="Черновик: 0Δ" Style="{StaticResource DarkBtn}" Margin="0,0,6,0"
+                    <Button x:Name="RamSyncBtn" Content="Черновик: 0Δ" Style="{StaticResource DarkBtn}" Margin="0,0,6,4"
                             IsEnabled="False" ToolTipService.ShowOnDisabled="True"
                             ToolTip="Количество локальных правок. Синхронизация с ЭБУ не подключена."
                             AutomationProperties.Name="Локальный черновик, синхронизация недоступна" Click="RamSyncBtn_Click"/>
-                    <Button x:Name="PlayPauseBtn" Content="⏸ Пауза" Style="{StaticResource DarkBtn}" Click="PlayPauseBtn_Click"/>
-                </StackPanel>
-            </DockPanel>
+                    <Button x:Name="PlayPauseBtn" Content="⏸ Пауза" Style="{StaticResource DarkBtn}" Margin="0,0,0,4" Click="PlayPauseBtn_Click"/>
+                    </WrapPanel>
+                </DockPanel>
+                <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,4,0,4">
+                    <WrapPanel VerticalAlignment="Center">
+                        <Button x:Name="TabTuneBtn" Content="Настройка" Style="{StaticResource NavButtonStyle}" Margin="0,0,4,3" Click="Tab_Click" Tag="0" AutomationProperties.Name="Рабочая область настройки"/>
+                        <Button x:Name="TabLogBtn" Content="Логгер и AutoTune" Style="{StaticResource NavButtonStyle}" Margin="0,0,4,3" Click="Tab_Click" Tag="1" AutomationProperties.Name="Рабочая область логгера"/>
+                        <Button x:Name="TabDiagBtn" Content="Диагностика" Style="{StaticResource NavButtonStyle}" Margin="0,0,4,3" Click="Tab_Click" Tag="2" AutomationProperties.Name="Рабочая область диагностики"/>
+                        <Button x:Name="TabDiffBtn" Content="Сравнение" Style="{StaticResource NavButtonStyle}" Margin="0,0,4,3" Click="Tab_Click" Tag="3" AutomationProperties.Name="Рабочая область сравнения"/>
+                    </WrapPanel>
+                </Border>
+            </Grid>
         </Border>
 
         <!-- MAIN VIEWS -->
@@ -65,6 +75,7 @@
                 <Border x:Name="CatalogPane" Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top" Margin="8,8,8,4">
+                            <TextBlock Text="КАРТЫ И ПРОЕКТ" Style="{StaticResource ToolGroupCaptionStyle}" Margin="0,0,0,7"/>
                             <Grid Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -74,7 +85,8 @@
                                 <Button Grid.Column="1" Content="Открыть .xdf" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="3,0,0,0" Click="OpenXdf_Click"/>
                             </Grid>
                             <Button x:Name="SaveBinBtn" Content="Сохранить .bin" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="0,0,0,6" Click="SaveBin_Click" IsEnabled="False"/>
-                            <TextBox x:Name="SearchBox" Style="{StaticResource DarkBox}" TextChanged="SearchBox_TextChanged"/>
+                            <TextBlock Text="Поиск по имени или группе" Style="{StaticResource ToolGroupCaptionStyle}"/>
+                            <TextBox x:Name="SearchBox" Style="{StaticResource DarkBox}" TextChanged="SearchBox_TextChanged" AutomationProperties.Name="Поиск карты по имени или группе"/>
                         </StackPanel>
 
                         <Border DockPanel.Dock="Bottom" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8">
@@ -130,32 +142,52 @@
                                 <ComboBox Grid.Column="1" x:Name="GroupMapPicker" IsTextSearchEnabled="True" IsEnabled="False"
                                           AutomationProperties.Name="Карта выбранной группы" ToolTip="Открыть карту из выбранной группы"/>
                             </Grid>
-                        <WrapPanel>
-                            <Button x:Name="ModeValBtn" Content="Значения" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="Mode_Click" Tag="value"/>
-                            <Button x:Name="ModeDeltaBtn" Content="Δ к стоку" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="Mode_Click" Tag="delta"/>
-                            <Button x:Name="ModeAtBtn" Content="AutoTune" Style="{StaticResource DarkBtn}" Margin="0,0,10,0" Click="Mode_Click" Tag="autotune"/>
-
-                            <Button Content="−" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="Minus_Click"/>
-                            <Button Content="+" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="Plus_Click"/>
-                            <Button Content="−2%" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="MulDown_Click"/>
-                            <Button Content="+2%" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="MulUp_Click"/>
-                            <TextBox x:Name="SetValueBox" Width="56" Style="{StaticResource DarkBox}" Margin="0,0,3,0"/>
-                            <Button Content="=" Style="{StaticResource DarkBtn}" Margin="0,0,10,0" Click="SetValue_Click"/>
-
-                            <Button Content="H-интерп." Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="InterpH_Click"/>
-                            <Button Content="V-интерп." Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="InterpV_Click"/>
-                            <Button Content="Сгладить" Style="{StaticResource DarkBtn}" Margin="0,0,8,0" Click="Smooth_Click"/>
-                            <Button x:Name="UndoBtn" Content="↶" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="Undo_Click" IsEnabled="False"/>
-                            <Button x:Name="RedoBtn" Content="↷" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="Redo_Click" IsEnabled="False"/>
-                            <Button Content="Сток" Style="{StaticResource DarkBtn}" Click="ResetMap_Click"/>
-                        </WrapPanel>
+                            <WrapPanel>
+                                <Border Style="{StaticResource ToolGroupPanelStyle}" MaxWidth="232">
+                                    <StackPanel>
+                                        <TextBlock Text="ВИД КАРТЫ" Style="{StaticResource ToolGroupCaptionStyle}"/>
+                                        <WrapPanel>
+                                            <Button x:Name="ModeValBtn" Content="Значения" Style="{StaticResource MapModeSelectedStyle}" Click="Mode_Click" Tag="value" ToolTip="Показать значения карты"/>
+                                            <Button x:Name="ModeDeltaBtn" Content="Δ к стоку" Style="{StaticResource CompactToolStyle}" Click="Mode_Click" Tag="delta" ToolTip="Сравнить с исходными локальными значениями"/>
+                                            <Button x:Name="ModeAtBtn" Content="AutoTune MODEL" Style="{StaticResource CompactToolStyle}" Click="Mode_Click" Tag="autotune" ToolTip="Представление поправок; не подтверждает запись в ЭБУ"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource ToolGroupPanelStyle}" MaxWidth="232">
+                                    <StackPanel>
+                                        <TextBlock Text="ВЫДЕЛЕННЫЕ ЯЧЕЙКИ" Style="{StaticResource ToolGroupCaptionStyle}"/>
+                                        <WrapPanel>
+                                            <Button Content="−" Style="{StaticResource CompactToolStyle}" Click="Minus_Click" ToolTip="Уменьшить на шаг" AutomationProperties.Name="Уменьшить на шаг"/>
+                                            <Button Content="+" Style="{StaticResource CompactToolStyle}" Click="Plus_Click" ToolTip="Увеличить на шаг" AutomationProperties.Name="Увеличить на шаг"/>
+                                            <Button Content="−2%" Style="{StaticResource CompactToolStyle}" Click="MulDown_Click" ToolTip="Уменьшить выделение на 2%"/>
+                                            <Button Content="+2%" Style="{StaticResource CompactToolStyle}" Click="MulUp_Click" ToolTip="Увеличить выделение на 2%"/>
+                                            <TextBox x:Name="SetValueBox" Width="48" Style="{StaticResource DarkBox}" Margin="0,0,3,3" AutomationProperties.Name="Значение выделенных ячеек"/>
+                                            <Button Content="=" Style="{StaticResource CompactToolStyle}" Click="SetValue_Click" ToolTip="Задать введённое значение" AutomationProperties.Name="Задать введённое значение"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource ToolGroupPanelStyle}" MaxWidth="232">
+                                    <StackPanel>
+                                        <TextBlock Text="ФОРМА И ИСТОРИЯ" Style="{StaticResource ToolGroupCaptionStyle}"/>
+                                        <WrapPanel>
+                                            <Button Content="H-интерп." Style="{StaticResource CompactToolStyle}" Click="InterpH_Click" ToolTip="Горизонтальная интерполяция выделения"/>
+                                            <Button Content="V-интерп." Style="{StaticResource CompactToolStyle}" Click="InterpV_Click" ToolTip="Вертикальная интерполяция выделения"/>
+                                            <Button Content="Сгладить" Style="{StaticResource CompactToolStyle}" Click="Smooth_Click" ToolTip="Сглаживание выделения"/>
+                                            <Button x:Name="UndoBtn" Content="↶" Style="{StaticResource CompactToolStyle}" Click="Undo_Click" IsEnabled="False" ToolTip="Отменить правку (Ctrl+Z)" AutomationProperties.Name="Отменить правку"/>
+                                            <Button x:Name="RedoBtn" Content="↷" Style="{StaticResource CompactToolStyle}" Click="Redo_Click" IsEnabled="False" ToolTip="Повторить правку (Ctrl+Y)" AutomationProperties.Name="Повторить правку"/>
+                                            <Button Content="Сток" Style="{StaticResource CompactToolStyle}" Click="ResetMap_Click" ToolTip="Вернуть локальную карту к исходным значениям"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
 
-                    <DockPanel Grid.Row="1" Margin="10,6,10,4">
-                        <TextBlock x:Name="ActiveMapHeader" FontSize="13.5" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="SelectionInfo" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-                    </DockPanel>
+                    <Grid Grid.Row="1" Margin="9,6,9,5">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <TextBlock x:Name="ActiveMapHeader" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        <TextBlock x:Name="SelectionInfo" Grid.Row="1" FontFamily="{StaticResource NumericFace}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    </Grid>
 
                     <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="8,2">
                         <Grid x:Name="CalTableGrid" Background="{StaticResource PanelBrush}"/>
@@ -163,7 +195,7 @@
 
                     <Border Grid.Row="3" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,4">
                         <TextBlock Text="Клавиши: +/- шаг · Shift+стрелки выделение · H/V интерполяция · S сгладить · Ctrl+Z/Y отмена · 3D: тяни мышью · 2D: тяни точки"
-                                   FontFamily="Consolas" FontSize="10.5" Foreground="{StaticResource MutedBrush}"/>
+                                   FontFamily="{StaticResource NumericFace}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
                     </Border>
                 </Grid>
 
@@ -218,6 +250,7 @@
                             <TextBlock x:Name="LogCursorText" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
                         </DockPanel>
                     </Border>
+                    <ctrl:LogIntervalPanel DockPanel.Dock="Bottom" Chart="{Binding ElementName=LogViewer}"/>
                     <ctrl:LogViewerControl x:Name="LogViewer"/>
                 </DockPanel>
                 <GridSplitter x:Name="LogGrip" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
@@ -239,8 +272,8 @@
                             <TextBox x:Name="AtGainBox" Width="64" DockPanel.Dock="Right" Text="35" Style="{StaticResource DarkBox}"/>
                         </DockPanel>
                         <Button x:Name="AtToggleBtn" Content="Старт AutoTune" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtToggle_Click"/>
-                        <Button Content="Применить поправки в карту топлива" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtApply_Click"/>
-                        <Button Content="Сбросить статистику" Style="{StaticResource DarkBtn}" Click="AtClear_Click"/>
+                        <Button x:Name="AtApplyBtn" Content="Применить поправки MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtApply_Click" ToolTip="Только локальная модель; не запись в ЭБУ" ToolTipService.ShowOnDisabled="True"/>
+                        <Button Content="Сбросить статистику MODEL" Style="{StaticResource DarkBtn}" Click="AtClear_Click"/>
                         <TextBlock x:Name="AtStatsText" Text="Накоплено попаданий: 0" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,14"/>
                         <Separator Background="{StaticResource BorderBrush}" Margin="0,0,0,12"/>
                         <TextBlock Text="Запись лога и A/B сравнение" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
@@ -295,14 +328,14 @@
 
             <!-- VIEW 3: COMPARE -->
             <DockPanel x:Name="ViewDiff" Visibility="Collapsed" Margin="14">
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                    <TextBlock x:Name="DiffSummaryText" Text="0 изменённых ячеек" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <TextBlock x:Name="DiffSummaryText" Text="0 изменённых ячеек" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                    <WrapPanel HorizontalAlignment="Left">
                         <Button x:Name="SaveBinDiffBtn" Content="Сохранить .bin" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="SaveBin_Click" IsEnabled="False"/>
                         <Button Content="Экспорт правок (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="ExportJson_Click"/>
                         <Button Content="Сбросить все карты" Style="{StaticResource DarkBtn}" Click="ResetAll_Click"/>
-                    </StackPanel>
-                </DockPanel>
+                    </WrapPanel>
+                </StackPanel>
                 <DataGrid x:Name="DiffGrid" AutoGenerateColumns="False" IsReadOnly="True"
                           Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}"
                           RowBackground="{StaticResource PanelBrush}" AlternatingRowBackground="{StaticResource Panel2Brush}"
@@ -322,8 +355,13 @@
 
         <!-- ENGINE PLANT CONTROL BAR -->
         <Border Grid.Row="2" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,0">
-            <DockPanel>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" LastChildFill="True" Margin="0,3,0,0">
+                <Button x:Name="OpenEngineWindowBtn" Content="Двигатель ↗" Style="{StaticResource DarkBtn}" DockPanel.Dock="Left"
+                        Margin="0,0,9,0" Padding="8,2" FontSize="11" AutomationProperties.Name="Открыть отдельное окно двигателя"
+                        Click="OpenEngineWindow_Click"/>
+                <WrapPanel x:Name="ModelControls" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M50B25:" FontWeight="Bold" FontSize="11.5" Foreground="{StaticResource SkyBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <Button x:Name="IgnBtn" Content="Зажигание: ВКЛ" Style="{StaticResource DarkBtn}" Padding="7,2" FontSize="11" Margin="0,0,5,0" Click="IgnBtn_Click"/>
                     <Button x:Name="StarterBtn" Content="Стартер (держи)" Style="{StaticResource DarkBtn}" Padding="7,2" FontSize="11" Margin="0,0,5,0" PreviewMouseLeftButtonDown="Starter_Down" PreviewMouseLeftButtonUp="Starter_Up"/>
@@ -334,9 +372,10 @@
                     <TextBlock Text="Нагрузка:" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
                     <Slider x:Name="LoadSlider" Width="110" Minimum="0" Maximum="180" Value="0" VerticalAlignment="Center" ValueChanged="LoadSlider_ValueChanged"/>
                     <TextBlock x:Name="LoadText" Text="0 Н·м" FontFamily="Consolas" FontSize="11" Width="46" VerticalAlignment="Center" Margin="5,0,10,0"/>
-                </StackPanel>
-                <TextBlock x:Name="PlantStateText" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-            </DockPanel>
+                </WrapPanel>
+                </DockPanel>
+                <TextBlock x:Name="PlantStateText" Grid.Row="1" FontFamily="{StaticResource NumericFace}" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="2,2,2,3" TextWrapping="Wrap"/>
+            </Grid>
         </Border>
 
         <!-- BOTTOM GAUGE STRIP -->
@@ -350,7 +389,7 @@
                         Style="{StaticResource DarkBtn}" Padding="7,2" Margin="0,0,8,0"/>
                 <TextBlock x:Name="GaugeOrigin" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold"
                            Foreground="{StaticResource TextBrush}" Text="Приборы: модель · не измерение автомобиля"
-                           ToolTip="Показания нижних приборов в этой версии поступают из модели, независимо от выбранного режима связи."/>
+                           ToolTip="Приборы показывают только выбранный источник. Подтверждённый общий виртуальный источник пока не подключён."/>
                 <TextBlock x:Name="LayoutStatus" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
                            TextTrimming="CharacterEllipsis" Text="Раскладка: Карты"/>
             </DockPanel>

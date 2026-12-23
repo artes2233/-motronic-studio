@@ -12,9 +12,11 @@ public sealed class Curve2DControl : FrameworkElement
     private CalibrationMap? _map;
     private int _row;
     private int _activeCol;
+    private int _hoverCol = -1;
     private int _dragIdx = -1;
+    private bool _plotReady;
     private double _vMin, _vMax;
-    private const double PadL = 44, PadR = 16, PadT = 14, PadB = 26;
+    private const double PadL = 44, PadR = 16, PadT = 32, PadB = 26;
 
     public event Action<int, int, double>? PointChanged;
     public event Action? DragStarted;
@@ -27,8 +29,16 @@ public sealed class Curve2DControl : FrameworkElement
 
     public void UpdateState(CalibrationMap map, int row, int activeCol)
     {
+        int nextRow = map.Rows == 0 ? 0 : Math.Clamp(row, 0, map.Rows - 1);
+        if (!ReferenceEquals(_map, map) || _row != nextRow)
+        {
+            _hoverCol = -1;
+            _dragIdx = -1;
+            _plotReady = false;
+            if (IsMouseCaptured) ReleaseMouseCapture();
+        }
         _map = map;
-        _row = map.Rows == 0 ? 0 : Math.Clamp(row, 0, map.Rows - 1);
+        _row = nextRow;
         _activeCol = map.Cols == 0 ? 0 : Math.Clamp(activeCol, 0, map.Cols - 1);
         InvalidateVisual();
     }
@@ -36,6 +46,7 @@ public sealed class Curve2DControl : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
+        _plotReady = false;
         double w = ActualWidth, h = ActualHeight;
         dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(11, 15, 20)), null, new Rect(0, 0, w, h));
         if (_map == null || w < 100 || h < 80) return;
@@ -57,6 +68,8 @@ public sealed class Curve2DControl : FrameworkElement
         double pad = Math.Max(0.001, Math.Max(_map.Step * 2, (max - min) * 0.18));
         _vMin = min - pad;
         _vMax = max + pad;
+        _plotReady = double.IsFinite(_vMin) && double.IsFinite(_vMax) && _vMax > _vMin;
+        if (!_plotReady) return;
 
         double XAt(int i) => PadL + (cols <= 1 ? 0.5 : (double)i / (cols - 1)) * pw;
         double YAt(double v) => PadT + (1.0 - (v - _vMin) / Math.Max(0.001, _vMax - _vMin)) * ph;
@@ -66,12 +79,13 @@ public sealed class Curve2DControl : FrameworkElement
         var mono = new Typeface("Consolas");
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
+        int decimals = Math.Clamp(_map.Decimals, 0, 12);
         for (int i = 0; i <= 4; i++)
         {
             double y = PadT + (i / 4.0) * ph;
             dc.DrawLine(gridPen, new Point(PadL, y), new Point(PadL + pw, y));
             double val = _vMax - (i / 4.0) * (_vMax - _vMin);
-            dc.DrawText(new FormattedText(val.ToString($"F{_map.Decimals}", CultureInfo.InvariantCulture),
+            dc.DrawText(new FormattedText(val.ToString($"F{decimals}", CultureInfo.InvariantCulture),
                 CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono, 10, labelBrush, dpi), new Point(4, y - 6));
         }
         // Scale labels use the supplied axis values, including decimals, without guessing a conversion.
@@ -87,6 +101,24 @@ public sealed class Curve2DControl : FrameworkElement
             mono, 10, labelBrush, dpi) { MaxTextWidth = Math.Max(1, pw), Trimming = TextTrimming.CharacterEllipsis };
         dc.DrawText(axis, new Point(PadL, 1));
 
+        // Read-only crosshair and inspector. Neither hover nor its textual delta changes a map.
+        int inspect = _hoverCol >= 0 && _hoverCol < cols ? _hoverCol : _activeCol;
+        double axisValue = _map.XAxis[inspect];
+        double current = _map.Values[_row, inspect];
+        double stock = _map.Stock[_row, inspect];
+        string F(double value) => value.ToString($"F{decimals}", CultureInfo.InvariantCulture);
+        string hint = $"{(_hoverCol >= 0 ? "Курсор" : "Выбор")} · X {axisValue.ToString("G6", CultureInfo.InvariantCulture)} · {F(current)}{unit} · сток {F(stock)} · Δ {F(current - stock)}";
+        var inspector = new FormattedText(hint, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            mono, 10, new SolidColorBrush(Color.FromRgb(230, 237, 243)), dpi)
+            { MaxTextWidth = Math.Max(1, pw), Trimming = TextTrimming.CharacterEllipsis };
+        dc.DrawText(inspector, new Point(PadL, 15));
+        if (_hoverCol >= 0 && _hoverCol < cols)
+        {
+            var crossPen = new Pen(new SolidColorBrush(Color.FromArgb(160, 184, 199, 216)), 1)
+                { DashStyle = DashStyles.Dot };
+            dc.DrawLine(crossPen, new Point(XAt(_hoverCol), PadT), new Point(XAt(_hoverCol), PadT + ph));
+        }
+
         // Stock dashed line
         var stockPen = new Pen(new SolidColorBrush(Color.FromArgb(165, 148, 163, 184)), 1.5)
         {
@@ -95,8 +127,8 @@ public sealed class Curve2DControl : FrameworkElement
         for (int c = 0; c < cols - 1; c++)
             dc.DrawLine(stockPen, new Point(XAt(c), YAt(_map.Stock[_row, c])), new Point(XAt(c + 1), YAt(_map.Stock[_row, c + 1])));
 
-        // Active amber line
-        var linePen = new Pen(new SolidColorBrush(Color.FromRgb(245, 158, 11)), 2.0);
+        // Current curve; user selection is an amber ring, not model telemetry.
+        var linePen = new Pen(new SolidColorBrush(Color.FromRgb(148, 196, 246)), 2.0);
         for (int c = 0; c < cols - 1; c++)
             dc.DrawLine(linePen, new Point(XAt(c), YAt(_map.Values[_row, c])), new Point(XAt(c + 1), YAt(_map.Values[_row, c + 1])));
 
@@ -106,35 +138,69 @@ public sealed class Curve2DControl : FrameworkElement
         {
             bool act = c == _activeCol;
             bool mod = Math.Abs(_map.Values[_row, c] - _map.Stock[_row, c]) > 1e-4;
-            var fill = act ? Color.FromRgb(56, 189, 248) : mod ? Color.FromRgb(251, 191, 36) : Color.FromRgb(230, 237, 243);
-            dc.DrawEllipse(new SolidColorBrush(fill), stroke, new Point(XAt(c), YAt(_map.Values[_row, c])), act ? 5.5 : 4.0, act ? 5.5 : 4.0);
+            var fill = mod ? Color.FromRgb(251, 191, 36) : Color.FromRgb(230, 237, 243);
+            var point = new Point(XAt(c), YAt(_map.Values[_row, c]));
+            dc.DrawEllipse(new SolidColorBrush(fill), stroke, point, 3.5, 3.5);
+            if (act)
+                dc.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromRgb(245, 158, 11)), 2), point, 7, 7);
         }
+    }
+
+    // The hover inspector only exists inside the rendered chart area.
+    private int ColumnAt(Point p)
+    {
+        if (!_plotReady || _map == null || _map.Cols < 1 ||
+            p.X < PadL || p.X > ActualWidth - PadR || p.Y < PadT || p.Y > ActualHeight - PadB)
+            return -1;
+        double pw = Math.Max(1, ActualWidth - PadL - PadR);
+        return Math.Clamp((int)Math.Round((p.X - PadL) / pw * (_map.Cols - 1)), 0, _map.Cols - 1);
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
-        if (_map == null) return;
         base.OnMouseLeftButtonDown(e);
         var p = e.GetPosition(this);
-        double pw = Math.Max(1, ActualWidth - PadL - PadR);
-        _dragIdx = Math.Clamp((int)Math.Round(((p.X - PadL) / pw) * (_map.Cols - 1)), 0, _map.Cols - 1);
+        int col = ColumnAt(p);
+        // Do not start the existing drag on axes, labels, or an unavailable chart.
+        if (col < 0 || !CaptureMouse()) return;
+        _dragIdx = col;
         DragStarted?.Invoke();
-        CaptureMouse();
         ApplyDrag(p.Y);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        var p = e.GetPosition(this);
         if (_dragIdx >= 0 && e.LeftButton == MouseButtonState.Pressed)
-            ApplyDrag(e.GetPosition(this).Y);
+            ApplyDrag(p.Y);
+        else
+        {
+            int col = ColumnAt(p);
+            if (col == _hoverCol) return;
+            _hoverCol = col;
+            InvalidateVisual();
+        }
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
         _dragIdx = -1;
-        ReleaseMouseCapture();
+        if (IsMouseCaptured) ReleaseMouseCapture();
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _hoverCol = -1;
+        InvalidateVisual();
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        _dragIdx = -1;
     }
 
     private void ApplyDrag(double y)

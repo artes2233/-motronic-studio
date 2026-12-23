@@ -1,0 +1,80 @@
+using System;
+using MotronicStudio.Wpf.Models;
+
+// Standalone probe: compile together with the exact LogIntervalStatistics.cs,
+// using this explicit TEST-ONLY stand-in, not the application/transport.
+namespace MotronicStudio.Wpf.Models
+{
+    internal sealed record TelemetryFrame(DateTime TimestampUtc, double Rpm = 0,
+        double LoadMs = 0, double IgnDeg = 0, double Afr = 0, double TargetAfr = 0,
+        double EctC = 0, double TpsPct = 0, double Vbat = 0, string SourceTag = "MODEL");
+}
+
+internal static class Program
+{
+    private static readonly DateTime Origin = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private static DateTime At(int sec) => Origin.AddSeconds(sec);
+    private static int count;
+    private static void Check(bool condition, string name)
+    {
+        if (!condition) throw new Exception("FAIL " + name);
+        Console.WriteLine("PASS " + name);
+        count++;
+    }
+
+    private static TelemetryFrame F(int sec, double rpm, string source = "MODEL", double afr = 14.7) =>
+        new(At(sec), rpm, 2, 8, afr, 14.7, 80, 12, 13.6, source);
+
+    public static void Main()
+    {
+        var none = LogIntervalStatistics.Calculate(Array.Empty<TelemetryFrame>());
+        Check(none.SampleCount == 0 && none.First == null && none.Last == null, "empty");
+        Check(none.Channels.Count == 8 && none.Channels[0].Min == null
+            && none.Channels[0].Mean == null && none.Channels[0].Max == null, "empty cells unavailable");
+
+        var data = new[] { F(0, 700), F(1, 900), F(10, 800), F(11, 9999, "IMPORTED"), F(12, 1000, afr: double.NaN) };
+        var whole = LogIntervalStatistics.Calculate(data);
+        Check(whole.SampleCount == 4 && whole.RejectedSourceCount == 1, "MODEL only");
+        Check(whole.First == At(0) && whole.Last == At(12), "actual timestamps");
+        Check(whole.Channels[0].Min == 700 && whole.Channels[0].Max == 1000
+            && Math.Abs(whole.Channels[0].Mean!.Value - 850) < 1e-8, "arithmetic mean, no interpolation");
+        Check(whole.Channels[3].ValidCount == 3 && Math.Abs(whole.Channels[3].Mean!.Value - 14.7) < 1e-8,
+            "nonfinite named channel omitted");
+        Check(whole.Channels[7].Unit == "В" && whole.Channels[7].ValidCount == 4, "8 named channels");
+
+        var selected = LogIntervalStatistics.Calculate(data, At(10), At(1));
+        Check(selected.SampleCount == 2 && selected.First == At(1) && selected.Last == At(10)
+            && Math.Abs(selected.Channels[0].Mean!.Value - 850) < 1e-8, "reverse drag normalized/inclusive");
+
+        var single = LogIntervalStatistics.Calculate(data, At(10), At(10));
+        Check(single.SampleCount == 1 && single.Channels[0].Min == 800 &&
+            single.Channels[0].Mean == 800 && single.Channels[0].Max == 800, "one frame interval");
+
+        var noMatch = LogIntervalStatistics.Calculate(data, At(3), At(5));
+        Check(noMatch.SampleCount == 0 && noMatch.First == null && noMatch.Channels[0].ValidCount == 0, "range in gap");
+
+        var imported = LogIntervalStatistics.Calculate(data, At(11), At(11));
+        Check(imported.SampleCount == 0 && imported.RejectedSourceCount == 1 && imported.Channels[0].Mean == null, "import never enters A MODEL stats");
+
+        var allInvalid = LogIntervalStatistics.Calculate(new[] { F(1, double.PositiveInfinity), F(2, double.NaN) });
+        Check(allInvalid.SampleCount == 2 && allInvalid.Channels[0].ValidCount == 0
+            && allInvalid.Channels[0].Min == null && allInvalid.Channels[0].Mean == null && allInvalid.Channels[0].Max == null,
+            "all-invalid channel not zero");
+
+        var source = LogIntervalStatistics.Calculate(new[] { F(0, 1, "model"), F(1, 2, "MEASURED"), F(2, 3, "IMPORTED_MODEL") });
+        Check(source.SampleCount == 0 && source.RejectedSourceCount == 3, "strict source tags");
+
+        var lowerOnly = LogIntervalStatistics.Calculate(data, At(10), null);
+        Check(lowerOnly.SampleCount == 2 && lowerOnly.RejectedSourceCount == 1, "one-sided lower bound");
+        var upperOnly = LogIntervalStatistics.Calculate(data, null, At(1));
+        Check(upperOnly.SampleCount == 2 && upperOnly.First == At(0), "one-sided upper bound");
+
+        var extreme = LogIntervalStatistics.Calculate(new[] { F(0, double.MaxValue), F(1, double.MaxValue) });
+        Check(double.IsFinite(extreme.Channels[0].Mean!.Value), "mean does not overflow a raw sum");
+
+        var unsorted = LogIntervalStatistics.Calculate(new[] { F(4, 750), F(0, 800), F(3, 850) });
+        Check(unsorted.First == At(0) && unsorted.Last == At(4), "timestamp coverage independent of order");
+
+        Console.WriteLine($"PASS {count}/{count} TEST-ONLY interval checks");
+    }
+}

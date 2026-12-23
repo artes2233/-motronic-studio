@@ -12,7 +12,76 @@ public sealed class LogViewerControl : FrameworkElement
     private IReadOnlyList<TelemetryFrame> _frames = Array.Empty<TelemetryFrame>();
     private IReadOnlyList<TelemetryFrame> _compareFrames = Array.Empty<TelemetryFrame>();
     private int _cursorIndex = -1;
+    private DateTime? _cursorTimestamp;
+    private DateTime? _rangeA, _rangeB;
+    private DateTime? _pointerAnchor;
+    private double _pointerStartX;
+    private bool _selectingRange;
     public event Action<int>? CursorChanged;
+    internal event Action? AnalysisChanged;
+
+    internal int FrameCount => _frames.Count;
+    internal DateTime? TimeOrigin => _frames.Count == 0 ? null : _frames[0].TimestampUtc;
+    internal bool HasInterval => _rangeA.HasValue && _rangeB.HasValue;
+    internal int ActiveCursorIndex => _frames.Count == 0 ? -1 :
+        _cursorIndex >= 0 && _cursorIndex < _frames.Count ? _cursorIndex : _frames.Count - 1;
+    internal bool TryGetCursor(out TelemetryFrame frame)
+    {
+        int idx = ActiveCursorIndex;
+        if (idx >= 0) { frame = _frames[idx]; return true; }
+        frame = default!;
+        return false;
+    }
+
+    internal LogIntervalSummary AnalyzeModelA() =>
+        LogIntervalStatistics.Calculate(_frames, _rangeA, _rangeB);
+
+    internal void ShowWholeInterval()
+    {
+        _rangeA = _rangeB = null;
+        NotifyAnalysis();
+    }
+
+    internal void MoveCursor(int offset)
+    {
+        if (ActiveCursorIndex < 0) return;
+        SetCursor(Math.Clamp(ActiveCursorIndex + offset, 0, _frames.Count - 1));
+        NotifyAnalysis();
+    }
+
+    internal void SetIntervalBoundary(bool start)
+    {
+        int idx = ActiveCursorIndex;
+        if (idx < 0) return;
+        DateTime timestamp = _frames[idx].TimestampUtc;
+        if (start)
+        {
+            _rangeA = timestamp;
+            _rangeB ??= _frames[^1].TimestampUtc;
+            if (_rangeB.Value < timestamp) _rangeB = timestamp;
+        }
+        else
+        {
+            _rangeB = timestamp;
+            _rangeA ??= _frames[0].TimestampUtc;
+            if (_rangeA.Value > timestamp) _rangeA = timestamp;
+        }
+        NotifyAnalysis();
+    }
+
+    private void NotifyAnalysis()
+    {
+        InvalidateVisual();
+        AnalysisChanged?.Invoke();
+    }
+
+    private void SetCursor(int idx)
+    {
+        if (idx < 0 || idx >= _frames.Count) return;
+        _cursorIndex = idx;
+        _cursorTimestamp = _frames[idx].TimestampUtc;
+        CursorChanged?.Invoke(idx);
+    }
 
     public LogViewerControl()
     {
@@ -24,15 +93,34 @@ public sealed class LogViewerControl : FrameworkElement
     {
         _frames = frames;
         if (compareFrames != null) _compareFrames = compareFrames;
-        if (cursorIndex >= 0) _cursorIndex = cursorIndex;
-        if (_cursorIndex >= _frames.Count) _cursorIndex = -1;
-        InvalidateVisual();
+        if (cursorIndex >= 0 && cursorIndex < _frames.Count) SetCursor(cursorIndex);
+        else if (_cursorTimestamp.HasValue)
+        {
+            // The rolling view discards its oldest samples. Do not silently move
+            // a pinned cursor onto a different sample when its original frame vanishes.
+            int found = -1;
+            for (int i = 0; i < _frames.Count; i++)
+                if (_frames[i].TimestampUtc == _cursorTimestamp.Value) { found = i; break; }
+            if (found >= 0) SetCursor(found);
+            else
+            {
+                _cursorIndex = -1;
+                _cursorTimestamp = null;
+                CursorChanged?.Invoke(-1);
+            }
+        }
+        else _cursorIndex = -1;
+        NotifyAnalysis();
     }
 
     public void ResetCursor()
     {
         _cursorIndex = -1;
-        InvalidateVisual();
+        _cursorTimestamp = null;
+        _rangeA = _rangeB = _pointerAnchor = null;
+        _selectingRange = false;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        NotifyAnalysis();
     }
 
     private static double Elapsed(IReadOnlyList<TelemetryFrame> data, int i) =>
@@ -53,11 +141,26 @@ public sealed class LogViewerControl : FrameworkElement
         base.OnRender(dc);
         double w = ActualWidth, h = ActualHeight;
         dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(11, 15, 20)), null, new Rect(0, 0, w, h));
-        if ((_frames.Count < 2 && _compareFrames.Count < 2) || w < 100 || h < 80) return;
+        if ((_frames.Count == 0 && _compareFrames.Count == 0) || w < 100 || h < 80) return;
 
         const double padL = 40, padR = 14, padT = 16, padB = 22;
         double pw = w - padL - padR, ph = h - padT - padB;
         double duration = SharedDuration();
+        if (HasInterval && TimeOrigin.HasValue && _frames.Count > 0)
+        {
+            DateTime a = _rangeA!.Value, b = _rangeB!.Value;
+            DateTime from = a <= b ? a : b, to = a <= b ? b : a;
+            DateTime first = TimeOrigin.Value, last = _frames[^1].TimestampUtc;
+            if (last >= first && from <= last && to >= first)
+            {
+                double x1 = padL + Math.Clamp((from - first).TotalSeconds / duration, 0, 1) * pw;
+                double x2 = padL + Math.Clamp((to - first).TotalSeconds / duration, 0, 1) * pw;
+                double lastX = padL + Math.Clamp((last - first).TotalSeconds / duration, 0, 1) * pw;
+                x1 = Math.Min(x1, lastX); x2 = Math.Min(x2, lastX);
+                double width = Math.Min(Math.Max(1, x2 - x1), w - padR - x1);
+                if (width > 0) dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(42, 56, 189, 248)), null, new Rect(x1, padT, width, ph));
+            }
+        }
         var gridPen = new Pen(new SolidColorBrush(Color.FromRgb(27, 36, 48)), 1);
         for (int i = 0; i <= 5; i++)
         {
@@ -123,20 +226,70 @@ public sealed class LogViewerControl : FrameworkElement
         }
     }
 
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    private int PointerIndex(double x)
     {
-        base.OnMouseLeftButtonDown(e);
-        if (_frames.Count < 2) return;
-        double t = Math.Clamp((e.GetPosition(this).X - 40) / Math.Max(1, ActualWidth - 54), 0, 1);
-        double requested = t * SharedDuration();
-        _cursorIndex = 0;
+        if (_frames.Count == 0) return -1;
+        double requested = Math.Clamp((x - 40) / Math.Max(1, ActualWidth - 54), 0, 1) * SharedDuration();
+        int idx = 0;
         double best = double.MaxValue;
         for (int i = 0; i < _frames.Count; i++)
         {
             double delta = Math.Abs(Elapsed(_frames, i) - requested);
-            if (delta < best) { best = delta; _cursorIndex = i; }
+            if (delta < best) { best = delta; idx = i; }
         }
-        CursorChanged?.Invoke(_cursorIndex);
-        InvalidateVisual();
+        return idx;
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        int idx = PointerIndex(e.GetPosition(this).X);
+        if (idx < 0) return;
+        SetCursor(idx);
+        _pointerStartX = e.GetPosition(this).X;
+        _selectingRange = false;
+        if (CaptureMouse() && IsMouseCaptured)
+            _pointerAnchor = _frames[idx].TimestampUtc;
+        else _pointerAnchor = null;
+        e.Handled = true;
+        NotifyAnalysis();
+    }
+
+    private void UpdatePointerRange(double x)
+    {
+        if (!_pointerAnchor.HasValue || _frames.Count == 0) return;
+        if (!_selectingRange && Math.Abs(x - _pointerStartX) < SystemParameters.MinimumHorizontalDragDistance) return;
+        _selectingRange = true;
+        int idx = PointerIndex(x);
+        if (idx < 0) return;
+        _rangeA = _pointerAnchor;
+        _rangeB = _frames[idx].TimestampUtc;
+        SetCursor(idx);
+        NotifyAnalysis();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (IsMouseCaptured && e.LeftButton == MouseButtonState.Pressed)
+            UpdatePointerRange(e.GetPosition(this).X);
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        if (!_pointerAnchor.HasValue) return;
+        UpdatePointerRange(e.GetPosition(this).X);
+        _pointerAnchor = null;
+        _selectingRange = false;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        _pointerAnchor = null;
+        _selectingRange = false;
     }
 }

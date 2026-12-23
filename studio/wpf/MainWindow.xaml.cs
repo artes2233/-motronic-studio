@@ -25,7 +25,20 @@ public partial class MainWindow : Window
     private List<TelemetryFrame> _logB = new();
     private readonly SessionLogger _logger = new();
     private bool _showRecordedSession;
-    private IReadOnlyList<TelemetryFrame> DisplayedLog => _showRecordedSession ? _logger.Recorded : _log;
+    private bool _sourceUiReady;
+    private bool _hasModelFrame;
+    private EngineWindow? _engineWindow;
+    private bool IsModelSource => (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string == "MODEL";
+    private IReadOnlyList<TelemetryFrame> DisplayedLog => _showRecordedSession ? _logger.Recorded
+        : IsModelSource ? _log : Array.Empty<TelemetryFrame>();
+
+    private void RefreshSurfaceTrace()
+    {
+        // Manual map selection remains, but never present a model marker as another source.
+        bool valid = IsModelSource && _hasModelFrame;
+        Surface3D.UpdateState(_activeMap, _actR, _actC,
+            valid ? _lastFrame.TraceRow : -1, valid ? _lastFrame.TraceCol : -1);
+    }
 
     private void RefreshLogView(bool resetCursor = false)
     {
@@ -86,7 +99,7 @@ public partial class MainWindow : Window
             if (_readOnlyMode) return;
             _activeMap.Values[r, c] = v;
             RenderTable();
-            Surface3D.UpdateState(_activeMap, _actR, _actC, _lastFrame.TraceRow, _lastFrame.TraceCol);
+            RefreshSurfaceTrace();
             Curve2D.UpdateState(_activeMap, _actR, _actC);
             UpdateRamBadge();
         };
@@ -100,11 +113,13 @@ public partial class MainWindow : Window
                 var elapsed = Math.Max(0, (pt.TimestampUtc - frames[0].TimestampUtc).TotalSeconds);
                 LogCursorText.Text = $"{pt.SourceTag} · {elapsed:F2} с · RPM {pt.Rpm:0} · Нагрузка {pt.LoadMs:F2} · AFR {pt.Afr:F2} · УОЗ {pt.IgnDeg:F1}°";
             }
+            else LogCursorText.Text = "";
         };
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) };
         _timer.Tick += (_, _) => TickSim();
-        _readOnlyMode = SourceCombo.SelectedIndex == 1;
+        _sourceUiReady = true;
+        ApplySourcePresentation();
         UpdateRamBadge();
         _timer.Start();
     }
@@ -256,10 +271,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void TickSim()
+    private void TickModelPresentation()
     {
-        if (!_running) return;
         _lastFrame = _plant.Sample(_demoMapsForSim[0], _demoMapsForSim[1], _demoMapsForSim[2]) with { SourceTag = "MODEL" };
+        _hasModelFrame = true;
         PlantStateText.Text = $"MODEL · РХХ {_plant.IacvPct:0}% · Момент {_plant.TorqueNm:0} Н·м · Вент. {(_plant.FanOn ? "ВКЛ" : "выкл")}";
         _log.Add(_lastFrame);
         if (_log.Count > 240) _log.RemoveAt(0);
@@ -290,14 +305,21 @@ public partial class MainWindow : Window
         _gaugeValues[7].Text = $"{_lastFrame.TpsPct:0}%";
         _gaugeValues[8].Text = $"{_lastFrame.Vbat:F1} В";
 
-        Surface3D.UpdateState(_activeMap, _actR, _actC, _lastFrame.TraceRow, _lastFrame.TraceCol);
+        RefreshSurfaceTrace();
+        if (ViewLog.Visibility == Visibility.Visible && (_logger.IsRecording || !_showRecordedSession))
+            RefreshLogView();
+        RefreshEngineWindow();
+    }
+
+    private void TickSim()
+    {
+        if (!_running) return;
+        if (IsModelSource) TickModelPresentation();
         if (_kw71.IsConnected)
         {
             var snap = _kw71.SendKeepaliveIfDue();
             if (!Equals(snap, _kw71.LastSnapshot)) RenderDtc();
         }
-        if (ViewLog.Visibility == Visibility.Visible && (_logger.IsRecording || !_showRecordedSession))
-            RefreshLogView();
     }
 
     private void RenderMapList()
@@ -433,7 +455,7 @@ public partial class MainWindow : Window
         double av = _activeMap.Values[_actR, _actC], sv = _activeMap.Stock[_actR, _actC];
         SelectionInfo.Text = $"[{_activeMap.YAxis[_actR]}×{_activeMap.XAxis[_actC]}] = {av.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)} (сток {sv.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)}, Δ {(av - sv):+0.##;-0.##;0})";
         Curve2D.UpdateState(_activeMap, _actR, _actC);
-        Surface3D.UpdateState(_activeMap, _actR, _actC, _lastFrame.TraceRow, _lastFrame.TraceCol);
+        RefreshSurfaceTrace();
         UpdateRamBadge();
     }
 
@@ -525,17 +547,75 @@ public partial class MainWindow : Window
 
     private void SourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is not ComboBox combo) return;
-        _readOnlyMode = combo.SelectedIndex == 1;
+        // XAML raises SelectionChanged before sibling controls are initialized.
+        if (!_sourceUiReady) return;
+        ApplySourcePresentation();
         UpdateRamBadge();
+    }
+
+    private void ApplySourcePresentation()
+    {
+        string mode = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+        bool model = mode == "MODEL";
+        // Preserve existing local-edit modes; an unavailable virtual source is read-only.
+        _readOnlyMode = mode != "MODEL" && mode != "ZEROCAL";
+        ModelControls.IsEnabled = model;
+        PlayPauseBtn.IsEnabled = model;
+        RecLogBtn.IsEnabled = model;
+        AtToggleBtn.IsEnabled = model;
+        AtApplyBtn.IsEnabled = model;
+        ModeAtBtn.IsEnabled = model;
+
+        if (!model)
+        {
+            StopStarterHold();
+            _hasModelFrame = false;
+            foreach (var gauge in _gaugeValues) gauge.Text = "—";
+            PlantStateText.Text = "UNAVAILABLE · общий источник двигателя не подключён";
+            GaugeOrigin.Text = "Приборы: UNAVAILABLE · нет данных источника";
+            PlayPauseBtn.Content = "Модель отключена";
+            _atRunning = false;
+            AtToggleBtn.Content = "Старт AutoTune";
+            if (_displayMode == "autotune")
+            {
+                _displayMode = "value";
+                RefreshMapModeVisual();
+                RenderTable();
+            }
+            if (_logger.IsRecording) _logger.Stop();
+            RecLogBtn.Content = "● Начать запись MODEL";
+            // Clear only the ephemeral rolling preview; keep the completed capture and imported B.
+            _log.Clear();
+            _showRecordedSession = false;
+            LogViewModeBtn.Content = "Показать запись MODEL";
+            LogRecText.Text = $"Нет текущих данных источника; запись MODEL сохранена: {_logger.Count} кадров. Импорт B отдельно.";
+        }
+        else
+        {
+            GaugeOrigin.Text = "Приборы: MODEL · локальная модель";
+            PlantStateText.Text = _hasModelFrame ? PlantStateText.Text : "MODEL · ожидание нового кадра";
+            PlayPauseBtn.Content = _running ? "⏸ Пауза MODEL" : "▶ Пуск MODEL";
+            // Do not silently resume a prior recording or AutoTune after a source change.
+            LogViewModeBtn.Content = _showRecordedSession ? "Показать текущие кадры MODEL" : "Показать запись MODEL";
+            if (!_logger.IsRecording)
+                LogRecText.Text = $"MODEL · запись остановлена ({_logger.Count} кадров сохранено)";
+        }
+
+        RefreshSurfaceTrace();
+        RefreshLogView(resetCursor: true);
+        RefreshEngineWindow();
     }
 
     private void RamSyncBtn_Click(object sender, RoutedEventArgs e) => UpdateRamBadge();
 
-    private void PlayPauseBtn_Click(object sender, RoutedEventArgs e)
+    private void PlayPauseBtn_Click(object sender, RoutedEventArgs e) => ToggleModelAdvance();
+
+    private void ToggleModelAdvance()
     {
+        if (!IsModelSource) return;
         _running = !_running;
-        PlayPauseBtn.Content = _running ? "⏸ Пауза" : "▶ Пуск";
+        PlayPauseBtn.Content = _running ? "⏸ Пауза MODEL" : "▶ Пуск MODEL";
+        RefreshEngineWindow();
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RenderMapList();
@@ -554,8 +634,21 @@ public partial class MainWindow : Window
 
     private void Mode_Click(object sender, RoutedEventArgs e)
     {
-        _displayMode = ((Button)sender).Tag?.ToString() ?? "value";
+        string mode = ((Button)sender).Tag?.ToString() ?? "value";
+        if (mode == "autotune" && !IsModelSource) return;
+        _displayMode = mode;
+        RefreshMapModeVisual();
         RenderTable();
+    }
+
+    private void RefreshMapModeVisual()
+    {
+        // Presentation only: reflect the actual selected mode, not keyboard focus.
+        foreach (var button in new[] { ModeValBtn, ModeDeltaBtn, ModeAtBtn })
+        {
+            var selected = string.Equals(button.Tag?.ToString(), _displayMode, StringComparison.Ordinal);
+            button.Style = (Style)FindResource(selected ? "MapModeSelectedStyle" : "CompactToolStyle");
+        }
     }
 
     private void Minus_Click(object sender, RoutedEventArgs e) => ApplyOp(v => v - _activeMap.Step);
@@ -663,13 +756,14 @@ public partial class MainWindow : Window
 
     private void AtToggle_Click(object sender, RoutedEventArgs e)
     {
+        if (!IsModelSource) return;
         _atRunning = !_atRunning;
         AtToggleBtn.Content = _atRunning ? "Стоп AutoTune" : "Старт AutoTune";
     }
 
     private void AtApply_Click(object sender, RoutedEventArgs e)
     {
-        if (_readOnlyMode) return;
+        if (!IsModelSource || _readOnlyMode) return;
         var fuel = _demoMapsForSim[0];
         int minHits = Math.Max(1, (int)ParseDouble(AtMinHitsBox.Text, 4));
         double gain = Math.Clamp(ParseDouble(AtGainBox.Text, 35), 5, 100) / 100.0;
@@ -746,10 +840,66 @@ public partial class MainWindow : Window
     }
 
 
-    private void IgnBtn_Click(object sender, RoutedEventArgs e)
+    private void IgnBtn_Click(object sender, RoutedEventArgs e) => ToggleModelIgnition();
+
+    private void ToggleModelIgnition()
     {
+        if (!IsModelSource) return;
         _plant.Ignition = !_plant.Ignition;
         IgnBtn.Content = _plant.Ignition ? "Зажигание: ВКЛ" : "Зажигание: ВЫКЛ";
+        RefreshEngineWindow();
+    }
+
+    private void OpenEngineWindow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_engineWindow is { } existing)
+        {
+            if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+            existing.Activate();
+            RefreshEngineWindow();
+            return;
+        }
+        var panel = new EngineWindow(new EnginePanelActions(
+            ToggleModelIgnition,
+            SetEngineWindowStarter,
+            ResetModelColdStart,
+            pedal => { if (IsModelSource) PedalSlider.Value = pedal; },
+            brake => { if (IsModelSource) LoadSlider.Value = brake; },
+            ToggleModelAdvance))
+        {
+            Owner = this
+        };
+        _engineWindow = panel;
+        panel.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_engineWindow, panel)) _engineWindow = null;
+        };
+        RefreshEngineWindow();
+        panel.Show();
+    }
+
+    private void SetEngineWindowStarter(bool held)
+    {
+        if (held && !IsModelSource) return;
+        _plant.Starter = held;
+        RefreshEngineWindow();
+    }
+
+    private void RefreshEngineWindow()
+    {
+        if (_engineWindow is not { } panel) return;
+        bool model = IsModelSource;
+        bool fresh = model && _hasModelFrame;
+        panel.ApplySnapshot(new EnginePanelSnapshot(
+            model, model && _running, model && _plant.Ignition,
+            model && _plant.Starter, fresh && _plant.Running,
+            model ? _plant.PedalPct : null, model ? _plant.BrakeNm : null,
+            model ? _plant.AmbientC : null, fresh ? _lastFrame : null,
+            fresh ? _plant.IacvPct : null, fresh ? _plant.TorqueNm : null,
+            fresh ? _plant.FanOn : null),
+            model
+                ? _log.Select(f => new EngineTrendPoint(f.TimestampUtc, f.Rpm, f.EctC)).ToArray()
+                : Array.Empty<EngineTrendPoint>());
     }
 
     // Model-only momentary control: a lost pointer or inactive window must release it.
@@ -780,6 +930,7 @@ public partial class MainWindow : Window
     {
         _plant.Starter = false;
         if (StarterBtn.IsMouseCaptured) StarterBtn.ReleaseMouseCapture();
+        RefreshEngineWindow();
     }
 
     private void Starter_Down(object sender, MouseButtonEventArgs e)
@@ -790,6 +941,7 @@ public partial class MainWindow : Window
             && IsActive && e.LeftButton == MouseButtonState.Pressed
             && StarterBtn.CaptureMouse() && StarterBtn.IsMouseCaptured;
         if (!_plant.Starter) StopStarterHold();
+        else RefreshEngineWindow();
     }
 
     private void Starter_Up(object sender, MouseButtonEventArgs e)
@@ -798,12 +950,21 @@ public partial class MainWindow : Window
         StopStarterHold();
     }
 
-    private void ColdStart_Click(object sender, RoutedEventArgs e)
+    private void ColdStart_Click(object sender, RoutedEventArgs e) => ResetModelColdStart();
+
+    private void ResetModelColdStart()
     {
+        if (!IsModelSource) return;
+        StopStarterHold();
         _plant.SetColdStart(10);
+        _hasModelFrame = false;
+        foreach (var gauge in _gaugeValues) gauge.Text = "—";
+        PlantStateText.Text = "MODEL · ожидание нового кадра";
         PedalSlider.Value = 0;
         LoadSlider.Value = 0;
         IgnBtn.Content = "Зажигание: ВКЛ";
+        RefreshSurfaceTrace();
+        RefreshEngineWindow();
     }
 
     private void PedalSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -811,6 +972,7 @@ public partial class MainWindow : Window
         if (PedalText == null) return;
         _plant.PedalPct = e.NewValue;
         PedalText.Text = $"{e.NewValue:0}%";
+        RefreshEngineWindow();
     }
 
     private void LoadSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -818,11 +980,13 @@ public partial class MainWindow : Window
         if (LoadText == null) return;
         _plant.BrakeNm = e.NewValue;
         LoadText.Text = $"{e.NewValue:0} Н·м";
+        RefreshEngineWindow();
     }
 
 
     private void RecLog_Click(object sender, RoutedEventArgs e)
     {
+        if (!IsModelSource) return;
         if (!_logger.IsRecording)
         {
             _logger.Start();
@@ -844,10 +1008,13 @@ public partial class MainWindow : Window
     private void LogViewMode_Click(object sender, RoutedEventArgs e)
     {
         _showRecordedSession = !_showRecordedSession;
-        LogViewModeBtn.Content = _showRecordedSession ? "Показать текущие кадры MODEL" : "Показать запись MODEL";
+        LogViewModeBtn.Content = _showRecordedSession
+            ? (IsModelSource ? "Показать текущие кадры MODEL" : "Скрыть запись MODEL")
+            : "Показать запись MODEL";
         LogRecText.Text = _showRecordedSession
-            ? $"Просмотр записи MODEL: {_logger.Count} кадров"
-            : $"Текущие кадры MODEL: {_log.Count} (до 240); экспорт сохраняет запись";
+            ? $"Сохранённая запись MODEL: {_logger.Count} кадров (не текущий источник)"
+            : IsModelSource ? $"Текущие кадры MODEL: {_log.Count} (до 240); экспорт сохраняет запись"
+            : "UNAVAILABLE · текущих кадров нет; импорт B отдельно.";
         RefreshLogView(resetCursor: true);
     }
 

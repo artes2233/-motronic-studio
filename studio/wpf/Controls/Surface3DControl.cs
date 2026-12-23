@@ -11,6 +11,7 @@ namespace MotronicStudio.Wpf.Controls;
 public sealed class Surface3DControl : FrameworkElement
 {
     private CalibrationMap? _map;
+    private readonly ModelCellTrail _trail = new();
     private int _selRow, _selCol, _traceRow, _traceCol;
     private double _yaw = -0.62, _pitch = 0.54, _zoom = 1.0;
     private bool _dragging;
@@ -43,6 +44,8 @@ public sealed class Surface3DControl : FrameworkElement
         _selCol = selCol;
         _traceRow = traceRow;
         _traceCol = traceCol;
+        // The caller supplies model-cell indices, or invalid indices for absent input.
+        _trail.Observe(map, map.Rows, map.Cols, traceRow, traceCol);
         InvalidateVisual();
     }
 
@@ -112,8 +115,28 @@ public sealed class Surface3DControl : FrameworkElement
 
         void DrawMarkers()
         {
-            Marker(_selRow, _selCol, new SolidColorBrush(Color.FromRgb(245, 158, 11)), Brushes.Black, 5);
+            // Consecutive observed cells only, never inferred intermediate measurements.
+            var cells = _trail.Cells;
+            bool Valid((int Row, int Col) cell) =>
+                cell.Row >= 0 && cell.Row < rows && cell.Col >= 0 && cell.Col < cols;
+            for (int i = 1; i < cells.Count; i++)
+            {
+                var a = cells[i - 1]; var b = cells[i];
+                if (!Valid(a) || !Valid(b)) continue;
+                var pen = new Pen(new SolidColorBrush(Color.FromArgb(
+                    (byte)(40 + 135 * i / Math.Max(1, cells.Count - 1)), 56, 189, 248)), 1.8)
+                    { DashStyle = DashStyles.Dash, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                dc.DrawLine(pen, ValuePoint(a.Row, a.Col, _map.Values[a.Row, a.Col]),
+                    ValuePoint(b.Row, b.Col, _map.Values[b.Row, b.Col]));
+            }
+            foreach (var cell in cells)
+                Marker(cell.Row, cell.Col, new SolidColorBrush(Color.FromArgb(110, 56, 189, 248)),
+                    Brushes.Transparent, 2);
+            // Hollow selection ring remains visible when it coincides with the model point.
+            Marker(_selRow, _selCol, Brushes.Transparent,
+                new SolidColorBrush(Color.FromRgb(245, 158, 11)), 8);
             Marker(_traceRow, _traceCol, new SolidColorBrush(Color.FromRgb(56, 189, 248)), Brushes.White, 4);
+            DrawLegend();
         }
 
         var labelBrush = new SolidColorBrush(Color.FromRgb(184, 199, 216));
@@ -122,7 +145,21 @@ public sealed class Surface3DControl : FrameworkElement
         string title = string.IsNullOrWhiteSpace(_map.Unit) ? _map.Name : $"{_map.Name} [{_map.Unit}]";
         var caption = new FormattedText(title, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             font, 11, labelBrush, dpi) { MaxTextWidth = Math.Max(1, w - 16), Trimming = TextTrimming.CharacterEllipsis };
-        dc.DrawText(caption, new Point(8, 5));
+        void DrawLegend()
+        {
+            var background = new SolidColorBrush(Color.FromArgb(230, 11, 15, 20));
+            dc.DrawRoundedRectangle(background, null, new Rect(3, 2, Math.Max(1, w - 6), 17), 3, 3);
+            dc.DrawText(caption, new Point(8, 5));
+
+            var text = _trail.Cells.Count == 0
+                ? "Выбор: кольцо · Модель: нет точки"
+                : $"Выбор: кольцо · Модель: путь по ячейкам ({_trail.Cells.Count})";
+            var legend = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                font, 10, labelBrush, dpi)
+                { MaxTextWidth = Math.Max(1, w - 16), Trimming = TextTrimming.CharacterEllipsis };
+            dc.DrawRoundedRectangle(background, null, new Rect(3, h - 20, Math.Max(1, w - 6), 17), 3, 3);
+            dc.DrawText(legend, new Point(8, h - 18));
+        }
 
         if (rows == 1 || cols == 1)
         {
@@ -287,5 +324,37 @@ public sealed class Surface3DControl : FrameworkElement
             }
         }
         return Color.FromRgb(24, 52, 102);
+    }
+}
+
+
+// Display-only history of explicitly received model cells. No calibration values or
+// ECU measurements are produced here. A change of owner or missing cell ends the trail.
+internal sealed class ModelCellTrail
+{
+    public const int Capacity = 24;
+    private object? _owner;
+    private int _rows, _cols;
+    private readonly List<(int Row, int Col)> _cells = new();
+    public IReadOnlyList<(int Row, int Col)> Cells => _cells;
+
+    public void Observe(object owner, int rows, int cols, int row, int col)
+    {
+        if (!ReferenceEquals(owner, _owner) || rows != _rows || cols != _cols)
+        {
+            _owner = owner;
+            _rows = rows;
+            _cols = cols;
+            _cells.Clear();
+        }
+        if (row < 0 || col < 0 || row >= rows || col >= cols)
+        {
+            _cells.Clear();
+            return;
+        }
+        var next = (Row: row, Col: col);
+        if (_cells.Count != 0 && _cells[_cells.Count - 1] == next) return;
+        if (_cells.Count >= Capacity) _cells.RemoveAt(0);
+        _cells.Add(next);
     }
 }

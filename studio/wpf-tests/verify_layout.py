@@ -42,20 +42,10 @@ ok('model instruments carry a permanent source label',nodes['GaugeOrigin'].get('
 print(f'PASS: {len(checks)} structural/entry checks',flush=True)
 if '--sta' not in sys.argv and '--build' not in sys.argv: sys.exit(0)
 if '--sta' in sys.argv and os.name!='nt': sys.exit('STA requires an isolated Windows runner; --build cross-compiles instead.')
-dotnet=shutil.which('dotnet') or (str(P(os.environ['ProgramFiles'])/'dotnet'/'dotnet.exe') if os.name=='nt' else 'dotnet')
-with tempfile.TemporaryDirectory(prefix='MotronicWpfLayoutQA-') as tmp:
-    d=P(tmp)
-    for n in ('MainWindow.xaml','App.xaml','WorkspaceLayout.cs','MapGroupBar.cs','MapGroupIndex.cs'): shutil.copyfile(source/n,d/n)
-    shutil.copytree(source/'Themes',d/'Themes')
-    events={v for e in doc.iter() for k,v in e.attrib.items() if k in ('Click','PreviewKeyDown','PreviewMouseLeftButtonDown','PreviewMouseLeftButtonUp','ValueChanged','SelectionChanged','TextChanged')}
-    # Unrelated handlers do nothing; include the actual new indicator and original navigation code.
-    def method(prefix,next_prefix): return code[code.index(prefix):code.index(next_prefix,code.index(prefix))]
-    methods='\n'.join('private void '+n+'(object sender, RoutedEventArgs e) {}' for n in sorted(events-{'Tab_Click'}))
-    methods+='\n'+method('    private void RenderDtc()', '    private void Tab_Click')+method('    private void Tab_Click','    private void SourceCombo_SelectionChanged')
-    (d/'IsolatedWindow.cs').write_text('using System.Windows; using System.Windows.Controls; namespace MotronicStudio.Wpf { public partial class MainWindow:Window { public MainWindow(){ InitializeComponent(); RenderDtc(); } private void RenderDiff() {} private void RefreshLogView() {} '+methods+' } } namespace MotronicStudio.Wpf.Controls { public sealed class Surface3DControl:FrameworkElement{} public sealed class Curve2DControl:FrameworkElement{} public sealed class LogViewerControl:FrameworkElement{} }',encoding='utf-8')
-    (d/'Smoke.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0-windows</TargetFramework><UseWPF>true</UseWPF><EnableWindowsTargeting>true</EnableWindowsTargeting><OutputType>Exe</OutputType><StartupObject>MotronicStudio.Wpf.LayoutSmoke</StartupObject><Nullable>enable</Nullable><LangVersion>12</LangVersion><ImplicitUsings>enable</ImplicitUsings><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>')
-    (d/'NuGet.Config').write_text('<configuration><packageSources><clear/></packageSources></configuration>')
-    shutil.copyfile(P(__file__).with_name('LayoutSmoke.cs.txt'), d/'LayoutSmoke.cs')
-    env=dict(os.environ,DOTNET_CLI_HOME=tmp,DOTNET_NOLOGO='1',DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1',DOTNET_CLI_TELEMETRY_OPTOUT='1',LAYOUT_TEST_DIR=tmp)
-    subprocess.run([dotnet,'restore','--configfile','NuGet.Config'],cwd=d,env=env,check=True)
-    subprocess.run([dotnet,('run' if '--sta' in sys.argv else 'build'),'--no-restore'],cwd=d,env=env,check=True)
+dotnet=shutil.which('dotnet')
+if not dotnet: sys.exit('NOT_RUN: .NET SDK unavailable')
+smoke=source.parent/'tests'/'WpfUiSmoke'/'WpfUiSmoke.csproj'
+if '--sta' in sys.argv:
+    subprocess.run([dotnet,'run','-c','Release','--project',str(smoke)],check=True)
+else:
+    subprocess.run([dotnet,'build','-c','Release',str(smoke),'-p:EnableWindowsTargeting=true'],check=True)
