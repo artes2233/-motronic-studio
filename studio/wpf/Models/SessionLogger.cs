@@ -22,6 +22,38 @@ internal static class LogTimeline
         left.ModelSeconds is double a&&right.ModelSeconds is double b?a.CompareTo(b):left.ObservationUtc.CompareTo(right.ObservationUtc);
     internal static double Elapsed(IReadOnlyList<TelemetryFrame> data,int i)=>Math.Max(0,Difference(data[0],data[i]));
     internal static bool HasModelClock(IReadOnlyList<TelemetryFrame> data)=>data.Count>0&&HasModelClock(data[0]);
+    internal static bool IsContinuous(TelemetryFrame first,TelemetryFrame last)
+    {
+        double gap=Difference(first,last);
+        return gap>0&&gap<=0.5;
+    }
+
+    // Render only original samples, extending the visible span by at most
+    // one adjacent endpoint at either edge when that edge lies inside a
+    // continuous, finite segment. The renderer clips the connecting line;
+    // these endpoints are never new samples or interpolated cursor values.
+    internal static (int First,int EndExclusive) VisibleSpan(IReadOnlyList<TelemetryFrame> data,
+        double from,double to,Func<TelemetryFrame,double> select)
+    {
+        if(data.Count==0||!double.IsFinite(from)||!double.IsFinite(to)||from>to)return(0,0);
+        int Seek(double t,bool after)
+        {
+            int lo=0,hi=data.Count;
+            while(lo<hi)
+            {
+                int m=lo+(hi-lo)/2;double elapsed=Elapsed(data,m);
+                if(elapsed<t||(after&&elapsed==t))lo=m+1;else hi=m;
+            }
+            return lo;
+        }
+        bool CanBridge(int right)=>right>0&&right<data.Count&&
+            IsContinuous(data[right-1],data[right])&&
+            double.IsFinite(select(data[right-1]))&&double.IsFinite(select(data[right]));
+        int first=Seek(from,false),end=Seek(to,true);
+        if(CanBridge(first)&&Elapsed(data,first)>from)first--;
+        if(CanBridge(end)&&Elapsed(data,end-1)<to)end++;
+        return(first,end);
+    }
 }
 
 // A chart's visible origin is an application-level selection, not a property
@@ -80,7 +112,8 @@ public sealed class SessionLogger
     public bool Record(TelemetryFrame frame,Guid? modelRunId=null)
     {
         if(!IsRecording)return false;
-        if(!modelRunId.HasValue||RecordedModelRunId!=modelRunId||!LogViewPresentation.IsCurrentSample(frame))
+        if(!modelRunId.HasValue||RecordedModelRunId!=modelRunId||!LogViewPresentation.IsCurrentSample(frame)||
+            !HasFiniteSignals(frame))
         {Stop();return false;}
         bool badClock=frame.ModelTimeSeconds.HasValue&&!LogTimeline.HasModelClock(frame);
         if(Count>0)
@@ -88,6 +121,12 @@ public sealed class SessionLogger
         if(Count>=MaxFrames||badClock){Stop();return false;}
         _recorded.Add(frame);if(Count>=MaxFrames)Stop();return true;
     }
+    // A captured MODEL frame must be exportable. Reject it before append
+    // if any of the eight stored channels is non-finite; keep earlier data.
+    private static bool HasFiniteSignals(TelemetryFrame f)=>
+        double.IsFinite(f.Rpm)&&double.IsFinite(f.LoadMs)&&double.IsFinite(f.IgnDeg)&&
+        double.IsFinite(f.Afr)&&double.IsFinite(f.TargetAfr)&&double.IsFinite(f.EctC)&&
+        double.IsFinite(f.TpsPct)&&double.IsFinite(f.Vbat);
     public IReadOnlyList<TelemetryFrame> Recorded=>_recordedView;
     private static bool IsModelOrigin(string tag)=>tag=="MODEL"||tag=="IMPORTED_MODEL";
     private static double[] Values(IReadOnlyList<TelemetryFrame> data,int i)

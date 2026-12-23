@@ -26,6 +26,27 @@ Check(fractional.SampleCount==2 && Near(fractional.Channels[0].Mean!.Value,950),
 var separate=LogIntervalStatistics.Calculate(a,elapsedFrom:.1100001,elapsedTo:.22);
 Check(separate.SampleCount==1&&Near(separate.Channels[0].Mean!.Value,1000),"interval epsilon remains smaller than one observation tick");
 
+// Plot-span regression: zooming between real adjacent samples renders
+// their clipped segment, while the analysis interval still has no samples.
+var bridge=new[]{Frame(10,0,700),Frame(10.4,.4,900)};
+var between=LogTimeline.VisibleSpan(bridge,.15,.25,f=>f.Rpm);
+Check(between==(0,2),"both original endpoints bracket a narrow viewport");
+Check(LogIntervalStatistics.Calculate(bridge,elapsedFrom:.15,elapsedTo:.25).SampleCount==0,
+    "render span does not invent an analysis sample between frames");
+var three=new[]{Frame(10,0,700),Frame(10.2,.2,800),Frame(10.4,.4,900)};
+Check(LogTimeline.VisibleSpan(three,.1,.3,f=>f.Rpm)==(0,3),"extend both viewport edges when continuous");
+Check(LogTimeline.VisibleSpan(three,0,.4+1e-9,f=>f.Rpm)==(0,3),"whole range retains original samples");
+var missing=new[]{bridge[0],bridge[1] with{Afr=double.NaN}};
+var missingSpan=LogTimeline.VisibleSpan(missing,.15,.25,f=>f.Afr);
+Check(missingSpan.First==missingSpan.EndExclusive,"nonfinite endpoint cannot bridge a gap");
+Check(LogTimeline.VisibleSpan(missing,.15,.25,f=>f.Rpm)==(0,2),"finite separate lane can still bridge");
+var gap=new[]{Frame(10,0,700),Frame(10.6,.6,900)};
+var gapSpan=LogTimeline.VisibleSpan(gap,.15,.25,f=>f.Rpm);
+Check(gapSpan.First==gapSpan.EndExclusive,"long gap is not rendered as a continuous segment");
+var outside=LogTimeline.VisibleSpan(bridge,.5,.8,f=>f.Rpm);
+Check(outside.First==outside.EndExclusive,"outside data interval remains empty");
+Check(LogTimeline.VisibleSpan(new[]{bridge[0]},0,.1,f=>f.Rpm)==(0,1),"single sample remains a marker");
+
 var logger=new SessionLogger();var initialRun=Guid.NewGuid();
 Check(!logger.Start(),"capture without a host-owned local run token is refused");
 Check(logger.Start(modelRunId:initialRun),"first bound start");
@@ -37,6 +58,19 @@ Check(!logger.Start(false,initialRun)&&logger.Recorded[1].Rpm==900,"denied start
 Check(logger.Start(true,initialRun)&&logger.Count==0&&logger.IsRecording,"confirmed replacement starts empty");
 Check(logger.Record(a[0],initialRun),"first new sample");
 Check(!logger.Record(a[0],initialRun)&&!logger.IsRecording&&logger.Count==1,"duplicate MODEL tick stops capture and retains previous sample");
+
+// The local capture API rejects nonfinite values before append. Each of the
+// eight logged channels shares the same finite-value contract as exports.
+foreach(var badSignal in new[]{
+    a[1] with{Rpm=double.NaN},a[1] with{LoadMs=double.PositiveInfinity},
+    a[1] with{IgnDeg=double.NegativeInfinity},a[1] with{Afr=double.NaN},
+    a[1] with{TargetAfr=double.PositiveInfinity},a[1] with{EctC=double.NaN},
+    a[1] with{TpsPct=double.NegativeInfinity},a[1] with{Vbat=double.NaN}})
+{
+    Check(logger.Start(true,initialRun)&&logger.Record(a[0],initialRun),"finite capture starts before bad channel");
+    Check(!logger.Record(badSignal,initialRun)&&!logger.IsRecording&&logger.Count==1&&
+        logger.Recorded[0].Rpm==a[0].Rpm,"invalid logged channel rejected without damaging prior capture");
+}
 
 
 var run1=Guid.NewGuid();var run2=Guid.NewGuid();
@@ -73,6 +107,11 @@ Directory.CreateDirectory(root);
 string csv=Path.Combine(root,"a.csv"),msl=Path.Combine(root,"a.msl"),pair=Path.Combine(root,"pair.json");
 try
 {
+    // A recording rejected on its second (nonfinite) sample can still be
+    // saved and opened in every supported local format.
+    logger.SaveCsv(csv);logger.SaveMsl(msl);SessionLogger.SavePair(pair,logger.Recorded,Array.Empty<TelemetryFrame>());
+    Check(SessionLogger.LoadCsvOrMsl(csv).Count==1&&SessionLogger.LoadCsvOrMsl(msl).Count==1&&
+        SessionLogger.LoadPair(pair).A.Count==1,"last valid capture remains exportable after reject");
     SessionLogger.SaveCsv(csv,a);
     SessionLogger.SaveMsl(msl,a);
     SessionLogger.SavePair(pair,a,b);

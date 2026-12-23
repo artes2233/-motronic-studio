@@ -11,6 +11,8 @@
     <Compile Include="../../wpf/Models/SurfacePlotLayout.cs" Link="SurfacePlotLayout.cs" />
     <Compile Include="../../wpf/Models/CalibrationMap.cs" Link="CalibrationMap.cs" />
     <Compile Include="../../wpf/Models/LocalDraftHistory.cs" Link="LocalDraftHistory.cs" />
+    <Compile Include="../../wpf/Models/LocalDraftDocument.cs" Link="LocalDraftDocument.cs" />
+    <Compile Include="../../wpf/LocalDraftBackup.cs" Link="LocalDraftBackup.cs" />
     <Compile Include="../../wpf-tests/CurveAxisLayoutProbe.cs.txt" Link="Program.cs" />
   </ItemGroup>
 </Project>

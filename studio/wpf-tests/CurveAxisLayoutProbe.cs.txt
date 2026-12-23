@@ -3,6 +3,10 @@
 // Does not reference WPF, a connector, a profile, or an engine.
 using System;
 using System.Linq;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using MotronicStudio.Wpf.Models;
 
 internal static class Program
@@ -22,6 +26,101 @@ internal static class Program
         XAxis = new[] { 0d }, YAxis = new[] { 0d },
         Stock = new double[,] { { 1d } }, Values = new double[,] { { 1d } }
     };
+
+    private static LocalDraftDocument.Prepared ReadDraft(string json, CalibrationMap[] catalog,
+        string kind = LocalDraftDocument.DemoKind, string? source = null)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+        return LocalDraftDocument.Read(stream, catalog, kind, source);
+    }
+
+    private static bool RejectDraft(string json, CalibrationMap[] catalog,
+        string kind = LocalDraftDocument.DemoKind, string? source = null)
+    {
+        try { ReadDraft(json, catalog, kind, source); return false; }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException) { return true; }
+    }
+
+    private static void CheckLocalDraftDocument()
+    {
+        // Neutral, unrelated local display data. No profile, image or device is needed.
+        var source = new[] { NeutralMap("neutral-A"), NeutralMap("neutral-B") };
+        source[0].Values[0, 0] = 2.5;
+        source[1].Values[0, 0] = 3.75;
+        string json = LocalDraftDocument.Serialize(source, LocalDraftDocument.DemoKind, null);
+        var dest = new[] { NeutralMap("neutral-A"), NeutralMap("neutral-B") };
+        var prepared = ReadDraft(json, dest);
+        Check(dest[0].Values[0, 0] == 1d && dest[1].Values[0, 0] == 1d,
+            "validated draft does not mutate destination before confirmation");
+        Check(prepared.TryApply(dest, LocalDraftDocument.DemoKind, null, out var baseline) &&
+            dest[0].Values[0, 0] == 2.5 && dest[1].Values[0, 0] == 3.75 &&
+            dest[0].Stock[0, 0] == 1d && dest[1].Stock[0, 0] == 1d,
+            "equivalent local catalog restores both matrices and preserves original values");
+        dest[0].Values[0, 0] = 6;
+        Check(baseline[0].Values[0, 0] == 2.5 && ReferenceEquals(baseline[0].Map, dest[0]) &&
+            !prepared.TryApply(dest, LocalDraftDocument.DemoKind, null, out _),
+            "saved baseline is separate and prepared restore is single-use");
+
+        var replacement = new[] { NeutralMap("neutral-A"), NeutralMap("neutral-B") };
+        var pending = ReadDraft(json, dest);
+        Check(!pending.TryApply(replacement, LocalDraftDocument.DemoKind, null, out _) &&
+            dest[0].Values[0, 0] == 6 && replacement[0].Values[0, 0] == 1,
+            "catalog replaced before confirmation is rejected atomically");
+        Check(RejectDraft(json, new[] { dest[1], dest[0] }),
+            "reordered catalog identity is not accepted");
+        replacement[0].XAxis[0] = 0.5;
+        Check(RejectDraft(json, replacement), "different axis labels reject same-named catalog");
+        replacement[0].XAxis[0] = 0;
+        replacement[1].Stock[0, 0] = 9;
+        Check(RejectDraft(json, replacement), "different original values reject same-named catalog");
+
+        string tagged = LocalDraftDocument.Serialize(source, LocalDraftDocument.XdfKind, new string('a', 64));
+        Check(RejectDraft(tagged, dest) && RejectDraft(tagged, dest, LocalDraftDocument.XdfKind, new string('b', 64)),
+            "different source kind or source hash cannot reopen local draft");
+        Check(RejectDraft("{\"neutral-A\":[[2.5]]}", dest),
+            "legacy unbound value-only JSON is not silently imported");
+
+        var badVersion = JsonNode.Parse(json)!.AsObject();
+        badVersion["version"] = 2;
+        Check(RejectDraft(badVersion.ToJsonString(), dest), "unknown version rejected");
+        var unknown = JsonNode.Parse(json)!.AsObject();
+        unknown["extra"] = true;
+        Check(RejectDraft(unknown.ToJsonString(), dest) &&
+              RejectDraft(json.Replace("\"version\": 1,", "\"version\": 1, \"version\": 1,"), dest),
+            "unknown or duplicate properties rejected");
+        var badShape = JsonNode.Parse(json)!.AsObject();
+        badShape["maps"]!.AsArray()[1]!["values"]!.AsArray().Clear();
+        Check(RejectDraft(badShape.ToJsonString(), dest) && dest[0].Values[0, 0] == 6 &&
+              dest[1].Values[0, 0] == 3.75,
+            "second-map shape mismatch cannot partially restore first map");
+        Check(RejectDraft(json.Replace("3.75", "1e400"), dest) &&
+              RejectDraft(json.Replace("3.75", "\"not-a-number\""), dest),
+            "nonfinite and nonnumeric values rejected");
+        source[1].Values[0, 0] = double.NaN;
+        bool rejectedSave = false;
+        try { LocalDraftDocument.Serialize(source, LocalDraftDocument.DemoKind, null); }
+        catch (InvalidDataException) { rejectedSave = true; }
+        Check(rejectedSave, "nonfinite current draft is not serialized");
+
+        string path = Path.GetTempFileName();
+        try
+        {
+            MotronicStudio.Wpf.LocalDraftBackup.SaveText(path, json);
+            var fromFile = LocalDraftDocument.Open(path, dest, LocalDraftDocument.DemoKind, null);
+            Check(fromFile.TryApply(dest, LocalDraftDocument.DemoKind, null, out _) &&
+                dest[0].Values[0, 0] == 2.5, "neutral local JSON file reopens through the file entry point");
+        }
+        finally { File.Delete(path); }
+
+        using (var oversized = new MemoryStream())
+        {
+            oversized.SetLength(LocalDraftDocument.MaxDocumentBytes + 1L);
+            bool rejectedSize = false;
+            try { LocalDraftDocument.Read(oversized, dest, LocalDraftDocument.DemoKind, null); }
+            catch (InvalidDataException) { rejectedSize = true; }
+            Check(rejectedSize, "oversized local JSON rejected before parsing");
+        }
+    }
 
     public static void Main()
     {
@@ -125,6 +224,7 @@ internal static class Program
             "sub-display precision local values survive reset undo exactly");
         history.Clear();
         Check(!history.CanUndo && !history.CanRedo, "catalog replacement clears history");
-        Console.WriteLine($"PASS {_count} synthetic presentation and local-history checks");
+        CheckLocalDraftDocument();
+        Console.WriteLine($"PASS {_count} synthetic presentation, local-history and local-draft checks");
     }
 }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -85,7 +84,7 @@ public partial class MainWindow : Window
     private readonly Kw71ReadOnlySource _kw71 = new();
     private bool _draggingSelection;
     private readonly LocalDraftHistory _draftHistory = new();
-    private readonly List<(CalibrationMap Map, double[,] Values)> _savedDraft = new();
+    private List<(CalibrationMap Map, double[,] Values)> _savedDraft = new();
     private readonly int[,] _atHits = new int[12, 12];
     private readonly double[,] _atErrSum = new double[12, 12];
 
@@ -252,13 +251,13 @@ public partial class MainWindow : Window
         return false;
     }
 
-    private bool ConfirmReplaceLocalDraft()
+    private bool ConfirmReplaceLocalDraft(bool markBackupSaved = true)
     {
         if (!HasUnsavedLocalDraft()) return true;
         var answer = MessageBox.Show(this,
             "Есть несохранённые локальные правки.\n\nДа — экспортировать резервную копию значений в JSON.\nНет — продолжить без сохранения.\nОтмена — оставить текущий черновик открытым.",
             "Несохранённый черновик", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
-        return answer == MessageBoxResult.No || (answer == MessageBoxResult.Yes && SaveDraftJson());
+        return answer == MessageBoxResult.No || (answer == MessageBoxResult.Yes && SaveDraftJson(markBackupSaved));
     }
 
     private void OpenBin_Click(object sender, RoutedEventArgs e)
@@ -803,6 +802,7 @@ public partial class MainWindow : Window
         bool model = mode == "MODEL";
         // Preserve existing local-edit modes; an unavailable virtual source is read-only.
         _readOnlyMode = mode != "MODEL" && mode != "ZEROCAL";
+        OpenDraftBtn.IsEnabled = !_readOnlyMode;
         RefreshDraftHistoryButtons();
         ModelControls.IsEnabled = model;
         StarterBtn.IsEnabled = model && _running;
@@ -1025,24 +1025,25 @@ public partial class MainWindow : Window
 
     private void ExportJson_Click(object sender, RoutedEventArgs e) => SaveDraftJson();
 
-    private bool SaveDraftJson()
+    private (string Kind, string? SourceSha) CurrentDraftCatalog()
     {
-        var dlg = new SaveFileDialog { FileName = "motronic_7951_edits.json", Filter = "JSON (*.json)|*.json" };
+        if (_maps.Count > 0 && _maps.All(m => !m.IsBinaryBacked))
+            return (LocalDraftDocument.DemoKind, null);
+        if (_maps.Count > 0 && _loadedXdfPath != null && _maps.All(m => m.IsBinaryBacked))
+            return (LocalDraftDocument.XdfKind, _loadedBinSha);
+        throw new InvalidDataException("Локальный каталог не имеет однозначного источника.");
+    }
+
+    private bool SaveDraftJson(bool markSaved = true)
+    {
+        var dlg = new SaveFileDialog { FileName = "motronic_local_draft.json", Filter = "Локальный черновик (*.json)|*.json" };
         if (dlg.ShowDialog(this) != true) return false;
         try
         {
-            var payload = _maps.ToDictionary(m => m.Id, m =>
-            {
-                var rows = new double[m.Rows][];
-                for (int r = 0; r < m.Rows; r++)
-                {
-                    rows[r] = new double[m.Cols];
-                    for (int c = 0; c < m.Cols; c++) rows[r][c] = m.Values[r, c];
-                }
-                return rows;
-            });
-            LocalDraftBackup.SaveText(dlg.FileName, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
-            CaptureSavedDraft();
+            var identity = CurrentDraftCatalog();
+            string payload = LocalDraftDocument.Serialize(_maps, identity.Kind, identity.SourceSha);
+            LocalDraftBackup.SaveText(dlg.FileName, payload);
+            if (markSaved) CaptureSavedDraft();
             return true;
         }
         catch (Exception ex)
@@ -1050,6 +1051,37 @@ public partial class MainWindow : Window
             MessageBox.Show(this, ex.Message, "Локальный черновик не сохранён", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
+    }
+
+    private void OpenDraft_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readOnlyMode) return;
+        var dlg = new OpenFileDialog { Filter = "Локальный черновик (*.json)|*.json",
+            Title = "Открыть черновик текущего локального каталога" };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var identity = CurrentDraftCatalog();
+            // Fully validate before prompting to replace unsaved local edits.
+            var prepared = LocalDraftDocument.Open(dlg.FileName, _maps, identity.Kind, identity.SourceSha);
+            // A backup during replacement must not mark the current draft clean if
+            // the subsequent restore is canceled or fails.
+            if (!ConfirmReplaceLocalDraft(markBackupSaved: false)) return;
+            identity = CurrentDraftCatalog();
+            if (!prepared.TryApply(_maps, identity.Kind, identity.SourceSha, out var baseline))
+                throw new InvalidDataException("Текущий каталог изменился. Открытие черновика отменено.");
+            _savedDraft = baseline;
+            _draftHistory.Clear();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Локальный черновик не открыт", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+        RefreshDraftHistoryButtons();
+        RenderMapList(); RenderTable(); RenderDiff();
+        MessageBox.Show(this, "Локальные значения восстановлены. История прежних правок очищена.",
+            "Черновик открыт", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void ResetAll_Click(object sender, RoutedEventArgs e)

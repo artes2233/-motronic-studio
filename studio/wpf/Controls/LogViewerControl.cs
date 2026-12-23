@@ -196,17 +196,23 @@ public sealed class LogViewerControl : FrameworkElement
         for(int lane=0;lane<selected.Length;lane++)
         {
             int signal=selected[lane];var s=Signals[signal];double top=PadT+laneH*lane,bottom=top+laneH,min=double.PositiveInfinity,max=double.NegativeInfinity;
-            void Scan(IReadOnlyList<TelemetryFrame> data){for(int i=LowerBound(data,view.From);i<data.Count&&LogTimeline.Elapsed(data,i)<=view.To;i++){double v=s.Select(data[i]);if(double.IsFinite(v)){min=Math.Min(min,v);max=Math.Max(max,v);}}}
-            Scan(_frames);Scan(_compareFrames);
+            var aSpan=LogTimeline.VisibleSpan(_frames,view.From,view.To,s.Select);
+            var bSpan=LogTimeline.VisibleSpan(_compareFrames,view.From,view.To,s.Select);
+            void Scan(IReadOnlyList<TelemetryFrame> data,(int First,int EndExclusive) span)
+            {
+                for(int i=span.First;i<span.EndExclusive;i++)
+                {double v=s.Select(data[i]);if(double.IsFinite(v)){min=Math.Min(min,v);max=Math.Max(max,v);}}
+            }
+            Scan(_frames,aSpan);Scan(_compareFrames,bSpan);
             dc.DrawLine(gridPen,new Point(PadL,top),new Point(w-PadR,top));dc.DrawLine(gridPen,new Point(PadL,bottom),new Point(w-PadR,bottom));
             if(laneH>=11)Text(s.Label,4,top+1,new SolidColorBrush(s.Color),9);
             if(!double.IsFinite(min)){if(laneH>=24)Text("—",4,top+12,Brushes.SlateGray);continue;}
             if(laneH>=24)Text($"{min:G4} … {max:G4}",4,top+12,Brushes.SlateGray,9);
             double scale=Math.Max(1,Math.Max(Math.Abs(min),Math.Abs(max))),span=max/scale-min/scale;
             double Y(double v)=>top+Math.Max(0,laneH-4)*(span==0?0.5:1-(v/scale-min/scale)/span)+Math.Min(2,laneH/2);
-            void Draw(IReadOnlyList<TelemetryFrame> data,bool compare)
+            void Draw(IReadOnlyList<TelemetryFrame> data,bool compare,(int First,int EndExclusive) sampleSpan)
             {
-                if(data.Count==0)return;
+                if(sampleSpan.First>=sampleSpan.EndExclusive)return;
                 var brush=new SolidColorBrush(compare?Color.FromRgb(251,113,133):s.Color);
                 var pen=new Pen(brush,compare?1.25:1.7);if(compare)pen.DashStyle=DashStyles.Dash;
                 // Preserve first/last and extrema of every occupied horizontal pixel.
@@ -223,11 +229,11 @@ public sealed class LogViewerControl : FrameworkElement
                         else if(gMax!=gFirst&&gMax!=gLast)Emit(gMax);
                         if(gLast!=gFirst)Emit(gLast);gFirst=gLast=gMin=gMax=-1;
                     }
-                    for(int i=LowerBound(data,view.From);i<data.Count;i++)
+                    for(int i=sampleSpan.First;i<sampleSpan.EndExclusive;i++)
                     {
-                        double t=LogTimeline.Elapsed(data,i);if(t>view.To)break;double v=s.Select(data[i]);
+                        double t=LogTimeline.Elapsed(data,i);double v=s.Select(data[i]);
                         if(!double.IsFinite(v)){Flush();open=false;previous=-1;continue;}
-                        if(previous>=0&&(LogTimeline.Difference(data[previous],data[i])<=0||LogTimeline.Difference(data[previous],data[i])>0.5)){Flush();open=false;}
+                        if(previous>=0&&!LogTimeline.IsContinuous(data[previous],data[i])){Flush();open=false;}
                         int px=(int)Math.Floor(X(t));if(gFirst>=0&&px!=bucket)Flush();if(gFirst<0){gFirst=gMin=gMax=i;bucket=px;}
                         if(v<s.Select(data[gMin]))gMin=i;if(v>s.Select(data[gMax]))gMax=i;gLast=i;previous=i;
                     }
@@ -235,7 +241,13 @@ public sealed class LogViewerControl : FrameworkElement
                 }
                 dc.DrawGeometry(null,pen,geo);foreach(var pt in markers)dc.DrawEllipse(brush,null,pt,1.8,1.8);
             }
-            Draw(_frames,false);Draw(_compareFrames,true);
+            // Off-screen neighboring endpoints are included solely to draw
+            // a clipping segment across the lane. Do not change the timeline,
+            // cursor, analysis range or imported/recorded frame collections.
+            var laneClip=new RectangleGeometry(new Rect(PadL,top,pw,laneH));
+            dc.PushClip(laneClip);
+            try{Draw(_frames,false,aSpan);Draw(_compareFrames,true,bSpan);}
+            finally{dc.Pop();}
         }
         for(int i=0;i<=4;i++){double t=view.From+(view.To-view.From)*i/4,x=X(t);Text($"{t:F1}с",Math.Clamp(x-15,0,Math.Max(0,w-50)),h-PadB+3,Brushes.SlateGray);}
         if(ActiveCursorIndex>=0&&CursorElapsed>=view.From&&CursorElapsed<=view.To){double cx=X(CursorElapsed);dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(145,255,255,255)),1),new Point(cx,PadT),new Point(cx,h-PadB));}

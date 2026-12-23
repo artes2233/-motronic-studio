@@ -335,7 +335,9 @@
                     <TextBlock x:Name="DiffSummaryText" Text="0 изменённых ячеек" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
                     <WrapPanel HorizontalAlignment="Left">
                         <Button x:Name="SaveBinDiffBtn" Content="Сохранить .bin" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="SaveBin_Click" IsEnabled="False"/>
-                        <Button Content="Экспорт правок (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="ExportJson_Click"/>
+                        <Button Content="Сохранить черновик (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="ExportJson_Click"/>
+                        <Button x:Name="OpenDraftBtn" Content="Открыть черновик (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="OpenDraft_Click"
+                                ToolTip="Только текущий локальный каталог. Старые JSON без идентификатора не импортируются." ToolTipService.ShowOnDisabled="True"/>
                         <Button Content="Сбросить все карты" Style="{StaticResource DarkBtn}" Click="ResetAll_Click"/>
                     </WrapPanel>
                 </StackPanel>
