@@ -19,4 +19,5 @@ public readonly record struct TelemetryFrame(
     DateTime TimestampUtc)
 {
     public double? ModelTimeSeconds { get; init; }
+    public bool ModelCombustionValuesValid { get; init; }
 }

@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         if(_logger.IsRecording)_logger.Stop();
         _log.Clear();
         _localModelRunId=Guid.NewGuid();
+        EndLocalAutoTuneRun();
     }
 
     // One projection of selected A, recording state and imported B. No archive
@@ -65,11 +66,11 @@ public partial class MainWindow : Window
         // A different editor map, even with equal dimensions/labels, is not that source.
         if (!_hasVisibleMap) { Surface3D.ClearState(); return; }
         bool sameMap = ReferenceEquals(_activeMap, _demoMapsForSim[0]);
-        bool valid = IsModelSource && _hasModelFrame && sameMap;
+        bool valid = IsModelSource && _hasModelFrame && sameMap && _lastFrame.ModelCombustionValuesValid;
         Surface3D.UpdateState(_activeMap, _actR, _actC,
             valid ? _lastFrame.TraceRow : -1, valid ? _lastFrame.TraceCol : -1,
             !IsModelSource || !_hasModelFrame ? "нет кадра" :
-            !sameMap ? "источник не совпадает с картой" : "нет точки");
+            !sameMap ? "источник не совпадает с картой" : !_lastFrame.ModelCombustionValuesValid ? "нет активной фазы сгорания MODEL" : "нет точки");
     }
 
     private void RefreshLogView(bool resetCursor = false)
@@ -87,6 +88,9 @@ public partial class MainWindow : Window
     private List<(CalibrationMap Map, double[,] Values)> _savedDraft = new();
     private readonly int[,] _atHits = new int[12, 12];
     private readonly double[,] _atErrSum = new double[12, 12];
+    private readonly LocalModelAutoTuneScope _atScope = new();
+    private double[,]? _atPreviousModelValues;
+    private string? _atNotice;
 
     private byte[]? _loadedBin;
     private string? _loadedBinPath;
@@ -98,7 +102,6 @@ public partial class MainWindow : Window
     private MapGroupBar<CalibrationMap>? _mapGroups;
     private string _displayMode = "value";
     private bool _running = true;
-    private bool _atRunning;
     private bool _readOnlyMode;
     private int _selR0, _selC0, _selR1, _selC1;
     private int _actR, _actC;
@@ -418,8 +421,6 @@ public partial class MainWindow : Window
         _running=false;StopStarterHold();
         StarterBtn.IsEnabled=false;PlayPauseBtn.Content="▶ Пуск MODEL";
         _hasModelFrame=false;
-        _atRunning=false;
-        AtToggleBtn.Content="Старт AutoTune";
         foreach(var gauge in _gaugeValues)gauge.Text="—";
         PlantStateText.Text="UNAVAILABLE · локальная модель · "+reason;
         RefreshGaugeEvidence();
@@ -459,23 +460,32 @@ public partial class MainWindow : Window
             else RefreshLogPresentation();
         }
 
-        if (_atRunning && _lastFrame.EctC >= ParseDouble(AtMinEctBox.Text, 72))
+        if (_atScope.IsCollecting && _lastFrame.EctC >= ParseDouble(AtMinEctBox.Text, 72))
         {
             int r = _lastFrame.TraceRow, c = _lastFrame.TraceCol;
-            _atHits[r, c]++;
-            _atErrSum[r, c] += (_lastFrame.Afr - _lastFrame.TargetAfr) / _lastFrame.TargetAfr * 100.0;
-            int total = 0;
-            for (int i = 0; i < 12; i++) for (int j = 0; j < 12; j++) total += _atHits[i, j];
-            AtStatsText.Text = $"Накоплено попаданий: {total}";
+            // Off/invalid model samples have no usable combustion observation or trace.
+            if (_lastFrame.ModelCombustionValuesValid && r >= 0 && r < _atHits.GetLength(0) &&
+                c >= 0 && c < _atHits.GetLength(1) && _lastFrame.TargetAfr > 0 &&
+                _atScope.TryAcceptSample(_localModelRunId, IsModelSource && _hasModelFrame))
+            {
+                _atHits[r, c]++;
+                _atErrSum[r, c] += (_lastFrame.Afr - _lastFrame.TargetAfr) / _lastFrame.TargetAfr * 100.0;
+            }
         }
+        RefreshAutoTunePresentation();
 
-        double errPct = (_lastFrame.Afr - _lastFrame.TargetAfr) / _lastFrame.TargetAfr * 100.0;
+        bool combustionValuesValid = _lastFrame.ModelCombustionValuesValid;
         _gaugeValues[0].Text = $"{_lastFrame.Rpm:0}";
-        _gaugeValues[1].Text = $"{_lastFrame.LoadMs:F2} мс";
-        _gaugeValues[2].Text = $"{_lastFrame.IgnDeg:F1}°";
-        _gaugeValues[3].Text = $"{_lastFrame.Afr:F2}";
-        _gaugeValues[4].Text = $"{_lastFrame.TargetAfr:F1}";
-        _gaugeValues[5].Text = $"{(errPct >= 0 ? "+" : "")}{errPct:F1}%";
+        _gaugeValues[1].Text = combustionValuesValid ? $"{_lastFrame.LoadMs:F2} мс" : "—";
+        _gaugeValues[2].Text = combustionValuesValid ? $"{_lastFrame.IgnDeg:F1}°" : "—";
+        _gaugeValues[3].Text = combustionValuesValid ? $"{_lastFrame.Afr:F2}" : "—";
+        _gaugeValues[4].Text = combustionValuesValid ? $"{_lastFrame.TargetAfr:F1}" : "—";
+        _gaugeValues[5].Text = "—";
+        if (combustionValuesValid && _lastFrame.TargetAfr > 0)
+        {
+            double errPct = (_lastFrame.Afr - _lastFrame.TargetAfr) / _lastFrame.TargetAfr * 100.0;
+            if (double.IsFinite(errPct)) _gaugeValues[5].Text = $"{(errPct >= 0 ? "+" : "")}{errPct:F1}%";
+        }
         _gaugeValues[6].Text = $"{_lastFrame.EctC:0}°C";
         _gaugeValues[7].Text = $"{_lastFrame.TpsPct:0}%";
         _gaugeValues[8].Text = $"{_lastFrame.Vbat:F1} В";
@@ -608,12 +618,6 @@ public partial class MainWindow : Window
                 {
                     text = Math.Abs(d) < 1e-4 ? "0" : (d > 0 ? "+" : "") + d.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
                     bg = Math.Abs(d) < 1e-4 ? Color.FromRgb(21, 28, 37) : d > 0 ? Color.FromRgb(145, 92, 18) : Color.FromRgb(28, 98, 138);
-                }
-                else if (_displayMode == "autotune" && !_activeMap.IsBinaryBacked && _activeMap.Id == "fuel_main")
-                {
-                    int hits = _atHits[r, c];
-                    text = hits == 0 ? "—" : $"{(_atErrSum[r, c] / hits):+0.0;-0.0}% ({hits})";
-                    bg = hits == 0 ? Color.FromRgb(19, 25, 34) : (_atErrSum[r, c] > 0 ? Color.FromRgb(145, 92, 18) : Color.FromRgb(28, 98, 138));
                 }
 
                 bool sel = r >= r0 && r <= r1 && c >= c0 && c <= c1;
@@ -819,14 +823,6 @@ public partial class MainWindow : Window
             foreach (var gauge in _gaugeValues) gauge.Text = "—";
             PlantStateText.Text = "UNAVAILABLE · общий источник двигателя не подключён";
             PlayPauseBtn.Content = "Модель отключена";
-            _atRunning = false;
-            AtToggleBtn.Content = "Старт AutoTune";
-            if (_displayMode == "autotune")
-            {
-                _displayMode = "value";
-                RefreshMapModeVisual();
-                RenderTable();
-            }
             EndLocalLogHistory();
             RecLogBtn.Content="● Начать запись MODEL";
             // Preserve the completed capture and imported A/B; the current rolling
@@ -841,6 +837,7 @@ public partial class MainWindow : Window
             // Do not silently resume a prior recording or AutoTune after a source change.
         }
         RefreshGaugeEvidence();
+        RefreshAutoTunePresentation();
         RefreshLogPresentation();
         RefreshSurfaceTrace();
         RefreshLogView(resetCursor:true);
@@ -882,7 +879,12 @@ public partial class MainWindow : Window
     private void Mode_Click(object sender, RoutedEventArgs e)
     {
         string mode = ((Button)sender).Tag?.ToString() ?? "value";
-        if (mode == "autotune" && !IsModelSource) return;
+        if (mode == "autotune")
+        {
+            // MODEL collection concerns a separate simulation table, not the editor map.
+            if (IsModelSource) TabLogBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, TabLogBtn));
+            return;
+        }
         _displayMode = mode;
         RefreshMapModeVisual();
         RenderTable();
@@ -990,37 +992,111 @@ public partial class MainWindow : Window
 
     private void ResetOrbit_Click(object sender, RoutedEventArgs e) => Surface3D.ResetOrbit();
 
+    // Only the local model owns these samples. The editor draft and imported logs
+    // never participate in the correction history.
+    private void EndLocalAutoTuneRun()
+    {
+        _atScope.EndRun();
+        _atPreviousModelValues = null;
+        _atNotice = null;
+        Array.Clear(_atHits);
+        Array.Clear(_atErrSum);
+        RefreshAutoTunePresentation();
+    }
+
+    private bool HasCurrentAutoTuneFrame => IsModelSource && _hasModelFrame &&
+        _lastFrame.ModelCombustionValuesValid;
+
+    private void RefreshAutoTunePresentation(string? notice = null)
+    {
+        // Can be called from lifecycle cleanup; no controls before initialization.
+        if (!_sourceUiReady) return;
+        bool model = IsModelSource;
+        AtToggleBtn.IsEnabled = model;
+        AtToggleBtn.Content = _atScope.IsCollecting ? "Стоп сбора MODEL" : "Старт сбора MODEL";
+        AtApplyBtn.IsEnabled = model && !_readOnlyMode &&
+            _atScope.CanApply(_localModelRunId, HasCurrentAutoTuneFrame);
+        AtRollbackBtn.IsEnabled = model && !_readOnlyMode && _atPreviousModelValues is not null &&
+            _atScope.CanRollback(_localModelRunId);
+        AtClearBtn.IsEnabled = model;
+        long total = 0;
+        foreach (int hits in _atHits) total += hits;
+        AtStatsText.Text = model
+            ? $"PLANT_ONLY · попаданий текущего сеанса: {total}\nПакетов модели: {_atScope.AppliedBatches} · отменено: {_atScope.RolledBackBatches}"
+            : "UNAVAILABLE · нет текущего сбора MODEL";
+        if (notice is not null) _atNotice = notice;
+        if (model && !string.IsNullOrWhiteSpace(_atNotice)) AtStatsText.Text += "\n" + _atNotice;
+    }
+
     private void AtToggle_Click(object sender, RoutedEventArgs e)
     {
         if (!IsModelSource) return;
-        _atRunning = !_atRunning;
-        AtToggleBtn.Content = _atRunning ? "Стоп AutoTune" : "Старт AutoTune";
+        _atNotice = null;
+        if (_atScope.IsCollecting) _atScope.Stop();
+        else
+        {
+            if (_atScope.RunId != _localModelRunId) EndLocalAutoTuneRun();
+            _atScope.Begin(_localModelRunId);
+        }
+        RefreshAutoTunePresentation();
     }
 
     private void AtApply_Click(object sender, RoutedEventArgs e)
     {
         if (!IsModelSource || _readOnlyMode) return;
+        if (!_atScope.CanApply(_localModelRunId, HasCurrentAutoTuneFrame)) return;
         var fuel = _demoMapsForSim[0];
-        int minHits = Math.Max(1, (int)ParseDouble(AtMinHitsBox.Text, 4));
-        double gain = Math.Clamp(ParseDouble(AtGainBox.Text, 35), 5, 100) / 100.0;
+        double hitsSetting = ParseDouble(AtMinHitsBox.Text, 4);
+        double gainSetting = ParseDouble(AtGainBox.Text, 35);
+        if (!double.IsFinite(hitsSetting) || hitsSetting > int.MaxValue || hitsSetting < int.MinValue ||
+            !double.IsFinite(gainSetting))
+        {
+            RefreshAutoTunePresentation("Некорректные параметры сбора; пакет не применён.");
+            return;
+        }
+        int minHits = Math.Max(1, (int)hitsSetting);
+        double gain = Math.Clamp(gainSetting, 5, 100) / 100.0;
         // The separate local model has no editor-map history. Never create an
         // editor Undo entry for a correction that acts on that model instead.
+        double[,]? before = null;
         for (int r = 0; r < 12; r++)
             for (int c = 0; c < 12; c++)
                 if (_atHits[r, c] >= minHits)
                 {
+                    before ??= fuel.CloneValues();
                     double errPct = _atErrSum[r, c] / _atHits[r, c];
                     fuel.Values[r, c] = Math.Round(Math.Clamp(fuel.Values[r, c] * (1 + errPct / 100.0 * gain), fuel.Min, fuel.Max), fuel.Decimals);
                     _atErrSum[r, c] *= (1 - gain);
                 }
-        RenderMapList(); RenderTable();
+        if (before is not null)
+        {
+            _atPreviousModelValues = before;
+            _atScope.NoteApplied(_localModelRunId);
+        }
+        RefreshAutoTunePresentation(before is null ? "Недостаточно попаданий для пакета." : "Пакет применён только к локальной модели.");
+    }
+
+    private void AtRollback_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsModelSource || _readOnlyMode || !_atScope.CanRollback(_localModelRunId) ||
+            _atPreviousModelValues is not { } before) return;
+        var fuel = _demoMapsForSim[0];
+        if (before.GetLength(0) != fuel.Rows || before.GetLength(1) != fuel.Cols) return;
+        fuel.Values = before;
+        _atPreviousModelValues = null;
+        _atScope.NoteRollback(_localModelRunId);
+        Array.Clear(_atHits);
+        Array.Clear(_atErrSum);
+        RefreshAutoTunePresentation("Последний пакет локальной модели отменён; статистика очищена.");
     }
 
     private void AtClear_Click(object sender, RoutedEventArgs e)
     {
-        Array.Clear(_atHits); Array.Clear(_atErrSum);
-        AtStatsText.Text = "Накоплено попаданий: 0";
-        RenderTable();
+        if (!IsModelSource) return;
+        _atScope.ClearSamples();
+        Array.Clear(_atHits);
+        Array.Clear(_atErrSum);
+        RefreshAutoTunePresentation("Сбор остановлен; статистика текущего сеанса очищена.");
     }
 
     private void ExportJson_Click(object sender, RoutedEventArgs e) => SaveDraftJson();

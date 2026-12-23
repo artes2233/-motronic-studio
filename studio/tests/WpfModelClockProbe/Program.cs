@@ -125,6 +125,95 @@ void VerifyThermalStep(M50B25PlantSource plant, double beforeEct)
         throw new Exception("MODEL thermal energy/heat-flow balance mismatch");
 }
 
+// A current MODEL frame can retain finite nominal fields for old file formats,
+// but only a completed valid combustion observation may expose an operating cell.
+void VerifyCombustionPresentation(M50B25PlantSource plant, TelemetryFrame frame)
+{
+    bool active = plant.MotionState == ModelMotionState.Running;
+    if (frame.ModelCombustionValuesValid != active || plant.Running != active ||
+        !double.IsFinite(frame.LoadMs) || !double.IsFinite(frame.IgnDeg) ||
+        !double.IsFinite(frame.Afr) || !double.IsFinite(frame.TargetAfr))
+        throw new Exception("MODEL combustion presentation versus completed phase");
+    if (active)
+    {
+        if (plant.CombustionTorqueNm <= 0 || frame.Rpm <= 350 ||
+            frame.TraceRow < 0 || frame.TraceRow >= maps[0].Rows ||
+            frame.TraceCol < 0 || frame.TraceCol >= maps[0].Cols)
+            throw new Exception("MODEL valid combustion frame lacks its valid local map cell");
+    }
+    else if (frame.TraceRow != -1 || frame.TraceCol != -1 || plant.IdleControlActive)
+        throw new Exception("MODEL absent combustion must never claim active trace or idle control");
+}
+var sequenced = new M50B25PlantSource();
+sequenced.SetColdStart(25, 20);
+var stationary = Sample(sequenced);
+VerifyCombustionPresentation(sequenced, stationary);
+Check(sequenced.MotionState == ModelMotionState.Stopped && stationary.Rpm == 0 &&
+    stationary.Afr == 14.7 && !stationary.ModelCombustionValuesValid,
+    "MODEL stopped frame has no combustion evidence or filter advance");
+
+sequenced.Starter = true;
+Check(sequenced.MotionState == ModelMotionState.Stopped && !sequenced.Running,
+    "MODEL pending starter command does not relabel last completed step");
+bool observedCranking = false, observedThresholdCrossing = false;
+TelemetryFrame started = stationary;
+for (int i = 0; i < 100 && !sequenced.Running; i++)
+{
+    started = Sample(sequenced);
+    VerifyCombustionPresentation(sequenced, started);
+    if (sequenced.MotionState == ModelMotionState.Cranking)
+    {
+        observedCranking = true;
+        if (started.Rpm > 350) observedThresholdCrossing = true;
+        if (started.Afr != stationary.Afr) throw new Exception("MODEL crank-only filter advanced");
+    }
+}
+Check(observedCranking && observedThresholdCrossing && sequenced.Running &&
+    started.ModelCombustionValuesValid,
+    "MODEL starter-only threshold crossing stays cranking until actual combustion");
+sequenced.Starter = false;
+var beforeOff = Sample(sequenced);
+VerifyCombustionPresentation(sequenced, beforeOff);
+Check(sequenced.MotionState == ModelMotionState.Running && beforeOff.ModelCombustionValuesValid,
+    "MODEL engine sustained after starter release");
+
+sequenced.Ignition = false;
+Check(sequenced.MotionState == ModelMotionState.Running && sequenced.Running,
+    "MODEL pending ignition command does not relabel completed running frame");
+var coast = Sample(sequenced);
+VerifyCombustionPresentation(sequenced, coast);
+Check(sequenced.MotionState == ModelMotionState.Coasting &&
+    !coast.ModelCombustionValuesValid && Near(coast.Afr, beforeOff.Afr),
+    "MODEL ignition-off next step clears combustion availability and freezes filter");
+for (int i = 0; i < 1000 && sequenced.Rpm > 0; i++)
+    VerifyCombustionPresentation(sequenced, Sample(sequenced));
+Check(sequenced.MotionState == ModelMotionState.Stopped && sequenced.Rpm == 0,
+    "MODEL shaft coasts to a completed stopped frame");
+sequenced.Ignition = true;
+var stoppedAgain = Sample(sequenced);
+VerifyCombustionPresentation(sequenced, stoppedAgain);
+Check(stoppedAgain.Rpm == 0 && !stoppedAgain.ModelCombustionValuesValid,
+    "MODEL ignition request alone at zero speed does not restart engine");
+
+var lockedShaft = new M50B25PlantSource();
+lockedShaft.SetColdStart(20, 20);
+lockedShaft.BrakeNm = M50B25PlantSource.MaximumBrakeNm;
+lockedShaft.Starter = true;
+for (int i = 0; i < 20; i++)
+{
+    var locked = Sample(lockedShaft);
+    VerifyCombustionPresentation(lockedShaft, locked);
+    if (locked.Rpm != 0 || lockedShaft.MotionState != ModelMotionState.Cranking ||
+        locked.ModelCombustionValuesValid || lockedShaft.CombustionTorqueNm != 0)
+        throw new Exception("MODEL locked crank attempt fabricated a running frame");
+}
+Check(lockedShaft.StarterTorqueNm > 0 && lockedShaft.ConstraintTorqueNm > 0 && !lockedShaft.Running,
+    "MODEL excessive opposing load prevents shaft rotation/combustion");
+lockedShaft.Starter = false;
+VerifyCombustionPresentation(lockedShaft, Sample(lockedShaft));
+Check(lockedShaft.MotionState == ModelMotionState.Stopped,
+    "MODEL blocked crank attempt ends when starter command released");
+
 var ambientHeating = new M50B25PlantSource();
 ambientHeating.SetColdStart(-20, 20);
 ambientHeating.Ignition = false;
@@ -262,6 +351,7 @@ List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan,
         var f = Sample(plant);
         VerifyShaftStep(plant, beforeRpm);
         VerifyThermalStep(plant, beforeEct);
+        VerifyCombustionPresentation(plant, f);
         if (f.SourceTag != "MODEL" || f.ModelTimeSeconds is not double elapsed ||
             !Near(elapsed - prior, .11) || !Near(elapsed, (i + 1) * .11))
             throw new Exception("model clock/source at frame " + i);

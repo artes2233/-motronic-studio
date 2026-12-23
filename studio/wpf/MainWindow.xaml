@@ -149,7 +149,7 @@
                                         <WrapPanel>
                                             <Button x:Name="ModeValBtn" Content="Значения" Style="{StaticResource MapModeSelectedStyle}" Click="Mode_Click" Tag="value" ToolTip="Показать значения карты"/>
                                             <Button x:Name="ModeDeltaBtn" Content="Δ к исходному" Style="{StaticResource CompactToolStyle}" Click="Mode_Click" Tag="delta" ToolTip="Сравнить с исходными локальными значениями"/>
-                                            <Button x:Name="ModeAtBtn" Content="AutoTune MODEL" Style="{StaticResource CompactToolStyle}" Click="Mode_Click" Tag="autotune" ToolTip="Представление поправок; не подтверждает запись в ЭБУ"/>
+                                            <Button x:Name="ModeAtBtn" Content="AutoTune MODEL ↗" Style="{StaticResource CompactToolStyle}" Click="Mode_Click" Tag="autotune" ToolTip="Панель отдельной локальной модели PLANT_ONLY; не данные карты редактора"/>
                                         </WrapPanel>
                                     </StackPanel>
                                 </Border>
@@ -260,7 +260,8 @@
                 <Border x:Name="LogOptionsPane" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0" Padding="12">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <TextBlock Text="AutoTune (AEM → Топливо)" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="AutoTune · PLANT_ONLY" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <TextBlock Text="Расчётные данные отдельной локальной модели. Не AEM, не данные ЭБУ и не карта редактора. Поправки модели не экспортируются." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="Мин. ДТОЖ (°C)" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                             <TextBox x:Name="AtMinEctBox" Width="64" DockPanel.Dock="Right" Text="72" Style="{StaticResource DarkBox}"/>
@@ -273,10 +274,11 @@
                             <TextBlock Text="Коэфф. шага (%)" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                             <TextBox x:Name="AtGainBox" Width="64" DockPanel.Dock="Right" Text="35" Style="{StaticResource DarkBox}"/>
                         </DockPanel>
-                        <Button x:Name="AtToggleBtn" Content="Старт AutoTune" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtToggle_Click"/>
-                        <Button x:Name="AtApplyBtn" Content="Применить поправки MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtApply_Click" ToolTip="Только локальная модель; не запись в ЭБУ" ToolTipService.ShowOnDisabled="True"/>
-                        <Button Content="Сбросить статистику MODEL" Style="{StaticResource DarkBtn}" Click="AtClear_Click"/>
-                        <TextBlock x:Name="AtStatsText" Text="Накоплено попаданий: 0" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,14"/>
+                        <Button x:Name="AtToggleBtn" Content="Старт сбора MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtToggle_Click"/>
+                        <Button x:Name="AtApplyBtn" Content="Применить поправки MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtApply_Click" IsEnabled="False" ToolTip="Только локальная модель; не запись в ЭБУ и не правка редактора" ToolTipService.ShowOnDisabled="True"/>
+                        <Button x:Name="AtRollbackBtn" Content="Отменить пакет MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtRollback_Click" IsEnabled="False" ToolTip="Отмена последнего пакета только текущего локального сеанса. Смена источника или сброс модели закрывают эту историю." ToolTipService.ShowOnDisabled="True"/>
+                        <Button x:Name="AtClearBtn" Content="Остановить и очистить сбор MODEL" Style="{StaticResource DarkBtn}" Click="AtClear_Click"/>
+                        <TextBlock x:Name="AtStatsText" Text="PLANT_ONLY · попаданий текущего сеанса: 0" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,14"/>
                         <Separator Background="{StaticResource BorderBrush}" Margin="0,0,0,12"/>
                         <TextBlock Text="Запись лога и A/B сравнение" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
                         <Button x:Name="RecLogBtn" Content="● Начать запись MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="RecLog_Click"/>

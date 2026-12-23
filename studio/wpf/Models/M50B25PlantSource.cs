@@ -85,7 +85,9 @@ public sealed class M50B25PlantSource : ITelemetrySource
     public double ModelHeatConductanceWPerK { get; private set; }
     public ModelMotionState MotionState { get; private set; } = ModelMotionState.Running;
     public bool FanOn { get; private set; }
-    public bool Running => Ignition && Rpm > 350;
+    // Commands (Ignition/Starter) may change between steps. Running reports
+    // the phase of the last completed MODEL observation, not a pending command.
+    public bool Running => MotionState == ModelMotionState.Running;
 
     private double _idleIntegral;
     private double _afrFiltered = 14.7;
@@ -172,7 +174,9 @@ public sealed class M50B25PlantSource : ITelemetrySource
         // Illustrative, synthetic mixture and combustion response.
         double coldBias = (1.0 - warm) * -1.4;
         double afrRaw = Math.Clamp(targetAfr / Math.Max(0.55, fuelRatio) + coldBias * 0.2, 10.2, 18.0);
-        double nextAfr = _afrFiltered + (afrRaw - _afrFiltered) * 0.22;
+        // No combustion observation exists while stopped or cranking. Retain
+        // the filter memory; the finite nominal payload is marked invalid below.
+        double nextAfr = running ? _afrFiltered + (afrRaw - _afrFiltered) * 0.22 : _afrFiltered;
         double afrEff = 1.0 - Math.Clamp(Math.Abs(nextAfr - 13.2) * 0.04, 0, 0.45);
         double sparkEff = 1.0 - Math.Clamp(Math.Abs(sparkDeg - (14 + tc * 1.9)) * 0.012, 0, 0.35);
         double combustion = running ? airFactor * 245.0 * afrEff * sparkEff : 0.0;
@@ -212,13 +216,14 @@ public sealed class M50B25PlantSource : ITelemetrySource
         double netHeat = heatInput - heatRejection;
         double nextEct = EctC + netHeat * dt / ModelThermalCapacityJPerK;
 
-        // Current-frame phase and battery use the final shaft state; torque and
-        // controller quantities describe the integration step, not a later command.
-        bool nextRunning = Ignition && nextRpm > 350;
-        ModelMotionState phase = nextRunning ? ModelMotionState.Running :
+        // A completed valid combustion presentation requires combustion during
+        // this step and sustained rotational speed at its end. A starter-only
+        // crossing of the threshold is still cranking until combustion occurs.
+        bool combustionValuesValid = running && combustion > 0 && Ignition && nextRpm > 350;
+        ModelMotionState phase = combustionValuesValid ? ModelMotionState.Running :
             Starter ? ModelMotionState.Cranking :
             nextRpm > 0 ? ModelMotionState.Coasting : ModelMotionState.Stopped;
-        double vbat = nextRunning ? 13.9 - (nextFan ? 0.25 : 0.0) : Starter ? 10.6 : 12.5;
+        double vbat = combustionValuesValid ? 13.9 - (nextFan ? 0.25 : 0.0) : Starter ? 10.6 : 12.5;
 
         // All calculations above are local variables. A rejected computation
         // must not advance the model clock or leave a partial frame/state.
@@ -229,8 +234,11 @@ public sealed class M50B25PlantSource : ITelemetrySource
             !double.IsFinite(heatRejection) || !double.IsFinite(netHeat) || !double.IsFinite(conductance))
             throw new InvalidOperationException("Non-finite synthetic MODEL step; state unchanged.");
 
+        // Preserve finite nominal values for legacy local file schemas, but do not
+        // claim an active operating cell or live combustion values when invalid.
         var frame = new TelemetryFrame(nextRpm, loadMs, sparkDeg, nextAfr, targetAfr, nextEct, tps, vbat,
-            tr, tc, "MODEL", DateTime.UtcNow);
+            combustionValuesValid ? tr : -1, combustionValuesValid ? tc : -1, "MODEL", DateTime.UtcNow)
+            { ModelCombustionValuesValid = combustionValuesValid };
         _stepCount = nextStepCount;
         _idleIntegral = nextIntegral;
         _afrFiltered = nextAfr;
@@ -238,7 +246,7 @@ public sealed class M50B25PlantSource : ITelemetrySource
         EctC = nextEct;
         IacvPct = nextIac;
         IdleTargetRpm = targetIdle;
-        IdleControlActive = idleActive;
+        IdleControlActive = idleActive && combustionValuesValid;
         IacvLimited = valveLimited;
         ModelAirFactor = airFactor;
         ThermostatOpenPct = thermostatOpen * 100.0;

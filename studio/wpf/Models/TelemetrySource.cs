@@ -18,6 +18,10 @@ public readonly record struct TelemetryFrame(
 {
     // Present only for deterministic local MODEL frames. UTC remains actual observation time.
     public double? ModelTimeSeconds { get; init; }
+    // True only for a completed LOCAL MODEL step with sustained combustion.
+    // Nominal finite fields may remain when false for legacy file compatibility;
+    // they are not active observations, tracking coordinates or ECU data.
+    public bool ModelCombustionValuesValid { get; init; }
 }
 
 /// <summary>

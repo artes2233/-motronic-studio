@@ -65,11 +65,15 @@ internal static class Program
         var actual = match.Groups[1].Value.Split(',').Select(p => Regex.Replace(p.Trim(), @"\s+", " ")).ToArray();
         Check(expected.SequenceEqual(actual), "fixture frame shape matches production declaration");
         if (match.Groups[2].Value == "{")
+        {
             Check(Regex.IsMatch(source, @"public\s+double\?\s+ModelTimeSeconds\s*\{\s*get;\s*init;\s*\}"), "fixture supports the optional production model-time member");
+            Check(Regex.IsMatch(source, @"public\s+bool\s+ModelCombustionValuesValid\s*\{\s*get;\s*init;\s*\}"), "fixture supports explicit combustion availability");
+        }
     }
 
     private static TelemetryFrame Frame(double seconds, double rpm, double afr = 14.7, string source = "MODEL") =>
-        new(rpm, 2.0, 10.0, afr, 14.7, 22.0, 5.0, 12.0, 0, 0, source, Epoch.AddSeconds(seconds)) { ModelTimeSeconds = seconds };
+        new(rpm, 2.0, 10.0, afr, 14.7, 22.0, 5.0, 12.0, 0, 0, source, Epoch.AddSeconds(seconds))
+            { ModelTimeSeconds = seconds, ModelCombustionValuesValid = source == "MODEL" && rpm > 350 };
 
     private static bool Eq(double? actual, double expected) =>
         actual is double x && Math.Abs(x - expected) < .000001;
@@ -136,6 +140,16 @@ internal static class Program
             if (_layoutOnly) MeasureContent(view, "updated engine view"); else view.UpdateLayout();
             Check(panel.IsEnabled, "local MODEL actions available");
             Check(Find<TextBlock>(view, "RpmText").Text == "800", "current MODEL RPM");
+            var activeNames = new[] { "LoadText", "AfrText", "TargetAfrText", "SparkText" };
+            Check(activeNames.All(n => Find<TextBlock>(view, n).Text != "—"), "valid local combustion values displayed");
+            // Same finite nominal payload, unavailable observation; preserve RPM/coolant.
+            var stoppedFrame = Frame(0, 0) with { TraceRow = -1, TraceCol = -1, ModelCombustionValuesValid = false };
+            view.ApplySnapshot(sample with { Frame = stoppedFrame }, trend);
+            Check(activeNames.All(n => Find<TextBlock>(view, n).Text == "—") &&
+                Find<TextBlock>(view, "RpmText").Text == "0" && Find<TextBlock>(view, "CoolantText").Text != "—",
+                "stopped nominal combustion values hidden, other MODEL observations retained");
+            view.ApplySnapshot(sample, trend);
+            Check(activeNames.All(n => Find<TextBlock>(view, n).Text != "—"), "valid new MODEL observation restores combustion display");
             Check(Find<TextBlock>(view, "OriginText").Text.Contains("Выбран PLANT_ONLY · кадр PLANT_ONLY"), "accepted local MODEL has explicit PLANT_ONLY evidence");
             Check(Eq(pedalControl.Value, 5) && Eq(brakeControl.Value, 9), "owner state reaches controls");
             Check(Eq(resetCoolant.Value, 22) && Eq(resetAmbient.Value, 22), "owner pending temperatures reach local controls");
@@ -153,7 +167,11 @@ internal static class Program
                 (EngineCockpitPhase.Running, "работает"),
                 (EngineCockpitPhase.Coasting, "выбег") })
             {
-                view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed with { Phase = phase } }, trend);
+                bool active = phase == EngineCockpitPhase.Running;
+                var typedFrame = Frame(0, 800) with { ModelCombustionValuesValid = active,
+                    TraceRow = active ? 0 : -1, TraceCol = active ? 0 : -1 };
+                view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Frame = typedFrame,
+                    Observation = observed with { Phase = phase } }, trend);
                 Check(Label("EngineStateText").Contains(caption), "typed model phase: " + phase);
             }
             string Number(double value, string unit) => value.ToString("0.0", CultureInfo.CurrentCulture) + unit;
@@ -166,7 +184,9 @@ internal static class Program
                   Label("BrakeTorqueText") == Number(2, " Н·м") &&
                   Label("ConstraintTorqueText") == Number(-3, " Н·м") &&
                   Label("ThermostatText").Contains(Number(20, " %")), "computed model observation is rendered without recomputing torque");
-            view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Advancing = false, Observation = observed with { Phase = EngineCockpitPhase.Coasting } }, trend);
+            view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Advancing = false,
+                Frame = Frame(0, 800) with { ModelCombustionValuesValid = false, TraceRow = -1, TraceCol = -1 },
+                Observation = observed with { Phase = EngineCockpitPhase.Coasting } }, trend);
             Check(Label("EngineStateText").Contains("Пауза") && Label("EngineStateText").Contains("выбег") &&
                   Label("TorqueText") == Number(16, " Н·м"), "paused display keeps explicitly labelled last observation");
             view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed with { ModelTimeSeconds = 1 } }, trend);

@@ -67,6 +67,7 @@ public partial class EngineWindow : Window
                 : frame is null ? (s.Advancing ? "MODEL · ожидание нового кадра" : "Пауза MODEL · нет кадра")
                 : !s.Advancing ? "Пауза MODEL · последний кадр PLANT_ONLY: " + PhaseCaption(observed)
                 : "PLANT_ONLY · " + PhaseCaption(observed);
+            EngineStateText.ToolTip = "Фаза последнего завершённого шага MODEL; переключатели показывают текущие команды.";
             FrameTimeText.Text = frame is TelemetryFrame t ? "Время модели: " + Format(t.ModelTimeSeconds, "0.000", " с") : "";
             RpmText.Text = Format(frame?.Rpm, "0");
             IdleTargetText.Text = "Цель ХХ PLANT_ONLY: " + Format(observed?.IdleTargetRpm, "0", " об/мин");
@@ -82,11 +83,15 @@ public partial class EngineWindow : Window
             FrictionTorqueText.Text = Format(observed?.FrictionTorqueNm, "0.0", " Н·м");
             BrakeTorqueText.Text = Format(observed?.BrakeTorqueNm, "0.0", " Н·м");
             ConstraintTorqueText.Text = Format(observed?.ConstraintTorqueNm, "0.0", " Н·м");
-            LoadText.Text = Format(frame?.LoadMs, "0.00", " мс");
+            bool combustionValuesAvailable = frame is TelemetryFrame active && active.ModelCombustionValuesValid;
+            LoadText.Text = Format(combustionValuesAvailable ? frame?.LoadMs : null, "0.00", " мс");
             IacText.Text = Format(frame is null ? null : s.IacvPct, "0.0", " %");
-            AfrText.Text = Format(frame?.Afr, "0.00");
-            TargetAfrText.Text = Format(frame?.TargetAfr, "0.00");
-            SparkText.Text = Format(frame?.IgnDeg, "0.0", " °");
+            AfrText.Text = Format(combustionValuesAvailable ? frame?.Afr : null, "0.00");
+            TargetAfrText.Text = Format(combustionValuesAvailable ? frame?.TargetAfr : null, "0.00");
+            SparkText.Text = Format(combustionValuesAvailable ? frame?.IgnDeg : null, "0.0", " °");
+            LoadText.ToolTip = AfrText.ToolTip = TargetAfrText.ToolTip = SparkText.ToolTip =
+                combustionValuesAvailable ? "Оценка локальной модели PLANT_ONLY, не измерение." :
+                "— Нет подтверждённой активной фазы сгорания локальной модели.";
             TpsText.Text = Format(frame?.TpsPct, "0.0", " %");
             BatteryText.Text = Format(frame?.Vbat, "0.0", " В");
             AmbientText.Text = Format(_modelAvailable ? s.AmbientC : null, "0.0", " °C");
