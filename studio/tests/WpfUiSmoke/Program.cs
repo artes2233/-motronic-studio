@@ -16,6 +16,7 @@ using System.Windows.Threading;
 using System.Xml;
 using System.Xml.Linq;
 using MotronicStudio.Wpf;
+using MotronicStudio.Wpf.Models;
 
 internal static class Program
 {
@@ -207,6 +208,7 @@ internal static class Program
             VerifyLocalBackup(directory);
             VerifyFloatingOwnerClose(directory);
             VerifyPortableLayouts(directory);
+            VerifyReferenceCatalogPreviews();
             if (_layoutOnly)
             {
                 Console.WriteLine("PASS: ISOLATED_WPF_MEASURE_AND_HANDLERS (layout-only, not displayed-window acceptance)");
@@ -228,6 +230,54 @@ internal static class Program
         }
     }
 
+
+    private static void VerifyReferenceCatalogPreviews()
+    {
+        if (_previewDirectory == null) return;
+        // This is the exact independent production catalog window, linked as source;
+        // it has only descriptive metadata, no project/engine/diagnostic source.
+        var catalog = new ReferenceCatalogWindow { Width = 1500, Height = 880 };
+        try
+        {
+            var root = (Grid)catalog.Content;
+            // Rendering the content excludes Window chrome. Preserve the same themed backing brush.
+            root.Background = catalog.Background;
+            var tools = root.Children.OfType<WrapPanel>().Single();
+            var kind = tools.Children.OfType<ComboBox>().Single(c =>
+                AutomationProperties.GetName(c) == "Раздел справочника");
+            var table = root.Children.OfType<DataGrid>().Single();
+            Check(table.IsReadOnly && table.Columns.All(c => c.IsReadOnly) &&
+                !table.CanUserAddRows && !table.CanUserDeleteRows,
+                "catalog preview is read-only");
+            Check(ReferenceCatalog.All.Count == 151 && table.Items.Count == 151,
+                "all 151 real descriptive reference entries available");
+            Check(kind.SelectedIndex == 0, "default catalog starts with all entries");
+
+            void CaptureSection(int index, ReferenceKind expectedKind, int expectedCount, string file)
+            {
+                // Use the original selector event, not a parallel list or reconstructed display.
+                kind.SelectedIndex = index;
+                Check(table.Items.Count == expectedCount && table.Items.Cast<object>().All(item =>
+                    item is ReferenceCatalogEntry entry && entry.Kind == expectedKind &&
+                    ReferenceCatalog.All.Any(row => ReferenceEquals(row, entry))),
+                    "catalog selector displays original entries: " + file);
+                table.ApplyTemplate();
+                MeasureContent(catalog, "catalog rows " + file);
+                table.ScrollIntoView(table.Items[0]);
+                table.UpdateLayout();
+                MeasureContent(catalog, "catalog first visible row " + file);
+                // A PNG of an empty header is insufficient: demand a real measured generated row.
+                Check(table.ItemContainerGenerator.ContainerFromIndex(0) is DataGridRow first &&
+                    ReferenceEquals(first.Item, table.Items[0]) && MeasuredVisible(first),
+                    "actual catalog row generated and measured: " + file);
+                CapturePreview(catalog, file);
+            }
+
+            CaptureSection(1, ReferenceKind.StructuralMap, 99, "04-kb44-map-reference.png");
+            CaptureSection(3, ReferenceKind.Constant, 51, "05-kb44-constant-reference.png");
+        }
+        finally { catalog.Close(); }
+    }
 
     private static void CaptureMainPreview(Window w, string name)
     {

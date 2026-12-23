@@ -60,7 +60,11 @@ Expected files (if all checks pass):
 - `01-maps-default-isolated-no-data.png`
 - `02-maps-swapped-isolated-no-data.png` (actual layout menu handler already changed module placement)
 - `03-engine-isolated-no-data.png`
+- `04-kb44-map-reference.png` — actual read-only reference window, 99 structural map entries selected.
+- `05-kb44-constant-reference.png` — same reference window, 51 constant entries selected.
 
 The harness rejects transparent/uniform offscreen output and verifies PNG signature; a failed capture fails the optional run. Files are never overwritten. Do not label these as a screenshot of the full running program, its Windows titlebar, or proof of functioning maps/telemetry/ECU. The popup menu is a separate native visual tree and is not opened/captured; these images show the real workspace before/after an actual menu action. Production native-window acceptance remains NOT_RUN in layout-only mode. Use only the images from a successful whole smoke run; ignore partial files from failed runs.
 
 The named-diagnostic list's exact ItemsControl / ItemTemplate / DataTemplate subtree is explicitly allowlisted in isolation; generic item-provider types remain disallowed. The smoke verifies that the list has no ItemsSource, has zero items, and displays UNAVAILABLE. This is only empty presentation validation, not a diagnostic run.
+
+The optional preview also links exactly the existing independent `Models/ReferenceCatalog.cs` and `ReferenceCatalogWindow.cs` (no assembly reference to the production host). Their source defines 151 descriptive entries (99 structural maps, one separate MAF characteristic, 51 constants), with names, shapes and evidence/status only, no map cell values, addresses, project imports or data acquisition. The real catalog window is opened only in memory, never shown. Its content uses the actual Window background brush in the offscreen image (the OS window chrome is not rendered). Its actual read-only grid and section selector drive the extra PNGs. The test verifies reference identity and count, a read-only grid, and a generated/measured real row for each section before rendering. If the hidden grid cannot generate visible-content rows, the optional run fails instead of returning an empty reference image. The map and constant list screenshots are **not** loaded calibration tables or proof of live ECU data.

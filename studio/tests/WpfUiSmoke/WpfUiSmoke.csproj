@@ -11,6 +11,8 @@
   <ItemGroup>
     <Compile Include="../../wpf/WorkspaceLayout.cs" Link="WorkspaceLayout.cs" />
     <Compile Include="../../wpf/LocalDraftBackup.cs" Link="LocalDraftBackup.cs" />
+    <Compile Include="../../wpf/Models/ReferenceCatalog.cs" Link="ReferenceCatalog.cs" />
+    <Compile Include="../../wpf/ReferenceCatalogWindow.cs" Link="ReferenceCatalogWindow.cs" />
     <None Include="../../wpf/MainWindow.xaml" Link="MainWindow.source.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../wpf/EngineWindow.xaml" Link="EngineWindow.source.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../wpf/Themes/InstrumentPaper.xaml" Link="InstrumentPaper.source.xaml" CopyToOutputDirectory="PreserveNewest" />
