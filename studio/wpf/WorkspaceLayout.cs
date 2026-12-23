@@ -64,8 +64,14 @@ internal sealed class WorkspaceLayout
     private readonly MenuItem deleteProfileMenu = new() { Header = "Удалить свою раскладку…" };
     private readonly ContextMenu menu = new();
     private readonly ScaleTransform tableScale = new(1, 1);
-    private readonly Grid chartPane;
+    private readonly Grid chartPane, mapHost;
+    private readonly int chartDockIndex;
     private readonly FrameworkElement chartTop, chartBottom;
+    private readonly MenuItem floatChart = new() { Header = "Открыть графики в отдельном окне", IsCheckable = true };
+    private Window? detachedChart;
+    private Size detachedChartSize = new(680, 620);
+    private bool ownerClosed, chartWindowFailed;
+    internal Window? FloatingChartWindow => detachedChart;
     private readonly MenuItem[] zoomItems = new MenuItem[ZoomLevels.Length];
     private readonly MenuItem[] chartItems = new MenuItem[ChartRatios.Length];
     private readonly MenuItem[] mapPlacementItems = new MenuItem[2], logPlacementItems = new MenuItem[2];
@@ -105,6 +111,9 @@ internal sealed class WorkspaceLayout
         // Scale the scrollable table only: no change to gauge strip, toolbars or plot controls.
         Find<FrameworkElement>("CalTableGrid").LayoutTransform = tableScale;
         chartPane = Find<Grid>("ChartPane");
+        mapHost = Find<Grid>("ViewTune");
+        chartDockIndex = mapHost.Children.IndexOf(chartPane);
+        if (chartDockIndex < 0) throw new InvalidOperationException("ChartPane must be an existing map dock child.");
         if (chartPane.RowDefinitions.Count != 2)
             throw new InvalidOperationException("ChartPane must contain two graph rows.");
         chartTop = chartPane.Children.OfType<FrameworkElement>().Single(e => Grid.GetRow(e) == 0);
@@ -198,6 +207,13 @@ internal sealed class WorkspaceLayout
         logPlacementItems[0] = PlacementChoice("Параметры логгера справа", () => SetPlacement(logLeft: false));
         logPlacementItems[1] = PlacementChoice("Параметры логгера слева", () => SetPlacement(logLeft: true));
         menu.Items.Add(placement);
+        floatChart.ToolTip = "Перенести существующие 2D и 3D графики в обычное отдельное окно без второй сессии. Закрытие возвращает их на место.";
+        floatChart.Click += (_, _) =>
+        {
+            if (detachedChart is Window popup) popup.Close();
+            else OpenChartWindow();
+        };
+        menu.Items.Add(floatChart);
         menu.Items.Add(new Separator());
         var reset = new MenuItem { Header = "Сбросить эту раскладку" };
         reset.Click += (_, _) =>
@@ -215,6 +231,20 @@ internal sealed class WorkspaceLayout
         RebuildProfileMenu();
         Apply();
         window.SizeChanged += (_, e) => AdaptForWidth(e.NewSize.Width);
+        // Closing can be canceled by the main application's unsaved-draft prompt. Only actual closure ends this owner.
+        window.Closed += (_, _) =>
+        {
+            ownerClosed = true;
+            if (detachedChart is Window popup)
+            {
+                try { popup.Close(); }
+                catch (InvalidOperationException)
+                {
+                    // An owned child may already be closing as part of owner shutdown.
+                    if (popup.Content is DockPanel body) ReturnChartWindow(popup, body);
+                }
+            }
+        };
         // Restore only after MainWindow initialization; its normal tab Click handlers remain authoritative.
         if (window.IsLoaded) RestoreNavigation();
         else
@@ -349,6 +379,63 @@ internal sealed class WorkspaceLayout
         return dialog.ShowDialog() == true ? input.Text : null;
     }
 
+    private void OpenChartWindow()
+    {
+        if (detachedChart != null || ownerClosed || !pages[current].Show[1]) return;
+        // This is presentation reparenting. The original graph pair and its existing subscriptions stay intact.
+        var popup = new Window
+        {
+            Title = "Motronic Studio · Графики текущей карты", Width = detachedChartSize.Width, Height = detachedChartSize.Height,
+            MinWidth = 320, MinHeight = 260, ShowInTaskbar = false,
+            WindowStartupLocation = window.IsVisible ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+            Background = window.Background, Foreground = window.Foreground, FontFamily = window.FontFamily
+        };
+        var body = new DockPanel { LastChildFill = true };
+        var toolbar = new DockPanel { LastChildFill = true, Margin = new Thickness(8, 5, 8, 5) };
+        DockPanel.SetDock(toolbar, Dock.Top);
+        var redock = new Button { Content = "Вернуть в Studio", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(8, 4, 8, 4) };
+        redock.SetResourceReference(FrameworkElement.StyleProperty, "DarkBtn");
+        System.Windows.Automation.AutomationProperties.SetName(redock, "Вернуть графики в рабочую область");
+        DockPanel.SetDock(redock, Dock.Right);
+        toolbar.Children.Add(redock);
+        toolbar.Children.Add(new TextBlock { Text = "Графики текущей карты", VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        body.Children.Add(toolbar);
+        popup.Content = body;
+        redock.Click += (_, _) => popup.Close();
+        popup.Closed += (_, _) => ReturnChartWindow(popup, body);
+        detachedChart = popup;
+        try
+        {
+            // Only an actually shown owner creates an owned visible window. The isolated layout smoke exercises the same menu unshown.
+            if (window.IsVisible) popup.Owner = window;
+            if (chartPane.IsMouseCaptureWithin) Mouse.Capture(null);
+            mapHost.Children.Remove(chartPane);
+            body.Children.Add(chartPane);
+            chartWindowFailed = false;
+            Apply();
+            if (window.IsVisible) popup.Show(); // Non-modal; the main working table remains usable.
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            chartWindowFailed = true;
+            ReturnChartWindow(popup, body);
+            try { popup.Close(); } catch (InvalidOperationException) { }
+        }
+    }
+
+    private void ReturnChartWindow(Window popup, DockPanel body)
+    {
+        if (!ReferenceEquals(popup, detachedChart)) return;
+        detachedChart = null; // Clear before reparenting, so callbacks cannot try to close this window again.
+        if (double.IsFinite(popup.Width) && double.IsFinite(popup.Height))
+            detachedChartSize = new Size(Math.Clamp(popup.Width, 320, 4096), Math.Clamp(popup.Height, 260, 4096));
+        if (chartPane.IsMouseCaptureWithin) Mouse.Capture(null);
+        body.Children.Remove(chartPane); // Remove both logical and visual parent before adding the same element back.
+        if (!ownerClosed && !mapHost.Children.Contains(chartPane))
+            mapHost.Children.Insert(Math.Min(chartDockIndex, mapHost.Children.Count), chartPane);
+        if (!ownerClosed && !applying) Apply(); // No preference rewrite on detachment or return.
+    }
+
     private void SetPlacement(bool? mapSwapped = null, bool? logLeft = null)
     {
         Layout p = pages[current];
@@ -383,8 +470,8 @@ internal sealed class WorkspaceLayout
         plotSlot.MaxWidth = double.PositiveInfinity;
         plotSlot.Width = new GridLength(1, GridUnitType.Star);
         if (panels[0] is Border catalog) catalog.BorderThickness = InnerEdge(!swapped);
-        if (chartTop is Border top) top.BorderThickness = InnerEdge(swapped, 1);
-        if (chartBottom is Border bottom) bottom.BorderThickness = InnerEdge(swapped);
+        if (chartTop is Border top) top.BorderThickness = detachedChart == null ? InnerEdge(swapped, 1) : new Thickness(0, 0, 0, 1);
+        if (chartBottom is Border bottom) bottom.BorderThickness = detachedChart == null ? InnerEdge(swapped) : new Thickness(0);
         if (panels[2] is Border options) options.BorderThickness = InnerEdge(logLeft);
         mapPlacementItems[0].IsChecked = !swapped;
         mapPlacementItems[1].IsChecked = swapped;
@@ -398,9 +485,16 @@ internal sealed class WorkspaceLayout
     // Adapt presentation to available DIP width, without rewriting a saved profile.
     internal void AdaptForWidth(double width) => Apply(width);
 
-    private bool[] VisiblePanels(double width)
+    private bool[] DesiredDockPanels()
     {
         var visible = (bool[])pages[current].Show.Clone();
+        if (detachedChart != null) visible[1] = false; // The floating chart remains visible, but consumes no main dock slot.
+        return visible;
+    }
+
+    private bool[] VisiblePanels(double width)
+    {
+        var visible = DesiredDockPanels();
         if (!double.IsFinite(width) || width <= 0) return visible;
         double available = Math.Max(0, width - 16);
         double TuneWidth() => 320 + (visible[0] ? pages[current].Width[0] + 6 : 0)
@@ -413,16 +507,20 @@ internal sealed class WorkspaceLayout
 
     private void Apply(double? width = null)
     {
+        if (ownerClosed) return;
         applying = true;
         try
         {
+            // A profile that explicitly hides the graph pair also closes an existing floating graph window.
+            if (!pages[current].Show[1] && detachedChart is Window popup) popup.Close();
             var effective = VisiblePanels(width ?? (window.ActualWidth > 0 ? window.ActualWidth : window.Width));
-            autoHidden = !effective.SequenceEqual(pages[current].Show);
+            autoHidden = !effective.SequenceEqual(DesiredDockPanels());
             ApplyPlacement();
             for (int i = 0; i < 3; i++)
             {
                 bool v = effective[i];
-                panels[i].Visibility = grips[i].Visibility = v ? Visibility.Visible : Visibility.Collapsed;
+                panels[i].Visibility = (v || (i == 1 && detachedChart != null)) ? Visibility.Visible : Visibility.Collapsed;
+                grips[i].Visibility = v ? Visibility.Visible : Visibility.Collapsed;
                 ColumnDefinition slot = WidthFor(i);
                 // A previously hidden or differently sized slot must release its old constraints first.
                 slot.MinWidth = 0;
@@ -432,6 +530,9 @@ internal sealed class WorkspaceLayout
                 GripFor(i).Width = new GridLength(v ? 6 : 0);
                 checks[i].IsChecked = pages[current].Show[i];
             }
+            floatChart.Header = detachedChart == null ? "Открыть графики в отдельном окне" : "Вернуть графики в Studio";
+            floatChart.IsChecked = detachedChart != null;
+            floatChart.IsEnabled = pages[current].Show[1] || detachedChart != null;
             for (int i = 0; i < presets.Count; i++) presets[i].IsChecked = i == current;
             renameProfileMenu.IsEnabled = current >= Profiles.Length;
             deleteProfileMenu.IsEnabled = current >= Profiles.Length;
@@ -451,7 +552,7 @@ internal sealed class WorkspaceLayout
     private void CommitSize(int i)
     {
         ColumnDefinition slot = WidthFor(i);
-        if (applying || panels[i].Visibility != Visibility.Visible || !slot.Width.IsAbsolute) return;
+        if (applying || (i == 1 && detachedChart != null) || panels[i].Visibility != Visibility.Visible || !slot.Width.IsAbsolute) return;
         double v = Math.Clamp(slot.Width.Value, Min[i], Max[i]);
         if (!double.IsFinite(v) || Math.Abs(v - pages[current].Width[i]) < .01) return;
         pages[current].Width[i] = v; Save();
@@ -461,6 +562,8 @@ internal sealed class WorkspaceLayout
         $" · таблица {pages[current].TableZoom * 100:0}%" +
         (pages[current].MapSidesSwapped ? " · каталог справа" : "") +
         (pages[current].LogOptionsLeft ? " · логгер слева" : "") +
+        (detachedChart != null ? " · графики отдельно" : "") +
+        (chartWindowFailed ? " · окно графиков не открыто" : "") +
         (autoHidden ? " · часть панелей временно скрыта" : "") +
         (preserveUnreadable ? " · файл настроек не прочитан, использованы исходные размеры" : "") +
         (saveFailed ? " · не сохранено на диск" : "");

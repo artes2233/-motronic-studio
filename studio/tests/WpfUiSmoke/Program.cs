@@ -69,6 +69,7 @@ internal static class Program
             Check(Find<Border>(window, "LogOptionsPane").Child is ScrollViewer, "logger actions remain scrollable at compact height");
             VerifyEnginePreview(window);
             VerifyModulePlacement(window, preferences);
+            VerifyDetachedCharts(window, preferences);
             SelectPreset(window, "Графики");
             CheckPlacement(window, false, false);
             Check(Find<FrameworkElement>(window, "CatalogPane").Visibility == Visibility.Collapsed, "plots preset hides catalog");
@@ -195,6 +196,7 @@ internal static class Program
             Check(!Find<TextBlock>(window, "LayoutStatus").Text.Contains("не сохранено на диск"), "resolved save warning remains cleared after resize");
             Close(window); window = null;
             VerifyLocalBackup(directory);
+            VerifyFloatingOwnerClose(directory);
             if (_layoutOnly)
             {
                 Console.WriteLine("PASS: ISOLATED_WPF_MEASURE_AND_HANDLERS (layout-only, not displayed-window acceptance)");
@@ -454,6 +456,123 @@ internal static class Program
               (bool?)SavedProfile(preferences, 0).Attribute("logOptionsLeft") == true && LastNavigation[w] == 0 &&
               MeasuredTableVisible(w) && MeasuredVisible(Find<FrameworkElement>(w, "GaugeStrip")),
               "both placements persist without navigating or replacing map/telemetry");
+    }
+
+    private static Window OpenFloatingCharts(Window w)
+    {
+        InvokeMenu(w, "Открыть графики в отдельном окне");
+        var popup = Layouts[w].FloatingChartWindow ?? throw new InvalidOperationException("chart window not created");
+        if (_layoutOnly)
+        {
+            Check(!popup.IsVisible && popup.Owner == null, "layout-only chart window remains unshown");
+            MeasureContent(popup, "floating chart pair");
+        }
+        else
+        {
+            PumpUntil(() => popup.IsVisible && popup.IsLoaded && PresentationSource.FromVisual(popup) != null,
+                TimeSpan.FromSeconds(8), "native chart window readiness");
+            popup.UpdateLayout();
+            Check(ReferenceEquals(popup.Owner, w) && w.IsVisible && w.IsEnabled, "native chart popup is owned and non-modal");
+        }
+        return popup;
+    }
+
+    private static Button FloatingReturnButton(Window popup) =>
+        ((DockPanel)popup.Content).Children.OfType<DockPanel>().Single().Children.OfType<Button>().Single();
+
+    private static void VerifyDetachedCharts(Window w, string preferences)
+    {
+        var host = Find<Grid>(w, "ViewTune");
+        var chart = Find<Grid>(w, "ChartPane");
+        var surface = Find<FrameworkElement>(w, "Surface3D");
+        var curve = Find<FrameworkElement>(w, "Curve2D");
+        var surfaceParent = LogicalTreeHelper.GetParent(surface);
+        var curveParent = LogicalTreeHelper.GetParent(curve);
+        var originalIndex = host.Children.IndexOf(chart);
+        int originalCount = host.Children.Count;
+        string before = File.ReadAllText(preferences);
+        var chartSlot = Find<ColumnDefinition>(w, "CatalogColumn"); // profile currently places charts on the left
+        var chartGripSlot = Find<ColumnDefinition>(w, "CatalogGripColumn");
+        var layout = Layouts[w];
+        var popup = OpenFloatingCharts(w);
+        Check(!host.Children.Contains(chart) && host.Children.Count == originalCount - 1 &&
+              ((DockPanel)popup.Content).Children.Contains(chart) && ReferenceEquals(LogicalTreeHelper.GetParent(chart), popup.Content),
+              "floating popup reparents the exact existing graph pair, not a copy");
+        Check(ReferenceEquals(surfaceParent, LogicalTreeHelper.GetParent(surface)) && ReferenceEquals(curveParent, LogicalTreeHelper.GetParent(curve)) &&
+              MeasuredVisible(chart) && MeasuredVisible(surface) && MeasuredVisible(curve), "both original chart elements and their visual branches survive detachment");
+        Check(chartSlot.Width.Value == 0 && chartSlot.MaxWidth == 0 && chartGripSlot.Width.Value == 0 &&
+              Find<GridSplitter>(w, "ChartGrip").Visibility == Visibility.Collapsed && MeasuredTableVisible(w) &&
+              MeasuredVisible(Find<FrameworkElement>(w, "GaugeStrip")), "floating graph releases main dock and retains map and gauges");
+        Check(File.ReadAllText(preferences) == before && LastNavigation[w] == 0 &&
+              Find<TextBlock>(w, "LayoutStatus").Text.Contains("графики отдельно"), "detachment is temporary and leaves profile/navigation untouched");
+        Resize(w, 1024, 640);
+        Check(Find<FrameworkElement>(w, "CatalogPane").Visibility == Visibility.Visible && chart.Visibility == Visibility.Visible &&
+              !Find<TextBlock>(w, "LayoutStatus").Text.Contains("часть панелей временно скрыта") && File.ReadAllText(preferences) == before,
+              "narrow owner retains catalog and does not mistake a floating chart for automatic hiding");
+        Resize(w, 1500, 880);
+        popup.Width = 740; popup.Height = 570;
+        var redock = FloatingReturnButton(popup);
+        Check(!string.IsNullOrWhiteSpace(AutomationProperties.GetName(redock)), "floating return button accessible");
+        redock.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, redock));
+        Check(layout.FloatingChartWindow == null && host.Children.IndexOf(chart) == originalIndex && host.Children.Count == originalCount &&
+              ReferenceEquals(chart, Find<Grid>(w, "ChartPane")) && chartSlot.Width.Value == 405 && chartGripSlot.Width.Value == 6 &&
+              File.ReadAllText(preferences) == before, "return button restores same chart dock index, original width and preferences");
+        popup = OpenFloatingCharts(w);
+        Check(popup.Width == 740 && popup.Height == 570, "floating window remembers size for this application session");
+        popup.Close();
+        Check(layout.FloatingChartWindow == null && host.Children.IndexOf(chart) == originalIndex, "closing the popup returns its chart module");
+        popup = OpenFloatingCharts(w);
+        InvokeMenu(w, "Вернуть графики в Studio");
+        Check(layout.FloatingChartWindow == null && host.Children.Contains(chart), "main menu can also return the floating graph pair");
+        popup = OpenFloatingCharts(w);
+        var menu = Find<Button>(w, "LayoutButton").ContextMenu!;
+        var showCharts = menu.Items.OfType<MenuItem>().Single(i => i.Header?.ToString() == "3D и 2D");
+        // Routed Click bypasses MenuItem's physical-input check toggle, so set the exact requested value.
+        showCharts.IsChecked = false;
+        InvokeMenu(w, "3D и 2D");
+        Check(layout.FloatingChartWindow == null && chart.Visibility == Visibility.Collapsed &&
+              !menu.Items.OfType<MenuItem>().Single(i => i.Header?.ToString() == "Открыть графики в отдельном окне").IsEnabled,
+              "explicitly hiding the graph module closes its popup and disables opening until shown again");
+        showCharts.IsChecked = true;
+        InvokeMenu(w, "3D и 2D");
+        Check(chart.Visibility == Visibility.Visible && chartSlot.Width.Value == 405, "showing graphs restores their saved dock width");
+        popup = OpenFloatingCharts(w);
+        // Placement/profile edits remain normal, but the same visible popup consumes no physical dock slot.
+        SelectPreset(w, "Графики");
+        Check(ReferenceEquals(popup, layout.FloatingChartWindow) && Find<ColumnDefinition>(w, "ChartColumn").Width.Value == 0 &&
+              ((DockPanel)popup.Content).Children.Contains(chart), "switching to another visible-chart profile preserves the single popup and releases its new dock");
+        SelectPreset(w, "Карты");
+        Check(ReferenceEquals(popup, layout.FloatingChartWindow) && chartSlot.Width.Value == 0 && SavedWidth(preferences, 0, 1) == 405,
+              "returning to original profile keeps popup and saved logical module width");
+        InvokeMenu(w, "Крупная карта (Своя)");
+        Check(layout.FloatingChartWindow == null && host.Children.Contains(chart) && chart.Visibility == Visibility.Collapsed,
+              "a profile explicitly hiding graphs closes and redocks the popup without displaying it");
+        SelectPreset(w, "Карты");
+        CheckPlacement(w, true, true);
+        Check(chart.Visibility == Visibility.Visible && chartSlot.Width.Value == 405 && host.Children.IndexOf(chart) == originalIndex,
+              "re-enabling charts restores configured original side and size");
+    }
+
+    private static void VerifyFloatingOwnerClose(string directory)
+    {
+        Window owner = Open(Path.Combine(directory, "floating-owner.xml"));
+        var layout = Layouts[owner];
+        bool ownerDidClose = false;
+        try
+        {
+            var popup = OpenFloatingCharts(owner);
+            bool popupDidClose = false;
+            popup.Closed += (_, _) => popupDidClose = true;
+            owner.Closed += (_, _) => ownerDidClose = true;
+            System.ComponentModel.CancelEventHandler cancel = (_, e) => e.Cancel = true;
+            owner.Closing += cancel;
+            try { owner.Close(); }
+            finally { owner.Closing -= cancel; }
+            Check(!ownerDidClose && !popupDidClose && ReferenceEquals(popup, layout.FloatingChartWindow), "canceled owner close leaves existing chart window intact");
+            Close(owner);
+            Check(ownerDidClose && popupDidClose && layout.FloatingChartWindow == null, "closing owner disposes its one chart window and clears the reference");
+        }
+        finally { if (!ownerDidClose) Close(owner); }
     }
 
     private static void Resize(Window w, double width, double height)

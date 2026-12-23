@@ -862,6 +862,18 @@ public partial class MainWindow : Window
         RefreshEngineWindow();
     }
 
+    private void OpenReferenceCatalog_Click(object sender, RoutedEventArgs e)
+    {
+        var existing = OwnedWindows.OfType<ReferenceCatalogWindow>().FirstOrDefault();
+        if (existing is not null)
+        {
+            if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+            existing.Activate();
+            return;
+        }
+        new ReferenceCatalogWindow { Owner = this }.Show();
+    }
+
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RenderMapList();
 
     private void MapListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

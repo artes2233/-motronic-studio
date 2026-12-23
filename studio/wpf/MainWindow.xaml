@@ -85,6 +85,7 @@
                                 <Button Grid.Column="1" Content="Открыть .xdf" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="3,0,0,0" Click="OpenXdf_Click"/>
                             </Grid>
                             <Button x:Name="SaveBinBtn" Content="Сохранить .bin" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="0,0,0,6" Click="SaveBin_Click" IsEnabled="False"/>
+                            <Button Content="Справочник KB44 · 100 / 51 ↗" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="0,0,0,6" Click="OpenReferenceCatalog_Click" ToolTip="Названия, кандидаты и источники. Только просмотр, не редактор карт." AutomationProperties.Name="Открыть справочник KB44"/>
                             <TextBlock Text="Поиск по имени или группе" Style="{StaticResource ToolGroupCaptionStyle}"/>
                             <TextBox x:Name="SearchBox" Style="{StaticResource DarkBox}" TextChanged="SearchBox_TextChanged" AutomationProperties.Name="Поиск карты по имени или группе"/>
                         </StackPanel>

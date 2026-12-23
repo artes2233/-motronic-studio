@@ -1,0 +1,34 @@
+using System.Text.RegularExpressions;
+using MotronicStudio.Wpf.Models;
+
+int checks = 0;
+void Check(bool value, string name) { if (!value) throw new Exception(name); checks++; }
+var all = ReferenceCatalog.All;
+var maps = ReferenceCatalog.Filter("", ReferenceKind.StructuralMap);
+var maf = ReferenceCatalog.Filter("", ReferenceKind.MafCurve);
+var fields = ReferenceCatalog.Filter("", ReferenceKind.Constant);
+Check(all.Count == 151, "100 reference tables/characteristic plus 51 fields");
+Check(maps.Count == 99 && maf.Count == 1 && fields.Count == 51, "separate MAF, structural and scalar counts");
+Check(maps.Select(x => x.Ordinal).SequenceEqual(Enumerable.Range(1, 99)), "stable structural ordinals");
+Check(fields.Select(x => x.Ordinal).SequenceEqual(Enumerable.Range(1, 51)), "stable scalar ordinals");
+Check(maf.Single().Ordinal == 100 && maf.Single().Shape == "256×1", "separate MAF metadata");
+Check(all.Select(x => x.Id).Distinct().Count() == 151, "distinct display IDs");
+Check(maps.Count(x => x.Status == ReferenceStatus.LimitedRole) == 4, "four limited confirmed roles");
+Check(maps.Count(x => x.Status == ReferenceStatus.GeometryOnly) == 1, "one geometry-only structure");
+Check(maps.Count(x => x.Status == ReferenceStatus.Candidate) == 93, "candidate labels not confirmed");
+Check(maps.Count(x => x.Status == ReferenceStatus.Unknown) == 1, "missing matching definition retained");
+Check(fields.Count(x => x.Status == ReferenceStatus.LimitedRole) == 20, "twenty scalar roles only");
+Check(fields.Count(x => x.Status == ReferenceStatus.Unknown) == 31, "unconfirmed scalars retained");
+Check(all.All(x => x.Units == "Не подтверждены"), "no guessed physical units");
+Check(all.All(x => !string.IsNullOrWhiteSpace(x.Name) && !string.IsNullOrWhiteSpace(x.Source) && !string.IsNullOrWhiteSpace(x.Evidence)), "all names have provenance");
+Check(all.Where(x => x.Status == ReferenceStatus.Candidate).All(x => x.Candidates.Length > 0 && x.StatusLabel.Contains("кандидат")), "candidate status explicit");
+Check(maps.Single(x => x.Ordinal == 99).Status == ReferenceStatus.Unknown, "unknown map retained");
+Check(ReferenceCatalog.Filter("дмрв", ReferenceKind.MafCurve).Single().Id == "ДМРВ 100", "case-insensitive MAF search");
+Check(ReferenceCatalog.Filter("карта 27", ReferenceKind.StructuralMap, ReferenceStatus.LimitedRole).Any(x => x.Ordinal == 27), "id and status search");
+Check(ReferenceCatalog.Filter("КОНСТАНТА 51", ReferenceKind.Constant).Single().Ordinal == 51, "ordinal search");
+Check(ReferenceCatalog.Filter("совершенно отсутствующий запрос").Count == 0, "empty results");
+Check(ReferenceCatalog.Filter(null, ReferenceKind.MafCurve, ReferenceStatus.LimitedRole).Count == 0, "combined mismatch");
+Check(ReferenceCatalog.Filter("KB44", ReferenceKind.Constant).Count == 51, "source search");
+Check(all.Where(x => x.Status == ReferenceStatus.Unknown).All(x => x.Name == "Назначение не установлено"), "no invented names for unknown rows");
+Check(all.All(x => !Regex.IsMatch(x.Name + " " + x.Candidates, @"\b0x[0-9A-Fa-f]+\b|\b(?=[A-F0-9]{4,}\b)(?=[A-F0-9]*[0-9])[A-F0-9]+\b|\(\s*[x×]\s*\d+\s*\)")), "no technical addresses or scale hints in names");
+Console.WriteLine($"PASS WPF reference catalog: {checks} descriptive metadata checks; no map values or device access.");

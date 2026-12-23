@@ -70,6 +70,10 @@ jobs:
         timeout-minutes: 5
         run: dotnet run -c Release --project ../tests/WpfLocalAutoTuneScopeProbe/WpfLocalAutoTuneScopeProbe.csproj
 
+      - name: KB44 reference catalog probe (neutral descriptive data)
+        timeout-minutes: 5
+        run: dotnet run -c Release --project ../tests/WpfReferenceCatalogProbe/WpfReferenceCatalogProbe.csproj
+
       - name: Publish WPF (net8, exact source)
         run: |
           if (Test-Path -LiteralPath publish) { throw "Publish directory already exists; expected a clean isolated CI checkout" }
@@ -98,7 +102,7 @@ jobs:
             'linux-native-virtual-ecu=NOT_RUN',
             'physical-vehicle=NOT_USED',
             'virtual-source=UNAVAILABLE (no qualified live provider implemented in production WPF)',
-            'qa=isolated WPF measure/handlers + pure MODEL clock + pure logger files + curve axis + named session contract fixtures + production WPF MODEL controls/handlers + local MODEL AutoTune scope fixtures',
+            'qa=isolated WPF measure/handlers + pure MODEL clock + pure logger files + curve axis + named session contract fixtures + production WPF MODEL controls/handlers + local MODEL AutoTune scope fixtures + KB44 descriptive catalog',
             'qa-limit=displayed Window/ContentRendered/OS input NOT_RUN; full MainWindow and external source acceptance NOT_RUN'
           ) | Set-Content -Path publish/BUILD_INFO.txt -Encoding utf8
 
