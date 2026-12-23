@@ -1,0 +1,363 @@
+{
+  "scope": "virtual B25; two-winding airflow is an uncalibrated model, idle target unverified",
+  "worker_sha256": {
+    "plain": "4d86fdcded97679423ffded867e9201dcf07dd11d56e348c7d2534209a87540c",
+    "observer": "3f0af0df95a69c299e06a8b83d28ebbaf54853e02b2c3daa43d6a686d8f17176"
+  },
+  "no_fixed_rpm_after_boot": true,
+  "warm_preconditioning_s": 6,
+  "load_nm": 3,
+  "load_s": 6,
+  "recovery_s": 20,
+  "replay_equal_except_passive_X": true,
+  "runs": [
+    {
+      "tps": 100,
+      "sign": -1,
+      "loaded": [
+        {
+          "windows": 150,
+          "rpm": 782.08,
+          "cd": 760,
+          "span": 5.66,
+          "diff": 0.17328,
+          "maf": 100.16,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 150,
+          "rpm": 674.59,
+          "cd": 640,
+          "span": 2.54,
+          "diff": 0.14666,
+          "maf": 90.68,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 500,
+          "rpm": 742.05,
+          "cd": 720,
+          "span": 1.48,
+          "diff": 0.21805,
+          "maf": 85.08,
+          "b6": 500,
+          "map25": 500,
+          "map87": 0
+        }
+      ],
+      "sham": [
+        {
+          "windows": 150,
+          "rpm": 782.08,
+          "cd": 760,
+          "span": 5.66,
+          "diff": 0.17328,
+          "maf": 100.16,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 150,
+          "rpm": 758.44,
+          "cd": 720,
+          "span": 2.51,
+          "diff": 0.19848,
+          "maf": 91.36,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 500,
+          "rpm": 738.11,
+          "cd": 720,
+          "span": 0,
+          "diff": 0.2208,
+          "maf": 84,
+          "b6": 500,
+          "map25": 500,
+          "map87": 0
+        }
+      ],
+      "deficit_at_load_rpm": -83.85,
+      "idle_drift_in_sham_rpm": -43.97,
+      "final_error_to_sham_rpm": 3.94,
+      "final_error_to_a1_rpm": -40.03,
+      "returns_to_sham_for_1s_at_s": 0.52,
+      "off": [
+        "OFF 1088 522240006",
+        "OFF 1088 522240002"
+      ],
+      "input_sha256": [
+        "59a636649a585bd890c8a4fcc1e6fc646a86ea100cd2c711ec1c36e08366398c",
+        "fb98120e28293c56a8f1e905ce41b7cd15cfc47f5355b42c7380f054eee5b017"
+      ]
+    },
+    {
+      "tps": 100,
+      "sign": 0,
+      "loaded": [
+        {
+          "windows": 150,
+          "rpm": 840,
+          "cd": 811.2,
+          "span": 0,
+          "diff": 0.1827,
+          "maf": 126,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 150,
+          "rpm": 722.99,
+          "cd": 720,
+          "span": 0.18,
+          "diff": 0.1928,
+          "maf": 110,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 500,
+          "rpm": 840,
+          "cd": 809.6,
+          "span": 0,
+          "diff": 0.2896,
+          "maf": 126,
+          "b6": 500,
+          "map25": 500,
+          "map87": 0
+        }
+      ],
+      "sham": [
+        {
+          "windows": 150,
+          "rpm": 840,
+          "cd": 811.2,
+          "span": 0,
+          "diff": 0.1827,
+          "maf": 126,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 150,
+          "rpm": 840,
+          "cd": 809.6,
+          "span": 0,
+          "diff": 0.25301,
+          "maf": 126,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 500,
+          "rpm": 840,
+          "cd": 811.2,
+          "span": 0,
+          "diff": 0.2896,
+          "maf": 126,
+          "b6": 500,
+          "map25": 500,
+          "map87": 0
+        }
+      ],
+      "deficit_at_load_rpm": -117.01,
+      "idle_drift_in_sham_rpm": 0,
+      "final_error_to_sham_rpm": 0,
+      "final_error_to_a1_rpm": 0,
+      "returns_to_sham_for_1s_at_s": 1.28,
+      "off": [
+        "OFF 1088 522240004",
+        "OFF 1088 522240014"
+      ],
+      "input_sha256": [
+        "d4bfe6fb70ad420180b1f8cd074b61d8a81eb69c40190c35d3b52471e1df0385",
+        "9fa042ec851b88a29ae462bfac3a6fda5b10f22fb523837db81a0636e8dc73bd"
+      ]
+    },
+    {
+      "tps": 100,
+      "sign": 1,
+      "loaded": [
+        {
+          "windows": 150,
+          "rpm": 898.84,
+          "cd": 880,
+          "span": 7.81,
+          "diff": 0.1827,
+          "maf": 154.92,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 150,
+          "rpm": 832.45,
+          "cd": 800,
+          "span": 7.52,
+          "diff": 0.25301,
+          "maf": 161.12,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 500,
+          "rpm": 975.34,
+          "cd": 960,
+          "span": 0,
+          "diff": 0.2844,
+          "maf": 191,
+          "b6": 500,
+          "map25": 500,
+          "map87": 0
+        }
+      ],
+      "sham": [
+        {
+          "windows": 150,
+          "rpm": 898.84,
+          "cd": 880,
+          "span": 7.81,
+          "diff": 0.1827,
+          "maf": 154.92,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 150,
+          "rpm": 946.49,
+          "cd": 920,
+          "span": 7.46,
+          "diff": 0.25302,
+          "maf": 178.16,
+          "b6": 150,
+          "map25": 150,
+          "map87": 0
+        },
+        {
+          "windows": 500,
+          "rpm": 975.34,
+          "cd": 960,
+          "span": 0,
+          "diff": 0.2844,
+          "maf": 191,
+          "b6": 500,
+          "map25": 500,
+          "map87": 0
+        }
+      ],
+      "deficit_at_load_rpm": -114.04,
+      "idle_drift_in_sham_rpm": 76.5,
+      "final_error_to_sham_rpm": 0,
+      "final_error_to_a1_rpm": 76.5,
+      "returns_to_sham_for_1s_at_s": 1.36,
+      "off": [
+        "OFF 1088 522240014",
+        "OFF 1088 522240010"
+      ],
+      "input_sha256": [
+        "39993e207f3eb5f27e3a3bd8f40d8bd3b80d3db6553dbcaefbfdc91a1ffe0472",
+        "2654ac50ef71e0649c64b2772c5f9ac4f63a17b1a4d5d2a41833e01241e12459"
+      ]
+    },
+    {
+      "tps": 140,
+      "sign": 1,
+      "loaded": [
+        {
+          "windows": 150,
+          "rpm": 812.84,
+          "cd": 800,
+          "span": 0.09,
+          "diff": 0.0496,
+          "maf": 114,
+          "b6": 0,
+          "map25": 1,
+          "map87": 0
+        },
+        {
+          "windows": 150,
+          "rpm": 695.21,
+          "cd": 680,
+          "span": 0.18,
+          "diff": 0.0496,
+          "maf": 98.2,
+          "b6": 0,
+          "map25": 0,
+          "map87": 0
+        },
+        {
+          "windows": 500,
+          "rpm": 812.76,
+          "cd": 800,
+          "span": 0,
+          "diff": 0.0496,
+          "maf": 114,
+          "b6": 0,
+          "map25": 0,
+          "map87": 0
+        }
+      ],
+      "sham": [
+        {
+          "windows": 150,
+          "rpm": 812.84,
+          "cd": 800,
+          "span": 0.09,
+          "diff": 0.0496,
+          "maf": 114,
+          "b6": 0,
+          "map25": 1,
+          "map87": 0
+        },
+        {
+          "windows": 150,
+          "rpm": 812.76,
+          "cd": 800,
+          "span": 0,
+          "diff": 0.0496,
+          "maf": 114,
+          "b6": 0,
+          "map25": 0,
+          "map87": 0
+        },
+        {
+          "windows": 500,
+          "rpm": 812.76,
+          "cd": 800,
+          "span": 0,
+          "diff": 0.0496,
+          "maf": 114,
+          "b6": 0,
+          "map25": 0,
+          "map87": 0
+        }
+      ],
+      "deficit_at_load_rpm": -117.55,
+      "idle_drift_in_sham_rpm": -0.08,
+      "final_error_to_sham_rpm": 0,
+      "final_error_to_a1_rpm": -0.08,
+      "returns_to_sham_for_1s_at_s": 1.32,
+      "off": [
+        "OFF 1088 522240014",
+        "OFF 1088 522240008"
+      ],
+      "input_sha256": [
+        "738779419160ac5d2ef616df036f26e93d6d61bbda489b430e0035d19fa9afef",
+        "942be19867f505e793343cd28520abd5bfb1ba18819bb53de8af59fa8ab097ad"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><NuGetAudit>false</NuGetAudit></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../../host/EngineCoupling.cs;../../host/V3AirFilm.cs;../../host/MapClock.cs;../../host/IacReceiptReader.cs;../../host/LogicalIoReceiptReader.cs" />
+  </ItemGroup>
+</Project>

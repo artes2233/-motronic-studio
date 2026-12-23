@@ -1,0 +1,57 @@
+name: Studio V2 clock 12 MHz compile audit (no artifacts)
+on:
+  push:
+    branches: [dot/studio-v2-clock12-ci-audit]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: studio/v2
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Build 12 MHz observer with ROM-independent index test
+        run: |
+          g++ -std=c++17 -O2 -static -DMOTRONIC_MODEL_HZ=12000000ULL -DINDEX_TEST ../windows/v1.3.6/monitor/engine.cpp -o ClockIndex.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./ClockIndex.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          g++ -std=c++17 -O2 -static -DMOTRONIC_MODEL_HZ=12000000ULL ../windows/v1.3.6/monitor/engine.cpp -o MotronicMapWorker12.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash -Algorithm SHA256 MotronicMapWorker12.exe).Hash.ToLowerInvariant()
+          "namespace MotronicNative { internal static class MonitorPin { internal const string Sha=`"$hash`"; } }" | Set-Content -Encoding ascii host/MonitorPin.cs
+      - name: Build host and check native/UI clock and fault journal
+        run: |
+          cmd.exe /d /c Build.cmd test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $test = (Resolve-Path tests/MapClockTest.cs).Path
+          $hostSources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.MapClockTest /out:MapClockTest.exe @hostSources $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./MapClockTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Record compile and timing checks without publishing binaries
+        run: |
+          $workerHash = (Get-FileHash -Algorithm SHA256 MotronicMapWorker12.exe).Hash.ToLowerInvariant()
+          $hostHash = (Get-FileHash -Algorithm SHA256 MotronicStudio2.exe).Hash.ToLowerInvariant()
+          $expectedPin = 'internal const string Sha="' + $workerHash + '";'
+          if (!(Select-String -LiteralPath host/MonitorPin.cs -SimpleMatch -Quiet -Pattern $expectedPin)) {
+            throw 'Built worker does not match the pin written before host compilation.'
+          }
+          @(
+            '## Studio V2 12 MHz build-only verification'
+            "- Commit: $env:GITHUB_SHA"
+            '- ROM-independent ClockIndex: PASS'
+            '- Host production and synthetic harness compilation: PASS'
+            '- MapClockTest (timing conversion and failure journal): PASS'
+            "- Worker SHA-256: $workerHash"
+            "- Host SHA-256: $hostHash"
+            '- Native Windows AppContainer ECU session: NOT RUN'
+          ) | Add-Content -Encoding utf8 -LiteralPath $env:GITHUB_STEP_SUMMARY

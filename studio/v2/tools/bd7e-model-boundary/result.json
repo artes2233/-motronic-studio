@@ -1,0 +1,487 @@
+{
+  "schema": "motronic-bd7e-model-boundary/v1",
+  "scope": "fresh ordinary virtual inputs; no native changes; no physical ECU",
+  "clockHz": 12000000,
+  "sourceCommit": "c9e75be30fe929a69ff605b75ce7c3dcf74e8f59",
+  "workerSha": "f1113e1e5e9b852e7694b9fd1b672a3af2030f3bd7e140c3ebe4b646fd6e2fec",
+  "source": {
+    "engine.cpp": "02bdac60aa7f5868f48db1635f069a82723d7b9b171ecc95e73121eece016614",
+    "board.inc": "be8e890258c30f22ccb1c39e6b39eaaed11d096be520ddccfc195ab9ce88cbd3",
+    "core58.inc": "ff3bdd1aa81849c1085cc6058dabd091831ed141f357e1c5eb6fe8afab39de0f",
+    "ranges.inc": "e62511325884638a6d488142afb3cea363193a96951f164c1cd21d69ff0873d0"
+  },
+  "modelPin": "2bd551c9751341b1d8b56c543a3ec0f94ab4d84af877b03c2eed7e856c36b354",
+  "pins": {
+    "7951.bin": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+    "mask.bin": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+    "stand_zero.boot.csv": "416c503e269afee9b76a0995add82b8be6dce378fbaf6ba2fc8c5375ad69eb83",
+    "normal_dme31.json": "fdfaf316ae5ef8a31e0e59ce77fb63403aed41e9385a45f83698edb91124cf60"
+  },
+  "limitations": [
+    "Model numbers are applied parameters only when the corresponding S window completed. The fault-window input is a request without completion.",
+    "BD7E is a native reset indication, not proof of a specific internal condition. No native behavior filtered or continued after reset."
+  ],
+  "runs": [
+    {
+      "scenario": "idle-60-off-before",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 10,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "BRAKE",
+          "seconds": 3,
+          "pedal": 0,
+          "load": 60,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "status": "CLEAN_OFF",
+      "requestedWindows": 332,
+      "completedWindows": 332,
+      "confirmedTail": [
+        {
+          "window": 327,
+          "nativeEndTick": 157440010,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 83.288,
+          "rpmModel": 128.348,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 328,
+          "nativeEndTick": 157920000,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 83.283,
+          "rpmModel": 104.378,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 329,
+          "nativeEndTick": 158400000,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 83.277,
+          "rpmModel": 82.594,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 330,
+          "nativeEndTick": 158880000,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 83.272,
+          "rpmModel": 62.736,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 331,
+          "nativeEndTick": 159360002,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 83.266,
+          "rpmModel": 44.571,
+          "starterModel": false,
+          "modeledOverrun": true
+        }
+      ],
+      "nextUnconfirmedWindow": null,
+      "firstRequestedSub40AfterMotion": null,
+      "requestedRestartWindow": null,
+      "restartWindowCompleted": false,
+      "fault": null,
+      "faultOffsetFromLastConfirmedTicks": null,
+      "lastEcuCdAfterRelease": null
+    },
+    {
+      "scenario": "idle-60-first-crossing",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 10,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "BRAKE",
+          "seconds": 3,
+          "pedal": 0,
+          "load": 60,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "status": "EXCLUDED_NO_CLEAN_OFF",
+      "requestedWindows": 333,
+      "completedWindows": 332,
+      "confirmedTail": [
+        {
+          "window": 327,
+          "nativeEndTick": 157440010,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 83.288,
+          "rpmModel": 128.348,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 328,
+          "nativeEndTick": 157920000,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 83.283,
+          "rpmModel": 104.378,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 329,
+          "nativeEndTick": 158400000,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 83.277,
+          "rpmModel": 82.594,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 330,
+          "nativeEndTick": 158880000,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 83.272,
+          "rpmModel": 62.736,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 331,
+          "nativeEndTick": 159360002,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 83.266,
+          "rpmModel": 44.571,
+          "starterModel": false,
+          "modeledOverrun": true
+        }
+      ],
+      "nextUnconfirmedWindow": {
+        "window": 332,
+        "stage": "BRAKE",
+        "pedal": 0,
+        "load": 60,
+        "airModelC": 50,
+        "coolantModelC": 83.261,
+        "rpmModel": 27.889,
+        "starterModel": false,
+        "modeledOverrun": true
+      },
+      "firstRequestedSub40AfterMotion": 332,
+      "requestedRestartWindow": null,
+      "restartWindowCompleted": false,
+      "fault": {
+        "pc": "BD7E",
+        "reset": 1,
+        "watchdog": 0,
+        "drops": 0,
+        "overruns": 0,
+        "collisions": 0
+      },
+      "faultOffsetFromLastConfirmedTicks": 307828,
+      "lastEcuCdAfterRelease": null
+    },
+    {
+      "scenario": "idle-60-short-then-release",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 10,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "BRAKE",
+          "seconds": 0.8,
+          "pedal": 0,
+          "load": 60,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "RELEASE_BRAKE",
+          "seconds": 3,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        }
+      ],
+      "status": "CLEAN_OFF",
+      "requestedWindows": 387,
+      "completedWindows": 387,
+      "confirmedTail": [
+        {
+          "window": 382,
+          "nativeEndTick": 183840000,
+          "rpmEcuCd": 840,
+          "stage": "RELEASE_BRAKE",
+          "pedal": 0,
+          "load": 11,
+          "airModelC": 50,
+          "coolantModelC": 83.585,
+          "rpmModel": 846.572,
+          "starterModel": false,
+          "modeledOverrun": false
+        },
+        {
+          "window": 383,
+          "nativeEndTick": 184320010,
+          "rpmEcuCd": 840,
+          "stage": "RELEASE_BRAKE",
+          "pedal": 0,
+          "load": 11,
+          "airModelC": 50,
+          "coolantModelC": 83.588,
+          "rpmModel": 843.203,
+          "starterModel": false,
+          "modeledOverrun": false
+        },
+        {
+          "window": 384,
+          "nativeEndTick": 184800002,
+          "rpmEcuCd": 840,
+          "stage": "RELEASE_BRAKE",
+          "pedal": 0,
+          "load": 11,
+          "airModelC": 50,
+          "coolantModelC": 83.591,
+          "rpmModel": 840.093,
+          "starterModel": false,
+          "modeledOverrun": false
+        },
+        {
+          "window": 385,
+          "nativeEndTick": 185280002,
+          "rpmEcuCd": 800,
+          "stage": "RELEASE_BRAKE",
+          "pedal": 0,
+          "load": 11,
+          "airModelC": 50,
+          "coolantModelC": 83.595,
+          "rpmModel": 837.237,
+          "starterModel": false,
+          "modeledOverrun": false
+        },
+        {
+          "window": 386,
+          "nativeEndTick": 185760014,
+          "rpmEcuCd": 800,
+          "stage": "RELEASE_BRAKE",
+          "pedal": 0,
+          "load": 11,
+          "airModelC": 50,
+          "coolantModelC": 83.598,
+          "rpmModel": 834.628,
+          "starterModel": false,
+          "modeledOverrun": false
+        }
+      ],
+      "nextUnconfirmedWindow": null,
+      "firstRequestedSub40AfterMotion": null,
+      "requestedRestartWindow": null,
+      "restartWindowCompleted": false,
+      "fault": null,
+      "faultOffsetFromLastConfirmedTicks": null,
+      "lastEcuCdAfterRelease": 800
+    },
+    {
+      "scenario": "hot-60-restart",
+      "steps": [
+        {
+          "name": "START_AND_IDLE",
+          "seconds": 5,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "HEAT",
+          "seconds": 25,
+          "pedal": 55,
+          "load": 50,
+          "air": 50,
+          "hold": 3200,
+          "crank": false
+        },
+        {
+          "name": "BRAKE",
+          "seconds": 3,
+          "pedal": 0,
+          "load": 60,
+          "air": 50,
+          "hold": 0,
+          "crank": false
+        },
+        {
+          "name": "REQUEST_RESTART",
+          "seconds": 5,
+          "pedal": 0,
+          "load": 11,
+          "air": 50,
+          "hold": 0,
+          "crank": true
+        }
+      ],
+      "status": "EXCLUDED_NO_CLEAN_OFF",
+      "requestedWindows": 992,
+      "completedWindows": 848,
+      "confirmedTail": [
+        {
+          "window": 843,
+          "nativeEndTick": 405120010,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 94.706,
+          "rpmModel": 122.065,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 844,
+          "nativeEndTick": 405600000,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 94.656,
+          "rpmModel": 98.674,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 845,
+          "nativeEndTick": 406080010,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 94.606,
+          "rpmModel": 77.401,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 846,
+          "nativeEndTick": 406560012,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 94.556,
+          "rpmModel": 57.991,
+          "starterModel": false,
+          "modeledOverrun": true
+        },
+        {
+          "window": 847,
+          "nativeEndTick": 407040012,
+          "rpmEcuCd": 160,
+          "stage": "BRAKE",
+          "pedal": 0,
+          "load": 60,
+          "airModelC": 50,
+          "coolantModelC": 94.506,
+          "rpmModel": 40.221,
+          "starterModel": false,
+          "modeledOverrun": true
+        }
+      ],
+      "nextUnconfirmedWindow": {
+        "window": 848,
+        "stage": "BRAKE",
+        "pedal": 0,
+        "load": 60,
+        "airModelC": 50,
+        "coolantModelC": 94.456,
+        "rpmModel": 23.882,
+        "starterModel": false,
+        "modeledOverrun": true
+      },
+      "firstRequestedSub40AfterMotion": 848,
+      "requestedRestartWindow": 867,
+      "restartWindowCompleted": false,
+      "fault": {
+        "pc": "BD7E",
+        "reset": 1,
+        "watchdog": 0,
+        "drops": 0,
+        "overruns": 0,
+        "collisions": 0
+      },
+      "faultOffsetFromLastConfirmedTicks": 297428,
+      "lastEcuCdAfterRelease": null
+    }
+  ]
+}

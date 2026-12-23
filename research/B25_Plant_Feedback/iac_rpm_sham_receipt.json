@@ -1,0 +1,89 @@
+{
+  "scope": "fixed-speed isolated response check; not a running closed-loop model",
+  "replay_equal_except_passive_X": true,
+  "runs": [
+    {
+      "tps": 100,
+      "B_input_rpm": 840,
+      "phase": [
+        {
+          "windows": 50,
+          "rpm": 840.0,
+          "cd": 811.2,
+          "span": 0.0,
+          "diff": 0.13586,
+          "maf": 126,
+          "b6": 50,
+          "map25": 50,
+          "map87": 0
+        },
+        {
+          "windows": 50,
+          "rpm": 840.0,
+          "cd": 809.6,
+          "span": 0.0,
+          "diff": 0.15928,
+          "maf": 126,
+          "b6": 50,
+          "map25": 50,
+          "map87": 0
+        },
+        {
+          "windows": 50,
+          "rpm": 840.0,
+          "cd": 811.2,
+          "span": 0.0,
+          "diff": 0.1827,
+          "maf": 126,
+          "b6": 50,
+          "map25": 50,
+          "map87": 0
+        }
+      ],
+      "off": "OFF 438 210240010",
+      "tape_sha256": "d3a9182bd1ee3e706dcc75b2b06ecd3de3abcbed8db5f1f6a5495a4821afeef8"
+    },
+    {
+      "tps": 140,
+      "B_input_rpm": 840,
+      "phase": [
+        {
+          "windows": 50,
+          "rpm": 840.0,
+          "cd": 811.2,
+          "span": 0.0,
+          "diff": 0.0496,
+          "maf": 126,
+          "b6": 0,
+          "map25": 1,
+          "map87": 0
+        },
+        {
+          "windows": 50,
+          "rpm": 840.0,
+          "cd": 811.2,
+          "span": 0.0,
+          "diff": 0.0496,
+          "maf": 126,
+          "b6": 0,
+          "map25": 0,
+          "map87": 0
+        },
+        {
+          "windows": 50,
+          "rpm": 840.0,
+          "cd": 811.2,
+          "span": 0.0,
+          "diff": 0.0496,
+          "maf": 126,
+          "b6": 0,
+          "map25": 0,
+          "map87": 0
+        }
+      ],
+      "off": "OFF 438 210240014",
+      "tape_sha256": "0685d3a961b01a7d99d205c746916106a6699e9393d2325c186702bdad6cbb48"
+    }
+  ]
+}
+

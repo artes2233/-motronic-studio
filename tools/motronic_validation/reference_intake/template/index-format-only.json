@@ -1,0 +1,25 @@
+{
+  "schema": "m50-independent-index/1",
+  "assessment": {
+    "study_id": null,
+    "sha256": null
+  },
+  "receipts": [
+    {
+      "acquisition": null,
+      "run": null,
+      "source_record": null,
+      "original_sha256": null,
+      "descriptor_sha256": null,
+      "split": "calibration"
+    },
+    {
+      "acquisition": null,
+      "run": null,
+      "source_record": null,
+      "original_sha256": null,
+      "descriptor_sha256": null,
+      "split": "holdout"
+    }
+  ]
+}

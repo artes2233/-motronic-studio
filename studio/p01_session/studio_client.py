@@ -4,6 +4,13 @@ import json
 import re
 import time
 
+class NativeProfileBlocked(RuntimeError):
+    """HTTP 409, with the server's explanation available in .report."""
+    def __init__(self, report):
+        super().__init__('BLOCKED_NATIVE_PROFILE')
+        self.report = report
+
+
 class LocalStudio:
     def __init__(self, endpoint):
         self.host = endpoint['origin']
@@ -30,6 +37,8 @@ class LocalStudio:
                          {'Content-Type':'application/json','X-Studio-Key':self.key})
             res = conn.getresponse()
             data = json.loads(res.read())
+            if res.status == 409 and action == 'open' and data.get('status') == 'BLOCKED_NATIVE_PROFILE':
+                raise NativeProfileBlocked(data)
             if res.status>=400:
                 raise RuntimeError(data['status'])
             if action!='open' and data.get('run_id')!=self.run:

@@ -1,4 +1,20 @@
+#if defined(MOTRONIC_PASSIVE_IO_TRACE) && (defined(PIPE_TEST) || defined(INDEX_TEST))
+#error Passive trace requires a standalone native VM
+#endif
+#ifdef MOTRONIC_PASSIVE_IO_WINDOW
+#if defined(PIPE_TEST) || defined(INDEX_TEST)
+#error Actuator receipts require a standalone native VM
+#endif
+#include "logical_io_window.inc"
+static LogicalIoWindow logical_io;
+#endif
 #include "core58.inc"
+#ifdef MOTRONIC_IAC_TRACE
+#if defined(PIPE_TEST) || defined(INDEX_TEST)
+#error IAC trace requires a standalone native VM
+#endif
+#include "iac_window.h"
+#endif
 
 #include <functional>
 #include <filesystem>
@@ -10,6 +26,18 @@
 #include <bitset>
 namespace fs=std::filesystem;
 using namespace std;
+#ifndef MOTRONIC_MODEL_HZ
+#define MOTRONIC_MODEL_HZ 8000000ull
+#endif
+constexpr u64 MODEL_HZ=MOTRONIC_MODEL_HZ;
+static_assert(MODEL_HZ==8000000ull || MODEL_HZ==12000000ull,"Use a supported VM clock");
+constexpr u64 SLOT_TICKS=MODEL_HZ/25;
+constexpr u64 scale8(u64 ticks){return ticks*MODEL_HZ/8000000ull;}
+constexpr unsigned half_period(unsigned rpm_milli) {
+ return unsigned((MODEL_HZ*500ull+rpm_milli/2)/rpm_milli);
+}
+static_assert(half_period(6000000)==(MODEL_HZ==8000000ull?667u:1000u));
+static_assert(SLOT_TICKS*25==MODEL_HZ);
 static vector<u8> readfile(fs::path p){
  ifstream in(p,ios::binary|ios::ate);if(!in||in.tellg()>65536)throw runtime_error("file missing or too large");
  vector<u8> v((size_t)in.tellg());in.seekg(0);in.read((char*)v.data(),v.size());
@@ -45,12 +73,44 @@ static void apply_event(mcs96_device& c,const Change& e){
  else if(e.kind=="MUX")c.mux_analog[e.id]=e.v;
  else if(e.kind=="BUS")c.input_bus[0x40]=e.v+1;  // fixed digital model wake only
 }
+// Calibrated VM compatibility mode: the guest's Timer1 scale stays at the
+// stock reference. The crank keeps fractional tooth phase across 40 ms updates.
+#if defined(MOTRONIC_B25_COMPAT)
+static_assert(MODEL_HZ==12000000ull,"B25 compatibility mode requires a 12 MHz host");
 struct ModelCrank {
- std::deque<std::pair<u64,unsigned>> edges; u64 next=183000,rise=0,events=0; unsigned rev=0,slot=1,half=3000;bool phase_present=true,reference_phase_clock=false,relative_phase_active=false;
+ static constexpr u64 unit=1ull<<20;
+ std::deque<std::pair<u64,unsigned>> edges;
+ u64 next=0,rise=0,events=0,half=0;
+ unsigned rev=0,slot=1;
+ bool phase_present=true;
+ void set(mcs96_device& d,unsigned rpm){
+  if(rpm<40000){half=0;slot=1;rev=0;next=rise=0;d.external_p23=1;return;}
+  const u64 updated=(MODEL_HZ*500ull*unit+rpm/2)/rpm,now=d.cycles*unit;
+  if(!half)next=now+updated;
+  else if(next>now&&updated!=half){
+   // Rescale only the untravelled fraction of this tooth when a new shaft velocity applies.
+   next=now+u64((static_cast<unsigned __int128>(next-now)*updated+half/2)/half);
+  }
+  half=updated;
+ }
+ void advance(mcs96_device& d){
+  if(!half)return;
+  while(next<=d.cycles*unit||(rise&&rise<=d.cycles*unit)){
+   if(rise&&rise<=next){ d.external_p23=1;rise=0;continue; }
+   if(slot<=116){ d.hsi_pin(1,slot%2);++events;edges.emplace_back(d.cycles,slot%2);if(edges.size()>126)edges.pop_front(); }
+   if(phase_present&&slot==3&&(rev%2)){ d.external_p23=0;rise=next+scale8(7500)*unit; }
+   if(++slot>120){slot=1;++rev;}
+   next+=half;
+  }
+ }
+};
+#else
+struct ModelCrank {
+ std::deque<std::pair<u64,unsigned>> edges; u64 next=scale8(183000),rise=0,events=0; unsigned rev=0,slot=1,half=scale8(3000);bool phase_present=true,reference_phase_clock=false,relative_phase_active=false;
  void set(mcs96_device& d,unsigned rpm){
   if(reference_phase_clock)return;
   if(rpm<40000){half=0;slot=1;rev=0;rise=0;d.external_p23=1;return;}
-  const auto new_half=unsigned((4000000000ull+rpm/2)/rpm);
+  const auto new_half=half_period(rpm);
   if(half==0)next=d.cycles+new_half;
   half=new_half;
  }
@@ -59,12 +119,13 @@ struct ModelCrank {
   while(next<=d.cycles||(rise&&rise<=d.cycles)){
    if(rise&&rise<=next){ d.external_p23=1;rise=0;continue; }
    if(slot<=116){ d.hsi_pin(1,slot%2);++events;edges.emplace_back(d.cycles,slot%2);if(edges.size()>126)edges.pop_front(); }
-   if(phase_present&&slot==((reference_phase_clock||relative_phase_active)?43u:3u)&&(rev%2)){ d.external_p23=0;rise=next+(reference_phase_clock?5000u:relative_phase_active?(half*10u+1u)/3u:7500u); }
+   if(phase_present&&slot==((reference_phase_clock||relative_phase_active)?43u:3u)&&(rev%2)){ d.external_p23=0;rise=next+(reference_phase_clock?scale8(5000):relative_phase_active?(half*10u+1u)/3u:scale8(7500)); }
    if(++slot>120){slot=1;++rev;}
    next+=half;
   }
  }
 };
+#endif
 // Operand reads only. CPU instruction fetch uses read_pc directly.
 // Group by map, preserving the last actual byte event in each 40 ms span.
 struct Range { unsigned begin,end; };
@@ -116,6 +177,10 @@ int main(int argc,char** argv){
  build_index();
  mcs96_device c;
  ModelCrank crank;crank.half=0;
+#ifdef STUDIO2_RELATIVE_PHASE
+ // Match the already tested relative P23 waveform of the B25 model host.
+ crank.relative_phase_active=true;
+#endif
 #ifndef PIPE_TEST
  const auto rom=readfile("7951.bin"),mask=readfile("mask.bin");
  if(rom.size()!=32768||mask.size()!=8192)return 2;
@@ -130,6 +195,13 @@ int main(int argc,char** argv){
  auto reference=readfile("7951.bin");if(reference.size()!=32768)return 2;
  copy(reference.begin(),reference.end(),c.mem.begin()+32768);
 #endif
+#ifdef MOTRONIC_IAC_TRACE
+ iac_trace::Window iac;
+ c.hso23_context=&iac;
+ c.hso23_observer=[](u64 at,u8 old,u8 now,unsigned source,void *context){
+  static_cast<iac_trace::Window*>(context)->observe(at,old,now,source);
+ };
+#endif
  u64 steps=0;
  for(u64 slot=0;;++slot){
   unsigned action,rpm,v[6]{};
@@ -142,15 +214,21 @@ int main(int argc,char** argv){
    cout<<"OFF "<<slot<<" "<<c.cycles<<endl;return 0;
   }
   c.analog[0]=v[0];c.analog[2]=v[1];c.analog[3]=v[2];c.analog[6]=v[3];
+#ifdef MOTRONIC_PASSIVE_IO_WINDOW
+  logical_io.begin(c.cycles);
+#endif
   c.mux_analog[0]=v[4];c.mux_analog[1]=v[5];crank.set(c,rpm);
-  const u64 start=c.cycles,until=(slot+1)*320000ull;
+  const u64 start=c.cycles,until=(slot+1)*SLOT_TICKS;
   c.data_read=(slot>=25&&rpm>=40000)?record:nullptr;
+#ifdef MOTRONIC_IAC_TRACE
+  iac.begin(start,c.ios0);
+#endif
 #ifndef PIPE_TEST
-  const auto max_steps=steps+180000;
+  const auto max_steps=steps+scale8(180000);
   while(c.cycles<until){
    if(++steps>max_steps)return 6;
    step(c);c.board.advance(c.cycles);
-   if(c.resets||c.wd_resets||c.capture_drops||c.overruns||c.collisions)return 3;
+   if(c.resets||c.wd_resets||c.capture_drops||c.overruns||c.collisions){std::cerr<<"VM_FAULT cycle="<<c.cycles<<" pc=0x"<<std::hex<<c.reset_pc<<std::dec<<" reset="<<c.resets<<" watchdog="<<c.wd_resets<<" drops="<<c.capture_drops<<" overruns="<<c.overruns<<" collisions="<<c.collisions<<'\n';return 3;}
   }
   c.output.clear();c.output9.clear();
 #else
@@ -159,7 +237,14 @@ int main(int argc,char** argv){
    c.any_r8(r.begin+slot%(r.end-r.begin));
   }
   c.mem[0xcd]=u8(rpm/40000);c.mem[0xd2]=v[0]&255;
-  steps+=22000;c.cycles=until;
+  steps+=scale8(22000);c.cycles=until;
+#endif
+#ifdef MOTRONIC_IAC_TRACE
+  if(!iac.finish(c.cycles,c.ios0)){cerr<<"INVALID_IAC_WINDOW slot="<<slot<<'\n';return 8;}
+  cout<<"J1 "<<slot<<" "<<start<<" "<<c.cycles;
+  for(const auto &ch:iac.channels)
+   cout<<" "<<ch.initial<<" "<<ch.final<<" "<<ch.high<<" "<<ch.rises[0]<<" "<<ch.falls[0]<<" "<<ch.rises[1]<<" "<<ch.falls[1];
+  cout<<'\n';
 #endif
   unsigned count=0;
   for(unsigned i=1;i<=99;i++)if(seen[i].count){
@@ -167,6 +252,11 @@ int main(int argc,char** argv){
    cout<<"H "<<i<<" "<<e.count<<" "<<e.tick<<" "<<e.pc<<" "<<e.address<<" "<<e.value<<"\n";
    seen[i]={};
   }
+#ifdef MOTRONIC_PASSIVE_IO_WINDOW
+  if(!logical_io.emit(stdout,slot,c.cycles)){
+   cerr<<"INVALID_LOGICAL_IO_WINDOW slot="<<slot<<'\n';return 8;
+  }
+#endif
   cout<<"S "<<slot<<" "<<start<<" "<<c.cycles<<" "<<steps<<" "<<rpm<<" "<<count;
   for(auto a:{0xcd,0xd2,0xd4,0xae,0x44d8,0x44d9,0x44e2,0x44e3})cout<<" "<<unsigned(c.mem[a]);
   cout<<endl;

@@ -1,0 +1,79 @@
+{
+  "timing_candidate": "mid-data",
+  "worker_sha": "e3706c762b0a97bebf95452a18056e8eade253480ca4bcfecf0cea1fac03cae8",
+  "firmware_sha": "f0ddb26d396827a4e8e8911abcc824057a2149f74b69284499ce6bb1d63f88fb",
+  "passive_stdout_sha": "9e0726652e7f4829d8caa1a7a29e8498b023ae4ca8d1e5b9db7a79e050c10111",
+  "passive_stderr_sha": "fd4d60f53474e49fd64ee192c8cffede0384d26c1b7a2d56136a973a2866ca90",
+  "writes": 0,
+  "results": [
+    {
+      "delay": 96,
+      "read_result": null,
+      "trace_sha256": "b3474cf5847ecddefcc98a1240663f45fa6163582511313671fbff19740463d6",
+      "boot_framing_matches": [
+        "GUEST_RX 160520 162288 165 9 32780 208 0"
+      ],
+      "terminal": [
+        "VM_FAULT cycle=23978714 pc=0x0 reset=0 watchdog=0 drops=0 overruns=1 collisions=0"
+      ],
+      "status_counts": {
+        "WIRE_WATCHED_RAM": 1,
+        "WIRE": 58,
+        "GUEST_RX": 2,
+        "HOST_TX_DONE": 1,
+        "GUEST_SBUF_READ": 26,
+        "GUEST_TX_START": 26,
+        "GUEST_ECHO_RX": 26,
+        "PEER_RX": 26,
+        "GUEST_TX_DONE": 26,
+        "VM_FAULT": 1
+      }
+    },
+    {
+      "delay": 160,
+      "read_result": null,
+      "trace_sha256": "b5a0e7e87b149e901ddce41a2cfd5be8339170136b88d8244ce6e833d56044e3",
+      "boot_framing_matches": [
+        "GUEST_RX 160520 162288 165 9 32780 208 0"
+      ],
+      "terminal": [
+        "VM_FAULT cycle=23978780 pc=0x0 reset=0 watchdog=0 drops=0 overruns=1 collisions=0"
+      ],
+      "status_counts": {
+        "WIRE_WATCHED_RAM": 1,
+        "WIRE": 58,
+        "GUEST_RX": 2,
+        "HOST_TX_DONE": 1,
+        "GUEST_SBUF_READ": 26,
+        "GUEST_TX_START": 26,
+        "GUEST_ECHO_RX": 26,
+        "PEER_RX": 26,
+        "GUEST_TX_DONE": 26,
+        "VM_FAULT": 1
+      }
+    },
+    {
+      "delay": 224,
+      "read_result": null,
+      "trace_sha256": "8177fe08835590cf492581ee332f85bc57d071e0a2b133bf1a10669a6b7f20ca",
+      "boot_framing_matches": [
+        "GUEST_RX 160520 162288 165 9 32780 208 0"
+      ],
+      "terminal": [
+        "VM_FAULT cycle=23978846 pc=0x0 reset=0 watchdog=0 drops=0 overruns=1 collisions=0"
+      ],
+      "status_counts": {
+        "WIRE_WATCHED_RAM": 1,
+        "WIRE": 58,
+        "GUEST_RX": 2,
+        "HOST_TX_DONE": 1,
+        "GUEST_SBUF_READ": 26,
+        "GUEST_TX_START": 26,
+        "GUEST_ECHO_RX": 26,
+        "PEER_RX": 26,
+        "GUEST_TX_DONE": 26,
+        "VM_FAULT": 1
+      }
+    }
+  ]
+}

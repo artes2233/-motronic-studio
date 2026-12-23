@@ -1,0 +1,244 @@
+{
+  "air_c": 20,
+  "coolant_c": 82,
+  "adc_mux": [
+    728,
+    240
+  ],
+  "h2": "HSO2 logical HIGH fraction",
+  "h3": "HSO3 logical HIGH fraction",
+  "diff": "HSO3 minus HSO2",
+  "pos": "model-only normalised position",
+  "replay_equal_except_passive_X": true,
+  "sham_tape_sha256": "239f01946bab8ef829f4c593e394b1b21eb7b6f07df1473cf15078face15a001",
+  "sham_off": "OFF 788 378240000",
+  "data": [
+    {
+      "load_nm": 10.0,
+      "hold_in_band": 7,
+      "all_in_band": 7,
+      "minimum_rpm": 349.914,
+      "off": "OFF 788 378240000",
+      "tape_sha256": "5a62d9ad3e3b6c6190f62552e6cb25bcf6de0dcc93f6289d08be7bb8f728651d",
+      "before": {
+        "rpm": 898.8352,
+        "cd": 880,
+        "h2": 0.40865,
+        "h3": 0.59135,
+        "diff": 0.1827,
+        "pos": 0.57965,
+        "maf": 154.92,
+        "b6": 25,
+        "map25": 25,
+        "map87": 0,
+        "cd_min": 880,
+        "cd_max": 880
+      },
+      "load_tail": {
+        "rpm": 350.54952,
+        "cd": 320,
+        "h2": 0.5552,
+        "h3": 0.4448,
+        "diff": -0.1104,
+        "pos": 0.33251,
+        "maf": 19,
+        "b6": 25,
+        "map25": 25,
+        "map87": 0,
+        "cd_min": 320,
+        "cd_max": 320
+      },
+      "load_tail_sham": {
+        "rpm": 946.48616,
+        "cd": 920,
+        "h2": 0.37349,
+        "h3": 0.62651,
+        "diff": 0.25302,
+        "pos": 0.63941,
+        "maf": 178.16,
+        "b6": 25,
+        "map25": 25,
+        "map87": 0,
+        "cd_min": 920,
+        "cd_max": 920
+      },
+      "after": {
+        "rpm": 833.65796,
+        "cd": 800,
+        "h2": 0.45439,
+        "h3": 0.54561,
+        "diff": 0.09122,
+        "pos": 0.50188,
+        "maf": 125.32,
+        "b6": 25,
+        "map25": 25,
+        "map87": 0,
+        "cd_min": 800,
+        "cd_max": 800
+      },
+      "band_start_s": 2.28,
+      "band_end_s": 2.52,
+      "selected_windows": 7,
+      "at_500": {
+        "rpm": 501.04857,
+        "cd": 485.71429,
+        "h2": 0.55335,
+        "h3": 0.44665,
+        "diff": -0.1067,
+        "pos": 0.36596,
+        "maf": 55.42857,
+        "b6": 7,
+        "map25": 7,
+        "map87": 0,
+        "cd_min": 480,
+        "cd_max": 520
+      },
+      "matched_sham": {
+        "rpm": 922.28629,
+        "cd": 920,
+        "h2": 0.39154,
+        "h3": 0.60846,
+        "diff": 0.21691,
+        "pos": 0.60872,
+        "maf": 166.14286,
+        "b6": 7,
+        "map25": 7,
+        "map87": 0,
+        "cd_min": 920,
+        "cd_max": 920
+      }
+    }
+  ],
+  "candidates": [
+    {
+      "load_nm": 10.5,
+      "tape_sha256": "e22778ffa62a8f061902c46005720968e984dee1f4a5678d1feb8fef1f53fff2",
+      "off": "OFF 788 378240002",
+      "replay_equal_except_passive_X": true,
+      "first_F802": null
+    },
+    {
+      "load_nm": 11.5,
+      "tape_sha256": "49408441d307bb8581f4078b90237d4717c456a30bf3b05403dee83a11e3a332",
+      "off": {
+        "vm_fault": "VM_FAULT cycle=269190738 pc=0xbd7e reset=1 watchdog=0 drops=0 overruns=0 collisions=0",
+        "attempted_slot": 560,
+        "attempted_model_rpm": 36.056,
+        "last_complete_row": {
+          "rpm": 77.892,
+          "cd": 120,
+          "diff": -0.7904,
+          "b6": true,
+          "map25": false,
+          "map87": true,
+          "maf": 0,
+          "pos": 0.17035420361402057,
+          "h2": 0.8952,
+          "h3": 0.1048
+        }
+      },
+      "replay_equal_except_passive_X": true,
+      "first_F802": {
+        "slot": 267,
+        "rpm": 183.731,
+        "ecu_rpm": 160
+      }
+    },
+    {
+      "load_nm": 11.0,
+      "tape_sha256": "aeee56d0cb61385e9e5a635be0eca872c93ffc7baa1240f7686887b0d8922e7b",
+      "off": {
+        "vm_fault": "VM_FAULT cycle=284024020 pc=0xbd7e reset=1 watchdog=0 drops=0 overruns=0 collisions=0",
+        "attempted_slot": 591,
+        "attempted_model_rpm": 34.705,
+        "last_complete_row": {
+          "rpm": 54.329,
+          "cd": 160,
+          "diff": -0.7904043665756963,
+          "b6": true,
+          "map25": false,
+          "map87": true,
+          "maf": 0,
+          "pos": 0.09027099703060758,
+          "h2": 0.8952021832878482,
+          "h3": 0.10479781671215183
+        }
+      },
+      "replay_equal_except_passive_X": true,
+      "first_F802": {
+        "slot": 296,
+        "rpm": 178.176,
+        "ecu_rpm": 160
+      }
+    },
+    {
+      "load_nm": 12.0,
+      "tape_sha256": "c7863b43f16e870c919e0b258434ba14a141bfaa29fc6d28fd64733007188166",
+      "off": {
+        "vm_fault": "VM_FAULT cycle=262904870 pc=0xbd77 reset=1 watchdog=0 drops=0 overruns=0 collisions=0",
+        "attempted_slot": 547,
+        "attempted_model_rpm": 0.0,
+        "last_complete_row": {
+          "rpm": 0.0,
+          "cd": 160,
+          "diff": -0.7904052398690032,
+          "b6": true,
+          "map25": false,
+          "map87": false,
+          "maf": 0,
+          "pos": 0.10922783430018482,
+          "h2": 0.8952026199345017,
+          "h3": 0.10479738006549837
+        }
+      },
+      "replay_equal_except_passive_X": true,
+      "first_F802": {
+        "slot": 252,
+        "rpm": 177.22,
+        "ecu_rpm": 160
+      }
+    },
+    {
+      "load_nm": 14.0,
+      "tape_sha256": "00d6e9f4ea6db1c6507a78d59e4ddc08230d228520886729b910f1d0689d4d04",
+      "off": {
+        "vm_fault": "VM_FAULT cycle=247115604 pc=0xbd7e reset=1 watchdog=0 drops=0 overruns=0 collisions=0",
+        "attempted_slot": 514,
+        "attempted_model_rpm": 23.821,
+        "last_complete_row": {
+          "rpm": 70.351,
+          "cd": 160,
+          "diff": -0.7904,
+          "b6": true,
+          "map25": false,
+          "map87": true,
+          "maf": 0,
+          "pos": 0.21959418708329695,
+          "h2": 0.8952,
+          "h3": 0.1048
+        }
+      },
+      "replay_equal_except_passive_X": true,
+      "first_F802": {
+        "slot": 223,
+        "rpm": 165.037,
+        "ecu_rpm": 160
+      }
+    }
+  ],
+  "same_rpm_with_sham_MAF": {
+    "rpm": 501.04857,
+    "cd": 485.71429,
+    "h2": 0.55335,
+    "h3": 0.44665,
+    "diff": -0.1067,
+    "maf": 166.14286,
+    "off": "OFF 788 378240006",
+    "tape_sha256": "33d4b6ce2b8793a832a34c50e6d60e3ce20214279d42b91729addffe07e127f0",
+    "windows": 7,
+    "b6": 7,
+    "map25": 7,
+    "map87": 0,
+    "replay_equal_except_passive_X": true
+  }
+}

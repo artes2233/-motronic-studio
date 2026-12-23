@@ -1,0 +1,27 @@
+name: Studio 2 DME31 diagnostics window
+on:
+  push:
+    branches: [dot/studio-v2-dme31-panel]
+    paths: [studio/v2/**, .github/workflows/studio-v2-dme31.yml]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: studio/v2
+        shell: cmd
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Compile production and fixture hosts
+        run: call Build.cmd test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Studio2-dme31-host
+          path: studio/v2/MotronicStudio2.exe
+          if-no-files-found: error
+          retention-days: 14

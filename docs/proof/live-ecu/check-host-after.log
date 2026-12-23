@@ -1,0 +1,229 @@
++ knowledge/kb44 /root/.local/bin/python3.12 -B test_catalog.py
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.007s
+
+OK
++ studio/p01_session /root/.local/bin/python3.12 -I -B tests/test_cpu.py
+PASS inclusive TTL, fresh R3 input 953f625192fcc08cb00209e5c84e8fcf
+REJECT run_id FOREIGN_SOURCE
+REJECT source FOREIGN_SOURCE
+REJECT native_ecu FOREIGN_SOURCE
+REJECT model_tick_hz NOT_EXACT_NEXT_SLOT
+REJECT model_sample_tick NOT_EXACT_NEXT_SLOT
+REJECT model_input_tick NOT_EXACT_NEXT_SLOT
+REJECT model_sample_tick NOT_EXACT_NEXT_SLOT
+REJECT slot INVALID_COORDINATE
+REJECT input_rev INVALID_COORDINATE
+REJECT last_apply.run_id RECEIPT_MISMATCH
+REJECT last_apply.value RECEIPT_MISMATCH
+REJECT last_apply.sequence RECEIPT_MISMATCH
+REJECT last_apply.applied_monotonic_ns TIME_ORDER
+REJECT readings.engine_rpm_model NON_NUMERIC_READING
+REJECT readings.intake_mux0_raw10 RAW10_RANGE
+REJECT controls.load_pct CONTROLS_MISMATCH
+REJECT last_apply UNBOUND_RECEIPT
+REJECT readings INCOMPLETE_SAMPLE
+REJECT readings.intake_air_model_c AIR_NOT_APPLIED
+REJECT observed_monotonic_ns NO_FRESH
+PASS 21 negative checks including TTL+1ns
++ studio/p01_session /root/.local/bin/python3.12 -I -B tests/test_http.py /tmp/motronic-tfkiysmd/p01
+Actual HTTP server 127.0.0.1:36493 Linux x86_64 3.12.16
+PASS first model run d60b9833512ae1371d37bae0a66de5aa [(0, 2000000, 810.552, 728), (2000000, 4000000, 806.41, 728), (8000000, 10000000, 809.732, 924)]
+PASS expiry, repeat, overlap, run isolation, concurrent consumption and close
+PASS client, reverse order, explicit return 20 C/0%, close clears client
+logged HTTP request counts (separate client not counted) {409: 17, 403: 2, 400: 4, 404: 1, 201: 3, 200: 21, 202: 5}
++ studio/p01_session /root/.local/bin/python3.12 -I -B tests/verify_results.py /tmp/motronic-tfkiysmd/p01
+{
+  "status": "VERIFIED_HOST",
+  "logged_http": 53,
+  "verified_math_samples": 8,
+  "profile": "BLOCKED_NATIVE_PROFILE",
+  "native_sessions": 0,
+  "checks": [
+    {
+      "run_id": "d60b9833512ae1371d37bae0a66de5aa",
+      "observations": [
+        {
+          "rev": 0,
+          "apply_tick": null,
+          "tick": 2000000,
+          "rpm": 810.552,
+          "mux0": 728,
+          "controls": {
+            "air_c": 20,
+            "ignition_on": true,
+            "load_pct": 0,
+            "starter_on": false,
+            "throttle_pct": 0
+          },
+          "previous_controls_math_only": null
+        },
+        {
+          "rev": 1,
+          "apply_tick": 2000000,
+          "tick": 4000000,
+          "rpm": 806.41,
+          "mux0": 728,
+          "controls": {
+            "air_c": 20,
+            "ignition_on": true,
+            "load_pct": 25,
+            "starter_on": false,
+            "throttle_pct": 0
+          },
+          "previous_controls_math_only": {
+            "engine_rpm_model": 814.36,
+            "intake_air_model_c": 20,
+            "intake_mux0_raw10": 728,
+            "coolant_model_c": 87.824,
+            "coolant_mux1_raw10": 212,
+            "throttle_adc2_raw10": 0,
+            "running_model": true
+          }
+        },
+        {
+          "rev": 2,
+          "apply_tick": 8000000,
+          "tick": 10000000,
+          "rpm": 809.732,
+          "mux0": 924,
+          "controls": {
+            "air_c": -10,
+            "ignition_on": true,
+            "load_pct": 25,
+            "starter_on": false,
+            "throttle_pct": 0
+          },
+          "previous_controls_math_only": {
+            "engine_rpm_model": 809.732,
+            "intake_air_model_c": 20,
+            "intake_mux0_raw10": 728,
+            "coolant_model_c": 87.582,
+            "coolant_mux1_raw10": 212,
+            "throttle_adc2_raw10": 0,
+            "running_model": true
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "9cadc63f0c83653a57da31c5bf8b170e",
+      "observations": [
+        {
+          "rev": 0,
+          "apply_tick": null,
+          "tick": 2000000,
+          "rpm": 810.552,
+          "mux0": 728,
+          "controls": {
+            "load_pct": 0,
+            "air_c": 20,
+            "throttle_pct": 0,
+            "starter_on": false,
+            "ignition_on": true
+          },
+          "previous_controls_math_only": null
+        },
+        {
+          "rev": 1,
+          "apply_tick": 2000000,
+          "tick": 4000000,
+          "rpm": 814.36,
+          "mux0": 924,
+          "controls": {
+            "load_pct": 0,
+            "air_c": -10,
+            "throttle_pct": 0,
+            "starter_on": false,
+            "ignition_on": true
+          },
+          "previous_controls_math_only": {
+            "engine_rpm_model": 814.36,
+            "intake_air_model_c": 20,
+            "intake_mux0_raw10": 728,
+            "coolant_model_c": 87.824,
+            "coolant_mux1_raw10": 212,
+            "throttle_adc2_raw10": 0,
+            "running_model": true
+          }
+        },
+        {
+          "rev": 2,
+          "apply_tick": 4000000,
+          "tick": 6000000,
+          "rpm": 809.29,
+          "mux0": 924,
+          "controls": {
+            "load_pct": 25,
+            "air_c": -10,
+            "throttle_pct": 0,
+            "starter_on": false,
+            "ignition_on": true
+          },
+          "previous_controls_math_only": {
+            "engine_rpm_model": 824.536,
+            "intake_air_model_c": -10,
+            "intake_mux0_raw10": 924,
+            "coolant_model_c": 87.619,
+            "coolant_mux1_raw10": 212,
+            "throttle_adc2_raw10": 0,
+            "running_model": true
+          }
+        },
+        {
+          "rev": 3,
+          "apply_tick": 6000000,
+          "tick": 8000000,
+          "rpm": 810.391,
+          "mux0": 728,
+          "controls": {
+            "load_pct": 25,
+            "air_c": 20,
+            "throttle_pct": 0,
+            "starter_on": false,
+            "ignition_on": true
+          },
+          "previous_controls_math_only": {
+            "engine_rpm_model": 810.391,
+            "intake_air_model_c": -10,
+            "intake_mux0_raw10": 924,
+            "coolant_model_c": 87.481,
+            "coolant_mux1_raw10": 216,
+            "throttle_adc2_raw10": 0,
+            "running_model": true
+          }
+        },
+        {
+          "rev": 4,
+          "apply_tick": 8000000,
+          "tick": 10000000,
+          "rpm": 833.243,
+          "mux0": 728,
+          "controls": {
+            "load_pct": 0,
+            "air_c": 20,
+            "throttle_pct": 0,
+            "starter_on": false,
+            "ignition_on": true
+          },
+          "previous_controls_math_only": {
+            "engine_rpm_model": 809.555,
+            "intake_air_model_c": 20,
+            "intake_mux0_raw10": 728,
+            "coolant_model_c": 87.464,
+            "coolant_mux1_raw10": 216,
+            "throttle_adc2_raw10": 0,
+            "running_model": true
+          }
+        }
+      ]
+    }
+  ]
+}
++ studio/b25_contract_fixture /root/.local/bin/python3.12 -B qa_http_contract.py --out /tmp/motronic-tfkiysmd/fixture
+PASS_APP_CONTRACT_STUB_ONLY: 10 groups, 128 HTTP POST, four inputs, 36 synthetic replies in two A/B/A, close NO_FRESH
+Native: BLOCKED_NATIVE_PROFILE (0 starts); 10 rejected reply fixtures; GUI NOT_RUN
++ studio/m50b25_reference node assess.test.mjs
+{"status":"PASS_SYNTHETIC_ONLY","passed":10,"checks":["synthetic positive","RPM_MODEL_COMPUTED","RPM_TARGET","self-issued receipt","same capture","extra field","wrong markers","one missing sample","wrong time scale","sample jitter"],"real_runs":0}
+PASS: offline checks only. No native ECU or GUI exercised.

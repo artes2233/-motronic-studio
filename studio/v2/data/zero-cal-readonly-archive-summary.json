@@ -1,0 +1,24 @@
+{
+  "schema": "studio-zero-cal-archive-summary/v1",
+  "source": "ARCHIVE",
+  "runtime": "UNAVAILABLE",
+  "profile": "ZERO_CAL_14400",
+  "modelClockHz": 8000000,
+  "archiveSha256": "df6d568bd8e8c0495afd63ef32656b5a4012771b13ca51817c5483ea62c721a7",
+  "runs": [
+    {
+      "profile": "ZERO_CAL_14400_CADENCE_PROBE",
+      "namedRpm": 2,
+      "namedCoolant": 2,
+      "modelSeconds": 2.777743,
+      "archivedOff": true
+    },
+    {
+      "profile": "ZERO_CAL_14400_VIRTUAL_DME31_60S",
+      "namedRpm": 48,
+      "namedCoolant": 48,
+      "modelSeconds": 62.576298,
+      "archivedOff": true
+    }
+  ]
+}

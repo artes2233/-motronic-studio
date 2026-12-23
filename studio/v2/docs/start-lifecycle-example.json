@@ -1,0 +1,139 @@
+{
+  "scope": "deterministic standalone lifecycle, not a stock ECU test",
+  "cold": {
+    "firstFire": 0.815,
+    "samples": [
+      {
+        "t": 0.1,
+        "rpm": 150.9,
+        "clt": -20,
+        "starter": true,
+        "stage": "cranking"
+      },
+      {
+        "t": 0.5,
+        "rpm": 254.6,
+        "clt": -20,
+        "starter": true,
+        "stage": "cranking"
+      },
+      {
+        "t": 1,
+        "rpm": 619.7,
+        "clt": -19.99,
+        "starter": false,
+        "stage": "first-fire"
+      },
+      {
+        "t": 2,
+        "rpm": 1111.2,
+        "clt": -19.94,
+        "starter": false,
+        "stage": "running"
+      },
+      {
+        "t": 5,
+        "rpm": 1143,
+        "clt": -19.79,
+        "starter": false,
+        "stage": "warming"
+      },
+      {
+        "t": 10,
+        "rpm": 1145.4,
+        "clt": -19.54,
+        "starter": false,
+        "stage": "warming"
+      },
+      {
+        "t": 60,
+        "rpm": 1150.6,
+        "clt": -17.01,
+        "starter": false,
+        "stage": "warming"
+      },
+      {
+        "t": 180,
+        "rpm": 1167.5,
+        "clt": -10.98,
+        "starter": false,
+        "stage": "warming"
+      },
+      {
+        "t": 600,
+        "rpm": 1224,
+        "clt": 9.7,
+        "starter": false,
+        "stage": "warming"
+      }
+    ]
+  },
+  "warm": {
+    "firstFire": 0.46,
+    "samples": [
+      {
+        "t": 0.1,
+        "rpm": 168.6,
+        "clt": 82,
+        "starter": true,
+        "stage": "cranking"
+      },
+      {
+        "t": 0.5,
+        "rpm": 381.4,
+        "clt": 81.99,
+        "starter": true,
+        "stage": "first-fire"
+      },
+      {
+        "t": 1,
+        "rpm": 954.8,
+        "clt": 82,
+        "starter": false,
+        "stage": "running"
+      },
+      {
+        "t": 2,
+        "rpm": 1142.2,
+        "clt": 82.02,
+        "starter": false,
+        "stage": "running"
+      },
+      {
+        "t": 5,
+        "rpm": 1162.1,
+        "clt": 82.09,
+        "starter": false,
+        "stage": "running"
+      },
+      {
+        "t": 10,
+        "rpm": 1162.8,
+        "clt": 82.2,
+        "starter": false,
+        "stage": "running"
+      },
+      {
+        "t": 60,
+        "rpm": 1161.5,
+        "clt": 83.19,
+        "starter": false,
+        "stage": "running"
+      },
+      {
+        "t": 180,
+        "rpm": 1163.3,
+        "clt": 84.81,
+        "starter": false,
+        "stage": "running"
+      },
+      {
+        "t": 600,
+        "rpm": 1162.8,
+        "clt": 86.62,
+        "starter": false,
+        "stage": "running"
+      }
+    ]
+  }
+}

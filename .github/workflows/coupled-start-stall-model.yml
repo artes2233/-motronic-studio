@@ -1,0 +1,28 @@
+name: Coupled Start/Stall Model
+on:
+  push:
+    branches: [dot/engine-feedback-start-stall]
+permissions:
+  contents: read
+jobs:
+  windows-application-model:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Compile desktop model and run ROM-independent coast and fuel regression
+        shell: pwsh
+        working-directory: studio/v2
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          foreach ($test in @('CoupledStartStallModelTest','EngineCouplingTest')) {
+            $src = (Resolve-Path "tests/$test.cs").Path
+            $exe = Join-Path $env:RUNNER_TEMP "$test.exe"
+            & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe "/main:MotronicNative.$test" "/out:$exe" $sources $src
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & $exe
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

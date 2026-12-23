@@ -1,0 +1,11 @@
+const f=document.createElement('iframe');document.body.append(f); f.onload=()=>{try{const d=f.contentDocument;const $=s=>d.querySelector(s), all=s=>[...d.querySelectorAll(s)], count=()=>all('article').filter(a=>!a.hidden).length;let passed=[];function ck(name,bool){if(!bool)throw new Error(name);passed.push(name);}
+const sr=s=>{let q=$('#q');q.value=s;q.dispatchEvent(new Event('input'));},choose=s=>{let q=$('#kind');q.value=s;q.dispatchEvent(new Event('change'));};
+ck('99 unique structural cards',count()===99&&new Set(all('article').map(x=>x.id)).size===99);
+ck('all units unknown; no editable cell',all('.units').every(e=>e.textContent==='Не установлены.')&&!$('article input,article button,article textarea,article select,article [contenteditable]'));
+sr('EVAP');let r=$('#mF838');ck('EVAP XDF only, Q raw trace isolated',!r.hidden&&r.querySelector('.candidates').textContent.includes('EVAP')&&!r.querySelector('.digital').textContent.includes('EVAP')&&r.querySelector('.digital').textContent.includes('255 → 111 RAW'));
+sr('');choose('none');ck('F8C4 sole unmatched map with digital evidence',count()===1&&!$('#mF8C4').hidden&&$('#mF8C4 .digital').textContent.includes('накоплении'));
+choose('');sr('0xF425');ck('F425 scale only a label, no measured angle',count()===1&&!$('#mF425').hidden&&$('#mF425 .candidates').textContent.includes('0.75')&&$('#mF425 .digital').textContent.includes('не конечный угол')&&$('#mF425 .units').textContent==='Не установлены.');
+sr('F043');ck('F043 digital injection, no enrichment claim',count()===1&&!$('#mF043').hidden&&$('#mF043 .digital').textContent.includes('Конкретный переходный режим не установлен'));
+sr('');choose('role');ck('8 reviewed digital trails',count()===8);sr('no-such-label');ck('empty state hides stale card',count()===0&&!$('#empty').hidden);$('#clear').click();ck('reset restores all 99',count()===99&&$('#empty').hidden);
+document.querySelector('#result').textContent='PASS '+passed.length+' :: '+passed.join(' | ');}
+catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}};f.srcdoc=new TextDecoder().decode(Uint8Array.from(atob(document.querySelector('#data').textContent),c=>c.charCodeAt(0)));

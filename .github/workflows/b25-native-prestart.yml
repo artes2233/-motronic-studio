@@ -1,0 +1,36 @@
+name: Alpha 6 B25 prestart source checks
+on:
+  push:
+    branches: [dot/b25-native-prestart-temperature, dot/qa-b25-prestart-integration, dot/studio-dis-logger-mixture-integration]
+permissions:
+  contents: read
+jobs:
+  source-tests:
+    runs-on: windows-2022
+    timeout-minutes: 9
+    defaults:
+      run:
+        working-directory: studio/v2
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: TypeScript and app DTO contract
+        run: |
+          cd editor
+          npm install --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ../tests/b25_prestart_contract.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile host source and verify preparing the existing model
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          $test = (Resolve-Path tests/B25PrestartTest.cs).Path
+          & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.B25PrestartTest /out:B25PrestartTest.exe @sources $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./B25PrestartTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

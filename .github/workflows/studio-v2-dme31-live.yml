@@ -1,0 +1,32 @@
+name: Studio 2 DME31 named session build
+on:
+  push:
+    branches: [dot/studio-v2-dme31-session]
+    paths: [studio/v2/**, .github/workflows/studio-v2-dme31-live.yml]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: studio/v2
+        shell: cmd
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Compile production and fixture hosts
+        run: call Build.cmd test
+      - name: Compile native smoke harness (private pinned assets needed to run)
+        run: |
+          "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /optimize+ /platform:x64 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.NamedWinSmoke /out:NamedWinSmoke.exe host\*.cs tests\NamedWinSmoke.cs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Studio2-dme31-named-host
+          path: |
+            studio/v2/MotronicStudio2.exe
+            studio/v2/NamedWinSmoke.exe
+          if-no-files-found: error
+          retention-days: 14

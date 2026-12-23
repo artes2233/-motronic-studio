@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import {createHash} from 'node:crypto'
+import {readFile} from 'node:fs/promises'
+import {mslDemo,mslDemoContract} from '../offline/autotune/msl-demo.mjs'
+const require=createRequire(import.meta.url)
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright')
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true})
+try{
+ const page=await browser.newPage({viewport:{width:1520,height:960},acceptDownloads:true})
+ page.setDefaultTimeout(60_000)
+ const errors=[],requests=[]
+ page.on('pageerror',error=>errors.push(error.message))
+ page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
+ await page.goto(new URL('../Studio.html',import.meta.url).href)
+ await page.getByRole('button',{name:'← Карты',exact:true}).click()
+ await page.getByRole('button',{name:'AutoTune',exact:true}).click()
+ const d=page.getByRole('dialog',{name:'Поправки по смеси'})
+ const click=label=>d.getByRole('button',{name:label,exact:true}).click()
+ await click('Внешний MSL · ШДК')
+ await d.getByText('Карты предложений пока нет',{exact:true}).waitFor()
+ const upload=async (label,filename,text,mimeType)=>{
+  const chooser=page.waitForEvent('filechooser')
+  await click(label)
+  await (await chooser).setFiles({name:filename,mimeType,buffer:Buffer.from(text)})
+ }
+ const reportFile=async (label,name)=>{
+  const dl=page.waitForEvent('download')
+  await click(label)
+  const file=await dl
+  assert.equal(file.suggestedFilename(),name)
+  return readFile(await file.path(),'utf8')
+ }
+ const txt=mslDemo(),digest=createHash('sha256').update(txt).digest('hex')
+ await upload('Открыть MSL','controlled.synthetic.msl',txt,'text/plain')
+ await d.getByText(/controlled\.synthetic\.msl · 121 записей · Time s/).waitFor()
+ assert.ok(await d.getByRole('button',{name:'Рассчитать предложения'}).isDisabled())
+ const template=JSON.parse(await reportFile('Шаблон контракта','wideband-msl-contract-template.json'))
+ assert.equal(template.logSha256,digest);assert.equal(template.capture.origin,'');assert.equal(template.columns.signal,'')
+ const meta=mslDemoContract(digest)
+ await upload('Открыть контракт JSON','wrong-hash.json',JSON.stringify({...meta,logSha256:'a'.repeat(64)}),'application/json')
+ await d.getByText(/Контракт: wrong-hash\.json/).waitFor()
+ await click('Рассчитать предложения')
+ await d.getByRole('alert').filter({hasText:'SHA-256 MSL не совпадает'}).waitFor()
+ const dishonest={...meta,capture:{...meta.capture,origin:'MEASURED_WIDEBAND_DECLARED'}}
+ await upload('Открыть контракт JSON','false-origin.json',JSON.stringify(dishonest),'application/json')
+ await d.getByText(/Контракт: false-origin\.json/).waitFor()
+ await click('Рассчитать предложения')
+ await d.getByRole('alert').filter({hasText:'нельзя выдать за измерение'}).waitFor()
+ await upload('Открыть контракт JSON','usable-contract.json',JSON.stringify(meta),'application/json')
+ await d.getByText(/Контракт: usable-contract\.json/).waitFor()
+ await click('Рассчитать предложения')
+ await d.getByText('Синтетика · не замер',{exact:true}).waitFor()
+ await d.getByText(/29 принято · 92 отброшено/).waitFor()
+ await d.getByText(/AFR 14,3.*AFR 14,7.*расчёт в λ/).waitFor()
+ await click('Ячейка 2:2 · -4,44%')
+ await d.getByText(/Факт λ 0,86 · цель λ 0,9/).waitFor()
+ assert.match(await d.locator('[aria-label="Метрики ячейки MSL"]').innerText(),/12 зам\..*посещений 2/s)
+ await click('Ячейка 1:1 · +5%')
+ await d.getByText(/Ограничено ±5%/).waitFor()
+ if(process.env.MSL_SCREENSHOT)await page.screenshot({path:process.env.MSL_SCREENSHOT})
+ const saved=await reportFile('Сохранить проектный отчёт','wideband-msl-project.json'),report=JSON.parse(saved)
+ assert.equal(report.schema,'motronic.mixture.msl-project.v1');assert.ok(report.proposalOnly);assert.equal(report.applied,false)
+ assert.equal(report.evidence.origin,'SYNTHETIC_FIXTURE');assert.equal(report.evidence.logSha256,digest)
+ assert.deepEqual(report.cells.map(x=>x.correctionPct),[5,null,null,-4.444444])
+ assert.ok(!saved.includes('Ignored channel')&&!saved.includes('controlled.synthetic.msl'))
+ await click('Очистить MSL')
+ await d.getByText('Карты предложений пока нет',{exact:true}).waitFor()
+ await upload('Открыть проектный отчёт','copied-project.json',saved,'application/json')
+ await d.getByText(/Загруженный проектный отчёт · не пересчитан/).waitFor()
+ await d.getByRole('button',{name:'Ячейка 2:2 · -4,44%',exact:true}).waitFor()
+ assert.deepEqual(JSON.parse(await reportFile('Сохранить проектный отчёт','wideband-msl-project.json')),report)
+ await click('Архив виртуального прогона')
+ await d.getByRole('button',{name:'Открыть архив JSON',exact:true}).waitFor()
+ assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
+ console.log('Chromium '+browser.version()+': native MSL file chooser, contract template/digest, wrong source refusals, units, grid and metrics, project download/reopen without raw rows, 0 HTTP/errors: PASS')
+}finally{await browser.close()}

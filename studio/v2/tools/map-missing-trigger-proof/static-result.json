@@ -1,0 +1,76 @@
+{
+  "schema": "motronic-b25-missing-trigger-proof/v1",
+  "scope": "STATIC_STOCK_PREDICATES_NO_NEW_GUEST_READS",
+  "exactProfiles": {
+    "romSha": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
+    "maskSha": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
+    "bootSha": "416c503e269afee9b76a0995add82b8be6dce378fbaf6ba2fc8c5375ad69eb83",
+    "workerSourceSha": {
+      "engine.cpp": "02bdac60aa7f5868f48db1635f069a82723d7b9b171ecc95e73121eece016614",
+      "board.inc": "be8e890258c30f22ccb1c39e6b39eaaed11d096be520ddccfc195ab9ce88cbd3",
+      "core58.inc": "ff3bdd1aa81849c1085cc6058dabd091831ed141f357e1c5eb6fe8afab39de0f"
+    }
+  },
+  "catalog": [
+    {
+      "map": 7,
+      "tag": "EF58",
+      "vector": "81F4"
+    },
+    {
+      "map": 12,
+      "tag": "EFAA",
+      "vector": "81FE"
+    },
+    {
+      "map": 23,
+      "tag": "F0A7",
+      "vector": "8220"
+    },
+    {
+      "map": 24,
+      "tag": "F0B1",
+      "vector": "8222"
+    },
+    {
+      "map": 31,
+      "tag": "F1F6",
+      "vector": "8230"
+    },
+    {
+      "map": 32,
+      "tag": "F200",
+      "vector": "8234"
+    },
+    {
+      "map": 56,
+      "tag": "F3A1",
+      "vector": "8250"
+    },
+    {
+      "map": 77,
+      "tag": "F742",
+      "vector": "82A2"
+    },
+    {
+      "map": 88,
+      "tag": "F806",
+      "vector": "82B8"
+    },
+    {
+      "map": 91,
+      "tag": "F824",
+      "vector": "82BE"
+    }
+  ],
+  "selectionFacts": {
+    "map7ConfigurationDisabled": true,
+    "map12UnsignedThreshold": 6,
+    "hotBitStrictUnsignedD4Threshold": 237,
+    "stockRxDerivedR9EBit4": true,
+    "stockRxDerivedR9FBit0": false,
+    "stockRxDerivedR9EBit7": true,
+    "periodicScannedSelectorR9EBit6BeforeD335": true
+  },
+  "result": "PASS exact static anchors and profile; not a new read, not a physical interpretation, no overrides"
+}

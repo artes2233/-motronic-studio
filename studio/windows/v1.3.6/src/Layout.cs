@@ -68,15 +68,15 @@ internal sealed partial class Studio : Form {
  }
  MenuStrip BuildMenu(){
   var bar=new MenuStrip{BackColor=Color.White,Margin=new Padding(0),Dock=DockStyle.Fill};
-  bar.Items.Add(Group("Проект",MI("Открыть BIN…",ChooseBin),MI("Сравнить с BIN…",ChooseBase),MI("Проверить профиль",CheckStock),MI("Выход",Close)));
+  bar.Items.Add(Group("Проект",MI("Открыть BIN…",ChooseBin),MI("Сравнить с BIN…",ChooseBase),MI("Байты BIN…",ShowRawBin),MI("Проверить профиль",CheckStock),MI("Выход",Close)));
   bar.Items.Add(Group("Правка",MI("Учебная карта",ShowDraft),MI("Отменить",()=>{if(Draft.Undo())RefreshMap();}),MI("Повторить",()=>{if(Draft.Redo())RefreshMap();}),MI("Сохранить учебный черновик…",SaveDraft)));
   bar.Items.Add(Group("Вид",MI("Таблица",()=>SetMode("grid")),MI("Срезы",()=>SetMode("2d")),MI("Поверхность",()=>SetMode("3d")),MI("Разница",()=>SetMode("delta")),MI("Поиск",()=>search.Focus())));
   bar.Items.Add(Group("Сеанс",MI("Показать стенд и F0FC",FocusSession),MI("Подключить файл потока…",ChooseStream),MI("Открыть архив…",ChooseArchive),MI("Добавить архив сравнения…",ChooseReference),MI("Экспорт CSV…",SaveCsv),MI("Отсоединить",Detach)));
-  bar.Items.Add(Group("Стенд",MI("Карты VM · непрерывное чтение",OpenMonitor),MI("Виртуальный двигатель",()=>ShowIntegratedStand(0)),MI("Поток данных",()=>ShowIntegratedStand(1)),MI("Ведомая диагностика",()=>ShowIntegratedStand(2)),MI("Режим 1.2 / резерв",()=>ShowManual(true)),MI("Готовые сценарии",OpenBench),MI("История ошибок",()=>MotronicArchive.Dot51History.OpenWindow(this)),
+  bar.Items.Add(Group("Стенд",MI("Карты VM · чтения карт",OpenMonitor),MI("Виртуальный двигатель · модель и диагностика",()=>ShowIntegratedStand(0)),MI("Поток данных",()=>ShowIntegratedStand(1)),MI("Ведомая диагностика",()=>ShowIntegratedStand(2)),MI("Режим 1.2 / резерв",()=>ShowManual(true)),MI("Готовые сценарии",OpenBench),MI("История ошибок",()=>MotronicArchive.Dot51History.OpenWindow(this)),
    Unavailable("Чтение и очистка неисправностей"),Unavailable("Тесты исполнительных механизмов"),Unavailable("Сброс адаптаций"),Unavailable("Комплектация и кодирование")));
 
   bar.Items.Add(BuildMapTraceMenu());
-  bar.Items.Add(Group("Справка",MI("О приложении",()=>MessageBox.Show(this,"Нативное приложение Windows. Стоковый BIN: только чтение.\nИсточник DME31: проверенный виртуальный R3; это не физический ADS и не полный BMW DIS.","Motronic Studio"))));
+  bar.Items.Add(Group("Справка",MI("Экспорт справочника KB44 · B25 / 951…",ExportKb44Reference),MI("О приложении",()=>MessageBox.Show(this,"Нативное приложение Windows. Стоковый BIN: только чтение.\nИсточник DME31: проверенный виртуальный R3; это не физический ADS и не полный BMW DIS.","Motronic Studio"))));
   return bar;
  }
  ToolStripMenuItem Group(string text,params ToolStripItem[] children){var p=new ToolStripMenuItem(text);p.DropDownItems.AddRange(children);return p;}

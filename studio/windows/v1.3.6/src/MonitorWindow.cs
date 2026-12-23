@@ -10,7 +10,9 @@ namespace MotronicNative {
 internal sealed partial class Studio {
  void OpenMonitor(){
   Data.Need(!StandRunning&&(workerTask==null||workerTask.IsCompleted),"Завершите предыдущий сеанс");
-  Data.Need(mapReadIndex!=null&&mapReadIndex.VerifyB25(Stock),"Откройте data/7951-stock.bin");
+  StandRuntimeAdmission.Require(root,StudioRuntimeMode.MapsVm,Stock==null);
+  Data.Need(mapReadIndex!=null,"data/tracker/body-index.csv: индекс карт отсутствует или не совпал с выпуском");
+  Data.Need(Stock!=null&&mapReadIndex.VerifyB25(Stock),"Карты VM: откройте точный B25 (data/7951-stock.bin)");
   if(isolatedProfile==null){
    if(MessageBox.Show(this,"Создать временный профиль Windows без сети для виртуального 405? При выходе из Studio профиль будет удалён.","Виртуальный стенд B25",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
    isolatedProfile=new R3SandboxProfile();ProfileReceipt=isolatedProfile.Receipt;ProfileCleaned=false;
@@ -46,6 +48,7 @@ internal sealed class MonitorWindow : Form {
  readonly ListView maps=new ListView{View=System.Windows.Forms.View.Details,Dock=DockStyle.Fill,FullRowSelect=true,HideSelection=false,MultiSelect=false,HeaderStyle=ColumnHeaderStyle.Nonclickable};
  readonly ListBox log=new ListBox{Dock=DockStyle.Fill,IntegralHeight=false,Font=new Font("Consolas",10)};
  readonly Label summary=Band(),ram=Band(),caption=Band(),detail=Band(),footer=Band();
+ readonly Label historyLabel=Band();
  readonly CellCanvas canvas=new CellCanvas();
  readonly Button power=new Button{Text="Зажигание ВКЛ",Width=148,Height=32},starter=new Button{Text="Стартер",Width=86,Height=32};
  readonly CheckBox follow=new CheckBox{Text="Автовыбор",AutoSize=true,Checked=true,Margin=new Padding(10,9,0,0)},active=new CheckBox{Text="Только активные",AutoSize=true,Checked=true,Margin=new Padding(12,9,0,0)};
@@ -82,7 +85,7 @@ internal sealed class MonitorWindow : Form {
   maps.Resize+=(o,e)=>{int w=Math.Max(57,(maps.ClientSize.Width-24)/5);foreach(ColumnHeader c in maps.Columns)c.Width=w;};
   left.Controls.Add(maps,0,1);maps.Click+=(o,e)=>{if(maps.SelectedItems.Count>0)Pin((int)maps.SelectedItems[0].Tag);};
   right.Controls.Add(caption,0,0);right.Controls.Add(canvas,0,1);right.Controls.Add(detail,0,2);
-  var hlog=Band();hlog.Text="История  ·  до 200 записей  /  последняя ячейка каждой карты за 40 мс";
+  var hlog=historyLabel;hlog.Text="История  ·  до 200 записей  /  последняя ячейка каждой карты за 40 мс";
   right.Controls.Add(hlog,0,3);right.Controls.Add(log,0,4);
   main.Controls.Add(footer,0,4);
   power.Click+=(o,e)=>{if(work!=null&&!work.IsCompleted){Session.Stop=true;Render();}else BeginRun();};
@@ -92,17 +95,17 @@ internal sealed class MonitorWindow : Form {
   FormClosed+=(o,e)=>timer.Dispose();
   if(profile!=null)Shown+=(o,e)=>{BeginRun();timer.Start();};
  }
- void ApplyInputs(){if(Session!=null){Session.Pedal=(int)pedal.Value;Session.Load=(int)load.Value;Session.Intake=(int)air.Value;}}
+ void ApplyInputs(){if(Session!=null){Session.UiPedal((int)pedal.Value);Session.Load=(int)load.Value;Session.Intake=(int)air.Value;}}
  void BeginRun(){
   if(cancel!=null)cancel.Dispose();cancel=new CancellationTokenSource();
   var token=cancel.Token;pedal.Value=0;lastSwitch=-1;
-  var run=new MapMonitor(stock,index);Session=run;ApplyInputs();Render();
+  if(Session!=null)Session.DisposeReceipt();var run=new MapMonitor(stock,index);Session=run;ApplyInputs();Render();
   work=Task.Factory.StartNew(()=>run.Run(root,profile,token),CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
  }
  void Finish(){
   timer.Stop();if(Session!=null)Session.Stop=true;
   if(work!=null&&!work.Wait(1200)){cancel.Cancel();work.Wait();}
-  if(cancel!=null)cancel.Dispose();
+  if(Session!=null){Render();Session.DisposeReceipt();}if(cancel!=null)cancel.Dispose();
  }
  internal void Pin(int id){follow.Checked=false;chosen=id;Render();}
  internal void Render(){
@@ -137,6 +140,7 @@ internal sealed class MonitorWindow : Form {
   log.BeginUpdate();log.Items.Clear();
   foreach(var h in v.History)log.Items.Add(String.Format("{0,9:F3} с    {1}    PC {2:X4}    {3:X4}    RAW {4,3}    ×{5}",h.Tick/8e6,stock.Maps[h.Id-1].Address,h.PC,h.Address,h.Raw,h.Count));
   if(log.Items.Count>top)log.TopIndex=top;log.EndUpdate();
+  Session.UiFrame(v,canvas.Hit,log.Items.Count,!ram.Text.EndsWith("—",StringComparison.Ordinal),maps.Items.Cast<ListViewItem>().Any(x=>x.SubItems[3].Text!="—"),historyLabel.Text.StartsWith("История",StringComparison.Ordinal));
   footer.Text="Сеанс "+Session.Id.Substring(0,8)+"     •     Выберите строку для фиксации карты. Жёлтая ячейка показывает последнее чтение байта. Влияние на выход ЭБУ не проверяется.";
  }
 }

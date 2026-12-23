@@ -1,0 +1,57 @@
+.dme31 .dme31Nav{flex-wrap:wrap;row-gap:.4rem}
+.dme31 code{overflow-wrap:anywhere}
+.dme31Status{padding:.6rem .8rem;border-left:3px solid #dfb975;background:#192332}
+.dme31Status[data-source=MODEL],.dme31Status[data-source=ARCHIVE]{border-color:#60a8d7}
+.dme31Status[data-source=DME31_VM]{border-color:#4bcbb0}
+.dme31Functions{max-height:39svh;overflow:auto}
+.dme31 table{border-collapse:collapse;width:100%}
+.dme31 th,.dme31 td{text-align:left;padding:.35rem .45rem;vertical-align:top;border-bottom:1px solid #293649}
+.dme31 th{color:#b9cfdd}
+.dme31Detail{margin-top:.6rem;padding:.45rem .65rem;border:1px solid #43566b}
+.dme31Detail dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.3rem .8rem}
+.dme31Detail dd{margin:0;overflow-wrap:anywhere}
+.dme31SessionHead{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;padding:.7rem 0}
+.dme31SessionHead>div{flex:1 1 14rem}
+.dme31SessionHead h2,.dme31SessionHead p{margin:.15rem 0}
+.dme31Graph{display:block;width:min(100%,600px);height:125px;color:#4bcbb0;background:#15202e;border:1px solid #405266;margin:.65rem 0}
+.dme31 li{padding:.3rem}
+
+.disWindow.dialog{width:min(1160px,96vw);max-height:94vh;border:1px solid #778d9e;background:#cdd8df;color:#172d42;border-radius:5px;color-scheme:light}
+.disWindow .bar{background:#122c48;color:white}
+.disWindow .inside{padding:0;overflow:auto}
+.disWindow .dme31{background:#e8eef2;color:#1b3445;padding:0 18px 18px;min-height:min(520px,72vh);font:14px/1.38 "Segoe UI",Arial,sans-serif}
+.disWindow .dme31 :is(p,small,label,code,h2,h3,strong,li,dd,dt){color:inherit}
+.disWindow .dme31 h3{font-size:16px;color:#174677;margin:6px 0 10px}
+.disWindow .dme31 h2{font-size:17px}
+.disBanner{display:flex;align-items:center;gap:24px;margin:0 -18px 12px;background:#235384;color:white;padding:12px 18px;border-bottom:3px solid #e6ad3c}
+.disBanner strong{font-size:19px;letter-spacing:1px}.disBanner b{margin-left:auto}
+.disWindow .dme31 :is(button,input,select){background:#f8fafc;color:#19364f;border:1px solid #9aafbf;border-radius:3px;min-height:31px;padding:6px 11px;font-size:13px;height:auto}
+.disWindow .dme31 button:disabled{opacity:.52}
+.disWindow .dme31 button:hover:enabled{background:#e0efff;border-color:#3979ad}
+.disWindow .dme31 button[aria-pressed=true]{background:#215685;color:white;border-color:#164673;box-shadow:inset 0 -3px #f5c24d}
+.disWindow .dme31 button:focus-visible{outline:2px solid #e28900}
+.disWindow .dme31 button[aria-pressed=true]:hover{background:#1b507a}
+.disWindow .dme31Status{padding:9px 12px;background:#fff5de;border-color:#cc8f1f;margin:5px 0 12px}
+.disWindow .dme31Status[data-source=DME31_VM]{background:#d0f5e7;border-color:#108063}
+.disWindow .dme31 table{color:#183852;background:white;margin-top:12px;font-size:13px}
+.disWindow .dme31 th{background:#335873;color:#fff}
+.disWindow .dme31 td{border-color:#ccd9e2}
+.disWindow .dme31 tbody tr:nth-child(even){background:#edf4f8}
+.disWindow .dme31SessionHead{padding:12px 0 6px;font-size:12px}
+.disWork{display:grid;grid-template-columns:176px 1fr;gap:13px;align-items:start}
+.disWork .dme31Nav{display:grid;gap:5px;counter-reset:step}
+.disWork .dme31Nav button{display:flex;align-items:center;gap:9px;text-align:left;white-space:normal;font-weight:600;min-height:50px}
+.disWork .dme31Nav button:before{counter-increment:step;content:'0' counter(step);opacity:.73;font:13px Consolas,monospace}
+.disWindow .disWork .dme31Nav button[aria-pressed=true]{box-shadow:inset 4px 0 #f5c24d}
+.disBody{background:#fff;min-width:0;padding:15px;min-height:240px;border:1px solid #a7bcca}
+.disWindow .disValues{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:6px;margin:10px 0}
+.disWindow .disValues button{display:grid;justify-items:start;gap:2px;white-space:normal;text-align:left}
+.disValues b{font-size:23px;font-variant-numeric:tabular-nums}.disValues em{font:13px 'Segoe UI'}
+.disValues small{font-size:12px}
+.disWindow .dme31Graph{width:100%;height:auto;max-height:178px;background:#0f2633}
+@media(max-width:820px){.disWork{grid-template-columns:1fr}.disWork .dme31Nav{display:flex}.disBanner{flex-wrap:wrap;gap:6px}}
+
+.disWindow .disValues em{display:inline;background:none;color:inherit;padding:0;font:13px 'Segoe UI'}
+.disWindow .dme31 .dme31Nav button[aria-pressed=true]{background:#215685!important;color:white!important}
+.disWindow .dme31 .disValues{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:885px){.disWindow .dme31 .disValues{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace MotronicNative {
+internal sealed class NamedDiagPlant : INamedDiagPlant {
+ // Same warm illustrative Workbench model used by the independent Linux acceptance.
+ // None of the internal Ti, lambda, idle actuator or fuel-cut estimates is an ECU output.
+ internal const string UpstreamSha="4e99909f7adb90b305fbcc6de963439c8bc7df7b49d828e93d1b7d7c24299532";
+ public double Rpm {get;private set;} public double Ect{get;private set;}
+ public double Airflow{get;private set;} public double Torque{get;private set;}
+ internal double Ambient=20, Tps, MAFv=1.90, Ubatt=12.6, O2=.45, Afr=14.7, Iacv=75, Injector, Spark=10, Dwell=2.9,Time,IdleIntegral,Trim=1;
+ internal double TpsV {get{return ModelThrottle.Voltage(Tps);}}
+ internal bool Fan,FuelCut,Running;internal bool Ignition=true,Starter=false;
+ internal double Load=11;readonly int[] ntc;
+ internal NamedDiagPlant(int[] table){ntc=(int[])table.Clone();Rpm=900;Ect=82;}
+ static double Clamp(double v,double a,double b){return Math.Max(a,Math.Min(b,v));}
+ public void Set(int pedal,int intake){Data.Need(pedal>=0&&pedal<=100&&intake>=0&&intake<=50,"Вне модельных границ");Tps=pedal;Ambient=intake;}
+ internal void Step(double dt,double? verifiedSpark){
+  dt=Clamp(dt,.001,.1);Time+=dt;Running=Ignition&&Rpm>350;
+  double warm=Clamp((Ect-10)/60.0,0,1), target=1150*(1-warm)+850*warm, baseIacv=68*(1-warm)+28*warm,kick=0;
+  if(Running&&Tps<3){
+   double err=target-Rpm;IdleIntegral=Clamp(IdleIntegral+err*.28*dt,-25,62);
+   double anti=Rpm<680?35:Rpm<760?16:0;
+   Iacv=Clamp(baseIacv+err*.14+IdleIntegral+anti,12,98);kick=Clamp(err*.045,-4,14);
+  } else Iacv=Clamp(baseIacv+(Tps>25?12:0),12,98);
+  double area=.24*(Iacv/100.0)+.76*Math.Pow(Tps/100.0,1.35);
+  double rpmEff=Math.Max(Rpm,Starter?180:0),ve=.72+.16*Math.Min(1,rpmEff/4200)-.06*Math.Max(0,(rpmEff-5200)/1300);
+  double airTarget=.0020*rpmEff*(.06+.94*area)*ve*16;
+  if(Running||Starter)Airflow+=(airTarget-Airflow)*Math.Min(1,dt*10);else Airflow=0;
+  MAFv=Airflow>0?Clamp(1.90+.215*Math.Pow(Airflow,.515),1.90,5.05):1.90;
+  Spark=Clamp(9+Rpm/6500.0*24-Tps/100.0*6+(1-warm)*3+kick,4,40);
+  if(verifiedSpark.HasValue){Data.Need(verifiedSpark.Value>=4&&verifiedSpark.Value<=45,"УОЗ вне доказанного модельного диапазона");Spark=verifiedSpark.Value;}
+  Dwell=Clamp(2.7+(13.2-Ubatt)*.38,1.8,4.8);
+  FuelCut=!Ignition||(Running&&Tps<2&&Rpm>1800)||Rpm>=6500||(!Running&&!Starter);
+  double cold=1+.42*(1-warm),wot=1+(Tps>75?.14:0), airCyl=rpmEff>1?Airflow/Math.Max(rpmEff/120.0*6,1):0;
+  if(FuelCut){Injector=0;Afr=Running?22:14.7;}
+  else {
+   double targetAfr=14.7/Math.Max(.7,cold*wot*Trim);
+   Injector=Clamp((airCyl/targetAfr/(190.2*.745/60))*1000+.72+(13.8-Ubatt)*.08,1.2,24);
+   Afr+=(Clamp(targetAfr,11,18.5)-Afr)*Math.Min(1,dt*6);
+  }
+  var regulate=Running&&!FuelCut&&Ect>50&&Tps<75;
+  double o2Target;
+  if(FuelCut)o2Target=.07;
+  else if(regulate){
+   double hz=Clamp(.55+(Rpm-800)/3000,.55,2),dither=.28*Math.Sin(2*Math.PI*hz*Time);
+   o2Target=.49+.39*Math.Tanh((14.7-(Afr+dither))*5.8);Trim=Clamp(Trim+(.45-O2)*.04*dt,.85,1.15);
+  } else if(Tps>=75&&Running)o2Target=.88;
+  else if(Running)o2Target=Afr<14.2?.72:.52;
+  else o2Target=.45;
+  O2+=(o2Target-O2)*Math.Min(1,dt*(regulate||FuelCut?12:6));
+  double a=(Spark-24)/45,eff=Math.Max(.65,1-a*a)+(Running&&Tps<3&&Rpm<target-40?.14:0);
+  Torque=FuelCut?0:Math.Min(245,(Airflow*5.2+8.5)*eff);
+  double starter=Starter&&Rpm<550?68:0,fric=8+.016*Rpm;
+  double drag=Load/100.0*(Load<=50?18:58+(Load-50)*1.55)*Math.Min(1,Math.Pow(Rpm/900,1.2));
+  double omega=Rpm*(2*3.14159265/60);
+  omega+=(starter+Torque-fric-drag)/.22*dt;Rpm=Clamp(omega*(60/(2*3.14159265)),0,6800);
+  if(Ect>=97)Fan=true;else if(Ect<=91)Fan=false;
+  double heat=!Running?0:(.18+Airflow*.018)*(FuelCut?.6:1);
+  double tstat=Ect>=88?1:Ect<82?.35:.35+.65*(Ect-82)/6;
+  Ect=Math.Max(Ambient,Math.Min(122,Ect+(heat-(Fan?.028:.0085)*tstat*(Ect-Ambient))*dt));
+  double v=Starter&&Rpm<450?10.1:Rpm>650?14-(Fan?.35:0):12.6;
+  Ubatt+=(v-Ubatt)*Math.Min(1,dt*8);
+ }
+ internal void ResetStationary(int ect){Data.Need(ect>=0&&ect<=100,"Температура вне модели");Rpm=0;Ect=ect;Starter=false;Running=false;Ignition=true;}
+ public int[] SnapshotRaw(double? spark){for(int k=0;k<25;k++)Step(.01,spark);return RawNow();}
+ internal int[] RawNow(){return new[]{Volts(MAFv,.003175,1.899),Volts(TpsV,.005,0),Volts(Ubatt,.017025,0),Volts(O2,.00125,0),Temperature(Ambient),Temperature(Ect)};
+ }
+ int Temperature(double v){
+  var q=Math.Round(v);int idx=300;double best=Double.MaxValue;
+  for(int k=0;k<ntc.Length;k++){double d=Math.Abs(q-ntc[k]);if(d<best){idx=k;best=d;}}
+  return idx;
+ }
+ static int Volts(double v,double scale,double offset){return (int)Clamp(Math.Round((v-offset)/scale),0,1023);}
+}
+internal interface INamedDiagPlant {
+ double Rpm {get;} double Ect {get;} double Airflow {get;} double Torque {get;}
+ void Set(int pedal,int intake);
+ int[] SnapshotRaw(double? spark);
+}
+}

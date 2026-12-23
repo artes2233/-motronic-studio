@@ -1,0 +1,40 @@
+{
+  "schema": "motronic.alpha6.native-preflight/v1",
+  "source": "599a8c39800f31cb4301da74217928db56db5ba0",
+  "status": "BLOCKED",
+  "nativeSoak": "NOT_RUN",
+  "nativePair": "NOT_RUN",
+  "profile": {
+    "7951.bin": "MATCH",
+    "mask.bin": "MATCH",
+    "stand_zero.boot.csv": "MATCH",
+    "normal_dme31.json": "MATCH"
+  },
+  "pkg": {
+    "host": "NO_INDEPENDENT_PIN",
+    "worker": "MISSING",
+    "html": "NO_INDEPENDENT_PIN"
+  },
+  "cold": {
+    "status": "NOT_AVAILABLE",
+    "scope": "pinned Alpha 6 source, before crank; not a native run",
+    "requestedC": {
+      "ect": -20,
+      "iat": -20
+    },
+    "initialModelC": {
+      "ect": 82,
+      "iat": 20
+    },
+    "acceptedIntakeRangeC": [
+      0,
+      50
+    ],
+    "canSetPreCrankBoth": false
+  },
+  "blockers": [
+    "MS_EDGE_CHANNEL_NOT_FOUND",
+    "INDEPENDENT_BUILD_RECEIPT_REQUIRED",
+    "PACKAGE_NOT_VERIFIED"
+  ]
+}

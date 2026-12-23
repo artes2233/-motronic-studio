@@ -1,0 +1,212 @@
+name: Alpha 6 unified offline and Windows source checks
+on:
+  push:
+    branches: [dot/alpha6-unified, dot/alpha6-integrated, dot/alpha6-redesign]
+  pull_request:
+    branches: [dot/alpha6-physics-dtc-integrated, dot/alpha6-unified, dot/alpha6-integrated]
+permissions:
+  contents: read
+concurrency:
+  group: alpha6-unified-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.12.0'
+      - run: python3 -B tools/check_host.py
+      - name: ZeroCal pinned layout and reconstruction (no hardware)
+        run: python3 -B -m unittest discover -s tools/zero_cal -p 'test_*.py' -v
+      - name: Mono toolchain for C# MODEL_ONLY cross-checks
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mono-mcs libmono-system-web-extensions4.0-cil libmono-system-windows-forms4.0-cil
+      - name: ZeroCal C# protocol MODEL_ONLY (Linux Mono cross-check)
+        run: |
+          mcs -r:System.Web.Extensions.dll -out:/tmp/BootwinProtocolTest.exe -main:MotronicNative.BootwinProtocolTest studio/v2/host/BootwinProtocol.cs studio/v2/host/KlineWire.cs studio/v2/host/SerialTransport.cs studio/v2/tests/BootwinProtocolTest.cs
+          mono /tmp/BootwinProtocolTest.exe firmware/7951
+      - name: Stock KW71 fake serial and stock virtual ECU (never hardware)
+        run: |
+          mcs -r:System.Web.Extensions.dll -out:/tmp/Kw71ProtocolTest.exe -main:MotronicNative.Kw71ProtocolTest studio/v2/host/SerialTransport.cs studio/v2/host/Kw71*.cs studio/v2/tests/Kw71ProtocolTest.cs
+          mono /tmp/Kw71ProtocolTest.exe
+          g++ -std=c++17 -O1 -fwrapv -I studio/windows/v1.3.4/native-source research/Virtual_ECU_405_Workbench/ecu.cpp -o /tmp/kw71-vm
+          mono /tmp/Kw71ProtocolTest.exe --vm /tmp/kw71-vm "$PWD"
+      - name: Session guards on the exact host (K-line vs KW71 vs AEM COM; fakes only)
+        working-directory: studio/v2
+        run: |
+          W="-r:vendor/WebView2/Microsoft.Web.WebView2.Core.dll -r:vendor/WebView2/Microsoft.Web.WebView2.WinForms.dll"
+          mkdir -p /tmp/guard
+          mcs -define:MOTRONIC_ACTUATOR_RECEIPTS -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Web.Extensions.dll $W -main:MotronicNative.SessionGuardTest -out:/tmp/guard/SessionGuardTest.exe host/*.cs tests/SessionGuardTest.cs tests/Kw71ProtocolTest.cs
+          cp vendor/WebView2/*.dll /tmp/guard/
+          mono /tmp/guard/SessionGuardTest.exe ../../firmware/7951
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+        working-directory: studio/v2/editor
+      - run: npm run check
+        working-directory: studio/v2/editor
+      - name: Build Studio UI with offline fixture assets
+        run: |
+          mkdir -p studio/v2/runtime-win
+          cp firmware/7951/7951.bin studio/v2/runtime-win/7951.bin
+          cp -rn studio/windows/v1.3.6/tests/fixtures/data/. studio/v2/data/
+          cp studio/windows/v1.3.6/tests/fixtures/replay.csv studio/v2/data/dme31.csv
+          cd studio/v2/editor && npm run build
+      - name: Browser dependencies (outside checkout)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock --no-audit --no-fund playwright@1.66.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: AEM virtual engine, fake serial UI and K-line AA55 telemetry contract (no hardware)
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/node_modules/playwright" node studio/v2/tests/aem-wideband.browser.mjs
+      - name: K-line exact-host browser / MODEL only, serial factory forbidden
+        run: |
+          cd studio/v2
+          W="-r:vendor/WebView2/Microsoft.Web.WebView2.Core.dll -r:vendor/WebView2/Microsoft.Web.WebView2.WinForms.dll"
+          mcs -define:MOTRONIC_ACTUATOR_RECEIPTS -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Web.Extensions.dll $W -main:MotronicNative.KlineWebFixture -out:KlineWebFixture.exe host/*.cs tests/KlineWebFixture.cs
+          cp vendor/WebView2/*.dll .
+          cd ../..
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/node_modules/playwright" node studio/v2/tests/kline_browser.cjs
+      - name: Stock KW71 product controls on fake HTTP backend only (Before = dot/alpha6-unified)
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/kw71-base" origin/dot/alpha6-unified
+          B="$RUNNER_TEMP/kw71-base/studio/v2"
+          cp -r studio/windows/v1.3.6/tests/fixtures/data/. "$B/data/"
+          cp studio/windows/v1.3.6/tests/fixtures/replay.csv "$B/data/dme31.csv"
+          mkdir -p "$B/runtime-win" && cp firmware/7951/7951.bin "$B/runtime-win/7951.bin"
+          ln -s "$PWD/studio/v2/editor/node_modules" "$B/editor/node_modules"
+          (cd "$B/editor" && npm run build)
+          KW71_BEFORE_HTML="$B/Studio.html" PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/node_modules/playwright" node studio/v2/tests/kw71_browser.cjs
+      - name: Redesign UI (status line, 8 sections, edit guards, ROM write dialog, wizard) and moved tool entry points
+        run: |
+          node --test --experimental-strip-types studio/v2/tests/redesign-guards.test.mts
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules" STUDIO_HTML="$PWD/studio/v2/Studio.html"
+          export STUDIO_BROWSER="$(ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome | head -1)"
+          export CHROMIUM_PATH="$STUDIO_BROWSER"
+          for t in redesign_browser.cjs studio_modern_shell_browser.cjs maps-workspace.browser.cjs ecu-explorer-browser.cjs; do echo "== $t"; node studio/v2/tests/$t; done
+          for t in mixture-corrections.browser.mjs calibration-review.browser.mjs msl-mixture.browser.mjs; do echo "== $t"; PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/node_modules/playwright" node studio/v2/tests/$t; done
+      - name: Offline mixture, logger, receipt and map-proof regressions
+        run: |
+          node --test studio/v2/offline/autotune/*.test.mjs
+          node studio/v2/tools/datalogger/logger.test.cjs
+          node --test studio/v2/tests/kw71_logger.test.cjs
+          node --test studio/v2/tools/map-coverage-12mhz/proof.test.mjs studio/v2/tools/bd7e-model-boundary/check.test.mjs studio/v2/tools/map-missing-trigger-proof/starter-gate.test.mjs
+          node studio/v2/tests/dme31_catalog_status.cjs
+          node studio/v2/tests/b25_prestart_contract.cjs
+          node --test studio/v2/tests/dme31_native_readonly_next.test.cjs studio/v2/tests/dme31_native_ten_receipt.test.cjs studio/v2/tests/native_proof_short.test.cjs studio/v2/tests/dme31_jobs.test.cjs studio/v2/tests/dme31_fault_history.test.cjs
+      - name: Model-only contracts; never start a native worker
+        run: |
+          node --test studio/v2/tests/lg1-calibration-contract.mts studio/v2/tests/v3-air-film.mts studio/v2/tests/alpha6-airpath.mts studio/v2/tests/iac-paired-component.mts studio/v2/tests/fuel-shaft-energy.mts studio/v2/tests/roadmap-engine-torque.mts
+          node studio/v2/tests/linux-engine-v3-ab.mts --selftest
+          node studio/v2/tests/linux-engine-start-stall.mts --selftest
+          node studio/v2/tests/linux-engine-virtual-catch.mts --selftest
+      - name: Added Python fixture regressions
+        run: |
+          python3 -B -m unittest discover -s tools/motronic_validation/map_receipt -p 'test*.py'
+          python3 -B -m unittest discover -s tools/motronic_validation/preflight136 -p 'test*.py'
+          python3 -I -B tools/motronic_validation/model_migration/test_p01_r3_model_migration.py .
+          python3 -B -m unittest discover -s tools/motronic_validation/reference_intake -p 'test*.py'
+          python3 -B studio/v2/tests/native_proof_inputs_test.py
+      - name: Upload browser screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: studio-browser-media
+          path: /tmp/kw71-media
+          if-no-files-found: ignore
+  windows-model:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: studio/v2
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Compile shipping native-window host (vendored SDK, no restore)
+        run: |
+          cmd /c Build.cmd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item vendor/WebView2/*.dll $env:RUNNER_TEMP
+      - name: Compile exact host and ROM-independent model / fake-transport tests
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          $core = (Resolve-Path vendor/WebView2/Microsoft.Web.WebView2.Core.dll).Path
+          $forms = (Resolve-Path vendor/WebView2/Microsoft.Web.WebView2.WinForms.dll).Path
+          $pack = (Resolve-Path ../../firmware/7951).Path
+          $tests = @('StudioHost','NativeWindowTest','BootwinProtocolTest','KlineConnectionTest','AemWidebandTest','Kw71ProtocolTest','SessionGuardTest','V3AirFilmTest','V3ColdIacTest','GeometricCatchTest','EngineCouplingTest','CoupledStartStallModelTest','Alpha6AirPathTest','ModelThrottleTest')
+          foreach ($test in $tests) {
+            $extra = @()
+            if ($test -ne 'StudioHost') { $extra = @((Resolve-Path "tests/$test.cs").Path) }
+            if ($test -eq 'SessionGuardTest') { $extra += (Resolve-Path 'tests/Kw71ProtocolTest.cs').Path }
+            $exe = Join-Path $env:RUNNER_TEMP "$test.exe"
+            & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/reference:$core" "/reference:$forms" /target:exe "/main:MotronicNative.$test" "/out:$exe" $sources $extra
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($test -in @('BootwinProtocolTest','KlineConnectionTest','SessionGuardTest')) { & $exe $pack; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+            elseif ($test -ne 'StudioHost') { & $exe; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+          }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.12.0'
+      - name: Build actual Studio UI with offline fixture assets
+        run: |
+          New-Item -ItemType Directory -Force runtime-win | Out-Null
+          Copy-Item ../../firmware/7951/7951.bin runtime-win/7951.bin
+          Copy-Item ../windows/v1.3.6/tests/fixtures/data/* data/ -Recurse -Force
+          Copy-Item ../windows/v1.3.6/tests/fixtures/replay.csv data/dme31.csv
+          Push-Location editor
+          npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+      - name: Native window lifecycle smoke (no VM or transport)
+        run: ./tests/NativeWindowSmoke.ps1
+      - name: Upload native window screenshot and smoke diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: studio-native-window
+          path: ${{ runner.temp }}/studio-window-smoke/
+      - name: Package Windows build (exe + web assets, offline fixtures)
+        run: |
+          $pkg = Join-Path $env:RUNNER_TEMP 'MotronicStudio2'
+          New-Item -ItemType Directory -Force $pkg | Out-Null
+          Copy-Item MotronicStudio2.exe,Studio.html $pkg
+          Copy-Item vendor/WebView2/*.dll $pkg
+          Copy-Item vendor/WebView2/LICENSE.txt,vendor/WebView2/NOTICE.txt $pkg
+          Copy-Item data $pkg -Recurse
+          Copy-Item runtime-win $pkg -Recurse
+          New-Item -ItemType Directory -Force "$pkg/firmware/7951" | Out-Null
+          Copy-Item firmware/7951/* "$pkg/firmware/7951/"
+          $readme = @(
+            'Motronic Studio 2 - Alpha 6 test build (CI, unsigned).',
+            'Run MotronicStudio2.exe. Requires Microsoft Edge WebView2 Runtime (preinstalled on Windows 10/11).',
+            'Data in data/ are offline fixtures. No COM port is opened until you press Connect yourself.',
+            'Physical ECU / K-line / KW71 / AEM paths are UNVERIFIED_ON_HARDWARE. BLOCKED_NATIVE_PROFILE stays in force.',
+            ('Commit: ' + $env:GITHUB_SHA)
+          )
+          Set-Content -Encoding utf8 "$pkg/README.txt" $readme
+          Get-ChildItem $pkg -Recurse | Select-Object -ExpandProperty FullName
+          if (!(Test-Path "$pkg/MotronicStudio2.exe") -or !(Test-Path "$pkg/Studio.html")) { exit 1 }
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MotronicStudio2-windows
+          path: ${{ runner.temp }}/MotronicStudio2/
+          if-no-files-found: error
+      - name: Compile legacy v1.3.4 WinForms source checks
+        working-directory: studio/windows/v1.3.4
+        run: |
+          cmd /c Build.cmd test
+          exit $LASTEXITCODE

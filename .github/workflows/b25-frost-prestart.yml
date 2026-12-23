@@ -1,0 +1,38 @@
+name: Alpha 6 virtual B25 Frost Lab source contract
+on:
+  push:
+    branches: [dot/b25-frost-prestart-contract, dot/studio-dis-logger-mixture-integration]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: windows-2022
+    timeout-minutes: 9
+    defaults:
+      run:
+        working-directory: studio/v2
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: TypeScript, regular and frost input contracts
+        run: |
+          cd editor
+          npm install --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ../tests/b25_prestart_contract.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ../tests/b25_frost_prestart_contract.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Source-only host compile and model fixture (no worker, no ROM)
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $sources = @(Get-ChildItem host/*.cs | ForEach-Object FullName)
+          $test = (Resolve-Path tests/B25FrostLabTest.cs).Path
+          & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /define:MOTRONIC_ACTUATOR_RECEIPTS /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /target:exe /main:MotronicNative.B25FrostLabTest /out:B25FrostLabTest.exe @sources $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./B25FrostLabTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

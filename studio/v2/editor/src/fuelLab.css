@@ -1,0 +1,29 @@
+main nav.bar button.experimentBtn{background:#1767ac;color:#fff;border:1px solid #12558f;padding:0 10px;font-weight:600}
+main nav.bar button.experimentBtn:hover:not(:disabled){background:#0e548e;color:#fff}
+@media(max-width:1260px){main nav.bar>button{padding-inline:5px}main nav.bar>button svg{display:none}}
+.fuelWindow.dialog{max-height:94vh;width:min(960px,94vw);border-radius:4px}
+.fuelWindow .inside{padding:0}.fuelWindow>.bar{background:#123152;color:white}
+.fuelLab{background:#f1f5fa;color:#142c44;color-scheme:light;padding:13px 18px 15px;font-size:13px;line-height:1.45}
+.fuelLab :is(button,select){color:#153452;background:white;border-color:#94adc2;padding-inline:12px}
+.fuelLab button:hover:not(:disabled){color:#063963;background:#dfedfc}
+.fuelLab button.nativePair{background:#095ba8;color:white;border-color:#014a8c}
+.fuelLab button.nativePair:hover:not(:disabled){background:#064377;color:white}
+.fuelLab :is(.fuelTitle,.fuelInspect,.fuelTools,.fuelLead){display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.fuelLead{justify-content:space-between;border-bottom:1px solid #bacbdd;padding-bottom:9px}.fuelLead b{font-size:18px;color:#143f70}
+.fuelTools{padding:10px 0}.fuelLab p{color:#304a65;padding:8px 0}.fuelLab small{color:#4d6479}
+.fuelTitle{background:#dce9f6;padding:6px 10px;border:1px solid #a5c0dc}
+.fuelTitle b{font-size:14px;color:#0c467a;margin-right:auto}
+.fuelPlot{padding:5px;background:white;border:1px solid #b5c8d9}
+.fuelPlot svg{width:100%;display:block;cursor:crosshair;fill:#344e69;font:12px 'Segoe UI',sans-serif}
+.fuelPlot input{display:block;height:15px;width:91%;margin:0 0 0 6.5%;accent-color:#0e5aa0;padding:0}
+.fuelInspect{font:12px Consolas,monospace;padding:8px 10px;background:#193956;color:#e8f5ff;justify-content:space-between}
+.fuelInspect b{color:#9df1e5}
+.fuelLab table{border-collapse:collapse;width:100%;background:white;font-size:13px}
+.fuelLab :is(th,td){padding:5px 10px;text-align:right;border:1px solid #c4d1df}
+.fuelLab :is(th,td):first-child{text-align:left}.fuelLab th{background:#e1ebf7}
+.fuelLab tbody tr:nth-child(2){background:#fff3d5}
+.fuelStages{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0}
+.fuelStages div{padding:14px;background:white;border:1px solid #c5d7e8}
+.fuelStages div:nth-child(2){background:#fff3d5;border-color:#e8c673}
+.fuelStages b{display:block;color:#143f70;margin-bottom:5px}
+.fuelState{background:#e0ebf7;padding:6px 12px;margin-bottom:6px}

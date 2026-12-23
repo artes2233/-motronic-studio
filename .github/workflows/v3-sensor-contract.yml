@@ -1,0 +1,16 @@
+name: Alpha 6 V3 sensor model contract
+on:
+  push:
+    branches: [dot/v3-sensor-compatibility, dot/studio-dis-logger-mixture-integration]
+permissions:
+  contents: read
+jobs:
+  narrowband-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Model-only transport, no worker or runtime assets
+        run: dotnet run --configuration Release --project studio/v2/tests/v3-sensors/V3Sensors.csproj

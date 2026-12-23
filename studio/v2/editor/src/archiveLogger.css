@@ -1,0 +1,25 @@
+.archiveLogger[hidden],.desk[hidden]{display:none}
+.archiveLogger{min-height:0;overflow:auto;padding:15px clamp(16px,3vw,46px) 26px;--archiveA:#198478;--archiveB:#9b4e15;--arc:#602aa5;--arcBg:#f1e8ff;color:var(--fg);background:var(--bg)}
+.night .archiveLogger{--archiveA:#64e4d8;--archiveB:#ffc382;--arc:#dac1fb;--arcBg:#312342}
+.archiveTitle,.archiveControls,.archiveChoose,.archiveMapActions{display:flex;align-items:center;gap:10px}
+.archiveTitle small,.archiveSub,.archiveLogger p{color:var(--muted)}
+.archiveTitle h2,.archiveCard h3{margin-block:0}
+.archiveIntro{margin:8px 0 14px}.archiveColumns{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.archiveCard{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:11px;min-width:0}
+.archiveCard p{overflow-wrap:anywhere}.archiveError{color:#bd493b!important}
+.archiveChoose{margin-block:0 6px}.archiveChoose input{font:inherit;max-width:80%}.archivePlot{margin-top:12px}
+.archiveCursor{display:flex;align-items:center;gap:7px;flex:1}.archiveCursor input{width:100%;accent-color:var(--arc);min-width:80px}
+.archiveControls select{max-width:300px}.archiveControls output{min-width:75px;text-align:right}
+.archiveAxes{fill:none;stroke:currentColor;opacity:.4}.archiveCursorLine{stroke:var(--arc);stroke-width:1.5;stroke-dasharray:4 4}
+.archivePlot svg{display:block;width:100%;height:174px;margin:8px 0;color:var(--muted)}.archivePlot text{font:10px Arial;fill:currentColor}
+.archiveSeriesA{color:var(--archiveA)}.archiveSeriesB{color:var(--archiveB)}
+.archiveSub{margin-block:5px;font-size:11px;line-height:1.45}
+.archiveHeatSection+.archiveHeatSection{margin-top:10px;padding-top:6px;border-top:1px solid var(--line)}
+.archiveHeat{display:grid;grid-template-columns:repeat(12,minmax(13px,1fr));gap:2px;font:10px Consolas,monospace;max-width:420px}
+.archiveHeat span{background:var(--bg);color:var(--fg);min-height:13px;line-height:13px;text-align:center;border-radius:2px}
+.archiveMapActions{margin-top:6px;justify-content:space-between;flex-wrap:wrap}.archiveCard ol{padding-left:20px}.archiveCard li{margin-bottom:7px}.archiveCard li code{color:var(--muted)}
+.archiveBadge,.archiveLocator{color:#602aa5;background:#f1e8ff;border:1px solid #b48cde;border-radius:4px;padding:3px 7px}
+.night .archiveBadge,.night .archiveLocator{color:#e2c8ff;background:#312342;border-color:#8564a6}
+.archiveLocator{display:flex;align-items:center;gap:8px;margin:5px 8px;min-height:29px;flex-wrap:wrap}
+.traceMatrix .archivePin{outline:3px dashed #773aaa;outline-offset:-3px}.night .traceMatrix .archivePin{outline-color:#d2a8ff}
+@media(max-width:740px){.archiveColumns{grid-template-columns:1fr}.archiveControls{flex-wrap:wrap}}
