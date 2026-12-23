@@ -153,22 +153,22 @@ public sealed class LogIntervalPanel : Border
         var b=chart?.AnalyzeB()??LogIntervalStatistics.Calculate(Array.Empty<TelemetryFrame>());
         string mode=chart?.HasInterval==true?"Выделение":"Всё время";
         string aName=chart?.IsImportedA==true?"Импорт A":"MODEL A";
-        string Summary(LogIntervalSummary v,string name,bool compare)
+        string Summary(LogIntervalSummary v,string name)
         {
-            if(chart!=null&&v.First.HasValue&&v.Last.HasValue)
-            {double from=chart.SummaryElapsed(v.First.Value,compare),to=chart.SummaryElapsed(v.Last.Value,compare);
+            if(v.FirstElapsed.HasValue&&v.LastElapsed.HasValue)
+            {double from=v.FirstElapsed.Value,to=v.LastElapsed.Value;
             return $"{name} · {mode}: {from:F2}–{to:F2} с · Δt {to-from:F2} с · {v.SampleCount} кадров";}
             return $"{name} · {mode}: нет кадров";
         }
-        _summary.Text=Summary(a,aName,false)+(chart==null?"":" · "+chart.ClockLabel);
-        _compareSummary.Text=Summary(b,"Импорт B",true)+" · пунктир розовый; шкала общая A/B для каждого канала";
+        _summary.Text=Summary(a,aName)+(chart==null?"":" · "+chart.ClockLabel);
+        _compareSummary.Text=Summary(b,"Импорт B")+" · пунктир розовый; шкала общая A/B для каждого канала";
         if(chart!=null&&chart.TryGetCursor(out _))
         {
             string V(TelemetryFrame f)=>$"RPM {f.Rpm:0} · Нагр. {f.LoadMs:F2} · AFR {f.Afr:F2}/{f.TargetAfr:F2} · УОЗ {f.IgnDeg:F1}° · ОЖ {f.EctC:F1}°C · ДПДЗ {f.TpsPct:F1}% · {f.Vbat:F2} В";
             _cursor.Text=$"Курсор {chart.CursorElapsed:F2} с (ближайшие кадры, без интерполяции)";
-            if(chart.TryGetACursor(out var fa))_cursor.Text+=$"\nA {chart.SummaryElapsed(fa.TimestampUtc,false):F2} с: {V(fa)}";
+            if(chart.TryGetACursor(out var fa,out double timeA))_cursor.Text+=$"\nA {timeA:F2} с: {V(fa)}";
             else _cursor.Text+="\nA: нет сопоставимого кадра";
-            if(chart.TryGetCompareCursor(out var fb))_cursor.Text+=$"\nB {chart.SummaryElapsed(fb.TimestampUtc,true):F2} с: {V(fb)}";
+            if(chart.TryGetCompareCursor(out var fb,out double timeB))_cursor.Text+=$"\nB {timeB:F2} с: {V(fb)}";
             else if(chart.CompareFrameCount>0)_cursor.Text+="\nB: нет сопоставимого кадра";
         }
         else _cursor.Text="Клик — курсор; тяни по времени — интервал.";

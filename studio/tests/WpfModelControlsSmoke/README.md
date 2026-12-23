@@ -15,3 +15,7 @@ A missing interactive WPF session is a test failure, not an automatic PASS. The 
     dotnet run -c Release --project ../tests/WpfModelControlsSmoke/WpfModelControlsSmoke.csproj -- --layout-only
 
 This mode constructs the same production controls and invokes their actual handlers with neutral fixtures on STA while measuring/arranging real WPF content, without showing a Window. Native rendering/ContentRendered and OS input are NOT_RUN. Default execution without a flag still strictly requires displayed-window readiness. A layout/handler exception fails both modes; this is not a fallback after a failed native run.
+
+### Additional local regression cases
+
+The runner also tests independent pending coolant/ambient sliders, disabled starter while paused and explicit resume, unavailable-source guards, real file-action button requests (without opening a dialog), all eight signal switches, actual viewport zoom/pan/fit, one-frame B, and elapsed interval selection when observation UTC repeats or goes backward. To exercise the local file-to-view boundary it saves and reloads neutral A/B and B-only fixtures in a unique test-owned temporary directory, then checks their actual WPF chart cursors, origins and separate statistics. The independent WpfLoggerFileProbe covers pure CSV/MSL/JSON round-trips, invalid data/replacement safeguards. No physical keyboard/hold, displayed window in layout-only mode, MainWindow file chooser/owner integration, or external source is exercised. The test-owned files are removed.

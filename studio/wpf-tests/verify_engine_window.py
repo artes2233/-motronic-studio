@@ -23,7 +23,7 @@ check("native WPF XAML and unique names",w.tag.endswith("Window") and len(names)
 check("all new view named controls referenced exist",set(re.findall(r"\b(?:OriginText|EngineStateText|FrameTimeText|RpmText|CoolantText|FanText|TorqueText|LoadText|IacText|AfrText|TargetAfrText|SparkText|TpsText|BatteryText|AmbientText|IgnitionControl|StarterControl|AdvanceControl|PedalValueText|BrakeValueText|PedalControl|BrakeControl|ResetCoolantValueText|ResetAmbientValueText|ResetCoolantControl|ResetAmbientControl|ModelActionsPanel|Trend|TrendStatusText)\b",win))<=set(names))
 resources=set(re.findall(r'x:Key="([^"]+)"',theme+view));refs=set(re.findall(r'\{StaticResource ([^}]+)\}',view))
 check("existing shared and local styles resolve",refs<=resources)
-handlers={e.attrib[k] for e in w.iter() for k in ("Click","ValueChanged","PreviewMouseLeftButtonDown","PreviewMouseLeftButtonUp") if k in e.attrib}
+handlers={e.attrib[k] for e in w.iter() for k in ("Click","ValueChanged","PreviewMouseLeftButtonDown","PreviewMouseLeftButtonUp","PreviewKeyDown","PreviewKeyUp") if k in e.attrib}
 check("each window action is bound to declared handler",all(re.search(r"\bvoid\s+"+re.escape(h)+r"\s*\(",win) for h in handlers))
 check("open button bound once",x.count('Click="OpenEngineWindow_Click"')==1 and cs.count("private void OpenEngineWindow_Click(")==1)
 check("open button outside disabled MODEL panel",x.index('x:Name="OpenEngineWindowBtn"')<x.index('x:Name="ModelControls"'))
@@ -44,9 +44,22 @@ check("snapshot application cannot send input callbacks","private bool CanAct =>
 check("disabled and unavailable explicit","ModelActionsPanel.IsEnabled = _modelAvailable" in win and "UNAVAILABLE · общий источник не подключён" in win)
 check("missing frame rendered as dash","double.IsFinite(n)" in win and '+ unit : "—"' in win and "frame?.Rpm" in win)
 check("paused-without-frame honest","Пауза MODEL · нет кадра" in win and "Пауза MODEL · последний кадр" in win)
-check("starter held only after verified pointer capture","StarterControl.CaptureMouse()" in win and "StarterControl.IsMouseCaptured" in win and "_starterHeld = true" in win)
+check("starter mouse path acquires verified pointer capture","StarterControl.CaptureMouse()" in win and "StarterControl.IsMouseCaptured" in win and "_starterHeld = true" in win)
 check("starter released on every lifecycle path",all(v in win for v in ["LostMouseCapture","IsEnabledChanged","IsVisibleChanged","Unloaded","Deactivated","Closed","Starter_Up","ReleaseStarter()"]))
-check("starter release action only if held","if (held) _actions.SetStarter(false);" in win and "if (held && !IsModelSource) return;" in cs)
+check("starter release action only if held","if (held) _actions.SetStarter(false);" in win and "if (held && (!IsModelSource || !_running)) return;" in cs)
+check("pause releases and disables starter in both owner and child",
+      "if (!_running) StopStarterHold();" in cs and "StarterBtn.IsEnabled = _running;" in cs and
+      "StarterBtn.IsEnabled = model && _running;" in cs and
+      "if (!_modelAvailable || !s.Advancing) ReleaseStarter();" in win and
+      "StarterControl.IsEnabled = _modelAvailable && s.Advancing;" in win)
+check("pause/input guards before new starter hold",
+      "e.IsRepeat || !IsModelSource || !_running" in cs and
+      "_plant.Starter = IsModelSource && _running && StarterBtn.IsEnabled" in cs)
+check("reset preserves explicitly labelled imported A when selected",
+      "_importedA is not null" in cs[cs.index("private void ResetModelColdStart()"):cs.index("private void PedalSlider_ValueChanged")] and
+      "в A остаётся импорт" in cs and "не текущая история" in cs)
+check("model rejects non-finite/out-of-bounds local controls",all(t in model for t in
+      ["ValidateControl(value, MaximumPedalPct","ValidateControl(value, MaximumBrakeNm","!double.IsFinite(value) || value < 0 || value > maximum"]))
 check("model values use existing named contract",all(re.search(r"\b"+p+r"\b",telem) for p in ["Rpm","EctC","LoadMs","Afr","TargetAfr","IgnDeg","TpsPct","Vbat","TimestampUtc"]))
 check("owner model input and outputs exist",all(re.search(r"\b"+p+r"\b",model) for p in ["PedalPct","BrakeNm","AmbientC","IacvPct","TorqueNm","FanOn","Running","Ignition","Starter"]))
 check("local model provenance visible, no diagnostic assertion","MODEL · локальная модель" in win and "Это не показания" in view)
@@ -68,7 +81,10 @@ class Owner:
         self.source=source
         if source!="MODEL":self.starter=False;self.frame=None
     def command(self,field,value):
-        if self.source=="MODEL":setattr(self,field,value)
+        if self.source!="MODEL":return
+        if field=="starter" and value and not self.running:return
+        if field=="running" and not value:self.starter=False
+        setattr(self,field,value)
     def tick(self):
         if self.source=="MODEL" and self.running:self.samples+=1;self.frame=(self.pedal,self.brake,self.samples)
     def snapshot(self):return self.frame if self.source=="MODEL" else None
@@ -79,10 +95,15 @@ def spec_check(k,ok):
 spec_check("duplicate open returns existing window",o.open() is first)
 o.command("pedal",30);o.command("brake",45);o.tick()
 spec_check("child command changes owner once, both views same frame",o.snapshot()==(30,45,1))
-o.command("running",False);o.tick()
-spec_check("pause freezes owner frame",o.snapshot()==(30,45,1) and o.samples==1)
+o.command("starter",True);o.command("running",False);o.tick()
+spec_check("pause freezes owner frame and releases starter",o.snapshot()==(30,45,1) and o.samples==1 and not o.starter)
+o.command("starter",True)
+spec_check("paused start attempt is ignored",not o.starter)
+o.command("running",True)
+spec_check("resume does not reapply starter hold",not o.starter)
 o.command("starter",True);o.close()
 spec_check("closing releases starter",not o.starter)
+o.command("running",False)
 second=o.open()
 spec_check("reopening new view keeps original plant",second is not first and o.plant is original)
 o.choose("VIRTUAL");o.command("pedal",100);o.command("starter",True);o.tick()

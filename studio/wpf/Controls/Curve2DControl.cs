@@ -15,6 +15,7 @@ public sealed class Curve2DControl : FrameworkElement
     private int _hoverCol = -1;
     private int _dragIdx = -1;
     private bool _plotReady;
+    private CurveAxisLayout? _axisLayout;
     private double _vMin, _vMax;
     private const double PadL = 44, PadR = 16, PadT = 32, PadB = 26;
 
@@ -32,6 +33,7 @@ public sealed class Curve2DControl : FrameworkElement
         _map = null;
         _hoverCol = _dragIdx = -1;
         _plotReady = false;
+        _axisLayout = null;
         if (IsMouseCaptured) ReleaseMouseCapture();
         InvalidateVisual();
     }
@@ -44,6 +46,7 @@ public sealed class Curve2DControl : FrameworkElement
             _hoverCol = -1;
             _dragIdx = -1;
             _plotReady = false;
+            _axisLayout = null;
             if (IsMouseCaptured) ReleaseMouseCapture();
         }
         _map = map;
@@ -56,21 +59,21 @@ public sealed class Curve2DControl : FrameworkElement
     {
         base.OnRender(dc);
         _plotReady = false;
+        _axisLayout = null;
         double w = ActualWidth, h = ActualHeight;
         dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(11, 15, 20)), null, new Rect(0, 0, w, h));
         if (_map == null || w < 100 || h < 80) return;
 
         double pw = w - PadL - PadR, ph = h - PadT - PadB;
         int cols = _map.Cols;
-        if (_map.Rows < 1 || cols < 1 || _map.XAxis.Length < cols ||
+        if (_map.Rows < 1 || cols < 1 ||
             _map.Stock.GetLength(0) != _map.Rows || _map.Stock.GetLength(1) != cols ||
             !double.IsFinite(_map.Step)) return;
 
         double min = double.MaxValue, max = double.MinValue;
         for (int c = 0; c < cols; c++)
         {
-            if (!double.IsFinite(_map.Values[_row, c]) || !double.IsFinite(_map.Stock[_row, c]) ||
-                !double.IsFinite(_map.XAxis[c])) return;
+            if (!double.IsFinite(_map.Values[_row, c]) || !double.IsFinite(_map.Stock[_row, c])) return;
             min = Math.Min(min, Math.Min(_map.Values[_row, c], _map.Stock[_row, c]));
             max = Math.Max(max, Math.Max(_map.Values[_row, c], _map.Stock[_row, c]));
         }
@@ -80,7 +83,10 @@ public sealed class Curve2DControl : FrameworkElement
         _plotReady = double.IsFinite(_vMin) && double.IsFinite(_vMax) && _vMax > _vMin;
         if (!_plotReady) return;
 
-        double XAt(int i) => PadL + (cols <= 1 ? 0.5 : (double)i / (cols - 1)) * pw;
+        // Geometry, ticks and the pointer use one immutable presentation layout.
+        var axisLayout = CurveAxisLayout.Create(_map.XAxis, cols, _map.XAxisLabelsComplete);
+        _axisLayout = axisLayout;
+        double XAt(int i) => PadL + axisLayout.FractionAt(i) * pw;
         double YAt(double v) => PadT + (1.0 - (v - _vMin) / Math.Max(0.001, _vMax - _vMin)) * ph;
 
         var gridPen = new Pen(new SolidColorBrush(Color.FromRgb(30, 39, 51)), 1);
@@ -97,26 +103,33 @@ public sealed class Curve2DControl : FrameworkElement
             dc.DrawText(new FormattedText(val.ToString($"F{decimals}", CultureInfo.InvariantCulture),
                 CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono, 10, labelBrush, dpi), new Point(4, y - 6));
         }
-        // Scale labels use the supplied axis values, including decimals, without guessing a conversion.
-        int stride = Math.Max(1, (int)Math.Ceiling((cols - 1) * 60 / Math.Max(1, pw)));
-        for (int i = 0; i < cols; i += stride)
+        // Actual rendered spacing, not number of columns, determines label collisions.
+        // The inspector remains available at each point even when its tick is omitted.
+        double lastRight = double.NegativeInfinity;
+        for (int i = 0; i < cols; i++)
         {
-            var tick = new FormattedText(_map.XAxis[i].ToString("G6", CultureInfo.InvariantCulture),
-                CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono, 10, labelBrush, dpi);
-            dc.DrawText(tick, new Point(Math.Clamp(XAt(i) - tick.Width / 2, 0, Math.Max(0, w - tick.Width)), h - 18));
+            var tick = new FormattedText(axisLayout.LabelAt(i),
+                CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono, 10, labelBrush, dpi)
+                { MaxTextWidth = Math.Max(1, w - 6), Trimming = TextTrimming.CharacterEllipsis };
+            double left = Math.Clamp(XAt(i) - tick.Width / 2, 0, Math.Max(0, w - tick.Width));
+            if (left < lastRight + 5) continue;
+            dc.DrawText(tick, new Point(left, h - 18));
+            lastRight = left + tick.Width;
         }
         string unit = string.IsNullOrWhiteSpace(_map.Unit) ? "" : $" · {_map.ValueUnitCaption}";
-        var axis = new FormattedText($"X: {_map.XAxisCaption}{unit}", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+        string axisCaption = axisLayout.UsesCatalogValues ? _map.XAxisCaption : $"индексы · {axisLayout.FallbackReason}";
+        string valueCaption = string.IsNullOrWhiteSpace(_map.Unit) ? "" : $" · значения: {_map.ValueUnitCaption}";
+        var axis = new FormattedText($"X: {axisCaption}{valueCaption}", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             mono, 10, labelBrush, dpi) { MaxTextWidth = Math.Max(1, pw), Trimming = TextTrimming.CharacterEllipsis };
         dc.DrawText(axis, new Point(PadL, 1));
 
         // Read-only crosshair and inspector. Neither hover nor its textual delta changes a map.
         int inspect = _hoverCol >= 0 && _hoverCol < cols ? _hoverCol : _activeCol;
-        double axisValue = _map.XAxis[inspect];
+        string axisLabel = axisLayout.LabelAt(inspect);
         double current = _map.Values[_row, inspect];
         double stock = _map.Stock[_row, inspect];
         string F(double value) => value.ToString($"F{decimals}", CultureInfo.InvariantCulture);
-        string hint = $"{(_hoverCol >= 0 ? "Курсор" : "Выбор")} · X {axisValue.ToString("G6", CultureInfo.InvariantCulture)} · {F(current)}{unit} · исходное {F(stock)} · Δ {F(current - stock)}";
+        string hint = $"{(_hoverCol >= 0 ? "Курсор" : "Выбор")} · {(axisLayout.UsesCatalogValues ? "X" : "ячейка")} {axisLabel} · {F(current)}{unit} · исходное {F(stock)} · Δ {F(current - stock)}";
         var inspector = new FormattedText(hint, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             mono, 10, new SolidColorBrush(Color.FromRgb(230, 237, 243)), dpi)
             { MaxTextWidth = Math.Max(1, pw), Trimming = TextTrimming.CharacterEllipsis };
@@ -158,11 +171,11 @@ public sealed class Curve2DControl : FrameworkElement
     // The hover inspector only exists inside the rendered chart area.
     private int ColumnAt(Point p)
     {
-        if (!_plotReady || _map == null || _map.Cols < 1 ||
+        if (!_plotReady || _map == null || _axisLayout == null || _map.Cols < 1 ||
             p.X < PadL || p.X > ActualWidth - PadR || p.Y < PadT || p.Y > ActualHeight - PadB)
             return -1;
         double pw = Math.Max(1, ActualWidth - PadL - PadR);
-        return Math.Clamp((int)Math.Round((p.X - PadL) / pw * (_map.Cols - 1)), 0, _map.Cols - 1);
+        return _axisLayout.Nearest(Math.Clamp((p.X - PadL) / pw, 0, 1));
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)

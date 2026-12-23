@@ -24,6 +24,8 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 ```powershell
 dotnet run -c Release --project ../tests/WpfUiSmoke/WpfUiSmoke.csproj
 dotnet run -c Release --project ../tests/WpfModelClockProbe/WpfModelClockProbe.csproj
+dotnet run -c Release --project ../tests/WpfLoggerFileProbe/WpfLoggerFileProbe.csproj
+dotnet run -c Release --project ../tests/WpfCurveAxisProbe/WpfCurveAxisProbe.csproj
 dotnet run -c Release --project ../tests/WpfModelControlsSmoke/WpfModelControlsSmoke.csproj
 ```
 
@@ -31,7 +33,7 @@ dotnet run -c Release --project ../tests/WpfModelControlsSmoke/WpfModelControlsS
 2. WpfModelControlsSmoke: проверка реального кода и XAML окна двигателя и панели интервала логгера. В тесте передаются нейтральные MODEL-кадры и учитываются только вызовы локальных действий в памяти. Нет подключения внешних источников, транспортов и файлов ЭБУ.
 3. Полная ручная приёмка именно опубликованного EXE остаётся отдельным требованием: открытие главного окна, навигация, открытие и закрытие окна двигателя через настоящий интерфейс, общие локальные показатели и действия обоих окон, история и сохранение/загрузка локальных данных. Проверки интерфейса и модели не подтверждают работу внешней диагностики или физического оборудования.
 
-GitHub Actions запускает обе WPF-проверки с явным флагом `-- --layout-only` (измерение настоящего дерева и обработчики) и проверку чистого модельного времени. Любая ошибка измерения/разметки и локальных обработчиков блокирует упаковку. Видимое окно, ContentRendered, нативный popup, системный ввод и полная приёмка EXE остаются NOT_RUN. Команды без флага выше остаются строгой интерактивной проверкой.
+GitHub Actions запускает обе WPF-проверки с явным флагом `-- --layout-only` (измерение настоящего дерева и обработчики) и проверку чистого модельного времени и локальных CSV/MSL/A/B файлов и геометрии осей на нейтральных данных. Любая ошибка тестов модельного времени, файловых контрактов, геометрии осей, измерения/разметки и локальных обработчиков блокирует упаковку. Видимое окно, ContentRendered, нативный popup, системный ввод и полная приёмка EXE остаются NOT_RUN. Команды без флага выше остаются строгой интерактивной проверкой.
 
 ## Чистота исходников
 

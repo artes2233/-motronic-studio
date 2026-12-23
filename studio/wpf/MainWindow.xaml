@@ -350,7 +350,7 @@
                         <DataGridTextColumn Header="Исходное" Binding="{Binding Stock}" Width="90"/>
                         <DataGridTextColumn Header="Текущее" Binding="{Binding Current}" Width="90"/>
                         <DataGridTextColumn Header="Δ" Binding="{Binding Delta}" Width="90"/>
-                        <DataGridTextColumn Header="Δ %" Binding="{Binding Pct, StringFormat={}{0:F1}%}" Width="90"/>
+                        <DataGridTextColumn Header="Δ %" Binding="{Binding PctDisplay}" Width="90"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </DockPanel>

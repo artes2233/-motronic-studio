@@ -112,6 +112,24 @@ internal static class Program
             VerifyDefault(window);
             Check(Find<TextBlock>(window, "LayoutStatus").Text.Contains("не прочитан"), "invalid settings fallback is visible");
             Close(window); window = null;
+            // Ordinary layout write failure must remain visible through a resize, until a later successful save.
+            string blockedParent = Path.Combine(directory, "file-instead-of-directory");
+            string blockedPreferences = Path.Combine(blockedParent, "layout.xml");
+            File.WriteAllText(blockedParent, "fixture");
+            window = Open(blockedPreferences);
+            InvokeMenu(window, "Масштаб таблицы", "125%");
+            Check(Find<TextBlock>(window, "LayoutStatus").Text.Contains("не сохранено на диск"), "layout save failure reported");
+            Resize(window, 1024, 640);
+            Check(Find<TextBlock>(window, "LayoutStatus").Text.Contains("не сохранено на диск") &&
+                  File.ReadAllText(blockedParent) == "fixture", "layout save warning survives resize and keeps original file");
+            File.Delete(blockedParent);
+            Directory.CreateDirectory(blockedParent);
+            InvokeMenu(window, "Масштаб таблицы", "150%");
+            Check(File.Exists(blockedPreferences) && !Find<TextBlock>(window, "LayoutStatus").Text.Contains("не сохранено на диск"), "successful later save clears failure");
+            Resize(window, 1500, 880);
+            Check(!Find<TextBlock>(window, "LayoutStatus").Text.Contains("не сохранено на диск"), "resolved save warning remains cleared after resize");
+            Close(window); window = null;
+            VerifyLocalBackup(directory);
             if (_layoutOnly)
             {
                 Console.WriteLine("PASS: ISOLATED_WPF_MEASURE_AND_HANDLERS (layout-only, not displayed-window acceptance)");
@@ -131,6 +149,27 @@ internal static class Program
             app.Shutdown();
             try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    private static void VerifyLocalBackup(string directory)
+    {
+        string folder = Path.Combine(directory, "neutral-backup");
+        Directory.CreateDirectory(folder);
+        string destination = Path.Combine(folder, "text.json");
+        LocalDraftBackup.SaveText(destination, "{\"value\":1}");
+        Check(File.ReadAllText(destination) == "{\"value\":1}", "local text initially saved");
+        // Windows sharing rules deny replacement while the prior file is locked.
+        bool blocked = false;
+        using (var hold = new FileStream(destination, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            try { LocalDraftBackup.SaveText(destination, "{\"value\":2}"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { blocked = true; }
+        }
+        Check(blocked && File.ReadAllText(destination) == "{\"value\":1}" &&
+              !Directory.EnumerateFiles(folder, ".motronic-draft-*.tmp").Any(), "failed replacement preserves previous backup and cleans staging file");
+        LocalDraftBackup.SaveText(destination, "{\"value\":3}");
+        Check(File.ReadAllText(destination) == "{\"value\":3}" &&
+              !Directory.EnumerateFiles(folder, ".motronic-draft-*.tmp").Any(), "unlocked text replacement succeeds with no staging file");
     }
 
     private static object LoadPresentation(string file, bool stripMainWindow)

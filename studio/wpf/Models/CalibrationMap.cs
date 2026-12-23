@@ -110,4 +110,9 @@ public sealed class CalibrationMap
 }
 
 public sealed record UndoSnapshot(string MapId, double[,] Values);
-public sealed record DiffRow(string MapId, string MapName, int Row, int Col, string Point, double Stock, double Current, double Delta, double Pct, int Decimals);
+public sealed record DiffRow(string MapId, string MapName, int Row, int Col, string Point, double Stock, double Current, double Delta, double Pct, int Decimals)
+{
+    public string PctDisplay => double.IsFinite(Pct)
+        ? Pct.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "%"
+        : "—";
+}

@@ -18,8 +18,26 @@ public sealed class M50B25PlantSource : ITelemetrySource
     public double ModelTimeSeconds => _stepCount * SamplePeriodMilliseconds / 1000.0;
     public bool Ignition { get; set; } = true;
     public bool Starter { get; set; }
-    public double PedalPct { get; set; } = 12;
-    public double BrakeNm { get; set; }
+    private double _pedalPct = 12, _brakeNm;
+    // Constrain local MODEL inputs at the model boundary, not just its sliders.
+    public const double MaximumPedalPct = 100, MaximumBrakeNm = 180;
+    public double PedalPct
+    {
+        get => _pedalPct;
+        set => _pedalPct = ValidateControl(value, MaximumPedalPct, nameof(PedalPct));
+    }
+    public double BrakeNm
+    {
+        get => _brakeNm;
+        set => _brakeNm = ValidateControl(value, MaximumBrakeNm, nameof(BrakeNm));
+    }
+
+    private static double ValidateControl(double value, double maximum, string parameter)
+    {
+        if (!double.IsFinite(value) || value < 0 || value > maximum)
+            throw new ArgumentOutOfRangeException(parameter);
+        return value;
+    }
     public double AmbientC { get; private set; } = 20;
     public const double MinimumInitialTemperatureC = -40;
     public const double MaximumInitialCoolantC = 110;

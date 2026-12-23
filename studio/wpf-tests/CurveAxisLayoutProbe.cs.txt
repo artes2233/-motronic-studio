@@ -1,0 +1,56 @@
+// Synthetic-only console probe. Compile in an isolated net8.0 console project
+// alongside ../wpf/Models/CurveAxisLayout.cs and ../wpf/Models/CalibrationMap.cs.
+// Does not reference WPF, a connector, a profile, or an engine.
+using System;
+using MotronicStudio.Wpf.Models;
+
+internal static class Program
+{
+    static int _count;
+    private static void Check(bool ok, string name)
+    {
+        if (!ok) throw new InvalidOperationException(name);
+        _count++;
+        Console.WriteLine("PASS " + name);
+    }
+
+    public static void Main()
+    {
+        var ascending = CurveAxisLayout.Create(new[] { 0d, 1d, 10d }, 3, true);
+        Check(ascending.UsesCatalogValues && ascending.FractionAt(0) == 0 &&
+            Math.Abs(ascending.FractionAt(1) - .1) < 1e-9 && ascending.FractionAt(2) == 1,
+            "uneven ascending coordinates");
+        Check(ascending.Nearest(.12) == 1 && ascending.Nearest(.8) == 2, "pointer uses actual geometry");
+        var descending = CurveAxisLayout.Create(new[] { 10d, 1d, 0d }, 3, true);
+        Check(descending.UsesCatalogValues && Math.Abs(descending.FractionAt(1) - .9) < 1e-9 &&
+            descending.LabelAt(0) == "10" && descending.Nearest(.91) == 1, "uneven descending coordinates");
+        var single = CurveAxisLayout.Create(new[] { 42d }, 1, true);
+        Check(single.UsesCatalogValues && single.FractionAt(0) == .5 && single.Nearest(.91) == 0,
+            "one point centered");
+        var missing = CurveAxisLayout.Create(new[] { 0d, 1d, 10d }, 3, false);
+        Check(!missing.UsesCatalogValues && missing.LabelAt(1) == "#2" &&
+            missing.FractionAt(1) == .5 && !string.IsNullOrWhiteSpace(missing.FallbackReason), "incomplete explicit indices");
+        var duplicate = CurveAxisLayout.Create(new[] { 0d, 0d, 10d }, 3, true);
+        Check(!duplicate.UsesCatalogValues && duplicate.Nearest(.5) == 1, "duplicate axis falls back");
+        var unordered = CurveAxisLayout.Create(new[] { 0d, 11d, 10d }, 3, true);
+        Check(!unordered.UsesCatalogValues && unordered.LabelAt(2) == "#3", "unordered axis falls back");
+        var invalid = CurveAxisLayout.Create(new[] { double.NaN, 1d, 10d }, 3, true);
+        Check(!invalid.UsesCatalogValues && invalid.FractionAt(2) == 1, "nonfinite label is indexed, not blank");
+        var shortAxis = CurveAxisLayout.Create(new[] { 1d }, 3, true);
+        Check(!shortAxis.UsesCatalogValues && shortAxis.LabelAt(2) == "#3", "axis dimension mismatch");
+        var extreme = CurveAxisLayout.Create(new[] { -double.MaxValue, double.MaxValue }, 2, true);
+        Check(!extreme.UsesCatalogValues, "span overflow falls back");
+        var rounded = CurveAxisLayout.Create(new[] { 0d, double.Epsilon, 1e300 }, 3, true);
+        Check(!rounded.UsesCatalogValues, "collapsed normalized geometry falls back");
+        Check(ascending.Nearest(-1) == -1 && ascending.Nearest(2) == -1 &&
+            ascending.Nearest(double.NaN) == -1, "outside/nonfinite pointer rejected");
+        Check(CurveAxisLayout.Create(null, 0, false).Nearest(0) == -1, "empty has no point");
+        var tie = CurveAxisLayout.Create(new[] { 0d, 1d, 2d }, 3, true);
+        Check(tie.Nearest(.25) == 0, "stable nearest tie");
+        var unavailable = new DiffRow("lesson", "lesson", 0, 0, "A", 0, 2, 2, double.NaN, 1);
+        var relative = unavailable with { Stock = 2, Current = 3, Delta = 1, Pct = 50 };
+        Check(unavailable.PctDisplay == "—" && unavailable.Delta == 2, "undefined percent preserves absolute delta");
+        Check(relative.PctDisplay == "50.0%", "defined percent remains visible");
+        Console.WriteLine($"PASS {_count} synthetic presentation checks");
+    }
+}

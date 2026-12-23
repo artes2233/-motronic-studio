@@ -36,8 +36,11 @@ public partial class EngineWindow : Window
         try
         {
             _modelAvailable = s.IsModelSource;
-            if (!_modelAvailable) ReleaseStarter();
+            // An input hold belongs only to an advancing MODEL. A pause releases it;
+            // resume requires a new deliberate press, not a previously captured input.
+            if (!_modelAvailable || !s.Advancing) ReleaseStarter();
             ModelActionsPanel.IsEnabled = _modelAvailable;
+            StarterControl.IsEnabled = _modelAvailable && s.Advancing;
             var frame = _modelAvailable ? s.Frame : null;
             OriginText.Text = _modelAvailable ? "MODEL · локальная модель" : "UNAVAILABLE · общий источник не подключён";
             OriginText.Foreground = (System.Windows.Media.Brush)FindResource(_modelAvailable ? "EmeraldBrush" : "AmberBrush");
@@ -59,7 +62,8 @@ public partial class EngineWindow : Window
             BatteryText.Text = Format(frame?.Vbat, "0.0", " В");
             AmbientText.Text = Format(_modelAvailable ? s.AmbientC : null, "0.0", " °C");
             IgnitionControl.Content = !_modelAvailable ? "Зажигание —" : s.Ignition ? "Зажигание ВКЛ" : "Зажигание ВЫКЛ";
-            StarterControl.Content = _modelAvailable && s.Starter ? "Стартер ВКЛ · отпустить" : "Стартер · мышь / пробел";
+            StarterControl.Content = !_modelAvailable ? "Стартер —" : !s.Advancing ? "Стартер · модель на паузе" :
+                s.Starter ? "Стартер ВКЛ · отпустить" : "Стартер · мышь / пробел";
             AdvanceControl.Content = _modelAvailable && s.Advancing ? "⏸ Пауза MODEL" : "▶ Пуск MODEL";
             PedalValueText.Text = Format(_modelAvailable ? s.PedalPct : null, "0", " %");
             BrakeValueText.Text = Format(_modelAvailable ? s.BrakeNm : null, "0", " Н·м");

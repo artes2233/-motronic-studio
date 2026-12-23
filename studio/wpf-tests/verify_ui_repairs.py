@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parent.parent/'wpf'
 main=(ROOT/'MainWindow.xaml.cs').read_text(encoding='utf-8-sig')
 engine=(ROOT/'EngineWindow.xaml.cs').read_text(encoding='utf-8-sig')
 layout=(ROOT/'WorkspaceLayout.cs').read_text(encoding='utf-8-sig')
+backup=(ROOT/'LocalDraftBackup.cs').read_text(encoding='utf-8-sig')
 W='{http://schemas.microsoft.com/winfx/2006/xaml/presentation}'
 N='{http://schemas.microsoft.com/winfx/2006/xaml}Name'
 checks=[]
@@ -36,6 +37,11 @@ ok('save/continue/cancel branches explicit','MessageBoxButton.YesNoCancel' in ma
 ok('cancelled file dialog leaves draft intact',main.count('dlg.ShowDialog(this) != true || !ConfirmReplaceLocalDraft()')==2)
 ok('failed incompatible XDF retains prior local project','RestoreUnreplacedCatalog();' in main and 'if (ReferenceEquals(oldMaps, _maps))' in main)
 save=main[main.index('private bool SaveDraftJson()'):main.index('private void ResetAll_Click')]
-ok('cancel/fail save does not set clean baseline','if (dlg.ShowDialog(this) != true) return false;' in save and save.index('File.WriteAllText')<save.index('CaptureSavedDraft();')<save.index('return true;') and 'return false;' in save[save.index('catch (Exception ex)'):])
+ok('cancel/fail save does not set clean baseline','if (dlg.ShowDialog(this) != true) return false;' in save and save.index('LocalDraftBackup.SaveText')<save.index('CaptureSavedDraft();')<save.index('return true;') and 'return false;' in save[save.index('catch (Exception ex)'):])
+open_xdf=main[main.index('private void OpenXdf_Click'):main.index('private void SaveBin_Click')]
+ok('failed XDF candidate restores both previous catalog status and tooltip',all(k in open_xdf for k in ['var oldStatus = BinStatusText.Text','var oldTip = BinStatusText.ToolTip','BinStatusText.Text = oldStatus','BinStatusText.ToolTip = oldTip','RestoreCatalogPresentation();','XDF не заменён']) and open_xdf.count('RestoreCatalogPresentation();')==2)
+ok('draft backup stages complete text independently of its destination','FileMode.CreateNew' in backup and 'Path.Combine(folder,' in backup and backup.index('writer.Write(contents);') < backup.index('File.Move(candidate, target, overwrite: true);') and 'File.Delete(staging);' in backup)
+layout_save=layout[layout.index('private void Save()'):]
+ok('disk warning survives layout redraw until successful save','(saveFailed ? " · не сохранено на диск" : "")' in layout and layout_save.index('File.Move(temp, path, true);') < layout_save.index('saveFailed = false;') and 'saveFailed = true;' in layout_save and 'status.Text = LayoutStatusText();' in layout_save)
 print('PASS:',len(checks),'static UI repair checks')
 for check in checks: print('  -',check)

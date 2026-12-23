@@ -42,7 +42,7 @@ internal sealed class WorkspaceLayout
     private readonly List<Layout> pages = new() { Layout.Default(0), Layout.Default(1), Layout.Default(2) };
     private readonly List<string> names = new(Profiles);
     private readonly Window window;
-    private bool autoHidden, preserveUnreadable;
+    private bool autoHidden, preserveUnreadable, saveFailed;
     private readonly FrameworkElement[] panels;
     private readonly ColumnDefinition[] widths, margins;
     private readonly GridSplitter[] grips;
@@ -344,7 +344,8 @@ internal sealed class WorkspaceLayout
     private string LayoutStatusText() => "Раскладка: " + names[current] +
         $" · таблица {pages[current].TableZoom * 100:0}%" +
         (autoHidden ? " · часть панелей временно скрыта" : "") +
-        (preserveUnreadable ? " · файл настроек не прочитан, использованы исходные размеры" : "");
+        (preserveUnreadable ? " · файл настроек не прочитан, использованы исходные размеры" : "") +
+        (saveFailed ? " · не сохранено на диск" : "");
 
     private static Layout? ReadLayout(XElement x, Layout v)
     {
@@ -446,9 +447,14 @@ internal sealed class WorkspaceLayout
             }
             File.Move(temp, path, true);
             preserveUnreadable = false;
+            saveFailed = false;
             status.Text = LayoutStatusText() + " · сохранено";
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException) { status.Text = LayoutStatusText() + " · не сохранено на диск"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException)
+        {
+            saveFailed = true;
+            status.Text = LayoutStatusText();
+        }
         finally { try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
 }

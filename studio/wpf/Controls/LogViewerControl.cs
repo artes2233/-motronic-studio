@@ -16,7 +16,7 @@ public sealed class LogViewerControl : FrameworkElement
     private IReadOnlyList<TelemetryFrame> Primary=>_frames.Count>0&&(_compareFrames.Count==0||Duration(_frames)>=Duration(_compareFrames))?_frames:_compareFrames;
     private IReadOnlyList<TelemetryFrame>? _previousPrimary;
     private int _cursorIndex=-1;
-    private DateTime? _cursorTimestamp,_rangeA,_rangeB,_pointerAnchor;
+    private LogTimeAnchor? _cursorAnchor,_rangeA,_rangeB,_pointerAnchor;
     private double _pointerStartX;
     private bool _selectingRange;
     private double _zoom=1;
@@ -47,59 +47,58 @@ public sealed class LogViewerControl : FrameworkElement
     internal string ClockLabel=>LogTimeline.HasModelClock(Primary)?"время модели":"время файла/наблюдения";
     internal bool TryGetCursor(out TelemetryFrame frame)
     {if(ActiveCursorIndex>=0){frame=Primary[ActiveCursorIndex];return true;}frame=default;return false;}
-    private bool TryGetAligned(IReadOnlyList<TelemetryFrame> data,out TelemetryFrame frame)
+    private bool TryGetAligned(IReadOnlyList<TelemetryFrame> data,out TelemetryFrame frame,out double elapsed)
     {
-        frame=default;if(data.Count==0||ActiveCursorIndex<0)return false;
+        frame=default;elapsed=0;if(data.Count==0||ActiveCursorIndex<0)return false;
         double t=CursorElapsed;if(t>Duration(data)+1e-9)return false;
         int i=Nearest(data,t);if(i<0||Math.Abs(LogTimeline.Elapsed(data,i)-t)>0.5)return false;
-        frame=data[i];return true;
+        frame=data[i];elapsed=LogTimeline.Elapsed(data,i);return true;
     }
-    internal bool TryGetCompareCursor(out TelemetryFrame frame)=>TryGetAligned(_compareFrames,out frame);
-    internal bool TryGetACursor(out TelemetryFrame frame)=>TryGetAligned(_frames,out frame);
-    private static double ElapsedAtStamp(IReadOnlyList<TelemetryFrame> data,DateTime stamp)
+    internal bool TryGetCompareCursor(out TelemetryFrame frame)=>TryGetAligned(_compareFrames,out frame,out _);
+    internal bool TryGetACursor(out TelemetryFrame frame)=>TryGetAligned(_frames,out frame,out _);
+    internal bool TryGetCompareCursor(out TelemetryFrame frame,out double elapsed)=>TryGetAligned(_compareFrames,out frame,out elapsed);
+    internal bool TryGetACursor(out TelemetryFrame frame,out double elapsed)=>TryGetAligned(_frames,out frame,out elapsed);
+    private static double ElapsedAtAnchor(IReadOnlyList<TelemetryFrame> data,LogTimeAnchor anchor)
     {
         if(data.Count==0)return 0;
-        if(stamp<data[0].TimestampUtc)return (stamp-data[0].TimestampUtc).TotalSeconds;
-        if(stamp>data[^1].TimestampUtc)return LogTimeline.Elapsed(data,data.Count-1)+(stamp-data[^1].TimestampUtc).TotalSeconds;
-        int lo=0,hi=data.Count-1;while(lo<hi){int m=lo+(hi-lo)/2;if(data[m].TimestampUtc<stamp)lo=m+1;else hi=m;}
-        return LogTimeline.Elapsed(data,lo);
+        // An elapsed coordinate may be outside a rolling buffer after it discards samples.
+        return LogTimeline.Difference(LogTimeline.Anchor(data[0]),anchor);
     }
     private (double? From,double? To) SelectedElapsed()
-    {if(!HasInterval||Primary.Count==0)return(null,null);double a=ElapsedAtStamp(Primary,_rangeA!.Value),b=ElapsedAtStamp(Primary,_rangeB!.Value);return(Math.Min(a,b),Math.Max(a,b));}
+    {if(!HasInterval||Primary.Count==0)return(null,null);double a=ElapsedAtAnchor(Primary,_rangeA!.Value),b=ElapsedAtAnchor(Primary,_rangeB!.Value);return(Math.Min(a,b),Math.Max(a,b));}
     internal LogIntervalSummary AnalyzeModelA(){var range=SelectedElapsed();return LogIntervalStatistics.Calculate(_frames,allowImported:true,elapsedFrom:range.From,elapsedTo:range.To);}
     internal LogIntervalSummary AnalyzeB(){var range=SelectedElapsed();return LogIntervalStatistics.Calculate(_compareFrames,allowImported:true,elapsedFrom:range.From,elapsedTo:range.To);}
-    internal double SummaryElapsed(DateTime stamp,bool compare)=>ElapsedAtStamp(compare?_compareFrames:_frames,stamp);
     internal void ShowWholeInterval(){_rangeA=_rangeB=null;NotifyAnalysis();}
     internal void MoveCursor(int offset){if(ActiveCursorIndex<0)return;SetCursor(Math.Clamp(ActiveCursorIndex+offset,0,Primary.Count-1));NotifyAnalysis();}
     internal void SetIntervalBoundary(bool start)
     {
-        if(ActiveCursorIndex<0)return;DateTime stamp=Primary[ActiveCursorIndex].TimestampUtc;
-        if(start){_rangeA=stamp;_rangeB??=Primary[^1].TimestampUtc;if(_rangeB.Value<stamp)_rangeB=stamp;}
-        else{_rangeB=stamp;_rangeA??=Primary[0].TimestampUtc;if(_rangeA.Value>stamp)_rangeA=stamp;}NotifyAnalysis();
+        if(ActiveCursorIndex<0)return;var anchor=LogTimeline.Anchor(Primary[ActiveCursorIndex]);
+        if(start){_rangeA=anchor;_rangeB??=LogTimeline.Anchor(Primary[^1]);if(LogTimeline.Compare(_rangeB.Value,anchor)<0)_rangeB=anchor;}
+        else{_rangeB=anchor;_rangeA??=LogTimeline.Anchor(Primary[0]);if(LogTimeline.Compare(_rangeA.Value,anchor)>0)_rangeA=anchor;}NotifyAnalysis();
     }
     internal void Zoom(int direction){var old=Viewport();double anchor=ActiveCursorIndex>=0?CursorElapsed:(old.From+old.To)/2;_zoom=Math.Clamp(_zoom*(direction>0?2:0.5),1,64);_center=_zoom==1?null:anchor;InvalidateVisual();}
     internal void Pan(int direction){var old=Viewport();_center=(old.From+old.To)/2+direction*(old.To-old.From)/2;InvalidateVisual();}
     internal void Fit(){_zoom=1;_center=null;InvalidateVisual();}
     private void NotifyAnalysis(){InvalidateVisual();AnalysisChanged?.Invoke();}
     private void SetCursor(int idx)
-    {if(idx<0||idx>=Primary.Count)return;_cursorIndex=idx;_cursorTimestamp=Primary[idx].TimestampUtc;CursorChanged?.Invoke(PrimaryIsB?-1:idx);}
+    {if(idx<0||idx>=Primary.Count)return;_cursorIndex=idx;_cursorAnchor=LogTimeline.Anchor(Primary[idx]);CursorChanged?.Invoke(PrimaryIsB?-1:idx);}
     public LogViewerControl(){ClipToBounds=true;Cursor=Cursors.Cross;}
     public void UpdateFrames(IReadOnlyList<TelemetryFrame> frames,int cursorIndex=-1,IReadOnlyList<TelemetryFrame>? compareFrames=null)
     {
         _frames=frames;if(compareFrames!=null)_compareFrames=compareFrames;
         if(_previousPrimary!=null&&!ReferenceEquals(_previousPrimary,Primary))
-        {_cursorTimestamp=null;_rangeA=_rangeB=_pointerAnchor=null;_cursorIndex=-1;CursorChanged?.Invoke(-1);}
+        {_cursorAnchor=null;_rangeA=_rangeB=_pointerAnchor=null;_cursorIndex=-1;CursorChanged?.Invoke(-1);}
         _previousPrimary=Primary;
         if(cursorIndex>=0&&cursorIndex<Primary.Count)SetCursor(cursorIndex);
-        else if(_cursorTimestamp.HasValue)
+        else if(_cursorAnchor.HasValue)
         {
-            int lo=0,hi=Primary.Count;while(lo<hi){int m=lo+(hi-lo)/2;if(Primary[m].TimestampUtc<_cursorTimestamp.Value)lo=m+1;else hi=m;}
-            if(lo<Primary.Count&&Primary[lo].TimestampUtc==_cursorTimestamp.Value)SetCursor(lo);
-            else{_cursorIndex=-1;_cursorTimestamp=null;CursorChanged?.Invoke(-1);}
+            int lo=0,hi=Primary.Count;while(lo<hi){int m=lo+(hi-lo)/2;if(LogTimeline.Compare(LogTimeline.Anchor(Primary[m]),_cursorAnchor.Value)<0)lo=m+1;else hi=m;}
+            if(lo<Primary.Count&&LogTimeline.Compare(LogTimeline.Anchor(Primary[lo]),_cursorAnchor.Value)==0)SetCursor(lo);
+            else{_cursorIndex=-1;_cursorAnchor=null;CursorChanged?.Invoke(-1);}
         }
         else _cursorIndex=-1;NotifyAnalysis();
     }
-    public void ResetCursor(){_cursorIndex=-1;_cursorTimestamp=null;_rangeA=_rangeB=_pointerAnchor=null;_selectingRange=false;Fit();if(IsMouseCaptured)ReleaseMouseCapture();NotifyAnalysis();}
+    public void ResetCursor(){_cursorIndex=-1;_cursorAnchor=null;_rangeA=_rangeB=_pointerAnchor=null;_selectingRange=false;Fit();if(IsMouseCaptured)ReleaseMouseCapture();NotifyAnalysis();}
     private double SharedDuration()=>Math.Max(0.001,Math.Max(_frames.Count==0?0:LogTimeline.Elapsed(_frames,_frames.Count-1),_compareFrames.Count==0?0:LogTimeline.Elapsed(_compareFrames,_compareFrames.Count-1)));
     private (double From,double To) Viewport(){double duration=SharedDuration(),width=duration/_zoom,start=Math.Clamp((_center??(duration-width/2))-width/2,0,Math.Max(0,duration-width));return(start,start+width);}
     public void ClearCompare(){_compareFrames=Array.Empty<TelemetryFrame>();InvalidateVisual();}
@@ -171,9 +170,9 @@ public sealed class LogViewerControl : FrameworkElement
     }
     private int PointerIndex(double x){var view=Viewport();double t=view.From+Math.Clamp((x-PadL)/Math.Max(1,ActualWidth-PadL-PadR),0,1)*(view.To-view.From);return Nearest(Primary,t);}
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
-    {base.OnMouseLeftButtonDown(e);int i=PointerIndex(e.GetPosition(this).X);if(i<0)return;SetCursor(i);_pointerStartX=e.GetPosition(this).X;_selectingRange=false;_pointerAnchor=CaptureMouse()&&IsMouseCaptured?Primary[i].TimestampUtc:null;e.Handled=true;NotifyAnalysis();}
+    {base.OnMouseLeftButtonDown(e);int i=PointerIndex(e.GetPosition(this).X);if(i<0)return;SetCursor(i);_pointerStartX=e.GetPosition(this).X;_selectingRange=false;_pointerAnchor=CaptureMouse()&&IsMouseCaptured?LogTimeline.Anchor(Primary[i]):null;e.Handled=true;NotifyAnalysis();}
     private void UpdatePointerRange(double x)
-    {if(!_pointerAnchor.HasValue||Primary.Count==0)return;if(!_selectingRange&&Math.Abs(x-_pointerStartX)<SystemParameters.MinimumHorizontalDragDistance)return;_selectingRange=true;int i=PointerIndex(x);if(i<0)return;_rangeA=_pointerAnchor;_rangeB=Primary[i].TimestampUtc;SetCursor(i);NotifyAnalysis();}
+    {if(!_pointerAnchor.HasValue||Primary.Count==0)return;if(!_selectingRange&&Math.Abs(x-_pointerStartX)<SystemParameters.MinimumHorizontalDragDistance)return;_selectingRange=true;int i=PointerIndex(x);if(i<0)return;_rangeA=_pointerAnchor;_rangeB=LogTimeline.Anchor(Primary[i]);SetCursor(i);NotifyAnalysis();}
     protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);if(IsMouseCaptured&&e.LeftButton==MouseButtonState.Pressed)UpdatePointerRange(e.GetPosition(this).X);}
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e){base.OnMouseLeftButtonUp(e);if(!_pointerAnchor.HasValue)return;UpdatePointerRange(e.GetPosition(this).X);_pointerAnchor=null;_selectingRange=false;if(IsMouseCaptured)ReleaseMouseCapture();e.Handled=true;}
     protected override void OnLostMouseCapture(MouseEventArgs e){base.OnLostMouseCapture(e);_pointerAnchor=null;_selectingRange=false;}

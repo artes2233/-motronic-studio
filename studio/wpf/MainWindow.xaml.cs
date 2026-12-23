@@ -307,14 +307,29 @@ public partial class MainWindow : Window
         var dlg = new OpenFileDialog { Filter = "TunerPro XDF (*.xdf)|*.xdf|All files (*.*)|*.*", Title = "Выбери XDF-описание карт" };
         if (dlg.ShowDialog(this) != true || !ConfirmReplaceLocalDraft()) return;
         var oldMaps = _maps;
+        var oldStatus = BinStatusText.Text;
+        var oldTip = BinStatusText.ToolTip;
+        void RestoreCatalogPresentation()
+        {
+            BinStatusText.Text = oldStatus;
+            BinStatusText.ToolTip = oldTip;
+        }
         try
         {
             ApplyXdfFile(dlg.FileName);
-            if (!ReferenceEquals(oldMaps, _maps)) CaptureSavedDraft();
+            if (ReferenceEquals(oldMaps, _maps))
+            {
+                var importProblem = BinStatusText.Text;
+                RestoreCatalogPresentation();
+                MessageBox.Show(this, importProblem, "XDF не заменён", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            CaptureSavedDraft();
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Ошибка чтения XDF", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (ReferenceEquals(oldMaps, _maps)) RestoreCatalogPresentation();
+            MessageBox.Show(this, ex.Message, "Ошибка чтения XDF", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -654,7 +669,7 @@ public partial class MainWindow : Window
                     if (Math.Abs(v - s) > 1e-4)
                     {
                         double d = v - s;
-                        double pct = Math.Abs(s) > 1e-4 ? d / s * 100 : 0;
+                        double pct = Math.Abs(s) > 1e-4 ? d / s * 100 : double.NaN; // Undefined relative delta.
                         rows.Add(new DiffRow(m.Id, m.Name, r, c, m.Is1D ? $"{m.XAxis[c]}" : $"{m.YAxis[r]}×{m.XAxis[c]}", s, v, d, pct, m.Decimals));
                     }
                 }
@@ -694,6 +709,7 @@ public partial class MainWindow : Window
         // Preserve existing local-edit modes; an unavailable virtual source is read-only.
         _readOnlyMode = mode != "MODEL" && mode != "ZEROCAL";
         ModelControls.IsEnabled = model;
+        StarterBtn.IsEnabled = model && _running;
         PlayPauseBtn.IsEnabled = model;
         RecLogBtn.IsEnabled = model;
         AtToggleBtn.IsEnabled = model;
@@ -726,8 +742,10 @@ public partial class MainWindow : Window
         }
         else
         {
-            GaugeOrigin.Text = "Приборы: MODEL · локальная модель";
-            PlantStateText.Text = _hasModelFrame ? PlantStateText.Text : "MODEL · ожидание нового кадра";
+            GaugeOrigin.Text = _running ? "Приборы: MODEL · локальная модель" :
+                _hasModelFrame ? "Приборы: MODEL · пауза, последний кадр" : "Приборы: MODEL · пауза, нет кадра";
+            PlantStateText.Text = !_running ? (_hasModelFrame ? "MODEL · пауза, последний кадр" : "MODEL · пауза, нет кадра") :
+                _hasModelFrame ? PlantStateText.Text : "MODEL · ожидание нового кадра";
             PlayPauseBtn.Content = _running ? "⏸ Пауза MODEL" : "▶ Пуск MODEL";
             // Do not silently resume a prior recording or AutoTune after a source change.
             LogViewModeBtn.Content = _showRecordedSession ? "Показать текущие кадры MODEL" : "Показать запись MODEL";
@@ -748,7 +766,13 @@ public partial class MainWindow : Window
     {
         if (!IsModelSource) return;
         _running = !_running;
+        if (!_running) StopStarterHold();
+        StarterBtn.IsEnabled = _running;
         PlayPauseBtn.Content = _running ? "⏸ Пауза MODEL" : "▶ Пуск MODEL";
+        GaugeOrigin.Text = _running ? "Приборы: MODEL · локальная модель" :
+            _hasModelFrame ? "Приборы: MODEL · пауза, последний кадр" : "Приборы: MODEL · пауза, нет кадра";
+        PlantStateText.Text = _running ? "MODEL · ожидание нового кадра" :
+            _hasModelFrame ? "MODEL · пауза, последний кадр" : "MODEL · пауза, нет кадра";
         RefreshEngineWindow();
     }
 
@@ -938,7 +962,7 @@ public partial class MainWindow : Window
                 }
                 return rows;
             });
-            File.WriteAllText(dlg.FileName, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+            LocalDraftBackup.SaveText(dlg.FileName, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
             CaptureSavedDraft();
             return true;
         }
@@ -1034,7 +1058,7 @@ public partial class MainWindow : Window
 
     private void SetEngineWindowStarter(bool held)
     {
-        if (held && !IsModelSource) return;
+        if (held && (!IsModelSource || !_running)) return;
         _plant.Starter = held;
         RefreshEngineWindow();
     }
@@ -1098,7 +1122,7 @@ public partial class MainWindow : Window
         if (e.Key != Key.Space) return;
         e.Handled = true;
         BindStarterReleaseHooks();
-        if (e.IsRepeat || !IsModelSource || !IsActive || !StarterBtn.IsEnabled || !StarterBtn.IsVisible ||
+        if (e.IsRepeat || !IsModelSource || !_running || !IsActive || !StarterBtn.IsEnabled || !StarterBtn.IsVisible ||
             !StarterBtn.IsKeyboardFocusWithin || _plant.Starter) return;
         _starterKeyHeld = true;
         _plant.Starter = true;
@@ -1117,7 +1141,7 @@ public partial class MainWindow : Window
         e.Handled = true;
         BindStarterReleaseHooks();
         if (_starterKeyHeld) StopStarterHold();
-        _plant.Starter = StarterBtn.IsEnabled && StarterBtn.IsVisible
+        _plant.Starter = IsModelSource && _running && StarterBtn.IsEnabled && StarterBtn.IsVisible
             && IsActive && e.LeftButton == MouseButtonState.Pressed
             && StarterBtn.CaptureMouse() && StarterBtn.IsMouseCaptured;
         if (!_plant.Starter) StopStarterHold();
@@ -1145,10 +1169,13 @@ public partial class MainWindow : Window
         RecLogBtn.Content = "● Начать запись MODEL";
         LogViewModeBtn.Content = "Показать запись MODEL";
         LogViewModeBtn.IsEnabled = _logger.Count > 0;
-        LogRecText.Text = $"Новая модель · запись остановлена ({_logger.Count} кадров предыдущей записи сохранено)";
+        LogRecText.Text = _importedA is not null
+            ? $"Новая модель · в A остаётся импорт ({_importedA.Count} кадров), не текущая история; предыдущая запись сохранена ({_logger.Count} кадров)"
+            : $"Новая модель · запись остановлена ({_logger.Count} кадров предыдущей записи сохранено)";
         _hasModelFrame = false;
         foreach (var gauge in _gaugeValues) gauge.Text = "—";
-        PlantStateText.Text = "MODEL · ожидание нового кадра";
+        PlantStateText.Text = _running ? "MODEL · ожидание нового кадра" : "MODEL · пауза, нет кадра";
+        GaugeOrigin.Text = _running ? "Приборы: MODEL · локальная модель" : "Приборы: MODEL · пауза, нет кадра";
         PedalSlider.Value = 0;
         LoadSlider.Value = 0;
         IgnBtn.Content = "Зажигание: ВКЛ";
@@ -1180,8 +1207,8 @@ public partial class MainWindow : Window
         if (!_logger.IsRecording)
         {
             if (_logger.Count>0 && MessageBox.Show("Предыдущая запись MODEL будет заменена. Если она нужна, сначала сохрани её. Начать новую запись?","Новая запись",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+            if (!_logger.Start(replaceExisting: true)) return;
             _importedA=null;
-            _logger.Start();
             _showRecordedSession = true;
             LogViewModeBtn.IsEnabled = true;
             LogViewModeBtn.Content = "Показать текущие кадры MODEL";
@@ -1222,7 +1249,7 @@ public partial class MainWindow : Window
             SessionLogger.SaveCsv(dlg.FileName,frames);
             LogRecText.Text = $"A · CSV сохранён: {frames.Count} кадров";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
         {
             LogRecText.Text = "CSV не сохранён.";
             MessageBox.Show(ex.Message, "Ошибка сохранения CSV", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -1240,7 +1267,7 @@ public partial class MainWindow : Window
             SessionLogger.SaveMsl(dlg.FileName,frames);
             LogRecText.Text = $"A · MSL сохранён: {frames.Count} кадров";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
         {
             LogRecText.Text = "MSL не сохранён.";
             MessageBox.Show(ex.Message, "Ошибка сохранения MSL", MessageBoxButton.OK, MessageBoxImage.Error);

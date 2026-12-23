@@ -77,7 +77,8 @@ internal static class Program
     private static void VerifyEngineControls()
     {
         int ignition = 0, advances = 0, cold = 0, starter = 0, pedalCalls = 0, brakeCalls = 0;
-        double pedal = -1, brake = -1;
+        int coolantCalls = 0, ambientCalls = 0;
+        double pedal = -1, brake = -1, coolant = double.NaN, ambient = double.NaN;
         var actions = Construct<EnginePanelActions>("ToggleIgnition", new Dictionary<string, object?>
         {
             ["ToggleIgnition"] = (Action)(() => ignition++),
@@ -85,8 +86,8 @@ internal static class Program
             ["ColdStart"] = (Action)(() => cold++),
             ["SetPedal"] = (Action<double>)(v => { pedalCalls++; pedal = v; }),
             ["SetBrake"] = (Action<double>)(v => { brakeCalls++; brake = v; }),
-            ["SetResetCoolant"] = (Action<double>)(_ => { }),
-            ["SetResetAmbient"] = (Action<double>)(_ => { }),
+            ["SetResetCoolant"] = (Action<double>)(v => { coolantCalls++; coolant = v; }),
+            ["SetResetAmbient"] = (Action<double>)(v => { ambientCalls++; ambient = v; }),
             ["ToggleAdvance"] = (Action)(() => advances++),
         });
         var view = new EngineWindow(actions);
@@ -99,6 +100,9 @@ internal static class Program
             var coldButton = Descendants(view).OfType<Button>().Single(x => x.Content?.ToString() is string label && (label.StartsWith("Холодный пуск", StringComparison.Ordinal) || label.StartsWith("Сброс модели", StringComparison.Ordinal)));
             var pedalControl = Find<Slider>(view, "PedalControl");
             var brakeControl = Find<Slider>(view, "BrakeControl");
+            var resetCoolant = Find<Slider>(view, "ResetCoolantControl");
+            var resetAmbient = Find<Slider>(view, "ResetAmbientControl");
+            var starterButton = Find<Button>(view, "StarterControl");
             Check(!panel.IsEnabled && Find<TextBlock>(view, "RpmText").Text == "—", "initial view has no owner snapshot");
             var sample = Construct<EnginePanelSnapshot>("IsModelSource", new Dictionary<string, object?>
             {
@@ -115,10 +119,17 @@ internal static class Program
             Check(Find<TextBlock>(view, "RpmText").Text == "800", "current MODEL RPM");
             Check(Find<TextBlock>(view, "OriginText").Text.Contains("MODEL"), "MODEL origin label");
             Check(Eq(pedalControl.Value, 5) && Eq(brakeControl.Value, 9), "owner state reaches controls");
-            Check(pedalCalls == 0 && brakeCalls == 0, "snapshot refresh does not echo commands");
+            Check(Eq(resetCoolant.Value, 22) && Eq(resetAmbient.Value, 22), "owner pending temperatures reach local controls");
+            Check(Find<TextBlock>(view, "FrameTimeText").Text.Contains("0.000", StringComparison.Ordinal), "frame time displays model clock");
+            Check(pedalCalls == 0 && brakeCalls == 0 && coolantCalls == 0 && ambientCalls == 0,
+                "snapshot refresh does not echo commands");
 
             Click(ignitionButton);
             Click(advanceButton);
+            resetCoolant.Value = -11;
+            resetAmbient.Value = 7;
+            Check(coolantCalls == 1 && Eq(coolant, -11) && ambientCalls == 1 && Eq(ambient, 7),
+                "production pending coolant/ambient slider handlers stay independent");
             Click(coldButton);
             pedalControl.Value = 17;
             brakeControl.Value = 34;
@@ -127,13 +138,22 @@ internal static class Program
             Check(brakeCalls == 1 && Eq(brake, 34), "production brake handler");
             Check(starter == 0, "starter never engaged in neutral callback test");
 
-            view.ApplySnapshot(sample with { Advancing = false, Frame = null }, Array.Empty<EngineTrendPoint>());
+            view.ApplySnapshot(sample with { Advancing = false, Frame = null, PendingCoolantC = -11, PendingAmbientC = 7 }, Array.Empty<EngineTrendPoint>());
             Check(Find<TextBlock>(view, "RpmText").Text == "—", "absent frame is not substituted");
-            Check(pedalCalls == 1 && brakeCalls == 1, "owner refresh still does not echo callbacks");
+            Check(!starterButton.IsEnabled, "paused model disables starter hold");
+            Check(Eq(resetCoolant.Value, -11) && Eq(resetAmbient.Value, 7), "independent pending temperatures retained");
+            Check(pedalCalls == 1 && brakeCalls == 1 && coolantCalls == 1 && ambientCalls == 1,
+                "owner refresh still does not echo callbacks");
+            view.ApplySnapshot(sample with { Advancing = true, PendingCoolantC = -11, PendingAmbientC = 7 }, trend);
+            Check(starterButton.IsEnabled && starter == 0, "local resume enables only a new explicit starter action");
 
             view.ApplySnapshot(sample with { IsModelSource = false }, trend);
             Check(!panel.IsEnabled && Find<TextBlock>(view, "RpmText").Text == "—", "unavailable source clears MODEL display");
             Check(Find<TextBlock>(view, "CoolantText").Text == "—", "unavailable coolant cleared");
+            Check(Find<TextBlock>(view, "ResetCoolantValueText").Text == "—" &&
+                  Find<TextBlock>(view, "ResetAmbientValueText").Text == "—" &&
+                  !resetCoolant.IsEnabled && !resetAmbient.IsEnabled && !starterButton.IsEnabled,
+                "unavailable source clears pending labels and disables model actions");
             Check(Find<TextBlock>(view, "OriginText").Text.StartsWith("UNAVAILABLE", StringComparison.Ordinal), "unavailable source label");
             // Raise a routed event directly to verify the handler guard, even without physical input.
             Click(ignitionButton, requireEnabled: false);
@@ -141,7 +161,10 @@ internal static class Program
             Click(coldButton, requireEnabled: false);
             pedalControl.Value = 23;
             brakeControl.Value = 58;
-            Check(ignition == 1 && advances == 1 && cold == 1 && pedalCalls == 1 && brakeCalls == 1, "unavailable source rejects callbacks");
+            resetCoolant.Value = -24;
+            resetAmbient.Value = 18;
+            Check(ignition == 1 && advances == 1 && cold == 1 && pedalCalls == 1 && brakeCalls == 1 &&
+                  coolantCalls == 1 && ambientCalls == 1 && starter == 0, "unavailable source rejects callbacks");
         }
         finally { view.Close(); }
 
@@ -172,15 +195,56 @@ internal static class Program
             var next = FindButton(panel, "Кадр ▶");
             var start = FindButton(panel, "Начало");
             var end = FindButton(panel, "Конец");
+            int openedA = 0, clearedA = 0, openedPair = 0, savedPair = 0;
+            panel.OpenARequested += () => openedA++;
+            panel.ClearARequested += () => clearedA++;
+            panel.OpenPairRequested += () => openedPair++;
+            panel.SavePairRequested += () => savedPair++;
             Check(!all.IsEnabled && !prev.IsEnabled && !next.IsEnabled && !start.IsEnabled && !end.IsEnabled, "empty logger disables buttons");
             var a = new[] { Frame(0, 700), Frame(2, 900, double.NaN), Frame(4, 1100) };
             var b = new[] { Frame(0, 99999), Frame(4, 99999) };
             chart.UpdateFrames(a, -1, b);
             if (_layoutOnly) MeasureContent(w, "populated logger view"); else w.UpdateLayout();
             Check(all.IsEnabled && prev.IsEnabled && next.IsEnabled && start.IsEnabled && end.IsEnabled, "populated logger enables buttons");
+            Click(FindButton(panel, "Открыть A"));
+            Click(FindButton(panel, "Вернуть MODEL A"));
+            Click(FindButton(panel, "Открыть A/B"));
+            Click(FindButton(panel, "Сохранить A/B"));
+            Check(openedA == 1 && clearedA == 1 && openedPair == 1 && savedPair == 1,
+                "real local file action buttons route exactly one request (no file chooser)");
             Check(chart.ActiveCursorIndex == 2, "latest MODEL A frame default cursor");
             Check(chart.AnalyzeModelA().SampleCount == 3 && Eq(chart.AnalyzeModelA().Channels[0].Mean, 900), "analysis excludes B");
             Check(chart.AnalyzeModelA().Channels[3].ValidCount == 2, "invalid samples excluded per channel");
+            Check(chart.AnalyzeB().SampleCount == 2 && Eq(chart.AnalyzeB().Channels[0].Mean, 99999),
+                "comparison B computed separately");
+            var toggles = Descendants(panel).OfType<CheckBox>().ToArray();
+            Check(LogViewerControl.SignalLabels.Count == 8 && toggles.Length == 8, "eight local signal switches");
+            for (int i = 0; i < LogViewerControl.SignalLabels.Count; i++)
+            {
+                var toggle = toggles.Single(x => x.Content?.ToString() == LogViewerControl.SignalLabels[i]);
+                bool old = chart.IsSignalVisible(i);
+                toggle.IsChecked = !old;
+                Check(chart.IsSignalVisible(i) == !old, "real channel toggle " + i);
+                toggle.IsChecked = old;
+                Check(chart.IsSignalVisible(i) == old, "restore channel toggle " + i);
+            }
+
+            // Viewport is a local display calculation; reflection checks the result of actual routed button handlers.
+            var wholeViewport = ReadViewport(chart);
+            Check(Eq(wholeViewport.From, 0) && Eq(wholeViewport.To, 4), "initial shared time viewport");
+            Click(FindButton(panel, "+"));
+            var zoomed = ReadViewport(chart);
+            Check(Eq(zoomed.To - zoomed.From, 2), "zoom-in button halves displayed duration");
+            Click(FindButton(panel, "←"));
+            var panned = ReadViewport(chart);
+            Check(panned.From < zoomed.From && Eq(panned.To - panned.From, 2), "pan-left button shifts within time range");
+            Click(FindButton(panel, "→"));
+            Check(Eq(ReadViewport(chart).From, zoomed.From), "pan-right returns viewport");
+            Click(FindButton(panel, "−"));
+            Check(Eq(ReadViewport(chart).To - ReadViewport(chart).From, 4), "zoom-out restores duration");
+            Click(FindButton(panel, "+"));
+            Click(FindButton(panel, "Масштаб 1:1"));
+            Check(Eq(ReadViewport(chart).From, 0) && Eq(ReadViewport(chart).To, 4), "fit button restores whole viewport");
 
             Click(prev);
             Check(chart.ActiveCursorIndex == 1, "previous frame handler");
@@ -195,8 +259,81 @@ internal static class Program
             Check(!chart.HasInterval && chart.AnalyzeModelA().SampleCount == 3, "whole A handler resets selection");
             chart.UpdateFrames(Array.Empty<TelemetryFrame>(), -1, Array.Empty<TelemetryFrame>());
             Check(chart.AnalyzeModelA().SampleCount == 0 && !all.IsEnabled, "cleared source resets visible analysis and actions");
+
+            // Integrate actual local file import with the actual WPF chart. Pure
+            // format/invalid-write tests belong to WpfLoggerFileProbe.
+            var fixtureA = new[]
+            {
+                Frame(10, 721.5) with { TimestampUtc = Epoch },
+                Frame(10.11, 888.125) with { TimestampUtc = Epoch.AddHours(2) },
+            };
+            var fixtureB = new[] { Frame(20, 1234) with { TimestampUtc = Epoch.AddDays(1) } };
+            var imported = RoundTripPair(fixtureA, fixtureB);
+            chart.UpdateFrames(imported.A, -1, imported.B);
+            Check(chart.IsImportedA && chart.FrameCount == 2 && chart.CompareFrameCount == 1 &&
+                  chart.TryGetACursor(out var importedCursor) && importedCursor.SourceTag == "IMPORTED_MODEL" &&
+                  Eq(importedCursor.Rpm, 888.125) && Eq(chart.CursorElapsed, .11),
+                "actual imported A/B file populates chart using saved model elapsed and nonlive origin");
+            Check(chart.AnalyzeModelA().SampleCount == 2 && chart.AnalyzeB().SampleCount == 1,
+                "imported A/B separate statistics");
+            var onlyB = RoundTripPair(Array.Empty<TelemetryFrame>(), fixtureB);
+            Check(onlyB.A.Count == 0, "B-only pair load preserves absent A");
+            var singleB = onlyB.B;
+            chart.UpdateFrames(onlyB.A, -1, singleB);
+            Check(chart.FrameCount == 1 && chart.PrimaryIsB && chart.ActiveCursorIndex == 0 &&
+                  chart.TryGetCursor(out var onlyB) && Eq(onlyB.Rpm, 1234), "single B frame is a valid primary cursor");
+            Check(!chart.TryGetACursor(out _) && chart.TryGetCompareCursor(out var compare) && Eq(compare.Rpm, 1234),
+                "B-only cursor never fabricated as A");
+            Check(chart.AnalyzeModelA().SampleCount == 0 && chart.AnalyzeB().SampleCount == 1 && prev.IsEnabled,
+                "single B has independent statistics and controls");
+            Click(start);
+            Click(end);
+            Check(chart.HasInterval && chart.AnalyzeB().SampleCount == 1, "one-frame B interval");
+            Click(all);
+
+            // Clock regression: actual MODEL elapsed is clean even when observed UTC repeats/goes backward.
+            var modelClock = new[]
+            {
+                Frame(10, 700) with { TimestampUtc = Epoch.AddHours(1) },
+                Frame(10.11, 900) with { TimestampUtc = Epoch.AddHours(1) },
+                Frame(10.22, 1100) with { TimestampUtc = Epoch },
+            };
+            chart.UpdateFrames(modelClock, -1, Array.Empty<TelemetryFrame>());
+            chart.ResetCursor();
+            Check(chart.ActiveCursorIndex == 2 && Eq(chart.CursorElapsed, .22), "MODEL cursor elapsed independent of wall clock");
+            Click(prev);
+            Check(chart.ActiveCursorIndex == 1 && Eq(chart.CursorElapsed, .11), "MODEL previous cursor preserves elapsed");
+            Click(start);
+            Click(next);
+            Click(end);
+            var modelSelected = chart.AnalyzeModelA();
+            Check(chart.HasInterval && modelSelected.SampleCount == 2 && Eq(modelSelected.Channels[0].Mean, 1000),
+                "MODEL interval uses elapsed despite duplicate/backward observed UTC");
+            Click(all);
+            Check(chart.AnalyzeModelA().SampleCount == 3, "MODEL whole interval restores all samples");
         }
         finally { w.Close(); }
+    }
+
+    private static (double From, double To) ReadViewport(LogViewerControl chart)
+    {
+        var method = typeof(LogViewerControl).GetMethod("Viewport", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("Missing local viewport calculation");
+        return (ValueTuple<double, double>)(method.Invoke(chart, null)
+            ?? throw new InvalidOperationException("No viewport"));
+    }
+
+    private static (List<TelemetryFrame> A, List<TelemetryFrame> B) RoundTripPair(IReadOnlyList<TelemetryFrame> a, IReadOnlyList<TelemetryFrame> b)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "MotronicNeutralChartPair-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string path = Path.Combine(dir, "roundtrip.json");
+            SessionLogger.SavePair(path, a, b);
+            return SessionLogger.LoadPair(path);
+        }
+        finally { Directory.Delete(dir, true); }
     }
 
     // Two explicitly known snapshot/action shapes are supported during the integration.

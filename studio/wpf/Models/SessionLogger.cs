@@ -8,14 +8,20 @@ using System.Text.Json;
 
 namespace MotronicStudio.Wpf.Models;
 
-// Simulation elapsed is distinct from observation wall time.
+// Simulation elapsed is distinct from observation wall time. Use the same clock
+// for cursor identity and range boundaries (wall time may duplicate or move backwards).
+internal readonly record struct LogTimeAnchor(double? ModelSeconds,DateTime ObservationUtc);
 internal static class LogTimeline
 {
-    internal static double Difference(TelemetryFrame first, TelemetryFrame last) =>
-        first.ModelTimeSeconds is double a && last.ModelTimeSeconds is double b && double.IsFinite(a) && double.IsFinite(b)
-            ? b-a : (last.TimestampUtc-first.TimestampUtc).TotalSeconds;
+    internal static bool HasModelClock(TelemetryFrame frame)=>frame.ModelTimeSeconds is double t&&double.IsFinite(t)&&t>=0;
+    internal static LogTimeAnchor Anchor(TelemetryFrame frame)=>new(HasModelClock(frame)?frame.ModelTimeSeconds:null,frame.TimestampUtc);
+    internal static double Difference(LogTimeAnchor first,LogTimeAnchor last)=>
+        first.ModelSeconds is double a&&last.ModelSeconds is double b?b-a:(last.ObservationUtc-first.ObservationUtc).TotalSeconds;
+    internal static double Difference(TelemetryFrame first,TelemetryFrame last)=>Difference(Anchor(first),Anchor(last));
+    internal static int Compare(LogTimeAnchor left,LogTimeAnchor right)=>
+        left.ModelSeconds is double a&&right.ModelSeconds is double b?a.CompareTo(b):left.ObservationUtc.CompareTo(right.ObservationUtc);
     internal static double Elapsed(IReadOnlyList<TelemetryFrame> data,int i)=>Math.Max(0,Difference(data[0],data[i]));
-    internal static bool HasModelClock(IReadOnlyList<TelemetryFrame> data)=>data.Count>0&&data[0].ModelTimeSeconds is double t&&double.IsFinite(t);
+    internal static bool HasModelClock(IReadOnlyList<TelemetryFrame> data)=>data.Count>0&&HasModelClock(data[0]);
 }
 
 public sealed class SessionLogger
@@ -31,12 +37,20 @@ public sealed class SessionLogger
     private readonly List<TelemetryFrame> _recorded=new();
     public bool IsRecording{get;private set;}
     public int Count=>_recorded.Count;
-    public void Start(){_recorded.Clear();IsRecording=true;}
+    // The service itself enforces confirmation, not just its current WPF caller.
+    public bool Start(bool replaceExisting=false)
+    {
+        if(IsRecording||(!replaceExisting&&Count>0))return false;
+        _recorded.Clear();IsRecording=true;return true;
+    }
     public void Stop()=>IsRecording=false;
     public bool Record(TelemetryFrame frame)
     {
         if(!IsRecording||frame.SourceTag!="MODEL")return false;
-        if(Count>=MaxFrames||(Count>0&&!(LogTimeline.Difference(_recorded[^1],frame)>0))){Stop();return false;}
+        bool badClock=frame.ModelTimeSeconds.HasValue&&!LogTimeline.HasModelClock(frame);
+        if(Count>0)
+            badClock|=LogTimeline.HasModelClock(_recorded[0])!=LogTimeline.HasModelClock(frame)||!(LogTimeline.Difference(_recorded[^1],frame)>0);
+        if(Count>=MaxFrames||badClock){Stop();return false;}
         _recorded.Add(frame);if(Count>=MaxFrames)Stop();return true;
     }
     public IReadOnlyList<TelemetryFrame> Recorded=>_recorded;
@@ -49,15 +63,40 @@ public sealed class SessionLogger
     public void SaveCsv(string path)=>SaveCsv(path,_recorded);
     public static void SaveCsv(string path,IReadOnlyList<TelemetryFrame> data)
     {
-        using var w=new StreamWriter(path,false,Encoding.UTF8);w.WriteLine(CsvHeader);
-        for(int i=0;i<data.Count;i++)w.WriteLine(Format(Values(data,i),",")+","+(IsModelOrigin(data[i].SourceTag)?"MODEL":"UNKNOWN"));
+        var points=ValidateExport(data,false);
+        AtomicWrite(path,stream=>
+        {
+            using var w=new StreamWriter(stream,Encoding.UTF8,4096,leaveOpen:true);
+            w.WriteLine(CsvHeader);foreach(var point in points)w.WriteLine(Format(point.Values,",")+","+point.Origin);
+        });
     }
     public void SaveMsl(string path)=>SaveMsl(path,_recorded);
     public static void SaveMsl(string path,IReadOnlyList<TelemetryFrame> data)
     {
-        using var w=new StreamWriter(path,false,Encoding.UTF8);w.WriteLine(data.Count>0&&data.All(f=>IsModelOrigin(f.SourceTag))?MslModelTitle:"\"Motronic Studio 2.0 [source=UNVERIFIED]\"");
-        w.WriteLine(MslHeader);w.WriteLine(MslUnits);
-        for(int i=0;i<data.Count;i++)w.WriteLine(Format(Values(data,i),"\t"));
+        var points=ValidateExport(data,false);
+        AtomicWrite(path,stream=>
+        {
+            using var w=new StreamWriter(stream,Encoding.UTF8,4096,leaveOpen:true);
+            w.WriteLine(points.All(p=>p.Origin=="MODEL")?MslModelTitle:"\"Motronic Studio 2.0 [source=UNVERIFIED]\"");
+            w.WriteLine(MslHeader);w.WriteLine(MslUnits);
+            foreach(var point in points)w.WriteLine(Format(point.Values,"\t"));
+        });
+    }
+    // Validate and finish writing a sibling temporary file before replacing the
+    // selected output. A malformed frame or failed write cannot truncate an old log.
+    private static void AtomicWrite(string path,Action<Stream> write)
+    {
+        string destination=Path.GetFullPath(path);
+        string directory=Path.GetDirectoryName(destination)??throw new IOException("Не определена папка для сохранения.");
+        string temporary=Path.Combine(directory,$".motronic-log-{Guid.NewGuid():N}.tmp");
+        bool created=false;
+        try
+        {
+            using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {created=true;write(stream);stream.Flush(true);}
+            File.Move(temporary,destination,overwrite:true);created=false;
+        }
+        finally{if(created){try{File.Delete(temporary);}catch(IOException){}catch(UnauthorizedAccessException){}}}
     }
     private static void CheckSize(string path){if(new FileInfo(path).Length>MaxInputBytes)throw new FormatException("Файл превышает 64 МиБ.");}
     private static TelemetryFrame ParseFrame(double[] v,bool model,ref double prior,int row)
@@ -94,14 +133,29 @@ public sealed class SessionLogger
     }
     public sealed record PairPoint(double[] Values,string Origin);
     public sealed record PairFile(string Schema,PairPoint[] A,PairPoint[] B);
-    private static PairPoint[] ToPoints(IReadOnlyList<TelemetryFrame> data)=>Enumerable.Range(0,data.Count).Select(i=>new PairPoint(Values(data,i),IsModelOrigin(data[i].SourceTag)?"MODEL":"UNKNOWN")).ToArray();
+    private static PairPoint[] ValidateExport(IReadOnlyList<TelemetryFrame> data,bool allowEmpty)
+    {
+        if((!allowEmpty&&data.Count==0)||data.Count>MaxFrames)throw new FormatException("Недопустимое число кадров для сохранения.");
+        var points=new PairPoint[data.Count];double prior=-1;
+        bool modelClock=LogTimeline.HasModelClock(data);
+        for(int i=0;i<data.Count;i++)
+        {
+            var frame=data[i];
+            if((frame.ModelTimeSeconds.HasValue&&!LogTimeline.HasModelClock(frame))||LogTimeline.HasModelClock(frame)!=modelClock)
+                throw new FormatException($"Кадр {i+1}: недопустимые или смешанные часы времени.");
+            // Identical validation and precision as the import parser; this data can be opened again.
+            double[] values=Values(data,i);bool model=IsModelOrigin(frame.SourceTag);
+            _=ParseFrame(values,model,ref prior,i+1);
+            points[i]=new PairPoint(values,model?"MODEL":"UNKNOWN");
+        }
+        return points;
+    }
     public static void SavePair(string path,IReadOnlyList<TelemetryFrame> a,IReadOnlyList<TelemetryFrame> b)
     {
         if(a.Count==0&&b.Count==0)throw new FormatException("Нет кадров для сохранения A/B.");
         if(a.Count>MaxFrames||b.Count>MaxFrames)throw new FormatException("Превышен лимит кадров.");
-        // Serialize first: malformed data cannot truncate an existing file merely through serialization failure.
-        var json=JsonSerializer.Serialize(new PairFile(PairSchema,ToPoints(a),ToPoints(b)));
-        File.WriteAllText(path,json,Encoding.UTF8);
+        var pair=new PairFile(PairSchema,ValidateExport(a,true),ValidateExport(b,true));
+        AtomicWrite(path,stream=>JsonSerializer.Serialize(stream,pair));
     }
     private static List<TelemetryFrame> FromPoints(PairPoint[] points)
     {

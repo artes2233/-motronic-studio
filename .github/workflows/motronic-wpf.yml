@@ -48,6 +48,14 @@ jobs:
         timeout-minutes: 5
         run: dotnet run -c Release --project ../tests/WpfModelClockProbe/WpfModelClockProbe.csproj
 
+      - name: Logger file probe (pure local neutral data)
+        timeout-minutes: 5
+        run: dotnet run -c Release --project ../tests/WpfLoggerFileProbe/WpfLoggerFileProbe.csproj
+
+      - name: Curve axis presentation probe (synthetic data)
+        timeout-minutes: 5
+        run: dotnet run -c Release --project ../tests/WpfCurveAxisProbe/WpfCurveAxisProbe.csproj
+
       - name: WPF MODEL controls smoke (noninteractive, neutral samples)
         timeout-minutes: 5
         run: dotnet run -c Release --project ../tests/WpfModelControlsSmoke/WpfModelControlsSmoke.csproj -- --layout-only
@@ -65,7 +73,7 @@ jobs:
             'framework=net8.0-windows',
             'runtime=win-x64',
             'self-contained=true',
-            'qa=isolated WPF measure/handlers + pure MODEL clock + production WPF MODEL controls/handlers',
+            'qa=isolated WPF measure/handlers + pure MODEL clock + pure logger files + curve axis + production WPF MODEL controls/handlers',
             'qa-limit=displayed Window/ContentRendered/OS input NOT_RUN; full MainWindow and external source acceptance NOT_RUN'
           ) | Set-Content -Path publish/BUILD_INFO.txt -Encoding utf8
 

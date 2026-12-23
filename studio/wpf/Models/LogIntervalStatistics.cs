@@ -8,7 +8,7 @@ internal sealed record LogChannelSummary(string Name, string Unit, int Digits,
     int ValidCount, double? Min, double? Mean, double? Max);
 
 internal sealed record LogIntervalSummary(DateTime? First, DateTime? Last, int SampleCount,
-    int RejectedSourceCount, IReadOnlyList<LogChannelSummary> Channels);
+    int RejectedSourceCount, IReadOnlyList<LogChannelSummary> Channels, double? FirstElapsed=null, double? LastElapsed=null);
 
 internal static class LogIntervalStatistics
 {
@@ -35,6 +35,7 @@ internal static class LogIntervalStatistics
         var means = new double[Channels.Length];
         var maxima = new double[Channels.Length];
         DateTime? first = null, last = null;
+        double? firstElapsed=null,lastElapsed=null;
         int samples = 0, rejected = 0;
         for(int i=0;i<frames.Count;i++)
         {
@@ -49,8 +50,10 @@ internal static class LogIntervalStatistics
                 continue;
             }
             samples++;
-            if (!first.HasValue || timestamp < first.Value) first = timestamp;
-            if (!last.HasValue || timestamp > last.Value) last = timestamp;
+            // Preserve original observation timestamps of the chronological log endpoints,
+            // but do not use an adjustable wall clock to select MODEL interval bounds.
+            if (!firstElapsed.HasValue || elapsed < firstElapsed.Value) { first=timestamp; firstElapsed=elapsed; }
+            if (!lastElapsed.HasValue || elapsed > lastElapsed.Value) { last=timestamp; lastElapsed=elapsed; }
             for (int j = 0; j < Channels.Length; j++)
             {
                 double value = Channels[j].Select(frame);
@@ -76,6 +79,6 @@ internal static class LogIntervalStatistics
                 counts[j] == 0 ? null : means[j],
                 counts[j] == 0 ? null : maxima[j]);
         }
-        return new(first, last, samples, rejected, result);
+        return new(first,last,samples,rejected,result,firstElapsed,lastElapsed);
     }
 }
