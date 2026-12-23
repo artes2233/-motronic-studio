@@ -143,6 +143,11 @@
                                 <ComboBox Grid.Column="1" x:Name="GroupMapPicker" IsTextSearchEnabled="True" IsEnabled="False"
                                           AutomationProperties.Name="Карта выбранной группы" ToolTip="Открыть карту из выбранной группы"/>
                             </Grid>
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                          Margin="0,0,0,5" Focusable="False" AutomationProperties.Name="Открытые карты"
+                                          ToolTip="Открытые локальные карты. Выбор и выделение сохраняются при переключении.">
+                                <StackPanel x:Name="OpenMapTabsPanel" Orientation="Horizontal" KeyboardNavigation.TabNavigation="Continue"/>
+                            </ScrollViewer>
                             <WrapPanel x:Name="MapActionsToolbar">
                                 <Border Style="{StaticResource ToolGroupPanelStyle}" MaxWidth="232">
                                     <StackPanel>
@@ -304,10 +309,29 @@
             <Grid x:Name="ViewDiag" Visibility="Collapsed" Margin="16">
                 <UniformGrid Columns="2" Rows="1">
                     <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14" Margin="0,0,8,0">
-                        <StackPanel>
-                            <TextBlock Text="Ошибки ЭБУ (studio-v2-engine-dtc/v1)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                            <TextBlock x:Name="DtcStatusText" Text="UNAVAILABLE · память неисправностей не прочитана." FontFamily="Consolas" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <TextBlock Text="Ошибки ЭБУ (studio-v2-engine-dtc/v1)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                <TextBlock x:Name="DtcStatusText" Text="UNAVAILABLE · память неисправностей не прочитана." FontFamily="Consolas" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <Separator Background="{StaticResource BorderBrush}" Margin="0,8,0,10"/>
+                                <TextBlock Text="ИМЕНОВАННЫЕ ПОКАЗАНИЯ · VIRTUAL" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                                <TextBlock Text="Только уже опубликованные числовые результаты одного квалифицированного владельца. Это не запуск ЭБУ, не IDENT и не подтверждение DTC." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <TextBlock x:Name="NamedDiagnosticStatusText" Text="UNAVAILABLE · квалифицированный источник не передан приложению." TextWrapping="Wrap" FontSize="11.5" Margin="0,0,0,8"/>
+                                <ItemsControl x:Name="NamedDiagnosticRows" AutomationProperties.Name="Только просмотр именованных диагностических показаний">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,5" ToolTip="{Binding Detail}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                                                    <TextBlock Text="{Binding ValueText}" FontFamily="Consolas" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
                     </Border>
                     <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14" Margin="8,0,0,0">
                         <StackPanel>

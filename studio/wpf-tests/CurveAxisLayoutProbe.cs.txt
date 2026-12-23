@@ -19,6 +19,33 @@ internal static class Program
         Console.WriteLine("PASS " + name);
     }
 
+    private static void CheckOpenMapTabs()
+    {
+        var a = NeutralMap("duplicate"); var b = NeutralMap("duplicate"); var c = NeutralMap("third");
+        var tabs = new OpenMapTabs<CalibrationMap>();
+        var first = new LocalMapSelection(2, 3, 1, 2, 3, 4);
+        var second = new LocalMapSelection(5, 6, 4, 5, 5, 6);
+        Check(tabs.Open(a) == default && tabs.Items.Count == 1, "first editor tab opens at origin");
+        tabs.Remember(a, first);
+        Check(tabs.Open(b) == default && tabs.Items.Count == 2, "duplicate name is a different map object");
+        tabs.Remember(b, second);
+        Check(tabs.Open(a) == first && tabs.Items.Count == 2, "switch restores first map range without duplicates");
+        Check(tabs.Open(b) == second && ReferenceEquals(tabs.Items[1], b), "switch restores second map range");
+        tabs.Open(c);
+        Check(ReferenceEquals(tabs.Close(a, b), b) && tabs.Items.Count == 2, "closing inactive tab preserves active");
+        Check(ReferenceEquals(tabs.Close(b, b), c) && tabs.Items.Count == 1, "closing active selects adjacent tab");
+        Check(ReferenceEquals(tabs.Close(c, c), c) && tabs.Items.Count == 1, "last editor tab remains open");
+        Check(tabs.Open(a) == default, "reopened tab has fresh selection");
+        tabs.Remember(a, first);
+        var clamped = first.Clamp(2, 3);
+        Check(clamped == new LocalMapSelection(1, 2, 1, 2, 1, 2), "selection clamped to current dimensions");
+        tabs.Clear();
+        Check(tabs.Items.Count == 0 && tabs.Open(a) == default, "catalog replacement clears every old selection");
+        tabs.Remember(b, second);
+        Check(tabs.Open(b) == default, "closed and foreign selections ignored");
+        Check(a.Values[0, 0] == 1 && b.Values[0, 0] == 1, "tab state cannot edit map cells");
+    }
+
     private static CalibrationMap NeutralMap(string id) => new()
     {
         Id = id, Group = "neutral", Name = "neutral", Unit = "u", Step = 1,
@@ -286,6 +313,7 @@ internal static class Program
         Check(!history.CanUndo && !history.CanRedo, "catalog replacement clears history");
         CheckLocalDraftDocument();
         CheckModelMapTrail();
+        CheckOpenMapTabs();
         Console.WriteLine($"PASS {_count} synthetic presentation, local-history, local-draft and local-trace checks");
     }
 }

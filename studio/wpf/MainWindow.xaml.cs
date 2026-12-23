@@ -129,6 +129,7 @@ public partial class MainWindow : Window
     private string? _loadedXdfPath;
 
     private CalibrationMap _activeMap;
+    private readonly OpenMapTabs<CalibrationMap> _openMapTabs = new();
     private MapGroupBar<CalibrationMap>? _mapGroups;
     private string _displayMode = "value";
     private bool _running = true;
@@ -137,10 +138,17 @@ public partial class MainWindow : Window
     private int _actR, _actC;
     private TelemetryFrame _lastFrame;
     private TextBlock[] _gaugeValues = Array.Empty<TextBlock>();
+    private readonly QualifiedReadOnlySessionView? _qualifiedNamedView;
+    private bool IsNamedVirtualPresentation => (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string == "VIRTUAL";
 
 
-    public MainWindow()
+    public MainWindow() : this(null) { }
+
+    // Only an already-bound, independently qualified application view can be injected.
+    // The normal StartupUri constructor has no such view; it remains UNAVAILABLE.
+    internal MainWindow(QualifiedReadOnlySessionView? qualifiedNamedView)
     {
+        _qualifiedNamedView = qualifiedNamedView;
         InitializeComponent();
         WorkspaceLayout.Attach(this);
         _mapGroups = new MapGroupBar<CalibrationMap>(MapGroupTabs, GroupMapPicker, MapGroupNote, map =>
@@ -189,6 +197,7 @@ public partial class MainWindow : Window
         LogTools.SavePairRequested += SaveLogPair;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(M50B25PlantSource.SamplePeriodMilliseconds) };
         _timer.Tick += (_, _) => TickSim();
+        Closed += (_, _) => { _timer.Stop(); _qualifiedNamedView?.Close(); };
         _sourceUiReady = true;
         ApplySourcePresentation();
         UpdateRamBadge();
@@ -252,6 +261,7 @@ public partial class MainWindow : Window
         }
         _loadedXdfPath = xdfPath;
         _maps = res.Maps;
+        _openMapTabs.Clear();
         _activeMap = _maps[0];
         _actR = 0; _actC = 0; _selR0 = 0; _selC0 = 0; _selR1 = 0; _selC1 = 0;
         _draftHistory.Clear();
@@ -532,6 +542,9 @@ public partial class MainWindow : Window
 
     private void TickSim()
     {
+        // Presentation reads only a previously published immutable named result.
+        // Local model pause does not prevent freshness expiry for that separate view.
+        if (_qualifiedNamedView is not null && IsNamedVirtualPresentation) RefreshNamedDiagnostics();
         if (!_running) return;
         if (IsModelSource) TickModelPresentation();
         if (_kw71.IsConnected)
@@ -568,6 +581,7 @@ public partial class MainWindow : Window
             MapListBox.SelectedIndex = 0;
         _mapGroups?.Refresh(_loadedXdfPath != null, MapListBox.Items.OfType<ListBoxItem>().Select(x => x.Tag)
             .OfType<CalibrationMap>().Select(m => new MapChoice<CalibrationMap>(m, m.Name, m.Group?.Trim() ?? "")), _hasVisibleMap ? _activeMap : null);
+        RenderOpenMapTabs();
         if (!wasVisible || !_hasVisibleMap) RenderTable();
     }
 
@@ -813,6 +827,18 @@ public partial class MainWindow : Window
         DtcStatusText.Text = "UNAVAILABLE · память неисправностей не прочитана.\nНет подтверждённого ответа текущего сеанса двигателя; это не означает, что ошибок нет.";
     }
 
+    private void RefreshNamedDiagnostics()
+    {
+        if (!_sourceUiReady) return;
+        bool selected = IsNamedVirtualPresentation;
+        NamedSessionView? view = selected ? _qualifiedNamedView?.Read() : null;
+        var presentation = QualifiedNamedDiagnosticsPresentation.Build(selected, view);
+        NamedDiagnosticStatusText.Text = presentation.StatusText;
+        NamedDiagnosticRows.ItemsSource = presentation.Rows;
+        // Named numeric values do not establish an engine connection, IDENT or DTC,
+        // do not supply the logger or gauges, and never enter model or editor state.
+    }
+
     private void Tab_Click(object sender, RoutedEventArgs e)
     {
         string tag = ((Button)sender).Tag?.ToString() ?? "0";
@@ -835,6 +861,8 @@ public partial class MainWindow : Window
     private void ApplySourcePresentation()
     {
         string mode = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+        _qualifiedNamedView?.SetPresentationEnabled(mode == "VIRTUAL");
+        RefreshNamedDiagnostics();
         bool model = mode == "MODEL";
         // Preserve existing local-edit modes; an unavailable virtual source is read-only.
         _readOnlyMode = mode != "MODEL" && mode != "ZEROCAL";
@@ -912,12 +940,80 @@ public partial class MainWindow : Window
     private void MapListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (MapListBox == null || _activeMap == null || CalTableGrid == null) return;
-        if (MapListBox.SelectedItem is ListBoxItem li && li.Tag is CalibrationMap m && m != _activeMap)
+        if (MapListBox.SelectedItem is ListBoxItem li && li.Tag is CalibrationMap m && !ReferenceEquals(m, _activeMap))
         {
-            _activeMap = m;
+            ActivateLocalEditorMap(m);
             _mapGroups?.Highlight(m);
-            _actR = 0; _actC = 0; _selR0 = 0; _selC0 = 0; _selR1 = 0; _selC1 = 0;
+            RenderOpenMapTabs();
             RenderTable(revealActiveCell: true);
+        }
+    }
+
+    private void ActivateLocalEditorMap(CalibrationMap map, bool remember = true)
+    {
+        if (ReferenceEquals(map, _activeMap)) return;
+        if (remember)
+            _openMapTabs.Remember(_activeMap, new(_actR, _actC, _selR0, _selC0, _selR1, _selC1));
+        _activeMap = map;
+        var state = _openMapTabs.Open(map).Clamp(map.Rows, map.Cols);
+        (_actR, _actC, _selR0, _selC0, _selR1, _selC1) =
+            (state.Row, state.Col, state.R0, state.C0, state.R1, state.C1);
+        _draggingSelection = false;
+    }
+
+    private void ShowLocalEditorTab(CalibrationMap map, bool remember = true)
+    {
+        if (!_maps.Any(m => ReferenceEquals(m, map))) return;
+        ActivateLocalEditorMap(map, remember);
+        // The catalog filter must not leave a selected tab displaying another map.
+        if (!MapListBox.Items.OfType<ListBoxItem>().Any(i => ReferenceEquals(i.Tag, map)))
+            SearchBox.Clear();
+        RenderMapList();
+        RenderTable(revealActiveCell: true);
+        CalTableScroll.Focus();
+    }
+
+    private void CloseLocalEditorTab(CalibrationMap map)
+    {
+        var next = _openMapTabs.Close(map, _activeMap);
+        if (!ReferenceEquals(next, _activeMap)) ShowLocalEditorTab(next, remember: false);
+        else RenderOpenMapTabs();
+    }
+
+    private void RenderOpenMapTabs()
+    {
+        if (OpenMapTabsPanel == null || _activeMap == null) return;
+        _openMapTabs.Open(_activeMap);
+        OpenMapTabsPanel.Children.Clear();
+        foreach (var map in _openMapTabs.Items)
+        {
+            bool active = ReferenceEquals(map, _activeMap);
+            var tab = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 4, 0) };
+            var select = new Button
+            {
+                Content = new TextBlock { Text = map.Name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 170 },
+                ToolTip = map.Name + " · локальный редактор",
+                Style = (Style)FindResource(active ? "MapModeSelectedStyle" : "CompactToolStyle")
+            };
+            System.Windows.Automation.AutomationProperties.SetName(select, "Карта: " + map.Name);
+            select.Click += (_, _) => ShowLocalEditorTab(map);
+            var close = new Button
+            {
+                Content = "×",
+                ToolTip = _openMapTabs.Items.Count <= 1 ? "Последняя рабочая вкладка" : "Закрыть вкладку (правки сохраняются в черновике)",
+                Style = (Style)FindResource("CompactToolStyle"),
+                IsEnabled = _openMapTabs.Items.Count > 1
+            };
+            System.Windows.Automation.AutomationProperties.SetName(close, "Закрыть карту: " + map.Name);
+            close.Click += (_, _) => CloseLocalEditorTab(map);
+            tab.Children.Add(select);
+            tab.Children.Add(close);
+            OpenMapTabsPanel.Children.Add(tab);
+            if (active)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                {
+                    if (tab.IsLoaded && OpenMapTabsPanel.Children.Contains(tab)) tab.BringIntoView();
+                }));
         }
     }
 

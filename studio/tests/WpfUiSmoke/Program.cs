@@ -197,6 +197,7 @@ internal static class Program
             Close(window); window = null;
             VerifyLocalBackup(directory);
             VerifyFloatingOwnerClose(directory);
+            VerifyPortableLayouts(directory);
             if (_layoutOnly)
             {
                 Console.WriteLine("PASS: ISOLATED_WPF_MEASURE_AND_HANDLERS (layout-only, not displayed-window acceptance)");
@@ -573,6 +574,127 @@ internal static class Program
             Check(ownerDidClose && popupDidClose && layout.FloatingChartWindow == null, "closing owner disposes its one chart window and clears the reference");
         }
         finally { if (!ownerDidClose) Close(owner); }
+    }
+
+    private static void VerifyPortableLayouts(string directory)
+    {
+        string sourcePrefs = Path.Combine(directory, "portable-source.xml");
+        string destinationPrefs = Path.Combine(directory, "portable-destination.xml");
+        string portable = Path.Combine(directory, "Motronic_Studio_Workspaces.xml");
+        Window source = Open(sourcePrefs);
+        try
+        {
+            var layout = Layouts[source];
+            var menus = Find<Button>(source, "LayoutButton").ContextMenu!.Items.OfType<MenuItem>();
+            Check(menus.Any(i => i.Header?.ToString() == "Экспорт раскладок…") &&
+                  menus.Any(i => i.Header?.ToString() == "Импорт раскладок…"), "portable layout actions exposed in actual menu");
+            InvokeMenu(source, "Расположение модулей", "Графики слева / каталог справа");
+            InvokeMenu(source, "Расположение модулей", "Параметры логгера слева");
+            InvokeMenu(source, "Масштаб таблицы", "125%");
+            InvokeMenu(source, "Высота графиков", "3D 50% / 2D 50%");
+            RaiseTabClick(source, 3);
+            Check(layout.CreateProfile("Запасной вид"), "prepare another portable named layout");
+            SelectPreset(source, "Карты");
+            Check(layout.CreateProfile("Переносимая раскладка"), "prepare selected named portable layout");
+            ResizeModule(source, "CatalogColumn", "ChartGrip", 398);
+            ResizeModule(source, "ChartColumn", "CatalogGrip", 278);
+            var popup = OpenFloatingCharts(source);
+            string saved = File.ReadAllText(sourcePrefs);
+            Check(layout.ExportLayoutFile(portable) && File.Exists(portable) && File.ReadAllText(sourcePrefs) == saved &&
+                  ReferenceEquals(popup, layout.FloatingChartWindow), "export leaves local settings and existing floating graph intact");
+            var root = XElement.Load(portable);
+            var names = new[] { "schema", "version", "selected", "selectedNamed", "name", "id", "zoom", "chartRatio",
+                "lastTab", "mapSidesSwapped", "logOptionsLeft", "show", "width" };
+            Check(root.Name == "workspaces" && (string?)root.Attribute("schema") == "motronic.studio.wpf-layout" &&
+                  (string?)root.Attribute("version") == "1" && (string?)root.Attribute("selectedNamed") == "Переносимая раскладка" &&
+                  root.Elements("named").Select(e => (string?)e.Attribute("name")).SequenceEqual(new[] { "Запасной вид", "Переносимая раскладка" }) &&
+                  root.DescendantsAndSelf().All(e => new[] { "workspaces", "profile", "named", "panel" }.Contains(e.Name.LocalName) &&
+                      e.Name.Namespace == XNamespace.None && e.Attributes().All(a => names.Contains(a.Name.LocalName) && a.Name.Namespace == XNamespace.None)),
+                  "portable file contains only explicit layout schema and metadata");
+            Check(!layout.ExportLayoutFile(sourcePrefs) && File.ReadAllText(sourcePrefs) == saved, "export cannot overwrite its active preferences file");
+            string oldPortable = File.ReadAllText(portable);
+            using (var hold = new FileStream(portable, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Check(!layout.ExportLayoutFile(portable) && File.ReadAllText(portable) == oldPortable, "failed atomic export preserves existing file");
+        }
+        finally { Close(source); }
+
+        Window destination = Open(destinationPrefs);
+        try
+        {
+            var layout = Layouts[destination];
+            InvokeMenu(destination, "Масштаб таблицы", "150%");
+            string baseline = File.ReadAllText(destinationPrefs);
+            var gaugeText = Find<TextBlock>(destination, "GaugeOrigin").Text;
+            int sourceChoice = Find<ComboBox>(destination, "SourceCombo").SelectedIndex;
+            int confirms = 0;
+            bool Allow() { confirms++; return true; }
+            bool Decline() { confirms++; return false; }
+            string Mutated(string name, Action<XElement> edit)
+            {
+                string file = Path.Combine(directory, name + ".xml");
+                var fixture = XElement.Load(portable);
+                edit(fixture); fixture.Save(file);
+                return file;
+            }
+            string huge = Path.Combine(directory, "too-large-layout.xml");
+            File.WriteAllText(huge, new string('x', 32769));
+            string dtd = Path.Combine(directory, "dtd-layout.xml");
+            File.WriteAllText(dtd, "<!DOCTYPE workspaces [<!ENTITY safe 'literal'>]><workspaces version='1' schema='motronic.studio.wpf-layout' selected='0'/>");
+            string[] invalid =
+            {
+                Mutated("bad-schema", e => e.SetAttributeValue("schema", "unknown")),
+                Mutated("missing-schema", e => e.Attribute("schema")?.Remove()),
+                Mutated("foreign-attribute", e => e.SetAttributeValue("source", "neutral")),
+                Mutated("foreign-element", e => e.Add(new XElement("project", "neutral"))),
+                Mutated("duplicate-name", e => e.Add(new XElement(e.Elements("named").First()))),
+                Mutated("bad-width", e => e.Descendants("panel").First().SetAttributeValue("width", 99999)),
+                Mutated("bad-selected", e => e.SetAttributeValue("selectedNamed", "нет такой раскладки")),
+                huge, dtd
+            };
+            foreach (string file in invalid)
+                Check(!layout.ImportLayoutFile(file, Allow) && confirms == 0 &&
+                      File.ReadAllText(destinationPrefs) == baseline && LastNavigation[destination] == 0,
+                      "invalid portable file is rejected before confirmation or mutation: " + Path.GetFileName(file));
+            Check(!layout.ImportLayoutFile(portable, Decline) && confirms == 1 && File.ReadAllText(destinationPrefs) == baseline,
+                "valid import cancellation preserves active preferences");
+            using (var hold = new FileStream(destinationPrefs, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Check(!layout.ImportLayoutFile(portable, Allow) && confirms == 2 && File.ReadAllText(destinationPrefs) == baseline &&
+                      LastNavigation[destination] == 0, "failed local write does not apply imported layout");
+            Check(!Directory.EnumerateFiles(directory, Path.GetFileName(destinationPrefs) + ".*.tmp").Any(), "failed import cleans temporary file");
+            CheckScale(destination, 1.5);
+            Check(layout.ImportLayoutFile(portable, Allow) && confirms == 3 &&
+                  LastNavigation[destination] == 3 && layout.FloatingChartWindow == null &&
+                  Find<TextBlock>(destination, "LayoutStatus").Text.Contains("Переносимая раскладка"),
+                  "valid import restores named profile and navigation without auto-opening a popup");
+            CheckPlacement(destination, true, true);
+            CheckScale(destination, 1.25);
+            Check(Find<ColumnDefinition>(destination, "CatalogColumn").Width.Value == 398 &&
+                  Find<ColumnDefinition>(destination, "ChartColumn").Width.Value == 278 &&
+                  Find<Grid>(destination, "ChartPane").RowDefinitions[0].Height.Value == .5 &&
+                  XElement.Load(destinationPrefs).Attribute("schema") == null &&
+                  XElement.Load(destinationPrefs).Elements("named").Select(e => (string?)e.Attribute("name")).SequenceEqual(new[] { "Запасной вид", "Переносимая раскладка" }),
+                  "import persists exact dock widths, chart ratio and ordinary v1 local format");
+            Check(Find<TextBlock>(destination, "GaugeOrigin").Text == gaugeText &&
+                  Find<ComboBox>(destination, "SourceCombo").SelectedIndex == sourceChoice,
+                  "layout import does not alter selected source or evidence label");
+            var popup = OpenFloatingCharts(destination);
+            Check(layout.ImportLayoutFile(portable, Allow) && ReferenceEquals(layout.FloatingChartWindow, popup),
+                "import with charts shown retains the existing floating graph window");
+            string hidden = Mutated("hidden-graphs", e => e.Elements("named").Single(n => (string?)n.Attribute("name") == "Переносимая раскладка").Elements("panel").Single(p => (int?)p.Attribute("id") == 1).SetAttributeValue("show", false));
+            Check(layout.ImportLayoutFile(hidden, Allow) && layout.FloatingChartWindow == null &&
+                  Find<FrameworkElement>(destination, "ChartPane").Visibility == Visibility.Collapsed,
+                  "import with explicitly hidden chart profile redocks and closes popup");
+            string older = Mutated("older-layout-fields", e =>
+            {
+                foreach (var profile in e.Elements())
+                    foreach (string attr in new[] { "zoom", "chartRatio", "lastTab", "mapSidesSwapped", "logOptionsLeft" }) profile.Attribute(attr)?.Remove();
+            });
+            Check(layout.ImportLayoutFile(older, Allow) && LastNavigation[destination] == 0 && layout.FloatingChartWindow == null,
+                "optional older portable fields fall back to safe presentation defaults");
+            CheckPlacement(destination, false, false);
+            CheckScale(destination, 1.0);
+        }
+        finally { Close(destination); }
     }
 
     private static void Resize(Window w, double width, double height)

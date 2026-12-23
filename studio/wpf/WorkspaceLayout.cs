@@ -43,10 +43,14 @@ internal sealed class WorkspaceLayout
         internal static Layout Default(int i) => i == 1 ? new Layout { Show = new[] { false, true, true }, Width = new[] { 220d, 410d, 320d } } : new Layout();
     }
     private const int MaxNamedProfiles = 12;
+    private const int MaxLayoutFileBytes = 32768;
+    private const string PortableSchema = "motronic.studio.wpf-layout";
+    private sealed record LayoutBook(IReadOnlyList<Layout> Items, IReadOnlyList<string> Names, int Selected);
     private readonly List<Layout> pages = new() { Layout.Default(0), Layout.Default(1), Layout.Default(2) };
     private readonly List<string> names = new(Profiles);
     private readonly Window window;
     private bool autoHidden, preserveUnreadable, saveFailed;
+    private string? portableNotice;
     private readonly FrameworkElement[] panels;
     // These are physical slots in the original XAML; persisted widths belong to modules, not slots.
     private readonly ColumnDefinition[] widths, margins;
@@ -224,6 +228,31 @@ internal sealed class WorkspaceLayout
             Apply(); Save();
         };
         menu.Items.Add(reset);
+        menu.Items.Add(new Separator());
+        var export = new MenuItem { Header = "Экспорт раскладок…", ToolTip = "Только вид, размеры, порядок и названия панелей; без проекта и данных." };
+        export.Click += (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Экспорт раскладок WPF", Filter = "Раскладки Motronic Studio (*.xml)|*.xml", DefaultExt = ".xml",
+                AddExtension = true, OverwritePrompt = true, FileName = "Motronic_Studio_Workspaces.xml"
+            };
+            if (dialog.ShowDialog(window) == true) ExportLayoutFile(dialog.FileName);
+        };
+        var import = new MenuItem { Header = "Импорт раскладок…", ToolTip = "Проверяет файл и заменяет только сохранённые раскладки после подтверждения." };
+        import.Click += (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Импорт раскладок WPF", Filter = "Раскладки Motronic Studio (*.xml)|*.xml", CheckFileExists = true
+            };
+            if (dialog.ShowDialog(window) == true)
+                ImportLayoutFile(dialog.FileName, () => MessageBox.Show(window,
+                    "Заменить все текущие раскладки содержимым выбранного файла? Карты, настройки источника и записи не изменяются. Отдельное окно графиков закроется, если новая раскладка скрывает графики.",
+                    "Импорт раскладок", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
+        };
+        menu.Items.Add(export);
+        menu.Items.Add(import);
         button.ContextMenu = menu;
         button.Click += (_, _) => { menu.PlacementTarget = button; menu.Placement = PlacementMode.Top; menu.IsOpen = true; };
         bool loaded = Load();
@@ -566,7 +595,8 @@ internal sealed class WorkspaceLayout
         (chartWindowFailed ? " · окно графиков не открыто" : "") +
         (autoHidden ? " · часть панелей временно скрыта" : "") +
         (preserveUnreadable ? " · файл настроек не прочитан, использованы исходные размеры" : "") +
-        (saveFailed ? " · не сохранено на диск" : "");
+        (saveFailed ? " · не сохранено на диск" : "") +
+        (portableNotice == null ? "" : " · " + portableNotice);
 
     private static Layout? ReadLayout(XElement x, Layout v)
     {
@@ -603,89 +633,210 @@ internal sealed class WorkspaceLayout
         return v;
     }
 
+    // Portable data deliberately accepts only the layout vocabulary; project, source, session
+    // and unrelated XML are not part of the format. Old local v1 preferences remain compatible.
+    private static bool OnlyAttributes(XElement element, params string[] allowed) =>
+        element.Attributes().All(a => !a.IsNamespaceDeclaration && a.Name.Namespace == XNamespace.None &&
+            allowed.Contains(a.Name.LocalName, StringComparer.Ordinal));
+
+    private static bool LayoutChildrenOnly(XElement element, params string[] allowed) =>
+        element.Nodes().All(n => n is XElement child
+            ? child.Name.Namespace == XNamespace.None && allowed.Contains(child.Name.LocalName, StringComparer.Ordinal)
+            : n is XText text && n.NodeType == XmlNodeType.Text && string.IsNullOrWhiteSpace(text.Value));
+
+    private static bool PortableStructure(XElement root)
+    {
+        if ((string?)root.Attribute("schema") != PortableSchema ||
+            !OnlyAttributes(root, "schema", "version", "selected", "selectedNamed") ||
+            !LayoutChildrenOnly(root, "profile", "named")) return false;
+        foreach (var item in root.Elements())
+        {
+            string key = item.Name == "profile" ? "id" : "name";
+            if (!OnlyAttributes(item, key, "zoom", "chartRatio", "lastTab", "mapSidesSwapped", "logOptionsLeft") ||
+                !LayoutChildrenOnly(item, "panel")) return false;
+            foreach (var panel in item.Elements())
+                if (!OnlyAttributes(panel, "id", "show", "width") || !LayoutChildrenOnly(panel)) return false;
+        }
+        return true;
+    }
+
+    private static LayoutBook? ParseBook(XElement root, bool portable)
+    {
+        if (root.Name != "workspaces" || (string?)root.Attribute("version") != "1" ||
+            (portable && !PortableStructure(root))) return null;
+        var loaded = new Layout?[3];
+        var selected = (int?)root.Attribute("selected");
+        if (selected is not (>= 0 and <= 2)) return null;
+        foreach (var x in root.Elements("profile"))
+        {
+            int id = (int?)x.Attribute("id") ?? -1;
+            if (id < 0 || id > 2 || loaded[id] != null) return null;
+            var v = ReadLayout(x, Layout.Default(id));
+            if (v == null) return null;
+            loaded[id] = v;
+        }
+        if (loaded.Any(x => x == null)) return null;
+        var items = loaded.Select(x => x!).ToList();
+        var allNames = new List<string>(Profiles);
+        foreach (var x in root.Elements("named"))
+        {
+            string name = (string?)x.Attribute("name") ?? "";
+            if (allNames.Count >= Profiles.Length + MaxNamedProfiles || !ValidName(name) ||
+                allNames.Any(n => StringComparer.OrdinalIgnoreCase.Equals(n, name))) return null;
+            var v = ReadLayout(x, Layout.Default(2));
+            if (v == null) return null;
+            items.Add(v);
+            allNames.Add(name);
+        }
+        int chosen = selected.Value;
+        if (root.Attribute("selectedNamed") is XAttribute active)
+        {
+            if (portable && selected != 2) return null;
+            chosen = allNames.FindIndex(Profiles.Length, n => StringComparer.OrdinalIgnoreCase.Equals(n, active.Value));
+            if (chosen < Profiles.Length) return null;
+        }
+        return new LayoutBook(items, allNames, chosen);
+    }
+
+    private void ReplaceBook(LayoutBook book)
+    {
+        // Copy complete validated state before replacing any currently selected layout.
+        var next = book.Items.Select(x => x.Copy()).ToArray();
+        var nextNames = book.Names.ToArray();
+        pages.Clear(); pages.AddRange(next);
+        names.Clear(); names.AddRange(nextNames);
+        current = book.Selected;
+    }
+
+    private LayoutBook CurrentBook() => new(pages, names, current);
+
+    private static XmlReaderSettings LayoutReaderSettings() =>
+        new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = MaxLayoutFileBytes };
+
     private bool Load()
     {
         if (!File.Exists(path)) return true;
         try
         {
-            using var xr = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 32768 });
-            var root = XElement.Load(xr);
-            if (root.Name != "workspaces" || (string?)root.Attribute("version") != "1") return false;
-            var loaded = new Layout[3]; var selected = (int?)root.Attribute("selected");
-            if (selected is not (>= 0 and <= 2)) return false;
-            foreach (var x in root.Elements("profile"))
-            {
-                int id = (int?)x.Attribute("id") ?? -1; if (id < 0 || id > 2 || loaded[id] != null) return false;
-                var v = ReadLayout(x, Layout.Default(id));
-                if (v == null) return false;
-                loaded[id] = v;
-            }
-            if (loaded.Any(x => x == null)) return false;
-            var extraPages = new List<Layout>();
-            var extraNames = new List<string>();
-            foreach (var x in root.Elements("named"))
-            {
-                string name = (string?)x.Attribute("name") ?? "";
-                if (extraNames.Count >= MaxNamedProfiles || !ValidName(name) ||
-                    Profiles.Concat(extraNames).Any(n => StringComparer.OrdinalIgnoreCase.Equals(n, name))) return false;
-                var v = ReadLayout(x, Layout.Default(2));
-                if (v == null) return false;
-                extraNames.Add(name);
-                extraPages.Add(v);
-            }
-            int chosen = selected.Value;
-            if (root.Attribute("selectedNamed") is XAttribute active)
-            {
-                int index = extraNames.FindIndex(x => StringComparer.OrdinalIgnoreCase.Equals(x, active.Value));
-                if (index < 0) return false;
-                chosen = Profiles.Length + index;
-            }
-            for (int i = 0; i < Profiles.Length; i++) pages[i] = loaded[i];
-            pages.AddRange(extraPages);
-            names.AddRange(extraNames);
-            current = chosen;
+            using var xr = XmlReader.Create(path, LayoutReaderSettings());
+            var book = ParseBook(XElement.Load(xr), portable: false);
+            if (book == null) return false;
+            ReplaceBook(book);
             return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException or FormatException or OverflowException) { return false; }
+        catch (Exception e) when (IsLayoutFileError(e)) { return false; }
+    }
+
+    private static LayoutBook? ReadPortableFile(string source)
+    {
+        using var input = File.Open(source, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (input.Length <= 0 || input.Length > MaxLayoutFileBytes) return null;
+        using var xr = XmlReader.Create(input, LayoutReaderSettings());
+        var doc = XDocument.Load(xr, LoadOptions.PreserveWhitespace);
+        if (doc.Root is not XElement root || doc.Nodes().Any(n => !ReferenceEquals(n, root) &&
+            !(n is XText text && n.NodeType == XmlNodeType.Text && string.IsNullOrWhiteSpace(text.Value)))) return null;
+        return ParseBook(root, portable: true);
+    }
+
+    private static XElement WriteBook(LayoutBook book, bool portable)
+    {
+        // Keep the original local v1 structure. A portable file has an explicit independent schema marker.
+        var root = new XElement("workspaces", new XAttribute("version", 1),
+            new XAttribute("selected", book.Selected < Profiles.Length ? book.Selected : 2));
+        if (portable) root.Add(new XAttribute("schema", PortableSchema));
+        if (book.Selected >= Profiles.Length) root.Add(new XAttribute("selectedNamed", book.Names[book.Selected]));
+        for (int id = 0; id < book.Items.Count; id++)
+        {
+            var x = book.Items[id];
+            root.Add(new XElement(id < Profiles.Length ? "profile" : "named",
+                id < Profiles.Length ? new XAttribute("id", id) : new XAttribute("name", book.Names[id]),
+                new XAttribute("zoom", x.TableZoom), new XAttribute("chartRatio", x.ChartRatio),
+                new XAttribute("lastTab", x.LastTab),
+                new XAttribute("mapSidesSwapped", x.MapSidesSwapped), new XAttribute("logOptionsLeft", x.LogOptionsLeft),
+                x.Width.Select((v, i) => new XElement("panel", new XAttribute("id", i),
+                    new XAttribute("show", x.Show[i]), new XAttribute("width", v)))));
+        }
+        return root;
+    }
+
+    private static void WriteBookAtomic(string destination, LayoutBook book, bool portable, bool backupUnreadable)
+    {
+        destination = Path.GetFullPath(destination);
+        string temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            using (var writer = XmlWriter.Create(temp, new XmlWriterSettings { Indent = true })) WriteBook(book, portable).WriteTo(writer);
+            // Never silently destroy an unreadable or newer local preference file.
+            if (backupUnreadable && File.Exists(destination))
+                File.Copy(destination, destination + ".unreadable-" + Guid.NewGuid().ToString("N") + ".xml");
+            File.Move(temp, destination, true);
+        }
+        finally { try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+    }
+
+    private static bool IsLayoutFileError(Exception e) =>
+        e is IOException or UnauthorizedAccessException or XmlException or FormatException or OverflowException or ArgumentException or NotSupportedException;
+
+    private bool PortableResult(bool success, string notice)
+    {
+        portableNotice = notice;
+        status.Text = LayoutStatusText();
+        return success;
+    }
+
+    internal bool ExportLayoutFile(string destination)
+    {
+        try
+        {
+            if (StringComparer.OrdinalIgnoreCase.Equals(Path.GetFullPath(destination), Path.GetFullPath(path)))
+                return PortableResult(false, "экспорт отклонён: выберите другой файл");
+            WriteBookAtomic(destination, CurrentBook(), portable: true, backupUnreadable: false);
+            return PortableResult(true, "раскладки экспортированы");
+        }
+        catch (Exception e) when (IsLayoutFileError(e))
+        { return PortableResult(false, "не удалось экспортировать раскладки"); }
+    }
+
+    internal bool ImportLayoutFile(string source, Func<bool> confirm)
+    {
+        LayoutBook? book;
+        try { book = ReadPortableFile(source); }
+        catch (Exception e) when (IsLayoutFileError(e))
+        { return PortableResult(false, "импорт отклонён: файл не прочитан"); }
+        if (book == null) return PortableResult(false, "импорт отклонён: неверный формат или размер файла");
+        // No confirmation, disk change or visible state mutation for invalid data.
+        if (!confirm()) return PortableResult(false, "импорт отменён");
+        try { WriteBookAtomic(path, book, portable: false, backupUnreadable: preserveUnreadable); }
+        catch (Exception e) when (IsLayoutFileError(e))
+        { return PortableResult(false, "импорт не применён: не удалось сохранить настройки"); }
+
+        // Only a successfully persisted, completely validated book may replace the active layouts.
+        ReplaceBook(book);
+        preserveUnreadable = false;
+        saveFailed = false;
+        portableNotice = "раскладки импортированы";
+        RebuildProfileMenu();
+        Apply();
+        RestoreNavigation();
+        status.Text = LayoutStatusText();
+        return true;
     }
 
     private void Save()
     {
-        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        portableNotice = null;
         try
         {
-            // Keep the original v1 built-in profile format; additional named states are optional.
-            var root = new XElement("workspaces", new XAttribute("version", 1),
-                new XAttribute("selected", current < Profiles.Length ? current : 2));
-            if (current >= Profiles.Length) root.Add(new XAttribute("selectedNamed", names[current]));
-            for (int id = 0; id < pages.Count; id++)
-            {
-                var x = pages[id];
-                root.Add(new XElement(id < Profiles.Length ? "profile" : "named",
-                    id < Profiles.Length ? new XAttribute("id", id) : new XAttribute("name", names[id]),
-                    new XAttribute("zoom", x.TableZoom), new XAttribute("chartRatio", x.ChartRatio),
-                    new XAttribute("lastTab", x.LastTab),
-                    new XAttribute("mapSidesSwapped", x.MapSidesSwapped), new XAttribute("logOptionsLeft", x.LogOptionsLeft),
-                    x.Width.Select((v, i) => new XElement("panel", new XAttribute("id", i),
-                        new XAttribute("show", x.Show[i]), new XAttribute("width", v)))));
-            }
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            using (var writer = XmlWriter.Create(temp, new XmlWriterSettings { Indent = true })) root.WriteTo(writer);
-            // Never silently destroy an unreadable or newer preference file.
-            if (preserveUnreadable && File.Exists(path))
-            {
-                File.Copy(path, path + ".unreadable-" + Guid.NewGuid().ToString("N") + ".xml");
-            }
-            File.Move(temp, path, true);
+            WriteBookAtomic(path, CurrentBook(), portable: false, backupUnreadable: preserveUnreadable);
             preserveUnreadable = false;
             saveFailed = false;
             status.Text = LayoutStatusText() + " · сохранено";
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException)
+        catch (Exception e) when (IsLayoutFileError(e))
         {
             saveFailed = true;
             status.Text = LayoutStatusText();
         }
-        finally { try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
 }
