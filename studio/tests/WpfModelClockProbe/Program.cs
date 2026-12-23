@@ -68,7 +68,9 @@ double[] State(M50B25PlantSource plant) => new[] { plant.ModelTimeSeconds, plant
     plant.IacvPct, plant.IdleTargetRpm, plant.ModelAirFactor, plant.ThermostatOpenPct,
     plant.CombustionTorqueNm, plant.StarterTorqueNm, plant.FrictionTorqueNm, plant.BrakeTorqueNm,
     plant.ConstraintTorqueNm, plant.NetShaftTorqueNm, (double)plant.MotionState,
-    plant.Running ? 1.0 : 0, plant.FanOn ? 1.0 : 0, plant.IacvLimited ? 1.0 : 0 };
+    plant.Running ? 1.0 : 0, plant.FanOn ? 1.0 : 0, plant.IacvLimited ? 1.0 : 0,
+    plant.ModelCombustionPowerW, plant.ModelHeatInputW, plant.ModelHeatRejectionW,
+    plant.ModelNetHeatW, plant.ModelHeatConductanceWPerK };
 var atomic = new M50B25PlantSource();
 var atomicControl = new M50B25PlantSource();
 for (int i = 0; i < 5; i++) { Sample(atomic); Sample(atomicControl); }
@@ -107,6 +109,74 @@ void VerifyShaftStep(M50B25PlantSource plant, double beforeRpm)
         Math.Abs((plant.Rpm - beforeRpm) - predictedChange) > 1e-8)
         throw new Exception("MODEL shaft torque or RPM balance mismatch");
 }
+// Energy conservation is a numerical MODEL assertion, not measured engine calibration.
+void VerifyThermalStep(M50B25PlantSource plant, double beforeEct)
+{
+    double dt = M50B25PlantSource.SamplePeriodMilliseconds / 1000.0;
+    double expectedNet = plant.ModelHeatInputW - plant.ModelHeatRejectionW;
+    double expectedRejection = (beforeEct - plant.AmbientC) * plant.ModelHeatConductanceWPerK;
+    double storedEnergyChange = (plant.EctC - beforeEct) * M50B25PlantSource.ModelThermalCapacityJPerK;
+    if (!new[] { plant.ModelHeatInputW, plant.ModelHeatRejectionW, plant.ModelNetHeatW,
+                 plant.ModelHeatConductanceWPerK, plant.ModelCombustionPowerW }.All(double.IsFinite) ||
+        plant.ModelHeatInputW < 0 || plant.ModelCombustionPowerW < 0 || plant.ModelHeatConductanceWPerK <= 0 ||
+        Math.Abs(plant.ModelNetHeatW - expectedNet) > 1e-8 ||
+        Math.Abs(plant.ModelHeatRejectionW - expectedRejection) > 1e-8 ||
+        Math.Abs(storedEnergyChange - expectedNet * dt) > 1e-6)
+        throw new Exception("MODEL thermal energy/heat-flow balance mismatch");
+}
+
+var ambientHeating = new M50B25PlantSource();
+ambientHeating.SetColdStart(-20, 20);
+ambientHeating.Ignition = false;
+double beforeAmbientHeating = ambientHeating.EctC;
+Sample(ambientHeating);
+VerifyThermalStep(ambientHeating, beforeAmbientHeating);
+Check(ambientHeating.ModelHeatInputW == 0 && ambientHeating.ModelHeatRejectionW < 0 &&
+    ambientHeating.ModelNetHeatW > 0 && ambientHeating.EctC > beforeAmbientHeating,
+    "MODEL warmer ambient supplies heat without combustion");
+
+var stoppedLoaded = new M50B25PlantSource();
+stoppedLoaded.SetColdStart(50, 20);
+stoppedLoaded.Ignition = false;
+stoppedLoaded.BrakeNm = M50B25PlantSource.MaximumBrakeNm;
+double beforeStopped = stoppedLoaded.EctC;
+Sample(stoppedLoaded);
+VerifyThermalStep(stoppedLoaded, beforeStopped);
+Check(stoppedLoaded.ModelCombustionPowerW == 0 && stoppedLoaded.ModelHeatInputW == 0 &&
+    stoppedLoaded.ModelHeatRejectionW > 0 && stoppedLoaded.EctC < beforeStopped,
+    "MODEL stationary opposing load cannot produce combustion heat");
+
+var lowPower = new M50B25PlantSource { PedalPct = 12 };
+var highPower = new M50B25PlantSource { PedalPct = 90 };
+var loadedSameInput = new M50B25PlantSource { PedalPct = 12, BrakeNm = 100 };
+foreach (var testPlant in new[] { lowPower, highPower, loadedSameInput })
+{
+    double beforeRpm = testPlant.Rpm;
+    double beforeEct = testPlant.EctC;
+    Sample(testPlant);
+    VerifyShaftStep(testPlant, beforeRpm);
+    VerifyThermalStep(testPlant, beforeEct);
+    double power = testPlant.CombustionTorqueNm *
+        (beforeRpm + testPlant.Rpm) * 0.5 / M50B25PlantSource.RpmPerRadPerSecond;
+    if (Math.Abs(power - testPlant.ModelCombustionPowerW) > 1e-8)
+        throw new Exception("MODEL combustion mechanical work rate mismatch");
+}
+Check(highPower.ModelCombustionPowerW > lowPower.ModelCombustionPowerW &&
+    highPower.ModelHeatInputW > lowPower.ModelHeatInputW &&
+    highPower.EctC > lowPower.EctC &&
+    Near(highPower.ModelHeatRejectionW, lowPower.ModelHeatRejectionW),
+    "MODEL higher shaft power increases heat with same initial cooling");
+Check(Near(loadedSameInput.CombustionTorqueNm, lowPower.CombustionTorqueNm) &&
+    loadedSameInput.ModelCombustionPowerW < lowPower.ModelCombustionPowerW &&
+    loadedSameInput.ModelHeatInputW < lowPower.ModelHeatInputW,
+    "MODEL brake is not an independent injected heat source");
+
+highPower.SetColdStart(20, 20);
+Check(highPower.ModelCombustionPowerW == 0 && highPower.ModelHeatInputW == 0 &&
+    highPower.ModelHeatRejectionW == 0 && highPower.ModelNetHeatW == 0 &&
+    highPower.ModelHeatConductanceWPerK == 0 && highPower.ModelTimeSeconds == 0,
+    "MODEL reset clears previous-step thermal flows");
+
 var passive = new M50B25PlantSource();
 passive.SetColdStart(110, 20);
 passive.Ignition = false;
@@ -118,6 +188,7 @@ for (int i = 0; i < 300; i++)
     var oldFan = passive.FanOn;
     Sample(passive);
     VerifyShaftStep(passive, oldRpm);
+    VerifyThermalStep(passive, oldTemperature);
     if (passive.EctC >= oldTemperature || passive.EctC <= passive.AmbientC ||
         passive.ThermostatOpenPct < 0 || passive.ThermostatOpenPct > 100)
         throw new Exception("MODEL passive thermal trend or thermostat bounds");
@@ -139,8 +210,10 @@ foreach (double brake in new[] { 15.0, 20.0 })
         for (int i = 0; i < segment; i++)
         {
             double beforeRpm = idle.Rpm;
+            double beforeEct = idle.EctC;
             Sample(idle);
             VerifyShaftStep(idle, beforeRpm);
+            VerifyThermalStep(idle, beforeEct);
         }
     }
     AdvanceSegment();
@@ -161,11 +234,13 @@ foreach (double brake in new[] { 15.0, 20.0 })
 var count = (int)Math.Ceiling(600_000.0 / M50B25PlantSource.SamplePeriodMilliseconds);
 List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan, ModelMotionState Phase,
     double IdleTarget, double AirFactor, double Thermostat, double Combustion, double StarterMoment,
-    double Friction, double Brake, double Constraint, double Net)> Scenario(M50B25PlantSource plant)
+    double Friction, double Brake, double Constraint, double Net,
+    double Power, double HeatInput, double HeatRejection, double NetHeat, double Conductance)> Scenario(M50B25PlantSource plant)
 {
     plant.SetColdStart(0, 10);
     var frames = new List<(TelemetryFrame, double, double, bool, bool, ModelMotionState,
-        double, double, double, double, double, double, double, double, double)>(count);
+        double, double, double, double, double, double, double, double, double,
+        double, double, double, double, double)>(count);
     double prior = 0;
     for (int i = 0; i < count; i++)
     {
@@ -183,8 +258,10 @@ List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan,
         plant.PedalPct = t >= 120 && t < 180 ? 35 : t >= 240 && t < 300 ? 45 : 0;
         plant.BrakeNm = t >= 120 && t < 180 ? 25 : t >= 240 && t < 300 ? 40 : 0;
         double beforeRpm = plant.Rpm;
+        double beforeEct = plant.EctC;
         var f = Sample(plant);
         VerifyShaftStep(plant, beforeRpm);
+        VerifyThermalStep(plant, beforeEct);
         if (f.SourceTag != "MODEL" || f.ModelTimeSeconds is not double elapsed ||
             !Near(elapsed - prior, .11) || !Near(elapsed, (i + 1) * .11))
             throw new Exception("model clock/source at frame " + i);
@@ -205,7 +282,8 @@ List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan,
             plant.IacvPct, plant.Running, plant.FanOn, plant.MotionState, plant.IdleTargetRpm,
             plant.ModelAirFactor, plant.ThermostatOpenPct, plant.CombustionTorqueNm,
             plant.StarterTorqueNm, plant.FrictionTorqueNm, plant.BrakeTorqueNm,
-            plant.ConstraintTorqueNm, plant.NetShaftTorqueNm));
+            plant.ConstraintTorqueNm, plant.NetShaftTorqueNm, plant.ModelCombustionPowerW,
+            plant.ModelHeatInputW, plant.ModelHeatRejectionW, plant.ModelNetHeatW, plant.ModelHeatConductanceWPerK));
         prior = elapsed;
     }
     return frames;

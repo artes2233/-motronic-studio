@@ -18,6 +18,7 @@ internal sealed class WorkspaceLayout
 {
     internal static readonly string[] Profiles = { "Карты", "Графики", "Своя" };
     private static readonly string[] Labels = { "Каталог карт", "3D и 2D", "Параметры логгера" };
+    private static readonly string[] TabNames = { "TabTuneBtn", "TabLogBtn", "TabDiagBtn", "TabDiffBtn" };
     private static readonly int[] Min = { 160, 180, 205 }, Max = { 320, 420, 540 };
     private static readonly double[] ZoomLevels = { .75, .90, 1.0, 1.25, 1.50, 1.75 };
     private static readonly double[] ChartRatios = { 0, .30, .50, .575, .70, 1.0 };
@@ -31,10 +32,11 @@ internal sealed class WorkspaceLayout
         internal double[] Width = { 260, 380, 320 };
         internal double TableZoom = 1.0;
         internal double ChartRatio = .575;
+        internal int LastTab;
         internal Layout Copy() => new Layout
         {
             Show = (bool[])Show.Clone(), Width = (double[])Width.Clone(),
-            TableZoom = TableZoom, ChartRatio = ChartRatio
+            TableZoom = TableZoom, ChartRatio = ChartRatio, LastTab = LastTab
         };
         internal static Layout Default(int i) => i == 1 ? new Layout { Show = new[] { false, true, true }, Width = new[] { 220d, 410d, 320d } } : new Layout();
     }
@@ -48,6 +50,7 @@ internal sealed class WorkspaceLayout
     private readonly GridSplitter[] grips;
     private readonly string path;
     private readonly Button button;
+    private readonly Button[] navButtons;
     private readonly TextBlock status;
     private readonly MenuItem[] checks = new MenuItem[3];
     private readonly List<MenuItem> presets = new();
@@ -60,7 +63,7 @@ internal sealed class WorkspaceLayout
     private readonly FrameworkElement chartTop, chartBottom;
     private readonly MenuItem[] zoomItems = new MenuItem[ZoomLevels.Length];
     private readonly MenuItem[] chartItems = new MenuItem[ChartRatios.Length];
-    private bool applying;
+    private bool applying, restoringNavigation;
     private int current;
 
     internal static void Attach(Window w)
@@ -75,7 +78,7 @@ internal sealed class WorkspaceLayout
         window = w;
         // Optional companion theme. The layout patch remains compatible with the pinned branch's resources.
         if (w.TryFindResource("NavButtonStyle") is Style)
-            foreach (string n in new[] { "TabTuneBtn", "TabLogBtn", "TabDiagBtn", "TabDiffBtn" })
+            foreach (string n in TabNames)
                 if (w.FindName(n) is Button nav) nav.SetResourceReference(FrameworkElement.StyleProperty, "NavButtonStyle");
         if (w.TryFindResource("TitleBandBrush") is System.Windows.Media.Brush && w.FindName("LayoutTitleBand") is Border bar)
             bar.SetResourceReference(Border.BackgroundProperty, "TitleBandBrush");
@@ -85,6 +88,12 @@ internal sealed class WorkspaceLayout
         margins = new[] { Find<ColumnDefinition>("CatalogGripColumn"), Find<ColumnDefinition>("ChartGripColumn"), Find<ColumnDefinition>("LogGripColumn") };
         grips = new[] { Find<GridSplitter>("CatalogGrip"), Find<GridSplitter>("ChartGrip"), Find<GridSplitter>("LogGrip") };
         button = Find<Button>("LayoutButton"); status = Find<TextBlock>("LayoutStatus");
+        navButtons = TabNames.Select(n => Find<Button>(n)).ToArray();
+        for (int j = 0; j < navButtons.Length; j++)
+        {
+            int i = j;
+            navButtons[i].Click += (_, _) => RememberNavigation(i);
+        }
         // Scale the scrollable table only: no change to gauge strip, toolbars or plot controls.
         Find<FrameworkElement>("CalTableGrid").LayoutTransform = tableScale;
         chartPane = Find<Grid>("ChartPane");
@@ -135,27 +144,18 @@ internal sealed class WorkspaceLayout
         }
         menu.Items.Add(new Separator());
         var compactMap = new MenuItem { Header = "Карта (профиль Карты)" };
-        compactMap.Click += (_, _) =>
-        {
-            SelectProfile(0);
-            Find<Button>("TabTuneBtn").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        };
+        compactMap.Click += (_, _) => SelectProfile(0, 0);
         menu.Items.Add(compactMap);
         var logger = new MenuItem { Header = "Логгер (профиль Графики)" };
-        logger.Click += (_, _) =>
-        {
-            SelectProfile(1);
-            Find<Button>("TabLogBtn").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        };
+        logger.Click += (_, _) => SelectProfile(1, 1);
         menu.Items.Add(logger);
         var bigMap = new MenuItem { Header = "Крупная карта (Своя)" };
         bigMap.Click += (_, _) =>
         {
             current = 2;
             pages[current].Show[0] = pages[current].Show[1] = false;
-            Apply(); Save();
-            // Reuse existing WPF navigation; do not create a second workspace view.
-            Find<Button>("TabTuneBtn").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            pages[current].LastTab = 0;
+            Apply(); RestoreNavigation(); Save();
         };
         menu.Items.Add(bigMap);
         var zoom = new MenuItem { Header = "Масштаб таблицы" };
@@ -178,7 +178,13 @@ internal sealed class WorkspaceLayout
         menu.Items.Add(split);
         menu.Items.Add(new Separator());
         var reset = new MenuItem { Header = "Сбросить эту раскладку" };
-        reset.Click += (_, _) => { pages[current] = Layout.Default(current); Apply(); Save(); };
+        reset.Click += (_, _) =>
+        {
+            int tab = pages[current].LastTab;
+            pages[current] = Layout.Default(current);
+            pages[current].LastTab = tab;
+            Apply(); Save();
+        };
         menu.Items.Add(reset);
         button.ContextMenu = menu;
         button.Click += (_, _) => { menu.PlacementTarget = button; menu.Placement = PlacementMode.Top; menu.IsOpen = true; };
@@ -187,6 +193,17 @@ internal sealed class WorkspaceLayout
         RebuildProfileMenu();
         Apply();
         window.SizeChanged += (_, e) => AdaptForWidth(e.NewSize.Width);
+        // Restore only after MainWindow initialization; its normal tab Click handlers remain authoritative.
+        if (window.IsLoaded) RestoreNavigation();
+        else
+        {
+            void OnLoaded(object sender, RoutedEventArgs e)
+            {
+                window.Loaded -= OnLoaded;
+                RestoreNavigation();
+            }
+            window.Loaded += OnLoaded;
+        }
     }
 
     private void RebuildProfileMenu()
@@ -203,14 +220,36 @@ internal sealed class WorkspaceLayout
         }
     }
 
-    private void SelectProfile(int i)
+    private void SelectProfile(int i, int? tab = null)
     {
         current = i;
         // The built-in logger profile must expose recording and export controls.
         // This also repairs the old saved preset that hid its own action pane.
         if (i == 1) pages[i].Show[2] = true;
+        if (tab is int explicitTab) pages[i].LastTab = explicitTab;
         Apply();
+        RestoreNavigation();
         Save();
+    }
+
+    private void RememberNavigation(int tab)
+    {
+        if (restoringNavigation || pages[current].LastTab == tab) return;
+        pages[current].LastTab = tab;
+        Save();
+    }
+
+    // Layout-only smoke can exercise the same route without displaying a native window.
+    internal void RestoreNavigation()
+    {
+        if (restoringNavigation) return;
+        restoringNavigation = true;
+        try
+        {
+            var nav = navButtons[pages[current].LastTab];
+            nav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, nav));
+        }
+        finally { restoringNavigation = false; }
     }
 
     private static bool ValidName(string name)
@@ -249,11 +288,14 @@ internal sealed class WorkspaceLayout
     internal bool DeleteProfile(int index)
     {
         if (index < Profiles.Length || index >= pages.Count) return false;
+        bool wasCurrent = current == index;
         pages.RemoveAt(index);
         names.RemoveAt(index);
-        current = current == index ? 2 : current > index ? current - 1 : current;
+        current = wasCurrent ? 2 : current > index ? current - 1 : current;
         RebuildProfileMenu();
-        Apply(); Save();
+        Apply();
+        if (wasCurrent) RestoreNavigation();
+        Save();
         return true;
     }
 
@@ -371,6 +413,12 @@ internal sealed class WorkspaceLayout
                 !ChartRatios.Contains(ratio)) return null;
             v.ChartRatio = ratio;
         }
+        if (x.Attribute("lastTab") is XAttribute tabAttr)
+        {
+            if (!int.TryParse(tabAttr.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var tab) ||
+                tab < 0 || tab >= TabNames.Length) return null;
+            v.LastTab = tab;
+        }
         return v;
     }
 
@@ -435,6 +483,7 @@ internal sealed class WorkspaceLayout
                 root.Add(new XElement(id < Profiles.Length ? "profile" : "named",
                     id < Profiles.Length ? new XAttribute("id", id) : new XAttribute("name", names[id]),
                     new XAttribute("zoom", x.TableZoom), new XAttribute("chartRatio", x.ChartRatio),
+                    new XAttribute("lastTab", x.LastTab),
                     x.Width.Select((v, i) => new XElement("panel", new XAttribute("id", i),
                         new XAttribute("show", x.Show[i]), new XAttribute("width", v)))));
             }

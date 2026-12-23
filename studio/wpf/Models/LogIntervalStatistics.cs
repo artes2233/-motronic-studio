@@ -40,7 +40,10 @@ internal static class LogIntervalStatistics
         for(int i=0;i<frames.Count;i++)
         {
             var frame=frames[i];double elapsed=LogTimeline.Elapsed(frames,i);
-            if((elapsedFrom.HasValue&&elapsed<elapsedFrom.Value)||(elapsedTo.HasValue&&elapsed>elapsedTo.Value))continue;
+            // Rebased A/B anchors may span model-double and DateTime tick
+            // clocks; absorb only sub-tick arithmetic noise (1 ns < 100 ns).
+            const double boundaryEpsilon=1e-9;
+            if((elapsedFrom.HasValue&&elapsed<elapsedFrom.Value-boundaryEpsilon)||(elapsedTo.HasValue&&elapsed>elapsedTo.Value+boundaryEpsilon))continue;
             DateTime timestamp = frame.TimestampUtc;
             if ((boundA.HasValue && timestamp < boundA.Value) ||
                 (boundB.HasValue && timestamp > boundB.Value)) continue;

@@ -9,7 +9,7 @@ using MotronicStudio.Wpf.Models;
 
 namespace MotronicStudio.Wpf.Controls;
 
-/// <summary>Interval tools for the visible A run. Imported B never enters MODEL statistics.</summary>
+/// <summary>Shared elapsed-time tools for A/B. Each run has independent statistics.</summary>
 public sealed class LogIntervalPanel : Border
 {
     public static readonly DependencyProperty ChartProperty = DependencyProperty.Register(
@@ -42,10 +42,10 @@ public sealed class LogIntervalPanel : Border
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
         _buttons = new[]
         {
-            MakeButton("Весь A", "Сбросить выделение A/B",
+            MakeButton("Весь A", "Показать весь интервал A/B",
                 () => Chart?.ShowWholeInterval()),
-            MakeButton("◀ Кадр", "Предыдущий кадр в A", () => Chart?.MoveCursor(-1)),
-            MakeButton("Кадр ▶", "Следующий кадр в A", () => Chart?.MoveCursor(1)),
+            MakeButton("◀ Кадр", "Предыдущий кадр на общей шкале A/B", () => Chart?.MoveCursor(-1)),
+            MakeButton("Кадр ▶", "Следующий кадр на общей шкале A/B", () => Chart?.MoveCursor(1)),
             MakeButton("Начало", "Установить начало интервала на курсор", () => Chart?.SetIntervalBoundary(true)),
             MakeButton("Конец", "Установить конец интервала на курсор", () => Chart?.SetIntervalBoundary(false)),
             MakeButton("+", "Приблизить шкалу времени", () => Chart?.Zoom(1)),

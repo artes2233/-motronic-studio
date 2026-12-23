@@ -70,6 +70,19 @@ public sealed class M50B25PlantSource : ITelemetrySource
     public bool IacvLimited { get; private set; }
     public double ModelAirFactor { get; private set; } = .1896; // dimensionless, not MAF
     public double ThermostatOpenPct { get; private set; }
+
+    // Illustrative single-node model constants/last-step energy flows. These are
+    // not measured M50 parameters. Heat rejection is signed: positive to ambient,
+    // negative when warmer ambient adds heat. One Kelvin difference equals one °C.
+    public const double ModelThermalCapacityJPerK = 90_000.0;
+    private const double ClosedHeatConductanceWPerK = 90.0, OpenHeatConductanceWPerK = 550.0;
+    private const double FanHeatConductanceWPerK = 750.0;
+    private const double RunningBaseHeatW = 7_500.0, CombustionPowerHeatRatio = 0.55;
+    public double ModelCombustionPowerW { get; private set; }
+    public double ModelHeatInputW { get; private set; }
+    public double ModelHeatRejectionW { get; private set; }
+    public double ModelNetHeatW { get; private set; }
+    public double ModelHeatConductanceWPerK { get; private set; }
     public ModelMotionState MotionState { get; private set; } = ModelMotionState.Running;
     public bool FanOn { get; private set; }
     public bool Running => Ignition && Rpm > 350;
@@ -89,6 +102,8 @@ public sealed class M50B25PlantSource : ITelemetrySource
         Rpm = 0;
         CombustionTorqueNm = StarterTorqueNm = FrictionTorqueNm = BrakeTorqueNm =
             ConstraintTorqueNm = NetShaftTorqueNm = 0;
+        ModelCombustionPowerW = ModelHeatInputW = ModelHeatRejectionW = ModelNetHeatW =
+            ModelHeatConductanceWPerK = 0;
         _idleIntegral = 0;
         _afrFiltered = 14.7;
         _stepCount = 0;
@@ -178,18 +193,24 @@ public sealed class M50B25PlantSource : ITelemetrySource
             (nextRpm - Rpm) * EffectiveInertiaKgM2 / (dt * RpmPerRadPerSecond) - requestedNet;
         double net = requestedNet + constraintMoment;
 
-        // Illustrative lumped temperature-rate model, not a measured heat flow in watts.
-        const double openConductance = 0.018;
-        const double residualConductance = openConductance / 8.0;
-        double heatGain = running ? 0.14 + (nextRpm / 6000.0) * 0.55 + (brake / 200.0) * 0.4 : 0.0;
+        // Single effective thermal node with dimensional balance in watts:
+        // Qnet = Qcombustion - Qambient, C*dT = Qnet*dt. This is illustrative,
+        // not a calibrated coolant circuit. Combustion power is the work rate
+        // at mean angular speed over this step. Requested brake is not a heat
+        // source: it influences heat only through the calculated shaft dynamics.
+        double combustionPower = combustion * ((Rpm + nextRpm) * 0.5 / RpmPerRadPerSecond);
+        double heatInput = running ? RunningBaseHeatW + CombustionPowerHeatRatio * combustionPower : 0;
         double thermostatOpen = ThermostatFraction(EctC);
-        double conductance = residualConductance + (openConductance - residualConductance) * thermostatOpen;
+        double conductance = ClosedHeatConductanceWPerK +
+            (OpenHeatConductanceWPerK - ClosedHeatConductanceWPerK) * thermostatOpen;
         bool nextFan = FanOn;
         if (EctC > 95) nextFan = true;
         else if (EctC < 89) nextFan = false;
-        if (nextFan) conductance += 0.025;
-        double radCool = (EctC - AmbientC) * conductance;
-        double nextEct = EctC + (heatGain - radCool) * dt;
+        // Fan acts on the radiator branch, not a bypass of a closed thermostat.
+        if (nextFan) conductance += FanHeatConductanceWPerK * thermostatOpen;
+        double heatRejection = (EctC - AmbientC) * conductance;
+        double netHeat = heatInput - heatRejection;
+        double nextEct = EctC + netHeat * dt / ModelThermalCapacityJPerK;
 
         // Current-frame phase and battery use the final shaft state; torque and
         // controller quantities describe the integration step, not a later command.
@@ -203,7 +224,9 @@ public sealed class M50B25PlantSource : ITelemetrySource
         // must not advance the model clock or leave a partial frame/state.
         if (!double.IsFinite(nextEct) || !double.IsFinite(nextRpm) || !double.IsFinite(nextAfr) ||
             !double.IsFinite(nextIntegral) || !double.IsFinite(nextIac) || !double.IsFinite(net) ||
-            !double.IsFinite(constraintMoment) || !double.IsFinite(airFactor))
+            !double.IsFinite(constraintMoment) || !double.IsFinite(airFactor) ||
+            !double.IsFinite(combustionPower) || !double.IsFinite(heatInput) ||
+            !double.IsFinite(heatRejection) || !double.IsFinite(netHeat) || !double.IsFinite(conductance))
             throw new InvalidOperationException("Non-finite synthetic MODEL step; state unchanged.");
 
         var frame = new TelemetryFrame(nextRpm, loadMs, sparkDeg, nextAfr, targetAfr, nextEct, tps, vbat,
@@ -219,6 +242,11 @@ public sealed class M50B25PlantSource : ITelemetrySource
         IacvLimited = valveLimited;
         ModelAirFactor = airFactor;
         ThermostatOpenPct = thermostatOpen * 100.0;
+        ModelCombustionPowerW = combustionPower;
+        ModelHeatInputW = heatInput;
+        ModelHeatRejectionW = heatRejection;
+        ModelNetHeatW = netHeat;
+        ModelHeatConductanceWPerK = conductance;
         FanOn = nextFan;
         MotionState = phase;
         CombustionTorqueNm = combustion;

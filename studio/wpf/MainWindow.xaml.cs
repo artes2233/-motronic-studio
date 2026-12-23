@@ -84,8 +84,7 @@ public partial class MainWindow : Window
     }
     private readonly Kw71ReadOnlySource _kw71 = new();
     private bool _draggingSelection;
-    private readonly Stack<UndoSnapshot> _undo = new();
-    private readonly Stack<UndoSnapshot> _redo = new();
+    private readonly LocalDraftHistory _draftHistory = new();
     private readonly List<(CalibrationMap Map, double[,] Values)> _savedDraft = new();
     private readonly int[,] _atHits = new int[12, 12];
     private readonly double[,] _atErrSum = new double[12, 12];
@@ -223,8 +222,8 @@ public partial class MainWindow : Window
         _maps = res.Maps;
         _activeMap = _maps[0];
         _actR = 0; _actC = 0; _selR0 = 0; _selC0 = 0; _selR1 = 0; _selC1 = 0;
-        _undo.Clear(); _redo.Clear();
-        UndoBtn.IsEnabled = false; RedoBtn.IsEnabled = false;
+        _draftHistory.Clear();
+        RefreshDraftHistoryButtons();
         BinStatusText.Text = $"BIN: {Path.GetFileName(_loadedBinPath)} ({(_isStock7951 ? "7951 STOCK ✓" : _loadedBinSha?[..10])})\nXDF: {Path.GetFileName(xdfPath)} ({res.Maps.Count} карт)\n{importSummary}";
         RenderMapList();
         RenderTable();
@@ -545,7 +544,7 @@ public partial class MainWindow : Window
             if (item.Tag is CalibrationMap m) item.Content = MapListCaption(m);
     }
 
-    private void RenderTable()
+    private void RenderTable(bool revealActiveCell = false)
     {
         CalTableGrid.Children.Clear();
         CalTableGrid.RowDefinitions.Clear();
@@ -566,9 +565,12 @@ public partial class MainWindow : Window
             ? $" · 0x{_activeMap.BinOffset.Value:X4} ({_activeMap.Bits}b {(_activeMap.IsLittleEndian ? "LE" : "BE")}, eq: {_activeMap.Equation})"
             : " (демо)";
         ActiveMapHeader.Text = $"{_activeMap.Name} · {_activeMap.ValueUnitCaption}{addrNote}";
-        SliceHint.Text = _activeMap.Is1D ? _activeMap.XAxisCaption : $"{_activeMap.YAxisCaption} {_activeMap.YAxis[_actR]}";
-
         int rows = _activeMap.Rows, cols = _activeMap.Cols;
+        var xAxis = CurveAxisLayout.Create(_activeMap.XAxis, cols, _activeMap.XAxisLabelsComplete);
+        var yAxis = CurveAxisLayout.Create(_activeMap.YAxis, rows, _activeMap.YAxisLabelsComplete);
+        string xCaption = SurfacePlotLayout.DescribeAxis(xAxis, _activeMap.XAxisCaption);
+        string yCaption = SurfacePlotLayout.DescribeAxis(yAxis, _activeMap.YAxisCaption);
+        SliceHint.Text = _activeMap.Is1D ? xCaption : $"{yCaption} {yAxis.LabelAt(_actR)}";
         bool wideVector = cols > 24;
         CalTableGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
         for (int r = 0; r < rows; r++) CalTableGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
@@ -587,14 +589,15 @@ public partial class MainWindow : Window
         double span = Math.Max(0.001, max - min);
 
         AddHeaderCell(0, 0, _activeMap.Is1D ? _activeMap.XLabel : "Y/X");
-        for (int c = 0; c < cols; c++) AddHeaderCell(0, c + 1, _activeMap.XAxis[c].ToString("0.#", CultureInfo.InvariantCulture));
+        for (int c = 0; c < cols; c++) AddHeaderCell(0, c + 1, xAxis.LabelAt(c));
 
         int r0 = Math.Min(_selR0, _selR1), r1 = Math.Max(_selR0, _selR1);
         int c0 = Math.Min(_selC0, _selC1), c1 = Math.Max(_selC0, _selC1);
 
+        Border? activeCell = null;
         for (int r = 0; r < rows; r++)
         {
-            AddHeaderCell(r + 1, 0, _activeMap.Is1D ? _activeMap.YLabel : _activeMap.YAxis[r].ToString("0.#", CultureInfo.InvariantCulture));
+            AddHeaderCell(r + 1, 0, _activeMap.Is1D ? _activeMap.YLabel : yAxis.LabelAt(r));
             for (int c = 0; c < cols; c++)
             {
                 double val = _activeMap.Values[r, c];
@@ -661,16 +664,29 @@ public partial class MainWindow : Window
                 Grid.SetRow(border, r + 1);
                 Grid.SetColumn(border, c + 1);
                 CalTableGrid.Children.Add(border);
+                if (act) activeCell = border;
             }
         }
 
         double av = _activeMap.Values[_actR, _actC], sv = _activeMap.Stock[_actR, _actC];
-        SelectionInfo.Text = $"[{_activeMap.YAxis[_actR]}×{_activeMap.XAxis[_actC]}] = {av.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)} (исходное {sv.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)}, Δ {(av - sv):+0.##;-0.##;0}) · X: {_activeMap.XAxisCaption}" +
-            (_activeMap.Is1D ? "" : $" · Y: {_activeMap.YAxisCaption}");
+        string point = _activeMap.Is1D ? xAxis.LabelAt(_actC) : $"{yAxis.LabelAt(_actR)}×{xAxis.LabelAt(_actC)}";
+        SelectionInfo.Text = $"[{point}] = {av.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)} (исходное {sv.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)}, Δ {(av - sv):+0.##;-0.##;0}) · X: {xCaption}" +
+            (_activeMap.Is1D ? "" : $" · Y: {yCaption}");
         RefreshMapCatalogCounters();
         Curve2D.UpdateState(_activeMap, _actR, _actC);
         RefreshSurfaceTrace();
         UpdateRamBadge();
+        if (revealActiveCell && activeCell is Border target)
+        {
+            // Rebuilt controls have no arranged size yet. The queued reveal is
+            // ignored if a later move/map switch has replaced the target.
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (target.IsLoaded && ViewTune.Visibility == Visibility.Visible &&
+                    CalTableGrid.Children.Contains(target))
+                    target.BringIntoView();
+            }));
+        }
     }
 
     private void AddHeaderCell(int row, int col, string text)
@@ -680,9 +696,11 @@ public partial class MainWindow : Window
             Background = (Brush)FindResource("Panel2Brush"),
             BorderBrush = (Brush)FindResource("BorderBrush"),
             BorderThickness = new Thickness(0.5),
+            ToolTip = text,
             Child = new TextBlock
             {
                 Text = text,
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 10.5,
                 Foreground = (Brush)FindResource("MutedBrush"),
@@ -695,12 +713,19 @@ public partial class MainWindow : Window
         CalTableGrid.Children.Add(b);
     }
 
+    private void RefreshDraftHistoryButtons()
+    {
+        UndoBtn.IsEnabled = !_readOnlyMode && _draftHistory.CanUndo;
+        RedoBtn.IsEnabled = !_readOnlyMode && _draftHistory.CanRedo;
+        UndoBtn.ToolTip = "Отменить правку локальной карты (Ctrl+Z)";
+        RedoBtn.ToolTip = "Повторить правку локальной карты (Ctrl+Y)";
+    }
+
     private void PushUndo()
     {
-        _undo.Push(new UndoSnapshot(_activeMap.Id, _activeMap.CloneValues()));
-        _redo.Clear();
-        UndoBtn.IsEnabled = _undo.Count > 0;
-        RedoBtn.IsEnabled = false;
+        if (_readOnlyMode || !_hasVisibleMap) return;
+        _draftHistory.Push(_activeMap);
+        RefreshDraftHistoryButtons();
     }
 
     private void ApplyOp(Func<double, double> fn)
@@ -727,6 +752,9 @@ public partial class MainWindow : Window
     {
         var rows = new List<DiffRow>();
         foreach (var m in _maps)
+        {
+            var xAxis = CurveAxisLayout.Create(m.XAxis, m.Cols, m.XAxisLabelsComplete);
+            var yAxis = CurveAxisLayout.Create(m.YAxis, m.Rows, m.YAxisLabelsComplete);
             for (int r = 0; r < m.Rows; r++)
                 for (int c = 0; c < m.Cols; c++)
                 {
@@ -735,9 +763,11 @@ public partial class MainWindow : Window
                     {
                         double d = v - s;
                         double pct = Math.Abs(s) > 1e-4 ? d / s * 100 : double.NaN; // Undefined relative delta.
-                        rows.Add(new DiffRow(m.Id, m.Name, r, c, m.Is1D ? $"{m.XAxis[c]}" : $"{m.YAxis[r]}×{m.XAxis[c]}", s, v, d, pct, m.Decimals));
+                        string point = m.Is1D ? xAxis.LabelAt(c) : $"{yAxis.LabelAt(r)}×{xAxis.LabelAt(c)}";
+                        rows.Add(new DiffRow(m.Id, m.Name, r, c, point, s, v, d, pct, m.Decimals));
                     }
                 }
+        }
         DiffGrid.ItemsSource = rows;
         DiffSummaryText.Text = $"{rows.Count} изменённых ячеек";
     }
@@ -773,6 +803,7 @@ public partial class MainWindow : Window
         bool model = mode == "MODEL";
         // Preserve existing local-edit modes; an unavailable virtual source is read-only.
         _readOnlyMode = mode != "MODEL" && mode != "ZEROCAL";
+        RefreshDraftHistoryButtons();
         ModelControls.IsEnabled = model;
         StarterBtn.IsEnabled = model && _running;
         PlayPauseBtn.IsEnabled = model;
@@ -844,7 +875,7 @@ public partial class MainWindow : Window
             _activeMap = m;
             _mapGroups?.Highlight(m);
             _actR = 0; _actC = 0; _selR0 = 0; _selC0 = 0; _selR1 = 0; _selC1 = 0;
-            RenderTable();
+            RenderTable(revealActiveCell: true);
         }
     }
 
@@ -873,7 +904,8 @@ public partial class MainWindow : Window
     private void MulUp_Click(object sender, RoutedEventArgs e) => ApplyOp(v => v * 1.02);
     private void SetValue_Click(object sender, RoutedEventArgs e)
     {
-        if (double.TryParse(SetValueBox.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+        if (double.TryParse(SetValueBox.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)
+            && double.IsFinite(v))
             ApplyOp(_ => v);
     }
 
@@ -931,35 +963,23 @@ public partial class MainWindow : Window
 
     private void Undo_Click(object sender, RoutedEventArgs e)
     {
-        if (_undo.Count == 0) return;
-        var snap = _undo.Pop();
-        var map = _maps.FirstOrDefault(m => m.Id == snap.MapId);
-        if (map == null) return;
-        _redo.Push(new UndoSnapshot(map.Id, map.CloneValues()));
-        map.Values = snap.Values;
-        UndoBtn.IsEnabled = _undo.Count > 0;
-        RedoBtn.IsEnabled = _redo.Count > 0;
-        RenderMapList(); RenderTable();
+        if (_readOnlyMode || !_draftHistory.TryUndo(_maps)) return;
+        RefreshDraftHistoryButtons();
+        RenderMapList(); RenderTable(); RenderDiff();
     }
 
     private void Redo_Click(object sender, RoutedEventArgs e)
     {
-        if (_redo.Count == 0) return;
-        var snap = _redo.Pop();
-        var map = _maps.FirstOrDefault(m => m.Id == snap.MapId);
-        if (map == null) return;
-        _undo.Push(new UndoSnapshot(map.Id, map.CloneValues()));
-        map.Values = snap.Values;
-        UndoBtn.IsEnabled = _undo.Count > 0;
-        RedoBtn.IsEnabled = _redo.Count > 0;
-        RenderMapList(); RenderTable();
+        if (_readOnlyMode || !_draftHistory.TryRedo(_maps)) return;
+        RefreshDraftHistoryButtons();
+        RenderMapList(); RenderTable(); RenderDiff();
     }
 
     private void ResetMap_Click(object sender, RoutedEventArgs e)
     {
-        PushUndo();
-        _activeMap.ResetToStock();
-        RenderMapList(); RenderTable();
+        if (_readOnlyMode || !_hasVisibleMap || !_draftHistory.TryResetToStock(new[] { _activeMap })) return;
+        RefreshDraftHistoryButtons();
+        RenderMapList(); RenderTable(); RenderDiff();
     }
 
     private void WireBtn_Click(object sender, RoutedEventArgs e)
@@ -983,7 +1003,8 @@ public partial class MainWindow : Window
         var fuel = _demoMapsForSim[0];
         int minHits = Math.Max(1, (int)ParseDouble(AtMinHitsBox.Text, 4));
         double gain = Math.Clamp(ParseDouble(AtGainBox.Text, 35), 5, 100) / 100.0;
-        PushUndo();
+        // The separate local model has no editor-map history. Never create an
+        // editor Undo entry for a correction that acts on that model instead.
         for (int r = 0; r < 12; r++)
             for (int c = 0; c < 12; c++)
                 if (_atHits[r, c] >= minHits)
@@ -1033,7 +1054,15 @@ public partial class MainWindow : Window
 
     private void ResetAll_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var m in _maps) m.ResetToStock();
+        if (_readOnlyMode) return;
+        int changedMaps = _maps.Count(LocalDraftHistory.HasDifferences);
+        if (changedMaps == 0) return;
+        if (MessageBox.Show(this,
+            $"Вернуть все изменённые локальные карты ({changedMaps}) к исходным значениям?\nДействие можно отменить одним Ctrl+Z в редакторе карт.",
+            "Сброс локального черновика", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+        if (!_draftHistory.TryResetToStock(_maps)) return;
+        RefreshDraftHistoryButtons();
         RenderMapList(); RenderTable(); RenderDiff();
     }
 
@@ -1063,7 +1092,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { _selR1 = _actR; _selC1 = _actC; }
             else { _selR0 = _actR; _selC0 = _actC; _selR1 = _actR; _selC1 = _actC; }
-            RenderTable();
+            RenderTable(revealActiveCell: true);
             return;
         }
         if (e.Key is Key.OemPlus or Key.Add) { Plus_Click(sender, e); e.Handled = true; }

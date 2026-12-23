@@ -69,6 +69,42 @@ public sealed class LogViewerControl : FrameworkElement
         // An elapsed coordinate may be outside a rolling buffer after it discards samples.
         return LogTimeline.Difference(LogTimeline.Anchor(data[0]),anchor);
     }
+    // A/B share elapsed coordinates, not observation timestamps. When a
+    // growing A overtakes B, migrate existing anchors into the new primary
+    // clock instead of discarding the user's comparison selection.
+    private static LogTimeAnchor? RebaseAnchor(IReadOnlyList<TelemetryFrame> oldPrimary,
+        IReadOnlyList<TelemetryFrame> newPrimary,LogTimeAnchor? anchor)
+    {
+        if(!anchor.HasValue||oldPrimary.Count==0||newPrimary.Count==0)return null;
+        double t=ElapsedAtAnchor(oldPrimary,anchor.Value);
+        if(!double.IsFinite(t))return null;
+        var first=LogTimeline.Anchor(newPrimary[0]);
+        if(first.ModelSeconds is double start)
+        {
+            double seconds=start+t;
+            return double.IsFinite(seconds)?new LogTimeAnchor(seconds,first.ObservationUtc):null;
+        }
+        try{return new LogTimeAnchor(null,first.ObservationUtc.AddSeconds(t));}
+        catch(ArgumentOutOfRangeException){return null;}
+    }
+    private void RebaseSelection(IReadOnlyList<TelemetryFrame> oldPrimary,IReadOnlyList<TelemetryFrame> newPrimary)
+    {
+        if(oldPrimary.Count==0||newPrimary.Count==0){ClearSelection();return;}
+        if(_cursorAnchor.HasValue)
+        {
+            double elapsed=ElapsedAtAnchor(oldPrimary,_cursorAnchor.Value);
+            int i=double.IsFinite(elapsed)&&elapsed>=0&&elapsed<=Duration(newPrimary)
+                ?Nearest(newPrimary,elapsed):-1;
+            _cursorAnchor=i>=0?LogTimeline.Anchor(newPrimary[i]):null;
+            if(i<0){_cursorIndex=-1;CursorChanged?.Invoke(-1);}
+        }
+        _rangeA=RebaseAnchor(oldPrimary,newPrimary,_rangeA);
+        _rangeB=RebaseAnchor(oldPrimary,newPrimary,_rangeB);
+        if(!_rangeA.HasValue||!_rangeB.HasValue)_rangeA=_rangeB=null;
+        // A drag cannot continue against the old primary's coordinate origin.
+        _pointerAnchor=null;_selectingRange=false;
+        if(IsMouseCaptured)ReleaseMouseCapture();
+    }
     private (double? From,double? To) SelectedElapsed()
     {if(!HasInterval||Primary.Count==0)return(null,null);double a=ElapsedAtAnchor(Primary,_rangeA!.Value),b=ElapsedAtAnchor(Primary,_rangeB!.Value);return(Math.Min(a,b),Math.Max(a,b));}
     internal LogIntervalSummary AnalyzeModelA(){var range=SelectedElapsed();return LogIntervalStatistics.Calculate(_frames,allowImported:true,elapsedFrom:range.From,elapsedTo:range.To);}
@@ -96,6 +132,7 @@ public sealed class LogViewerControl : FrameworkElement
         UpdateFramesCore(frames,cursorIndex,compareFrames,origin);
     private void UpdateFramesCore(IReadOnlyList<TelemetryFrame> frames,int cursorIndex,IReadOnlyList<TelemetryFrame>? compareFrames,LogViewOrigin? origin)
     {
+        var previousA=_frames;var previousB=_compareFrames;var previousOrigin=_aOrigin;
         if(origin.HasValue)
         {
             bool allowed=LogViewPresentation.MatchesA(origin.Value,frames);
@@ -115,9 +152,14 @@ public sealed class LogViewerControl : FrameworkElement
             if(compareFrames!=null)_compareFrames=LogViewPresentation.MatchesB(compareFrames)?compareFrames:Array.Empty<TelemetryFrame>();
             else if(!LogViewPresentation.MatchesB(_compareFrames))_compareFrames=Array.Empty<TelemetryFrame>();
         }
-        if(_previousPrimary!=null&&!ReferenceEquals(_previousPrimary,Primary))
-        {_cursorAnchor=null;_rangeA=_rangeB=_pointerAnchor=null;_cursorIndex=-1;CursorChanged?.Invoke(-1);}
-        _previousPrimary=Primary;
+        var primary=Primary;
+        if(_previousPrimary!=null)
+        {
+            bool samePair=ReferenceEquals(previousA,_frames)&&ReferenceEquals(previousB,_compareFrames)&&previousOrigin==_aOrigin;
+            if(!samePair||primary.Count==0)ClearSelection();
+            else if(!ReferenceEquals(_previousPrimary,primary))RebaseSelection(_previousPrimary,primary);
+        }
+        _previousPrimary=primary;
         if(cursorIndex>=0&&cursorIndex<Primary.Count)SetCursor(cursorIndex);
         else if(_cursorAnchor.HasValue)
         {
@@ -127,10 +169,11 @@ public sealed class LogViewerControl : FrameworkElement
         }
         else _cursorIndex=-1;NotifyAnalysis();
     }
-    public void ResetCursor(){_cursorIndex=-1;_cursorAnchor=null;_rangeA=_rangeB=_pointerAnchor=null;_selectingRange=false;Fit();if(IsMouseCaptured)ReleaseMouseCapture();NotifyAnalysis();}
+    private void ClearSelection(){_cursorIndex=-1;_cursorAnchor=null;_rangeA=_rangeB=_pointerAnchor=null;_selectingRange=false;_zoom=1;_center=null;if(IsMouseCaptured)ReleaseMouseCapture();CursorChanged?.Invoke(-1);}
+    public void ResetCursor(){ClearSelection();NotifyAnalysis();}
     private double SharedDuration()=>Math.Max(0.001,Math.Max(_frames.Count==0?0:LogTimeline.Elapsed(_frames,_frames.Count-1),_compareFrames.Count==0?0:LogTimeline.Elapsed(_compareFrames,_compareFrames.Count-1)));
     private (double From,double To) Viewport(){double duration=SharedDuration(),width=duration/_zoom,start=Math.Clamp((_center??(duration-width/2))-width/2,0,Math.Max(0,duration-width));return(start,start+width);}
-    public void ClearCompare(){_compareFrames=Array.Empty<TelemetryFrame>();InvalidateVisual();}
+    public void ClearCompare(){UpdateFramesCore(_frames,-1,Array.Empty<TelemetryFrame>(),_aOrigin);}
     private static int LowerBound(IReadOnlyList<TelemetryFrame> data,double t)
     {int lo=0,hi=data.Count;while(lo<hi){int m=lo+(hi-lo)/2;if(LogTimeline.Elapsed(data,m)<t)lo=m+1;else hi=m;}return lo;}
     private static int Nearest(IReadOnlyList<TelemetryFrame> data,double t)

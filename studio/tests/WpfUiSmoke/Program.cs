@@ -41,6 +41,8 @@ internal static class Program
 
     private static bool _layoutOnly;
     private static readonly Dictionary<Window, WorkspaceLayout> Layouts = new();
+    private static readonly Dictionary<Window, int> LastNavigation = new();
+    private static readonly string[] NavNames = { "TabTuneBtn", "TabLogBtn", "TabDiagBtn", "TabDiffBtn" };
 
     [STAThread]
     public static int Main(string[] args)
@@ -58,6 +60,7 @@ internal static class Program
             app.Resources.MergedDictionaries.Add((ResourceDictionary)LoadPresentation("InstrumentPaper.source.xaml", false));
             window = Open(preferences);
             VerifyDefault(window);
+            Check(LastNavigation[window] == 0 && !File.Exists(preferences), "first startup routes to maps without rewriting preferences");
             Resize(window, 1024, 640);
             Resize(window, 1500, 880);
             VerifyFocus(window);
@@ -70,6 +73,14 @@ internal static class Program
             Check(Find<FrameworkElement>(window, "ChartPane").Visibility == Visibility.Visible, "plots preset preserves charts");
             Check(Find<FrameworkElement>(window, "LogOptionsPane").Visibility == Visibility.Visible, "plots preset preserves logger actions");
             Check(Find<TextBlock>(window, "LayoutStatus").Text.Contains("Графики"), "plots preset caption");
+            RaiseTabClick(window, 2);
+            Check((int?)SavedProfile(preferences, 1).Attribute("lastTab") == 2, "selected diagnostic tab is remembered by its current profile");
+            SelectPreset(window, "Карты");
+            Check(LastNavigation[window] == 0, "other preset restores its own maps tab");
+            RaiseTabClick(window, 3);
+            SelectPreset(window, "Графики");
+            Check(LastNavigation[window] == 2 && (int?)SavedProfile(preferences, 0).Attribute("lastTab") == 3,
+                "profile switching dispatches saved navigation without overwriting another profile");
             InvokeMenu(window, "Масштаб таблицы", "150%");
             CheckScale(window, 1.5);
             InvokeMenu(window, "Высота графиков", "Только 2D");
@@ -82,13 +93,15 @@ internal static class Program
             WorkspaceLayout? layout = null;
             window = Open(preferences, value => layout = value);
             Check(Find<TextBlock>(window, "LayoutStatus").Text.Contains("Графики"), "reopen restores selected preset");
+            Check(LastNavigation[window] == 2, "reopen dispatches saved diagnostic-tab navigation");
             CheckScale(window, 1.5);
             CheckChartRows(window, false, true);
             Check(Math.Abs(Find<ColumnDefinition>(window, "ChartColumn").Width.Value - 350) < .01, "reopen restores splitter width");
             int tuneClick = 0;
             Find<Button>(window, "TabTuneBtn").Click += (_, _) => tuneClick++;
             InvokeMenu(window, "Крупная карта (Своя)");
-            Check(tuneClick == 1, "large map routes navigation through tab click");
+            Check(tuneClick == 1 && LastNavigation[window] == 0 && (int?)SavedProfile(preferences, 2).Attribute("lastTab") == 0,
+                "large map routes exactly one navigation click and remembers maps");
             Check(Find<FrameworkElement>(window, "CatalogPane").Visibility == Visibility.Collapsed &&
                   Find<FrameworkElement>(window, "ChartPane").Visibility == Visibility.Collapsed, "large map hides side panels");
             Check(MeasuredTableVisible(window) &&
@@ -99,13 +112,38 @@ internal static class Program
             int logClick = 0;
             Find<Button>(window, "TabLogBtn").Click += (_, _) => logClick++;
             InvokeMenu(window, "Логгер (профиль Графики)");
-            Check(logClick == 1 && Find<FrameworkElement>(window, "LogOptionsPane").Visibility == Visibility.Visible,
-                "quick logger requests navigation while retaining its actions");
+            Check(logClick == 1 && LastNavigation[window] == 1 && Find<FrameworkElement>(window, "LogOptionsPane").Visibility == Visibility.Visible &&
+                  (int?)SavedProfile(preferences, 1).Attribute("lastTab") == 1,
+                "quick logger requests exactly one navigation click while retaining its actions");
             var controller = layout ?? throw new InvalidOperationException("layout controller missing");
             Check(controller.CreateProfile("Проверка удаления"), "create temporary named profile");
+            Check((int?)XElement.Load(preferences).Elements("named").Single().Attribute("lastTab") == 1,
+                "named profile copies current navigation");
+            RaiseTabClick(window, 3);
+            Check((int?)SavedProfile(preferences, 1).Attribute("lastTab") == 1, "named navigation is independent of built-in profile");
+            Close(window); window = null;
+            window = Open(preferences, value => controller = value);
+            Check(LastNavigation[window] == 3 && Find<TextBlock>(window, "LayoutStatus").Text.Contains("Проверка удаления"),
+                "reopen restores named profile and its navigation route");
             Check(!controller.DeleteProfile(0) && !controller.DeleteProfile(2), "built-in profiles protected");
-            Check(controller.DeleteProfile(3) && Find<TextBlock>(window, "LayoutStatus").Text.Contains("Своя"), "delete selected named profile falls back safely");
+            Check(controller.DeleteProfile(3) && Find<TextBlock>(window, "LayoutStatus").Text.Contains("Своя") && LastNavigation[window] == 0,
+                "delete selected named profile restores the fallback profile and its navigation");
             Check(XElement.Load(preferences).Elements("named").Count() == 0 && controller.CreateProfile("Проверка удаления"), "delete persists and releases the profile name/slot");
+            Close(window); window = null;
+            var legacy = XElement.Load(preferences);
+            foreach (var profile in legacy.Elements()) profile.Attribute("lastTab")?.Remove();
+            legacy.Save(preferences);
+            string legacyContents = File.ReadAllText(preferences);
+            window = Open(preferences);
+            Check(LastNavigation[window] == 0 && Find<TextBlock>(window, "LayoutStatus").Text.Contains("Проверка удаления"), "old preferences without tab use maps without losing named profiles");
+            Check(File.ReadAllText(preferences) == legacyContents, "restoration does not rewrite legacy preferences");
+            Close(window); window = null;
+            legacy.Elements("profile").First().SetAttributeValue("lastTab", 4);
+            legacy.Save(preferences);
+            string outOfRangeTab = File.ReadAllText(preferences);
+            window = Open(preferences);
+            Check(LastNavigation[window] == 0 && Find<TextBlock>(window, "LayoutStatus").Text.Contains("не прочитан") &&
+                File.ReadAllText(preferences) == outOfRangeTab, "invalid saved tab safely falls back without overwriting preferences");
             Close(window); window = null;
             File.WriteAllText(preferences, "<workspaces><bad");
             window = Open(preferences);
@@ -228,11 +266,19 @@ internal static class Program
         var w = (Window)LoadPresentation("MainWindow.source.xaml", true);
         try
         {
+            // The isolated view strips MainWindow event bindings; observe the actual navigation Click route instead.
+            LastNavigation[w] = -1;
+            for (int j = 0; j < NavNames.Length; j++)
+            {
+                int i = j;
+                Find<Button>(w, NavNames[j]).Click += (_, _) => LastNavigation[w] = i;
+            }
             var layout = new WorkspaceLayout(w, preferences); // Exact production layout controller, isolated settings.
             Layouts.Add(w, layout);
             onLayout?.Invoke(layout);
             if (_layoutOnly)
             {
+                layout.RestoreNavigation(); // Same presentation route normally invoked by Window.Loaded.
                 layout.AdaptForWidth(w.Width);
                 MeasureContent(w, "main view");
             }
@@ -249,7 +295,7 @@ internal static class Program
             Check(Find<TextBlock>(w, "DtcStatusText").Text.Contains("UNAVAILABLE"), "no diagnostic result is fabricated by isolated view");
             return w;
         }
-        catch { Layouts.Remove(w); w.Close(); throw; }
+        catch { Layouts.Remove(w); LastNavigation.Remove(w); w.Close(); throw; }
     }
 
     private static void VerifyEnginePreview(Window owner)
@@ -331,6 +377,15 @@ internal static class Program
         else Console.WriteLine("NOT_RUN: keyboard focus (window not active); logical focus checked");
     }
 
+    private static XElement SavedProfile(string preferences, int index) =>
+        XElement.Load(preferences).Elements("profile").Single(p => (int?)p.Attribute("id") == index);
+
+    private static void RaiseTabClick(Window w, int index)
+    {
+        var nav = Find<Button>(w, NavNames[index]);
+        nav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, nav));
+    }
+
     private static void SelectPreset(Window w, string header) => InvokeMenu(w, "Выбрать раскладку", header);
 
     private static void InvokeMenu(Window w, params string[] headers)
@@ -381,6 +436,7 @@ internal static class Program
     private static void Close(Window w)
     {
         Layouts.Remove(w);
+        LastNavigation.Remove(w);
         if (_layoutOnly) { w.Close(); return; }
         bool closed = false;
         w.Closed += (_, _) => closed = true;

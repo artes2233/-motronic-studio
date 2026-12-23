@@ -15,6 +15,14 @@ internal static class Program
         Console.WriteLine("PASS " + name);
     }
 
+    private static CalibrationMap NeutralMap(string id) => new()
+    {
+        Id = id, Group = "neutral", Name = "neutral", Unit = "u", Step = 1,
+        Decimals = 2, Min = 0, Max = 10, Is1D = true, XLabel = "X", YLabel = "u",
+        XAxis = new[] { 0d }, YAxis = new[] { 0d },
+        Stock = new double[,] { { 1d } }, Values = new double[,] { { 1d } }
+    };
+
     public static void Main()
     {
         var ascending = CurveAxisLayout.Create(new[] { 0d, 1d, 10d }, 3, true);
@@ -81,6 +89,42 @@ internal static class Program
             !SurfacePlotLayout.TraceLegend(0, "нет совпадающего источника").Contains("PLANT_ONLY") &&
             SurfacePlotLayout.TraceLegend(2, "").Contains("PLANT_ONLY"),
             "missing trace is unavailable; local trace is explicitly PLANT_ONLY");
-        Console.WriteLine($"PASS {_count} synthetic presentation checks");
+        var exactLabels = CurveAxisLayout.Create(new[] { .011, .012 }, 2, true);
+        Check(exactLabels.UsesCatalogValues && exactLabels.LabelAt(0) != exactLabels.LabelAt(1),
+            "small distinct axis labels do not round to the same text");
+        var first = NeutralMap("same-name"); var second = NeutralMap("same-name");
+        var history = new LocalDraftHistory();
+        history.Push(first);
+        first.Values[0, 0] = 3;
+        history.Push(second);
+        second.Values[0, 0] = 4;
+        Check(history.TryResetToStock(new[] { first, second }) && first.Values[0, 0] == 1 &&
+            second.Values[0, 0] == 1 && history.CanUndo && !history.CanRedo,
+            "all modified local maps reset in one history item");
+        Check(history.TryUndo(new[] { first, second }) && first.Values[0, 0] == 3 &&
+            second.Values[0, 0] == 4 && history.CanRedo,
+            "one undo restores both local maps by reference, not duplicate IDs");
+        Check(history.TryUndo(new[] { first, second }) && first.Values[0, 0] == 3 &&
+            second.Values[0, 0] == 1, "earlier single-map edit remains independently reversible");
+        Check(history.TryRedo(new[] { first, second }) && second.Values[0, 0] == 4,
+            "one redo restores earlier single-map edit");
+        Check(history.TryRedo(new[] { first, second }) && first.Values[0, 0] == 1 &&
+            second.Values[0, 0] == 1 && !history.CanRedo, "one redo repeats the full reset");
+        Check(!history.TryResetToStock(new[] { first, second }) &&
+            history.TryUndo(new[] { first, second }) && first.Values[0, 0] == 3 &&
+            second.Values[0, 0] == 4, "no-op reset does not consume undo or clear redo");
+        Check(!history.TryRedo(new[] { first }) && first.Values[0, 0] == 3 &&
+            second.Values[0, 0] == 4 && history.CanRedo, "missing map rejects entire group without partial mutation");
+        Check(!history.TryRedo(new[] { first, NeutralMap("same-name") }) &&
+            first.Values[0, 0] == 3 && second.Values[0, 0] == 4,
+            "replacement object with same identity label cannot restore other catalog");
+        history.Clear();
+        first.Values[0, 0] = 1.00000001;
+        Check(LocalDraftHistory.HasDifferences(first) && history.TryResetToStock(new[] { first }) &&
+            history.TryUndo(new[] { first }) && first.Values[0, 0] == 1.00000001,
+            "sub-display precision local values survive reset undo exactly");
+        history.Clear();
+        Check(!history.CanUndo && !history.CanRedo, "catalog replacement clears history");
+        Console.WriteLine($"PASS {_count} synthetic presentation and local-history checks");
     }
 }

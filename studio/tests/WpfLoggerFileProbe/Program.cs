@@ -21,6 +21,10 @@ var summary=LogIntervalStatistics.Calculate(a,elapsedFrom:.1,elapsedTo:.23);
 Check(summary.SampleCount==2 && Near(summary.Channels[0].Mean!.Value,950),"interval uses model time");
 Check(Near(summary.FirstElapsed!.Value,.11)&&Near(summary.LastElapsed!.Value,.22),"exact model endpoints");
 Check(summary.First==a[1].TimestampUtc&&summary.Last==a[2].TimestampUtc,"preserve endpoint observation time even when backwards");
+var fractional=LogIntervalStatistics.Calculate(a,elapsedFrom:.11,elapsedTo:.22);
+Check(fractional.SampleCount==2 && Near(fractional.Channels[0].Mean!.Value,950),"shared fractional interval tolerates sub-tick floating arithmetic");
+var separate=LogIntervalStatistics.Calculate(a,elapsedFrom:.1100001,elapsedTo:.22);
+Check(separate.SampleCount==1&&Near(separate.Channels[0].Mean!.Value,1000),"interval epsilon remains smaller than one observation tick");
 
 var logger=new SessionLogger();var initialRun=Guid.NewGuid();
 Check(!logger.Start(),"capture without a host-owned local run token is refused");

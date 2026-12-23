@@ -386,6 +386,45 @@ internal static class Program
             Click(all);
             Check(chart.AnalyzeModelA().SampleCount == 3, "MODEL whole interval restores all samples");
 
+            // Real local capture grows beyond imported B. The pair has not
+            // changed: keep the chosen elapsed interval and snap its cursor to A.
+            var growing = new List<TelemetryFrame> { Frame(10, 700), Frame(10.11, 900) };
+            var longB = new[] {
+                Frame(0, 200) with { SourceTag="IMPORTED_MODEL", ModelTimeSeconds=null },
+                Frame(.11, 300) with { SourceTag="IMPORTED_MODEL", ModelTimeSeconds=null },
+                Frame(.22, 400) with { SourceTag="IMPORTED_MODEL", ModelTimeSeconds=null }
+            };
+            chart.UpdateFrames(growing,-1,longB,LogViewOrigin.CurrentModel);
+            Check(chart.PrimaryIsB && Eq(chart.CursorElapsed,.22),"longer B leads shared elapsed cursor");
+            Click(prev); Click(start); Click(next); Click(end);
+            Check(chart.HasInterval && chart.AnalyzeB().SampleCount==2,"B-led interval before A grows");
+            growing.Add(Frame(10.22,1100)); growing.Add(Frame(10.33,1300));
+            chart.UpdateFrames(growing,-1,longB,LogViewOrigin.CurrentModel);
+            Check(!chart.PrimaryIsB && chart.HasInterval && Eq(chart.CursorElapsed,.22),
+                "growing A overtakes B without losing cursor or interval");
+            Check(chart.TryGetACursor(out var rebasedA) && Eq(rebasedA.Rpm,1100) &&
+                  chart.TryGetCompareCursor(out var rebasedB) && Eq(rebasedB.Rpm,400),
+                "rebased cursor selects same elapsed samples of separate runs");
+            Check(chart.AnalyzeModelA().SampleCount==2 && Eq(chart.AnalyzeModelA().Channels[0].Mean,1000) &&
+                  chart.AnalyzeB().SampleCount==2 && Eq(chart.AnalyzeB().Channels[0].Mean,350),
+                "rebased fractional interval preserves exact A/B sample counts");
+
+            var shortA = new[]{Frame(20, 500)};
+            chart.UpdateFrames(shortA,-1,longB,LogViewOrigin.CurrentModel);
+            Click(start); Click(end); Click(FindButton(panel, "+"));
+            Check(chart.PrimaryIsB && chart.HasInterval,"explicit B-led range on shorter A");
+            var differentA = new[]{Frame(30, 600)};
+            chart.UpdateFrames(differentA,-1,longB,LogViewOrigin.CurrentModel);
+            Check(chart.PrimaryIsB && !chart.HasInterval && chart.AnalyzeModelA().SampleCount==1 &&
+                  Eq(ReadViewport(chart).To,.22),"replacing A resets selection even if B stays primary");
+            Click(start); Click(end);
+            int analysisUpdates=0;
+            chart.AnalysisChanged+=()=>analysisUpdates++;
+            chart.ClearCompare();
+            Check(analysisUpdates==1 && chart.CompareFrameCount==0 && !chart.PrimaryIsB &&
+                  !chart.HasInterval && chart.AnalyzeB().SampleCount==0 && chart.ActiveCursorIndex==0,
+                "clear B invalidates cursor/range and refreshes analysis immediately");
+
             chart.UpdateFrames(modelClock,-1,singleB,LogViewOrigin.Unavailable);
             Check(chart.AOrigin==LogViewOrigin.Unavailable&&!chart.TryGetACursor(out _)&&chart.AnalyzeModelA().SampleCount==0&&
                 chart.TryGetCompareCursor(out _),"source unavailable discards stale MODEL A, keeping imported B separate");
