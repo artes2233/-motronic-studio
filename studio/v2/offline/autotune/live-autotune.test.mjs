@@ -16,7 +16,7 @@ test('live per-cell proposals use shared offline math without applying',()=>{
 test('minimum samples and spacing are enforced',()=>{const s=fixture({options:{minSamples:6}});for(let t=0;t<=1200;t+=100)s.frame(frame(t));[500,510,600,700].forEach(t=>measure(s,t));const r=s.report();assert.equal(active(r).correctionPct,null);assert.equal(r.exclusionCounts.CORRELATED_SAMPLE,1);});
 for(const [name,fields,reason] of [
  ['coolant',{coolant:60},'WARMUP'],['decel',{fuelCut:true},'FUEL_CUT'],['stopped',{running:false},'START_OR_STOP'],
- ['misfire',{misfire:true},'MISFIRE'],['closed loop',{closedLoop:true},'ACTIVE_FUEL_FEEDBACK'],['unknown',{closedLoop:null},'UNKNOWN_STATE']
+ ['misfire',{misfire:true},'MISFIRE'],['closed loop',{closedLoop:true},'ACTIVE_FUEL_FEEDBACK']
 ])test('filter '+name,()=>{const r=fill(fixture(),fields);assert.equal(r.accepted,0);assert.equal(r.exclusionCounts[reason],13);});
 test('throttle and load transients reject the delayed measurement',()=>{
  for(const key of ['throttle','load']){const s=fixture({options:{settleMs:0}});s.frame(frame(0));s.frame(frame(500,{[key]:40+20}));measure(s,400);assert.equal(s.report().exclusionCounts.TRANSIENT,1);}
@@ -86,4 +86,21 @@ test('mixed qualified and AA55-null frames never join into one proposal window',
  const s=fixture();for(let t=0;t<=2000;t+=100)s.frame(t===1000?{...aa55(t),runId:'test'}:frame(t));
  for(let t=500;t<1800;t+=100)measure(s,t);const r=s.report();
  assert.ok(r.exclusionCounts.UNKNOWN_STATE>=1);assert.ok(r.accepted<13);
+});
+
+test('unknown engine flags warn visibly but dimensioned steady samples remain eligible',()=>{
+ const r=fill(fixture(),{running:null,fuelCut:null,closedLoop:null,misfire:null});
+ assert.equal(r.accepted,13);assert.equal(active(r).status,'PROPOSAL_ONLY');
+ assert.deepEqual(r.warnings.sort(),['UNKNOWN_closedLoop','UNKNOWN_fuelCut','UNKNOWN_misfire','UNKNOWN_running']);
+});
+test('available rpm/load/lambda exclude cranking and lean overrun even without flags',()=>{
+ for(const [extra,lambda,reason] of [
+  [{rpm:400,running:null},1.05,'CRANKING_RPM'],
+  [{rpm:2500,load:0,running:null,fuelCut:null,closedLoop:null},1.4,'LIKELY_OVERRUN']
+ ]){
+  const s=fixture({target:{unit:'lambda',rpm:[0,400,2500],load:[0,40],values:[[1,1,1],[1,1,1]]}});
+  for(let t=0;t<=2000;t+=100)s.frame(frame(t,extra));
+  for(let t=500;t<1800;t+=100)measure(s,t,lambda);
+  assert.equal(s.report().accepted,0);assert.equal(s.report().exclusionCounts[reason],13);
+ }
 });

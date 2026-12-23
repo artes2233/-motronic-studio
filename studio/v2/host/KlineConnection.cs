@@ -72,6 +72,17 @@ internal sealed class KlineConnection : IDisposable {
     var map=Map(int.Parse(args[1]));var data=Read(map.ram_address,map.size_bytes);
     Array.Copy(data,0,ram,map.ram_address-0x5000,data.Length);return new{data=data.Select(b=>(int)b).ToArray()};
    }
+   // apply is the session-bound, compare-before-write interface shared by editors.
+   // A stale run or stale preimage must fail before a single write reaches the wire.
+   if(op=="apply"&&args.Length==6) {
+    if(args[1]!=run||args[5]!="user")throw new InvalidOperationException("STALE_SESSION_OR_USER_APPLY_REQUIRED");
+    var target=Map(int.Parse(args[2]));
+    if(!online)throw new InvalidOperationException("READ_ONLY");
+    var before=Read(target.ram_address,target.size_bytes);
+    string actual=BitConverter.ToString(before).Replace("-","").ToLowerInvariant();
+    if(args[3]!=actual)throw new InvalidOperationException("STALE_MAP_READ_AGAIN");
+    return Dispatch(new[]{"write",args[2],args[4]});
+   }
    if((op=="write"&&args.Length==3)||(op=="rollback"&&args.Length==1)) {
     if(!online)throw new InvalidOperationException("READ_ONLY");
     int id=op=="write"?int.Parse(args[1]):undoMap;var map=Map(id);
@@ -124,7 +135,8 @@ internal sealed class KlineConnection : IDisposable {
  internal object View() {
   var baseline=Active?Stock():null;
   var frames=fresh.ToArray();fresh.Clear();
-  return new{state=state,error=error,source=source,run=run,native_profile=BootwinProfile.NativeStatus,
+  return new{state=state,error=error,source=source,run=run,native_profile=Active?(source=="ECU_KLINE"?"VERIFIED_ZERO_CAL_ROM_HARDWARE_UNTESTED":"MODEL_ONLY"):BootwinProfile.NativeStatus,
+   can_apply=Active&&online&&!uncertain,apply_warning="RAM_WRITE_NON_ATOMIC_HARDWARE_UNTESTED",
    clockMs=clock.ElapsedMilliseconds,frames=frames,
    profile_sha=Active?profile.FirmwareSha:null,patch_read_verified=Active&&source=="ECU_KLINE",
    model_profile=Active&&source=="VIRTUAL_MODEL",uncertain=uncertain,rollback=Active&&undo!=null,

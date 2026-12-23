@@ -74,14 +74,14 @@ export class LiveAutoTune {
    }
    const steady=Math.abs(next.throttle-f.throttle)<=o.maxThrottleDelta&&Math.abs(next.load-f.load)<=o.maxLoadDelta&&this.cell(f)===this.cell(next);
    operatingWindows.push({runId:this.runId,startMs:f.timeMs,endMs:next.timeMs,cell:this.cell(f),
-    running:both('running')?f.running&&next.running:null,warm:Math.min(f.coolant,next.coolant)>=o.minCoolant,steady,
+    rpm:Math.min(f.rpm,next.rpm),load:Math.min(f.load,next.load),running:both('running')?f.running&&next.running:null,warm:Math.min(f.coolant,next.coolant)>=o.minCoolant,steady,
     fuelCut:both('fuelCut')?f.fuelCut||next.fuelCut:null,misfire:both('misfire')?f.misfire||next.misfire:null,
     closedLoop:both('closedLoop')?f.closedLoop||next.closedLoop:null});
   }
   // Merge contiguous equivalent safe states so settleMs is measured from entry, not every frame.
   const merged=[];
   for(const w of operatingWindows){const last=merged.at(-1);
-   if(last&&last.endMs===w.startMs&&['cell','running','warm','steady','fuelCut','misfire','closedLoop'].every(k=>last[k]===w[k]))last.endMs=w.endMs;
+   if(last&&last.endMs===w.startMs&&['cell','rpm','load','running','warm','steady','fuelCut','misfire','closedLoop'].every(k=>last[k]===w[k]))last.endMs=w.endMs;
    else merged.push({...w});
   }
   const cells={};this.target.values.forEach((row,r)=>row.forEach((v,c)=>{cells[`${r}:${c}`]=v;}));

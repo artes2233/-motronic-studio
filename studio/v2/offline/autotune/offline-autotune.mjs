@@ -15,11 +15,11 @@ function checkIntervals(rows, name) {
     previousEnd=w.endMs;
   }
 }
-function blocked(w) {
+function blocked(w,live) {
   for (const k of ["running","warm","steady","fuelCut","misfire","closedLoop"]) {
-    if (typeof w[k] !== "boolean") return "UNKNOWN_STATE";
+    if (typeof w[k] !== "boolean" && !(live&&["running","fuelCut","misfire","closedLoop"].includes(k))) return "UNKNOWN_STATE";
   }
-  if (!w.running) return "START_OR_STOP";
+  if (w.running===false) return "START_OR_STOP";
   if (!w.warm) return "WARMUP";
   if (!w.steady) return "TRANSIENT";
   if (w.fuelCut) return "FUEL_CUT";
@@ -82,7 +82,11 @@ function analyze(input,live) {
     const l=ratio(r.value,r.unit,input.stoichAfr);
     if(!pos(r.value)||l<.6||l>1.6) {drop("OUT_OF_RANGE");continue;}
     if(!aligned) {drop("NO_SINGLE_ALIGNED_WINDOW");continue;}
-    const reason=blocked(w); if(reason){drop(reason);continue;}
+    const reason=blocked(w,live); if(reason){drop(reason);continue;}
+    // Conservative sample rejection, not a substitute for a qualified ECU flag.
+    // RPM/load are already dimensioned by the caller; RAW AA55 never reaches here.
+    if(live&&Number.isFinite(w.rpm)&&w.rpm<600){drop("CRANKING_RPM");continue;}
+    if(live&&w.rpm>=1500&&w.load<=5&&l>=1.2){drop("LIKELY_OVERRUN");continue;}
     if(start<w.startMs+o.settleMs){drop("SETTLING");continue;}
     if(!targetLambda.has(w.cell)){drop("NO_TARGET_CELL");continue;}
     const b=buckets.get(w.cell)??{rows:[],lastStart:-Infinity};
@@ -116,5 +120,6 @@ function analyze(input,live) {
   return {schema:live?"motronic.autotune.live.v1":"motronic.autotune.offline.v1",mode:live?"LIVE_REVIEW":"OFFLINE_VIRTUAL",runId:input.runId,applied:false,
     formula:"relative fuel % = 100 × (observed lambda / target lambda − 1)",
     assumption:"Steady air, proportional effective fuel mass and inactive fuel feedback. No inferred map byte, injector time, calibration or actuator output.",
+    warnings:live?[...new Set(ops.flatMap(w=>["running","fuelCut","misfire","closedLoop"].filter(k=>typeof w[k]!=="boolean").map(k=>"UNKNOWN_"+k)))]:[],
     accepted:obs.length-exclusions.length,excluded:exclusions.length,exclusionCounts,exclusions,cells};
 }

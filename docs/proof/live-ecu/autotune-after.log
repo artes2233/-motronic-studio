@@ -1,0 +1,382 @@
+TAP version 13
+# Subtest: live per-cell proposals use shared offline math without applying
+ok 1 - live per-cell proposals use shared offline math without applying
+  ---
+  duration_ms: 4.425641
+  type: 'test'
+  ...
+# Subtest: minimum samples and spacing are enforced
+ok 2 - minimum samples and spacing are enforced
+  ---
+  duration_ms: 0.557021
+  type: 'test'
+  ...
+# Subtest: filter coolant
+ok 3 - filter coolant
+  ---
+  duration_ms: 0.59707
+  type: 'test'
+  ...
+# Subtest: filter decel
+ok 4 - filter decel
+  ---
+  duration_ms: 0.36767
+  type: 'test'
+  ...
+# Subtest: filter stopped
+ok 5 - filter stopped
+  ---
+  duration_ms: 0.76019
+  type: 'test'
+  ...
+# Subtest: filter misfire
+ok 6 - filter misfire
+  ---
+  duration_ms: 0.414901
+  type: 'test'
+  ...
+# Subtest: filter closed loop
+ok 7 - filter closed loop
+  ---
+  duration_ms: 0.31868
+  type: 'test'
+  ...
+# Subtest: throttle and load transients reject the delayed measurement
+ok 8 - throttle and load transients reject the delayed measurement
+  ---
+  duration_ms: 0.47057
+  type: 'test'
+  ...
+# Subtest: lag moves measurement back to the originating cell
+ok 9 - lag moves measurement back to the originating cell
+  ---
+  duration_ms: 0.55712
+  type: 'test'
+  ...
+# Subtest: missing windows do not hold last operation state
+ok 10 - missing windows do not hold last operation state
+  ---
+  duration_ms: 0.49275
+  type: 'test'
+  ...
+# Subtest: foreign run, source, clock ordering and invalid telemetry fail closed
+ok 11 - foreign run, source, clock ordering and invalid telemetry fail closed
+  ---
+  duration_ms: 0.89211
+  type: 'test'
+  ...
+# Subtest: sensor quality, age, future clock, source and duplicate sequence rejected
+ok 12 - sensor quality, age, future clock, source and duplicate sequence rejected
+  ---
+  duration_ms: 0.45973
+  type: 'test'
+  ...
+# Subtest: reconnect discards old sensor accumulation
+ok 13 - reconnect discards old sensor accumulation
+  ---
+  duration_ms: 0.4685
+  type: 'test'
+  ...
+# Subtest: AFR targets require explicit conversion; invalid limits/maps rejected
+ok 14 - AFR targets require explicit conversion; invalid limits/maps rejected
+  ---
+  duration_ms: 0.759681
+  type: 'test'
+  ...
+# Subtest: virtual bench stays synthetic and cannot consume physical sensor
+ok 15 - virtual bench stays synthetic and cannot consume physical sensor
+  ---
+  duration_ms: 0.87957
+  type: 'test'
+  ...
+# Subtest: analog coefficients and readiness/error rails are explicit conversion only
+ok 16 - analog coefficients and readiness/error rails are explicit conversion only
+  ---
+  duration_ms: 0.20828
+  type: 'test'
+  ...
+# Subtest: logger reopens measured/synthetic lambda and separate O2 channels without interpolation
+ok 17 - logger reopens measured/synthetic lambda and separate O2 channels without interpolation
+  ---
+  duration_ms: 4.135762
+  type: 'test'
+  ...
+# Subtest: logger never fills stale, invalid or missing sensor observations
+ok 18 - logger never fills stale, invalid or missing sensor observations
+  ---
+  duration_ms: 0.31765
+  type: 'test'
+  ...
+# Subtest: K-line AA55 RAW telemetry feeds the studio:telemetry AutoTune contract and blocks proposals
+ok 19 - K-line AA55 RAW telemetry feeds the studio:telemetry AutoTune contract and blocks proposals
+  ---
+  duration_ms: 0.97514
+  type: 'test'
+  ...
+# Subtest: mixed qualified and AA55-null frames never join into one proposal window
+ok 20 - mixed qualified and AA55-null frames never join into one proposal window
+  ---
+  duration_ms: 0.369001
+  type: 'test'
+  ...
+# Subtest: unknown engine flags warn visibly but dimensioned steady samples remain eligible
+ok 21 - unknown engine flags warn visibly but dimensioned steady samples remain eligible
+  ---
+  duration_ms: 0.3415
+  type: 'test'
+  ...
+# Subtest: available rpm/load/lambda exclude cranking and lean overrun even without flags
+ok 22 - available rpm/load/lambda exclude cranking and lean overrun even without flags
+  ---
+  duration_ms: 0.55165
+  type: 'test'
+  ...
+# Subtest: native MSL headers, units, CRLF and declared origin remain format-only
+ok 23 - native MSL headers, units, CRLF and declared origin remain format-only
+  ---
+  duration_ms: 3.936832
+  type: 'test'
+  ...
+# Subtest: sticky synthetic marker prevents promoting the built-in fixture to measured
+ok 24 - sticky synthetic marker prevents promoting the built-in fixture to measured
+  ---
+  duration_ms: 3.477661
+  type: 'test'
+  ...
+# Subtest: known mixture: lean adds fuel, rich subtracts; absolute cap and separate AFR scales
+ok 25 - known mixture: lean adds fuel, rich subtracts; absolute cap and separate AFR scales
+  ---
+  duration_ms: 0.960931
+  type: 'test'
+  ...
+# Subtest: supports native lambda measurement while comparing in the same lambda system
+ok 26 - supports native lambda measurement while comparing in the same lambda system
+  ---
+  duration_ms: 1.07899
+  type: 'test'
+  ...
+# Subtest: rejects missing provenance, nonmatching exact file and missing contract
+ok 27 - rejects missing provenance, nonmatching exact file and missing contract
+  ---
+  duration_ms: 1.324851
+  type: 'test'
+  ...
+# Subtest: channel names and units do not turn voltage or a target into a measured ratio
+ok 28 - channel names and units do not turn voltage or a target into a measured ratio
+  ---
+  duration_ms: 1.649791
+  type: 'test'
+  ...
+# Subtest: AFR must declare its own basis on both sides; invalid load units fail closed
+ok 29 - AFR must declare its own basis on both sides; invalid load units fail closed
+  ---
+  duration_ms: 1.28619
+  type: 'test'
+  ...
+# Subtest: missing values and high precision timestamps are not imputed or concatenated
+ok 30 - missing values and high precision timestamps are not imputed or concatenated
+  ---
+  duration_ms: 1.592411
+  type: 'test'
+  ...
+# Subtest: warmup/transitions, closed-loop, misfire, fuel cutoff and invalid sensor never create proposals
+ok 31 - warmup/transitions, closed-loop, misfire, fuel cutoff and invalid sensor never create proposals
+  ---
+  duration_ms: 5.552432
+  type: 'test'
+  ...
+# Subtest: delay and uncertainty cannot bridge state boundaries or dropped rows
+ok 32 - delay and uncertainty cannot bridge state boundaries or dropped rows
+  ---
+  duration_ms: 2.478821
+  type: 'test'
+  ...
+# Subtest: sparse, weak and contradictory groups withhold; no target interpolation
+ok 33 - sparse, weak and contradictory groups withhold; no target interpolation
+  ---
+  duration_ms: 1.843301
+  type: 'test'
+  ...
+# Subtest: actual boolean state channels; unitless 0/1 requires declaration and unknown values remain blocked
+ok 34 - actual boolean state channels; unitless 0/1 requires declaration and unknown values remain blocked
+  ---
+  duration_ms: 1.693111
+  type: 'test'
+  ...
+# Subtest: portable project is proposal-only; reject incoherence and never preserve raw/private pipe data
+ok 35 - portable project is proposal-only; reject incoherence and never preserve raw/private pipe data
+  ---
+  duration_ms: 2.075381
+  type: 'test'
+  ...
+# Subtest: command-line entry imports an external binary copy of the MSL bytes and emits reopenable report
+ok 36 - command-line entry imports an external binary copy of the MSL bytes and emits reopenable report
+  ---
+  duration_ms: 64.811267
+  type: 'test'
+  ...
+# Subtest: lean adds fuel, rich subtracts, sparse abstains; no false clipping at equal boundary
+ok 37 - lean adds fuel, rich subtracts, sparse abstains; no false clipping at equal boundary
+  ---
+  duration_ms: 2.413131
+  type: 'test'
+  ...
+# Subtest: rejects start, warmup, transition, cut, misfire and narrowband
+ok 38 - rejects start, warmup, transition, cut, misfire and narrowband
+  ---
+  duration_ms: 0.589351
+  type: 'test'
+  ...
+# Subtest: matches prior operating window at configured delay
+ok 39 - matches prior operating window at configured delay
+  ---
+  duration_ms: 0.33989
+  type: 'test'
+  ...
+# Subtest: rejects boundary crossing and gaps
+ok 40 - rejects boundary crossing and gaps
+  ---
+  duration_ms: 0.35994
+  type: 'test'
+  ...
+# Subtest: honours settling and unknown states; ignores active ECU correction
+ok 41 - honours settling and unknown states; ignores active ECU correction
+  ---
+  duration_ms: 1.201561
+  type: 'test'
+  ...
+# Subtest: rejects unknown unit, negative, dropped measurements
+ok 42 - rejects unknown unit, negative, dropped measurements
+  ---
+  duration_ms: 0.20258
+  type: 'test'
+  ...
+# Subtest: AFR conversion needs an explicit stoichiometric AFR
+ok 43 - AFR conversion needs an explicit stoichiometric AFR
+  ---
+  duration_ms: 0.60844
+  type: 'test'
+  ...
+# Subtest: rejects negative delay, seconds, overlapping/reversed timeline
+ok 44 - rejects negative delay, seconds, overlapping/reversed timeline
+  ---
+  duration_ms: 0.24614
+  type: 'test'
+  ...
+# Subtest: rejects mixed run, live mode and invalid limits
+ok 45 - rejects mixed run, live mode and invalid limits
+  ---
+  duration_ms: 0.37142
+  type: 'test'
+  ...
+# Subtest: oversampling cannot manufacture confidence, minimum coverage distinct from count
+ok 46 - oversampling cannot manufacture confidence, minimum coverage distinct from count
+  ---
+  duration_ms: 0.49382
+  type: 'test'
+  ...
+# Subtest: caps rich/lean, detects split directions
+ok 47 - caps rich/lean, detects split directions
+  ---
+  duration_ms: 0.386421
+  type: 'test'
+  ...
+# Subtest: never mixes archives and synthetic measurements within a cell
+ok 48 - never mixes archives and synthetic measurements within a cell
+  ---
+  duration_ms: 0.18869
+  type: 'test'
+  ...
+# Subtest: does not mutate input or publish map bytes
+ok 49 - does not mutate input or publish map bytes
+  ---
+  duration_ms: 0.24252
+  type: 'test'
+  ...
+# Subtest: missing target abstains; invalid target unit refuses
+ok 50 - missing target abstains; invalid target unit refuses
+  ---
+  duration_ms: 0.21546
+  type: 'test'
+  ...
+# Subtest: CLI round-trips input, reports both directions and escapes user labels in standalone HTML
+ok 51 - CLI round-trips input, reports both directions and escapes user labels in standalone HTML
+  ---
+  duration_ms: 78.328543
+  type: 'test'
+  ...
+# Subtest: CLI refuses unsupported data and returns no report
+ok 52 - CLI refuses unsupported data and returns no report
+  ---
+  duration_ms: 26.887461
+  type: 'test'
+  ...
+# Subtest: returns factual median lambda and only attributes whole aligned rejected windows
+ok 53 - returns factual median lambda and only attributes whole aligned rejected windows
+  ---
+  duration_ms: 0.35911
+  type: 'test'
+  ...
+# Subtest: kPa and % reports do not export to the F0FC code axis
+ok 54 - kPa and % reports do not export to the F0FC code axis
+  ---
+  duration_ms: 5.756542
+  type: 'test'
+  ...
+# Subtest: profile evidence must be explicit; a differently declared baseline is refused
+ok 55 - profile evidence must be explicit; a differently declared baseline is refused
+  ---
+  duration_ms: 3.035851
+  type: 'test'
+  ...
+# Subtest: different axes, grid, source channel or unit fail closed
+ok 56 - different axes, grid, source channel or unit fail closed
+  ---
+  duration_ms: 2.493091
+  type: 'test'
+  ...
+# Subtest: exact geometry produces two positional proposals and excludes off-knot rows
+ok 57 - exact geometry produces two positional proposals and excludes off-knot rows
+  ---
+  duration_ms: 2.878631
+  type: 'test'
+  ...
+# Subtest: a fully shifted RPM signal never creates a proposal even inside the ranges
+ok 58 - a fully shifted RPM signal never creates a proposal even inside the ranges
+  ---
+  duration_ms: 2.095151
+  type: 'test'
+  ...
+# Subtest: unit tests verify exact editor axes and direction, no transpose or alternate profile geometry
+ok 59 - unit tests verify exact editor axes and direction, no transpose or alternate profile geometry
+  ---
+  duration_ms: 0.19315
+  type: 'test'
+  ...
+# Subtest: actual bytes replay both exported types into the same report, no private rows or write surface
+ok 60 - actual bytes replay both exported types into the same report, no private rows or write surface
+  ---
+  duration_ms: 14.862706
+  type: 'test'
+  ...
+# Subtest: even a whitespace-only change to original bytes invalidates exact source
+ok 61 - even a whitespace-only change to original bytes invalidates exact source
+  ---
+  duration_ms: 4.061562
+  type: 'test'
+  ...
+# Subtest: edited origin, coordinates, axes or correction cannot be loaded by retaining source digests
+ok 62 - edited origin, coordinates, axes or correction cannot be loaded by retaining source digests
+  ---
+  duration_ms: 13.230126
+  type: 'test'
+  ...
+1..62
+# tests 62
+# suites 0
+# pass 62
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 173.367482
