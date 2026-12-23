@@ -136,6 +136,10 @@ public partial class EngineWindow : Window
         {
             "rpm" => EngineTrendMode.Rpm,
             "coolant" => EngineTrendMode.Coolant,
+            "thermal" => EngineTrendMode.Thermal,
+            "metal" => EngineTrendMode.Metal,
+            "radiator" => EngineTrendMode.Radiator,
+            "thermostat" => EngineTrendMode.Thermostat,
             _ => EngineTrendMode.Both
         };
         var window = ((TrendWindow.SelectedItem as ComboBoxItem)?.Tag as string) switch
@@ -145,20 +149,31 @@ public partial class EngineWindow : Window
             _ => EngineTrendWindow.Available
         };
         Trend.SetView(mode, window);
-        TrendLegendText.Text = mode switch
-        {
-            EngineTrendMode.Rpm => "Обороты (бирюзовый) · время модели, с",
-            EngineTrendMode.Coolant => "ОЖ (янтарный) · время модели, с",
-            _ => "Обороты (бирюзовый) · ОЖ (янтарный) · время модели, с"
-        };
         RefreshTrendStatus();
     }
 
     private void RefreshTrendStatus()
     {
+        string Label(string name, EngineTrendSeries series) =>
+            Trend.HasVisibleValues(series) ? name : name + " — нет принятого значения";
+        string legend = Trend.ViewMode switch
+        {
+            EngineTrendMode.Rpm => Label("Обороты (бирюзовый), об/мин", EngineTrendSeries.Rpm),
+            EngineTrendMode.Coolant => Label("ОЖ (янтарный), °C", EngineTrendSeries.Coolant),
+            EngineTrendMode.Thermal => Label("ОЖ (янтарный)", EngineTrendSeries.Coolant) + " · " +
+                Label("Металл (коралловый пунктир)", EngineTrendSeries.Metal) + " · " +
+                Label("Радиатор (голубой штрих-точка)", EngineTrendSeries.Radiator) + " · °C",
+            EngineTrendMode.Metal => Label("Металл (коралловый пунктир), °C", EngineTrendSeries.Metal),
+            EngineTrendMode.Radiator => Label("Радиатор (голубой штрих-точка), °C", EngineTrendSeries.Radiator),
+            EngineTrendMode.Thermostat => Label("Термостат (фиолетовый), %", EngineTrendSeries.Thermostat),
+            _ => Label("Обороты (бирюзовый), об/мин", EngineTrendSeries.Rpm) + " · " +
+                Label("ОЖ (янтарный), °C", EngineTrendSeries.Coolant)
+        };
+        TrendLegendText.Text = legend + " · время модели, с";
         TrendStatusText.Text = !_modelAvailable ? "UNAVAILABLE · текущих кадров нет"
             : !_hasTrendFrame || Trend.AvailablePointCount == 0 ? "Нет кадров MODEL"
-            : $"{Trend.VisiblePointCount} из {Trend.AvailablePointCount} кадров PLANT_ONLY · разрывы не интерполируются";
+            : Trend.VisibleDrawableCount == 0 ? "PLANT_ONLY · нет принятых значений выбранного ряда"
+            : $"{Trend.VisibleDrawableCount} из {Trend.VisiblePointCount} кадров окна содержат значения выбранных рядов · PLANT_ONLY · разрывы не интерполируются";
     }
 
     private bool CanAct => _ready && !_applying && _modelAvailable;

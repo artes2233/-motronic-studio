@@ -95,7 +95,9 @@
                             <Button x:Name="SaveBinBtn" Content="Сохранить .bin" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="0,0,0,6" Click="SaveBin_Click" IsEnabled="False"/>
                             <Button Content="Справочник KB44 · 100 / 51 ↗" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="0,0,0,6" Click="OpenReferenceCatalog_Click" ToolTip="Названия, кандидаты и источники. Только просмотр, не редактор карт." AutomationProperties.Name="Открыть справочник KB44"/>
                             <TextBlock Text="Поиск по имени или группе" Style="{StaticResource ToolGroupCaptionStyle}"/>
-                            <TextBox x:Name="SearchBox" Style="{StaticResource DarkBox}" TextChanged="SearchBox_TextChanged" AutomationProperties.Name="Поиск карты по имени или группе"/>
+                            <TextBox x:Name="SearchBox" Style="{StaticResource DarkBox}" TextChanged="SearchBox_TextChanged"
+                                     ToolTip="/ — перейти к поиску из таблицы или списка; Enter — открыть единственную найденную карту"
+                                     AutomationProperties.Name="Поиск карты по имени или группе"/>
                         </StackPanel>
 
                         <Border DockPanel.Dock="Bottom" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8">
@@ -426,6 +428,9 @@
                 <Button x:Name="OpenModelMapTrackingBtn" Content="Карта модели ↗" Style="{StaticResource DarkBtn}" DockPanel.Dock="Left"
                         Margin="0,0,9,0" Padding="8,2" FontSize="11" AutomationProperties.Name="Открыть карту локальной модели только для просмотра"
                         ToolTip="PLANT_ONLY · отдельная локальная карта, не редактор и не данные ЭБУ" Click="OpenModelMapTracking_Click"/>
+                <Button x:Name="OpenModelPowerBtn" Content="Мощность ↗" Style="{StaticResource DarkBtn}" DockPanel.Dock="Left"
+                        Margin="0,0,9,0" Padding="8,2" FontSize="11" AutomationProperties.Name="Открыть расчётную мощность локальной модели"
+                        ToolTip="PLANT_ONLY · результирующая модельная мощность, не стендовая и не показания ЭБУ" Click="OpenModelPower_Click"/>
                 <WrapPanel x:Name="ModelControls" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M50B25:" FontWeight="Bold" FontSize="11.5" Foreground="{StaticResource SkyBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <Button x:Name="IgnBtn" Content="Зажигание: ВКЛ" Style="{StaticResource DarkBtn}" Padding="7,2" FontSize="11" Margin="0,0,5,0" Click="IgnBtn_Click"/>

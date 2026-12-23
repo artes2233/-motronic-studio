@@ -8,6 +8,20 @@ namespace MotronicStudio.Wpf.Models;
 internal enum ReferenceKind { StructuralMap, MafCurve, Constant }
 internal enum ReferenceStatus { LimitedRole, GeometryOnly, Candidate, Unknown }
 
+// These dimensions are independent: known structure does not establish a role,
+// and even a research description is not a verified OEM title or physical scale.
+internal enum ReferenceNameBasis { ResearchDescription, XdfCandidate, StructureDescription, Unknown }
+internal enum ReferenceConfidenceFilter
+{
+    All, GeometryKnown, RoleLimited, RoleUnresolved, NameXdfOnly, NameUnknown,
+    XdfCandidatePresent, XdfCandidateAbsent, UnitsUnresolved, NameResearch, NameStructure
+}
+
+internal sealed record ReferenceEvidenceSummary(
+    int Total, int GeometryKnown, int RolesLimited, int RolesUnresolved,
+    int ResearchNames, int XdfOnlyNames, int StructureNames, int UnknownNames,
+    int XdfCandidatePresent, int XdfCandidateAbsent, int UnitsUnresolved);
+
 // Detached descriptive metadata. There are no values, addresses, mappings to
 // editable tables, physical conversion formulas, or access/acquisition methods.
 internal sealed record ReferenceCatalogEntry(
@@ -29,6 +43,28 @@ internal sealed record ReferenceCatalogEntry(
         ReferenceStatus.Candidate => "Название-кандидат XDF",
         _ => "Назначение неизвестно"
     };
+    public bool GeometryKnown => !string.IsNullOrWhiteSpace(Shape); // Only descriptive structure is retained.
+    public bool RoleLimited => Status == ReferenceStatus.LimitedRole;
+    public ReferenceNameBasis NameBasis => Status switch
+    {
+        ReferenceStatus.LimitedRole => ReferenceNameBasis.ResearchDescription,
+        ReferenceStatus.Candidate => ReferenceNameBasis.XdfCandidate,
+        ReferenceStatus.GeometryOnly => ReferenceNameBasis.StructureDescription,
+        _ => ReferenceNameBasis.Unknown
+    };
+    public bool HasXdfCandidate => !string.IsNullOrWhiteSpace(Candidates);
+    public bool UnitsConfirmed => false;
+    public string GeometryLabel => !GeometryKnown ? "Не установлена" :
+        Kind == ReferenceKind.Constant ? "Поле описано" : "Форма известна";
+    public string RoleLabel => RoleLimited ? "Ограниченно подтверждена" : "Не установлена";
+    public string NameBasisLabel => NameBasis switch
+    {
+        ReferenceNameBasis.ResearchDescription => "Описание исследования",
+        ReferenceNameBasis.XdfCandidate => "Кандидат XDF",
+        ReferenceNameBasis.StructureDescription => "Описание структуры",
+        _ => "Неизвестно"
+    };
+    public string CandidateLabel => HasXdfCandidate ? "Есть" : "Нет";
     public string Units => "Не подтверждены";
     public string CandidateDisplay => string.IsNullOrEmpty(Candidates) ? "—" : Candidates;
 }
@@ -199,17 +235,52 @@ internal static class ReferenceCatalog
     });
 
     internal static IReadOnlyList<ReferenceCatalogEntry> Filter(string? search,
-        ReferenceKind? kind = null, ReferenceStatus? status = null)
+        ReferenceKind? kind = null, ReferenceStatus? status = null,
+        ReferenceConfidenceFilter confidence = ReferenceConfidenceFilter.All)
     {
         string[] words = (search ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         return All.Where(row => (!kind.HasValue || row.Kind == kind.Value) &&
-            (!status.HasValue || row.Status == status.Value) && words.All(word =>
+            (!status.HasValue || row.Status == status.Value) && MeetsConfidence(row, confidence) && words.All(word =>
                 row.Id.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Name.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Category.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.KindLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.StatusLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.Shape.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.GeometryLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.RoleLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.NameBasisLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.Units.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Source.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Candidates.Contains(word, StringComparison.OrdinalIgnoreCase))).ToArray();
+    }
+
+    private static bool MeetsConfidence(ReferenceCatalogEntry row, ReferenceConfidenceFilter confidence) =>
+        confidence switch
+        {
+            ReferenceConfidenceFilter.All => true,
+            ReferenceConfidenceFilter.GeometryKnown => row.GeometryKnown,
+            ReferenceConfidenceFilter.RoleLimited => row.RoleLimited,
+            ReferenceConfidenceFilter.RoleUnresolved => !row.RoleLimited,
+            ReferenceConfidenceFilter.NameXdfOnly => row.NameBasis == ReferenceNameBasis.XdfCandidate,
+            ReferenceConfidenceFilter.NameUnknown => row.NameBasis == ReferenceNameBasis.Unknown,
+            ReferenceConfidenceFilter.NameResearch => row.NameBasis == ReferenceNameBasis.ResearchDescription,
+            ReferenceConfidenceFilter.NameStructure => row.NameBasis == ReferenceNameBasis.StructureDescription,
+            ReferenceConfidenceFilter.XdfCandidatePresent => row.HasXdfCandidate,
+            ReferenceConfidenceFilter.XdfCandidateAbsent => !row.HasXdfCandidate,
+            ReferenceConfidenceFilter.UnitsUnresolved => !row.UnitsConfirmed,
+            _ => false
+        };
+
+    internal static ReferenceEvidenceSummary Summarize(IEnumerable<ReferenceCatalogEntry> rows)
+    {
+        var list = rows.ToArray();
+        return new(list.Length, list.Count(x => x.GeometryKnown), list.Count(x => x.RoleLimited),
+            list.Count(x => !x.RoleLimited), list.Count(x => x.NameBasis == ReferenceNameBasis.ResearchDescription),
+            list.Count(x => x.NameBasis == ReferenceNameBasis.XdfCandidate),
+            list.Count(x => x.NameBasis == ReferenceNameBasis.StructureDescription),
+            list.Count(x => x.NameBasis == ReferenceNameBasis.Unknown),
+            list.Count(x => x.HasXdfCandidate), list.Count(x => !x.HasXdfCandidate),
+            list.Count(x => !x.UnitsConfirmed));
     }
 }

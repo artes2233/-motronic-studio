@@ -253,6 +253,41 @@ internal static class Program
             Check(ReferenceCatalog.All.Count == 151 && table.Items.Count == 151,
                 "all 151 real descriptive reference entries available");
             Check(kind.SelectedIndex == 0, "default catalog starts with all entries");
+            var confidence = tools.Children.OfType<ComboBox>().Single(c =>
+                AutomationProperties.GetName(c) == "Доказательность справочника");
+            var search = tools.Children.OfType<TextBox>().Single(c =>
+                AutomationProperties.GetName(c) == "Поиск в справочнике KB44");
+            var footer = root.Children.OfType<TextBlock>().Single();
+            var details = (TextBlock)root.Children.OfType<ScrollViewer>().Single().Content;
+            Check(table.Columns.Count == 9 && table.Columns.Cast<DataGridTextColumn>().Select(c => ((System.Windows.Data.Binding)c.Binding).Path.Path)
+                .SequenceEqual(new[] { "Id", "Name", "Shape", "GeometryLabel", "RoleLabel", "NameBasisLabel",
+                    "CandidateLabel", "Units", "Source" }), "separate catalog dimensions are bound");
+            Check(footer.Text.Contains("127 ролей") && footer.Text.Contains("151 физических единиц"),
+                "unresolved total visible");
+            confidence.SelectedIndex = 2;
+            Check(table.Items.Count == 24 && table.Items.Cast<ReferenceCatalogEntry>().All(x => x.RoleLimited),
+                "confidence selector filters limited roles");
+            kind.SelectedIndex = 3; confidence.SelectedIndex = 5;
+            Check(table.Items.Count == 31, "combined unknown title constant filter");
+            search.Text = "Константа 51";
+            Check(table.Items.Count == 1 && ((ReferenceCatalogEntry)table.Items[0]).Ordinal == 51,
+                "real search and confidence selector compose");
+            Check(details.Text.Contains("Источник:") && details.Text.Contains("Константа 51"),
+                "selected row shows original provenance");
+            search.Text = "нет такого имени";
+            Check(table.Items.Count == 0 && details.Text == "Нет выбранной строки." && footer.Text.Contains("Показано 0 / 151"),
+                "empty selection clears old detail and counts");
+            search.Text = ""; confidence.SelectedIndex = 0; kind.SelectedIndex = 0;
+            Check(table.Items.Count == 151, "clearing filters restores complete original catalog");
+            double priorWidth = catalog.Width, priorHeight = catalog.Height;
+            catalog.Width = catalog.MinWidth; catalog.Height = catalog.MinHeight;
+            MeasureContent(catalog, "catalog compact controls");
+            Check(MeasuredVisible(search) && MeasuredVisible(confidence) && MeasuredVisible(table) &&
+                search.DesiredSize.Width <= tools.ActualWidth && confidence.DesiredSize.Width <= tools.ActualWidth &&
+                table.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto,
+                "compact catalog keeps filter and scrollable table visible");
+            catalog.Width = priorWidth; catalog.Height = priorHeight;
+
 
             void CaptureSection(int index, ReferenceKind expectedKind, int expectedCount, string file)
             {

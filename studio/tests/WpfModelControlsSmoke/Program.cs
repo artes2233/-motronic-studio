@@ -178,6 +178,65 @@ internal static class Program
             Check(engineTrend.ViewMode == EngineTrendMode.Coolant && engineTrend.ViewWindow == EngineTrendWindow.Seconds20 &&
                 engineTrend.VisiblePointCount == 182 && Find<TextBlock>(view, "TrendLegendText").Text.StartsWith("ОЖ"),
                 "local coolant trend selects only last twenty seconds");
+
+            // The neutral old 3-field fixture has no historical thermal nodes.
+            // Selecting additional rows must not synthesize their values.
+            trendChannels.SelectedIndex = 3;
+            Check(engineTrend.ViewMode == EngineTrendMode.Thermal &&
+                engineTrend.HasVisibleValues(EngineTrendSeries.Coolant) &&
+                !engineTrend.HasVisibleValues(EngineTrendSeries.Metal) &&
+                !engineTrend.HasVisibleValues(EngineTrendSeries.Radiator) &&
+                Find<TextBlock>(view, "TrendLegendText").Text.Contains("нет принятого значения"),
+                "thermal mode preserves missing-node provenance in previously supplied history");
+            trendChannels.SelectedIndex = 4;
+            Check(engineTrend.ViewMode == EngineTrendMode.Metal && engineTrend.VisibleDrawableCount == 0 &&
+                Find<TextBlock>(view, "TrendStatusText").Text.Contains("нет принятых значений"),
+                "metal mode does not invent missing thermal samples");
+
+            // Neutral, already completed local projection with one absent/invalid
+            // sample and an explicit time gap. No owner action is invoked.
+            var thermalHistory = new[]
+            {
+                Trend(latest - 1.10, 800, 25) with { MetalC = 40, RadiatorC = 22, ThermostatOpenPct = 0 },
+                Trend(latest - .99, 800, 26) with { MetalC = 41, RadiatorC = 23, ThermostatOpenPct = 10 },
+                Trend(latest - .88, 800, 27) with { MetalC = null, RadiatorC = double.NaN, ThermostatOpenPct = -1 },
+                Trend(latest - .77, 800, 28) with { MetalC = 42, RadiatorC = 24, ThermostatOpenPct = 35 },
+                Trend(latest, 800, 29) with { MetalC = 43, RadiatorC = 25, ThermostatOpenPct = 100 }
+            };
+            var thermalSample = graphSample with { Frame = Frame(latest, 800) with { EctC = 29 } };
+            view.ApplySnapshot(thermalSample, thermalHistory);
+            Check(engineTrend.VisibleDrawableCount == 4 && engineTrend.VisibleRunCount(EngineTrendSeries.Metal) == 3,
+                "metal visible accepted points split on missing sample and actual time gap");
+            trendChannels.SelectedIndex = 5;
+            Check(engineTrend.ViewMode == EngineTrendMode.Radiator &&
+                engineTrend.VisibleDrawableCount == 4 && engineTrend.VisibleRunCount(EngineTrendSeries.Radiator) == 3 &&
+                Find<TextBlock>(view, "TrendLegendText").Text.Contains("Радиатор"),
+                "radiator skips nonfinite values and preserves gap");
+            trendChannels.SelectedIndex = 3;
+            Check(engineTrend.VisibleDrawableCount == 5 && engineTrend.VisibleRunCount(EngineTrendSeries.Coolant) == 2 &&
+                Find<TextBlock>(view, "TrendLegendText").Text.Contains("°C"),
+                "three thermal nodes share temperature mode, coolant still breaks at actual gap");
+            trendChannels.SelectedIndex = 6;
+            Check(engineTrend.ViewMode == EngineTrendMode.Thermostat && engineTrend.VisibleDrawableCount == 4 &&
+                engineTrend.VisibleRunCount(EngineTrendSeries.Thermostat) == 3 &&
+                Find<TextBlock>(view, "TrendLegendText").Text.Contains("%") &&
+                !Find<TextBlock>(view, "TrendLegendText").Text.Contains("°C"),
+                "thermostat accepts zero and hundred percent and has separate percent mode");
+            view.ApplySnapshot(thermalSample with { Advancing = false }, thermalHistory);
+            Check(engineTrend.VisibleDrawableCount == 4 && !starterButton.IsEnabled,
+                "paused thermal view retains only accepted history and cannot advance model");
+            view.ApplySnapshot(thermalSample with { IsModelSource = false, SelectedSourceMode = "VIRTUAL" }, thermalHistory);
+            trendChannels.SelectedIndex = 3;
+            Check(engineTrend.VisibleDrawableCount == 0 && !engineTrend.HasVisibleValues(EngineTrendSeries.Metal) &&
+                Find<TextBlock>(view, "TrendStatusText").Text.Contains("UNAVAILABLE"),
+                "external source clears all thermal series; selection cannot restore previous local history");
+            view.ApplySnapshot(graphSample with { Frame = Frame(latest - .11, 1098) }, thermalHistory);
+            Check(engineTrend.AvailablePointCount == 0 && !engineTrend.HasVisibleValues(EngineTrendSeries.Radiator),
+                "future thermal observations cannot appear behind earlier frame");
+
+            // Restore the preexisting fixture and original view for legacy checks.
+            trendChannels.SelectedIndex = 2;
+            view.ApplySnapshot(graphSample, bounded);
             view.ApplySnapshot(graphSample with { Advancing = false }, bounded);
             Check(engineTrend.VisiblePointCount == 182 && !starterButton.IsEnabled,
                 "pause preserves the visible accepted graph and disables starter hold");
@@ -638,6 +697,49 @@ internal static class Program
                 "B-only single-frame playback finishes without starting timer");
             chart.UpdateFrames(modelClock,-1,Array.Empty<TelemetryFrame>(),LogViewOrigin.CurrentModel);
             Check(!chart.CanPlayback&&!chart.IsPlaybackRunning,"current MODEL cannot start archived playback");
+
+            // Neutral local event navigation uses the leading actual series,
+            // never a synthetic/nearest sample from the shorter other series.
+            var eventA=new[]{Frame(0,1100),Frame(.1,1100),Frame(.2,800),Frame(.3,790),
+                Frame(.4,760),Frame(.5,1100),Frame(1.2,1100),Frame(1.3,1100)};
+            var eventB=new[]{Frame(0,1000),Frame(.8,1000)};
+            var eventPair=RoundTripPair(eventA,eventB);
+            chart.UpdateFrames(eventPair.A,-1,eventPair.B,LogViewOrigin.ImportedA);
+            var prevEvent=FindButton(panel,"◀ Событие");
+            var nextEvent=FindButton(panel,"Событие ▶");
+            Check(chart.AEventCount==2&&chart.BEventCount==1&&chart.EventLeadingSeries=="A · IMPORTED_LOG"&&
+                prevEvent.IsEnabled&&nextEvent.IsEnabled,"separate A/B observations and exact leading imported series");
+            Click(nextEvent);
+            Check(chart.ActiveCursorIndex==2&&Eq(chart.CursorElapsed,.2)&&
+                chart.TryGetACursor(out var dropFrame)&&Eq(dropFrame.Rpm,800)&&dropFrame.SourceTag=="IMPORTED_MODEL"&&
+                chart.EventStatus.Contains("снижение RPM")&&!prevEvent.IsEnabled,
+                "first observation jumps to actual low episode start, not a fabricated sample");
+            Click(start);
+            var eventIntervalCount=chart.AnalyzeModelA().SampleCount;
+            Click(nextEvent);
+            Check(chart.ActiveCursorIndex==6&&Eq(chart.CursorElapsed,1.2)&&chart.EventStatus.Contains("разрыв")&&
+                !nextEvent.IsEnabled&&prevEvent.IsEnabled&&chart.HasInterval&&
+                chart.AnalyzeModelA().SampleCount==eventIntervalCount,
+                "next gap jumps to first post-gap sample without changing analysis interval");
+            Click(prevEvent);
+            Check(chart.ActiveCursorIndex==2&&Eq(chart.CursorElapsed,.2),"previous event returns to exact earlier marker");
+            Click(FindButton(panel,"▶ Просмотр записи"));
+            Check(chart.IsPlaybackRunning,"optional local playback active before event jump");
+            Click(nextEvent);
+            Check(!chart.IsPlaybackRunning&&chart.ActiveCursorIndex==6,"event navigation stops playback and selects actual marker");
+
+            var leadingB=RoundTripPair(new[]{Frame(0,900)},eventA);
+            chart.UpdateFrames(leadingB.A,-1,leadingB.B,LogViewOrigin.ImportedA);
+            Check(chart.PrimaryIsB&&chart.AEventCount==0&&chart.BEventCount==2&&
+                chart.EventLeadingSeries=="B · IMPORTED_LOG","longer B becomes explicitly leading event series");
+            Click(nextEvent);
+            Check(chart.PrimaryIsB&&chart.ActiveCursorIndex==2&&Eq(chart.CursorElapsed,.2)&&
+                !chart.TryGetACursor(out _)&&chart.TryGetCompareCursor(out var exactB)&&
+                Eq(exactB.Rpm,800)&&exactB.SourceTag=="IMPORTED_MODEL",
+                "B event navigation preserves exact B observation without assigning it to shorter A");
+            chart.UpdateFrames(Array.Empty<TelemetryFrame>(),-1,Array.Empty<TelemetryFrame>(),LogViewOrigin.Unavailable);
+            Check(chart.AEventCount==0&&chart.BEventCount==0&&!nextEvent.IsEnabled&&!prevEvent.IsEnabled,
+                "source replacement clears event navigation and stale markers");
         }
         finally { w.Close(); }
     }

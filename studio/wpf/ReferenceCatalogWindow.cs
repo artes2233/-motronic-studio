@@ -13,7 +13,7 @@ internal sealed class ReferenceCatalogWindow : Window
 {
     private readonly TextBox _search = new() { MinWidth = 230, Margin = new Thickness(0, 0, 8, 5) };
     private readonly ComboBox _kind = new() { MinWidth = 160, Margin = new Thickness(0, 0, 8, 5) };
-    private readonly ComboBox _status = new() { MinWidth = 220, Margin = new Thickness(0, 0, 8, 5) };
+    private readonly ComboBox _confidence = new() { MinWidth = 240, Margin = new Thickness(0, 0, 8, 5) };
     private readonly DataGrid _grid = new()
     {
         IsReadOnly = true, AutoGenerateColumns = false, CanUserAddRows = false,
@@ -26,8 +26,21 @@ internal sealed class ReferenceCatalogWindow : Window
 
     private static readonly ReferenceKind?[] Kinds =
         { null, ReferenceKind.StructuralMap, ReferenceKind.MafCurve, ReferenceKind.Constant };
-    private static readonly ReferenceStatus?[] Statuses =
-        { null, ReferenceStatus.LimitedRole, ReferenceStatus.GeometryOnly, ReferenceStatus.Candidate, ReferenceStatus.Unknown };
+    private readonly TextBlock _detail = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3) };
+    private static readonly (string Label, ReferenceConfidenceFilter Filter)[] ConfidenceOptions =
+    {
+        ("Все уровни доказательности", ReferenceConfidenceFilter.All),
+        ("Структура / форма известна", ReferenceConfidenceFilter.GeometryKnown),
+        ("Роль: ограниченно подтверждена", ReferenceConfidenceFilter.RoleLimited),
+        ("Роль: не установлена", ReferenceConfidenceFilter.RoleUnresolved),
+        ("Название: только кандидат XDF", ReferenceConfidenceFilter.NameXdfOnly),
+        ("Название: неизвестно", ReferenceConfidenceFilter.NameUnknown),
+        ("Кандидаты XDF: есть", ReferenceConfidenceFilter.XdfCandidatePresent),
+        ("Кандидаты XDF: нет", ReferenceConfidenceFilter.XdfCandidateAbsent),
+        ("Физические единицы: не подтверждены", ReferenceConfidenceFilter.UnitsUnresolved),
+        ("Название: из исследования", ReferenceConfidenceFilter.NameResearch),
+        ("Название: описание структуры", ReferenceConfidenceFilter.NameStructure)
+    };
 
     internal ReferenceCatalogWindow()
     {
@@ -43,25 +56,25 @@ internal sealed class ReferenceCatalogWindow : Window
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
         heading.Children.Add(new TextBlock { Text = "B25 / 7951 · 100 карт и характеристик + 51 константа",
             FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         heading.Children.Add(new TextBlock {
-            Text = "99 структурных карт, отдельная характеристика ДМРВ и 51 поле. Только справочник: здесь нет фактических значений, связи с открытой картой редактора, правок, экспорта или данных ЭБУ. Названия XDF — кандидаты, а не подтверждённые физические единицы. Технические идентификаторы и подсказки шкал в названиях опущены.",
+            Text = "99 структурных карт, отдельная характеристика ДМРВ и 51 поле. Только справочник: здесь нет фактических значений, связи с открытой картой редактора, правок, экспорта или данных ЭБУ. Форма карты или наличие поля, роль, основание названия и физическая шкала — разные доказательства. Ни одна строка здесь не утверждает заводское название. Выберите строку для источника и подробностей.",
             Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
         root.Children.Add(heading);
 
         var tools = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        _search.ToolTip = "Поиск по номеру, названию, категории и источнику";
+        _search.ToolTip = "Поиск по номеру, названию, категории, форме, роли, основанию названия, единицам и источнику";
         System.Windows.Automation.AutomationProperties.SetName(_search, "Поиск в справочнике KB44");
         _kind.ItemsSource = new[] { "Все разделы", "Карты (99)", "ДМРВ (1)", "Константы (51)" };
-        _status.ItemsSource = new[] { "Все статусы", "Ограниченная роль подтверждена",
-            "Только геометрия / описание", "Название-кандидат XDF", "Назначение неизвестно" };
-        _kind.SelectedIndex = 0; _status.SelectedIndex = 0;
+        _confidence.ItemsSource = ConfidenceOptions.Select(x => x.Label).ToArray();
+        _kind.SelectedIndex = 0; _confidence.SelectedIndex = 0;
         System.Windows.Automation.AutomationProperties.SetName(_kind, "Раздел справочника");
-        System.Windows.Automation.AutomationProperties.SetName(_status, "Статус справочника");
+        System.Windows.Automation.AutomationProperties.SetName(_confidence, "Доказательность справочника");
         tools.Children.Add(new TextBlock { Text = "Поиск:", Margin = new Thickness(0, 5, 6, 5) });
-        tools.Children.Add(_search); tools.Children.Add(_kind); tools.Children.Add(_status);
+        tools.Children.Add(_search); tools.Children.Add(_kind); tools.Children.Add(_confidence);
         Grid.SetRow(tools, 1); root.Children.Add(tools);
 
         var wrap = new Style(typeof(TextBlock));
@@ -75,15 +88,15 @@ internal sealed class ReferenceCatalogWindow : Window
                 Width = new DataGridLength(width), ElementStyle = wrap
             });
         }
-        Column("№", nameof(ReferenceCatalogEntry.Id), 115);
-        Column("Название из источника", nameof(ReferenceCatalogEntry.Name), 260);
-        Column("Форма", nameof(ReferenceCatalogEntry.Shape), 75);
-        Column("Категория", nameof(ReferenceCatalogEntry.Category), 150);
-        Column("Статус", nameof(ReferenceCatalogEntry.StatusLabel), 185);
-        Column("Единицы", nameof(ReferenceCatalogEntry.Units), 115);
-        Column("Ограничения", nameof(ReferenceCatalogEntry.Evidence), 250);
-        Column("Источник", nameof(ReferenceCatalogEntry.Source), 195);
-        Column("Кандидаты XDF", nameof(ReferenceCatalogEntry.CandidateDisplay), 300);
+        Column("№", nameof(ReferenceCatalogEntry.Id), 100);
+        Column("Название из источника", nameof(ReferenceCatalogEntry.Name), 230);
+        Column("Форма", nameof(ReferenceCatalogEntry.Shape), 65);
+        Column("Структура", nameof(ReferenceCatalogEntry.GeometryLabel), 100);
+        Column("Роль", nameof(ReferenceCatalogEntry.RoleLabel), 132);
+        Column("Основание названия", nameof(ReferenceCatalogEntry.NameBasisLabel), 135);
+        Column("XDF?", nameof(ReferenceCatalogEntry.CandidateLabel), 60);
+        Column("Единицы", nameof(ReferenceCatalogEntry.Units), 100);
+        Column("Источник", nameof(ReferenceCatalogEntry.Source), 180);
 
         System.Windows.Automation.AutomationProperties.SetName(_grid, "Справочник только для просмотра");
         _grid.SetResourceReference(BackgroundProperty, "PanelBrush");
@@ -91,22 +104,48 @@ internal sealed class ReferenceCatalogWindow : Window
         _grid.SetResourceReference(DataGrid.RowBackgroundProperty, "PanelBrush");
         _grid.SetResourceReference(DataGrid.AlternatingRowBackgroundProperty, "Panel2Brush");
         Grid.SetRow(_grid, 2); root.Children.Add(_grid);
-        Grid.SetRow(_count, 3); root.Children.Add(_count);
+        var detailScroll = new ScrollViewer { Content = _detail, MaxHeight = 125,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        System.Windows.Automation.AutomationProperties.SetName(_detail, "Источник и ограничения выбранной строки");
+        Grid.SetRow(detailScroll, 3); root.Children.Add(detailScroll);
+        Grid.SetRow(_count, 4); root.Children.Add(_count);
         Content = root;
 
         _search.TextChanged += (_, _) => Refresh();
         _kind.SelectionChanged += (_, _) => Refresh();
-        _status.SelectionChanged += (_, _) => Refresh();
+        _confidence.SelectionChanged += (_, _) => Refresh();
+        _grid.SelectionChanged += (_, _) => RefreshDetail();
         Refresh();
     }
 
     private void Refresh()
     {
-        if (_kind.SelectedIndex < 0 || _status.SelectedIndex < 0) return;
-        var filtered = ReferenceCatalog.Filter(_search.Text, Kinds[_kind.SelectedIndex], Statuses[_status.SelectedIndex]);
+        if (_kind.SelectedIndex < 0 || _confidence.SelectedIndex < 0) return;
+        var previous = _grid.SelectedItem as ReferenceCatalogEntry;
+        var filtered = ReferenceCatalog.Filter(_search.Text, Kinds[_kind.SelectedIndex],
+            confidence: ConfidenceOptions[_confidence.SelectedIndex].Filter);
         _grid.ItemsSource = filtered;
-        _count.Text = $"Показано {filtered.Count} / {ReferenceCatalog.All.Count} позиций. " +
-            "Карты: 4 ограниченные роли, 1 геометрия, 93 кандидата, 1 неизвестная; ДМРВ отдельно. " +
-            "Константы: 20 ограниченных ролей, 31 неизвестная. Физические единицы этой выборкой не подтверждены.";
+        _grid.SelectedItem = previous != null && filtered.Contains(previous) ? previous : filtered.FirstOrDefault();
+        RefreshDetail();
+        var stats = ReferenceCatalog.Summarize(filtered);
+        var total = ReferenceCatalog.Summarize(ReferenceCatalog.All);
+        _count.Text = $"Показано {stats.Total} / {ReferenceCatalog.All.Count}: " +
+            $"формы карт / описание полей {stats.GeometryKnown}; роли: {stats.RolesLimited} ограниченно, {stats.RolesUnresolved} неизвестны; " +
+            $"названия: {stats.ResearchNames} исследовательских, {stats.XdfOnlyNames} только XDF, " +
+            $"{stats.StructureNames} структурных, {stats.UnknownNames} неизвестных; " +
+            $"кандидаты XDF есть у {stats.XdfCandidatePresent}; физические единицы не подтверждены у {stats.UnitsUnresolved}." +
+            $"\nВсего: 99 структурных карт + 1 ДМРВ + 51 константа; {total.RolesUnresolved} ролей и {total.UnitsUnresolved} физических единиц не подтверждены.";
+    }
+
+    private void RefreshDetail()
+    {
+        if (_grid.SelectedItem is not ReferenceCatalogEntry row)
+        {
+            _detail.Text = "Нет выбранной строки.";
+            return;
+        }
+        _detail.Text = $"{row.Id} · {row.Name} · {row.Category}\n" +
+            $"Источник: {row.Source}\nОграничения: {row.Evidence}\n" +
+            $"Кандидаты XDF: {row.CandidateDisplay}";
     }
 }

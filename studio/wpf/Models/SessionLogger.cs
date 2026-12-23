@@ -33,10 +33,11 @@ internal static class LogTimeline
         return checked((long)whole*TimeSpan.TicksPerSecond+
             (long)Math.Round((seconds-whole)*TimeSpan.TicksPerSecond));
     }
+    internal const double MaximumContinuousGapSeconds=0.5;
     internal static bool IsContinuous(TelemetryFrame first,TelemetryFrame last)
     {
         double gap=Difference(first,last);
-        return gap>0&&gap<=0.5;
+        return gap>0&&gap<=MaximumContinuousGapSeconds;
     }
 
     // Local playback follows only existing chronological sample indices.

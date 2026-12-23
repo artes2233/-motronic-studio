@@ -19,6 +19,75 @@ public sealed class LogViewerControl : FrameworkElement
     private IReadOnlyList<TelemetryFrame>? _previousPrimary;
     private LogViewOrigin _aOrigin=LogViewOrigin.Unavailable;
     private int _cursorIndex=-1;
+    // Cache each immutable import/recorded snapshot independently; live
+    // local rolling samples invalidate via count/endpoints, not cursor ticks.
+    private sealed class EventCache
+    {
+        private IReadOnlyList<TelemetryFrame>? _data;
+        private int _count;
+        private TelemetryFrame _first,_last;
+        internal IReadOnlyList<LocalLogEvent> Events{get;private set;}=Array.Empty<LocalLogEvent>();
+        internal void Update(IReadOnlyList<TelemetryFrame> data)
+        {
+            if(ReferenceEquals(_data,data)&&_count==data.Count&&
+                (data.Count==0||(_first.Equals(data[0])&&_last.Equals(data[^1]))))return;
+            _data=data;_count=data.Count;
+            if(_count>0){_first=data[0];_last=data[^1];}
+            Events=LogEventAnalysis.Find(data);
+        }
+    }
+    private readonly EventCache _aEvents=new(),_bEvents=new();
+    private IReadOnlyList<LocalLogEvent> PrimaryEvents=>PrimaryIsB?_bEvents.Events:_aEvents.Events;
+    internal int AEventCount=>_aEvents.Events.Count;
+    internal int BEventCount=>_bEvents.Events.Count;
+    internal string EventLeadingSeries=>Primary.Count==0?"нет кадров":PrimaryIsB?"B · IMPORTED_LOG":
+        _aOrigin switch
+        {
+            LogViewOrigin.ImportedA=>"A · IMPORTED_LOG",
+            LogViewOrigin.SavedModel=>"A · RECORDED_PLANT_ONLY",
+            LogViewOrigin.CurrentModel or LogViewOrigin.RecordingModel=>"A · PLANT_ONLY",
+            _=>"A · UNAVAILABLE"
+        };
+    private int EventNavigationIndex(int direction)
+    {
+        var events=PrimaryEvents;
+        if(events.Count==0||direction==0)return -1;
+        if(!_cursorAnchor.HasValue)return direction>0?0:events.Count-1;
+        int cursor=ActiveCursorIndex,lo=0,hi=events.Count;
+        while(lo<hi)
+        {
+            int m=lo+(hi-lo)/2,index=events[m].SampleIndex;
+            if(index<cursor||(direction>0&&index==cursor))lo=m+1;else hi=m;
+        }
+        return direction>0?(lo<events.Count?lo:-1):lo-1;
+    }
+    internal bool CanPreviousEvent=>EventNavigationIndex(-1)>=0;
+    internal bool CanNextEvent=>EventNavigationIndex(1)>=0;
+    private LocalLogEvent? EventAtCursor()
+    {
+        if(!_cursorAnchor.HasValue)return null;
+        var events=PrimaryEvents;int lo=0,hi=events.Count;
+        while(lo<hi){int m=lo+(hi-lo)/2;if(events[m].SampleIndex<ActiveCursorIndex)lo=m+1;else hi=m;}
+        return lo<events.Count&&events[lo].SampleIndex==ActiveCursorIndex?events[lo]:null;
+    }
+    internal string EventStatus
+    {
+        get
+        {
+            string summary=$"Наблюдения (не DTC) · A {AEventCount} / B {BEventCount} · переход и метки: {EventLeadingSeries}";
+            var marker=EventAtCursor();
+            if(marker==null)return summary;
+            return marker.Kind==LocalLogEventKind.Gap?
+                summary+$" · разрыв {marker.DurationSeconds:F2} с · первый кадр после разрыва {marker.ElapsedSeconds:F2} с":
+                summary+$" · снижение RPM {marker.BaselineRpm:F0} → {marker.MinimumRpm:F0} (мин.) · начало {marker.ElapsedSeconds:F2} с · {marker.DurationSeconds:F2} с";
+        }
+    }
+    internal void MoveEvent(int direction)
+    {
+        int index=EventNavigationIndex(direction);if(index<0)return;
+        ResetPlayback();SetCursor(PrimaryEvents[index].SampleIndex);FollowPlaybackCursor();
+        NotifyAnalysis();
+    }
     private LogTimeAnchor? _cursorAnchor,_rangeA,_rangeB,_pointerAnchor;
     private double _pointerStartX;
     private bool _selectingRange;
@@ -309,6 +378,7 @@ public sealed class LogViewerControl : FrameworkElement
             if(compareFrames!=null)_compareFrames=LogViewPresentation.MatchesB(compareFrames)?compareFrames:Array.Empty<TelemetryFrame>();
             else if(!LogViewPresentation.MatchesB(_compareFrames))_compareFrames=Array.Empty<TelemetryFrame>();
         }
+        _aEvents.Update(_frames);_bEvents.Update(_compareFrames);
         var primary=Primary;
         if(_previousPrimary!=null)
         {
@@ -406,6 +476,27 @@ public sealed class LogViewerControl : FrameworkElement
             dc.PushClip(laneClip);
             try{Draw(_frames,false,aSpan);Draw(_compareFrames,true,bSpan);}
             finally{dc.Pop();}
+        }
+        // Mark only the leading actual series, matching event navigation.
+        // One tick of each kind per horizontal pixel avoids overplotting a
+        // dense imported file; markers are observations, not new samples.
+        var gapPen=new Pen(new SolidColorBrush(Color.FromRgb(245,158,11)),1.5);
+        var dropPen=new Pen(new SolidColorBrush(Color.FromRgb(192,132,252)),1.5);
+        int lastGapPixel=int.MinValue,lastDropPixel=int.MinValue;
+        foreach(var marker in PrimaryEvents)
+        {
+            double time=marker.ElapsedSeconds;if(time<view.From)continue;if(time>view.To)break;
+            double px=X(time);int bucket=(int)Math.Floor(px);
+            if(marker.Kind==LocalLogEventKind.Gap)
+            {
+                if(bucket==lastGapPixel)continue;lastGapPixel=bucket;
+                dc.DrawLine(gapPen,new Point(px,PadT),new Point(px,PadT+Math.Min(10,ph)));
+            }
+            else
+            {
+                if(bucket==lastDropPixel)continue;lastDropPixel=bucket;
+                dc.DrawLine(dropPen,new Point(px,PadT),new Point(px,PadT+Math.Min(14,ph)));
+            }
         }
         for(int i=0;i<=4;i++){double t=view.From+(view.To-view.From)*i/4,x=X(t);Text($"{t:F1}с",Math.Clamp(x-15,0,Math.Max(0,w-50)),h-PadB+3,Brushes.SlateGray);}
         if(ActiveCursorIndex>=0&&CursorElapsed>=view.From&&CursorElapsed<=view.To){double cx=X(CursorElapsed);dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(145,255,255,255)),1),new Point(cx,PadT),new Point(cx,h-PadB));}

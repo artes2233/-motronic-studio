@@ -70,6 +70,7 @@ public sealed class M50B25PlantSource : ITelemetrySource
     public bool IdleControlActive { get; private set; }
     public bool IacvLimited { get; private set; }
     public double ModelAirFactor { get; private set; } = .1896; // dimensionless, not MAF
+    public ModelAirState ModelManifold { get; private set; } = ModelManifoldAir.Prepare(20);
     public double ThermostatOpenPct => _thermal.Thermostat * 100.0;
 
     // Three-node illustrative thermal ledger. The aggregate capacity is NOT a
@@ -108,6 +109,7 @@ public sealed class M50B25PlantSource : ITelemetrySource
             throw new ArgumentOutOfRangeException(nameof(ambientC));
         AmbientC = ambientC;
         _thermal = ModelThermalNodes.Prepare(coolantC, ambientC);
+        ModelManifold = ModelManifoldAir.Prepare(ambientC);
         Rpm = 0;
         CombustionTorqueNm = StarterTorqueNm = FrictionTorqueNm = BrakeTorqueNm =
             ConstraintTorqueNm = NetShaftTorqueNm = 0;
@@ -215,6 +217,10 @@ public sealed class M50B25PlantSource : ITelemetrySource
         double conductance = thermal.AmbientConductanceWPerK;
         double nextEct = thermal.State.CoolantC;
         bool nextFan = thermal.State.FanOn;
+        // Informational local air state only; it does not change the legacy
+        // synthetic load, torque, idle or table calculation.
+        var manifold = ModelManifoldAir.Advance(ModelManifold, meanRpm, tps,
+            nextIac, AmbientC, (EctC + nextEct) * .5, dt);
 
         // A completed valid combustion presentation requires combustion during
         // this step and sustained rotational speed at its end. A starter-only
@@ -245,6 +251,7 @@ public sealed class M50B25PlantSource : ITelemetrySource
         _afrFiltered = nextAfr;
         Rpm = nextRpm;
         _thermal = thermal.State;
+        ModelManifold = manifold;
         IacvPct = nextIac;
         IdleTargetRpm = targetIdle;
         IdleControlActive = idleActive && combustionValuesValid;

@@ -33,6 +33,8 @@ public sealed class LogIntervalPanel : Border
     private readonly UniformGrid _cards = new() { Columns = 4, Rows = 2 };
     private readonly TextBlock[] _labels = new TextBlock[8], _values = new TextBlock[8], _counts = new TextBlock[8];
     private readonly Button[] _buttons;
+    private readonly Button _previousEvent,_nextEvent;
+    private readonly TextBlock _eventStatus=new(){FontSize=10.5,TextWrapping=TextWrapping.Wrap};
     private readonly CheckBox[] _signalChecks=new CheckBox[8];
     private bool _syncingSignals;
     private readonly WrapPanel _playbackPanel;
@@ -83,7 +85,18 @@ public sealed class LogIntervalPanel : Border
             MakeButton("Всё время на графике", "Показать всю шкалу времени, не меняя интервал анализа", () => Chart?.Fit()),
         };
         foreach (var b in _buttons) actions.Children.Add(b);
+        _previousEvent=MakeButton("◀ Событие","Предыдущее наблюдение ведущей серии; интервал A/B не меняется",
+            ()=>Chart?.MoveEvent(-1));
+        _nextEvent=MakeButton("Событие ▶","Следующее наблюдение ведущей серии; интервал A/B не меняется",
+            ()=>Chart?.MoveEvent(1));
+        actions.Children.Add(_previousEvent);actions.Children.Add(_nextEvent);
         body.Children.Add(actions);
+        _eventStatus.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush");
+        _eventStatus.Margin=new Thickness(0,0,0,4);
+        _eventStatus.ToolTip="Метки ведущей серии: янтарная — разрыв более 0,5 с; фиолетовая — наблюдаемое снижение RPM. "+
+            "Иллюстративное правило: пик за 0,6 с непрерывных конечных кадров, снижение не менее 200 об/мин и 15%, "+
+            "не менее трёх кадров за 0,2 с. По разрывам и отсутствующим значениям снижение не определяется. Не DTC.";
+        body.Children.Add(_eventStatus);
         _playbackPanel=new WrapPanel{Margin=new Thickness(0,0,0,4),Visibility=Visibility.Collapsed};
         _playbackButton=MakeButton("▶ Просмотр записи","Воспроизвести или приостановить просмотр записи 1×",
             ()=>Chart?.TogglePlayback());
@@ -199,6 +212,9 @@ public sealed class LogIntervalPanel : Border
         _playbackStart.IsEnabled=chart?.CanPlayback==true;
         _playbackButton.Content=chart?.IsPlaybackRunning==true?"⏸ Пауза просмотра":"▶ Просмотр записи";
         _playbackStatus.Text=chart?.PlaybackStatus??"";
+        _previousEvent.IsEnabled=chart?.CanPreviousEvent==true;
+        _nextEvent.IsEnabled=chart?.CanNextEvent==true;
+        _eventStatus.Text=chart?.EventStatus??"Наблюдения (не DTC) · нет кадров";
         if(chart!=null&&chart.TryGetCursor(out _))
         {
             string V(TelemetryFrame f)=>$"RPM {f.Rpm:0} · Нагр. {f.LoadMs:F2} · AFR {f.Afr:F2}/{f.TargetAfr:F2} · УОЗ {f.IgnDeg:F1}° · ОЖ {f.EctC:F1}°C · ДПДЗ {f.TpsPct:F1}% · {f.Vbat:F2} В";

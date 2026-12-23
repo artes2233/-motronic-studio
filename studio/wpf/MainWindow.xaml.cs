@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     private readonly M50B25PlantSource _plant = new();
     private readonly DispatcherTimer _timer;
     private readonly List<TelemetryFrame> _log = new();
+    // View-only history of the same accepted local samples, not a second model or recording.
+    private readonly List<EngineTrendPoint> _engineTrendHistory = new();
     private List<TelemetryFrame> _logB = new();
     private List<TelemetryFrame>? _importedA;
     private long _lastLogRefreshMs;
@@ -32,6 +34,8 @@ public partial class MainWindow : Window
     private bool _hasVisibleMap = true;
     private EngineWindow? _engineWindow;
     private ModelMapTrackingWindow? _modelMapTrackingWindow;
+    private ModelPowerWindow? _modelPowerWindow;
+    private readonly LocalModelPowerHistory _modelPowerHistory = new();
     private double _pendingModelCoolantC = 10, _pendingModelAmbientC = 20;
     private bool IsModelSource => (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string == "MODEL";
     private IReadOnlyList<TelemetryFrame> DisplayedLog => _importedA is not null ? _importedA
@@ -42,7 +46,9 @@ public partial class MainWindow : Window
     {
         if(_logger.IsRecording)_logger.Stop();
         _log.Clear();
+        _engineTrendHistory.Clear();
         _localModelRunId=Guid.NewGuid();
+        _modelPowerHistory.Reset();
         EndLocalAutoTuneRun();
     }
 
@@ -522,9 +528,11 @@ public partial class MainWindow : Window
         // Monotonic UI receipt age is presentation evidence only, not a device clock.
         _lastLocalReceiptMs = Environment.TickCount64;
         PresentAcceptedLocalMapFrame(frame);
+        PresentAcceptedModelPower(frame);
         PlantStateText.Text = $"PLANT_ONLY · РХХ {_plant.IacvPct:0}% · Момент {_plant.TorqueNm:0} Н·м · Вент. {(_plant.FanOn ? "ВКЛ" : "выкл")}";
         _log.Add(_lastFrame);
         if (_log.Count > 240) _log.RemoveAt(0);
+        AppendEngineTrend(frame);
         bool stoppedThisTick=false;
         if (_logger.IsRecording)
         {
@@ -1471,16 +1479,50 @@ public partial class MainWindow : Window
         CalTableScroll.Focus();
     }
 
+    private bool TryMapNavigationShortcut(KeyEventArgs e)
+    {
+        // This is deliberately not a global hotkey. Text editing, buttons,
+        // other workspaces and hidden catalog layouts retain their usual keys.
+        if (SearchBox == null || MapListBox == null || CalTableScroll == null || ViewTune == null) return false;
+        var key = e.Key is Key.OemQuestion or Key.Divide ? MapNavigationKey.SearchSlash :
+            e.Key == Key.Enter ? MapNavigationKey.Enter : MapNavigationKey.Other;
+        if (key == MapNavigationKey.Other) return false;
+        var focus = SearchBox.IsKeyboardFocusWithin ? MapNavigationFocus.SearchInput :
+            CalTableScroll.IsKeyboardFocusWithin ? MapNavigationFocus.MapTable :
+            MapListBox.IsKeyboardFocusWithin ? MapNavigationFocus.MapCatalog :
+            MapGroupTabs?.IsKeyboardFocusWithin == true ? MapNavigationFocus.MapGroup : MapNavigationFocus.Other;
+        var action = MapNavigationShortcuts.Decide(ViewTune.Visibility == Visibility.Visible,
+            SearchBox.IsVisible && SearchBox.IsEnabled, Keyboard.Modifiers == ModifierKeys.None,
+            key, focus, MapListBox.Items.Count);
+        if (action == MapNavigationAction.FocusSearch)
+        {
+            if (!SearchBox.Focus()) return false;
+            SearchBox.SelectAll();
+            return true;
+        }
+        if (action == MapNavigationAction.OpenSoleResult &&
+            MapListBox.Items[0] is ListBoxItem item && item.Tag is CalibrationMap map)
+        {
+            ShowLocalEditorTab(map);
+            return true;
+        }
+        return false;
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Handled) return;
+        if (TryMapNavigationShortcut(e)) { e.Handled = true; return; }
         if (CalTableScroll == null || !CalTableScroll.IsKeyboardFocusWithin ||
             CalTableGrid.Children.Count == 0 || ViewTune.Visibility != Visibility.Visible) return;
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        if ((Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Windows)) != ModifierKeys.None) return;
+        if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             if (e.Key == Key.Z) { Undo_Click(sender, e); e.Handled = true; }
             if (e.Key == Key.Y) { Redo_Click(sender, e); e.Handled = true; }
             return;
         }
+        if (Keyboard.Modifiers != ModifierKeys.None && Keyboard.Modifiers != ModifierKeys.Shift) return;
         bool moved = false;
         if (e.Key == Key.Up) { _actR = Math.Max(0, _actR - 1); moved = true; }
         else if (e.Key == Key.Down) { _actR = Math.Min(_activeMap.Rows - 1, _actR + 1); moved = true; }
@@ -1496,6 +1538,7 @@ public partial class MainWindow : Window
         }
         if (e.Key is Key.OemPlus or Key.Add) { Plus_Click(sender, e); e.Handled = true; }
         else if (e.Key is Key.OemMinus or Key.Subtract) { Minus_Click(sender, e); e.Handled = true; }
+        else if (Keyboard.Modifiers != ModifierKeys.None) return;
         else if (e.Key == Key.H) { InterpH_Click(sender, e); e.Handled = true; }
         else if (e.Key == Key.V) { InterpV_Click(sender, e); e.Handled = true; }
         else if (e.Key == Key.S) { Smooth_Click(sender, e); e.Handled = true; }
@@ -1530,6 +1573,52 @@ public partial class MainWindow : Window
         };
         RefreshLocalMapTrackingAvailability();
         window.Show();
+    }
+
+    private void OpenModelPower_Click(object sender, RoutedEventArgs e)
+    {
+        if (_modelPowerWindow is { } existing)
+        {
+            if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+            existing.Activate();
+            RefreshModelPowerWindow();
+            return;
+        }
+        // One read-only presentation window; no sampling timer, source or model is created.
+        var window = new ModelPowerWindow(_modelPowerHistory, CanStartModelPowerCapture) { Owner = this };
+        _modelPowerWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (!ReferenceEquals(_modelPowerWindow, window)) return;
+            _modelPowerWindow = null;
+            _modelPowerHistory.Reset();
+        };
+        RefreshModelPowerWindow();
+        window.Show();
+    }
+
+    private bool ModelPowerReceiptCurrent => IsModelSource && _running && _hasModelFrame &&
+        SourceStatusChips.IsRecentLocalReceipt(_lastLocalReceiptMs, Environment.TickCount64);
+
+    private bool CanStartModelPowerCapture() => ModelPowerReceiptCurrent && _modelPowerHistory.Latest.HasValue;
+
+    // Called only after acceptance of the current model step, with the same owner's
+    // resulting net moment and the accepted frame's RPM/time. Never replays _lastFrame.
+    private void PresentAcceptedModelPower(TelemetryFrame frame)
+    {
+        if (_modelPowerWindow is null) return;
+        _modelPowerHistory.TryObserve(_localModelRunId, ModelPowerReceiptCurrent,
+            frame.ModelTimeSeconds, frame.Rpm, _plant.NetShaftTorqueNm);
+    }
+
+    private void RefreshModelPowerWindow()
+    {
+        if (_modelPowerWindow is not { } panel) return;
+        bool available = ModelPowerReceiptCurrent && _modelPowerHistory.Latest.HasValue;
+        if (!available) _modelPowerHistory.Suspend();
+        string reason = !IsModelSource ? "выбран не локальный источник" :
+            !_running ? "модель на паузе" : "нет принятого свежего локального кадра";
+        panel.Present(available, reason);
     }
 
     private void OpenEngineWindow_Click(object sender, RoutedEventArgs e)
@@ -1569,8 +1658,34 @@ public partial class MainWindow : Window
         RefreshEngineWindow();
     }
 
+    private void AppendEngineTrend(TelemetryFrame frame)
+    {
+        // Called only after the existing current-sample/order gate has accepted
+        // Sample(). The optional thermal fields reflect that completed step.
+        if (frame.SourceTag != "MODEL" || frame.ModelTimeSeconds is not double time ||
+            !double.IsFinite(time) || time < 0 ||
+            (_engineTrendHistory.Count > 0 && time <= _engineTrendHistory[^1].ModelTimeSeconds))
+        {
+            _engineTrendHistory.Clear();
+            return;
+        }
+        static double? Present(double n) => double.IsFinite(n) ? n : null;
+        bool sameClock = _plant.ModelTimeSeconds == time;
+        double thermostat = _plant.ThermostatOpenPct;
+        var point = new EngineTrendPoint(time, frame.Rpm, frame.EctC)
+        {
+            MetalC = sameClock ? Present(_plant.ModelMetalC) : null,
+            RadiatorC = sameClock ? Present(_plant.ModelRadiatorC) : null,
+            ThermostatOpenPct = sameClock && double.IsFinite(thermostat) && thermostat >= 0 && thermostat <= 100
+                ? thermostat : null
+        };
+        _engineTrendHistory.Add(point);
+        if (_engineTrendHistory.Count > EngineTrendControl.MaxHistoryPoints) _engineTrendHistory.RemoveAt(0);
+    }
+
     private void RefreshEngineWindow()
     {
+        RefreshModelPowerWindow();
         if (_engineWindow is not { } panel) return;
         bool model = IsModelSource;
         bool fresh = model && _hasModelFrame;
@@ -1600,10 +1715,7 @@ public partial class MainWindow : Window
                 _plant.BrakeTorqueNm, _plant.ConstraintTorqueNm, _plant.NetShaftTorqueNm,
                 _plant.ThermostatOpenPct) : null
         },
-            model
-                ? _log.Where(f => f.ModelTimeSeconds.HasValue)
-                    .Select(f => new EngineTrendPoint(f.ModelTimeSeconds!.Value, f.Rpm, f.EctC)).ToArray()
-                : Array.Empty<EngineTrendPoint>());
+            model ? _engineTrendHistory.ToArray() : Array.Empty<EngineTrendPoint>());
     }
 
     // Model-only momentary control: a lost pointer or inactive window must release it.

@@ -52,7 +52,14 @@ internal sealed record EnginePanelActions(
     Action<double> SetResetAmbient,
     Action ToggleAdvance);
 
-internal readonly record struct EngineTrendPoint(double ModelTimeSeconds, double Rpm, double CoolantC);
+// Local visual projection of one accepted completed step. Optional thermal
+// nodes stay null if they were not captured at that exact model timestamp.
+internal readonly record struct EngineTrendPoint(double ModelTimeSeconds, double Rpm, double CoolantC)
+{
+    internal double? MetalC { get; init; }
+    internal double? RadiatorC { get; init; }
+    internal double? ThermostatOpenPct { get; init; }
+}
 
 // Display vocabulary only. Selecting a mode is not evidence of a frame.
 // Existing MODEL/other internal tags remain unchanged for compatibility.

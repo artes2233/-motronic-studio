@@ -19,6 +19,42 @@ internal static class Program
         Console.WriteLine("PASS " + name);
     }
 
+    private static void CheckMapNavigationShortcuts()
+    {
+        MapNavigationAction Decide(MapNavigationKey key, MapNavigationFocus focus, int count = 2,
+            bool maps = true, bool available = true, bool unmodified = true) =>
+            MapNavigationShortcuts.Decide(maps, available, unmodified, key, focus, count);
+        foreach (var focus in new[] { MapNavigationFocus.MapTable, MapNavigationFocus.MapCatalog, MapNavigationFocus.MapGroup })
+            Check(Decide(MapNavigationKey.SearchSlash, focus) == MapNavigationAction.FocusSearch,
+                "slash focuses visible search from " + focus);
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.MapTable, 0) == MapNavigationAction.FocusSearch,
+            "slash still works when filter found no maps");
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.SearchInput) == MapNavigationAction.None,
+            "slash can be typed into search");
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.Other) == MapNavigationAction.None,
+            "slash does not intercept editor fields, engine or other buttons");
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.MapTable, maps: false) == MapNavigationAction.None,
+            "hidden tuning workspace cannot steal keys");
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.MapTable, available: false) == MapNavigationAction.None,
+            "collapsed catalog cannot intercept slash");
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.MapTable, unmodified: false) == MapNavigationAction.None,
+            "modified slash left to normal keyboard processing");
+        Check(Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 1) == MapNavigationAction.OpenSoleResult,
+            "Enter opens exactly one search result");
+        Check(Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 0) == MapNavigationAction.None &&
+            Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 2) == MapNavigationAction.None,
+            "Enter does not choose arbitrarily with zero or multiple results");
+        Check(Decide(MapNavigationKey.Enter, MapNavigationFocus.MapTable, 1) == MapNavigationAction.None &&
+            Decide(MapNavigationKey.Enter, MapNavigationFocus.Other, 1) == MapNavigationAction.None,
+            "Enter retains table and button behavior");
+        Check(Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 1, maps: false) == MapNavigationAction.None &&
+            Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 1, available: false) == MapNavigationAction.None &&
+            Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 1, unmodified: false) == MapNavigationAction.None,
+            "Enter requires visible search and unmodified key");
+        Check(Decide(MapNavigationKey.Other, MapNavigationFocus.MapTable) == MapNavigationAction.None,
+            "ordinary table navigation remains independent");
+    }
+
     private static void CheckMapTableViewport()
     {
         const double left = 68, cell = 56, top = 26, row = 30;
@@ -348,6 +384,7 @@ internal static class Program
         CheckModelMapTrail();
         CheckOpenMapTabs();
         CheckMapTableViewport();
+        CheckMapNavigationShortcuts();
         Console.WriteLine($"PASS {_count} synthetic presentation, local-history, local-draft and local-trace checks");
     }
 }

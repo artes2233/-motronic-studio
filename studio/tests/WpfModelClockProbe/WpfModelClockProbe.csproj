@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../wpf/Models/M50B25PlantSource.cs" Link="M50B25PlantSource.cs"/>
     <Compile Include="../../wpf/Models/ModelThermalNodes.cs" Link="ModelThermalNodes.cs"/>
+    <Compile Include="../../wpf/Models/ModelManifoldAir.cs" Link="ModelManifoldAir.cs"/>
     <Compile Include="../../wpf/Models/CalibrationMap.cs" Link="CalibrationMap.cs"/>
     <Compile Include="../../wpf/Models/TelemetrySource.cs" Link="TelemetrySource.cs"/>
   </ItemGroup>

@@ -78,12 +78,16 @@
                     </UniformGrid>
                     <Border Style="{StaticResource EngineCard}" Margin="0">
                         <StackPanel>
-                            <TextBlock Text="История текущей модели" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock Text="История текущей модели · PLANT_ONLY" FontSize="17" TextWrapping="Wrap" FontWeight="SemiBold"/>
                             <WrapPanel Margin="0,5,0,6">
-                                <ComboBox x:Name="TrendChannels" Width="165" Margin="0,0,6,4" SelectedIndex="0" SelectionChanged="TrendOptions_Changed" AutomationProperties.Name="Каналы графика локальной модели">
+                                <ComboBox x:Name="TrendChannels" Width="182" Margin="0,0,6,4" SelectedIndex="0" SelectionChanged="TrendOptions_Changed" AutomationProperties.Name="Каналы графика локальной модели">
                                     <ComboBoxItem Content="Обороты + ОЖ" Tag="both"/>
                                     <ComboBoxItem Content="Обороты" Tag="rpm"/>
                                     <ComboBoxItem Content="Температура ОЖ" Tag="coolant"/>
+                                    <ComboBoxItem Content="Тепловые узлы · °C" Tag="thermal"/>
+                                    <ComboBoxItem Content="Температура металла" Tag="metal"/>
+                                    <ComboBoxItem Content="Температура радиатора" Tag="radiator"/>
+                                    <ComboBoxItem Content="Термостат · %" Tag="thermostat"/>
                                 </ComboBox>
                                 <ComboBox x:Name="TrendWindow" Width="158" Margin="0,0,0,4" SelectedIndex="0" SelectionChanged="TrendOptions_Changed" AutomationProperties.Name="Интервал графика локальной модели">
                                     <ComboBoxItem Content="Доступное окно" Tag="all"/>

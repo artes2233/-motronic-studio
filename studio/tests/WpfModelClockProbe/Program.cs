@@ -73,7 +73,11 @@ double[] State(M50B25PlantSource plant) => new[] { plant.ModelTimeSeconds, plant
     plant.ModelNetHeatW, plant.ModelHeatConductanceWPerK, plant.ModelMetalC,
     plant.ModelRadiatorC, plant.ModelStoredThermalEnergyJ, plant.ModelStoredThermalDeltaJ,
     plant.ModelCumulativeHeatInputJ, plant.ModelCumulativeHeatRejectionJ,
-    plant.ModelThermalBalanceErrorJ, plant.ModelRadiatorFlowW };
+    plant.ModelThermalBalanceErrorJ, plant.ModelRadiatorFlowW,
+    plant.ModelManifold.MassKg, plant.ModelManifold.PressurePa, plant.ModelManifold.TemperatureK,
+    plant.ModelManifold.ThrottleInKgPerS, plant.ModelManifold.BypassInKgPerS, plant.ModelManifold.VentKgPerS,
+    plant.ModelManifold.CylinderKgPerS, plant.ModelManifold.TotalFreshInKg, plant.ModelManifold.TotalVentKg,
+    plant.ModelManifold.TotalCylinderKg, plant.ModelManifold.BalanceErrorKg };
 var atomic = new M50B25PlantSource();
 var atomicControl = new M50B25PlantSource();
 for (int i = 0; i < 5; i++) { Sample(atomic); Sample(atomicControl); }
@@ -403,6 +407,88 @@ foreach (double brake in new[] { 15.0, 20.0 })
         Math.Abs(idle.IacvPct - beforeValve) < 0.5, $"MODEL load {brake} A/B/A idle recovery");
 }
 
+// Standalone informational manifold component; no change to torque or maps.
+const double airDt = .11;
+void VerifyAirStep(ModelAirState before, ModelAirState after, double dt)
+{
+    double reconstructedPressure = after.MassKg * ModelManifoldAir.GasConstantJPerKgK *
+        after.TemperatureK / ModelManifoldAir.ManifoldVolumeM3;
+    double expectedMassChange = (after.FreshInKgPerS + after.VentKgPerS - after.CylinderKgPerS) * dt;
+    if (!new[] { after.MassKg, after.PressurePa, after.TemperatureK, after.ThrottleInKgPerS,
+                 after.BypassInKgPerS, after.CylinderKgPerS, after.VentKgPerS, after.BalanceErrorKg }.All(double.IsFinite) ||
+        after.MassKg <= 0 || after.TemperatureK <= 0 || after.PressurePa <= 0 ||
+        after.ThrottleInKgPerS < 0 || after.BypassInKgPerS < 0 || after.CylinderKgPerS < 0 ||
+        after.VentKgPerS > 0 || Math.Abs(reconstructedPressure - after.PressurePa) > 1e-7 ||
+        Math.Abs(after.MassKg - before.MassKg - expectedMassChange) > 1e-9 ||
+        Math.Abs(after.BalanceErrorKg) > 1e-7)
+        throw new Exception("standalone MODEL manifold mass/pressure continuity");
+}
+var air = ModelManifoldAir.Prepare(20);
+Check(air.PressurePa == ModelManifoldAir.AmbientPressurePa &&
+    ModelManifoldAir.Prepare(-40).MassKg > ModelManifoldAir.Prepare(50).MassKg,
+    "MODEL initial manifold pressure equilibrium, cold density greater at equal pressure");
+ModelAirState AirSegment(ModelAirState initial, double rpm, double pedal, double bypass, double coolant, int ticks = 100)
+{
+    for (int i = 0; i < ticks; ++i)
+    {
+        var next = ModelManifoldAir.Advance(initial, rpm, pedal, bypass, 20, coolant, airDt);
+        VerifyAirStep(initial, next, airDt);
+        initial = next;
+    }
+    return initial;
+}
+var airA = AirSegment(air, 850, 0, 30, 82);
+var airB = AirSegment(airA, 850, 15, 30, 82);
+var airA2 = AirSegment(airB, 850, 0, 30, 82);
+Check(airA.FreshInKgPerS > 0 && airA.BypassInKgPerS > 0 && airA.ThrottleInKgPerS > 0 &&
+    airA.FreshInKgPerS == airA.BypassInKgPerS + airA.ThrottleInKgPerS &&
+    airA.PressurePa < ModelManifoldAir.AmbientPressurePa &&
+    Math.Abs(airA.FreshInKgPerS - airA.CylinderKgPerS) < 1e-7,
+    "MODEL fresh inlet counts both paths with positive stationary running intake");
+Check(airB.PressurePa > airA.PressurePa && airB.FreshInKgPerS > airA.FreshInKgPerS &&
+    Math.Abs(airA2.PressurePa - airA.PressurePa) < .05 &&
+    Math.Abs(airA2.FreshInKgPerS - airA.FreshInKgPerS) < 1e-7,
+    "MODEL fixed-rpm throttle A/B/A continuity and return");
+var bypassB = AirSegment(airA2, 850, 0, 60, 82);
+var bypassA = AirSegment(bypassB, 850, 0, 30, 82);
+Check(bypassB.BypassInKgPerS > airA2.BypassInKgPerS &&
+    bypassB.FreshInKgPerS > airA2.FreshInKgPerS &&
+    Math.Abs(bypassA.PressurePa - airA2.PressurePa) < .05,
+    "MODEL fixed-rpm bypass A/B/A affects fresh inlet independently");
+var stoppedHot = AirSegment(air, 0, 0, 30, 110, 1);
+Check(stoppedHot.VentKgPerS < 0 && stoppedHot.FreshInKgPerS == 0 &&
+    stoppedHot.CylinderKgPerS == 0 && stoppedHot.MassKg < air.MassKg &&
+    stoppedHot.TemperatureK > air.TemperatureK && stoppedHot.TemperatureK < 20 + 273.15 + .22 * 90,
+    "MODEL stationary heating vents mass with continuous temperature; not fresh airflow");
+var stoppedEquilibrium = AirSegment(stoppedHot, 0, 0, 30, 110, 1000);
+Check(Math.Abs(stoppedEquilibrium.PressurePa - ModelManifoldAir.AmbientPressurePa) < .001 &&
+    Math.Abs(stoppedEquilibrium.VentKgPerS) < 1e-9 && stoppedEquilibrium.FreshInKgPerS < 1e-9 &&
+    stoppedEquilibrium.TotalVentKg < 0 && stoppedEquilibrium.CylinderKgPerS == 0,
+    "MODEL stationary manifold settles to ambient pressure without phantom fresh air");
+var stoppedCool = AirSegment(stoppedEquilibrium, 0, 0, 30, 20, 1);
+var stoppedColdEquilibrium = AirSegment(stoppedCool, 0, 0, 30, 20, 1000);
+Check(stoppedCool.FreshInKgPerS > 0 && stoppedCool.VentKgPerS == 0 && stoppedCool.CylinderKgPerS == 0 &&
+    Math.Abs(stoppedColdEquilibrium.MassKg - air.MassKg) < 1e-10 &&
+    Math.Abs(stoppedColdEquilibrium.PressurePa - ModelManifoldAir.AmbientPressurePa) < .001,
+    "MODEL stationary cooling draws fresh mass back and returns to original equilibrium");
+var oneInterval = ModelManifoldAir.Advance(air, 2500, 30, 40, 20, 82, .11);
+var splitInterval = air;
+for (int i = 0; i < 22; i++)
+    splitInterval = ModelManifoldAir.Advance(splitInterval, 2500, 30, 40, 20, 82, .005);
+Check(Math.Abs(oneInterval.MassKg - splitInterval.MassKg) < 1e-12 &&
+    Math.Abs(oneInterval.TemperatureK - splitInterval.TemperatureK) < 1e-8 &&
+    Math.Abs(oneInterval.TotalFreshInKg - splitInterval.TotalFreshInKg) < 1e-12,
+    "MODEL 110 ms integration equals twenty-two bounded substeps");
+RejectControl(() => ModelManifoldAir.Advance(air, 850, 0, 30, 20, 82, .12), "manifold excessive dt");
+var resetAirPlant = new M50B25PlantSource();
+var resetAirBefore = resetAirPlant.ModelManifold;
+Sample(resetAirPlant);
+VerifyAirStep(resetAirBefore, resetAirPlant.ModelManifold, airDt);
+Check(resetAirPlant.ModelManifold != resetAirBefore, "MODEL successful sample advances local manifold");
+resetAirPlant.SetColdStart(110, -40);
+Check(resetAirPlant.ModelManifold.Equals(ModelManifoldAir.Prepare(-40)),
+    "MODEL reset restores manifold equilibrium and clears mass totals");
+
 // 10-minute deterministic pure MODEL regression. Use existing, unmodified synthetic
 // demo inputs only. No wall time pacing, calibration changes, ECU or external sources.
 var count = (int)Math.Ceiling(600_000.0 / M50B25PlantSource.SamplePeriodMilliseconds);
@@ -411,13 +497,13 @@ List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan,
     double Friction, double Brake, double Constraint, double Net,
     double Power, double HeatInput, double HeatRejection, double NetHeat, double Conductance,
     double Metal, double Radiator, double StoredDelta, double Supplied, double Rejected,
-    double ThermalError, double RadiatorFlow)> Scenario(M50B25PlantSource plant)
+    double ThermalError, double RadiatorFlow, ModelAirState Air)> Scenario(M50B25PlantSource plant)
 {
     plant.SetColdStart(0, 10);
     var frames = new List<(TelemetryFrame, double, double, bool, bool, ModelMotionState,
         double, double, double, double, double, double, double, double, double,
         double, double, double, double, double,
-        double, double, double, double, double, double, double)>(count);
+        double, double, double, double, double, double, double, ModelAirState)>(count);
     double prior = 0;
     for (int i = 0; i < count; i++)
     {
@@ -436,7 +522,9 @@ List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan,
         plant.BrakeNm = t >= 120 && t < 180 ? 25 : t >= 240 && t < 300 ? 40 : 0;
         double beforeRpm = plant.Rpm;
         double beforeStored = plant.ModelStoredThermalEnergyJ;
+        var beforeAir = plant.ModelManifold;
         var f = Sample(plant);
+        VerifyAirStep(beforeAir, plant.ModelManifold, airDt);
         VerifyShaftStep(plant, beforeRpm);
         VerifyThermalStep(plant, beforeStored);
         if (!plant.Ignition && plant.ModelHeatInputW != 0)
@@ -465,7 +553,7 @@ List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan,
             plant.ConstraintTorqueNm, plant.NetShaftTorqueNm, plant.ModelCombustionPowerW,
             plant.ModelHeatInputW, plant.ModelHeatRejectionW, plant.ModelNetHeatW, plant.ModelHeatConductanceWPerK,
             plant.ModelMetalC, plant.ModelRadiatorC, plant.ModelStoredThermalDeltaJ, plant.ModelCumulativeHeatInputJ,
-            plant.ModelCumulativeHeatRejectionJ, plant.ModelThermalBalanceErrorJ, plant.ModelRadiatorFlowW));
+            plant.ModelCumulativeHeatRejectionJ, plant.ModelThermalBalanceErrorJ, plant.ModelRadiatorFlowW, plant.ModelManifold));
         prior = elapsed;
     }
     return frames;

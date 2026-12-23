@@ -85,3 +85,88 @@ internal static class LogIntervalStatistics
         return new(first,last,samples,rejected,result,firstElapsed,lastElapsed);
     }
 }
+
+
+// Presentation observations for a single already available local/imported
+// log. These are not ECU diagnostics, faults or inferred missing samples.
+internal enum LocalLogEventKind { Gap,RpmDrop }
+internal sealed record LocalLogEvent(LocalLogEventKind Kind,int SampleIndex,int LastIndex,
+    double ElapsedSeconds,double DurationSeconds,double? BaselineRpm=null,double? MinimumRpm=null);
+internal static class LogEventAnalysis
+{
+    // Illustrative RPM observation rule, not an engine-specific calibration.
+    internal const double PeakWindowSeconds=.6,MinimumDropRpm=200,MinimumDropFraction=.15,
+        MinimumLowSeconds=.2,MinimumPeakRpm=600;
+    internal const int MinimumLowSamples=3;
+    private const double Epsilon=1e-9;
+    private static bool Accepted(TelemetryFrame f)=>LogViewPresentation.IsCurrentSample(f)||LogViewPresentation.IsImported(f);
+    private static bool FiniteRpm(TelemetryFrame f)=>double.IsFinite(f.Rpm)&&f.Rpm>=0;
+    private static double Threshold(double baseline)=>Math.Max(MinimumDropRpm,baseline*MinimumDropFraction);
+
+    internal static IReadOnlyList<LocalLogEvent> Find(IReadOnlyList<TelemetryFrame> data)
+    {
+        if(data.Count==0)return Array.Empty<LocalLogEvent>();
+        var result=new List<LocalLogEvent>();
+        // Monotonic deque of preceding peaks, bounded by this existing log.
+        // Each sample enters and leaves at most once; no quadratic rescanning.
+        var peaks=new int[data.Count];int head=0,tail=0;
+        int lowStart=-1,lowLast=-1,lowCount=0;
+        double baseline=0,minimum=0;
+        void ClearPeaks(){head=tail=0;}
+        void AddPeak(int i)
+        {
+            while(tail>head&&data[peaks[tail-1]].Rpm<=data[i].Rpm)tail--;
+            peaks[tail++]=i;
+        }
+        void FinishDrop()
+        {
+            if(lowStart>=0&&lowCount>=MinimumLowSamples)
+            {
+                double duration=LogTimeline.Difference(data[lowStart],data[lowLast]);
+                if(double.IsFinite(duration)&&duration>=MinimumLowSeconds-Epsilon)
+                    result.Add(new LocalLogEvent(LocalLogEventKind.RpmDrop,lowStart,lowLast,
+                        LogTimeline.Elapsed(data,lowStart),duration,baseline,minimum));
+            }
+            lowStart=lowLast=-1;lowCount=0;
+        }
+        for(int i=0;i<data.Count;i++)
+        {
+            var current=data[i];
+            if(!Accepted(current)){FinishDrop();ClearPeaks();continue;}
+            bool sameOrigin=i>0&&Accepted(data[i-1])&&
+                string.Equals(data[i-1].SourceTag,current.SourceTag,StringComparison.Ordinal);
+            double gap=sameOrigin?LogTimeline.Difference(data[i-1],current):0;
+            // A real skipped interval is a presentation gap only within one
+            // origin. Do not compare clocks across an origin discontinuity or
+            // treat the next observation as proof of an RPM transition.
+            if(sameOrigin&&double.IsFinite(gap)&&gap>LogTimeline.MaximumContinuousGapSeconds)
+            {
+                FinishDrop();ClearPeaks();
+                result.Add(new LocalLogEvent(LocalLogEventKind.Gap,i,i,LogTimeline.Elapsed(data,i),gap));
+            }
+            else if(!sameOrigin||!LogTimeline.IsContinuous(data[i-1],current))
+            {FinishDrop();ClearPeaks();}
+            if(!FiniteRpm(current)){FinishDrop();ClearPeaks();continue;}
+            if(lowStart>=0)
+            {
+                if(current.Rpm<=baseline-Threshold(baseline))
+                {
+                    lowLast=i;lowCount++;minimum=Math.Min(minimum,current.Rpm);continue;
+                }
+                // Recovery ends one episode. Do not re-use an old peak to
+                // repeatedly label the same low plateau.
+                FinishDrop();ClearPeaks();AddPeak(i);continue;
+            }
+            while(head<tail&&LogTimeline.Difference(data[peaks[head]],current)>PeakWindowSeconds+Epsilon)head++;
+            if(head<tail)
+            {
+                double peak=data[peaks[head]].Rpm;
+                if(peak>=MinimumPeakRpm&&current.Rpm<=peak-Threshold(peak))
+                {lowStart=lowLast=i;lowCount=1;baseline=peak;minimum=current.Rpm;continue;}
+            }
+            AddPeak(i);
+        }
+        FinishDrop();
+        return result.AsReadOnly();
+    }
+}

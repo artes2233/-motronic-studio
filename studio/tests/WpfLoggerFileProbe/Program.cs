@@ -65,6 +65,42 @@ Check(LogTimeline.PlaybackBounds(Array.Empty<TelemetryFrame>())==(-1,-1)&&
     LogTimeline.PlaybackBounds(new[]{a[0]})==(0,0),"empty and single-frame playback spans");
 Check(LogTimeline.PlaybackIndexAtOrBefore(a,0,2,double.PositiveInfinity)==-1,"nonfinite playback position rejected");
 
+// Event observations are derived only from existing local finite samples.
+// They are not DTCs, and a real timestamp gap never implies a drop.
+TelemetryFrame E(double seconds,double rpm)=>Frame(seconds,seconds,rpm);
+var eventGap=LogEventAnalysis.Find(new[]{E(0,1000),E(.1,1000),E(.8,900),E(.9,900)});
+Check(eventGap.Count==1&&eventGap[0].Kind==LocalLogEventKind.Gap&&eventGap[0].SampleIndex==2&&
+    Near(eventGap[0].ElapsedSeconds,.8)&&Near(eventGap[0].DurationSeconds,.7),"real long gap points to first actual frame after it");
+Check(LogEventAnalysis.Find(new[]{E(0,1000),E(.5,1000)}).Count==0,"exact adjacency threshold remains continuous");
+var eventFrames=new[]{E(0,1000),E(.1,1050),E(.2,800),E(.3,790),E(.4,760),E(.5,1050),E(1.2,1050)};
+var observations=LogEventAnalysis.Find(eventFrames);
+Check(observations.Count==2&&observations[0].Kind==LocalLogEventKind.RpmDrop&&
+    observations[0].SampleIndex==2&&observations[0].LastIndex==4&&
+    Near(observations[0].DurationSeconds,.2)&&observations[0].BaselineRpm==1050&&observations[0].MinimumRpm==760&&
+    observations[1].Kind==LocalLogEventKind.Gap&&observations[1].SampleIndex==6,
+    "one sustained low episode and later real gap remain ordered independent observations");
+Check(LogEventAnalysis.Find(new[]{E(0,1100),E(.1,750),E(.2,740),E(.3,1100)}).Count==0,
+    "two-sample RPM transient is not a sustained observation");
+Check(LogEventAnalysis.Find(new[]{E(0,1100),E(.1,750),E(.15,740),E(.19,730)}).Count==0,
+    "three briefly low samples do not satisfy minimum duration");
+var brokenDrop=LogEventAnalysis.Find(new[]{E(0,1100),E(.1,750),E(.2,740),E(.9,720),E(1,710)});
+Check(brokenDrop.Count==1&&brokenDrop[0].Kind==LocalLogEventKind.Gap,
+    "drop candidate cannot cross a real timestamp gap");
+Check(LogEventAnalysis.Find(new[]{E(0,1100),E(.1,750),E(.2,double.NaN),E(.3,750),E(.4,740),E(.5,730)}).Count==0,
+    "missing RPM clears drop candidate without inferring another event");
+var mixedEventFrames=new[]{E(0,1100),E(.1,750) with{SourceTag="IMPORTED_MODEL",ModelTimeSeconds=null},
+    E(.2,740) with{SourceTag="IMPORTED_MODEL",ModelTimeSeconds=null},E(.3,730) with{SourceTag="IMPORTED_MODEL",ModelTimeSeconds=null}};
+Check(LogEventAnalysis.Find(mixedEventFrames).Count==0,"source change cannot create cross-origin RPM episode");
+Check(LogEventAnalysis.Find(new[]{E(0,1100),E(4,700) with{SourceTag="IMPORTED_MODEL",ModelTimeSeconds=null}}).Count==0,
+    "different observation origins cannot fabricate a timestamp gap");
+Check(LogEventAnalysis.Find(new[]{E(0,2000),E(.1,1750),E(.2,1740),E(.3,1730)}).Count==0,
+    "relative RPM threshold must also be satisfied");
+var plateau=LogEventAnalysis.Find(new[]{E(0,2000),E(.1,1700),E(.2,1660),E(.3,1650),E(.4,1640),E(.5,1630)});
+Check(plateau.Count==1&&plateau[0].Kind==LocalLogEventKind.RpmDrop&&plateau[0].SampleIndex==1&&
+    plateau[0].LastIndex==5&&plateau[0].MinimumRpm==1630,"ongoing low plateau counted once with actual lowest RPM");
+Check(LogEventAnalysis.Find(new[]{E(0,1100) with{SourceTag="OTHER"},E(.1,750),E(.2,740),E(.3,730)}).Count==0,
+    "unaccepted sample cannot serve as RPM baseline");
+
 var logger=new SessionLogger();var initialRun=Guid.NewGuid();
 Check(!logger.Start(),"capture without a host-owned local run token is refused");
 Check(logger.Start(modelRunId:initialRun),"first bound start");

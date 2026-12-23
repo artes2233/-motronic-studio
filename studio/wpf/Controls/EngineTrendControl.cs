@@ -8,20 +8,30 @@ using MotronicStudio.Wpf.Models;
 
 namespace MotronicStudio.Wpf.Controls;
 
-internal enum EngineTrendMode { Both, Rpm, Coolant }
+internal enum EngineTrendMode { Both, Rpm, Coolant, Thermal, Metal, Radiator, Thermostat }
 internal enum EngineTrendWindow { Available, Seconds10, Seconds20 }
+internal enum EngineTrendSeries { Rpm, Coolant, Metal, Radiator, Thermostat }
 
 // Draws only the already available local-model history supplied by MainWindow.
 // View selection never reads another source or acquires/advances new frames.
 public sealed class EngineTrendControl : FrameworkElement
 {
     internal const int MaxHistoryPoints = 240;
+    private readonly record struct SeriesPoint(double Time, double Value);
     private IReadOnlyList<EngineTrendPoint> _available = Array.Empty<EngineTrendPoint>();
     private IReadOnlyList<EngineTrendPoint> _points = Array.Empty<EngineTrendPoint>();
     internal EngineTrendMode ViewMode { get; private set; }
     internal EngineTrendWindow ViewWindow { get; private set; }
     internal int AvailablePointCount => _available.Count;
     internal int VisiblePointCount => _points.Count;
+    internal int VisibleDrawableCount
+    {
+        get
+        {
+            var series = SelectedSeries();
+            return _points.Count(point => series.Any(channel => Drawable(channel, Value(point, channel))));
+        }
+    }
 
     public EngineTrendControl() { ClipToBounds = true; }
 
@@ -69,76 +79,178 @@ public sealed class EngineTrendControl : FrameworkElement
         InvalidateVisual();
     }
 
+    private EngineTrendSeries[] SelectedSeries() => ViewMode switch
+    {
+        EngineTrendMode.Rpm => new[] { EngineTrendSeries.Rpm },
+        EngineTrendMode.Coolant => new[] { EngineTrendSeries.Coolant },
+        EngineTrendMode.Thermal => new[] { EngineTrendSeries.Coolant, EngineTrendSeries.Metal, EngineTrendSeries.Radiator },
+        EngineTrendMode.Metal => new[] { EngineTrendSeries.Metal },
+        EngineTrendMode.Radiator => new[] { EngineTrendSeries.Radiator },
+        EngineTrendMode.Thermostat => new[] { EngineTrendSeries.Thermostat },
+        _ => new[] { EngineTrendSeries.Rpm, EngineTrendSeries.Coolant }
+    };
+
+    private static double? Value(EngineTrendPoint point, EngineTrendSeries series) => series switch
+    {
+        EngineTrendSeries.Rpm => point.Rpm,
+        EngineTrendSeries.Coolant => point.CoolantC,
+        EngineTrendSeries.Metal => point.MetalC,
+        EngineTrendSeries.Radiator => point.RadiatorC,
+        EngineTrendSeries.Thermostat => point.ThermostatOpenPct,
+        _ => null
+    };
+
+    private static bool Temperature(EngineTrendSeries series) => series is
+        EngineTrendSeries.Coolant or EngineTrendSeries.Metal or EngineTrendSeries.Radiator;
+
+    // Finite plotting bounds are numeric display guards, not calibration limits.
+    private static bool Drawable(EngineTrendSeries series, double? candidate) =>
+        candidate is double value && double.IsFinite(value) && (series switch
+        {
+            EngineTrendSeries.Rpm => value >= 0 && value <= 1e6,
+            EngineTrendSeries.Thermostat => value >= 0 && value <= 100,
+            _ => Temperature(series) && Math.Abs(value) <= 1e6
+        });
+
+    internal bool HasVisibleValues(EngineTrendSeries series) =>
+        _points.Any(point => Drawable(series, Value(point, series)));
+
+    // Renderer and test share this exact split: no line may bridge absent
+    // channel values, invalid numbers or a gap in accepted model history.
+    private List<List<SeriesPoint>> SplitSeries(EngineTrendSeries series)
+    {
+        var runs = new List<List<SeriesPoint>>();
+        List<SeriesPoint>? run = null;
+        foreach (var point in _points)
+        {
+            var value = Value(point, series);
+            if (!Drawable(series, value)) { run = null; continue; }
+            double gap = run is { Count: > 0 } ? point.ModelTimeSeconds - run[^1].Time : 0;
+            if (run == null || gap <= 0 || gap > 0.5)
+            {
+                run = new List<SeriesPoint>();
+                runs.Add(run);
+            }
+            run.Add(new SeriesPoint(point.ModelTimeSeconds, value!.Value));
+        }
+        return runs;
+    }
+
+    internal int VisibleRunCount(EngineTrendSeries series) => SplitSeries(series).Count;
+
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
         double w = ActualWidth, h = ActualHeight;
         if (w <= 0 || h <= 0) return;
-        var bg = new SolidColorBrush(Color.FromRgb(20, 35, 31));
+        var bg = new SolidColorBrush(Color.FromRgb(11, 15, 20));
         dc.DrawRoundedRectangle(bg, null, new Rect(0, 0, w, h), 8, 8);
         if (w < 160 || h < 90) return;
 
-        const double left = 53, right = 51, top = 20, bottom = 28;
+        const double left = 53, right = 58, top = 20, bottom = 28;
         double pw = w - left - right, ph = h - top - bottom;
-        var rpmBrush = new SolidColorBrush(Color.FromRgb(104, 222, 196));
+        var rpmBrush = new SolidColorBrush(Color.FromRgb(85, 194, 216));
         var coolantBrush = new SolidColorBrush(Color.FromRgb(246, 190, 101));
-        var gridPen = new Pen(new SolidColorBrush(Color.FromRgb(53, 74, 67)), 1);
-        var muted = new SolidColorBrush(Color.FromRgb(184, 201, 193));
+        var metalBrush = new SolidColorBrush(Color.FromRgb(255, 133, 149));
+        var radiatorBrush = new SolidColorBrush(Color.FromRgb(143, 191, 255));
+        var thermostatBrush = new SolidColorBrush(Color.FromRgb(196, 181, 253));
+        var gridPen = new Pen(new SolidColorBrush(Color.FromRgb(56, 71, 84)), 1);
+        var muted = new SolidColorBrush(Color.FromRgb(169, 184, 199));
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         FormattedText Label(string text, Brush color) => new(text, CultureInfo.CurrentCulture,
             System.Windows.FlowDirection.LeftToRight, new Typeface("Consolas"), 10, color, dpi);
-        if (_points.Count < 2)
+        if (_points.Count < 2 || VisibleDrawableCount == 0)
         {
-            var label = Label(_points.Count == 0 ? "Нет кадров MODEL" : "Ожидание следующего кадра", muted);
-            dc.DrawText(label, new Point((w - label.Width) / 2, (h - label.Height) / 2));
+            string message = _points.Count == 0 ? "Нет кадров MODEL" :
+                VisibleDrawableCount == 0 ? "Нет значений выбранного ряда" : "Ожидание следующего кадра";
+            var label = Label(message, muted);
+            dc.DrawText(label, new Point(Math.Max(2, (w - label.Width) / 2), (h - label.Height) / 2));
             return;
         }
+
         double start = _points[0].ModelTimeSeconds;
-        double Elapsed(EngineTrendPoint p) => Math.Max(0, p.ModelTimeSeconds - start);
-        double duration = Math.Max(0.001, _points.Max(Elapsed));
-        bool showRpm = ViewMode is EngineTrendMode.Both or EngineTrendMode.Rpm;
-        bool showCoolant = ViewMode is EngineTrendMode.Both or EngineTrendMode.Coolant;
-        // Finite plotting bound is a numeric display guard, not a calibration limit.
-        static bool RpmDrawable(double n) => double.IsFinite(n) && n >= 0 && n <= 1e6;
-        static bool CoolantDrawable(double n) => double.IsFinite(n) && Math.Abs(n) <= 1e6;
-        double maxRpm = Math.Max(7000, _points.Where(p => RpmDrawable(p.Rpm)).Select(p => p.Rpm).DefaultIfEmpty(7000).Max());
-        double minCoolant = Math.Min(-20, _points.Where(p => CoolantDrawable(p.CoolantC)).Select(p => p.CoolantC).DefaultIfEmpty(-20).Min());
-        double maxCoolant = Math.Max(120, _points.Where(p => CoolantDrawable(p.CoolantC)).Select(p => p.CoolantC).DefaultIfEmpty(120).Max());
+        double duration = Math.Max(0.001, _points[^1].ModelTimeSeconds - start);
+        var selected = SelectedSeries();
+        bool showRpm = selected.Contains(EngineTrendSeries.Rpm);
+        bool showTemperature = selected.Any(Temperature);
+        bool showThermostat = selected.Contains(EngineTrendSeries.Thermostat);
+        double maxRpm = Math.Max(7000, _points.Where(p => Drawable(EngineTrendSeries.Rpm, p.Rpm)).Select(p => p.Rpm).DefaultIfEmpty(7000).Max());
+        double minTemp = -20, maxTemp = 120;
+        foreach (var point in _points)
+            foreach (var series in selected)
+            {
+                var value = Value(point, series);
+                if (Temperature(series) && Drawable(series, value))
+                {
+                    minTemp = Math.Min(minTemp, value!.Value);
+                    maxTemp = Math.Max(maxTemp, value.Value);
+                }
+            }
+        // The three temperatures share one °C scale. Thermostat position has its
+        // own percent mode; it must never be plotted against a temperature axis.
         for (int i = 0; i <= 4; i++)
         {
             double fraction = i / 4.0, y = top + ph * (1 - fraction);
             dc.DrawLine(gridPen, new Point(left, y), new Point(w - right, y));
-            var a = Label($"{fraction * maxRpm:0}", rpmBrush);
-            var b = Label($"{minCoolant + fraction * (maxCoolant-minCoolant):0}°", coolantBrush);
-            if (showRpm) dc.DrawText(a, new Point(left - a.Width - 7, y - a.Height / 2));
-            if (showCoolant) dc.DrawText(b, new Point(w - right + 7, y - b.Height / 2));
-
+            var rpm = Label($"{fraction * maxRpm:0}", rpmBrush);
+            if (showRpm) dc.DrawText(rpm, new Point(left - rpm.Width - 7, y - rpm.Height / 2));
+            if (showTemperature || showThermostat)
+            {
+                var axis = showThermostat ? Label($"{100 * fraction:0}%", thermostatBrush) :
+                    Label($"{minTemp + fraction * (maxTemp-minTemp):0}°C", muted);
+                dc.DrawText(axis, new Point(w - right + 7, y - axis.Height / 2));
+            }
             double x = left + pw * fraction;
             dc.DrawLine(gridPen, new Point(x, top), new Point(x, h - bottom));
-            var time = Label($"{start + fraction * duration:0.0}с", muted);
+            var time = Label($"{start + fraction * duration:0.0} с", muted);
             dc.DrawText(time, new Point(x - time.Width / 2, h - bottom + 7));
         }
-        void Draw(Func<EngineTrendPoint,double> select, Func<double,bool> drawable, double min, double max, Brush brush)
+
+        Brush BrushFor(EngineTrendSeries series) => series switch
         {
-            var geometry = new StreamGeometry();
-            using (var ctx = geometry.Open())
+            EngineTrendSeries.Rpm => rpmBrush,
+            EngineTrendSeries.Coolant => coolantBrush,
+            EngineTrendSeries.Metal => metalBrush,
+            EngineTrendSeries.Radiator => radiatorBrush,
+            _ => thermostatBrush
+        };
+        Point Position(SeriesPoint point, double min, double max) =>
+            new(left + pw * (point.Time - start) / duration,
+                top + ph * (1 - Math.Clamp((point.Value - min) / (max - min), 0, 1)));
+
+        foreach (var series in selected)
+        {
+            (double min, double max) = series switch
             {
-                bool open = false;
-                for (int i = 0; i < _points.Count; i++)
+                EngineTrendSeries.Rpm => (0, maxRpm),
+                EngineTrendSeries.Thermostat => (0, 100),
+                _ => (minTemp, maxTemp)
+            };
+            var brush = BrushFor(series);
+            var pen = new Pen(brush, 2) { DashStyle = series switch
+            {
+                EngineTrendSeries.Metal => DashStyles.Dash,
+                EngineTrendSeries.Radiator => DashStyles.DashDot,
+                _ => DashStyles.Solid
+            }};
+            foreach (var run in SplitSeries(series))
+            {
+                var first = Position(run[0], min, max);
+                if (run.Count == 1)
                 {
-                    double value = select(_points[i]);
-                    if (!double.IsFinite(value) || !drawable(value)) { open = false; continue; }
-                    double gap = i > 0 ? _points[i].ModelTimeSeconds - _points[i-1].ModelTimeSeconds : 0;
-                    var xy = new Point(left + pw * Elapsed(_points[i]) / duration,
-                        top + ph * (1 - Math.Clamp((value-min)/(max-min), 0, 1)));
-                    if (!open || gap <= 0 || gap > 0.5) ctx.BeginFigure(xy, false, false);
-                    else ctx.LineTo(xy, true, false);
-                    open = true;
+                    // A discrete accepted point is actual local data, not an
+                    // interpolated link over the missing interval.
+                    dc.DrawEllipse(brush, null, first, 2.2, 2.2);
+                    continue;
                 }
+                var geometry = new StreamGeometry();
+                using (var ctx = geometry.Open())
+                {
+                    ctx.BeginFigure(first, false, false);
+                    for (int i = 1; i < run.Count; i++) ctx.LineTo(Position(run[i], min, max), true, false);
+                }
+                dc.DrawGeometry(null, pen, geometry);
             }
-            dc.DrawGeometry(null, new Pen(brush, 2), geometry);
         }
-        if (showRpm) Draw(p => p.Rpm, RpmDrawable, 0, maxRpm, rpmBrush);
-        if (showCoolant) Draw(p => p.CoolantC, CoolantDrawable, minCoolant, maxCoolant, coolantBrush);
     }
 }
