@@ -6,12 +6,14 @@ on:
     paths:
       - 'studio/wpf/**'
       - 'studio/tests/**'
+      - 'studio/wpf-tests/**'
       - '.github/workflows/motronic-wpf.yml'
   pull_request:
     branches: [ main ]
     paths:
       - 'studio/wpf/**'
       - 'studio/tests/**'
+      - 'studio/wpf-tests/**'
       - '.github/workflows/motronic-wpf.yml'
   workflow_dispatch:
 
@@ -66,8 +68,15 @@ jobs:
 
       - name: Publish WPF (net8, exact source)
         run: |
+          if (Test-Path -LiteralPath publish) { throw "Publish directory already exists; expected a clean isolated CI checkout" }
           dotnet publish MotronicStudio.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:InformationalVersion="2.0+$env:GITHUB_SHA" -p:IncludeSourceRevisionInInformationalVersion=false -o publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = 'publish/MotronicStudio.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Publish did not produce MotronicStudio.exe" }
+          $exeFile = Get-Item -LiteralPath $exe -ErrorAction Stop
+          if ($exeFile.Length -le 0) { throw "Published MotronicStudio.exe is empty" }
+          $exeSha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+          if ($exeSha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid executable SHA-256" }
           @(
             'Motronic Studio 2.0 WPF',
             "commit=$env:GITHUB_SHA",
@@ -77,6 +86,14 @@ jobs:
             'framework=net8.0-windows',
             'runtime=win-x64',
             'self-contained=true',
+            'exe=MotronicStudio.exe',
+            "exe-bytes=$($exeFile.Length)",
+            "exe-sha256=$exeSha256",
+            'windows-build=PASS (net8.0-windows win-x64 self-contained publish)',
+            'windows-runtime=NOT_RUN (published executable not launched; visible windows and OS input not tested)',
+            'linux-native-virtual-ecu=NOT_RUN',
+            'physical-vehicle=NOT_USED',
+            'virtual-source=UNAVAILABLE (no qualified live provider implemented in production WPF)',
             'qa=isolated WPF measure/handlers + pure MODEL clock + pure logger files + curve axis + named session contract fixtures + production WPF MODEL controls/handlers',
             'qa-limit=displayed Window/ContentRendered/OS input NOT_RUN; full MainWindow and external source acceptance NOT_RUN'
           ) | Set-Content -Path publish/BUILD_INFO.txt -Encoding utf8

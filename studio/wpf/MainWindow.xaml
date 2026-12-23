@@ -35,11 +35,11 @@
                         </StackPanel>
                     </StackPanel>
                     <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,2,0,0">
-                    <ComboBox x:Name="SourceCombo" Width="218" Margin="0,0,6,4" SelectionChanged="SourceCombo_SelectionChanged" SelectedIndex="0" ToolTip="MODEL — локальная модель. Остальные варианты не получают общие данные двигателя: приборы и текущая запись недоступны. Диагностика отдельно.">
-                        <ComboBoxItem Tag="MODEL" Content="MODEL · M50B25"/>
-                        <ComboBoxItem Tag="KW71" Content="KW71 · режим чтения"/>
-                        <ComboBoxItem Tag="ZEROCAL" Content="Zero Cal · режим UI"/>
-                        <ComboBoxItem Tag="VIRTUAL" Content="Виртуальный 7951 · UNAVAILABLE"/>
+                    <ComboBox x:Name="SourceCombo" Width="254" Margin="0,0,6,4" SelectionChanged="SourceCombo_SelectionChanged" SelectedIndex="0" ToolTip="PLANT_ONLY — локальная модель. Выбор внешнего режима сам по себе не означает наличие кадра: приборы и текущая запись недоступны, пока нет подтверждённого общего источника.">
+                        <ComboBoxItem Tag="MODEL" Content="PLANT_ONLY · M50B25"/>
+                        <ComboBoxItem Tag="KW71" Content="HW_KW71 · выбор источника"/>
+                        <ComboBoxItem Tag="ZEROCAL" Content="ZERO_CAL_UI · выбор режима"/>
+                        <ComboBoxItem Tag="VIRTUAL" Content="VIRTUAL_7951_12MHZ · выбор"/>
                     </ComboBox>
                     <Button x:Name="RamSyncBtn" Content="Черновик: 0Δ" Style="{StaticResource DarkBtn}" Margin="0,0,6,4"
                             IsEnabled="False" ToolTipService.ShowOnDisabled="True"
@@ -393,8 +393,9 @@
                 <Button x:Name="LayoutButton" Content="Панели ▾" AutomationProperties.Name="Настроить раскладку панелей"
                         Style="{StaticResource DarkBtn}" Padding="7,2" Margin="0,0,8,0"/>
                 <TextBlock x:Name="GaugeOrigin" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold"
-                           Foreground="{StaticResource TextBrush}" Text="Приборы: модель · не измерение автомобиля"
-                           ToolTip="Приборы показывают только выбранный источник. Подтверждённый общий виртуальный источник пока не подключён."/>
+                           Foreground="{StaticResource MutedBrush}" MaxWidth="625" TextTrimming="CharacterEllipsis"
+                           Text="Приборы · Выбран PLANT_ONLY · кадр UNAVAILABLE"
+                           ToolTip="Выбранный источник не является доказательством полученного кадра."/>
                 <TextBlock x:Name="LayoutStatus" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
                            TextTrimming="CharacterEllipsis" Text="Раскладка: Карты"/>
             </DockPanel>

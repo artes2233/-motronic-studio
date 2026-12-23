@@ -56,7 +56,7 @@ public partial class MainWindow : Window
         if(_logger.Count>0&&_logger.RecordedModelRunId.HasValue&&_logger.RecordedModelRunId!=_localModelRunId)
             capture+=" (предыдущая локальная история)";
         if(IsModelSource&&!_running)capture+=" · модель на паузе";
-        LogRecText.Text=$"{LogViewPresentation.Label(CurrentLogOrigin)}: {DisplayedLog.Count} кадров · {capture} · B: импорт {_logB.Count} кадров";
+        LogRecText.Text=$"{LogViewPresentation.Label(CurrentLogOrigin)}: {DisplayedLog.Count} кадров · {capture} · B: IMPORTED_LOG {_logB.Count} кадров";
         if(!string.IsNullOrWhiteSpace(notice))LogRecText.Text+=" · "+notice;
     }
 
@@ -147,7 +147,7 @@ public partial class MainWindow : Window
             {
                 var pt = frames[idx];
                 var elapsed = LogTimeline.Elapsed(frames, idx);
-                LogCursorText.Text = $"{LogViewPresentation.Label(LogViewer.AOrigin)} · {pt.SourceTag} · {elapsed:F2} с · RPM {pt.Rpm:0} · Нагрузка {pt.LoadMs:F2} · AFR {pt.Afr:F2} · УОЗ {pt.IgnDeg:F1}°";
+                LogCursorText.Text = $"{LogViewPresentation.Label(LogViewer.AOrigin)} · {elapsed:F2} с · RPM {pt.Rpm:0} · Нагрузка {pt.LoadMs:F2} · AFR {pt.Afr:F2} · УОЗ {pt.IgnDeg:F1}°";
             }
             else LogCursorText.Text = "";
         };
@@ -402,6 +402,18 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RefreshGaugeEvidence()
+    {
+        var mode = (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string;
+        // The source selector is never evidence of a received frame.
+        bool accepted = IsModelSource && _hasModelFrame && LogViewPresentation.IsCurrentSample(_lastFrame);
+        if (!accepted)
+            foreach (var gauge in _gaugeValues) gauge.Text = "—";
+        GaugeOrigin.Text = "Приборы · " + FrameEvidencePresentation.Describe(mode, accepted, _running);
+        GaugeOrigin.ToolTip = GaugeOrigin.Text + "\nPLANT_ONLY — расчёт локальной модели; не данные ЭБУ. Импорт и записи доступны отдельно в логгере.";
+        GaugeOrigin.Foreground = (Brush)FindResource(accepted ? "EmeraldBrush" : "AmberBrush");
+    }
+
     private void RejectLocalModelFrame(string reason)
     {
         EndLocalLogHistory();
@@ -411,8 +423,8 @@ public partial class MainWindow : Window
         _atRunning=false;
         AtToggleBtn.Content="Старт AutoTune";
         foreach(var gauge in _gaugeValues)gauge.Text="—";
-        PlantStateText.Text="MODEL · UNAVAILABLE · "+reason;
-        GaugeOrigin.Text="Приборы: MODEL · нет пригодного локального кадра";
+        PlantStateText.Text="UNAVAILABLE · локальная модель · "+reason;
+        RefreshGaugeEvidence();
         RecLogBtn.Content="● Начать запись MODEL";
         RefreshLogPresentation(reason);
         RefreshSurfaceTrace();
@@ -431,7 +443,8 @@ public partial class MainWindow : Window
         {RejectLocalModelFrame("неподтверждённый локальный кадр или порядок модельного времени");return;}
         _lastFrame=frame;
         _hasModelFrame = true;
-        PlantStateText.Text = $"MODEL · РХХ {_plant.IacvPct:0}% · Момент {_plant.TorqueNm:0} Н·м · Вент. {(_plant.FanOn ? "ВКЛ" : "выкл")}";
+        RefreshGaugeEvidence();
+        PlantStateText.Text = $"PLANT_ONLY · РХХ {_plant.IacvPct:0}% · Момент {_plant.TorqueNm:0} Н·м · Вент. {(_plant.FanOn ? "ВКЛ" : "выкл")}";
         _log.Add(_lastFrame);
         if (_log.Count > 240) _log.RemoveAt(0);
         bool stoppedThisTick=false;
@@ -774,7 +787,6 @@ public partial class MainWindow : Window
             _hasModelFrame = false;
             foreach (var gauge in _gaugeValues) gauge.Text = "—";
             PlantStateText.Text = "UNAVAILABLE · общий источник двигателя не подключён";
-            GaugeOrigin.Text = "Приборы: UNAVAILABLE · нет данных источника";
             PlayPauseBtn.Content = "Модель отключена";
             _atRunning = false;
             AtToggleBtn.Content = "Старт AutoTune";
@@ -792,13 +804,12 @@ public partial class MainWindow : Window
         }
         else
         {
-            GaugeOrigin.Text = _running ? "Приборы: MODEL · локальная модель" :
-                _hasModelFrame ? "Приборы: MODEL · пауза, последний кадр" : "Приборы: MODEL · пауза, нет кадра";
-            PlantStateText.Text = !_running ? (_hasModelFrame ? "MODEL · пауза, последний кадр" : "MODEL · пауза, нет кадра") :
-                _hasModelFrame ? PlantStateText.Text : "MODEL · ожидание нового кадра";
+            PlantStateText.Text = !_running ? (_hasModelFrame ? "PLANT_ONLY · пауза, последний кадр" : "UNAVAILABLE · модель на паузе, нет кадра") :
+                _hasModelFrame ? PlantStateText.Text : "UNAVAILABLE · ожидание кадра PLANT_ONLY";
             PlayPauseBtn.Content = _running ? "⏸ Пауза MODEL" : "▶ Пуск MODEL";
             // Do not silently resume a prior recording or AutoTune after a source change.
         }
+        RefreshGaugeEvidence();
         RefreshLogPresentation();
         RefreshSurfaceTrace();
         RefreshLogView(resetCursor:true);
@@ -816,10 +827,9 @@ public partial class MainWindow : Window
         if (!_running) StopStarterHold();
         StarterBtn.IsEnabled = _running;
         PlayPauseBtn.Content = _running ? "⏸ Пауза MODEL" : "▶ Пуск MODEL";
-        GaugeOrigin.Text = _running ? "Приборы: MODEL · локальная модель" :
-            _hasModelFrame ? "Приборы: MODEL · пауза, последний кадр" : "Приборы: MODEL · пауза, нет кадра";
-        PlantStateText.Text = _running ? "MODEL · ожидание нового кадра" :
-            _hasModelFrame ? "MODEL · пауза, последний кадр" : "MODEL · пауза, нет кадра";
+        RefreshGaugeEvidence();
+        PlantStateText.Text = _running ? (_hasModelFrame ? "PLANT_ONLY · последний кадр, ожидание следующего" : "UNAVAILABLE · ожидание кадра PLANT_ONLY") :
+            _hasModelFrame ? "PLANT_ONLY · пауза, последний кадр" : "UNAVAILABLE · модель на паузе, нет кадра";
         RefreshLogPresentation();
         RefreshEngineWindow();
     }
@@ -1234,8 +1244,8 @@ public partial class MainWindow : Window
         RefreshLogPresentation("Начата новая локальная история MODEL; импорт и предыдущая запись сохранены");
         _hasModelFrame = false;
         foreach (var gauge in _gaugeValues) gauge.Text = "—";
-        PlantStateText.Text = _running ? "MODEL · ожидание нового кадра" : "MODEL · пауза, нет кадра";
-        GaugeOrigin.Text = _running ? "Приборы: MODEL · локальная модель" : "Приборы: MODEL · пауза, нет кадра";
+        PlantStateText.Text = _running ? "UNAVAILABLE · ожидание кадра PLANT_ONLY" : "UNAVAILABLE · модель на паузе, нет кадра";
+        RefreshGaugeEvidence();
         PedalSlider.Value = 0;
         LoadSlider.Value = 0;
         IgnBtn.Content = "Зажигание: ВКЛ";

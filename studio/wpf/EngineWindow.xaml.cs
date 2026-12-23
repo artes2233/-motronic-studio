@@ -29,15 +29,6 @@ public partial class EngineWindow : Window
     private static string Format(double? value, string format, string unit = "") =>
         value is double n && double.IsFinite(n) ? n.ToString(format, CultureInfo.CurrentCulture) + unit : "—";
 
-    private static string UnavailableOrigin(string? selected) => "UNAVAILABLE · общий источник не подключён" +
-        (selected switch
-        {
-            "VIRTUAL" => " · выбран VIRTUAL 7951",
-            "KW71" => " · выбран режим KW71",
-            "ZEROCAL" => " · выбран Zero Cal UI",
-            _ => ""
-        });
-
     private static string PhaseCaption(EngineCockpitObservation? observation) => observation?.Phase switch
     {
         EngineCockpitPhase.Stopped => "двигатель остановлен",
@@ -68,15 +59,17 @@ public partial class EngineWindow : Window
                 frame = null;
             var observed = frame?.ModelTimeSeconds is double frameClock && s.Observation is { } observation &&
                 observation.ModelTimeSeconds == frameClock ? observation : null;
-            OriginText.Text = _modelAvailable ? "MODEL · локальная модель (не ЭБУ)" : UnavailableOrigin(s.SelectedSourceMode);
-            OriginText.Foreground = (System.Windows.Media.Brush)FindResource(_modelAvailable ? "EmeraldBrush" : "AmberBrush");
-            EngineStateText.Text = !_modelAvailable ? "Нет текущих данных двигателя"
+            // The selected source and the accepted frame are separate pieces of evidence.
+            var selectedMode = s.SelectedSourceMode ?? (_modelAvailable ? "MODEL" : null);
+            OriginText.Text = FrameEvidencePresentation.Describe(selectedMode, frame is not null, s.Advancing);
+            OriginText.Foreground = (System.Windows.Media.Brush)FindResource(frame is not null ? "EmeraldBrush" : "AmberBrush");
+            EngineStateText.Text = !_modelAvailable ? "Нет текущих данных: общий источник не подключён"
                 : frame is null ? (s.Advancing ? "MODEL · ожидание нового кадра" : "Пауза MODEL · нет кадра")
-                : !s.Advancing ? "Пауза MODEL · последний кадр: " + PhaseCaption(observed)
-                : "MODEL · " + PhaseCaption(observed);
+                : !s.Advancing ? "Пауза MODEL · последний кадр PLANT_ONLY: " + PhaseCaption(observed)
+                : "PLANT_ONLY · " + PhaseCaption(observed);
             FrameTimeText.Text = frame is TelemetryFrame t ? "Время модели: " + Format(t.ModelTimeSeconds, "0.000", " с") : "";
             RpmText.Text = Format(frame?.Rpm, "0");
-            IdleTargetText.Text = "Цель ХХ MODEL: " + Format(observed?.IdleTargetRpm, "0", " об/мин");
+            IdleTargetText.Text = "Цель ХХ PLANT_ONLY: " + Format(observed?.IdleTargetRpm, "0", " об/мин");
             IdleControlText.Text = observed is null ? "Регулятор ХХ: —" :
                 "Регулятор ХХ: " + (observed.IdleControlActive ? "активен" : "неактивен") +
                 (observed.IacvLimited ? " · РХХ на ограничении" : "");

@@ -76,6 +76,25 @@ internal static class Program
 
     private static void VerifyEngineControls()
     {
+        // A selection and actual evidence are independent; external requests
+        // are unavailable even if a stale local-frame flag is accidentally supplied.
+        foreach (var (mode, selected) in new (string?, string)[] {
+            ("MODEL", "PLANT_ONLY"), ("VIRTUAL", "VIRTUAL_7951_12MHZ"),
+            ("KW71", "HW_KW71"), ("ZEROCAL", "ZERO_CAL_UI"), (null, "UNKNOWN")
+        })
+        {
+            Check(FrameEvidencePresentation.SelectedCategory(mode) == selected &&
+                  FrameEvidencePresentation.ActualCategory(mode, false) == "UNAVAILABLE", "selector alone has no frame: " + selected);
+            Check(FrameEvidencePresentation.ActualCategory(mode, true) == (mode == "MODEL" ? "PLANT_ONLY" : "UNAVAILABLE"),
+                "accepted local flag cannot establish external evidence: " + selected);
+        }
+        Check(FrameEvidencePresentation.Describe("MODEL", true, false).Contains("пауза, последний кадр") &&
+              FrameEvidencePresentation.Describe("MODEL", false, true).Contains("кадр UNAVAILABLE"),
+              "main/cockpit common label distinguishes a paused prior frame from absence");
+        Check(LogViewPresentation.Label(LogViewOrigin.ImportedA).Contains("IMPORTED_LOG") &&
+              LogViewPresentation.Label(LogViewOrigin.SavedModel).Contains("RECORDED_PLANT_ONLY") &&
+              LogViewPresentation.Label(LogViewOrigin.CurrentModel).Contains("текущий MODEL"),
+              "imported, recorded and current log labels remain distinct");
         int ignition = 0, advances = 0, cold = 0, starter = 0, pedalCalls = 0, brakeCalls = 0;
         int coolantCalls = 0, ambientCalls = 0;
         double pedal = -1, brake = -1, coolant = double.NaN, ambient = double.NaN;
@@ -117,7 +136,7 @@ internal static class Program
             if (_layoutOnly) MeasureContent(view, "updated engine view"); else view.UpdateLayout();
             Check(panel.IsEnabled, "local MODEL actions available");
             Check(Find<TextBlock>(view, "RpmText").Text == "800", "current MODEL RPM");
-            Check(Find<TextBlock>(view, "OriginText").Text.Contains("MODEL"), "MODEL origin label");
+            Check(Find<TextBlock>(view, "OriginText").Text.Contains("Выбран PLANT_ONLY · кадр PLANT_ONLY"), "accepted local MODEL has explicit PLANT_ONLY evidence");
             Check(Eq(pedalControl.Value, 5) && Eq(brakeControl.Value, 9), "owner state reaches controls");
             Check(Eq(resetCoolant.Value, 22) && Eq(resetAmbient.Value, 22), "owner pending temperatures reach local controls");
             Check(Find<TextBlock>(view, "FrameTimeText").Text.Contains("0.000", StringComparison.Ordinal), "frame time displays model clock");
@@ -157,12 +176,21 @@ internal static class Program
             view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed with { ConstraintTorqueNm = double.NaN } }, trend);
             Check(Label("ConstraintTorqueText") == "—", "non-finite optional component is unavailable");
             view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Frame = Frame(0, 800, source: "DEMO"), Observation = observed }, trend);
-            Check(Label("RpmText") == "—" && Label("TorqueText") == "—" && Label("IdleTargetText").EndsWith("—"),
+            Check(Label("RpmText") == "—" && Label("TorqueText") == "—" && Label("IdleTargetText").EndsWith("—") &&
+                  Label("OriginText").Contains("Выбран PLANT_ONLY · кадр UNAVAILABLE"),
                 "foreign frame cannot provide current local model values");
             view.ApplySnapshot(sample with { IsModelSource = false, SelectedSourceMode = "VIRTUAL", Observation = observed }, trend);
-            Check(!panel.IsEnabled && Label("OriginText").Contains("UNAVAILABLE") && Label("OriginText").Contains("VIRTUAL") &&
+            Check(!panel.IsEnabled && Label("OriginText").Contains("Выбран VIRTUAL_7951_12MHZ · кадр UNAVAILABLE") &&
                   Label("RpmText") == "—" && Label("TorqueText") == "—" && Label("IdleTargetText").EndsWith("—"),
                 "unqualified virtual selector clears model values and disables local model actions");
+            view.ApplySnapshot(sample with { IsModelSource = false, SelectedSourceMode = "KW71", Observation = observed }, trend);
+            Check(!panel.IsEnabled && Label("OriginText").Contains("Выбран HW_KW71 · кадр UNAVAILABLE") &&
+                  Label("RpmText") == "—" && Label("TorqueText") == "—" && Label("IdleTargetText").EndsWith("—"),
+                "hardware selection cannot relabel a stale local sample as hardware evidence");
+            view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Frame = null, Observation = observed }, trend);
+            Check(panel.IsEnabled && Label("OriginText").Contains("Выбран PLANT_ONLY · кадр UNAVAILABLE") &&
+                  Label("RpmText") == "—" && Label("TorqueText") == "—",
+                "return to local mode without a new frame remains unavailable");
             view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed }, trend);
             Check(pedalCalls == 0 && brakeCalls == 0 && coolantCalls == 0 && ambientCalls == 0,
                 "phase and source presentation changes never issue local input callbacks");
@@ -197,7 +225,7 @@ internal static class Program
                   Find<TextBlock>(view, "ResetAmbientValueText").Text == "—" &&
                   !resetCoolant.IsEnabled && !resetAmbient.IsEnabled && !starterButton.IsEnabled,
                 "unavailable source clears pending labels and disables model actions");
-            Check(Find<TextBlock>(view, "OriginText").Text.StartsWith("UNAVAILABLE", StringComparison.Ordinal), "unavailable source label");
+            Check(Find<TextBlock>(view, "OriginText").Text.Contains("кадр UNAVAILABLE", StringComparison.Ordinal), "unavailable source label");
             // Raise a routed event directly to verify the handler guard, even without physical input.
             Click(ignitionButton, requireEnabled: false);
             Click(advanceButton, requireEnabled: false);

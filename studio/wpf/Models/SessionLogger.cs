@@ -44,10 +44,10 @@ internal static class LogViewPresentation
     internal static bool MatchesB(IReadOnlyList<TelemetryFrame> data)=>data.All(IsImported);
     internal static string Label(LogViewOrigin origin)=>origin switch
     {
-        LogViewOrigin.ImportedA=>"Импорт A · не текущая модель",
-        LogViewOrigin.CurrentModel=>"A · текущая локальная MODEL",
-        LogViewOrigin.RecordingModel=>"A · запись локальной MODEL включена",
-        LogViewOrigin.SavedModel=>"A · сохранённая запись MODEL",
+        LogViewOrigin.ImportedA=>"Импорт A · IMPORTED_LOG · не текущая модель",
+        LogViewOrigin.CurrentModel=>"A · PLANT_ONLY · текущий MODEL",
+        LogViewOrigin.RecordingModel=>"A · PLANT_ONLY · запись MODEL включена",
+        LogViewOrigin.SavedModel=>"A · RECORDED_PLANT_ONLY · сохранённая запись MODEL, не текущий кадр",
         _=>"A · UNAVAILABLE, текущих кадров нет"
     };
 }

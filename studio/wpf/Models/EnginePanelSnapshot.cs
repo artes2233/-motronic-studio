@@ -53,3 +53,31 @@ internal sealed record EnginePanelActions(
     Action ToggleAdvance);
 
 internal readonly record struct EngineTrendPoint(double ModelTimeSeconds, double Rpm, double CoolantC);
+
+// Display vocabulary only. Selecting a mode is not evidence of a frame.
+// Existing MODEL/other internal tags remain unchanged for compatibility.
+internal static class FrameEvidencePresentation
+{
+    internal static string SelectedCategory(string? mode) => mode switch
+    {
+        "MODEL" => "PLANT_ONLY",
+        "VIRTUAL" => "VIRTUAL_7951_12MHZ",
+        "KW71" => "HW_KW71",
+        "ZEROCAL" => "ZERO_CAL_UI",
+        _ => "UNKNOWN"
+    };
+
+    // No qualified virtual/hardware producer is connected to this presentation.
+    // Even an erroneous positive availability flag for an external selection is unavailable.
+    internal static string ActualCategory(string? mode, bool acceptedLocalFrame) =>
+        mode == "MODEL" && acceptedLocalFrame ? "PLANT_ONLY" : "UNAVAILABLE";
+
+    internal static string Describe(string? mode, bool acceptedLocalFrame, bool advancing)
+    {
+        var actual = ActualCategory(mode, acceptedLocalFrame);
+        string state = actual == "PLANT_ONLY"
+            ? (advancing ? "последний принятый кадр" : "пауза, последний кадр")
+            : (mode == "MODEL" && !advancing ? "пауза, нет кадра" : "нет подтверждённого кадра");
+        return $"Выбран {SelectedCategory(mode)} · кадр {actual} · {state}";
+    }
+}

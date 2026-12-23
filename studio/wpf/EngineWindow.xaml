@@ -39,7 +39,7 @@
                 </StackPanel>
                 <Border Grid.Column="1" CornerRadius="8" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="12" VerticalAlignment="Center" Margin="12,0,0,0" MaxWidth="335">
                     <StackPanel>
-                        <TextBlock x:Name="OriginText" Text="UNAVAILABLE" FontWeight="Bold" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="OriginText" Text="Выбран UNKNOWN · кадр UNAVAILABLE" FontWeight="Bold" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="EngineStateText" Text="Нет кадра" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                         <TextBlock x:Name="FrameTimeText" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,0"/>
                     </StackPanel>
@@ -54,10 +54,10 @@
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="ОБОРОТЫ · MODEL" Foreground="{StaticResource InstrumentMutedBrush}" FontWeight="SemiBold" FontSize="12"/>
+                                <TextBlock Text="ОБОРОТЫ · PLANT_ONLY" Foreground="{StaticResource InstrumentMutedBrush}" FontWeight="SemiBold" FontSize="12"/>
                                 <TextBlock x:Name="RpmText" Text="—" FontFamily="{StaticResource NumericFace}" FontSize="58" FontWeight="Bold" Foreground="White"/>
                                 <TextBlock Text="об/мин · текущий расчёт" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="12" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="IdleTargetText" Text="Цель ХХ MODEL: —" Foreground="White" FontFamily="{StaticResource NumericFace}" FontSize="13" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                <TextBlock x:Name="IdleTargetText" Text="Цель ХХ PLANT_ONLY: —" Foreground="White" FontFamily="{StaticResource NumericFace}" FontSize="13" TextWrapping="Wrap" Margin="0,5,0,0"/>
                                 <TextBlock x:Name="IdleControlText" Text="Регулятор ХХ: —" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="11" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,0,4,0">
@@ -69,7 +69,7 @@
                         </Grid>
                     </Border>
                     <UniformGrid Columns="3" Margin="0,0,-8,4">
-                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Итог вала MODEL" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="TorqueText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
+                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Итог вала PLANT_ONLY" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="TorqueText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
                         <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Нагрузка" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="LoadText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
                         <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="РХХ" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="IacText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
                         <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="AFR · расчёт" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="AfrText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
@@ -81,7 +81,7 @@
                     </UniformGrid>
                     <Border Style="{StaticResource EngineCard}" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="Баланс момента MODEL" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock Text="Баланс момента PLANT_ONLY" FontSize="17" FontWeight="SemiBold"/>
                             <TextBlock Text="Компоненты последнего шага локального расчёта. Потери и тормоз — величины сопротивления; ограничение имеет свой знак." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,10"/>
                             <UniformGrid Columns="2" Margin="0,0,-8,0">
                                 <Border Style="{StaticResource EngineCard}" Padding="8"><StackPanel><TextBlock Text="Сгорание" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="CombustionTorqueText" Text="—" Style="{StaticResource EngineValue}" FontSize="18"/></StackPanel></Border>
