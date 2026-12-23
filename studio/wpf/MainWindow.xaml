@@ -240,11 +240,11 @@
             <!-- VIEW 1: LOGGER & AUTOTUNE -->
             <Grid x:Name="ViewLog" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition x:Name="LogContentColumn" Width="*"/>
                     <ColumnDefinition x:Name="LogGripColumn" Width="6"/>
                     <ColumnDefinition x:Name="LogPanelColumn" Width="320" MinWidth="205" MaxWidth="540"/>
                 </Grid.ColumnDefinitions>
-                <DockPanel Grid.Column="0">
+                <DockPanel x:Name="LogChartPane" Grid.Column="0">
                     <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,6">
                         <DockPanel>
                             <TextBlock Text="A — сплошная · B — розовый пунктир · собственная шкала каждого канала" FontFamily="Consolas" FontSize="11"/>
@@ -397,7 +397,8 @@
                            Text="Приборы · Выбран PLANT_ONLY · кадр UNAVAILABLE"
                            ToolTip="Выбранный источник не является доказательством полученного кадра."/>
                 <TextBlock x:Name="LayoutStatus" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
-                           TextTrimming="CharacterEllipsis" Text="Раскладка: Карты"/>
+                           TextTrimming="CharacterEllipsis" Text="Раскладка: Карты"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             </DockPanel>
         </Border>
     </Grid>

@@ -33,10 +33,12 @@ internal sealed class WorkspaceLayout
         internal double TableZoom = 1.0;
         internal double ChartRatio = .575;
         internal int LastTab;
+        internal bool MapSidesSwapped, LogOptionsLeft;
         internal Layout Copy() => new Layout
         {
             Show = (bool[])Show.Clone(), Width = (double[])Width.Clone(),
-            TableZoom = TableZoom, ChartRatio = ChartRatio, LastTab = LastTab
+            TableZoom = TableZoom, ChartRatio = ChartRatio, LastTab = LastTab,
+            MapSidesSwapped = MapSidesSwapped, LogOptionsLeft = LogOptionsLeft
         };
         internal static Layout Default(int i) => i == 1 ? new Layout { Show = new[] { false, true, true }, Width = new[] { 220d, 410d, 320d } } : new Layout();
     }
@@ -46,7 +48,10 @@ internal sealed class WorkspaceLayout
     private readonly Window window;
     private bool autoHidden, preserveUnreadable, saveFailed;
     private readonly FrameworkElement[] panels;
+    // These are physical slots in the original XAML; persisted widths belong to modules, not slots.
     private readonly ColumnDefinition[] widths, margins;
+    private readonly ColumnDefinition logPlotColumn;
+    private readonly FrameworkElement logPlot;
     private readonly GridSplitter[] grips;
     private readonly string path;
     private readonly Button button;
@@ -63,6 +68,7 @@ internal sealed class WorkspaceLayout
     private readonly FrameworkElement chartTop, chartBottom;
     private readonly MenuItem[] zoomItems = new MenuItem[ZoomLevels.Length];
     private readonly MenuItem[] chartItems = new MenuItem[ChartRatios.Length];
+    private readonly MenuItem[] mapPlacementItems = new MenuItem[2], logPlacementItems = new MenuItem[2];
     private bool applying, restoringNavigation;
     private int current;
 
@@ -87,6 +93,8 @@ internal sealed class WorkspaceLayout
         widths = new[] { Find<ColumnDefinition>("CatalogColumn"), Find<ColumnDefinition>("ChartColumn"), Find<ColumnDefinition>("LogPanelColumn") };
         margins = new[] { Find<ColumnDefinition>("CatalogGripColumn"), Find<ColumnDefinition>("ChartGripColumn"), Find<ColumnDefinition>("LogGripColumn") };
         grips = new[] { Find<GridSplitter>("CatalogGrip"), Find<GridSplitter>("ChartGrip"), Find<GridSplitter>("LogGrip") };
+        logPlotColumn = Find<ColumnDefinition>("LogContentColumn");
+        logPlot = Find<FrameworkElement>("LogChartPane");
         button = Find<Button>("LayoutButton"); status = Find<TextBlock>("LayoutStatus");
         navButtons = TabNames.Select(n => Find<Button>(n)).ToArray();
         for (int j = 0; j < navButtons.Length; j++)
@@ -176,6 +184,20 @@ internal sealed class WorkspaceLayout
             split.Items.Add(chartItems[i]);
         }
         menu.Items.Add(split);
+        var placement = new MenuItem { Header = "Расположение модулей" };
+        MenuItem PlacementChoice(string label, Action select)
+        {
+            var item = new MenuItem { Header = label, IsCheckable = true, StaysOpenOnClick = true };
+            item.Click += (_, _) => select();
+            placement.Items.Add(item);
+            return item;
+        }
+        mapPlacementItems[0] = PlacementChoice("Каталог слева / графики справа", () => SetPlacement(mapSwapped: false));
+        mapPlacementItems[1] = PlacementChoice("Графики слева / каталог справа", () => SetPlacement(mapSwapped: true));
+        placement.Items.Add(new Separator());
+        logPlacementItems[0] = PlacementChoice("Параметры логгера справа", () => SetPlacement(logLeft: false));
+        logPlacementItems[1] = PlacementChoice("Параметры логгера слева", () => SetPlacement(logLeft: true));
+        menu.Items.Add(placement);
         menu.Items.Add(new Separator());
         var reset = new MenuItem { Header = "Сбросить эту раскладку" };
         reset.Click += (_, _) =>
@@ -327,6 +349,52 @@ internal sealed class WorkspaceLayout
         return dialog.ShowDialog() == true ? input.Text : null;
     }
 
+    private void SetPlacement(bool? mapSwapped = null, bool? logLeft = null)
+    {
+        Layout p = pages[current];
+        bool map = mapSwapped ?? p.MapSidesSwapped, log = logLeft ?? p.LogOptionsLeft;
+        bool changed = map != p.MapSidesSwapped || log != p.LogOptionsLeft;
+        p.MapSidesSwapped = map;
+        p.LogOptionsLeft = log;
+        Apply(); // Keep choices mutually exclusive even when the checked item is clicked again.
+        if (changed) Save();
+    }
+
+    // Module identity stays the same when the containing Grid changes physical slots.
+    private int MapSlot(int module) => pages[current].MapSidesSwapped ? 1 - module : module;
+    private ColumnDefinition WidthFor(int module) => module < 2 ? widths[MapSlot(module)] :
+        pages[current].LogOptionsLeft ? logPlotColumn : widths[2];
+    private ColumnDefinition GripFor(int module) => margins[module < 2 ? MapSlot(module) : 2];
+
+    private void ApplyPlacement()
+    {
+        bool swapped = pages[current].MapSidesSwapped, logLeft = pages[current].LogOptionsLeft;
+        for (int i = 0; i < 2; i++)
+        {
+            int slot = MapSlot(i);
+            Grid.SetColumn(panels[i], slot == 0 ? 0 : 4);
+            Grid.SetColumn(grips[i], slot == 0 ? 1 : 3);
+        }
+        Grid.SetColumn(panels[2], logLeft ? 0 : 2);
+        Grid.SetColumn(logPlot, logLeft ? 2 : 0);
+        // The plot must always receive the remaining space, not the old options column's limits.
+        ColumnDefinition plotSlot = logLeft ? widths[2] : logPlotColumn;
+        plotSlot.MinWidth = 0;
+        plotSlot.MaxWidth = double.PositiveInfinity;
+        plotSlot.Width = new GridLength(1, GridUnitType.Star);
+        if (panels[0] is Border catalog) catalog.BorderThickness = InnerEdge(!swapped);
+        if (chartTop is Border top) top.BorderThickness = InnerEdge(swapped, 1);
+        if (chartBottom is Border bottom) bottom.BorderThickness = InnerEdge(swapped);
+        if (panels[2] is Border options) options.BorderThickness = InnerEdge(logLeft);
+        mapPlacementItems[0].IsChecked = !swapped;
+        mapPlacementItems[1].IsChecked = swapped;
+        logPlacementItems[0].IsChecked = !logLeft;
+        logPlacementItems[1].IsChecked = logLeft;
+    }
+
+    private static Thickness InnerEdge(bool left, double bottom = 0) =>
+        left ? new Thickness(0, 0, 1, bottom) : new Thickness(1, 0, 0, bottom);
+
     // Adapt presentation to available DIP width, without rewriting a saved profile.
     internal void AdaptForWidth(double width) => Apply(width);
 
@@ -350,13 +418,18 @@ internal sealed class WorkspaceLayout
         {
             var effective = VisiblePanels(width ?? (window.ActualWidth > 0 ? window.ActualWidth : window.Width));
             autoHidden = !effective.SequenceEqual(pages[current].Show);
+            ApplyPlacement();
             for (int i = 0; i < 3; i++)
             {
                 bool v = effective[i];
                 panels[i].Visibility = grips[i].Visibility = v ? Visibility.Visible : Visibility.Collapsed;
-                widths[i].MinWidth = v ? Min[i] : 0;
-                widths[i].Width = new GridLength(v ? pages[current].Width[i] : 0);
-                margins[i].Width = new GridLength(v ? 6 : 0);
+                ColumnDefinition slot = WidthFor(i);
+                // A previously hidden or differently sized slot must release its old constraints first.
+                slot.MinWidth = 0;
+                slot.MaxWidth = v ? Max[i] : 0;
+                slot.Width = new GridLength(v ? pages[current].Width[i] : 0);
+                slot.MinWidth = v ? Min[i] : 0;
+                GripFor(i).Width = new GridLength(v ? 6 : 0);
                 checks[i].IsChecked = pages[current].Show[i];
             }
             for (int i = 0; i < presets.Count; i++) presets[i].IsChecked = i == current;
@@ -377,14 +450,17 @@ internal sealed class WorkspaceLayout
     }
     private void CommitSize(int i)
     {
-        if (applying || panels[i].Visibility != Visibility.Visible || !widths[i].Width.IsAbsolute) return;
-        double v = Math.Clamp(widths[i].Width.Value, Min[i], Max[i]);
+        ColumnDefinition slot = WidthFor(i);
+        if (applying || panels[i].Visibility != Visibility.Visible || !slot.Width.IsAbsolute) return;
+        double v = Math.Clamp(slot.Width.Value, Min[i], Max[i]);
         if (!double.IsFinite(v) || Math.Abs(v - pages[current].Width[i]) < .01) return;
         pages[current].Width[i] = v; Save();
     }
 
     private string LayoutStatusText() => "Раскладка: " + names[current] +
         $" · таблица {pages[current].TableZoom * 100:0}%" +
+        (pages[current].MapSidesSwapped ? " · каталог справа" : "") +
+        (pages[current].LogOptionsLeft ? " · логгер слева" : "") +
         (autoHidden ? " · часть панелей временно скрыта" : "") +
         (preserveUnreadable ? " · файл настроек не прочитан, использованы исходные размеры" : "") +
         (saveFailed ? " · не сохранено на диск" : "");
@@ -419,6 +495,8 @@ internal sealed class WorkspaceLayout
                 tab < 0 || tab >= TabNames.Length) return null;
             v.LastTab = tab;
         }
+        if (x.Attribute("mapSidesSwapped") is XAttribute mapAttr && !bool.TryParse(mapAttr.Value, out v.MapSidesSwapped)) return null;
+        if (x.Attribute("logOptionsLeft") is XAttribute logAttr && !bool.TryParse(logAttr.Value, out v.LogOptionsLeft)) return null;
         return v;
     }
 
@@ -484,6 +562,7 @@ internal sealed class WorkspaceLayout
                     id < Profiles.Length ? new XAttribute("id", id) : new XAttribute("name", names[id]),
                     new XAttribute("zoom", x.TableZoom), new XAttribute("chartRatio", x.ChartRatio),
                     new XAttribute("lastTab", x.LastTab),
+                    new XAttribute("mapSidesSwapped", x.MapSidesSwapped), new XAttribute("logOptionsLeft", x.LogOptionsLeft),
                     x.Width.Select((v, i) => new XElement("panel", new XAttribute("id", i),
                         new XAttribute("show", x.Show[i]), new XAttribute("width", v)))));
             }

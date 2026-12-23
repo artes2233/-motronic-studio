@@ -37,3 +37,7 @@ Combined R2 adaptation: exact four source modes, wrap-safe header, separate engi
     dotnet run -c Release --project studio/tests/WpfUiSmoke/WpfUiSmoke.csproj -- --layout-only
 
 This mode constructs the same XAML tree on STA, performs real WPF Measure/Arrange at specified bounds, applies the actual layout controller with explicit width, invokes the actual routed menu-item handlers, and verifies arranged content and preferences. It never shows a Window or opens a native popup. Displayed window/ContentRendered, native popup and OS keyboard focus/interaction are reported NOT_RUN. Layout and handler failures still fail. The default interactive command above retains strict displayed-window readiness; there is no automatic fallback to this mode after a failure.
+
+### Dock-side customization
+
+`Панели → Расположение модулей` changes which side holds the catalog and 2D/3D charts, and independently which side holds logger options. The smoke exercises real Grid column assignments, splitter DragCompleted routes, measured left/center/right geometry, a narrow-width hide/restore transition, module-specific widths, named-profile persistence, and legacy v1 preference fallback. The logger view is explicitly selected for isolated measurement because production MainWindow bindings are intentionally stripped. No floating-window or free-form docking behavior is claimed. Native pointer drag and full application acceptance are still separate from layout-only CI.

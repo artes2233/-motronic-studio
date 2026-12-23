@@ -68,7 +68,9 @@ internal static class Program
             Check(mapScroll.Focusable && mapScroll.IsTabStop && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(mapScroll)), "table has explicit keyboard focus target");
             Check(Find<Border>(window, "LogOptionsPane").Child is ScrollViewer, "logger actions remain scrollable at compact height");
             VerifyEnginePreview(window);
+            VerifyModulePlacement(window, preferences);
             SelectPreset(window, "Графики");
+            CheckPlacement(window, false, false);
             Check(Find<FrameworkElement>(window, "CatalogPane").Visibility == Visibility.Collapsed, "plots preset hides catalog");
             Check(Find<FrameworkElement>(window, "ChartPane").Visibility == Visibility.Visible, "plots preset preserves charts");
             Check(Find<FrameworkElement>(window, "LogOptionsPane").Visibility == Visibility.Visible, "plots preset preserves logger actions");
@@ -76,6 +78,7 @@ internal static class Program
             RaiseTabClick(window, 2);
             Check((int?)SavedProfile(preferences, 1).Attribute("lastTab") == 2, "selected diagnostic tab is remembered by its current profile");
             SelectPreset(window, "Карты");
+            CheckPlacement(window, true, true);
             Check(LastNavigation[window] == 0, "other preset restores its own maps tab");
             RaiseTabClick(window, 3);
             SelectPreset(window, "Графики");
@@ -93,6 +96,7 @@ internal static class Program
             WorkspaceLayout? layout = null;
             window = Open(preferences, value => layout = value);
             Check(Find<TextBlock>(window, "LayoutStatus").Text.Contains("Графики"), "reopen restores selected preset");
+            CheckPlacement(window, false, false);
             Check(LastNavigation[window] == 2, "reopen dispatches saved diagnostic-tab navigation");
             CheckScale(window, 1.5);
             CheckChartRows(window, false, true);
@@ -116,7 +120,15 @@ internal static class Program
                   (int?)SavedProfile(preferences, 1).Attribute("lastTab") == 1,
                 "quick logger requests exactly one navigation click while retaining its actions");
             var controller = layout ?? throw new InvalidOperationException("layout controller missing");
+            InvokeMenu(window, "Расположение модулей", "Графики слева / каталог справа");
+            InvokeMenu(window, "Расположение модулей", "Параметры логгера слева");
             Check(controller.CreateProfile("Проверка удаления"), "create temporary named profile");
+            var namedPlacement = XElement.Load(preferences).Elements("named").Single();
+            Check((bool?)namedPlacement.Attribute("mapSidesSwapped") == true && (bool?)namedPlacement.Attribute("logOptionsLeft") == true,
+                "named profile copies both module placements");
+            InvokeMenu(window, "Расположение модулей", "Каталог слева / графики справа");
+            CheckPlacement(window, false, true);
+            Check((bool?)SavedProfile(preferences, 1).Attribute("mapSidesSwapped") == true, "named placement is independent of built-in profile");
             Check((int?)XElement.Load(preferences).Elements("named").Single().Attribute("lastTab") == 1,
                 "named profile copies current navigation");
             RaiseTabClick(window, 3);
@@ -125,19 +137,34 @@ internal static class Program
             window = Open(preferences, value => controller = value);
             Check(LastNavigation[window] == 3 && Find<TextBlock>(window, "LayoutStatus").Text.Contains("Проверка удаления"),
                 "reopen restores named profile and its navigation route");
+            CheckPlacement(window, false, true);
             Check(!controller.DeleteProfile(0) && !controller.DeleteProfile(2), "built-in profiles protected");
             Check(controller.DeleteProfile(3) && Find<TextBlock>(window, "LayoutStatus").Text.Contains("Своя") && LastNavigation[window] == 0,
                 "delete selected named profile restores the fallback profile and its navigation");
             Check(XElement.Load(preferences).Elements("named").Count() == 0 && controller.CreateProfile("Проверка удаления"), "delete persists and releases the profile name/slot");
+            CheckPlacement(window, false, false);
+            InvokeMenu(window, "Расположение модулей", "Графики слева / каталог справа");
+            InvokeMenu(window, "Расположение модулей", "Параметры логгера слева");
             Close(window); window = null;
             var legacy = XElement.Load(preferences);
-            foreach (var profile in legacy.Elements()) profile.Attribute("lastTab")?.Remove();
+            foreach (var profile in legacy.Elements())
+                foreach (string attr in new[] { "lastTab", "mapSidesSwapped", "logOptionsLeft" }) profile.Attribute(attr)?.Remove();
             legacy.Save(preferences);
             string legacyContents = File.ReadAllText(preferences);
             window = Open(preferences);
             Check(LastNavigation[window] == 0 && Find<TextBlock>(window, "LayoutStatus").Text.Contains("Проверка удаления"), "old preferences without tab use maps without losing named profiles");
+            CheckPlacement(window, false, false);
             Check(File.ReadAllText(preferences) == legacyContents, "restoration does not rewrite legacy preferences");
             Close(window); window = null;
+            legacy.Elements("profile").First().SetAttributeValue("mapSidesSwapped", "invalid");
+            legacy.Save(preferences);
+            string invalidPlacement = File.ReadAllText(preferences);
+            window = Open(preferences);
+            Check(Find<TextBlock>(window, "LayoutStatus").Text.Contains("не прочитан") && File.ReadAllText(preferences) == invalidPlacement,
+                "invalid saved module placement falls back without destroying preferences");
+            CheckPlacement(window, false, false);
+            Close(window); window = null;
+            legacy.Elements("profile").First().Attribute("mapSidesSwapped")?.Remove();
             legacy.Elements("profile").First().SetAttributeValue("lastTab", 4);
             legacy.Save(preferences);
             string outOfRangeTab = File.ReadAllText(preferences);
@@ -331,11 +358,102 @@ internal static class Program
 
     private static void VerifyDefault(Window w)
     {
+        CheckPlacement(w, false, false);
         Check(Find<TextBlock>(w, "LayoutStatus").Text.Contains("Карты"), "default maps profile");
         foreach (string name in new[] { "CatalogPane", "ChartPane", "LogOptionsPane" })
             Check(Find<FrameworkElement>(w, name).Visibility == Visibility.Visible, "default " + name);
         CheckScale(w, 1.0);
         CheckChartRows(w, true, true);
+    }
+
+    private static void CheckPlacement(Window w, bool swapped, bool loggerLeft)
+    {
+        Check(Grid.GetColumn(Find<FrameworkElement>(w, "CatalogPane")) == (swapped ? 4 : 0) &&
+              Grid.GetColumn(Find<FrameworkElement>(w, "ChartPane")) == (swapped ? 0 : 4), "map dock placement");
+        Check(Grid.GetColumn(Find<GridSplitter>(w, "CatalogGrip")) == (swapped ? 3 : 1) &&
+              Grid.GetColumn(Find<GridSplitter>(w, "ChartGrip")) == (swapped ? 1 : 3), "map grips follow their modules");
+        Check(Grid.GetColumn(Find<FrameworkElement>(w, "LogOptionsPane")) == (loggerLeft ? 0 : 2) &&
+              Grid.GetColumn(Find<FrameworkElement>(w, "LogChartPane")) == (loggerLeft ? 2 : 0) &&
+              Grid.GetColumn(Find<GridSplitter>(w, "LogGrip")) == 1, "logger plot and options swap around the shared grip");
+        var plotSlot = Find<ColumnDefinition>(w, loggerLeft ? "LogPanelColumn" : "LogContentColumn");
+        Check(plotSlot.Width.IsStar && double.IsPositiveInfinity(plotSlot.MaxWidth), "logger chart remains flexible after moving options");
+        var catalog = Find<Border>(w, "CatalogPane");
+        var options = Find<Border>(w, "LogOptionsPane");
+        Check(catalog.BorderThickness == (swapped ? new Thickness(1,0,0,0) : new Thickness(0,0,1,0)) &&
+              options.BorderThickness == (loggerLeft ? new Thickness(0,0,1,0) : new Thickness(1,0,0,0)), "panel inner borders follow placement");
+    }
+
+    private static double? SavedWidth(string preferences, int profile, int module) =>
+        (double?)SavedProfile(preferences, profile).Elements("panel").Single(p => (int?)p.Attribute("id") == module).Attribute("width");
+
+    private static void ResizeModule(Window w, string physicalColumn, string moduleGrip, double width)
+    {
+        Find<ColumnDefinition>(w, physicalColumn).Width = new GridLength(width);
+        Find<GridSplitter>(w, moduleGrip).RaiseEvent(new DragCompletedEventArgs(0, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
+    }
+
+    private static void VerifyModulePlacement(Window w, string preferences)
+    {
+        var table = Find<FrameworkElement>(w, "CalTableScroll");
+        var tune = Find<Grid>(w, "ViewTune");
+        var log = Find<Grid>(w, "ViewLog");
+        var catalog = Find<FrameworkElement>(w, "CatalogPane");
+        var charts = Find<FrameworkElement>(w, "ChartPane");
+        var left = Find<ColumnDefinition>(w, "CatalogColumn");
+        var right = Find<ColumnDefinition>(w, "ChartColumn");
+        InvokeMenu(w, "Расположение модулей", "Графики слева / каталог справа");
+        CheckPlacement(w, true, false);
+        Check(left.Width.Value == 380 && right.Width.Value == 260 && left.MaxWidth == 420 && right.MaxWidth == 320,
+            "swapped chart/catalog slots follow logical widths and constraints");
+        Check(ReferenceEquals(table, Find<FrameworkElement>(w, "CalTableScroll")) && MeasuredTableVisible(w) &&
+              charts.TranslatePoint(new Point(0,0), tune).X < table.TranslatePoint(new Point(0,0), tune).X &&
+              table.TranslatePoint(new Point(0,0), tune).X < catalog.TranslatePoint(new Point(0,0), tune).X,
+              "actual measured map layout places original central table between left charts and right catalog");
+        ResizeModule(w, "ChartColumn", "CatalogGrip", 285);
+        ResizeModule(w, "CatalogColumn", "ChartGrip", 405);
+        Check(SavedWidth(preferences, 0, 0) == 285 && SavedWidth(preferences, 0, 1) == 405,
+            "swapped grips save new widths against logical module ids");
+        // A narrow window temporarily hides the chart without overwriting the saved placement and width.
+        Resize(w, 1024, 640);
+        Check(charts.Visibility == Visibility.Collapsed && left.Width.Value == 0 && right.Width.Value == 285 &&
+              Find<ColumnDefinition>(w, "CatalogGripColumn").Width.Value == 0 &&
+              (bool?)SavedProfile(preferences, 0).Attribute("mapSidesSwapped") == true && SavedWidth(preferences, 0, 1) == 405,
+              "responsive hide releases the left chart slot and keeps its saved preference");
+        Resize(w, 1500, 880);
+        Check(charts.Visibility == Visibility.Visible && left.Width.Value == 405 && right.Width.Value == 285,
+              "widening automatically restores original chart module width on the chosen side");
+        InvokeMenu(w, "Расположение модулей", "Каталог слева / графики справа");
+        CheckPlacement(w, false, false);
+        Check(left.Width.Value == 285 && right.Width.Value == 405, "returning to default sides does not exchange module widths");
+        InvokeMenu(w, "Расположение модулей", "Графики слева / каталог справа");
+        InvokeMenu(w, "Расположение модулей", "Параметры логгера слева");
+        CheckPlacement(w, true, true);
+        var plot = Find<FrameworkElement>(w, "LogChartPane");
+        var opts = Find<FrameworkElement>(w, "LogOptionsPane");
+        var logLeft = Find<ColumnDefinition>(w, "LogContentColumn");
+        var logRight = Find<ColumnDefinition>(w, "LogPanelColumn");
+        Check(logLeft.Width.Value == 320 && logLeft.MinWidth == 205 && logLeft.MaxWidth == 540,
+              "logger moved options retain their saved size and limits");
+        // Isolated XAML strips MainWindow navigation; arrange the existing logger view explicitly for geometry only.
+        tune.Visibility = Visibility.Collapsed; log.Visibility = Visibility.Visible;
+        try
+        {
+            if (_layoutOnly) MeasureContent(w, "logger on left"); else w.UpdateLayout();
+            Check(MeasuredVisible(opts) && MeasuredVisible(plot) && opts.TranslatePoint(new Point(0,0), log).X < plot.TranslatePoint(new Point(0,0), log).X,
+                "actual WPF logger layout measures options left of plot");
+            ResizeModule(w, "LogContentColumn", "LogGrip", 390);
+            Check(SavedWidth(preferences, 0, 2) == 390, "logger grip saves moved options width");
+        }
+        finally { tune.Visibility = Visibility.Visible; log.Visibility = Visibility.Collapsed; }
+        InvokeMenu(w, "Расположение модулей", "Параметры логгера справа");
+        CheckPlacement(w, true, false);
+        Check(logRight.Width.Value == 390 && logLeft.Width.IsStar, "moving options back retains size and leaves plot flexible");
+        InvokeMenu(w, "Расположение модулей", "Параметры логгера слева");
+        CheckPlacement(w, true, true);
+        Check((bool?)SavedProfile(preferences, 0).Attribute("mapSidesSwapped") == true &&
+              (bool?)SavedProfile(preferences, 0).Attribute("logOptionsLeft") == true && LastNavigation[w] == 0 &&
+              MeasuredTableVisible(w) && MeasuredVisible(Find<FrameworkElement>(w, "GaugeStrip")),
+              "both placements persist without navigating or replacing map/telemetry");
     }
 
     private static void Resize(Window w, double width, double height)
