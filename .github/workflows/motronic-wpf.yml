@@ -30,7 +30,7 @@ jobs:
           if (Test-Path "MotronicStudio.Wpf.csproj") {
             (Get-Content MotronicStudio.Wpf.csproj) -replace 'net11\.0-windows', 'net8.0-windows' | Set-Content MotronicStudio.Wpf.csproj
           }
-          dotnet publish -c Release -r win-x64 --self-contained false -o publish
+          dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
 
       - name: Upload MotronicStudio.exe artifact
         uses: actions/upload-artifact@v4
