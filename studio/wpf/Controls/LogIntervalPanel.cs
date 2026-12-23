@@ -59,7 +59,7 @@ public sealed class LogIntervalPanel : Border
         var io=new WrapPanel{Margin=new Thickness(0,0,0,4)};
         foreach(var b in new[]{
             MakeButton("Открыть A", "Импортировать сохранённый CSV/MSL как A", () => OpenARequested?.Invoke()),
-            MakeButton("Вернуть MODEL A", "Закрыть импорт A", () => ClearARequested?.Invoke()),
+            MakeButton("Закрыть импорт A", "Закрыть импорт A; показать выбранную локальную историю, если доступна", () => ClearARequested?.Invoke()),
             MakeButton("Открыть A/B", "Открыть локальный JSON сравнения", () => OpenPairRequested?.Invoke()),
             MakeButton("Сохранить A/B", "Сохранить видимые кадры A и B в локальный JSON", () => SavePairRequested?.Invoke())})
         {b.IsEnabled=true;io.Children.Add(b);}
@@ -152,7 +152,7 @@ public sealed class LogIntervalPanel : Border
         var a=chart?.AnalyzeModelA()??LogIntervalStatistics.Calculate(Array.Empty<TelemetryFrame>());
         var b=chart?.AnalyzeB()??LogIntervalStatistics.Calculate(Array.Empty<TelemetryFrame>());
         string mode=chart?.HasInterval==true?"Выделение":"Всё время";
-        string aName=chart?.IsImportedA==true?"Импорт A":"MODEL A";
+        string aName=LogViewPresentation.Label(chart?.AOrigin??LogViewOrigin.Unavailable);
         string Summary(LogIntervalSummary v,string name)
         {
             if(v.FirstElapsed.HasValue&&v.LastElapsed.HasValue)
@@ -160,8 +160,8 @@ public sealed class LogIntervalPanel : Border
             return $"{name} · {mode}: {from:F2}–{to:F2} с · Δt {to-from:F2} с · {v.SampleCount} кадров";}
             return $"{name} · {mode}: нет кадров";
         }
-        _summary.Text=Summary(a,aName)+(chart==null?"":" · "+chart.ClockLabel);
-        _compareSummary.Text=Summary(b,"Импорт B")+" · пунктир розовый; шкала общая A/B для каждого канала";
+        _summary.Text=Summary(a,aName)+(chart==null?"":" · "+chart.AClockLabel);
+        _compareSummary.Text=Summary(b,"Импорт B · не текущая модель")+(chart==null?"":" · "+chart.BClockLabel)+" · пунктир розовый; шкала общая A/B для каждого канала";
         if(chart!=null&&chart.TryGetCursor(out _))
         {
             string V(TelemetryFrame f)=>$"RPM {f.Rpm:0} · Нагр. {f.LoadMs:F2} · AFR {f.Afr:F2}/{f.TargetAfr:F2} · УОЗ {f.IgnDeg:F1}° · ОЖ {f.EctC:F1}°C · ДПДЗ {f.TpsPct:F1}% · {f.Vbat:F2} В";

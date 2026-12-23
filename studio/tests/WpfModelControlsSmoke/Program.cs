@@ -124,6 +124,49 @@ internal static class Program
             Check(pedalCalls == 0 && brakeCalls == 0 && coolantCalls == 0 && ambientCalls == 0,
                 "snapshot refresh does not echo commands");
 
+            // Neutral, typed snapshots exercise the actual UI without a model instance or provider.
+            string Label(string n) => Find<TextBlock>(view, n).Text;
+            var observed = new EngineCockpitObservation(0, EngineCockpitPhase.Running, 780, true, true,
+                20, 5, 4, 2, -3, 16, 20);
+            foreach (var (phase, caption) in new[] {
+                (EngineCockpitPhase.Stopped, "остановлен"),
+                (EngineCockpitPhase.Cranking, "прокрутка"),
+                (EngineCockpitPhase.Running, "работает"),
+                (EngineCockpitPhase.Coasting, "выбег") })
+            {
+                view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed with { Phase = phase } }, trend);
+                Check(Label("EngineStateText").Contains(caption), "typed model phase: " + phase);
+            }
+            string Number(double value, string unit) => value.ToString("0.0", CultureInfo.CurrentCulture) + unit;
+            Check(Label("RpmText") == "800" && Label("IdleTargetText").Contains("780") &&
+                  Label("IdleControlText").Contains("РХХ на ограничении"), "idle target differs from current MODEL RPM and preserves control state");
+            Check(Label("TorqueText") == Number(16, " Н·м") &&
+                  Label("CombustionTorqueText") == Number(20, " Н·м") &&
+                  Label("StarterTorqueText") == Number(5, " Н·м") &&
+                  Label("FrictionTorqueText") == Number(4, " Н·м") &&
+                  Label("BrakeTorqueText") == Number(2, " Н·м") &&
+                  Label("ConstraintTorqueText") == Number(-3, " Н·м") &&
+                  Label("ThermostatText").Contains(Number(20, " %")), "computed model observation is rendered without recomputing torque");
+            view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Advancing = false, Observation = observed with { Phase = EngineCockpitPhase.Coasting } }, trend);
+            Check(Label("EngineStateText").Contains("Пауза") && Label("EngineStateText").Contains("выбег") &&
+                  Label("TorqueText") == Number(16, " Н·м"), "paused display keeps explicitly labelled last observation");
+            view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed with { ModelTimeSeconds = 1 } }, trend);
+            Check(Label("RpmText") == "800" && Label("TorqueText") == "—" &&
+                  Label("IdleTargetText").EndsWith("—") && Label("EngineStateText").Contains("фаза расчёта недоступна"),
+                  "observation from another model time is never attached to the frame");
+            view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed with { ConstraintTorqueNm = double.NaN } }, trend);
+            Check(Label("ConstraintTorqueText") == "—", "non-finite optional component is unavailable");
+            view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Frame = Frame(0, 800, source: "DEMO"), Observation = observed }, trend);
+            Check(Label("RpmText") == "—" && Label("TorqueText") == "—" && Label("IdleTargetText").EndsWith("—"),
+                "foreign frame cannot provide current local model values");
+            view.ApplySnapshot(sample with { IsModelSource = false, SelectedSourceMode = "VIRTUAL", Observation = observed }, trend);
+            Check(!panel.IsEnabled && Label("OriginText").Contains("UNAVAILABLE") && Label("OriginText").Contains("VIRTUAL") &&
+                  Label("RpmText") == "—" && Label("TorqueText") == "—" && Label("IdleTargetText").EndsWith("—"),
+                "unqualified virtual selector clears model values and disables local model actions");
+            view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed }, trend);
+            Check(pedalCalls == 0 && brakeCalls == 0 && coolantCalls == 0 && ambientCalls == 0,
+                "phase and source presentation changes never issue local input callbacks");
+
             Click(ignitionButton);
             Click(advanceButton);
             resetCoolant.Value = -11;
@@ -202,12 +245,13 @@ internal static class Program
             panel.SavePairRequested += () => savedPair++;
             Check(!all.IsEnabled && !prev.IsEnabled && !next.IsEnabled && !start.IsEnabled && !end.IsEnabled, "empty logger disables buttons");
             var a = new[] { Frame(0, 700), Frame(2, 900, double.NaN), Frame(4, 1100) };
-            var b = new[] { Frame(0, 99999), Frame(4, 99999) };
-            chart.UpdateFrames(a, -1, b);
+            var b = new[] { Frame(0,99999) with{SourceTag="IMPORTED_MODEL",ModelTimeSeconds=null},
+                Frame(4,99999) with{SourceTag="IMPORTED_MODEL",ModelTimeSeconds=null} };
+            chart.UpdateFrames(a,-1,b,LogViewOrigin.CurrentModel);
             if (_layoutOnly) MeasureContent(w, "populated logger view"); else w.UpdateLayout();
             Check(all.IsEnabled && prev.IsEnabled && next.IsEnabled && start.IsEnabled && end.IsEnabled, "populated logger enables buttons");
             Click(FindButton(panel, "Открыть A"));
-            Click(FindButton(panel, "Вернуть MODEL A"));
+            Click(FindButton(panel, "Закрыть импорт A"));
             Click(FindButton(panel, "Открыть A/B"));
             Click(FindButton(panel, "Сохранить A/B"));
             Check(openedA == 1 && clearedA == 1 && openedPair == 1 && savedPair == 1,
@@ -269,7 +313,7 @@ internal static class Program
             };
             var fixtureB = new[] { Frame(20, 1234) with { TimestampUtc = Epoch.AddDays(1) } };
             var imported = RoundTripPair(fixtureA, fixtureB);
-            chart.UpdateFrames(imported.A, -1, imported.B);
+            chart.UpdateFrames(imported.A,-1,imported.B,LogViewOrigin.ImportedA);
             Check(chart.IsImportedA && chart.FrameCount == 2 && chart.CompareFrameCount == 1 &&
                   chart.TryGetACursor(out var importedCursor) && importedCursor.SourceTag == "IMPORTED_MODEL" &&
                   Eq(importedCursor.Rpm, 888.125) && Eq(chart.CursorElapsed, .11),
@@ -279,7 +323,9 @@ internal static class Program
             var onlyB = RoundTripPair(Array.Empty<TelemetryFrame>(), fixtureB);
             Check(onlyB.A.Count == 0, "B-only pair load preserves absent A");
             var singleB = onlyB.B;
-            chart.UpdateFrames(onlyB.A, -1, singleB);
+            chart.UpdateFrames(onlyB.A,-1,singleB,LogViewOrigin.ImportedA);
+            Check(chart.AOrigin==LogViewOrigin.ImportedA&&chart.IsImportedA&&chart.AClockLabel=="нет кадров",
+                "empty imported A is still explicitly imported, never current MODEL");
             Check(chart.FrameCount == 1 && chart.PrimaryIsB && chart.ActiveCursorIndex == 0 &&
                   chart.TryGetCursor(out var onlyBFrame) && Eq(onlyBFrame.Rpm, 1234), "single B frame is a valid primary cursor");
             Check(!chart.TryGetACursor(out _) && chart.TryGetCompareCursor(out var compare) && Eq(compare.Rpm, 1234),
@@ -298,7 +344,7 @@ internal static class Program
                 Frame(10.11, 900) with { TimestampUtc = Epoch.AddHours(1) },
                 Frame(10.22, 1100) with { TimestampUtc = Epoch },
             };
-            chart.UpdateFrames(modelClock, -1, Array.Empty<TelemetryFrame>());
+            chart.UpdateFrames(modelClock,-1,Array.Empty<TelemetryFrame>(),LogViewOrigin.CurrentModel);
             chart.ResetCursor();
             Check(chart.ActiveCursorIndex == 2 && Eq(chart.CursorElapsed, .22), "MODEL cursor elapsed independent of wall clock");
             Click(prev);
@@ -311,6 +357,16 @@ internal static class Program
                 "MODEL interval uses elapsed despite duplicate/backward observed UTC");
             Click(all);
             Check(chart.AnalyzeModelA().SampleCount == 3, "MODEL whole interval restores all samples");
+
+            chart.UpdateFrames(modelClock,-1,singleB,LogViewOrigin.Unavailable);
+            Check(chart.AOrigin==LogViewOrigin.Unavailable&&!chart.TryGetACursor(out _)&&chart.AnalyzeModelA().SampleCount==0&&
+                chart.TryGetCompareCursor(out _),"source unavailable discards stale MODEL A, keeping imported B separate");
+            chart.UpdateFrames(imported.A,-1,singleB,LogViewOrigin.CurrentModel);
+            Check(chart.AOrigin==LogViewOrigin.Unavailable&&chart.AnalyzeModelA().SampleCount==0,
+                "an imported A cannot be reclassified as current MODEL by a view selection");
+            chart.UpdateFrames(modelClock,-1,modelClock,LogViewOrigin.SavedModel);
+            Check(chart.AOrigin==LogViewOrigin.SavedModel&&chart.AnalyzeModelA().SampleCount==3&&chart.CompareFrameCount==0,
+                "stored local recording remains distinct; B refuses non-imported direct MODEL frames");
         }
         finally { w.Close(); }
     }

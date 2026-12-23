@@ -19,6 +19,7 @@
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style x:Key="EngineValue" TargetType="TextBlock">
             <Setter Property="FontSize" Value="22"/>
@@ -32,9 +33,9 @@
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="ОБЩИЙ СТЕНД / ЛОКАЛЬНАЯ МОДЕЛЬ" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
+                    <TextBlock Text="ДВИГАТЕЛЬ · ИСТОЧНИК И СОСТОЯНИЕ" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
                     <TextBlock Text="M50B25" FontSize="30" FontWeight="Bold" Margin="0,4,0,2"/>
-                    <TextBlock Text="Один экземпляр модели, общие органы управления Studio" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                    <TextBlock Text="Один экземпляр локальной модели. Данные ЭБУ отдельно, при наличии подтверждённого источника." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
                 </StackPanel>
                 <Border Grid.Column="1" CornerRadius="8" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="12" VerticalAlignment="Center" Margin="12,0,0,0" MaxWidth="335">
                     <StackPanel>
@@ -55,17 +56,20 @@
                             <StackPanel>
                                 <TextBlock Text="ОБОРОТЫ · MODEL" Foreground="{StaticResource InstrumentMutedBrush}" FontWeight="SemiBold" FontSize="12"/>
                                 <TextBlock x:Name="RpmText" Text="—" FontFamily="{StaticResource NumericFace}" FontSize="58" FontWeight="Bold" Foreground="White"/>
-                                <TextBlock Text="об/мин" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="12"/>
+                                <TextBlock Text="об/мин · текущий расчёт" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="IdleTargetText" Text="Цель ХХ MODEL: —" Foreground="White" FontFamily="{StaticResource NumericFace}" FontSize="13" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                <TextBlock x:Name="IdleControlText" Text="Регулятор ХХ: —" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="11" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,0,4,0">
                                 <TextBlock Text="ОХЛАЖДЕНИЕ" Foreground="{StaticResource InstrumentMutedBrush}" FontWeight="SemiBold" FontSize="12"/>
                                 <TextBlock x:Name="CoolantText" Text="—" Foreground="White" FontFamily="{StaticResource NumericFace}" FontSize="30" FontWeight="SemiBold" Margin="0,6,0,2"/>
                                 <TextBlock x:Name="FanText" Text="Вентилятор —" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="12"/>
+                                <TextBlock x:Name="ThermostatText" Text="Термостат —" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Grid>
                     </Border>
                     <UniformGrid Columns="3" Margin="0,0,-8,4">
-                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Момент" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="TorqueText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
+                        <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Итог вала MODEL" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="TorqueText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
                         <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Нагрузка" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="LoadText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
                         <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="РХХ" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="IacText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
                         <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="AFR · расчёт" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="AfrText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
@@ -75,6 +79,19 @@
                         <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Бортсеть" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="BatteryText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
                         <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Воздух · уставка" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="AmbientText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
                     </UniformGrid>
+                    <Border Style="{StaticResource EngineCard}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Баланс момента MODEL" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock Text="Компоненты последнего шага локального расчёта. Потери и тормоз — величины сопротивления; ограничение имеет свой знак." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,10"/>
+                            <UniformGrid Columns="2" Margin="0,0,-8,0">
+                                <Border Style="{StaticResource EngineCard}" Padding="8"><StackPanel><TextBlock Text="Сгорание" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="CombustionTorqueText" Text="—" Style="{StaticResource EngineValue}" FontSize="18"/></StackPanel></Border>
+                                <Border Style="{StaticResource EngineCard}" Padding="8"><StackPanel><TextBlock Text="Стартер" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="StarterTorqueText" Text="—" Style="{StaticResource EngineValue}" FontSize="18"/></StackPanel></Border>
+                                <Border Style="{StaticResource EngineCard}" Padding="8"><StackPanel><TextBlock Text="Внутренние потери / выбег" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="FrictionTorqueText" Text="—" Style="{StaticResource EngineValue}" FontSize="18"/></StackPanel></Border>
+                                <Border Style="{StaticResource EngineCard}" Padding="8"><StackPanel><TextBlock Text="Тормоз стенда" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="BrakeTorqueText" Text="—" Style="{StaticResource EngineValue}" FontSize="18"/></StackPanel></Border>
+                                <Border Style="{StaticResource EngineCard}" Padding="8"><StackPanel><TextBlock Text="Ограничение / коррекция" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="ConstraintTorqueText" Text="—" Style="{StaticResource EngineValue}" FontSize="18"/></StackPanel></Border>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource EngineCard}" Margin="0">
                         <StackPanel>
                             <TextBlock Text="История текущей модели" FontSize="17" FontWeight="SemiBold"/>

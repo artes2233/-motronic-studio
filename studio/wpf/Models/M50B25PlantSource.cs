@@ -2,6 +2,9 @@ using System;
 
 namespace MotronicStudio.Wpf.Models;
 
+// Phase of the latest successfully calculated standalone MODEL step.
+public enum ModelMotionState { Stopped, Cranking, Running, Coasting }
+
 /// <summary>
 /// Замкнутая интерактивная модель двигателя M50B25 (не ЭБУ-измерение).
 /// Повторяет ключевую физику ApproxM50.cs + EngineCoupling.cs:
@@ -46,7 +49,28 @@ public sealed class M50B25PlantSource : ITelemetrySource
     public double Rpm { get; private set; } = 850;
     public double EctC { get; private set; } = 82;
     public double IacvPct { get; private set; } = 30;
-    public double TorqueNm { get; private set; }
+    // Illustrative effective inertia chosen to preserve the old model's response
+    // scale; none of these constants is a measured or calibrated M50B25 value.
+    public const double EffectiveInertiaKgM2 = 1.1;
+    public const double RpmPerRadPerSecond = 60.0 / (2.0 * Math.PI);
+    public const double MaximumModelRpm = 6550.0;
+    private const double MinValvePct = 10.0, MaxValvePct = 95.0;
+
+    // Moment components from the last successful MODEL step. Brake is requested
+    // opposing load; constraint reaction is numerical (zero/cap speed boundary).
+    public double CombustionTorqueNm { get; private set; }
+    public double StarterTorqueNm { get; private set; }
+    public double FrictionTorqueNm { get; private set; }
+    public double BrakeTorqueNm { get; private set; }
+    public double ConstraintTorqueNm { get; private set; }
+    public double NetShaftTorqueNm { get; private set; }
+    public double TorqueNm => CombustionTorqueNm - BrakeTorqueNm; // compatibility: not net shaft moment
+    public double IdleTargetRpm { get; private set; } = 780;
+    public bool IdleControlActive { get; private set; }
+    public bool IacvLimited { get; private set; }
+    public double ModelAirFactor { get; private set; } = .1896; // dimensionless, not MAF
+    public double ThermostatOpenPct { get; private set; }
+    public ModelMotionState MotionState { get; private set; } = ModelMotionState.Running;
     public bool FanOn { get; private set; }
     public bool Running => Ignition && Rpm > 350;
 
@@ -63,11 +87,18 @@ public sealed class M50B25PlantSource : ITelemetrySource
         AmbientC = ambientC;
         EctC = coolantC;
         Rpm = 0;
-        TorqueNm = 0;
+        CombustionTorqueNm = StarterTorqueNm = FrictionTorqueNm = BrakeTorqueNm =
+            ConstraintTorqueNm = NetShaftTorqueNm = 0;
         _idleIntegral = 0;
         _afrFiltered = 14.7;
         _stepCount = 0;
-        IacvPct = Math.Clamp(68.0 - 40.0 * Math.Clamp((EctC - 10.0) / 60.0, 0.0, 1.0) + 6.0, 10, 95);
+        double warm = WarmFraction(coolantC);
+        IdleTargetRpm = IdleTarget(warm);
+        IdleControlActive = IacvLimited = false;
+        IacvPct = Math.Clamp(BaseValve(warm) + 6.0, MinValvePct, MaxValvePct);
+        ModelAirFactor = AirFactor(0, IacvPct);
+        ThermostatOpenPct = ThermostatFraction(coolantC) * 100.0;
+        MotionState = ModelMotionState.Stopped;
         FanOn = coolantC > 95;
         Ignition = true;
         Starter = false;
@@ -77,86 +108,173 @@ public sealed class M50B25PlantSource : ITelemetrySource
 
     public TelemetryFrame Sample(CalibrationMap fuelMap, CalibrationMap afrTargetMap, CalibrationMap ignMap)
     {
+        // Contract is deliberately synthetic-only. Reject missing, incompatible
+        // or non-finite tables before consuming a tick or changing any state.
+        ValidateSyntheticTable(fuelMap, "fuel_main", positiveValues: true);
+        ValidateSyntheticTable(afrTargetMap, "afr_target", positiveValues: true);
+        ValidateSyntheticTable(ignMap, "ign_main", positiveValues: false);
+        if (!SameAxis(fuelMap.XAxis, afrTargetMap.XAxis) || !SameAxis(fuelMap.YAxis, afrTargetMap.YAxis) ||
+            !SameAxis(fuelMap.XAxis, ignMap.XAxis) || !SameAxis(fuelMap.YAxis, ignMap.YAxis))
+            throw new ArgumentException("Synthetic MODEL tables must share the same axes.");
+
         const double dt = SamplePeriodMilliseconds / 1000.0;
-        ++_stepCount;
-
-        double warm = Math.Clamp((EctC - 10.0) / 60.0, 0.0, 1.0);
-        double targetIdle = 1150.0 * (1.0 - warm) + 780.0 * warm;
-        double baseIac = 68.0 * (1.0 - warm) + 28.0 * warm;
-
+        long nextStepCount = checked(_stepCount + 1);
+        double warm = WarmFraction(EctC);
+        double targetIdle = IdleTarget(warm);
+        double baseIac = BaseValve(warm);
         bool running = Ignition && Rpm > 350;
-        double tps = Math.Clamp(PedalPct, 0, 100);
+        double tps = PedalPct;
 
-        // Closed-loop idle air control (active when throttle closed)
-        if (running && tps < 2.5)
+        // Closed-loop MODEL idle control. Project accumulated integral onto
+        // the actual valve limits instead of a separate arbitrary integral cap.
+        double nextIntegral, nextIac;
+        bool idleActive = running && tps < 2.5;
+        if (idleActive)
         {
             double err = targetIdle - Rpm;
-            _idleIntegral = Math.Clamp(_idleIntegral + err * dt * 0.015, -20, 28);
-            IacvPct = Math.Clamp(baseIac + err * 0.035 + _idleIntegral, 10, 95);
+            double p = err * 0.035;
+            double candidate = _idleIntegral + err * dt * 0.015;
+            nextIntegral = Math.Clamp(candidate, MinValvePct - baseIac - p, MaxValvePct - baseIac - p);
+            nextIac = Math.Clamp(baseIac + p + nextIntegral, MinValvePct, MaxValvePct);
         }
         else
         {
-            _idleIntegral *= 0.96;
-            IacvPct = Math.Clamp(baseIac + 6, 10, 95);
+            nextIntegral = _idleIntegral * 0.96;
+            nextIac = Math.Clamp(baseIac + 6, MinValvePct, MaxValvePct);
         }
+        bool valveLimited = nextIac <= MinValvePct + 1e-9 || nextIac >= MaxValvePct - 1e-9;
 
-        // Load estimate (ms-like) from throttle + IAC
-        double airFactor = Math.Clamp(tps / 100.0 * 0.88 + IacvPct / 100.0 * 0.28, 0.08, 1.15);
+        // Dimensionless bounded MODEL airflow demand (not a calibrated mass sensor).
+        double airFactor = AirFactor(tps, nextIac);
         double loadMs = Math.Clamp(1.25 + airFactor * 8.1, 1.2, 9.6);
-
         int tr = NearestIndex(fuelMap.YAxis, loadMs);
         int tc = NearestIndex(fuelMap.XAxis, Math.Max(800, Rpm));
-
         double targetAfr = afrTargetMap.Values[tr, tc];
         double sparkDeg = ignMap.Values[tr, tc];
-
-        // Fuel map edit response relative to stock
         double fuelStock = Math.Max(0.1, fuelMap.Stock[tr, tc]);
         double fuelRatio = fuelMap.Values[tr, tc] / fuelStock;
 
-        // Cold enrichment & slight natural mixture offset
+        // Illustrative, synthetic mixture and combustion response.
         double coldBias = (1.0 - warm) * -1.4;
         double afrRaw = Math.Clamp(targetAfr / Math.Max(0.55, fuelRatio) + coldBias * 0.2, 10.2, 18.0);
-        _afrFiltered += (afrRaw - _afrFiltered) * 0.22;
-
-        // Torque model (combustion efficiency peaks near ~13.0 AFR and moderate spark)
-        double afrEff = 1.0 - Math.Clamp(Math.Abs(_afrFiltered - 13.2) * 0.04, 0, 0.45);
+        double nextAfr = _afrFiltered + (afrRaw - _afrFiltered) * 0.22;
+        double afrEff = 1.0 - Math.Clamp(Math.Abs(nextAfr - 13.2) * 0.04, 0, 0.45);
         double sparkEff = 1.0 - Math.Clamp(Math.Abs(sparkDeg - (14 + tc * 1.9)) * 0.012, 0, 0.35);
-        double combustionNm = running ? (airFactor * 245.0 * afrEff * sparkEff) : 0.0;
-        double frictionNm = 18.0 + (Rpm / 6000.0) * 34.0 + BrakeNm;
-        double starterNm = Starter ? Math.Max(0, 65.0 - Rpm * 0.08) : 0.0;
+        double combustion = running ? airFactor * 245.0 * afrEff * sparkEff : 0.0;
+        double brake = BrakeNm;
+        double starterMoment = Starter ? Math.Max(0, 65.0 - Rpm * 0.08) : 0.0;
+        // The former rpm-proportional coast decay is expressed as an opposing
+        // torque so all angular acceleration follows one dimensionally consistent law.
+        double coastDrag = !Ignition && !Starter
+            ? EffectiveInertiaKgM2 * (Rpm / RpmPerRadPerSecond) * 0.38
+            : 0.0;
+        double friction = 18.0 + Rpm / 6000.0 * 34.0 + coastDrag;
+        double requestedNet = combustion + starterMoment - friction - brake;
+        double rawRpm = Rpm + requestedNet / EffectiveInertiaKgM2 * dt * RpmPerRadPerSecond;
+        double nextRpm = Math.Clamp(rawRpm, 0, MaximumModelRpm);
+        // Numerical boundary reaction (not a production engine limitation):
+        // disclose it instead of subtracting unexplained RPM at the speed cap.
+        double constraintMoment = nextRpm == rawRpm ? 0 :
+            (nextRpm - Rpm) * EffectiveInertiaKgM2 / (dt * RpmPerRadPerSecond) - requestedNet;
+        double net = requestedNet + constraintMoment;
 
-        TorqueNm = combustionNm - BrakeNm;
-        double netNm = combustionNm + starterNm - frictionNm;
-
-        // Rotational inertia (~0.24 kg*m^2 equivalent for snappy bench feel)
-        double dRpm = (netNm / 0.24) * dt * 2.1;
-        if (!Ignition && !Starter) dRpm -= (Rpm * 0.38) * dt;
-        Rpm = Math.Clamp(Rpm + dRpm, 0, 6550);
-
-        // Soft rev limiter at 6500 RPM
-        if (Rpm >= 6480 && Ignition)
-            Rpm -= 80;
-
-        // Illustrative lumped thermal model, not measured M50B25 parameters.
-        // Closed thermostat isolates most radiator flow: retain an assumed 1/8
-        // of open conductance as a residual heat-loss path through the engine.
-        // Replace the abrupt switching with a continuous thermostat opening.
+        // Illustrative lumped temperature-rate model, not a measured heat flow in watts.
         const double openConductance = 0.018;
         const double residualConductance = openConductance / 8.0;
-        double heatGain = running ? (0.14 + (Rpm / 6000.0) * 0.55 + (BrakeNm / 200.0) * 0.4) : 0.0;
-        double thermostatOpen = Math.Clamp((EctC - 82.0) / 12.0, 0.0, 1.0);
+        double heatGain = running ? 0.14 + (nextRpm / 6000.0) * 0.55 + (brake / 200.0) * 0.4 : 0.0;
+        double thermostatOpen = ThermostatFraction(EctC);
         double conductance = residualConductance + (openConductance - residualConductance) * thermostatOpen;
-        if (EctC > 95) FanOn = true;
-        else if (EctC < 89) FanOn = false;
-        if (FanOn) conductance += 0.025;
-        // Heat exchange reverses naturally when coolant is colder than air.
-        // No artificial ambient clamp or upper-temperature saturation.
+        bool nextFan = FanOn;
+        if (EctC > 95) nextFan = true;
+        else if (EctC < 89) nextFan = false;
+        if (nextFan) conductance += 0.025;
         double radCool = (EctC - AmbientC) * conductance;
-        EctC += (heatGain - radCool) * dt;
+        double nextEct = EctC + (heatGain - radCool) * dt;
 
-        double vbat = running ? 13.9 - (FanOn ? 0.25 : 0.0) : (Starter ? 10.6 : 12.5);
-        return new TelemetryFrame(Rpm, loadMs, sparkDeg, _afrFiltered, targetAfr, EctC, tps, vbat, tr, tc, "MODEL", DateTime.UtcNow) { ModelTimeSeconds = ModelTimeSeconds };
+        // Current-frame phase and battery use the final shaft state; torque and
+        // controller quantities describe the integration step, not a later command.
+        bool nextRunning = Ignition && nextRpm > 350;
+        ModelMotionState phase = nextRunning ? ModelMotionState.Running :
+            Starter ? ModelMotionState.Cranking :
+            nextRpm > 0 ? ModelMotionState.Coasting : ModelMotionState.Stopped;
+        double vbat = nextRunning ? 13.9 - (nextFan ? 0.25 : 0.0) : Starter ? 10.6 : 12.5;
+
+        // All calculations above are local variables. A rejected computation
+        // must not advance the model clock or leave a partial frame/state.
+        if (!double.IsFinite(nextEct) || !double.IsFinite(nextRpm) || !double.IsFinite(nextAfr) ||
+            !double.IsFinite(nextIntegral) || !double.IsFinite(nextIac) || !double.IsFinite(net) ||
+            !double.IsFinite(constraintMoment) || !double.IsFinite(airFactor))
+            throw new InvalidOperationException("Non-finite synthetic MODEL step; state unchanged.");
+
+        var frame = new TelemetryFrame(nextRpm, loadMs, sparkDeg, nextAfr, targetAfr, nextEct, tps, vbat,
+            tr, tc, "MODEL", DateTime.UtcNow);
+        _stepCount = nextStepCount;
+        _idleIntegral = nextIntegral;
+        _afrFiltered = nextAfr;
+        Rpm = nextRpm;
+        EctC = nextEct;
+        IacvPct = nextIac;
+        IdleTargetRpm = targetIdle;
+        IdleControlActive = idleActive;
+        IacvLimited = valveLimited;
+        ModelAirFactor = airFactor;
+        ThermostatOpenPct = thermostatOpen * 100.0;
+        FanOn = nextFan;
+        MotionState = phase;
+        CombustionTorqueNm = combustion;
+        StarterTorqueNm = starterMoment;
+        FrictionTorqueNm = friction;
+        BrakeTorqueNm = brake;
+        ConstraintTorqueNm = constraintMoment;
+        NetShaftTorqueNm = net;
+        return frame with { ModelTimeSeconds = ModelTimeSeconds };
+    }
+
+    private static double WarmFraction(double ect) => Math.Clamp((ect - 10.0) / 60.0, 0.0, 1.0);
+    private static double IdleTarget(double warm) => 1150.0 * (1.0 - warm) + 780.0 * warm;
+    private static double BaseValve(double warm) => 68.0 * (1.0 - warm) + 28.0 * warm;
+    private static double AirFactor(double pedal, double valve) =>
+        Math.Clamp(pedal / 100.0 * 0.88 + valve / 100.0 * 0.28, 0.08, 1.15);
+    private static double ThermostatFraction(double ect) => Math.Clamp((ect - 82.0) / 12.0, 0.0, 1.0);
+
+    private static void ValidateSyntheticTable(CalibrationMap map, string id, bool positiveValues)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        // Named demo maps are the only supported MODEL inputs. Do not admit a
+        // binary-backed or differently bound editor/ECU table.
+        if (map.IsBinaryBacked || map.Is1D || map.Id != id)
+            throw new ArgumentException("Expected standalone synthetic MODEL table: " + id);
+        if (map.XAxis is null || map.YAxis is null || map.Values is null || map.Stock is null ||
+            map.XAxis.Length == 0 || map.YAxis.Length == 0 ||
+            map.Values.GetLength(0) != map.YAxis.Length || map.Values.GetLength(1) != map.XAxis.Length ||
+            map.Stock.GetLength(0) != map.YAxis.Length || map.Stock.GetLength(1) != map.XAxis.Length ||
+            !ValidAxis(map.XAxis) || !ValidAxis(map.YAxis) ||
+            !double.IsFinite(map.Min) || !double.IsFinite(map.Max) || map.Min > map.Max ||
+            Math.Abs(map.Min) > 1e6 || Math.Abs(map.Max) > 1e6)
+            throw new ArgumentException("Malformed synthetic MODEL table: " + id);
+        // The broad magnitude bound above is numerical only, not calibration.
+        for (int i = 0; i < map.YAxis.Length; i++)
+            for (int j = 0; j < map.XAxis.Length; j++)
+                if (!ValidCell(map.Values[i, j], map.Min, map.Max, positiveValues) ||
+                    !ValidCell(map.Stock[i, j], map.Min, map.Max, positiveValues))
+                    throw new ArgumentException("Invalid synthetic MODEL cell: " + id);
+    }
+
+    private static bool ValidCell(double v, double min, double max, bool positive) =>
+        double.IsFinite(v) && v >= min && v <= max && (!positive || v > 0);
+    private static bool ValidAxis(double[] axis)
+    {
+        for (int i = 0; i < axis.Length; i++)
+            if (!double.IsFinite(axis[i]) || Math.Abs(axis[i]) > 1e6 ||
+                (i > 0 && axis[i] <= axis[i - 1]))
+                return false;
+        return true;
+    }
+    private static bool SameAxis(double[] a, double[] b)
+    {
+        if (a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+        return true;
     }
 
     private static int NearestIndex(double[] axis, double value)

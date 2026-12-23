@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private List<TelemetryFrame>? _importedA;
     private long _lastLogRefreshMs;
     private readonly SessionLogger _logger = new();
+    private Guid _localModelRunId=Guid.NewGuid();
     private bool _showRecordedSession;
     private bool _sourceUiReady;
     private bool _hasModelFrame;
@@ -35,6 +36,29 @@ public partial class MainWindow : Window
     private bool IsModelSource => (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string == "MODEL";
     private IReadOnlyList<TelemetryFrame> DisplayedLog => _importedA is not null ? _importedA
         : _showRecordedSession ? _logger.Recorded : IsModelSource ? _log : Array.Empty<TelemetryFrame>();
+    private LogViewOrigin CurrentLogOrigin=>LogViewPresentation.Select(IsModelSource,_importedA is not null,_showRecordedSession,_logger.IsRecording);
+
+    private void EndLocalLogHistory()
+    {
+        if(_logger.IsRecording)_logger.Stop();
+        _log.Clear();
+        _localModelRunId=Guid.NewGuid();
+    }
+
+    // One projection of selected A, recording state and imported B. No archive
+    // becomes a current-model display merely because the source combo changes.
+    private void RefreshLogPresentation(string? notice=null)
+    {
+        LogViewModeBtn.IsEnabled=_importedA is not null||_logger.IsRecording||_logger.Count>0;
+        LogViewModeBtn.Content=_importedA is not null?"Закрыть импорт A":
+            _showRecordedSession?(IsModelSource?"Показать текущие кадры MODEL":"Скрыть запись MODEL"):"Показать запись MODEL";
+        string capture=_logger.IsRecording?$"Запись MODEL включена: {_logger.Count} кадров":$"Запись MODEL остановлена: {_logger.Count} кадров";
+        if(_logger.Count>0&&_logger.RecordedModelRunId.HasValue&&_logger.RecordedModelRunId!=_localModelRunId)
+            capture+=" (предыдущая локальная история)";
+        if(IsModelSource&&!_running)capture+=" · модель на паузе";
+        LogRecText.Text=$"{LogViewPresentation.Label(CurrentLogOrigin)}: {DisplayedLog.Count} кадров · {capture} · B: импорт {_logB.Count} кадров";
+        if(!string.IsNullOrWhiteSpace(notice))LogRecText.Text+=" · "+notice;
+    }
 
     private void RefreshSurfaceTrace()
     {
@@ -56,7 +80,7 @@ public partial class MainWindow : Window
             LogViewer.ResetCursor();
             LogCursorText.Text = "";
         }
-        LogViewer.UpdateFrames(DisplayedLog, -1, _logB);
+        LogViewer.UpdateFrames(DisplayedLog,-1,_logB,CurrentLogOrigin);
     }
     private readonly Kw71ReadOnlySource _kw71 = new();
     private bool _draggingSelection;
@@ -123,7 +147,7 @@ public partial class MainWindow : Window
             {
                 var pt = frames[idx];
                 var elapsed = LogTimeline.Elapsed(frames, idx);
-                LogCursorText.Text = $"{pt.SourceTag} · {elapsed:F2} с · RPM {pt.Rpm:0} · Нагрузка {pt.LoadMs:F2} · AFR {pt.Afr:F2} · УОЗ {pt.IgnDeg:F1}°";
+                LogCursorText.Text = $"{LogViewPresentation.Label(LogViewer.AOrigin)} · {pt.SourceTag} · {elapsed:F2} с · RPM {pt.Rpm:0} · Нагрузка {pt.LoadMs:F2} · AFR {pt.Afr:F2} · УОЗ {pt.IgnDeg:F1}°";
             }
             else LogCursorText.Text = "";
         };
@@ -378,23 +402,50 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RejectLocalModelFrame(string reason)
+    {
+        EndLocalLogHistory();
+        _running=false;StopStarterHold();
+        StarterBtn.IsEnabled=false;PlayPauseBtn.Content="▶ Пуск MODEL";
+        _hasModelFrame=false;
+        _atRunning=false;
+        AtToggleBtn.Content="Старт AutoTune";
+        foreach(var gauge in _gaugeValues)gauge.Text="—";
+        PlantStateText.Text="MODEL · UNAVAILABLE · "+reason;
+        GaugeOrigin.Text="Приборы: MODEL · нет пригодного локального кадра";
+        RecLogBtn.Content="● Начать запись MODEL";
+        RefreshLogPresentation(reason);
+        RefreshSurfaceTrace();
+        RefreshLogView(resetCursor:true);
+        RefreshEngineWindow();
+    }
+
     private void TickModelPresentation()
     {
-        _lastFrame = _plant.Sample(_demoMapsForSim[0], _demoMapsForSim[1], _demoMapsForSim[2]) with { SourceTag = "MODEL" };
+        TelemetryFrame frame;
+        try{frame=_plant.Sample(_demoMapsForSim[0],_demoMapsForSim[1],_demoMapsForSim[2]);}
+        catch(Exception ex)when(ex is ArgumentException or InvalidOperationException or OverflowException)
+        {RejectLocalModelFrame("отклонён локальный шаг MODEL: "+ex.Message);return;}
+        // Never overwrite a sample's provenance with the UI's selected source.
+        if(!LogViewPresentation.IsCurrentSample(frame)||(_log.Count>0&&!(LogTimeline.Difference(_log[^1],frame)>0)))
+        {RejectLocalModelFrame("неподтверждённый локальный кадр или порядок модельного времени");return;}
+        _lastFrame=frame;
         _hasModelFrame = true;
         PlantStateText.Text = $"MODEL · РХХ {_plant.IacvPct:0}% · Момент {_plant.TorqueNm:0} Н·м · Вент. {(_plant.FanOn ? "ВКЛ" : "выкл")}";
         _log.Add(_lastFrame);
         if (_log.Count > 240) _log.RemoveAt(0);
+        bool stoppedThisTick=false;
         if (_logger.IsRecording)
         {
-            bool recorded = _logger.Record(_lastFrame);
-            if (!_logger.IsRecording)
+            bool recorded=_logger.Record(_lastFrame,_localModelRunId);
+            if(!_logger.IsRecording)
             {
-                RecLogBtn.Content = "● Начать запись MODEL";
-                LogRecText.Text = recorded ? $"Лимит записи MODEL: {_logger.Count} кадров; запись сохранена в памяти"
-                    : $"Запись остановлена: нарушен порядок времени MODEL ({_logger.Count} кадров сохранено)";
+                stoppedThisTick=true;
+                RecLogBtn.Content="● Начать запись MODEL";
+                RefreshLogPresentation(recorded?"Лимит записи достигнут; запись сохранена в памяти":
+                    "Запись остановлена: неверная локальная история или время; предыдущие кадры сохранены");
             }
-            else LogRecText.Text = $"● Запись MODEL: {_logger.Count} кадров";
+            else RefreshLogPresentation();
         }
 
         if (_atRunning && _lastFrame.EctC >= ParseDouble(AtMinEctBox.Text, 72))
@@ -421,7 +472,8 @@ public partial class MainWindow : Window
         RefreshSurfaceTrace();
         // Limit presentation to 4 Hz, without dropping recorded MODEL samples.
         long refreshNow=Environment.TickCount64;
-        if(ViewLog.Visibility==Visibility.Visible && _importedA is null && (_logger.IsRecording||!_showRecordedSession) && refreshNow-_lastLogRefreshMs>=250)
+        if(ViewLog.Visibility==Visibility.Visible&&_importedA is null&&
+            (stoppedThisTick||((_logger.IsRecording||!_showRecordedSession)&&refreshNow-_lastLogRefreshMs>=250)))
         {_lastLogRefreshMs=refreshNow;RefreshLogView();}
         RefreshEngineWindow();
     }
@@ -732,13 +784,11 @@ public partial class MainWindow : Window
                 RefreshMapModeVisual();
                 RenderTable();
             }
-            if (_logger.IsRecording) _logger.Stop();
-            RecLogBtn.Content = "● Начать запись MODEL";
-            // Clear only the ephemeral rolling preview; keep the completed capture and imported B.
-            _log.Clear();
-            _showRecordedSession = false;
-            LogViewModeBtn.Content = "Показать запись MODEL";
-            LogRecText.Text = $"Нет текущих данных источника; запись MODEL сохранена: {_logger.Count} кадров. Импорт B отдельно.";
+            EndLocalLogHistory();
+            RecLogBtn.Content="● Начать запись MODEL";
+            // Preserve the completed capture and imported A/B; the current rolling
+            // history is closed, including its model-only run token.
+            _showRecordedSession=false;
         }
         else
         {
@@ -748,13 +798,10 @@ public partial class MainWindow : Window
                 _hasModelFrame ? PlantStateText.Text : "MODEL · ожидание нового кадра";
             PlayPauseBtn.Content = _running ? "⏸ Пауза MODEL" : "▶ Пуск MODEL";
             // Do not silently resume a prior recording or AutoTune after a source change.
-            LogViewModeBtn.Content = _showRecordedSession ? "Показать текущие кадры MODEL" : "Показать запись MODEL";
-            if (!_logger.IsRecording)
-                LogRecText.Text = $"MODEL · запись остановлена ({_logger.Count} кадров сохранено)";
         }
-
+        RefreshLogPresentation();
         RefreshSurfaceTrace();
-        RefreshLogView(resetCursor: true);
+        RefreshLogView(resetCursor:true);
         RefreshEngineWindow();
     }
 
@@ -773,6 +820,7 @@ public partial class MainWindow : Window
             _hasModelFrame ? "Приборы: MODEL · пауза, последний кадр" : "Приборы: MODEL · пауза, нет кадра";
         PlantStateText.Text = _running ? "MODEL · ожидание нового кадра" :
             _hasModelFrame ? "MODEL · пауза, последний кадр" : "MODEL · пауза, нет кадра";
+        RefreshLogPresentation();
         RefreshEngineWindow();
     }
 
@@ -1076,7 +1124,24 @@ public partial class MainWindow : Window
             model ? _pendingModelCoolantC : null, model ? _pendingModelAmbientC : null,
             fresh ? _lastFrame : null,
             fresh ? _plant.IacvPct : null, fresh ? _plant.TorqueNm : null,
-            fresh ? _plant.FanOn : null),
+            fresh ? _plant.FanOn : null)
+        {
+            SelectedSourceMode = (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string,
+            Observation = fresh ? new EngineCockpitObservation(
+                _plant.ModelTimeSeconds,
+                _plant.MotionState switch
+                {
+                    ModelMotionState.Stopped => EngineCockpitPhase.Stopped,
+                    ModelMotionState.Cranking => EngineCockpitPhase.Cranking,
+                    ModelMotionState.Running => EngineCockpitPhase.Running,
+                    ModelMotionState.Coasting => EngineCockpitPhase.Coasting,
+                    _ => EngineCockpitPhase.Unknown
+                },
+                _plant.IdleTargetRpm, _plant.IdleControlActive, _plant.IacvLimited,
+                _plant.CombustionTorqueNm, _plant.StarterTorqueNm, _plant.FrictionTorqueNm,
+                _plant.BrakeTorqueNm, _plant.ConstraintTorqueNm, _plant.NetShaftTorqueNm,
+                _plant.ThermostatOpenPct) : null
+        },
             model
                 ? _log.Where(f => f.ModelTimeSeconds.HasValue)
                     .Select(f => new EngineTrendPoint(f.ModelTimeSeconds!.Value, f.Rpm, f.EctC)).ToArray()
@@ -1163,15 +1228,10 @@ public partial class MainWindow : Window
         _plant.SetColdStart(_pendingModelCoolantC, _pendingModelAmbientC);
         // A reset starts a distinct MODEL history. Preserve a completed recording
         // and imported comparison B; never append new-run frames to an old recording.
-        if (_logger.IsRecording) _logger.Stop();
-        _log.Clear();
-        _showRecordedSession = false;
-        RecLogBtn.Content = "● Начать запись MODEL";
-        LogViewModeBtn.Content = "Показать запись MODEL";
-        LogViewModeBtn.IsEnabled = _logger.Count > 0;
-        LogRecText.Text = _importedA is not null
-            ? $"Новая модель · в A остаётся импорт ({_importedA.Count} кадров), не текущая история; предыдущая запись сохранена ({_logger.Count} кадров)"
-            : $"Новая модель · запись остановлена ({_logger.Count} кадров предыдущей записи сохранено)";
+        EndLocalLogHistory();
+        _showRecordedSession=false;
+        RecLogBtn.Content="● Начать запись MODEL";
+        RefreshLogPresentation("Начата новая локальная история MODEL; импорт и предыдущая запись сохранены");
         _hasModelFrame = false;
         foreach (var gauge in _gaugeValues) gauge.Text = "—";
         PlantStateText.Text = _running ? "MODEL · ожидание нового кадра" : "MODEL · пауза, нет кадра";
@@ -1207,35 +1267,27 @@ public partial class MainWindow : Window
         if (!_logger.IsRecording)
         {
             if (_logger.Count>0 && MessageBox.Show("Предыдущая запись MODEL будет заменена. Если она нужна, сначала сохрани её. Начать новую запись?","Новая запись",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
-            if (!_logger.Start(replaceExisting: true)) return;
+            if (!_logger.Start(replaceExisting:true,modelRunId:_localModelRunId))return;
             _importedA=null;
             _showRecordedSession = true;
-            LogViewModeBtn.IsEnabled = true;
-            LogViewModeBtn.Content = "Показать текущие кадры MODEL";
-            RecLogBtn.Content = "■ Остановить запись MODEL";
-            LogRecText.Text = "● Запись MODEL: 0 кадров";
+            RecLogBtn.Content="■ Остановить запись MODEL";
         }
         else
         {
             _logger.Stop();
             RecLogBtn.Content = "● Начать запись MODEL";
-            LogRecText.Text = $"Запись MODEL завершена: {_logger.Count} кадров";
         }
-        RefreshLogView(resetCursor: true);
+        RefreshLogPresentation();
+        RefreshLogView(resetCursor:true);
     }
 
     private void LogViewMode_Click(object sender, RoutedEventArgs e)
     {
+        bool hadImport=_importedA is not null;
         _importedA=null;
-        _showRecordedSession = !_showRecordedSession;
-        LogViewModeBtn.Content = _showRecordedSession
-            ? (IsModelSource ? "Показать текущие кадры MODEL" : "Скрыть запись MODEL")
-            : "Показать запись MODEL";
-        LogRecText.Text = _showRecordedSession
-            ? $"Сохранённая запись MODEL: {_logger.Count} кадров (не текущий источник)"
-            : IsModelSource ? $"Текущие кадры MODEL: {_log.Count} (до 240); экспорт сохраняет видимый A"
-            : "UNAVAILABLE · текущих кадров нет; импорт B отдельно.";
-        RefreshLogView(resetCursor: true);
+        if(!hadImport)_showRecordedSession=!_showRecordedSession;
+        RefreshLogPresentation();
+        RefreshLogView(resetCursor:true);
     }
 
     private void SaveCsv_Click(object sender, RoutedEventArgs e)
@@ -1283,20 +1335,20 @@ public partial class MainWindow : Window
     {
         if(!CanOpenArchive())return;
         var dlg=new OpenFileDialog{Filter="Logs (*.csv;*.msl)|*.csv;*.msl"};if(dlg.ShowDialog()!=true)return;
-        try{var candidate=SessionLogger.LoadCsvOrMsl(dlg.FileName);_importedA=candidate;RefreshLogView(resetCursor:true);LogRecText.Text=$"Импорт A: {candidate.Count} кадров · запись MODEL не изменена";}
+        try{var candidate=SessionLogger.LoadCsvOrMsl(dlg.FileName);_importedA=candidate;RefreshLogView(resetCursor:true);RefreshLogPresentation("Запись MODEL не изменена");}
         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or FormatException){MessageBox.Show(ex.Message,"A не загружен; прежние данные сохранены",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
     private void ClearImportedA()
     {
-        _importedA=null;_showRecordedSession=_logger.Count>0;
-        LogViewModeBtn.Content=_showRecordedSession?"Показать текущие кадры MODEL":"Показать запись MODEL";RefreshLogView(resetCursor:true);
-        LogRecText.Text=_showRecordedSession?"Сохранённая запись MODEL в A":"Текущие кадры MODEL в A";
+        _importedA=null;_showRecordedSession=_logger.Count>0||_logger.IsRecording;
+        RefreshLogView(resetCursor:true);
+        RefreshLogPresentation();
     }
     private void OpenLogPair()
     {
         if(!CanOpenArchive())return;
         var dlg=new OpenFileDialog{Filter="Motronic A/B JSON (*.json)|*.json"};if(dlg.ShowDialog()!=true)return;
-        try{var pair=SessionLogger.LoadPair(dlg.FileName);_importedA=pair.A;_logB=pair.B;RefreshLogView(resetCursor:true);LogRecText.Text=$"Импорт A/B: {pair.A.Count}/{pair.B.Count} кадров · не текущий источник";}
+        try{var pair=SessionLogger.LoadPair(dlg.FileName);_importedA=pair.A;_logB=pair.B;RefreshLogView(resetCursor:true);RefreshLogPresentation("Локальный импорт A/B; текущий источник не изменён");}
         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or FormatException){MessageBox.Show(ex.Message,"A/B не загружен; прежние данные сохранены",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
     private void SaveLogPair()
@@ -1321,7 +1373,7 @@ public partial class MainWindow : Window
             }
             _logB = candidate;
             RefreshLogView(resetCursor: true);
-            LogRecText.Text = $"Импорт B: {_logB.Count} кадров (пунктир, отдельно от MODEL)";
+            RefreshLogPresentation("B — пунктир, отдельно от MODEL");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {
@@ -1335,7 +1387,7 @@ public partial class MainWindow : Window
         _logB.Clear();
         LogViewer.ClearCompare();
         RefreshLogView(resetCursor: true);
-        LogRecText.Text = "Импорт B очищен";
+        RefreshLogPresentation("Импорт B очищен");
     }
 
 

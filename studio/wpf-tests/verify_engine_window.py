@@ -33,7 +33,7 @@ check("model tick guarded by source and existing pause", "if (!_running) return;
 check("one window creation and duplicate prevention",cs.count("new EngineWindow(")==1 and "_engineWindow is { } existing" in cs and "existing.Activate();" in cs)
 check("child Owner and closed reference cleanup","Owner = this" in cs and "ReferenceEquals(_engineWindow, panel)" in cs and "_engineWindow = null" in cs)
 check("child receives exact latest frame only if available","bool fresh = model && _hasModelFrame;" in cs and "fresh ? _lastFrame : null" in cs and "var frame = _modelAvailable ? s.Frame : null" in win)
-check("child history fed from owner model buffer","_log.Where(f => f.ModelTimeSeconds.HasValue)" in cs and "new EngineTrendPoint(f.ModelTimeSeconds!.Value, f.Rpm, f.EctC)" in cs and "Array.Empty<EngineTrendPoint>()" in cs and "Trend.UpdatePoints(_modelAvailable ? history" in win)
+check("child history fed from owner model buffer","_log.Where(f => f.ModelTimeSeconds.HasValue)" in cs and "new EngineTrendPoint(f.ModelTimeSeconds!.Value, f.Rpm, f.EctC)" in cs and "Array.Empty<EngineTrendPoint>()" in cs and "Trend.UpdatePoints(frame is not null ? history" in win)
 check("no second graph data generator","new EngineTrendPoint(" not in win+chart and "Random" not in win+chart)
 check("model UI updated after actual tick","RefreshEngineWindow();" in cs[cs.index("private void TickModelPresentation()"):cs.index("private void TickSim()")])
 check("source switch updates child","RefreshEngineWindow();" in cs[cs.index("private void ApplySourcePresentation()"):cs.index("private void RamSyncBtn_Click")])
@@ -44,6 +44,13 @@ check("snapshot application cannot send input callbacks","private bool CanAct =>
 check("disabled and unavailable explicit","ModelActionsPanel.IsEnabled = _modelAvailable" in win and "UNAVAILABLE · общий источник не подключён" in win)
 check("missing frame rendered as dash","double.IsFinite(n)" in win and '+ unit : "—"' in win and "frame?.Rpm" in win)
 check("paused-without-frame honest","Пауза MODEL · нет кадра" in win and "Пауза MODEL · последний кадр" in win)
+check("model source and model clock gate cockpit values", 'candidate.SourceTag != "MODEL"' in win and 'candidate.ModelTimeSeconds is not double clock' in win and 'observation.ModelTimeSeconds == frameClock' in win and 's.SelectedSourceMode is null or "MODEL"' in win)
+check("typed motion state is last sample; no guessed phase from legacy running bool", all(v in win+contract for v in ["EngineCockpitPhase.Stopped","EngineCockpitPhase.Cranking","EngineCockpitPhase.Running","EngineCockpitPhase.Coasting"]) and "s.EngineRunning ?" not in win)
+check("owner supplies typed observations only with current MODEL frame", "Observation = fresh ? new EngineCockpitObservation(" in cs and "_plant.MotionState switch" in cs and "_plant.ModelTimeSeconds," in cs and "SelectedSourceMode = (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string" in cs)
+component_names=["IdleTargetRpm","CombustionTorqueNm","StarterTorqueNm","FrictionTorqueNm","BrakeTorqueNm","ConstraintTorqueNm","NetShaftTorqueNm","ThermostatOpenPct"]
+check("cockpit displays only received observations and no local torque recomputation", all("_plant."+n in cs and "observed?."+n in win for n in component_names) and "TorqueText.Text = Format(observed?.NetShaftTorqueNm" in win)
+check("new model-only gauges all have named native fields", all(n in names and n in win for n in ["IdleTargetText","IdleControlText","CombustionTorqueText","StarterTorqueText","FrictionTorqueText","BrakeTorqueText","ConstraintTorqueText","ThermostatText"]))
+check("unqualified source retains explicit unavailable label","UNAVAILABLE · общий источник не подключён" in win and "выбран VIRTUAL 7951" in win and "_modelAvailable ? s.Frame : null" in win)
 check("starter mouse path acquires verified pointer capture","StarterControl.CaptureMouse()" in win and "StarterControl.IsMouseCaptured" in win and "_starterHeld = true" in win)
 check("starter released on every lifecycle path",all(v in win for v in ["LostMouseCapture","IsEnabledChanged","IsVisibleChanged","Unloaded","Deactivated","Closed","Starter_Up","ReleaseStarter()"]))
 check("starter release action only if held","if (held) _actions.SetStarter(false);" in win and "if (held && (!IsModelSource || !_running)) return;" in cs)
@@ -55,9 +62,12 @@ check("pause releases and disables starter in both owner and child",
 check("pause/input guards before new starter hold",
       "e.IsRepeat || !IsModelSource || !_running" in cs and
       "_plant.Starter = IsModelSource && _running && StarterBtn.IsEnabled" in cs)
+reset_section=cs[cs.index("private void ResetModelColdStart()"):cs.index("private void PedalSlider_ValueChanged")]
 check("reset preserves explicitly labelled imported A when selected",
-      "_importedA is not null" in cs[cs.index("private void ResetModelColdStart()"):cs.index("private void PedalSlider_ValueChanged")] and
-      "в A остаётся импорт" in cs and "не текущая история" in cs)
+      "_importedA=null" not in reset_section.replace(" ", "") and
+      "_importedA is not null" in cs and
+      "LogViewPresentation.Select(IsModelSource,_importedA is not null" in cs and
+      "RefreshLogPresentation(" in reset_section and "импорт и предыдущая запись сохранены" in reset_section)
 check("model rejects non-finite/out-of-bounds local controls",all(t in model for t in
       ["ValidateControl(value, MaximumPedalPct","ValidateControl(value, MaximumBrakeNm","!double.IsFinite(value) || value < 0 || value > maximum"]))
 check("model values use existing named contract",all(re.search(r"\b"+p+r"\b",telem) for p in ["Rpm","EctC","LoadMs","Afr","TargetAfr","IgnDeg","TpsPct","Vbat","TimestampUtc"]))
@@ -67,7 +77,10 @@ check("graph elapsed actual MODEL times, disconnected gaps","p.ModelTimeSeconds 
 check("empty and unavailable chart clear","Array.Empty<EngineTrendPoint>()" in win and "Нет кадров MODEL" in chart and "ClipToBounds = true" in chart)
 check("model clock is fixed and separate from observation time","M50B25PlantSource.SamplePeriodMilliseconds" in cs and "SamplePeriodMilliseconds / 1000.0" in model and "ModelTimeSeconds = ModelTimeSeconds" in model and "DateTime.UtcNow" in model and "Время модели:" in win)
 check("reset temperatures selectable in MODEL only",all(n in names for n in ["ResetCoolantControl","ResetAmbientControl"]) and "_actions.SetResetCoolant" in win and "_actions.SetResetAmbient" in win and "_plant.SetColdStart(_pendingModelCoolantC, _pendingModelAmbientC)" in cs)
-check("reset stops recording and clears current model history",all(t in cs[cs.index("private void ResetModelColdStart()"):cs.index("private void PedalSlider_ValueChanged")] for t in ["_logger.Stop()","_log.Clear()","_showRecordedSession = false","RefreshLogView(resetCursor: true)"]))
+end_history_section=cs[cs.index("private void EndLocalLogHistory()"):cs.index("private void RefreshLogPresentation")]
+check("reset stops recording and clears current model history",
+      all(t in reset_section.replace(" ", "") for t in ["EndLocalLogHistory();","_showRecordedSession=false","RefreshLogView(resetCursor:true)"]) and
+      all(t in end_history_section for t in ["_logger.Stop()","_log.Clear()","_localModelRunId=Guid.NewGuid()"]))
 check("model reset covers stale filter, valve and clock",all(t in model[model.index("public void SetColdStart"):model.index("public TelemetryFrame Sample")] for t in ["_afrFiltered = 14.7","IacvPct =","_stepCount = 0","AmbientC = ambientC"]))
 check("new module no process/network/device code",not any(v in win+contract+chart for v in ["System.Net","Process.Start","SerialPort","Socket","TcpClient","UdpClient","HttpClient","MemoryMappedFile","File.ReadAllBytes"]))
 # Independent behavioral specification, no production code execution.

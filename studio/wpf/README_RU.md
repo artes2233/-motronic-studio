@@ -26,6 +26,7 @@ dotnet run -c Release --project ../tests/WpfUiSmoke/WpfUiSmoke.csproj
 dotnet run -c Release --project ../tests/WpfModelClockProbe/WpfModelClockProbe.csproj
 dotnet run -c Release --project ../tests/WpfLoggerFileProbe/WpfLoggerFileProbe.csproj
 dotnet run -c Release --project ../tests/WpfCurveAxisProbe/WpfCurveAxisProbe.csproj
+dotnet run -c Release --project ../tests/WpfQualifiedSessionProbe/WpfQualifiedSessionProbe.csproj
 dotnet run -c Release --project ../tests/WpfModelControlsSmoke/WpfModelControlsSmoke.csproj
 ```
 
@@ -38,3 +39,5 @@ GitHub Actions запускает обе WPF-проверки с явным фл
 ## Чистота исходников
 
 Отдельным изменением после проверки ссылок следует вывести из контроля версий `studio/wpf/bin/` и `studio/wpf/obj/` и добавить их (а также `publish/`) в правила исключения. Настоящее изменение не удаляет существующие бинарники/кеши из Git.
+
+Проверка WpfQualifiedSessionProbe проверяет только правила приёмки уже предоставленных, именованных результатов одного владельца на нейтральных фикстурах. Она не создаёт источник VIRTUAL, не подключает ЭБУ и не подтверждает живой обмен. В текущем производственном WPF VIRTUAL остаётся UNAVAILABLE.

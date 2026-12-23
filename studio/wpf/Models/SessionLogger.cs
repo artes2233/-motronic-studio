@@ -24,6 +24,34 @@ internal static class LogTimeline
     internal static bool HasModelClock(IReadOnlyList<TelemetryFrame> data)=>data.Count>0&&HasModelClock(data[0]);
 }
 
+// A chart's visible origin is an application-level selection, not a property
+// inferred from the first sample (an imported A may legitimately be empty).
+internal enum LogViewOrigin { Unavailable, CurrentModel, RecordingModel, SavedModel, ImportedA }
+internal static class LogViewPresentation
+{
+    internal static LogViewOrigin Select(bool modelSelected,bool importedSelected,bool showRecording,bool isRecording)=>
+        importedSelected?LogViewOrigin.ImportedA:
+        showRecording?(isRecording&&modelSelected?LogViewOrigin.RecordingModel:LogViewOrigin.SavedModel):
+        modelSelected?LogViewOrigin.CurrentModel:LogViewOrigin.Unavailable;
+    internal static bool IsImported(TelemetryFrame frame)=>(frame.SourceTag=="IMPORTED_MODEL"||frame.SourceTag=="IMPORTED")&&!frame.ModelTimeSeconds.HasValue;
+    internal static bool IsCurrentSample(TelemetryFrame frame)=>frame.SourceTag=="MODEL"&&LogTimeline.HasModelClock(frame);
+    internal static bool MatchesA(LogViewOrigin origin,IReadOnlyList<TelemetryFrame> data)=>origin switch
+    {
+        LogViewOrigin.ImportedA=>data.All(IsImported),
+        LogViewOrigin.CurrentModel or LogViewOrigin.RecordingModel or LogViewOrigin.SavedModel=>data.All(IsCurrentSample),
+        _=>data.Count==0
+    };
+    internal static bool MatchesB(IReadOnlyList<TelemetryFrame> data)=>data.All(IsImported);
+    internal static string Label(LogViewOrigin origin)=>origin switch
+    {
+        LogViewOrigin.ImportedA=>"Импорт A · не текущая модель",
+        LogViewOrigin.CurrentModel=>"A · текущая локальная MODEL",
+        LogViewOrigin.RecordingModel=>"A · запись локальной MODEL включена",
+        LogViewOrigin.SavedModel=>"A · сохранённая запись MODEL",
+        _=>"A · UNAVAILABLE, текущих кадров нет"
+    };
+}
+
 public sealed class SessionLogger
 {
     public const int MaxFrames = 60000;
@@ -35,25 +63,32 @@ public sealed class SessionLogger
     private const string PairSchema="motronic-studio-model-log-pair/v1";
     private const string MslModelTitle="\"Motronic Studio 2.0 [source=MODEL]\"";
     private readonly List<TelemetryFrame> _recorded=new();
+    private readonly IReadOnlyList<TelemetryFrame> _recordedView;
+    public SessionLogger()=>_recordedView=_recorded.AsReadOnly();
     public bool IsRecording{get;private set;}
     public int Count=>_recorded.Count;
+    // Run token identifies only a local MODEL history owned by this application.
+    // It is deliberately not an ECU identity or a transport/session credential.
+    public Guid? RecordedModelRunId{get;private set;}
     // The service itself enforces confirmation, not just its current WPF caller.
-    public bool Start(bool replaceExisting=false)
+    public bool Start(bool replaceExisting=false,Guid? modelRunId=null)
     {
-        if(IsRecording||(!replaceExisting&&Count>0))return false;
-        _recorded.Clear();IsRecording=true;return true;
+        if(IsRecording||(!replaceExisting&&Count>0)||!modelRunId.HasValue||modelRunId==Guid.Empty)return false;
+        _recorded.Clear();RecordedModelRunId=modelRunId;IsRecording=true;return true;
     }
     public void Stop()=>IsRecording=false;
-    public bool Record(TelemetryFrame frame)
+    public bool Record(TelemetryFrame frame,Guid? modelRunId=null)
     {
-        if(!IsRecording||frame.SourceTag!="MODEL")return false;
+        if(!IsRecording)return false;
+        if(!modelRunId.HasValue||RecordedModelRunId!=modelRunId||!LogViewPresentation.IsCurrentSample(frame))
+        {Stop();return false;}
         bool badClock=frame.ModelTimeSeconds.HasValue&&!LogTimeline.HasModelClock(frame);
         if(Count>0)
             badClock|=LogTimeline.HasModelClock(_recorded[0])!=LogTimeline.HasModelClock(frame)||!(LogTimeline.Difference(_recorded[^1],frame)>0);
         if(Count>=MaxFrames||badClock){Stop();return false;}
         _recorded.Add(frame);if(Count>=MaxFrames)Stop();return true;
     }
-    public IReadOnlyList<TelemetryFrame> Recorded=>_recorded;
+    public IReadOnlyList<TelemetryFrame> Recorded=>_recordedView;
     private static bool IsModelOrigin(string tag)=>tag=="MODEL"||tag=="IMPORTED_MODEL";
     private static double[] Values(IReadOnlyList<TelemetryFrame> data,int i)
     {
@@ -74,6 +109,10 @@ public sealed class SessionLogger
     public static void SaveMsl(string path,IReadOnlyList<TelemetryFrame> data)
     {
         var points=ValidateExport(data,false);
+        // MSL has only one provenance title in this schema. Refuse mixed origins
+        // rather than losing per-frame provenance; CSV and A/B JSON preserve it.
+        if(points.Any(p=>p.Origin=="MODEL")&&points.Any(p=>p.Origin!="MODEL"))
+            throw new FormatException("MSL не сохраняет смешанное происхождение кадров. Выберите CSV или A/B JSON.");
         AtomicWrite(path,stream=>
         {
             using var w=new StreamWriter(stream,Encoding.UTF8,4096,leaveOpen:true);

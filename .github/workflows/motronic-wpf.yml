@@ -56,6 +56,10 @@ jobs:
         timeout-minutes: 5
         run: dotnet run -c Release --project ../tests/WpfCurveAxisProbe/WpfCurveAxisProbe.csproj
 
+      - name: Qualified named result session contract (pure neutral fixtures)
+        timeout-minutes: 5
+        run: dotnet run -c Release --project ../tests/WpfQualifiedSessionProbe/WpfQualifiedSessionProbe.csproj
+
       - name: WPF MODEL controls smoke (noninteractive, neutral samples)
         timeout-minutes: 5
         run: dotnet run -c Release --project ../tests/WpfModelControlsSmoke/WpfModelControlsSmoke.csproj -- --layout-only
@@ -73,7 +77,7 @@ jobs:
             'framework=net8.0-windows',
             'runtime=win-x64',
             'self-contained=true',
-            'qa=isolated WPF measure/handlers + pure MODEL clock + pure logger files + curve axis + production WPF MODEL controls/handlers',
+            'qa=isolated WPF measure/handlers + pure MODEL clock + pure logger files + curve axis + named session contract fixtures + production WPF MODEL controls/handlers',
             'qa-limit=displayed Window/ContentRendered/OS input NOT_RUN; full MainWindow and external source acceptance NOT_RUN'
           ) | Set-Content -Path publish/BUILD_INFO.txt -Encoding utf8
 

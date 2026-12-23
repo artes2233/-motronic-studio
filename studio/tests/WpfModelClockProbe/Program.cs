@@ -63,13 +63,109 @@ foreach (double invalid in new[] { double.NaN, double.NegativeInfinity, double.P
 Check(p.PedalPct == 100 && p.BrakeNm == 180 && Near(p.ModelTimeSeconds, .11),
     "invalid control leaves previous values and model clock intact");
 
+// Rejected synthetic inputs must leave all public and subsequent model state intact.
+double[] State(M50B25PlantSource plant) => new[] { plant.ModelTimeSeconds, plant.Rpm, plant.EctC,
+    plant.IacvPct, plant.IdleTargetRpm, plant.ModelAirFactor, plant.ThermostatOpenPct,
+    plant.CombustionTorqueNm, plant.StarterTorqueNm, plant.FrictionTorqueNm, plant.BrakeTorqueNm,
+    plant.ConstraintTorqueNm, plant.NetShaftTorqueNm, (double)plant.MotionState,
+    plant.Running ? 1.0 : 0, plant.FanOn ? 1.0 : 0, plant.IacvLimited ? 1.0 : 0 };
+var atomic = new M50B25PlantSource();
+var atomicControl = new M50B25PlantSource();
+for (int i = 0; i < 5; i++) { Sample(atomic); Sample(atomicControl); }
+void RejectTable(Action action, string label)
+{
+    var before = State(atomic);
+    try { action(); throw new Exception(label + " accepted"); }
+    catch (ArgumentException) { Check(true, label + " rejected"); }
+    Check(before.SequenceEqual(State(atomic)), label + " leaves clock and state unchanged");
+}
+RejectTable(() => atomic.Sample(maps[0], maps[3], maps[2]), "different synthetic table");
+var invalidShape = CalibrationMap.CreateDemoMaps(); // deliberately malformed test fixture only
+invalidShape[1].Values = new double[1, 1];
+RejectTable(() => atomic.Sample(maps[0], invalidShape[1], maps[2]), "mismatched synthetic shape");
+var invalidAxis = CalibrationMap.CreateDemoMaps();
+invalidAxis[1].XAxis[0] += 1; // new synthetic fixture does not share maps[0]'s axis
+RejectTable(() => atomic.Sample(maps[0], invalidAxis[1], maps[2]), "different synthetic axis");
+var invalidCell = CalibrationMap.CreateDemoMaps();
+invalidCell[1].Values[0, 0] = double.NaN;
+RejectTable(() => atomic.Sample(maps[0], invalidCell[1], maps[2]), "non-finite synthetic value");
+var invalidStock = CalibrationMap.CreateDemoMaps();
+invalidStock[0].Stock[0, 0] = double.PositiveInfinity;
+RejectTable(() => atomic.Sample(invalidStock[0], maps[1], maps[2]), "non-finite synthetic baseline");
+var afterReject = Sample(atomic) with { TimestampUtc = DateTime.UnixEpoch };
+var unaffected = Sample(atomicControl) with { TimestampUtc = DateTime.UnixEpoch };
+Check(afterReject.Equals(unaffected) && State(atomic).SequenceEqual(State(atomicControl)),
+    "next valid MODEL frame identical after rejected synthetic inputs");
+
+void VerifyShaftStep(M50B25PlantSource plant, double beforeRpm)
+{
+    double sum = plant.CombustionTorqueNm + plant.StarterTorqueNm - plant.FrictionTorqueNm
+        - plant.BrakeTorqueNm + plant.ConstraintTorqueNm;
+    double dt = M50B25PlantSource.SamplePeriodMilliseconds / 1000.0;
+    double predictedChange = sum / M50B25PlantSource.EffectiveInertiaKgM2 * dt * M50B25PlantSource.RpmPerRadPerSecond;
+    if (Math.Abs(plant.NetShaftTorqueNm - sum) > 1e-8 ||
+        Math.Abs((plant.Rpm - beforeRpm) - predictedChange) > 1e-8)
+        throw new Exception("MODEL shaft torque or RPM balance mismatch");
+}
+var passive = new M50B25PlantSource();
+passive.SetColdStart(110, 20);
+passive.Ignition = false;
+bool enteredBelowFanThreshold = false, fanReleased = false;
+for (int i = 0; i < 300; i++)
+{
+    var oldTemperature = passive.EctC;
+    var oldRpm = passive.Rpm;
+    var oldFan = passive.FanOn;
+    Sample(passive);
+    VerifyShaftStep(passive, oldRpm);
+    if (passive.EctC >= oldTemperature || passive.EctC <= passive.AmbientC ||
+        passive.ThermostatOpenPct < 0 || passive.ThermostatOpenPct > 100)
+        throw new Exception("MODEL passive thermal trend or thermostat bounds");
+    if (oldFan && oldTemperature >= 89 && !passive.FanOn)
+        throw new Exception("MODEL fan released before lower hysteresis threshold");
+    if (oldTemperature < 89) enteredBelowFanThreshold = true;
+    if (enteredBelowFanThreshold && !passive.FanOn) fanReleased = true;
+}
+Check(enteredBelowFanThreshold && fanReleased, "passive cooling releases fan only after lower threshold");
+
+// Demonstrate the local controller's recovery at two attainable synthetic loads.
+// No claim that these are measured engine loads or a validated real-world idle target.
+foreach (double brake in new[] { 15.0, 20.0 })
+{
+    var idle = new M50B25PlantSource { PedalPct = 0, BrakeNm = 0 };
+    int segment = (int)Math.Ceiling(60_000.0 / M50B25PlantSource.SamplePeriodMilliseconds);
+    void AdvanceSegment()
+    {
+        for (int i = 0; i < segment; i++)
+        {
+            double beforeRpm = idle.Rpm;
+            Sample(idle);
+            VerifyShaftStep(idle, beforeRpm);
+        }
+    }
+    AdvanceSegment();
+    double beforeValve = idle.IacvPct;
+    Check(idle.IdleControlActive && Math.Abs(idle.Rpm - idle.IdleTargetRpm) < 5, $"MODEL load {brake} first idle settled");
+    idle.BrakeNm = brake;
+    AdvanceSegment();
+    Check(idle.IdleControlActive && !idle.IacvLimited && idle.IacvPct > beforeValve &&
+        Math.Abs(idle.Rpm - idle.IdleTargetRpm) < 5, $"MODEL load {brake} settles with available valve travel");
+    idle.BrakeNm = 0;
+    AdvanceSegment();
+    Check(idle.IdleControlActive && Math.Abs(idle.Rpm - idle.IdleTargetRpm) < 5 &&
+        Math.Abs(idle.IacvPct - beforeValve) < 0.5, $"MODEL load {brake} A/B/A idle recovery");
+}
+
 // 10-minute deterministic pure MODEL regression. Use existing, unmodified synthetic
 // demo inputs only. No wall time pacing, calibration changes, ECU or external sources.
 var count = (int)Math.Ceiling(600_000.0 / M50B25PlantSource.SamplePeriodMilliseconds);
-List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan)> Scenario(M50B25PlantSource plant)
+List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan, ModelMotionState Phase,
+    double IdleTarget, double AirFactor, double Thermostat, double Combustion, double StarterMoment,
+    double Friction, double Brake, double Constraint, double Net)> Scenario(M50B25PlantSource plant)
 {
     plant.SetColdStart(0, 10);
-    var frames = new List<(TelemetryFrame, double, double, bool, bool)>(count);
+    var frames = new List<(TelemetryFrame, double, double, bool, bool, ModelMotionState,
+        double, double, double, double, double, double, double, double, double)>(count);
     double prior = 0;
     for (int i = 0; i < count; i++)
     {
@@ -86,20 +182,30 @@ List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan)
         plant.Starter = t < 3;
         plant.PedalPct = t >= 120 && t < 180 ? 35 : t >= 240 && t < 300 ? 45 : 0;
         plant.BrakeNm = t >= 120 && t < 180 ? 25 : t >= 240 && t < 300 ? 40 : 0;
+        double beforeRpm = plant.Rpm;
         var f = Sample(plant);
+        VerifyShaftStep(plant, beforeRpm);
         if (f.SourceTag != "MODEL" || f.ModelTimeSeconds is not double elapsed ||
             !Near(elapsed - prior, .11) || !Near(elapsed, (i + 1) * .11))
             throw new Exception("model clock/source at frame " + i);
         // Verify every presented signal and internal displayed state is finite.
         if (!new[] { f.Rpm, f.LoadMs, f.IgnDeg, f.Afr, f.TargetAfr, f.EctC, f.TpsPct, f.Vbat,
-                     elapsed, plant.TorqueNm, plant.IacvPct }.All(double.IsFinite))
+                     elapsed, plant.TorqueNm, plant.IacvPct, plant.IdleTargetRpm, plant.ModelAirFactor,
+                     plant.ThermostatOpenPct, plant.CombustionTorqueNm, plant.StarterTorqueNm,
+                     plant.FrictionTorqueNm, plant.BrakeTorqueNm, plant.ConstraintTorqueNm,
+                     plant.NetShaftTorqueNm }.All(double.IsFinite))
             throw new Exception("non-finite model signal at frame " + i);
-        if (f.Rpm < 0 || f.Rpm > 6550 || plant.IacvPct < 0 || plant.IacvPct > 100 ||
+        if (f.Rpm < 0 || f.Rpm > M50B25PlantSource.MaximumModelRpm || plant.IacvPct < 0 || plant.IacvPct > 100 ||
+            plant.ModelAirFactor < 0.08 || plant.ModelAirFactor > 1.15 ||
+            plant.ThermostatOpenPct < 0 || plant.ThermostatOpenPct > 100 ||
             elapsed <= prior || f.TpsPct != plant.PedalPct)
             throw new Exception("model bounds/order at frame " + i);
         // TimestampUtc is deliberately not a deterministic simulation result.
         frames.Add((f with { TimestampUtc = DateTime.UnixEpoch }, plant.TorqueNm,
-            plant.IacvPct, plant.Running, plant.FanOn));
+            plant.IacvPct, plant.Running, plant.FanOn, plant.MotionState, plant.IdleTargetRpm,
+            plant.ModelAirFactor, plant.ThermostatOpenPct, plant.CombustionTorqueNm,
+            plant.StarterTorqueNm, plant.FrictionTorqueNm, plant.BrakeTorqueNm,
+            plant.ConstraintTorqueNm, plant.NetShaftTorqueNm));
         prior = elapsed;
     }
     return frames;
@@ -108,6 +214,8 @@ List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan)
 var run1 = Scenario(p);
 Check(run1.Count == count && run1.Last().Frame.ModelTimeSeconds >= 600, "full 600s MODEL clock");
 Check(run1.Any(x => x.Running), "synthetic start reached a running state");
+Check(Enum.GetValues<ModelMotionState>().All(phase => run1.Any(x => x.Phase == phase)), "four MODEL motion phases occurred");
+Check(run1.Any(x => x.Constraint < 0) && run1.Any(x => x.Constraint > 0), "numerical speed boundaries have explicit reaction moments");
 Check(run1.Any(x => x.Frame.TpsPct == 0) && run1.Any(x => x.Frame.TpsPct == 35) &&
     run1.Any(x => x.Frame.TpsPct == 45), "both locally defined pedal phases occurred");
 Check(!run1.Last().Running && run1.Last().Frame.Rpm == 0 && !p.Ignition && !p.Starter,

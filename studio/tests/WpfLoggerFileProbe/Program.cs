@@ -22,16 +22,47 @@ Check(summary.SampleCount==2 && Near(summary.Channels[0].Mean!.Value,950),"inter
 Check(Near(summary.FirstElapsed!.Value,.11)&&Near(summary.LastElapsed!.Value,.22),"exact model endpoints");
 Check(summary.First==a[1].TimestampUtc&&summary.Last==a[2].TimestampUtc,"preserve endpoint observation time even when backwards");
 
-var logger=new SessionLogger();
-Check(logger.Start(),"first start");
-Check(logger.Record(a[0])&&logger.Record(a[1])&&logger.Record(a[2]),"valid MODEL samples recorded through wall-clock adjustment");
-Check(!logger.Start(true)&&logger.Count==3&&logger.IsRecording,"active recording cannot be accidentally cleared");
+var logger=new SessionLogger();var initialRun=Guid.NewGuid();
+Check(!logger.Start(),"capture without a host-owned local run token is refused");
+Check(logger.Start(modelRunId:initialRun),"first bound start");
+Check(logger.Record(a[0],initialRun)&&logger.Record(a[1],initialRun)&&logger.Record(a[2],initialRun),"valid MODEL samples recorded through wall-clock adjustment");
+Check(!logger.Start(true,initialRun)&&logger.Count==3&&logger.IsRecording,"active recording cannot be accidentally cleared");
 logger.Stop();
-Check(!logger.Start()&&!logger.IsRecording&&logger.Count==3,"replacement denied without explicit consent");
-Check(!logger.Start(false)&&logger.Recorded[1].Rpm==900,"denied start retains old frame");
-Check(logger.Start(true)&&logger.Count==0&&logger.IsRecording,"confirmed replacement starts empty");
-Check(logger.Record(a[0]),"first new sample");
-Check(!logger.Record(a[0])&&!logger.IsRecording&&logger.Count==1,"duplicate MODEL tick stops capture and retains previous sample");
+Check(!logger.Start(modelRunId:initialRun)&&!logger.IsRecording&&logger.Count==3,"replacement denied without explicit consent");
+Check(!logger.Start(false,initialRun)&&logger.Recorded[1].Rpm==900,"denied start retains old frame");
+Check(logger.Start(true,initialRun)&&logger.Count==0&&logger.IsRecording,"confirmed replacement starts empty");
+Check(logger.Record(a[0],initialRun),"first new sample");
+Check(!logger.Record(a[0],initialRun)&&!logger.IsRecording&&logger.Count==1,"duplicate MODEL tick stops capture and retains previous sample");
+
+
+var run1=Guid.NewGuid();var run2=Guid.NewGuid();
+var capture=new SessionLogger();
+Check(capture.Start(modelRunId:run1)&&capture.RecordedModelRunId==run1,"local capture bound to host-owned MODEL history");
+Check(capture.Record(a[0],run1),"valid current MODEL frame accepted");
+Check(!capture.Record(a[1],run2)&&!capture.IsRecording&&capture.Count==1&&capture.RecordedModelRunId==run1,
+    "wrong-run MODEL frame rejected even when model time increases; old record retained");
+Check(!capture.Start(modelRunId:run2)&&capture.Count==1,"mode/reset cannot replace previous capture without confirmation");
+Check(capture.Start(true,run2),"confirmed new local history allowed");
+var imported=a[0] with{SourceTag="IMPORTED_MODEL",ModelTimeSeconds=null};
+Check(!capture.Record(imported,run2)&&!capture.IsRecording&&capture.Count==0,
+    "imported data cannot become current MODEL recording");
+Check(capture.Start(true,run2),"new local capture after rejection");
+Check(!capture.Record(a[0] with{ModelTimeSeconds=null},run2)&&!capture.IsRecording&&capture.Count==0,
+    "local capture requires qualified simulation clock");
+Check(LogViewPresentation.Select(false,true,false,false)==LogViewOrigin.ImportedA&&
+    LogViewPresentation.MatchesA(LogViewOrigin.ImportedA,Array.Empty<TelemetryFrame>()),
+    "empty imported A remains imported even with source unavailable");
+Check(LogViewPresentation.Select(false,false,false,false)==LogViewOrigin.Unavailable&&
+    !LogViewPresentation.MatchesA(LogViewOrigin.Unavailable,a),
+    "unavailable current source cannot expose stale MODEL frames");
+Check(LogViewPresentation.Select(false,false,true,true)==LogViewOrigin.SavedModel,
+    "unavailable selected source cannot label retained capture as recording");
+Check(LogViewPresentation.MatchesA(LogViewOrigin.SavedModel,a)&&LogViewPresentation.MatchesA(LogViewOrigin.CurrentModel,a),
+    "local saved/current provenance only for qualified MODEL samples");
+Check(!LogViewPresentation.MatchesA(LogViewOrigin.CurrentModel,new[]{imported})&&
+    !LogViewPresentation.MatchesA(LogViewOrigin.ImportedA,a)&&
+    !LogViewPresentation.MatchesB(a)&&LogViewPresentation.MatchesB(new[]{imported}),
+    "A/B provenance cannot be promoted by view selection");
 
 string root=Path.Combine(Path.GetTempPath(),"motronic-logger-probe-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -66,6 +97,8 @@ try
     Fails(()=>SessionLogger.SavePair(pair,a,bad),"invalid B accepted into pair");
     Fails(()=>SessionLogger.SaveCsv(csv,new[]{a[0],a[1] with{ModelTimeSeconds=null}}),"mixed clocks accepted");
     Fails(()=>SessionLogger.SaveMsl(msl,new[]{a[0],a[0]}),"duplicate tick exported");
+    var mixedOrigins=new[]{csvA[0],csvA[1] with{SourceTag="IMPORTED"}};
+    Fails(()=>SessionLogger.SaveMsl(msl,mixedOrigins),"mixed provenance silently downlabelled by MSL");
     Check(File.ReadAllText(csv)==oldCsv&&File.ReadAllText(msl)==oldMsl&&File.ReadAllText(pair)==oldPair,"invalid exports preserve previous bytes");
     Check(!Directory.EnumerateFiles(root,".motronic-log-*.tmp").Any(),"no stray temporary files");
 

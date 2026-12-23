@@ -44,7 +44,7 @@ internal static class LogIntervalStatistics
             DateTime timestamp = frame.TimestampUtc;
             if ((boundA.HasValue && timestamp < boundA.Value) ||
                 (boundB.HasValue && timestamp > boundB.Value)) continue;
-            if (!string.Equals(frame.SourceTag, "MODEL", StringComparison.Ordinal) && !(allowImported && (frame.SourceTag == "IMPORTED_MODEL" || frame.SourceTag == "IMPORTED")))
+            if (!string.Equals(frame.SourceTag, "MODEL", StringComparison.Ordinal) && !(allowImported && LogViewPresentation.IsImported(frame)))
             {
                 rejected++;
                 continue;

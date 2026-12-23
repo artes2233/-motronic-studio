@@ -15,6 +15,7 @@ public sealed class LogViewerControl : FrameworkElement
     private static double Duration(IReadOnlyList<TelemetryFrame> data)=>data.Count==0?0:LogTimeline.Elapsed(data,data.Count-1);
     private IReadOnlyList<TelemetryFrame> Primary=>_frames.Count>0&&(_compareFrames.Count==0||Duration(_frames)>=Duration(_compareFrames))?_frames:_compareFrames;
     private IReadOnlyList<TelemetryFrame>? _previousPrimary;
+    private LogViewOrigin _aOrigin=LogViewOrigin.Unavailable;
     private int _cursorIndex=-1;
     private LogTimeAnchor? _cursorAnchor,_rangeA,_rangeB,_pointerAnchor;
     private double _pointerStartX;
@@ -38,13 +39,17 @@ public sealed class LogViewerControl : FrameworkElement
     internal void SetSignalVisible(int i,bool value){_visible[i]=value;InvalidateVisual();}
     internal int FrameCount=>Primary.Count;
     internal int CompareFrameCount=>_compareFrames.Count;
-    internal bool IsImportedA=>_frames.Count>0&&_frames[0].SourceTag!="MODEL";
+    internal LogViewOrigin AOrigin=>_aOrigin;
+    internal bool IsImportedA=>_aOrigin==LogViewOrigin.ImportedA;
     internal bool PrimaryIsB=>_compareFrames.Count>0&&ReferenceEquals(Primary,_compareFrames);
     internal DateTime? TimeOrigin=>Primary.Count==0?null:Primary[0].TimestampUtc;
     internal bool HasInterval=>_rangeA.HasValue&&_rangeB.HasValue;
     internal int ActiveCursorIndex=>Primary.Count==0?-1:_cursorIndex>=0&&_cursorIndex<Primary.Count?_cursorIndex:Primary.Count-1;
     internal double CursorElapsed=>ActiveCursorIndex<0?0:LogTimeline.Elapsed(Primary,ActiveCursorIndex);
-    internal string ClockLabel=>LogTimeline.HasModelClock(Primary)?"время модели":"время файла/наблюдения";
+    private static string ClockOf(IReadOnlyList<TelemetryFrame> data)=>data.Count==0?"нет кадров":LogTimeline.HasModelClock(data)?"время модели":"время файла/наблюдения";
+    internal string ClockLabel=>ClockOf(Primary);
+    internal string AClockLabel=>ClockOf(_frames);
+    internal string BClockLabel=>ClockOf(_compareFrames);
     internal bool TryGetCursor(out TelemetryFrame frame)
     {if(ActiveCursorIndex>=0){frame=Primary[ActiveCursorIndex];return true;}frame=default;return false;}
     private bool TryGetAligned(IReadOnlyList<TelemetryFrame> data,out TelemetryFrame frame,out double elapsed)
@@ -83,9 +88,33 @@ public sealed class LogViewerControl : FrameworkElement
     private void SetCursor(int idx)
     {if(idx<0||idx>=Primary.Count)return;_cursorIndex=idx;_cursorAnchor=LogTimeline.Anchor(Primary[idx]);CursorChanged?.Invoke(PrimaryIsB?-1:idx);}
     public LogViewerControl(){ClipToBounds=true;Cursor=Cursors.Cross;}
-    public void UpdateFrames(IReadOnlyList<TelemetryFrame> frames,int cursorIndex=-1,IReadOnlyList<TelemetryFrame>? compareFrames=null)
+    // Existing isolated display fixtures may use the three-argument overload;
+    // the real WPF application always supplies an explicit typed source selection.
+    public void UpdateFrames(IReadOnlyList<TelemetryFrame> frames,int cursorIndex=-1,IReadOnlyList<TelemetryFrame>? compareFrames=null)=>
+        UpdateFramesCore(frames,cursorIndex,compareFrames,null);
+    internal void UpdateFrames(IReadOnlyList<TelemetryFrame> frames,int cursorIndex,IReadOnlyList<TelemetryFrame>? compareFrames,LogViewOrigin origin)=>
+        UpdateFramesCore(frames,cursorIndex,compareFrames,origin);
+    private void UpdateFramesCore(IReadOnlyList<TelemetryFrame> frames,int cursorIndex,IReadOnlyList<TelemetryFrame>? compareFrames,LogViewOrigin? origin)
     {
-        _frames=frames;if(compareFrames!=null)_compareFrames=compareFrames;
+        if(origin.HasValue)
+        {
+            bool allowed=LogViewPresentation.MatchesA(origin.Value,frames);
+            _aOrigin=allowed?origin.Value:LogViewOrigin.Unavailable;
+            _frames=allowed?frames:Array.Empty<TelemetryFrame>();
+            if(compareFrames!=null)_compareFrames=LogViewPresentation.MatchesB(compareFrames)?compareFrames:Array.Empty<TelemetryFrame>();
+            else if(!LogViewPresentation.MatchesB(_compareFrames))_compareFrames=Array.Empty<TelemetryFrame>();
+        }
+        else
+        {
+            // Compatibility overload is also conservative: no arbitrary source is
+            // displayed as current MODEL and B accepts only imported provenance.
+            _aOrigin=frames.Count==0?LogViewOrigin.Unavailable:
+                LogViewPresentation.MatchesA(LogViewOrigin.ImportedA,frames)?LogViewOrigin.ImportedA:
+                LogViewPresentation.MatchesA(LogViewOrigin.CurrentModel,frames)?LogViewOrigin.CurrentModel:LogViewOrigin.Unavailable;
+            _frames=LogViewPresentation.MatchesA(_aOrigin,frames)?frames:Array.Empty<TelemetryFrame>();
+            if(compareFrames!=null)_compareFrames=LogViewPresentation.MatchesB(compareFrames)?compareFrames:Array.Empty<TelemetryFrame>();
+            else if(!LogViewPresentation.MatchesB(_compareFrames))_compareFrames=Array.Empty<TelemetryFrame>();
+        }
         if(_previousPrimary!=null&&!ReferenceEquals(_previousPrimary,Primary))
         {_cursorAnchor=null;_rangeA=_rangeB=_pointerAnchor=null;_cursorIndex=-1;CursorChanged?.Invoke(-1);}
         _previousPrimary=Primary;

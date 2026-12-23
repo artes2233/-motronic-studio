@@ -29,30 +29,66 @@ public partial class EngineWindow : Window
     private static string Format(double? value, string format, string unit = "") =>
         value is double n && double.IsFinite(n) ? n.ToString(format, CultureInfo.CurrentCulture) + unit : "—";
 
+    private static string UnavailableOrigin(string? selected) => "UNAVAILABLE · общий источник не подключён" +
+        (selected switch
+        {
+            "VIRTUAL" => " · выбран VIRTUAL 7951",
+            "KW71" => " · выбран режим KW71",
+            "ZEROCAL" => " · выбран Zero Cal UI",
+            _ => ""
+        });
+
+    private static string PhaseCaption(EngineCockpitObservation? observation) => observation?.Phase switch
+    {
+        EngineCockpitPhase.Stopped => "двигатель остановлен",
+        EngineCockpitPhase.Cranking => "прокрутка стартером",
+        EngineCockpitPhase.Running => "двигатель работает",
+        EngineCockpitPhase.Coasting => "выбег вала",
+        _ => "фаза расчёта недоступна"
+    };
+
     internal void ApplySnapshot(EnginePanelSnapshot s, IReadOnlyList<EngineTrendPoint> history)
     {
         if (!_ready || _applying) return;
         _applying = true;
         try
         {
-            _modelAvailable = s.IsModelSource;
+            _modelAvailable = s.IsModelSource && (s.SelectedSourceMode is null or "MODEL");
             // An input hold belongs only to an advancing MODEL. A pause releases it;
             // resume requires a new deliberate press, not a previously captured input.
             if (!_modelAvailable || !s.Advancing) ReleaseStarter();
             ModelActionsPanel.IsEnabled = _modelAvailable;
             StarterControl.IsEnabled = _modelAvailable && s.Advancing;
             var frame = _modelAvailable ? s.Frame : null;
-            OriginText.Text = _modelAvailable ? "MODEL · локальная модель" : "UNAVAILABLE · общий источник не подключён";
+            // Only the local MODEL owner may supply this display. Do not show a
+            // replay, another source, or an incomplete sample as a current model.
+            if (frame is TelemetryFrame candidate &&
+                (candidate.SourceTag != "MODEL" || candidate.ModelTimeSeconds is not double clock || !double.IsFinite(clock) || clock < 0 ||
+                 !double.IsFinite(candidate.Rpm) || candidate.Rpm < 0))
+                frame = null;
+            var observed = frame?.ModelTimeSeconds is double frameClock && s.Observation is { } observation &&
+                observation.ModelTimeSeconds == frameClock ? observation : null;
+            OriginText.Text = _modelAvailable ? "MODEL · локальная модель (не ЭБУ)" : UnavailableOrigin(s.SelectedSourceMode);
             OriginText.Foreground = (System.Windows.Media.Brush)FindResource(_modelAvailable ? "EmeraldBrush" : "AmberBrush");
             EngineStateText.Text = !_modelAvailable ? "Нет текущих данных двигателя"
                 : frame is null ? (s.Advancing ? "MODEL · ожидание нового кадра" : "Пауза MODEL · нет кадра")
-                : !s.Advancing ? "Пауза MODEL · последний кадр"
-                : s.EngineRunning ? "MODEL · двигатель работает" : "MODEL · двигатель не запущен";
+                : !s.Advancing ? "Пауза MODEL · последний кадр: " + PhaseCaption(observed)
+                : "MODEL · " + PhaseCaption(observed);
             FrameTimeText.Text = frame is TelemetryFrame t ? "Время модели: " + Format(t.ModelTimeSeconds, "0.000", " с") : "";
             RpmText.Text = Format(frame?.Rpm, "0");
+            IdleTargetText.Text = "Цель ХХ MODEL: " + Format(observed?.IdleTargetRpm, "0", " об/мин");
+            IdleControlText.Text = observed is null ? "Регулятор ХХ: —" :
+                "Регулятор ХХ: " + (observed.IdleControlActive ? "активен" : "неактивен") +
+                (observed.IacvLimited ? " · РХХ на ограничении" : "");
             CoolantText.Text = Format(frame?.EctC, "0.0", " °C");
             FanText.Text = frame is null || s.FanOn is null ? "Вентилятор —" : s.FanOn.Value ? "Вентилятор ВКЛ" : "Вентилятор ВЫКЛ";
-            TorqueText.Text = Format(frame is null ? null : s.TorqueNm, "0.0", " Н·м");
+            ThermostatText.Text = "Термостат: " + Format(observed?.ThermostatOpenPct, "0.0", " %");
+            TorqueText.Text = Format(observed?.NetShaftTorqueNm, "0.0", " Н·м");
+            CombustionTorqueText.Text = Format(observed?.CombustionTorqueNm, "0.0", " Н·м");
+            StarterTorqueText.Text = Format(observed?.StarterTorqueNm, "0.0", " Н·м");
+            FrictionTorqueText.Text = Format(observed?.FrictionTorqueNm, "0.0", " Н·м");
+            BrakeTorqueText.Text = Format(observed?.BrakeTorqueNm, "0.0", " Н·м");
+            ConstraintTorqueText.Text = Format(observed?.ConstraintTorqueNm, "0.0", " Н·м");
             LoadText.Text = Format(frame?.LoadMs, "0.00", " мс");
             IacText.Text = Format(frame is null ? null : s.IacvPct, "0.0", " %");
             AfrText.Text = Format(frame?.Afr, "0.00");
@@ -79,9 +115,9 @@ public partial class EngineWindow : Window
                 ResetCoolantControl.Value = resetCoolant;
             if (_modelAvailable && s.PendingAmbientC is double resetAmbient)
                 ResetAmbientControl.Value = resetAmbient;
-            Trend.UpdatePoints(_modelAvailable ? history : Array.Empty<EngineTrendPoint>());
+            Trend.UpdatePoints(frame is not null ? history : Array.Empty<EngineTrendPoint>());
             TrendStatusText.Text = !_modelAvailable ? "UNAVAILABLE · текущих кадров нет"
-                : history.Count == 0 ? "Нет кадров MODEL"
+                : frame is null || history.Count == 0 ? "Нет кадров MODEL"
                 : $"{history.Count} кадров локальной модели · разрывы не интерполируются";
         }
         finally { _applying = false; }
