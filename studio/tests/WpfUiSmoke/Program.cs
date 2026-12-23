@@ -955,6 +955,13 @@ internal static class Program
                       TimeSpan.FromSeconds(3), $"native resize {width}x{height}");
         }
         Check(MeasuredTableVisible(w), "table visible after resize");
+        var table = Find<ScrollViewer>(w, "CalTableScroll");
+        var commands = Find<ScrollViewer>(w, "MapHeaderScroll");
+        Check(table.ActualHeight >= 90 && table.ActualHeight >= commands.ActualHeight,
+            $"usable editor viewport after resize: table={table.ActualHeight:F1}, commands={commands.ActualHeight:F1}");
+        Check(commands.VerticalScrollBarVisibility == ScrollBarVisibility.Auto &&
+              commands.ActualHeight > 0 && commands.Focusable,
+            "bounded command/landing region remains reachable by scroll and focus");
         Check(Find<FrameworkElement>(w, "GaugeStrip").ActualWidth > 0, "gauges measured after resize");
     }
 
