@@ -39,7 +39,7 @@ ok('choose original row by object identity','ReferenceEquals(x.Tag, map)' in cod
 ok('follow existing side-list selection','_mapGroups?.Highlight(m)' in code)
 ok('map keys are restricted to a focusable map table',nodes['CalTableScroll'].get('Focusable')=='True' and 'CalTableScroll.IsKeyboardFocusWithin' in code and 'MapTable_PreviewMouseDown' in code)
 ok('logger preset leaves controls accessible','Show = new[] { false, true, true }' in controller and 'if (i == 1) pages[i].Show[2] = true;' in controller and nodes['LogOptionsPane'].find(w+'ScrollViewer') is not None)
-ok('model instruments carry a permanent source/evidence label',nodes['GaugeOrigin'].get('Text')=='Приборы · Выбран PLANT_ONLY · кадр UNAVAILABLE' and nodes['GaugeOrigin'].get('Visibility','Visible')=='Visible' and nodes['GaugeOrigin'] not in nodes['ViewTune'].iter() and 'FrameEvidencePresentation.Describe' in code)
+ok('model instruments carry permanent distinct target and accepted-evidence chips',nodes['SelectedSourceChip'].get('Text')=='Цель · PLANT_ONLY' and nodes['GaugeOrigin'].get('Text')=='Приборы · UNAVAILABLE' and nodes['GaugeOrigin'].get('Visibility','Visible')=='Visible' and all(nodes[n] not in nodes['ViewTune'].iter() for n in ('SelectedSourceChip','GaugeOrigin','NamedSourceChipBorder')) and nodes['NamedSourceChipBorder'].get('Visibility')=='Collapsed' and 'FrameEvidencePresentation.Describe' in code and 'SourceStatusChips.Instrument' in code)
 print(f'PASS: {len(checks)} structural/entry checks',flush=True)
 if '--sta' not in sys.argv and '--build' not in sys.argv: sys.exit(0)
 if '--sta' in sys.argv and os.name!='nt': sys.exit('STA requires an isolated Windows runner; --build cross-compiles instead.')

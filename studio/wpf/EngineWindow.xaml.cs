@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using MotronicStudio.Wpf.Controls;
 using MotronicStudio.Wpf.Models;
 
 namespace MotronicStudio.Wpf;
@@ -10,7 +12,7 @@ namespace MotronicStudio.Wpf;
 public partial class EngineWindow : Window
 {
     private readonly EnginePanelActions _actions;
-    private bool _ready, _applying, _modelAvailable, _starterHeld, _starterKeyHeld;
+    private bool _ready, _applying, _modelAvailable, _hasTrendFrame, _starterHeld, _starterKeyHeld;
 
     internal EngineWindow(EnginePanelActions actions)
     {
@@ -24,6 +26,7 @@ public partial class EngineWindow : Window
         Deactivated += (_, _) => ReleaseStarter();
         Closed += (_, _) => { _ready = false; ReleaseStarter(); };
         _ready = true;
+        ApplyTrendOptions();
     }
 
     private static string Format(double? value, string format, string unit = "") =>
@@ -113,12 +116,49 @@ public partial class EngineWindow : Window
                 ResetCoolantControl.Value = resetCoolant;
             if (_modelAvailable && s.PendingAmbientC is double resetAmbient)
                 ResetAmbientControl.Value = resetAmbient;
-            Trend.UpdatePoints(frame is not null ? history : Array.Empty<EngineTrendPoint>());
-            TrendStatusText.Text = !_modelAvailable ? "UNAVAILABLE · текущих кадров нет"
-                : frame is null || history.Count == 0 ? "Нет кадров MODEL"
-                : $"{history.Count} кадров локальной модели · разрывы не интерполируются";
+            _hasTrendFrame = frame is not null;
+            Trend.UpdatePoints(frame is not null ? history : Array.Empty<EngineTrendPoint>(), frame?.ModelTimeSeconds);
+            RefreshTrendStatus();
         }
         finally { _applying = false; }
+    }
+
+    // These are presentation controls only: they do not invoke owner actions
+    // or advance model time. Empty/unavailable history stays empty in every view.
+    private void TrendOptions_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready && !_applying) ApplyTrendOptions();
+    }
+
+    private void ApplyTrendOptions()
+    {
+        var mode = ((TrendChannels.SelectedItem as ComboBoxItem)?.Tag as string) switch
+        {
+            "rpm" => EngineTrendMode.Rpm,
+            "coolant" => EngineTrendMode.Coolant,
+            _ => EngineTrendMode.Both
+        };
+        var window = ((TrendWindow.SelectedItem as ComboBoxItem)?.Tag as string) switch
+        {
+            "10" => EngineTrendWindow.Seconds10,
+            "20" => EngineTrendWindow.Seconds20,
+            _ => EngineTrendWindow.Available
+        };
+        Trend.SetView(mode, window);
+        TrendLegendText.Text = mode switch
+        {
+            EngineTrendMode.Rpm => "Обороты (бирюзовый) · время модели, с",
+            EngineTrendMode.Coolant => "ОЖ (янтарный) · время модели, с",
+            _ => "Обороты (бирюзовый) · ОЖ (янтарный) · время модели, с"
+        };
+        RefreshTrendStatus();
+    }
+
+    private void RefreshTrendStatus()
+    {
+        TrendStatusText.Text = !_modelAvailable ? "UNAVAILABLE · текущих кадров нет"
+            : !_hasTrendFrame || Trend.AvailablePointCount == 0 ? "Нет кадров MODEL"
+            : $"{Trend.VisiblePointCount} из {Trend.AvailablePointCount} кадров PLANT_ONLY · разрывы не интерполируются";
     }
 
     private bool CanAct => _ready && !_applying && _modelAvailable;

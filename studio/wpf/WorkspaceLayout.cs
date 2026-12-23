@@ -79,6 +79,9 @@ internal sealed class WorkspaceLayout
     private readonly MenuItem[] zoomItems = new MenuItem[ZoomLevels.Length];
     private readonly MenuItem[] chartItems = new MenuItem[ChartRatios.Length];
     private readonly MenuItem[] mapPlacementItems = new MenuItem[2], logPlacementItems = new MenuItem[2];
+    private readonly List<(MenuItem Item, int Module)> headerVisibility = new();
+    private readonly List<(MenuItem Item, double Ratio)> headerRatios = new();
+    private readonly List<MenuItem> headerFloat = new();
     private bool applying, restoringNavigation;
     private int current;
 
@@ -157,7 +160,7 @@ internal sealed class WorkspaceLayout
         {
             int i = j;
             checks[i] = new MenuItem { Header = Labels[i], IsCheckable = true, StaysOpenOnClick = true };
-            checks[i].Click += (_, _) => { pages[current].Show[i] = checks[i].IsChecked; Apply(); Save(); };
+            checks[i].Click += (_, _) => SetModuleVisibility(i, checks[i].IsChecked);
             menu.Items.Add(checks[i]);
             grips[i].DragCompleted += (_, _) => CommitSize(i);
             grips[i].KeyUp += (_, e) => { if (e.Key == Key.Left || e.Key == Key.Right) CommitSize(i); };
@@ -212,11 +215,7 @@ internal sealed class WorkspaceLayout
         logPlacementItems[1] = PlacementChoice("Параметры логгера слева", () => SetPlacement(logLeft: true));
         menu.Items.Add(placement);
         floatChart.ToolTip = "Перенести существующие 2D и 3D графики в обычное отдельное окно без второй сессии. Закрытие возвращает их на место.";
-        floatChart.Click += (_, _) =>
-        {
-            if (detachedChart is Window popup) popup.Close();
-            else OpenChartWindow();
-        };
+        floatChart.Click += (_, _) => ToggleChartWindow();
         menu.Items.Add(floatChart);
         menu.Items.Add(new Separator());
         var reset = new MenuItem { Header = "Сбросить эту раскладку" };
@@ -255,6 +254,10 @@ internal sealed class WorkspaceLayout
         menu.Items.Add(import);
         button.ContextMenu = menu;
         button.Click += (_, _) => { menu.PlacementTarget = button; menu.Placement = PlacementMode.Top; menu.IsOpen = true; };
+        foreach (string n in new[] { "CatalogPanelMenuBtn", "Chart3DPanelMenuBtn", "Chart2DPanelMenuBtn" })
+            BindHeaderMenu(Find<Button>(n), map: true);
+        foreach (string n in new[] { "LogChartPanelMenuBtn", "LogOptionsPanelMenuBtn" })
+            BindHeaderMenu(Find<Button>(n), map: false);
         bool loaded = Load();
         preserveUnreadable = !loaded;
         RebuildProfileMenu();
@@ -285,6 +288,73 @@ internal sealed class WorkspaceLayout
             }
             window.Loaded += OnLoaded;
         }
+    }
+
+    // Header shortcuts operate on the same current profile and same existing visual modules
+    // as the always-reachable footer menu. They store no separate layout or other values.
+    private void SetModuleVisibility(int module, bool shown)
+    {
+        pages[current].Show[module] = shown;
+        Apply(); Save();
+    }
+
+    private void ToggleChartWindow()
+    {
+        if (detachedChart is Window popup) popup.Close();
+        else OpenChartWindow();
+    }
+
+    private void BindHeaderMenu(Button anchor, bool map)
+    {
+        var popupMenu = new ContextMenu();
+        MenuItem ActionItem(string label, Action action)
+        {
+            var item = new MenuItem { Header = label };
+            item.Click += (_, _) =>
+            {
+                // Close before possible panel collapse or chart reparenting.
+                popupMenu.IsOpen = false;
+                action();
+            };
+            popupMenu.Items.Add(item);
+            return item;
+        }
+        foreach (int module in map ? new[] { 0, 1 } : new[] { 2 })
+        {
+            int i = module;
+            var item = ActionItem(Labels[i], () => SetModuleVisibility(i, !pages[current].Show[i]));
+            item.ToolTip = "Видимость в сохранённой раскладке; узкое окно может временно скрыть панель.";
+            headerVisibility.Add((item, i));
+        }
+        if (map)
+        {
+            ActionItem("Поменять стороны каталога и графиков", () => SetPlacement(mapSwapped: !pages[current].MapSidesSwapped));
+            var open = ActionItem("Открыть графики в отдельном окне", ToggleChartWindow);
+            headerFloat.Add(open);
+            var ratioMenu = new MenuItem { Header = "Высота графиков" };
+            for (int j = 0; j < ChartRatios.Length; j++)
+            {
+                double ratio = ChartRatios[j];
+                var choice = new MenuItem { Header = ChartRatioLabels[j], IsCheckable = true };
+                choice.Click += (_, _) =>
+                {
+                    popupMenu.IsOpen = false;
+                    pages[current].ChartRatio = ratio;
+                    Apply(); Save();
+                };
+                ratioMenu.Items.Add(choice);
+                headerRatios.Add((choice, ratio));
+            }
+            popupMenu.Items.Add(ratioMenu);
+        }
+        else ActionItem("Поменять сторону параметров логгера", () => SetPlacement(logLeft: !pages[current].LogOptionsLeft));
+        anchor.ContextMenu = popupMenu;
+        anchor.Click += (_, _) =>
+        {
+            popupMenu.PlacementTarget = anchor;
+            popupMenu.Placement = PlacementMode.Bottom;
+            popupMenu.IsOpen = true;
+        };
     }
 
     private void RebuildProfileMenu()
@@ -562,6 +632,13 @@ internal sealed class WorkspaceLayout
             floatChart.Header = detachedChart == null ? "Открыть графики в отдельном окне" : "Вернуть графики в Studio";
             floatChart.IsChecked = detachedChart != null;
             floatChart.IsEnabled = pages[current].Show[1] || detachedChart != null;
+            foreach (var (item, module) in headerVisibility)
+                item.Header = (pages[current].Show[module] ? "Скрыть: " : "Показать: ") + Labels[module];
+            foreach (var item in headerFloat)
+            {
+                item.Header = floatChart.Header;
+                item.IsEnabled = floatChart.IsEnabled;
+            }
             for (int i = 0; i < presets.Count; i++) presets[i].IsChecked = i == current;
             renameProfileMenu.IsEnabled = current >= Profiles.Length;
             deleteProfileMenu.IsEnabled = current >= Profiles.Length;
@@ -574,6 +651,7 @@ internal sealed class WorkspaceLayout
             chartTop.Visibility = ratio == 0 ? Visibility.Collapsed : Visibility.Visible;
             chartBottom.Visibility = ratio == 1 ? Visibility.Collapsed : Visibility.Visible;
             for (int i = 0; i < chartItems.Length; i++) chartItems[i].IsChecked = ChartRatios[i] == ratio;
+            foreach (var (item, value) in headerRatios) item.IsChecked = value == ratio;
             status.Text = LayoutStatusText();
         }
         finally { applying = false; }

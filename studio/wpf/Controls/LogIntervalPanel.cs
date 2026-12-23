@@ -26,6 +26,10 @@ public sealed class LogIntervalPanel : Border
     private readonly TextBlock _cursor = new() { FontSize = 10.5, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _compareSummary = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap };
     public event Action? OpenARequested, ClearARequested, OpenPairRequested, SavePairRequested;
+    public event Action? SaveCsvRequested, SaveMslRequested, OpenBRequested, ClearBRequested;
+    private readonly Button _closeAButton,_saveCsvButton,_saveMslButton,_clearBButton,_savePairButton;
+    private readonly TextBlock _sourceAChip=new(){FontSize=10.5,TextWrapping=TextWrapping.Wrap};
+    private readonly TextBlock _sourceBChip=new(){FontSize=10.5,TextWrapping=TextWrapping.Wrap};
     private readonly UniformGrid _cards = new() { Columns = 4, Rows = 2 };
     private readonly TextBlock[] _labels = new TextBlock[8], _values = new TextBlock[8], _counts = new TextBlock[8];
     private readonly Button[] _buttons;
@@ -44,10 +48,29 @@ public sealed class LogIntervalPanel : Border
 
         var body = new StackPanel();
         Child = body;
+        // Persistent comparison toolbar belongs to the chart pane, not
+        // the hideable local AutoTune settings column.
+        var chips=new WrapPanel{Margin=new Thickness(0,0,0,4)};
+        chips.Children.Add(MakeSourceChip(_sourceAChip,"Источник A"));
+        chips.Children.Add(MakeSourceChip(_sourceBChip,"Источник B"));
+        body.Children.Add(chips);
+        var io=new WrapPanel{Margin=new Thickness(0,0,0,4)};
+        var openA=MakeButton("Открыть A","Импортировать сохранённый CSV/MSL как A",()=>OpenARequested?.Invoke());
+        _closeAButton=MakeButton("Закрыть импорт A","Закрыть импорт A; показать выбранную локальную историю, если доступна",()=>ClearARequested?.Invoke());
+        _saveCsvButton=MakeButton("Сохранить A .csv","Сохранить видимые кадры A в локальный CSV",()=>SaveCsvRequested?.Invoke());
+        _saveMslButton=MakeButton("Сохранить A .msl","Сохранить видимые кадры A в локальный MSL",()=>SaveMslRequested?.Invoke());
+        var openB=MakeButton("Открыть B","Импортировать сохранённый CSV/MSL отдельно как B",()=>OpenBRequested?.Invoke());
+        _clearBButton=MakeButton("Закрыть B","Очистить сравниваемый импорт B без изменения A",()=>ClearBRequested?.Invoke());
+        var openPair=MakeButton("Открыть A/B","Открыть локальный JSON сравнения",()=>OpenPairRequested?.Invoke());
+        _savePairButton=MakeButton("Сохранить A/B","Сохранить кадры A/B и состояние анализа в локальный JSON",()=>SavePairRequested?.Invoke());
+        foreach(var button in new[]{openA,_closeAButton,_saveCsvButton,_saveMslButton,openB,_clearBButton,openPair,_savePairButton})
+            io.Children.Add(button);
+        openA.IsEnabled=openB.IsEnabled=openPair.IsEnabled=true;
+        body.Children.Add(io);
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
         _buttons = new[]
         {
-            MakeButton("Весь A", "Показать весь интервал A/B",
+            MakeButton("Весь интервал A/B", "Сбросить границы статистики A/B, не меняя масштаб графика",
                 () => Chart?.ShowWholeInterval()),
             MakeButton("◀ Кадр", "Предыдущий кадр на общей шкале A/B", () => Chart?.MoveCursor(-1)),
             MakeButton("Кадр ▶", "Следующий кадр на общей шкале A/B", () => Chart?.MoveCursor(1)),
@@ -57,18 +80,10 @@ public sealed class LogIntervalPanel : Border
             MakeButton("−", "Отдалить шкалу времени", () => Chart?.Zoom(-1)),
             MakeButton("←", "Переместить окно времени влево", () => Chart?.Pan(-1)),
             MakeButton("→", "Переместить окно времени вправо", () => Chart?.Pan(1)),
-            MakeButton("Масштаб 1:1", "Показать всё время", () => Chart?.Fit()),
+            MakeButton("Всё время на графике", "Показать всю шкалу времени, не меняя интервал анализа", () => Chart?.Fit()),
         };
         foreach (var b in _buttons) actions.Children.Add(b);
         body.Children.Add(actions);
-        var io=new WrapPanel{Margin=new Thickness(0,0,0,4)};
-        foreach(var b in new[]{
-            MakeButton("Открыть A", "Импортировать сохранённый CSV/MSL как A", () => OpenARequested?.Invoke()),
-            MakeButton("Закрыть импорт A", "Закрыть импорт A; показать выбранную локальную историю, если доступна", () => ClearARequested?.Invoke()),
-            MakeButton("Открыть A/B", "Открыть локальный JSON сравнения", () => OpenPairRequested?.Invoke()),
-            MakeButton("Сохранить A/B", "Сохранить кадры A/B и состояние анализа в локальный JSON", () => SavePairRequested?.Invoke())})
-        {b.IsEnabled=true;io.Children.Add(b);}
-        body.Children.Add(io);
         _playbackPanel=new WrapPanel{Margin=new Thickness(0,0,0,4),Visibility=Visibility.Collapsed};
         _playbackButton=MakeButton("▶ Просмотр записи","Воспроизвести или приостановить просмотр записи 1×",
             ()=>Chart?.TogglePlayback());
@@ -135,6 +150,18 @@ public sealed class LogIntervalPanel : Border
         Refresh();
     }
 
+    private static Border MakeSourceChip(TextBlock text,string name)
+    {
+        text.SetResourceReference(TextBlock.ForegroundProperty,"TextBrush");
+        AutomationProperties.SetName(text,name);
+        var chip=new Border{Child=text,Padding=new Thickness(7,4,7,4),
+            Margin=new Thickness(0,0,5,3),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(5)};
+        chip.SetResourceReference(BackgroundProperty,"Panel2Brush");
+        chip.SetResourceReference(BorderBrushProperty,"BorderBrush");
+        return chip;
+    }
+    internal string SourceAChipLabel=>_sourceAChip.Text;
+    internal string SourceBChipLabel=>_sourceBChip.Text;
     private static Button MakeButton(string label, string tooltip, Action action)
     {
         var b = new Button
@@ -188,6 +215,23 @@ public sealed class LogIntervalPanel : Border
         var chart = Chart;
         bool hasFrames = chart != null && chart.FrameCount > 0;
         foreach (var button in _buttons) button.IsEnabled = hasFrames;
+        bool hasA=chart!=null&&chart.AFrameCount>0,hasB=chart!=null&&chart.CompareFrameCount>0;
+        _closeAButton.IsEnabled=chart?.IsImportedA==true;
+        _saveCsvButton.IsEnabled=_saveMslButton.IsEnabled=hasA;
+        _clearBButton.IsEnabled=hasB;
+        _savePairButton.IsEnabled=hasFrames;
+        var origin=chart?.AOrigin??LogViewOrigin.Unavailable;
+        string aSource=origin switch
+        {
+            LogViewOrigin.CurrentModel=>"A · PLANT_ONLY · текущий MODEL",
+            LogViewOrigin.RecordingModel=>"A · PLANT_ONLY · запись MODEL",
+            LogViewOrigin.SavedModel=>"A · RECORDED_PLANT_ONLY",
+            LogViewOrigin.ImportedA=>"A · IMPORTED_LOG",
+            _=>"A · UNAVAILABLE"
+        };
+        _sourceAChip.Text=$"{aSource} · {chart?.AFrameCount??0} кадров";
+        _sourceAChip.ToolTip=LogViewPresentation.Label(origin);
+        _sourceBChip.Text=hasB?$"B · IMPORTED_LOG · {chart!.CompareFrameCount} кадров":"B · нет импорта";
         if(chart!=null)
         {
             // Restoring pair presentation must also restore the visible UI

@@ -51,13 +51,13 @@ public partial class MainWindow : Window
     private void RefreshLogPresentation(string? notice=null)
     {
         LogViewModeBtn.IsEnabled=_importedA is not null||_logger.IsRecording||_logger.Count>0;
-        LogViewModeBtn.Content=_importedA is not null?"Закрыть импорт A":
+        LogViewModeBtn.Content=_importedA is not null?"Вернуться к прежнему виду MODEL":
             _showRecordedSession?(IsModelSource?"Показать текущие кадры MODEL":"Скрыть запись MODEL"):"Показать запись MODEL";
         string capture=_logger.IsRecording?$"Запись MODEL включена: {_logger.Count} кадров":$"Запись MODEL остановлена: {_logger.Count} кадров";
         if(_logger.Count>0&&_logger.RecordedModelRunId.HasValue&&_logger.RecordedModelRunId!=_localModelRunId)
             capture+=" (предыдущая локальная история)";
         if(IsModelSource&&!_running)capture+=" · модель на паузе";
-        LogRecText.Text=$"{LogViewPresentation.Label(CurrentLogOrigin)}: {DisplayedLog.Count} кадров · {capture} · B: IMPORTED_LOG {_logB.Count} кадров";
+        LogRecText.Text=capture;
         if(!string.IsNullOrWhiteSpace(notice))LogRecText.Text+=" · "+notice;
     }
 
@@ -116,6 +116,7 @@ public partial class MainWindow : Window
     private bool _draggingSelection;
     private readonly LocalDraftHistory _draftHistory = new();
     private List<(CalibrationMap Map, double[,] Values)> _savedDraft = new();
+    private LocalProjectPresentation? _projectPresentation;
     private readonly int[,] _atHits = new int[12, 12];
     private readonly double[,] _atErrSum = new double[12, 12];
     private readonly LocalModelAutoTuneScope _atScope = new();
@@ -138,6 +139,7 @@ public partial class MainWindow : Window
     private int _actR, _actC;
     private TelemetryFrame _lastFrame;
     private TextBlock[] _gaugeValues = Array.Empty<TextBlock>();
+    private long? _lastLocalReceiptMs;
     private readonly QualifiedReadOnlySessionView? _qualifiedNamedView;
     private bool IsNamedVirtualPresentation => (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string == "VIRTUAL";
 
@@ -151,6 +153,7 @@ public partial class MainWindow : Window
         _qualifiedNamedView = qualifiedNamedView;
         InitializeComponent();
         WorkspaceLayout.Attach(this);
+        _projectPresentation = new LocalProjectPresentation(this);
         _mapGroups = new MapGroupBar<CalibrationMap>(MapGroupTabs, GroupMapPicker, MapGroupNote, map =>
         {
             // Select the original item. The existing selection handler is the only route that opens it.
@@ -195,9 +198,17 @@ public partial class MainWindow : Window
         LogTools.ClearARequested += ClearImportedA;
         LogTools.OpenPairRequested += OpenLogPair;
         LogTools.SavePairRequested += SaveLogPair;
+        LogTools.SaveCsvRequested += () => SaveCsv_Click(LogTools,new RoutedEventArgs());
+        LogTools.SaveMslRequested += () => SaveMsl_Click(LogTools,new RoutedEventArgs());
+        LogTools.OpenBRequested += () => OpenLogB_Click(LogTools,new RoutedEventArgs());
+        LogTools.ClearBRequested += () => ClearLogB_Click(LogTools,new RoutedEventArgs());
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(M50B25PlantSource.SamplePeriodMilliseconds) };
         _timer.Tick += (_, _) => TickSim();
-        Closed += (_, _) => { _timer.Stop(); _qualifiedNamedView?.Close(); };
+        Closed += (_, _) =>
+        {
+            _timer.Stop(); _qualifiedNamedView?.Close();
+            _hasModelFrame = false; _lastLocalReceiptMs = null;
+        };
         _sourceUiReady = true;
         ApplySourcePresentation();
         UpdateRamBadge();
@@ -276,6 +287,16 @@ public partial class MainWindow : Window
     {
         _savedDraft.Clear();
         foreach (var map in _maps) _savedDraft.Add((map, map.CloneValues()));
+        RefreshProjectPresentation();
+    }
+
+    private void RefreshProjectPresentation()
+    {
+        if (_projectPresentation == null) return;
+        bool committedCatalog = _loadedXdfPath != null && _maps.Count > 0 && _maps.All(m => m.IsBinaryBacked);
+        bool demoCatalog = _maps.Count > 0 && _maps.All(m => !m.IsBinaryBacked);
+        _projectPresentation.Refresh(LocalProjectView.Describe(_loadedBinPath, _loadedXdfPath,
+            committedCatalog, demoCatalog, _maps.Count, _hasVisibleMap, HasUnsavedLocalDraft()));
     }
 
     private bool HasUnsavedLocalDraft()
@@ -306,7 +327,7 @@ public partial class MainWindow : Window
     private void OpenBin_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new OpenFileDialog { Filter = "Binary 32KB (*.bin)|*.bin|All files (*.*)|*.*", Title = "Выбери прошивку 7951.bin (32 КБ)" };
-        if (dlg.ShowDialog(this) != true || !ConfirmReplaceLocalDraft()) return;
+        if (dlg.ShowDialog(this) != true || !ConfirmReplaceLocalDraft(markBackupSaved: false)) return;
         if (_loadedXdfPath != null && !File.Exists(_loadedXdfPath))
         {
             MessageBox.Show(this, "Старое описание XDF недоступно. Выбери описание для текущего проекта, затем повтори открытие BIN. Прежний черновик пока сохраняется.", "XDF недоступен", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -360,6 +381,7 @@ public partial class MainWindow : Window
             if (ReferenceEquals(oldMaps, _maps)) RestoreUnreplacedCatalog();
             MessageBox.Show(ex.Message, "Ошибка загрузки BIN", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally { RefreshProjectPresentation(); }
     }
 
     private void OpenXdf_Click(object sender, RoutedEventArgs e)
@@ -370,7 +392,7 @@ public partial class MainWindow : Window
             return;
         }
         var dlg = new OpenFileDialog { Filter = "TunerPro XDF (*.xdf)|*.xdf|All files (*.*)|*.*", Title = "Выбери XDF-описание карт" };
-        if (dlg.ShowDialog(this) != true || !ConfirmReplaceLocalDraft()) return;
+        if (dlg.ShowDialog(this) != true || !ConfirmReplaceLocalDraft(markBackupSaved: false)) return;
         var oldMaps = _maps;
         var oldStatus = BinStatusText.Text;
         var oldTip = BinStatusText.ToolTip;
@@ -396,6 +418,7 @@ public partial class MainWindow : Window
             if (ReferenceEquals(oldMaps, _maps)) RestoreCatalogPresentation();
             MessageBox.Show(this, ex.Message, "Ошибка чтения XDF", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally { RefreshProjectPresentation(); }
     }
 
     private void SaveBin_Click(object sender, RoutedEventArgs e)
@@ -448,11 +471,25 @@ public partial class MainWindow : Window
         var mode = (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string;
         // The source selector is never evidence of a received frame.
         bool accepted = IsModelSource && _hasModelFrame && LogViewPresentation.IsCurrentSample(_lastFrame);
+        string category = FrameEvidencePresentation.SelectedCategory(mode);
+        var target = SourceStatusChips.Target(category);
+        var instrument = SourceStatusChips.Instrument(category, accepted, _running,
+            _lastLocalReceiptMs, Environment.TickCount64, accepted ? _lastFrame.ModelTimeSeconds : null);
+        if (accepted && !instrument.HasAcceptedDisplay)
+        {
+            _hasModelFrame = false; // Presentation only; no model or session reset.
+            PlantStateText.Text = "UNAVAILABLE · локальное наблюдение устарело";
+        }
+        accepted = instrument.HasAcceptedDisplay;
+        if (!accepted) _lastLocalReceiptMs = null;
         if (!accepted)
             foreach (var gauge in _gaugeValues) gauge.Text = "—";
-        GaugeOrigin.Text = "Приборы · " + FrameEvidencePresentation.Describe(mode, accepted, _running);
-        GaugeOrigin.ToolTip = GaugeOrigin.Text + "\nPLANT_ONLY — расчёт локальной модели; не данные ЭБУ. Импорт и записи доступны отдельно в логгере.";
-        GaugeOrigin.Foreground = (Brush)FindResource(accepted ? "EmeraldBrush" : "AmberBrush");
+        SelectedSourceChip.Text = target.Text;
+        SelectedSourceChip.ToolTip = target.Detail;
+        GaugeOrigin.Text = instrument.Text;
+        GaugeOrigin.ToolTip = instrument.Detail + "\n" + FrameEvidencePresentation.Describe(mode, accepted, _running) +
+            "\nPLANT_ONLY — расчёт локальной модели; не данные ЭБУ. Импорт и записи доступны отдельно в логгере.";
+        GaugeOrigin.Foreground = (Brush)FindResource(instrument.Fresh ? "EmeraldBrush" : "AmberBrush");
     }
 
     private void RejectLocalModelFrame(string reason)
@@ -482,8 +519,9 @@ public partial class MainWindow : Window
         {RejectLocalModelFrame("неподтверждённый локальный кадр или порядок модельного времени");return;}
         _lastFrame=frame;
         _hasModelFrame = true;
+        // Monotonic UI receipt age is presentation evidence only, not a device clock.
+        _lastLocalReceiptMs = Environment.TickCount64;
         PresentAcceptedLocalMapFrame(frame);
-        RefreshGaugeEvidence();
         PlantStateText.Text = $"PLANT_ONLY · РХХ {_plant.IacvPct:0}% · Момент {_plant.TorqueNm:0} Н·м · Вент. {(_plant.FanOn ? "ВКЛ" : "выкл")}";
         _log.Add(_lastFrame);
         if (_log.Count > 240) _log.RemoveAt(0);
@@ -531,6 +569,8 @@ public partial class MainWindow : Window
         _gaugeValues[7].Text = $"{_lastFrame.TpsPct:0}%";
         _gaugeValues[8].Text = $"{_lastFrame.Vbat:F1} В";
 
+        RefreshGaugeEvidence();
+        if (!_hasModelFrame) RefreshLocalMapTrackingAvailability();
         RefreshSurfaceTrace();
         // Limit presentation to 4 Hz, without dropping recorded MODEL samples.
         long refreshNow=Environment.TickCount64;
@@ -545,6 +585,14 @@ public partial class MainWindow : Window
         // Presentation reads only a previously published immutable named result.
         // Local model pause does not prevent freshness expiry for that separate view.
         if (_qualifiedNamedView is not null && IsNamedVirtualPresentation) RefreshNamedDiagnostics();
+        if (IsModelSource && _running && _hasModelFrame &&
+            !SourceStatusChips.IsRecentLocalReceipt(_lastLocalReceiptMs, Environment.TickCount64))
+        {
+            RefreshGaugeEvidence();
+            RefreshAutoTunePresentation();
+            RefreshLocalMapTrackingAvailability();
+            RefreshEngineWindow();
+        }
         if (!_running) return;
         if (IsModelSource) TickModelPresentation();
         if (_kw71.IsConnected)
@@ -582,6 +630,7 @@ public partial class MainWindow : Window
         _mapGroups?.Refresh(_loadedXdfPath != null, MapListBox.Items.OfType<ListBoxItem>().Select(x => x.Tag)
             .OfType<CalibrationMap>().Select(m => new MapChoice<CalibrationMap>(m, m.Name, m.Group?.Trim() ?? "")), _hasVisibleMap ? _activeMap : null);
         RenderOpenMapTabs();
+        RefreshProjectPresentation();
         if (!wasVisible || !_hasVisibleMap) RenderTable();
     }
 
@@ -596,6 +645,45 @@ public partial class MainWindow : Window
     {
         foreach (var item in MapListBox.Items.OfType<ListBoxItem>())
             if (item.Tag is CalibrationMap m) item.Content = MapListCaption(m);
+    }
+
+    private readonly TranslateTransform _pinnedMapTop = new();
+    private readonly TranslateTransform _pinnedMapLeft = new();
+    private readonly TranslateTransform _pinnedMapCorner = new();
+
+    private (double X, double Y) MapTableScale()
+    {
+        var scale = CalTableGrid.LayoutTransform as ScaleTransform;
+        return (scale?.ScaleX ?? 1, scale?.ScaleY ?? 1);
+    }
+
+    private void UpdatePinnedMapHeaders()
+    {
+        if (CalTableGrid == null || CalTableScroll == null) return;
+        var scale = MapTableScale();
+        double left = CalTableGrid.ColumnDefinitions.Count > 0
+            ? MapTableViewport.EffectivePinned(CalTableGrid.ColumnDefinitions[0].ActualWidth, scale.X, CalTableScroll.ViewportWidth) : 0;
+        double top = CalTableGrid.RowDefinitions.Count > 0
+            ? MapTableViewport.EffectivePinned(CalTableGrid.RowDefinitions[0].ActualHeight, scale.Y, CalTableScroll.ViewportHeight) : 0;
+        var x = left > 0 ? MapTableViewport.UnscaledPan(CalTableScroll.HorizontalOffset, scale.X) : 0;
+        var y = top > 0 ? MapTableViewport.UnscaledPan(CalTableScroll.VerticalOffset, scale.Y) : 0;
+        _pinnedMapTop.Y = y;
+        _pinnedMapLeft.X = x;
+        _pinnedMapCorner.X = x;
+        _pinnedMapCorner.Y = y;
+    }
+
+    private void CalTableScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, CalTableScroll)) UpdatePinnedMapHeaders();
+    }
+
+    private string DisplayMapCellText(double value, double stock)
+    {
+        if (_displayMode != "delta")
+            return value.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
+        double d = value - stock;
+        return Math.Abs(d) < 1e-4 ? "0" : (d > 0 ? "+" : "") + d.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
     }
 
     private void RenderTable(bool revealActiveCell = false)
@@ -626,13 +714,36 @@ public partial class MainWindow : Window
         string xCaption = SurfacePlotLayout.DescribeAxis(xAxis, _activeMap.XAxisCaption);
         string yCaption = SurfacePlotLayout.DescribeAxis(yAxis, _activeMap.YAxisCaption);
         SliceHint.Text = _activeMap.Is1D ? xCaption : $"{yCaption} {yAxis.LabelAt(_actR)}";
-        bool wideVector = cols > 24;
         CalTableGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
         for (int r = 0; r < rows; r++) CalTableGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
 
-        CalTableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
+        // Measure the exact text shown at the selected mode/precision. Fixed
+        // readable widths allow the scroll viewer to expose every column instead
+        // of compressing a wide map until values overlap or disappear.
+        var measured = new Dictionary<(string Text, double Size), double>();
+        var face = new Typeface(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+        double dpi = VisualTreeHelper.GetDpi(CalTableGrid).PixelsPerDip;
+        double WidthFor(string label, double size)
+        {
+            if (!measured.TryGetValue((label, size), out double width))
+            {
+                var ft = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, Brushes.White, dpi);
+                width = Math.Ceiling(ft.WidthIncludingTrailingWhitespace + 14);
+                measured.Add((label, size), width);
+            }
+            return width;
+        }
+        double leftWidth = Math.Max(68, WidthFor(_activeMap.Is1D ? _activeMap.XLabel : "Y/X", 10.5));
+        for (int r = 0; r < rows; r++)
+            leftWidth = Math.Max(leftWidth, WidthFor(_activeMap.Is1D ? _activeMap.YLabel : yAxis.LabelAt(r), 10.5));
+        CalTableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(leftWidth) });
         for (int c = 0; c < cols; c++)
-            CalTableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = wideVector ? new GridLength(56) : new GridLength(1, GridUnitType.Star) });
+        {
+            double width = Math.Max(56, WidthFor(xAxis.LabelAt(c), 10.5));
+            for (int r = 0; r < rows; r++)
+                width = Math.Max(width, WidthFor(DisplayMapCellText(_activeMap.Values[r, c], _activeMap.Stock[r, c]), 11.5));
+            CalTableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
+        }
 
         double min = double.MaxValue, max = double.MinValue;
         for (int r = 0; r < rows; r++)
@@ -657,12 +768,11 @@ public partial class MainWindow : Window
             {
                 double val = _activeMap.Values[r, c];
                 double d = val - _activeMap.Stock[r, c];
-                string text = val.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
+                string text = DisplayMapCellText(val, _activeMap.Stock[r, c]);
                 Color bg = Surface3DControl.HeatColor((val - min) / span);
 
                 if (_displayMode == "delta")
                 {
-                    text = Math.Abs(d) < 1e-4 ? "0" : (d > 0 ? "+" : "") + d.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
                     bg = Math.Abs(d) < 1e-4 ? Color.FromRgb(21, 28, 37) : d > 0 ? Color.FromRgb(145, 92, 18) : Color.FromRgb(28, 98, 138);
                 }
 
@@ -672,6 +782,7 @@ public partial class MainWindow : Window
 
                 var border = new Border
                 {
+                    ToolTip = text,
                     Background = new SolidColorBrush(bg),
                     BorderBrush = act ? Brushes.White : sel ? (Brush)FindResource("AmberBrush") : new SolidColorBrush(Color.FromRgb(15, 20, 28)),
                     BorderThickness = act || sel ? new Thickness(2) : new Thickness(0.5),
@@ -721,6 +832,8 @@ public partial class MainWindow : Window
         string point = _activeMap.Is1D ? xAxis.LabelAt(_actC) : $"{yAxis.LabelAt(_actR)}×{xAxis.LabelAt(_actC)}";
         SelectionInfo.Text = $"[{point}] = {av.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)} (исходное {sv.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)}, Δ {(av - sv):+0.##;-0.##;0}) · X: {xCaption}" +
             (_activeMap.Is1D ? "" : $" · Y: {yCaption}");
+        UpdatePinnedMapHeaders();
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdatePinnedMapHeaders));
         RefreshMapCatalogCounters();
         Curve2D.UpdateState(_activeMap, _actR, _actC);
         RefreshSurfaceTrace();
@@ -733,9 +846,27 @@ public partial class MainWindow : Window
             {
                 if (target.IsLoaded && ViewTune.Visibility == Visibility.Visible &&
                     CalTableGrid.Children.Contains(target))
-                    target.BringIntoView();
+                    RevealMapCell(target);
             }));
         }
+    }
+
+    private void RevealMapCell(Border target)
+    {
+        int row = Grid.GetRow(target), col = Grid.GetColumn(target);
+        var scale = MapTableScale();
+        double left = CalTableGrid.ColumnDefinitions.Take(col).Sum(x => x.ActualWidth);
+        double top = CalTableGrid.RowDefinitions.Take(row).Sum(x => x.ActualHeight);
+        double x = MapTableViewport.RevealOffset(left, target.ActualWidth,
+            MapTableViewport.EffectivePinned(CalTableGrid.ColumnDefinitions[0].ActualWidth, scale.X, CalTableScroll.ViewportWidth),
+            scale.X, CalTableScroll.HorizontalOffset,
+            CalTableScroll.ViewportWidth, CalTableScroll.ScrollableWidth);
+        double y = MapTableViewport.RevealOffset(top, target.ActualHeight,
+            MapTableViewport.EffectivePinned(CalTableGrid.RowDefinitions[0].ActualHeight, scale.Y, CalTableScroll.ViewportHeight),
+            scale.Y, CalTableScroll.VerticalOffset,
+            CalTableScroll.ViewportHeight, CalTableScroll.ScrollableHeight);
+        CalTableScroll.ScrollToHorizontalOffset(x);
+        CalTableScroll.ScrollToVerticalOffset(y);
     }
 
     private void AddHeaderCell(int row, int col, string text)
@@ -757,6 +888,11 @@ public partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Center
             }
         };
+        // The single table remains the scroll content. Translating the headers
+        // in local coordinates cancels its scaled scroll offset. Corner above
+        // both headers; headers above data; scroll viewport still clips all.
+        b.RenderTransform = row == 0 && col == 0 ? _pinnedMapCorner : row == 0 ? _pinnedMapTop : _pinnedMapLeft;
+        Panel.SetZIndex(b, row == 0 && col == 0 ? 3 : 2);
         Grid.SetRow(b, row);
         Grid.SetColumn(b, col);
         CalTableGrid.Children.Add(b);
@@ -795,6 +931,7 @@ public partial class MainWindow : Window
         if (RamSyncBtn == null) return;
         int total = _maps.Sum(m => m.CountModified());
         RamSyncBtn.Content = _readOnlyMode ? "Только чтение" : $"Черновик: {total}Δ";
+        RefreshProjectPresentation();
     }
 
     private void RenderDiff()
@@ -835,6 +972,12 @@ public partial class MainWindow : Window
         var presentation = QualifiedNamedDiagnosticsPresentation.Build(selected, view);
         NamedDiagnosticStatusText.Text = presentation.StatusText;
         NamedDiagnosticRows.ItemsSource = presentation.Rows;
+        string category = FrameEvidencePresentation.SelectedCategory((SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string);
+        var named = SourceStatusChips.Named(category, presentation.DisplayedCount, view?.Status, presentation.StatusText);
+        NamedSourceChipBorder.Visibility = named.Visible ? Visibility.Visible : Visibility.Collapsed;
+        NamedSourceChip.Text = named.Text;
+        NamedSourceChip.ToolTip = named.Detail;
+        NamedSourceChip.Foreground = (Brush)FindResource(named.Fresh ? "SkyBrush" : "AmberBrush");
         // Named numeric values do not establish an engine connection, IDENT or DTC,
         // do not supply the logger or gauges, and never enter model or editor state.
     }
@@ -913,10 +1056,17 @@ public partial class MainWindow : Window
         if (!IsModelSource) return;
         _running = !_running;
         if (!_running) StopStarterHold();
+        else
+        {
+            // The held pause frame must not become fresh merely by pressing play.
+            _hasModelFrame = false;
+            _lastLocalReceiptMs = null;
+        }
         StarterBtn.IsEnabled = _running;
         PlayPauseBtn.Content = _running ? "⏸ Пауза MODEL" : "▶ Пуск MODEL";
         RefreshLocalMapTrackingAvailability();
         RefreshGaugeEvidence();
+        RefreshAutoTunePresentation();
         PlantStateText.Text = _running ? (_hasModelFrame ? "PLANT_ONLY · последний кадр, ожидание следующего" : "UNAVAILABLE · ожидание кадра PLANT_ONLY") :
             _hasModelFrame ? "PLANT_ONLY · пауза, последний кадр" : "UNAVAILABLE · модель на паузе, нет кадра";
         RefreshLogPresentation();

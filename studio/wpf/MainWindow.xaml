@@ -50,10 +50,15 @@
                 </DockPanel>
                 <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,4,0,4">
                     <WrapPanel VerticalAlignment="Center">
+                        <Button x:Name="ProjectActionsBtn" Content="Файл / проект ▾" Style="{StaticResource DarkBtn}" Margin="0,0,8,3"
+                                AutomationProperties.Name="Файл и локальный проект" ToolTip="Открыть файлы проекта или локальный JSON-черновик из любой рабочей области."/>
                         <Button x:Name="TabTuneBtn" Content="Настройка" Style="{StaticResource NavButtonStyle}" Margin="0,0,4,3" Click="Tab_Click" Tag="0" AutomationProperties.Name="Рабочая область настройки"/>
                         <Button x:Name="TabLogBtn" Content="Логгер и AutoTune" Style="{StaticResource NavButtonStyle}" Margin="0,0,4,3" Click="Tab_Click" Tag="1" AutomationProperties.Name="Рабочая область логгера"/>
                         <Button x:Name="TabDiagBtn" Content="Диагностика" Style="{StaticResource NavButtonStyle}" Margin="0,0,4,3" Click="Tab_Click" Tag="2" AutomationProperties.Name="Рабочая область диагностики"/>
                         <Button x:Name="TabDiffBtn" Content="Сравнение" Style="{StaticResource NavButtonStyle}" Margin="0,0,4,3" Click="Tab_Click" Tag="3" AutomationProperties.Name="Рабочая область сравнения"/>
+                        <TextBlock x:Name="ProjectStatusText" Text="Локальный проект: не открыт" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="7,0,0,3" MaxWidth="340"
+                                   TextTrimming="CharacterEllipsis" AutomationProperties.Name="Состояние локального проекта"/>
                     </WrapPanel>
                 </Border>
             </Grid>
@@ -75,14 +80,17 @@
                 <Border x:Name="CatalogPane" Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top" Margin="8,8,8,4">
-                            <TextBlock Text="КАРТЫ И ПРОЕКТ" Style="{StaticResource ToolGroupCaptionStyle}" Margin="0,0,0,7"/>
+                            <DockPanel Margin="0,0,0,7">
+                                <Button x:Name="CatalogPanelMenuBtn" Content="⋯" Style="{StaticResource CompactToolStyle}" Padding="5,2" FontSize="12" DockPanel.Dock="Right" Margin="4,0,0,0" AutomationProperties.Name="Панели карт и каталога" ToolTip="Расположение и видимость каталога и графиков"/>
+                                <TextBlock Text="КАРТЫ И ПРОЕКТ" Style="{StaticResource ToolGroupCaptionStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </DockPanel>
                             <Grid Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0" Content="Открыть .bin" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="0,0,3,0" Click="OpenBin_Click"/>
-                                <Button Grid.Column="1" Content="Открыть .xdf" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="3,0,0,0" Click="OpenXdf_Click"/>
+                                <Button x:Name="OpenBinProjectRouteBtn" Grid.Column="0" Content="Открыть .bin" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="0,0,3,0" Click="OpenBin_Click"/>
+                                <Button x:Name="OpenXdfProjectRouteBtn" Grid.Column="1" Content="Открыть .xdf" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="3,0,0,0" Click="OpenXdf_Click"/>
                             </Grid>
                             <Button x:Name="SaveBinBtn" Content="Сохранить .bin" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="0,0,0,6" Click="SaveBin_Click" IsEnabled="False"/>
                             <Button Content="Справочник KB44 · 100 / 51 ↗" Style="{StaticResource DarkBtn}" Padding="6,4" Margin="0,0,0,6" Click="OpenReferenceCatalog_Click" ToolTip="Названия, кандидаты и источники. Только просмотр, не редактор карт." AutomationProperties.Name="Открыть справочник KB44"/>
@@ -190,12 +198,27 @@
                     </Border>
 
                     <Grid Grid.Row="1" Margin="9,6,9,5">
-                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                         <TextBlock x:Name="ActiveMapHeader" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         <TextBlock x:Name="SelectionInfo" Grid.Row="1" FontFamily="{StaticResource NumericFace}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        <!-- Project landing stays in the header: it never overlays the table or its keyboard target. -->
+                        <Border x:Name="ProjectLandingPane" Grid.Row="2" Margin="0,5,0,2" Padding="9,7" CornerRadius="5"
+                                Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock x:Name="ProjectLandingTitle" Text="Проект не открыт" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="ProjectLandingDetail" Text="Выберите локальные файлы проекта. Это не данные ЭБУ." FontSize="11"
+                                           Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,4"/>
+                                <WrapPanel>
+                                    <Button x:Name="ProjectLandingFilesBtn" Content="Файлы проекта ▾" Style="{StaticResource CompactToolStyle}"
+                                            AutomationProperties.Name="Открыть меню локального проекта"/>
+                                    <Button x:Name="ProjectClearSearchBtn" Content="Очистить поиск" Style="{StaticResource CompactToolStyle}" Visibility="Collapsed"
+                                            AutomationProperties.Name="Очистить фильтр карт"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
                     </Grid>
 
-                    <ScrollViewer x:Name="CalTableScroll" Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="8,2"
+                    <ScrollViewer x:Name="CalTableScroll" Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="8,2" CanContentScroll="False" ScrollChanged="CalTableScroll_ScrollChanged"
                                   Focusable="True" IsTabStop="True" AutomationProperties.Name="Таблица карты: навигация стрелками" FocusVisualStyle="{StaticResource KeyboardCue}">
                         <Grid x:Name="CalTableGrid" Background="{StaticResource PanelBrush}" PreviewMouseLeftButtonDown="MapTable_PreviewMouseDown"/>
                     </ScrollViewer>
@@ -219,11 +242,12 @@
                         <DockPanel>
                             <Border DockPanel.Dock="Top" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,5">
                                 <DockPanel>
-                                    <TextBlock Text="3D-поверхность" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
+                                    <Button x:Name="Chart3DPanelMenuBtn" Content="⋯" Style="{StaticResource CompactToolStyle}" Padding="5,2" FontSize="12" DockPanel.Dock="Right" Margin="4,0,0,0" AutomationProperties.Name="Панели 3D и 2D графиков" ToolTip="Положение, высота и отдельное окно графиков"/>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                         <Button x:Name="WireBtn" Content="Исходное" Style="{StaticResource DarkBtn}" Padding="6,2" FontSize="11" Margin="0,0,4,0" Click="WireBtn_Click"/>
                                         <Button Content="⟲" Style="{StaticResource DarkBtn}" Padding="6,2" FontSize="11" Click="ResetOrbit_Click"/>
                                     </StackPanel>
+                                    <TextBlock Text="3D-поверхность" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </Border>
                             <ctrl:Surface3DControl x:Name="Surface3D"/>
@@ -233,8 +257,9 @@
                         <DockPanel>
                             <Border DockPanel.Dock="Top" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,5">
                                 <DockPanel>
-                                    <TextBlock Text="2D-срез (тяни точки)" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="SliceHint" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                                    <Button x:Name="Chart2DPanelMenuBtn" Content="⋯" Style="{StaticResource CompactToolStyle}" Padding="5,2" FontSize="12" DockPanel.Dock="Right" Margin="4,0,0,0" AutomationProperties.Name="Панели 2D и 3D графиков" ToolTip="Положение, высота и отдельное окно графиков"/>
+                                    <TextBlock x:Name="SliceHint" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" MaxWidth="100" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="2D-срез (тяни точки)" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </Border>
                             <ctrl:Curve2DControl x:Name="Curve2D"/>
@@ -251,11 +276,19 @@
                     <ColumnDefinition x:Name="LogPanelColumn" Width="320" MinWidth="205" MaxWidth="540"/>
                 </Grid.ColumnDefinitions>
                 <DockPanel x:Name="LogChartPane" Grid.Column="0">
-                    <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,6">
-                        <DockPanel>
-                            <TextBlock Text="A — сплошная · B — розовый пунктир · собственная шкала каждого канала" FontFamily="Consolas" FontSize="11"/>
-                            <TextBlock x:Name="LogCursorText" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                        </DockPanel>
+                    <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,5">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button x:Name="LogChartPanelMenuBtn" DockPanel.Dock="Right" Content="⋯" Style="{StaticResource CompactToolStyle}" AutomationProperties.Name="Панели логгера" ToolTip="Расположение и видимость параметров логгера"/>
+                                <TextBlock Text="A/B · A — сплошная · B — розовый пунктир · отдельная шкала каждого канала" FontSize="11" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <WrapPanel Margin="0,3,0,0">
+                                <Button x:Name="RecLogBtn" Content="● Начать запись MODEL" Style="{StaticResource CompactToolStyle}" Click="RecLog_Click"/>
+                                <Button x:Name="LogViewModeBtn" Content="Показать запись MODEL" IsEnabled="False" Style="{StaticResource CompactToolStyle}" Click="LogViewMode_Click"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="LogRecText" Text="Запись MODEL остановлена" FontFamily="Consolas" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="LogCursorText" FontFamily="Consolas" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
                     </Border>
                     <ctrl:LogIntervalPanel x:Name="LogTools" DockPanel.Dock="Bottom" Chart="{Binding ElementName=LogViewer}"/>
                     <ctrl:LogViewerControl x:Name="LogViewer"/>
@@ -266,7 +299,10 @@
                 <Border x:Name="LogOptionsPane" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0" Padding="12">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <TextBlock Text="AutoTune · PLANT_ONLY" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <DockPanel Margin="0,0,0,4">
+                            <Button x:Name="LogOptionsPanelMenuBtn" Content="⋯" Style="{StaticResource CompactToolStyle}" Padding="5,2" FontSize="12" DockPanel.Dock="Right" Margin="4,0,0,0" AutomationProperties.Name="Параметры панелей логгера" ToolTip="Скрыть или переставить панель параметров"/>
+                            <TextBlock Text="AutoTune · PLANT_ONLY" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
                         <TextBlock Text="Расчётные данные отдельной локальной модели. Не AEM, не данные ЭБУ и не карта редактора. Поправки модели не экспортируются." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="Мин. ДТОЖ (°C)" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
@@ -285,21 +321,6 @@
                         <Button x:Name="AtRollbackBtn" Content="Отменить пакет MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtRollback_Click" IsEnabled="False" ToolTip="Отмена последнего пакета только текущего локального сеанса. Смена источника или сброс модели закрывают эту историю." ToolTipService.ShowOnDisabled="True"/>
                         <Button x:Name="AtClearBtn" Content="Остановить и очистить сбор MODEL" Style="{StaticResource DarkBtn}" Click="AtClear_Click"/>
                         <TextBlock x:Name="AtStatsText" Text="PLANT_ONLY · попаданий текущего сеанса: 0" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,14"/>
-                        <Separator Background="{StaticResource BorderBrush}" Margin="0,0,0,12"/>
-                        <TextBlock Text="Запись лога и A/B сравнение" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                        <Button x:Name="RecLogBtn" Content="● Начать запись MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="RecLog_Click"/>
-                        <Button x:Name="LogViewModeBtn" Content="Показать запись MODEL" IsEnabled="False" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="LogViewMode_Click"/>
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Content="Сохранить A .csv" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="SaveCsv_Click"/>
-                            <Button Grid.Column="1" Content="Сохранить A .msl" Style="{StaticResource DarkBtn}" Margin="3,0,0,0" Click="SaveMsl_Click"/>
-                        </Grid>
-                        <Button Content="Открыть лог B (A/B)" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="OpenLogB_Click"/>
-                        <Button Content="Сбросить лог B" Style="{StaticResource DarkBtn}" Click="ClearLogB_Click"/>
-                        <TextBlock x:Name="LogRecText" Text="MODEL · просмотр текущих кадров / запись остановлена" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                     </ScrollViewer>
                 </Border>
@@ -362,7 +383,7 @@
                     <TextBlock x:Name="DiffSummaryText" Text="0 изменённых ячеек" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
                     <WrapPanel HorizontalAlignment="Left">
                         <Button x:Name="SaveBinDiffBtn" Content="Сохранить .bin" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="SaveBin_Click" IsEnabled="False"/>
-                        <Button Content="Сохранить черновик (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="ExportJson_Click"/>
+                        <Button x:Name="SaveDraftProjectRouteBtn" Content="Сохранить черновик (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="ExportJson_Click"/>
                         <Button x:Name="OpenDraftBtn" Content="Открыть черновик (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="OpenDraft_Click"
                                 ToolTip="Только текущий локальный каталог. Старые JSON без идентификатора не импортируются." ToolTipService.ShowOnDisabled="True"/>
                         <Button Content="Сбросить все карты" Style="{StaticResource DarkBtn}" Click="ResetAll_Click"/>
@@ -424,10 +445,23 @@
             <DockPanel LastChildFill="True">
                 <Button x:Name="LayoutButton" Content="Панели ▾" AutomationProperties.Name="Настроить раскладку панелей"
                         Style="{StaticResource DarkBtn}" Padding="7,2" Margin="0,0,8,0"/>
-                <TextBlock x:Name="GaugeOrigin" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold"
-                           Foreground="{StaticResource MutedBrush}" MaxWidth="625" TextTrimming="CharacterEllipsis"
-                           Text="Приборы · Выбран PLANT_ONLY · кадр UNAVAILABLE"
-                           ToolTip="Выбранный источник не является доказательством полученного кадра."/>
+                <WrapPanel DockPanel.Dock="Right" MaxWidth="720" VerticalAlignment="Center" AutomationProperties.Name="Источник и доступность показаний">
+                    <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="4,1,0,1">
+                        <TextBlock x:Name="SelectedSourceChip" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}"
+                                   MaxWidth="235" TextTrimming="CharacterEllipsis" Text="Цель · PLANT_ONLY"
+                                   ToolTip="Выбранный режим, не доказательство полученного кадра."/>
+                    </Border>
+                    <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="4,1,0,1">
+                        <TextBlock x:Name="GaugeOrigin" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}"
+                                   MaxWidth="235" TextTrimming="CharacterEllipsis" Text="Приборы · UNAVAILABLE"
+                                   ToolTip="Текущий принятый кадр приборов отсутствует."/>
+                    </Border>
+                    <Border x:Name="NamedSourceChipBorder" Visibility="Collapsed" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="4,1,0,1">
+                        <TextBlock x:Name="NamedSourceChip" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}"
+                                   MaxWidth="210" TextTrimming="CharacterEllipsis" Text="Именованные · UNAVAILABLE"
+                                   ToolTip="Числовое представление отдельно от приборов, двигателя и DTC."/>
+                    </Border>
+                </WrapPanel>
                 <TextBlock x:Name="LayoutStatus" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
                            TextTrimming="CharacterEllipsis" Text="Раскладка: Карты"
                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>

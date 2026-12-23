@@ -14,6 +14,7 @@
     <Compile Include="../../wpf/Models/LocalDraftDocument.cs" Link="LocalDraftDocument.cs" />
     <Compile Include="../../wpf/Models/ModelMapTrailPresentation.cs" Link="ModelMapTrailPresentation.cs" />
     <Compile Include="../../wpf/Models/OpenMapTabs.cs" Link="OpenMapTabs.cs" />
+    <Compile Include="../../wpf/Models/MapTableViewport.cs" Link="MapTableViewport.cs" />
     <Compile Include="../../wpf/LocalDraftBackup.cs" Link="LocalDraftBackup.cs" />
     <Compile Include="../../wpf-tests/CurveAxisLayoutProbe.cs.txt" Link="Program.cs" />
   </ItemGroup>

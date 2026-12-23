@@ -126,6 +126,14 @@ internal static class Program
             var resetCoolant = Find<Slider>(view, "ResetCoolantControl");
             var resetAmbient = Find<Slider>(view, "ResetAmbientControl");
             var starterButton = Find<Button>(view, "StarterControl");
+            var details = Find<Expander>(view, "EngineDetailExpander");
+            var conditions = Find<Expander>(view, "ResetConditionsExpander");
+            var help = Find<Expander>(view, "EngineHelpExpander");
+            var trendChannels = Find<ComboBox>(view, "TrendChannels");
+            var trendWindow = Find<ComboBox>(view, "TrendWindow");
+            var engineTrend = Find<EngineTrendControl>(view, "Trend");
+            Check(!details.IsExpanded && !conditions.IsExpanded && !help.IsExpanded,
+                "advanced/detail/reset/help groups start collapsed");
             Check(!panel.IsEnabled && Find<TextBlock>(view, "RpmText").Text == "—", "initial view has no owner snapshot");
             var sample = Construct<EnginePanelSnapshot>("IsModelSource", new Dictionary<string, object?>
             {
@@ -135,10 +143,57 @@ internal static class Program
                 ["PendingAmbientC"] = 22.0, ["Frame"] = Frame(0, 800), ["IacvPct"] = 28.0,
                 ["TorqueNm"] = 15.0, ["FanOn"] = false,
             });
-            var trend = new[] { Trend(0, 800, 22), Trend(1, 900, 23) };
+            var trend = new[] { Trend(0, 800, 22) };
             view.ApplySnapshot(sample, trend);
             if (_layoutOnly) MeasureContent(view, "updated engine view"); else view.UpdateLayout();
             Check(panel.IsEnabled, "local MODEL actions available");
+            view.Width = view.MinWidth; view.Height = view.MinHeight;
+            if (_layoutOnly) MeasureContent(view, "compact engine defaults"); else view.UpdateLayout();
+            Check(new FrameworkElement[] { ignitionButton, advanceButton, starterButton, pedalControl, brakeControl }
+                .All(c => c.IsEnabled && c.ActualHeight > 0 && c.ActualWidth > 0),
+                "quick local engine controls remain laid out at minimum size with groups collapsed");
+            details.IsExpanded = conditions.IsExpanded = help.IsExpanded = true;
+            if (_layoutOnly) MeasureContent(view, "expanded engine groups"); else view.UpdateLayout();
+            Check(resetCoolant.ActualHeight > 0 && resetAmbient.ActualHeight > 0 && coldButton.IsEnabled &&
+                Find<TextBlock>(view, "CombustionTorqueText").ActualHeight > 0,
+                "advanced parameters and reset controls remain accessible after expanding");
+            details.IsExpanded = conditions.IsExpanded = help.IsExpanded = false;
+            Check(ignition == 0 && advances == 0 && cold == 0 && starter == 0 &&
+                pedalCalls == 0 && brakeCalls == 0 && coolantCalls == 0 && ambientCalls == 0,
+                "presentation expand/collapse issues no owner actions");
+
+            // This is a neutral chronological fixture, not an engine measurement.
+            var bounded = Enumerable.Range(0, 300).Select(i => Trend(i * .11, 800 + i, 22 + i * .01)).ToArray();
+            double latest = bounded[^1].ModelTimeSeconds;
+            var graphSample = sample with { Frame = Frame(latest, 1099) };
+            view.ApplySnapshot(graphSample, bounded);
+            Check(engineTrend.ViewMode == EngineTrendMode.Both && engineTrend.ViewWindow == EngineTrendWindow.Available &&
+                engineTrend.AvailablePointCount == 240 && engineTrend.VisiblePointCount == 240,
+                "engine chart keeps at most the existing owner history tail");
+            trendChannels.SelectedIndex = 1; trendWindow.SelectedIndex = 1;
+            Check(engineTrend.ViewMode == EngineTrendMode.Rpm && engineTrend.ViewWindow == EngineTrendWindow.Seconds10 &&
+                engineTrend.VisiblePointCount == 91 && Find<TextBlock>(view, "TrendLegendText").Text.Contains("Обороты"),
+                "local RPM trend selects only last ten seconds of existing points");
+            trendChannels.SelectedIndex = 2; trendWindow.SelectedIndex = 2;
+            Check(engineTrend.ViewMode == EngineTrendMode.Coolant && engineTrend.ViewWindow == EngineTrendWindow.Seconds20 &&
+                engineTrend.VisiblePointCount == 182 && Find<TextBlock>(view, "TrendLegendText").Text.StartsWith("ОЖ"),
+                "local coolant trend selects only last twenty seconds");
+            view.ApplySnapshot(graphSample with { Advancing = false }, bounded);
+            Check(engineTrend.VisiblePointCount == 182 && !starterButton.IsEnabled,
+                "pause preserves the visible accepted graph and disables starter hold");
+            view.ApplySnapshot(graphSample with { Frame = Frame(latest - .11, 1098) }, bounded);
+            Check(engineTrend.VisiblePointCount == 0, "future points cannot appear behind an earlier accepted frame");
+            view.ApplySnapshot(graphSample, new[] { Trend(latest, 1099, 25), Trend(latest, 1099, 25) });
+            Check(engineTrend.VisiblePointCount == 0, "non-increasing graph timestamps fail closed");
+            view.ApplySnapshot(graphSample with { IsModelSource = false, SelectedSourceMode = "VIRTUAL" }, bounded);
+            trendChannels.SelectedIndex = 0; trendWindow.SelectedIndex = 0;
+            Check(engineTrend.AvailablePointCount == 0 && engineTrend.VisiblePointCount == 0 &&
+                Find<TextBlock>(view, "TrendStatusText").Text.Contains("UNAVAILABLE"),
+                "source loss clears graph; presentation selections cannot restore stale points");
+            view.ApplySnapshot(sample, trend);
+            Check(engineTrend.VisiblePointCount == 1 && ignition == 0 && advances == 0 && cold == 0 && starter == 0 &&
+                pedalCalls == 0 && brakeCalls == 0 && coolantCalls == 0 && ambientCalls == 0,
+                "graph controls do not acquire or advance the local model");
             Check(Find<TextBlock>(view, "RpmText").Text == "800", "current MODEL RPM");
             var activeNames = new[] { "LoadText", "AfrText", "TargetAfrText", "SparkText" };
             Check(activeNames.All(n => Find<TextBlock>(view, n).Text != "—"), "valid local combustion values displayed");
@@ -217,6 +272,7 @@ internal static class Program
 
             Click(ignitionButton);
             Click(advanceButton);
+            conditions.IsExpanded = true; // the same control route a person opens
             resetCoolant.Value = -11;
             resetAmbient.Value = 7;
             Check(coolantCalls == 1 && Eq(coolant, -11) && ambientCalls == 1 && Eq(ambient, 7),
@@ -281,29 +337,47 @@ internal static class Program
         try
         {
             Show(w, "real logger controls");
-            var all = FindButton(panel, "Весь A");
+            var all = FindButton(panel, "Весь интервал A/B");
+            var fit = FindButton(panel, "Всё время на графике");
             var prev = FindButton(panel, "◀ Кадр");
             var next = FindButton(panel, "Кадр ▶");
             var start = FindButton(panel, "Начало");
             var end = FindButton(panel, "Конец");
-            int openedA = 0, clearedA = 0, openedPair = 0, savedPair = 0;
+            int openedA=0,clearedA=0,openedPair=0,savedPair=0,savedCsv=0,savedMsl=0,openedB=0,clearedB=0;
             panel.OpenARequested += () => openedA++;
             panel.ClearARequested += () => clearedA++;
             panel.OpenPairRequested += () => openedPair++;
             panel.SavePairRequested += () => savedPair++;
+            panel.SaveCsvRequested += () => savedCsv++;
+            panel.SaveMslRequested += () => savedMsl++;
+            panel.OpenBRequested += () => openedB++;
+            panel.ClearBRequested += () => clearedB++;
+            var closeA=FindButton(panel,"Закрыть импорт A");
+            var saveCsv=FindButton(panel,"Сохранить A .csv");
+            var saveMsl=FindButton(panel,"Сохранить A .msl");
+            var closeB=FindButton(panel,"Закрыть B");
+            var savePair=FindButton(panel,"Сохранить A/B");
             Check(!all.IsEnabled && !prev.IsEnabled && !next.IsEnabled && !start.IsEnabled && !end.IsEnabled, "empty logger disables buttons");
+            Check(!closeA.IsEnabled&&!saveCsv.IsEnabled&&!saveMsl.IsEnabled&&!closeB.IsEnabled&&!savePair.IsEnabled,
+                "persistent toolbar disables unavailable close/export actions");
+            Check(panel.SourceAChipLabel.Contains("UNAVAILABLE")&&panel.SourceBChipLabel.Contains("нет импорта"),
+                "empty source chips distinguish unavailable A and absent B");
             var a = new[] { Frame(0, 700), Frame(2, 900, double.NaN), Frame(4, 1100) };
             var b = new[] { Frame(0,99999) with{SourceTag="IMPORTED_MODEL",ModelTimeSeconds=null},
                 Frame(4,99999) with{SourceTag="IMPORTED_MODEL",ModelTimeSeconds=null} };
             chart.UpdateFrames(a,-1,b,LogViewOrigin.CurrentModel);
             if (_layoutOnly) MeasureContent(w, "populated logger view"); else w.UpdateLayout();
             Check(all.IsEnabled && prev.IsEnabled && next.IsEnabled && start.IsEnabled && end.IsEnabled, "populated logger enables buttons");
-            Click(FindButton(panel, "Открыть A"));
-            Click(FindButton(panel, "Закрыть импорт A"));
-            Click(FindButton(panel, "Открыть A/B"));
-            Click(FindButton(panel, "Сохранить A/B"));
-            Check(openedA == 1 && clearedA == 1 && openedPair == 1 && savedPair == 1,
-                "real local file action buttons route exactly one request (no file chooser)");
+            Click(FindButton(panel,"Открыть A"));
+            Click(saveCsv);Click(saveMsl);
+            Click(FindButton(panel,"Открыть B"));Click(closeB);
+            Click(FindButton(panel,"Открыть A/B"));Click(savePair);
+            Check(openedA==1&&clearedA==0&&openedPair==1&&savedPair==1&&savedCsv==1&&savedMsl==1&&openedB==1&&clearedB==1,
+                "persistent local file toolbar routes each existing action exactly once");
+            Check(!closeA.IsEnabled&&panel.SourceAChipLabel.Contains("PLANT_ONLY")&&
+                panel.SourceAChipLabel.Contains("текущий MODEL")&&panel.SourceAChipLabel.Contains("3 кадров")&&
+                panel.SourceBChipLabel.Contains("IMPORTED_LOG")&&panel.SourceBChipLabel.Contains("2 кадров"),
+                "typed current A and imported B chips show independent actual counts");
             Check(chart.ActiveCursorIndex == 2, "latest MODEL A frame default cursor");
             Check(chart.AnalyzeModelA().SampleCount == 3 && Eq(chart.AnalyzeModelA().Channels[0].Mean, 900), "analysis excludes B");
             Check(chart.AnalyzeModelA().Channels[3].ValidCount == 2, "invalid samples excluded per channel");
@@ -335,7 +409,7 @@ internal static class Program
             Click(FindButton(panel, "−"));
             Check(Eq(ReadViewport(chart).To - ReadViewport(chart).From, 4), "zoom-out restores duration");
             Click(FindButton(panel, "+"));
-            Click(FindButton(panel, "Масштаб 1:1"));
+            Click(fit);
             Check(Eq(ReadViewport(chart).From, 0) && Eq(ReadViewport(chart).To, 4), "fit button restores whole viewport");
 
             Click(prev);
@@ -347,8 +421,17 @@ internal static class Program
             var selected = chart.AnalyzeModelA();
             Check(chart.HasInterval && selected.SampleCount == 2 && Eq(selected.Channels[0].Mean, 1000), "start/end handlers select actual A interval");
             Check(selected.First == Epoch.AddSeconds(2) && selected.Last == Epoch.AddSeconds(4), "selection retains original timestamps");
+            Click(FindButton(panel,"+"));
+            var selectedViewport=ReadViewport(chart);
             Click(all);
-            Check(!chart.HasInterval && chart.AnalyzeModelA().SampleCount == 3, "whole A handler resets selection");
+            Check(!chart.HasInterval&&chart.AnalyzeModelA().SampleCount==3&&
+                Eq(ReadViewport(chart).From,selectedViewport.From)&&Eq(ReadViewport(chart).To,selectedViewport.To),
+                "whole A/B analysis resets selection without changing zoom");
+            Click(start);Click(end);Click(fit);
+            Check(chart.HasInterval&&chart.AnalyzeModelA().SampleCount==1&&
+                Eq(ReadViewport(chart).From,0)&&Eq(ReadViewport(chart).To,4),
+                "fit all graph time leaves independent analysis interval selected");
+            Click(all);
             chart.UpdateFrames(Array.Empty<TelemetryFrame>(), -1, Array.Empty<TelemetryFrame>());
             Check(chart.AnalyzeModelA().SampleCount == 0 && !all.IsEnabled, "cleared source resets visible analysis and actions");
 
@@ -368,12 +451,18 @@ internal static class Program
                 "actual imported A/B file populates chart using saved model elapsed and nonlive origin");
             Check(chart.AnalyzeModelA().SampleCount == 2 && chart.AnalyzeB().SampleCount == 1,
                 "imported A/B separate statistics");
+            Click(closeA);
+            Check(clearedA==1&&panel.SourceAChipLabel.Contains("IMPORTED_LOG")&&
+                panel.SourceAChipLabel.Contains("2 кадров"),"explicit imported A enables its existing close action and chip");
             var onlyB = RoundTripPair(Array.Empty<TelemetryFrame>(), fixtureB);
             Check(onlyB.A.Count == 0, "B-only pair load preserves absent A");
             var singleB = onlyB.B;
             chart.UpdateFrames(onlyB.A,-1,singleB,LogViewOrigin.ImportedA);
             Check(chart.AOrigin==LogViewOrigin.ImportedA&&chart.IsImportedA&&chart.AClockLabel=="нет кадров",
                 "empty imported A is still explicitly imported, never current MODEL");
+            Check(!saveCsv.IsEnabled&&!saveMsl.IsEnabled&&closeA.IsEnabled&&closeB.IsEnabled&&savePair.IsEnabled&&
+                panel.SourceAChipLabel.Contains("0 кадров")&&panel.SourceBChipLabel.Contains("1 кадров"),
+                "B-only import cannot export absent A; pair and explicit close remain available");
             Check(chart.FrameCount == 1 && chart.PrimaryIsB && chart.ActiveCursorIndex == 0 &&
                   chart.TryGetCursor(out var onlyBFrame) && Eq(onlyBFrame.Rpm, 1234), "single B frame is a valid primary cursor");
             Check(!chart.TryGetACursor(out _) && chart.TryGetCompareCursor(out var compare) && Eq(compare.Rpm, 1234),
@@ -487,6 +576,9 @@ internal static class Program
             chart.UpdateFrames(modelClock,-1,modelClock,LogViewOrigin.SavedModel);
             Check(chart.AOrigin==LogViewOrigin.SavedModel&&chart.AnalyzeModelA().SampleCount==3&&chart.CompareFrameCount==0,
                 "stored local recording remains distinct; B refuses non-imported direct MODEL frames");
+            Check(panel.SourceAChipLabel.Contains("RECORDED_PLANT_ONLY")&&
+                panel.SourceBChipLabel.Contains("нет импорта")&&!closeB.IsEnabled,
+                "saved-model source chip distinct from current and imported A");
 
             // Optional playback is a presentation view of an explicit local
             // recorded/imported log, never a current or recording MODEL mode.

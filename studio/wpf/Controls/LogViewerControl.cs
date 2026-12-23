@@ -139,6 +139,7 @@ public sealed class LogViewerControl : FrameworkElement
     internal bool IsSignalVisible(int i)=>_visible[i];
     internal void SetSignalVisible(int i,bool value){_visible[i]=value;InvalidateVisual();}
     internal int FrameCount=>Primary.Count;
+    internal int AFrameCount=>_frames.Count;
     internal int CompareFrameCount=>_compareFrames.Count;
     internal LogViewOrigin AOrigin=>_aOrigin;
     internal bool IsImportedA=>_aOrigin==LogViewOrigin.ImportedA;

@@ -208,6 +208,7 @@ internal static class Program
             VerifyLocalBackup(directory);
             VerifyFloatingOwnerClose(directory);
             VerifyPortableLayouts(directory);
+            VerifyHeaderActions(directory);
             VerifyReferenceCatalogPreviews();
             if (_layoutOnly)
             {
@@ -374,6 +375,12 @@ internal static class Program
             {
                 foreach (var attr in el.Attributes().Where(a => !a.IsNamespaceDeclaration && a.Name.Namespace == XNamespace.None && Events.Contains(a.Name.LocalName)).ToArray())
                     attr.Remove();
+                if (el.Attribute("ScrollChanged") is { } tableScroll)
+                {
+                    Check(el.Name == P + "ScrollViewer" && (string?)el.Attribute(X + "Name") == "CalTableScroll" &&
+                          tableScroll.Value == "CalTableScroll_ScrollChanged", "known map-header presentation scroll handler");
+                    tableScroll.Remove();
+                }
                 if (el.Name.Namespace == C)
                 {
                     Check(PlotControls.Contains(el.Name.LocalName), "known visual-only control replaced: " + el.Name.LocalName);
@@ -405,7 +412,10 @@ internal static class Program
             bool namedTemplate = el.Name == P + "DataTemplate" && el.Parent?.Name == P + "ItemsControl.ItemTemplate" &&
                 el.Parent.Parent?.Name == P + "ItemsControl" && (string?)el.Parent.Parent.Attribute(X + "Name") == "NamedDiagnosticRows" &&
                 !el.HasAttributes && el.Elements().Select(x => x.Name).SequenceEqual(new[] { P + "Border" });
-            Check(el.Name.Namespace == P && (Visuals.Contains(el.Name.LocalName.Split('.')[0]) || namedList || namedTemplateProperty || namedTemplate),
+            bool engineDetails = el.Name == P + "Expander" &&
+                ((string?)el.Attribute(X + "Name") is "EngineDetailExpander" or "ResetConditionsExpander" or "EngineHelpExpander") &&
+                el.Attribute("DataContext") == null && el.Elements().Count() == 1;
+            Check(el.Name.Namespace == P && (Visuals.Contains(el.Name.LocalName.Split('.')[0]) || namedList || namedTemplateProperty || namedTemplate || engineDetails),
                 "presentation-only element " + el.Name);
             foreach (var a in el.Attributes())
             {
@@ -693,6 +703,100 @@ internal static class Program
               "re-enabling charts restores configured original side and size");
     }
 
+    private static void VerifyHeaderActions(string directory)
+    {
+        string prefs = Path.Combine(directory, "panel-headers.xml");
+        var w = Open(prefs);
+        try
+        {
+            Resize(w, 1500, 880);
+            var source = Find<ComboBox>(w, "SourceCombo");
+            int selectedSource = source.SelectedIndex;
+            string origin = Find<TextBlock>(w, "GaugeOrigin").Text;
+            var catalog = Find<FrameworkElement>(w, "CatalogPane");
+            var chart = Find<Grid>(w, "ChartPane");
+            var surface = Find<FrameworkElement>(w, "Surface3D");
+            var curve = Find<FrameworkElement>(w, "Curve2D");
+            string[] buttons = { "CatalogPanelMenuBtn", "Chart3DPanelMenuBtn", "Chart2DPanelMenuBtn", "LogOptionsPanelMenuBtn", "LogChartPanelMenuBtn" };
+            foreach (string name in buttons)
+            {
+                var b = Find<Button>(w, name);
+                Check(b.ContextMenu != null && b.Focusable && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(b)),
+                    "panel header menu is keyboard reachable and named: " + name);
+            }
+            foreach (string name in buttons.Take(3))
+                Check(MeasuredVisible(Find<Button>(w, name)), "visible map header shortcut: " + name);
+            void Header(string anchor, params string[] path) => InvokeMenuAt(w, anchor, path);
+            bool SavedShow(int module) => (bool?)SavedProfile(prefs, 0).Elements("panel")
+                .Single(e => (int?)e.Attribute("id") == module).Attribute("show") == true;
+            void GlobalMenuChecked(string label, bool shown) =>
+                Check(Find<Button>(w, "LayoutButton").ContextMenu!.Items.OfType<MenuItem>()
+                    .Single(i => string.Equals(i.Header?.ToString(), label, StringComparison.Ordinal)).IsChecked == shown, "global and header visibility synchronized: " + label);
+
+            Header("Chart3DPanelMenuBtn", "Скрыть: Каталог карт");
+            Check(catalog.Visibility == Visibility.Collapsed && !SavedShow(0), "chart header hides catalog in active profile");
+            GlobalMenuChecked("Каталог карт", false);
+            Header("Chart2DPanelMenuBtn", "Показать: Каталог карт");
+            Check(MeasuredVisible(catalog) && SavedShow(0), "other graph header restores same catalog in active profile");
+            GlobalMenuChecked("Каталог карт", true);
+            Header("CatalogPanelMenuBtn", "Скрыть: 3D и 2D");
+            Check(chart.Visibility == Visibility.Collapsed && !SavedShow(1), "catalog header hides graph pair");
+            Header("CatalogPanelMenuBtn", "Показать: 3D и 2D");
+            Check(MeasuredVisible(chart) && SavedShow(1), "catalog header restores same chart pair");
+            Header("CatalogPanelMenuBtn", "Поменять стороны каталога и графиков");
+            CheckPlacement(w, true, false);
+            Check((bool?)SavedProfile(prefs, 0).Attribute("mapSidesSwapped") == true, "header swap persisted");
+            Header("Chart3DPanelMenuBtn", "Высота графиков", "Только 2D");
+            CheckChartRows(w, false, true);
+            Check(MeasuredVisible(Find<Button>(w, "Chart2DPanelMenuBtn")), "2D-only mode still has header menu");
+            Header("Chart2DPanelMenuBtn", "Высота графиков", "Только 3D");
+            CheckChartRows(w, true, false);
+            Check(MeasuredVisible(Find<Button>(w, "Chart3DPanelMenuBtn")), "3D-only mode still has header menu");
+            Header("Chart3DPanelMenuBtn", "Высота графиков", "Исходное соотношение");
+            CheckChartRows(w, true, true);
+            string beforeFloat = File.ReadAllText(prefs);
+            Header("Chart2DPanelMenuBtn", "Открыть графики в отдельном окне");
+            var popup = Layouts[w].FloatingChartWindow ?? throw new InvalidOperationException("header float did not open");
+            if (_layoutOnly) MeasureContent(popup, "header floating chart");
+            Check(ReferenceEquals(LogicalTreeHelper.GetParent(chart), popup.Content) &&
+                ReferenceEquals(Find<FrameworkElement>(w, "Surface3D"), surface) &&
+                ReferenceEquals(Find<FrameworkElement>(w, "Curve2D"), curve), "header floats original graph controls");
+            Header("Chart3DPanelMenuBtn", "Вернуть графики в Studio");
+            Check(Layouts[w].FloatingChartWindow == null && Find<Grid>(w, "ViewTune").Children.Contains(chart) &&
+                  File.ReadAllText(prefs) == beforeFloat, "header redocks same chart pair without profile rewrite");
+
+            // Production navigation is deliberately stripped; measure the real logger panel explicitly.
+            var tune = Find<Grid>(w, "ViewTune"); var logger = Find<Grid>(w, "ViewLog");
+            tune.Visibility = Visibility.Collapsed; logger.Visibility = Visibility.Visible;
+            if (_layoutOnly) MeasureContent(w, "logger header actions"); else w.UpdateLayout();
+            var options = Find<FrameworkElement>(w, "LogOptionsPane");
+            Check(MeasuredVisible(Find<Button>(w, "LogOptionsPanelMenuBtn")) &&
+                  MeasuredVisible(Find<Button>(w, "LogChartPanelMenuBtn")), "both logger header shortcuts initially visible");
+            Header("LogOptionsPanelMenuBtn", "Скрыть: Параметры логгера");
+            Check(options.Visibility == Visibility.Collapsed && !SavedShow(2) &&
+                  MeasuredVisible(Find<Button>(w, "LogChartPanelMenuBtn")), "logger plot header stays reachable with options hidden");
+            GlobalMenuChecked("Параметры логгера", false);
+            Header("LogChartPanelMenuBtn", "Показать: Параметры логгера");
+            Check(MeasuredVisible(options) && SavedShow(2), "logger plot header restores same options pane");
+            Header("LogChartPanelMenuBtn", "Поменять сторону параметров логгера");
+            CheckPlacement(w, true, true);
+            Check((bool?)SavedProfile(prefs, 0).Attribute("logOptionsLeft") == true &&
+                LastNavigation[w] == 0 && source.SelectedIndex == selectedSource &&
+                Find<TextBlock>(w, "GaugeOrigin").Text == origin, "header actions preserve source and navigation");
+        }
+        finally { Close(w); }
+        // Existing saved schema is still used: re-open verifies both persisted placements and visibility.
+        w = Open(prefs);
+        try
+        {
+            CheckPlacement(w, true, true);
+            Check(Find<FrameworkElement>(w, "CatalogPane").Visibility == Visibility.Visible &&
+                  Find<FrameworkElement>(w, "ChartPane").Visibility == Visibility.Visible &&
+                  Find<FrameworkElement>(w, "LogOptionsPane").Visibility == Visibility.Visible, "header settings restore through existing layout file");
+        }
+        finally { Close(w); }
+    }
+
     private static void VerifyFloatingOwnerClose(string directory)
     {
         Window owner = Open(Path.Combine(directory, "floating-owner.xml"));
@@ -886,9 +990,11 @@ internal static class Program
 
     private static void SelectPreset(Window w, string header) => InvokeMenu(w, "Выбрать раскладку", header);
 
-    private static void InvokeMenu(Window w, params string[] headers)
+    private static void InvokeMenu(Window w, params string[] headers) => InvokeMenuAt(w, "LayoutButton", headers);
+
+    private static void InvokeMenuAt(Window w, string anchor, params string[] headers)
     {
-        var button = Find<Button>(w, "LayoutButton");
+        var button = Find<Button>(w, anchor);
         var menu = button.ContextMenu ?? throw new InvalidOperationException("missing menu");
         if (!_layoutOnly)
         {

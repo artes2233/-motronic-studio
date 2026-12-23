@@ -78,6 +78,14 @@ jobs:
         timeout-minutes: 5
         run: dotnet run -c Release --project ../tests/WpfNamedDiagnosticsViewProbe/WpfNamedDiagnosticsViewProbe.csproj
 
+      - name: Local project menu presentation probe (neutral WPF controls)
+        timeout-minutes: 5
+        run: dotnet run -c Release --project ../tests/WpfLocalProjectProbe/WpfLocalProjectProbe.csproj
+
+      - name: Source status chips probe (neutral display evidence)
+        timeout-minutes: 5
+        run: dotnet run -c Release --project ../tests/WpfSourceStatusChipsProbe/WpfSourceStatusChipsProbe.csproj
+
       - name: Render isolated WPF visual preview (optional, no device)
         id: offscreen_preview
         continue-on-error: true
@@ -112,7 +120,7 @@ jobs:
             'linux-native-virtual-ecu=NOT_RUN',
             'physical-vehicle=NOT_USED',
             'virtual-source=UNAVAILABLE (no qualified live provider implemented in production WPF)',
-            'qa=isolated WPF measure/handlers + pure MODEL clock + pure logger files + curve axis + named session contract fixtures + production WPF MODEL controls/handlers + local MODEL AutoTune scope fixtures + KB44 descriptive catalog + named diagnostic display fixtures',
+            'qa=isolated WPF measure/handlers + pure MODEL clock + pure logger files + curve axis + named session contract fixtures + production WPF MODEL controls/handlers + local MODEL AutoTune scope fixtures + KB44 descriptive catalog + named diagnostic display fixtures + local project menu + source status chips',
             'qa-limit=displayed Window/ContentRendered/OS input NOT_RUN; full MainWindow and external source acceptance NOT_RUN'
           ) | Set-Content -Path publish/BUILD_INFO.txt -Encoding utf8
 
