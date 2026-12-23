@@ -186,7 +186,6 @@ internal sealed class WorkspaceLayout
         preserveUnreadable = !loaded;
         RebuildProfileMenu();
         Apply();
-        if (!loaded) status.Text += " · файл настроек не прочитан, использованы исходные размеры";
         window.SizeChanged += (_, e) => AdaptForWidth(e.NewSize.Width);
     }
 
@@ -344,7 +343,8 @@ internal sealed class WorkspaceLayout
 
     private string LayoutStatusText() => "Раскладка: " + names[current] +
         $" · таблица {pages[current].TableZoom * 100:0}%" +
-        (autoHidden ? " · часть панелей временно скрыта" : "");
+        (autoHidden ? " · часть панелей временно скрыта" : "") +
+        (preserveUnreadable ? " · файл настроек не прочитан, использованы исходные размеры" : "");
 
     private static Layout? ReadLayout(XElement x, Layout v)
     {
@@ -443,9 +443,9 @@ internal sealed class WorkspaceLayout
             if (preserveUnreadable && File.Exists(path))
             {
                 File.Copy(path, path + ".unreadable-" + Guid.NewGuid().ToString("N") + ".xml");
-                preserveUnreadable = false;
             }
             File.Move(temp, path, true);
+            preserveUnreadable = false;
             status.Text = LayoutStatusText() + " · сохранено";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException) { status.Text = LayoutStatusText() + " · не сохранено на диск"; }
