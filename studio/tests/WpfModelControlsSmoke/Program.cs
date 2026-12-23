@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using MotronicStudio.Wpf;
+using MotronicStudio.Wpf.Controls;
+using MotronicStudio.Wpf.Models;
+
+internal static class Program
+{
+    private static int _checks;
+    private static readonly DateTime Epoch = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    [STAThread]
+    public static int Main()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        try
+        {
+            VerifyFixtureShape();
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("/WpfModelControlsSmoke;component/Themes/InstrumentPaper.xaml", UriKind.Relative)
+            });
+            VerifyEngineControls();
+            VerifyLoggerControls();
+            Console.WriteLine($"PASS: NATIVE_MODEL_CONTROLS ({_checks} checks, production handlers, neutral fixtures)");
+            Console.WriteLine("NOT_RUN: MainWindow integration, engine window launch from MainWindow, physical mouse/capture, external source; separate acceptance required.");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("FAIL: " + ex.GetType().Name + " " + ex.Message);
+            return 1;
+        }
+        finally { app.Shutdown(); }
+    }
+
+    private static void VerifyFixtureShape()
+    {
+        // This is a type-only guard. It neither loads nor executes production source.
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TelemetrySource.contract.cs.txt"));
+        var match = Regex.Match(source, @"public\s+readonly\s+record\s+struct\s+TelemetryFrame\s*\(([^)]*)\)\s*(;|\{)");
+        Check(match.Success, "production frame declaration found");
+        var expected = new[] { "double Rpm", "double LoadMs", "double IgnDeg", "double Afr", "double TargetAfr",
+            "double EctC", "double TpsPct", "double Vbat", "int TraceRow", "int TraceCol", "string SourceTag", "DateTime TimestampUtc" };
+        var actual = match.Groups[1].Value.Split(',').Select(p => Regex.Replace(p.Trim(), @"\s+", " ")).ToArray();
+        Check(expected.SequenceEqual(actual), "fixture frame shape matches production declaration");
+        if (match.Groups[2].Value == "{")
+            Check(Regex.IsMatch(source, @"public\s+double\?\s+ModelTimeSeconds\s*\{\s*get;\s*init;\s*\}"), "fixture supports the optional production model-time member");
+    }
+
+    private static TelemetryFrame Frame(double seconds, double rpm, double afr = 14.7, string source = "MODEL") =>
+        new(rpm, 2.0, 10.0, afr, 14.7, 22.0, 5.0, 12.0, 0, 0, source, Epoch.AddSeconds(seconds)) { ModelTimeSeconds = seconds };
+
+    private static bool Eq(double? actual, double expected) =>
+        actual is double x && Math.Abs(x - expected) < .000001;
+
+    private static void VerifyEngineControls()
+    {
+        int ignition = 0, advances = 0, cold = 0, starter = 0, pedalCalls = 0, brakeCalls = 0;
+        double pedal = -1, brake = -1;
+        var actions = Construct<EnginePanelActions>("ToggleIgnition", new Dictionary<string, object?>
+        {
+            ["ToggleIgnition"] = (Action)(() => ignition++),
+            ["SetStarter"] = (Action<bool>)(_ => starter++),
+            ["ColdStart"] = (Action)(() => cold++),
+            ["SetPedal"] = (Action<double>)(v => { pedalCalls++; pedal = v; }),
+            ["SetBrake"] = (Action<double>)(v => { brakeCalls++; brake = v; }),
+            ["SetResetCoolant"] = (Action<double>)(_ => { }),
+            ["SetResetAmbient"] = (Action<double>)(_ => { }),
+            ["ToggleAdvance"] = (Action)(() => advances++),
+        });
+        var view = new EngineWindow(actions);
+        try
+        {
+            Show(view, "real engine view");
+            var panel = Find<FrameworkElement>(view, "ModelActionsPanel");
+            var ignitionButton = Find<Button>(view, "IgnitionControl");
+            var advanceButton = Find<Button>(view, "AdvanceControl");
+            var coldButton = Descendants(view).OfType<Button>().Single(x => x.Content?.ToString() is string label && (label.StartsWith("Холодный пуск", StringComparison.Ordinal) || label.StartsWith("Сброс модели", StringComparison.Ordinal)));
+            var pedalControl = Find<Slider>(view, "PedalControl");
+            var brakeControl = Find<Slider>(view, "BrakeControl");
+            Check(!panel.IsEnabled && Find<TextBlock>(view, "RpmText").Text == "—", "initial view has no owner snapshot");
+            var sample = Construct<EnginePanelSnapshot>("IsModelSource", new Dictionary<string, object?>
+            {
+                ["IsModelSource"] = true, ["Advancing"] = true, ["Ignition"] = true,
+                ["Starter"] = false, ["EngineRunning"] = true, ["PedalPct"] = 5.0,
+                ["BrakeNm"] = 9.0, ["AmbientC"] = 22.0, ["PendingCoolantC"] = 22.0,
+                ["PendingAmbientC"] = 22.0, ["Frame"] = Frame(0, 800), ["IacvPct"] = 28.0,
+                ["TorqueNm"] = 15.0, ["FanOn"] = false,
+            });
+            var trend = new[] { Trend(0, 800, 22), Trend(1, 900, 23) };
+            view.ApplySnapshot(sample, trend);
+            view.UpdateLayout();
+            Check(panel.IsEnabled, "local MODEL actions available");
+            Check(Find<TextBlock>(view, "RpmText").Text == "800", "current MODEL RPM");
+            Check(Find<TextBlock>(view, "OriginText").Text.Contains("MODEL"), "MODEL origin label");
+            Check(Eq(pedalControl.Value, 5) && Eq(brakeControl.Value, 9), "owner state reaches controls");
+            Check(pedalCalls == 0 && brakeCalls == 0, "snapshot refresh does not echo commands");
+
+            Click(ignitionButton);
+            Click(advanceButton);
+            Click(coldButton);
+            pedalControl.Value = 17;
+            brakeControl.Value = 34;
+            Check(ignition == 1 && advances == 1 && cold == 1, "production button handlers invoke local callbacks");
+            Check(pedalCalls == 1 && Eq(pedal, 17), "production pedal handler");
+            Check(brakeCalls == 1 && Eq(brake, 34), "production brake handler");
+            Check(starter == 0, "starter never engaged in neutral callback test");
+
+            view.ApplySnapshot(sample with { Advancing = false, Frame = null }, Array.Empty<EngineTrendPoint>());
+            Check(Find<TextBlock>(view, "RpmText").Text == "—", "absent frame is not substituted");
+            Check(pedalCalls == 1 && brakeCalls == 1, "owner refresh still does not echo callbacks");
+
+            view.ApplySnapshot(sample with { IsModelSource = false }, trend);
+            Check(!panel.IsEnabled && Find<TextBlock>(view, "RpmText").Text == "—", "unavailable source clears MODEL display");
+            Check(Find<TextBlock>(view, "CoolantText").Text == "—", "unavailable coolant cleared");
+            Check(Find<TextBlock>(view, "OriginText").Text.StartsWith("UNAVAILABLE", StringComparison.Ordinal), "unavailable source label");
+            // Raise a routed event directly to verify the handler guard, even without physical input.
+            Click(ignitionButton, requireEnabled: false);
+            Click(advanceButton, requireEnabled: false);
+            Click(coldButton, requireEnabled: false);
+            pedalControl.Value = 23;
+            brakeControl.Value = 58;
+            Check(ignition == 1 && advances == 1 && cold == 1 && pedalCalls == 1 && brakeCalls == 1, "unavailable source rejects callbacks");
+        }
+        finally { view.Close(); }
+
+        var reopened = new EngineWindow(actions);
+        try
+        {
+            Show(reopened, "reopened real engine view");
+            Check(!Find<FrameworkElement>(reopened, "ModelActionsPanel").IsEnabled, "reopen never inherits stale owner");
+            Check(Find<TextBlock>(reopened, "RpmText").Text == "—", "reopen has no stale frame");
+        }
+        finally { reopened.Close(); }
+    }
+
+    private static void VerifyLoggerControls()
+    {
+        var chart = new LogViewerControl();
+        var panel = new LogIntervalPanel { Chart = chart };
+        var dock = new DockPanel();
+        DockPanel.SetDock(panel, Dock.Bottom);
+        dock.Children.Add(panel);
+        dock.Children.Add(chart);
+        var w = new Window { Title = "MODEL logger regression (neutral frames)", Content = dock, Width = 900, Height = 600 };
+        try
+        {
+            Show(w, "real logger controls");
+            var all = FindButton(panel, "Весь A");
+            var prev = FindButton(panel, "◀ Кадр");
+            var next = FindButton(panel, "Кадр ▶");
+            var start = FindButton(panel, "Начало");
+            var end = FindButton(panel, "Конец");
+            Check(!all.IsEnabled && !prev.IsEnabled && !next.IsEnabled && !start.IsEnabled && !end.IsEnabled, "empty logger disables buttons");
+            var a = new[] { Frame(0, 700), Frame(2, 900, double.NaN), Frame(4, 1100) };
+            var b = new[] { Frame(0, 99999), Frame(4, 99999) };
+            chart.UpdateFrames(a, -1, b);
+            w.UpdateLayout();
+            Check(all.IsEnabled && prev.IsEnabled && next.IsEnabled && start.IsEnabled && end.IsEnabled, "populated logger enables buttons");
+            Check(chart.ActiveCursorIndex == 2, "latest MODEL A frame default cursor");
+            Check(chart.AnalyzeModelA().SampleCount == 3 && Eq(chart.AnalyzeModelA().Channels[0].Mean, 900), "analysis excludes B");
+            Check(chart.AnalyzeModelA().Channels[3].ValidCount == 2, "invalid samples excluded per channel");
+
+            Click(prev);
+            Check(chart.ActiveCursorIndex == 1, "previous frame handler");
+            Click(start);
+            Click(next);
+            Check(chart.ActiveCursorIndex == 2, "next frame handler");
+            Click(end);
+            var selected = chart.AnalyzeModelA();
+            Check(chart.HasInterval && selected.SampleCount == 2 && Eq(selected.Channels[0].Mean, 1000), "start/end handlers select actual A interval");
+            Check(selected.First == Epoch.AddSeconds(2) && selected.Last == Epoch.AddSeconds(4), "selection retains original timestamps");
+            Click(all);
+            Check(!chart.HasInterval && chart.AnalyzeModelA().SampleCount == 3, "whole A handler resets selection");
+            chart.UpdateFrames(Array.Empty<TelemetryFrame>(), -1, Array.Empty<TelemetryFrame>());
+            Check(chart.AnalyzeModelA().SampleCount == 0 && !all.IsEnabled, "cleared source resets visible analysis and actions");
+        }
+        finally { w.Close(); }
+    }
+
+    // Two explicitly known snapshot/action shapes are supported during the integration.
+    // Fail closed on any new constructor parameter, rather than silently inventing a fixture.
+    private static T Construct<T>(string requiredName, IReadOnlyDictionary<string, object?> values)
+    {
+        var ctors = typeof(T).GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+        var ctor = ctors.Single(c => c.GetParameters().Any(p => p.Name == requiredName));
+        var args = ctor.GetParameters().Select(p =>
+            p.Name != null && values.TryGetValue(p.Name, out var v) ? v :
+                throw new InvalidOperationException("Unqualified fixture parameter: " + p.Name)).ToArray();
+        return (T)ctor.Invoke(args);
+    }
+
+    private static EngineTrendPoint Trend(double seconds, double rpm, double coolant)
+    {
+        var values = new Dictionary<string, object?>
+        {
+            ["TimestampUtc"] = Epoch.AddSeconds(seconds), ["ModelTimeSeconds"] = seconds,
+            ["Rpm"] = rpm, ["CoolantC"] = coolant
+        };
+        return Construct<EngineTrendPoint>("Rpm", values);
+    }
+
+    private static void Click(Button b, bool requireEnabled = true)
+    {
+        if (requireEnabled) Check(b.IsEnabled, "available action: " + b.Content);
+        b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, b));
+    }
+
+    private static T Find<T>(Window w, string name) where T : class =>
+        w.FindName(name) as T ?? throw new InvalidOperationException("Missing production element " + name);
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            yield return child;
+            foreach (var nested in Descendants(child)) yield return nested;
+        }
+    }
+
+    private static Button FindButton(DependencyObject root, string text) =>
+        Descendants(root).OfType<Button>().Single(x => string.Equals(x.Content?.ToString(), text, StringComparison.Ordinal));
+
+    private static void Show(Window w, string label)
+    {
+        bool loaded = false, rendered = false;
+        w.Loaded += (_, _) => loaded = true;
+        w.ContentRendered += (_, _) => rendered = true;
+        w.Show();
+        var loop = new DispatcherFrame();
+        var watch = Stopwatch.StartNew();
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(25) };
+        timer.Tick += (_, _) =>
+        {
+            if ((loaded && rendered) || watch.Elapsed >= TimeSpan.FromSeconds(8)) loop.Continue = false;
+        };
+        if (!(loaded && rendered))
+        {
+            timer.Start();
+            try { Dispatcher.PushFrame(loop); } finally { timer.Stop(); }
+        }
+        Check(loaded && rendered && w.IsVisible && PresentationSource.FromVisual(w) != null, label + " Loaded/ContentRendered");
+    }
+
+    private static void Check(bool ok, string label)
+    {
+        if (!ok) throw new InvalidOperationException(label);
+        _checks++;
+    }
+}

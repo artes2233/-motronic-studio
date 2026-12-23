@@ -4,118 +4,118 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 
 namespace MotronicStudio.Wpf.Models;
 
+// Simulation elapsed is distinct from observation wall time.
+internal static class LogTimeline
+{
+    internal static double Difference(TelemetryFrame first, TelemetryFrame last) =>
+        first.ModelTimeSeconds is double a && last.ModelTimeSeconds is double b && double.IsFinite(a) && double.IsFinite(b)
+            ? b-a : (last.TimestampUtc-first.TimestampUtc).TotalSeconds;
+    internal static double Elapsed(IReadOnlyList<TelemetryFrame> data,int i)=>Math.Max(0,Difference(data[0],data[i]));
+    internal static bool HasModelClock(IReadOnlyList<TelemetryFrame> data)=>data.Count>0&&data[0].ModelTimeSeconds is double t&&double.IsFinite(t);
+}
+
 public sealed class SessionLogger
 {
-    private readonly List<TelemetryFrame> _recorded = new();
-    private DateTime _startUtc;
-    public bool IsRecording { get; private set; }
-    public int Count => _recorded.Count;
-
-    public void Start()
+    public const int MaxFrames = 60000;
+    private const long MaxInputBytes = 64L*1024*1024;
+    private const string CsvHeader="Time_s,RPM,Load_ms,Spark_deg,AFR,TargetAFR,ECT_C,TPS_pct,VBAT,Source";
+    private const string CsvLegacyHeader="Time_s,RPM,Load_ms,Spark_deg,AFR,TargetAFR,ECT_C,TPS_pct,VBAT";
+    private const string MslHeader="Time\tRPM\tLoad\tAdvance\tAFR\tTargetAFR\tCLT\tTPS\tBatteryV";
+    private const string MslUnits="s\tRPM\tms\tdeg\tAFR\tAFR\tC\t%\tV";
+    private const string PairSchema="motronic-studio-model-log-pair/v1";
+    private const string MslModelTitle="\"Motronic Studio 2.0 [source=MODEL]\"";
+    private readonly List<TelemetryFrame> _recorded=new();
+    public bool IsRecording{get;private set;}
+    public int Count=>_recorded.Count;
+    public void Start(){_recorded.Clear();IsRecording=true;}
+    public void Stop()=>IsRecording=false;
+    public bool Record(TelemetryFrame frame)
     {
-        _recorded.Clear();
-        _startUtc = DateTime.UtcNow;
-        IsRecording = true;
+        if(!IsRecording||frame.SourceTag!="MODEL")return false;
+        if(Count>=MaxFrames||(Count>0&&!(LogTimeline.Difference(_recorded[^1],frame)>0))){Stop();return false;}
+        _recorded.Add(frame);if(Count>=MaxFrames)Stop();return true;
     }
-
-    public void Stop() => IsRecording = false;
-
-    public void Record(TelemetryFrame frame)
+    public IReadOnlyList<TelemetryFrame> Recorded=>_recorded;
+    private static bool IsModelOrigin(string tag)=>tag=="MODEL"||tag=="IMPORTED_MODEL";
+    private static double[] Values(IReadOnlyList<TelemetryFrame> data,int i)
     {
-        if (IsRecording) _recorded.Add(frame);
+        var f=data[i];return new[]{LogTimeline.Elapsed(data,i),f.Rpm,f.LoadMs,f.IgnDeg,f.Afr,f.TargetAfr,f.EctC,f.TpsPct,f.Vbat};
     }
-
-    public IReadOnlyList<TelemetryFrame> Recorded => _recorded;
-
-    public void SaveCsv(string path)
+    private static string Format(double[] v,string sep)=>string.Join(sep,v.Select(n=>n.ToString("R",CultureInfo.InvariantCulture)));
+    public void SaveCsv(string path)=>SaveCsv(path,_recorded);
+    public static void SaveCsv(string path,IReadOnlyList<TelemetryFrame> data)
     {
-        var sb = new StringBuilder();
-        sb.AppendLine("Time_s,RPM,Load_ms,Spark_deg,AFR,TargetAFR,ECT_C,TPS_pct,VBAT,Source");
-        foreach (var f in _recorded)
-        {
-            double t = Math.Max(0, (f.TimestampUtc - _startUtc).TotalSeconds);
-            sb.AppendLine(string.Join(",",
-                t.ToString("F3", CultureInfo.InvariantCulture),
-                f.Rpm.ToString("F0", CultureInfo.InvariantCulture),
-                f.LoadMs.ToString("F3", CultureInfo.InvariantCulture),
-                f.IgnDeg.ToString("F2", CultureInfo.InvariantCulture),
-                f.Afr.ToString("F2", CultureInfo.InvariantCulture),
-                f.TargetAfr.ToString("F2", CultureInfo.InvariantCulture),
-                f.EctC.ToString("F1", CultureInfo.InvariantCulture),
-                f.TpsPct.ToString("F1", CultureInfo.InvariantCulture),
-                f.Vbat.ToString("F2", CultureInfo.InvariantCulture),
-                f.SourceTag));
-        }
-        File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
+        using var w=new StreamWriter(path,false,Encoding.UTF8);w.WriteLine(CsvHeader);
+        for(int i=0;i<data.Count;i++)w.WriteLine(Format(Values(data,i),",")+","+(IsModelOrigin(data[i].SourceTag)?"MODEL":"UNKNOWN"));
     }
-
-    public void SaveMsl(string path)
+    public void SaveMsl(string path)=>SaveMsl(path,_recorded);
+    public static void SaveMsl(string path,IReadOnlyList<TelemetryFrame> data)
     {
-        var sb = new StringBuilder();
-        string origin = _recorded.Count > 0 && _recorded.All(f => f.SourceTag == "MODEL") ? "MODEL" : "UNVERIFIED";
-        sb.AppendLine($"\"Motronic Studio 2.0 [source={origin}]\"");
-        sb.AppendLine("Time\tRPM\tLoad\tAdvance\tAFR\tTargetAFR\tCLT\tTPS\tBatteryV");
-        sb.AppendLine("s\tRPM\tms\tdeg\tAFR\tAFR\tC\t%\tV");
-        foreach (var f in _recorded)
-        {
-            double t = Math.Max(0, (f.TimestampUtc - _startUtc).TotalSeconds);
-            sb.AppendLine(string.Join("\t",
-                t.ToString("F3", CultureInfo.InvariantCulture),
-                f.Rpm.ToString("F0", CultureInfo.InvariantCulture),
-                f.LoadMs.ToString("F3", CultureInfo.InvariantCulture),
-                f.IgnDeg.ToString("F2", CultureInfo.InvariantCulture),
-                f.Afr.ToString("F2", CultureInfo.InvariantCulture),
-                f.TargetAfr.ToString("F2", CultureInfo.InvariantCulture),
-                f.EctC.ToString("F1", CultureInfo.InvariantCulture),
-                f.TpsPct.ToString("F1", CultureInfo.InvariantCulture),
-                f.Vbat.ToString("F2", CultureInfo.InvariantCulture)));
-        }
-        File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
+        using var w=new StreamWriter(path,false,Encoding.UTF8);w.WriteLine(data.Count>0&&data.All(f=>IsModelOrigin(f.SourceTag))?MslModelTitle:"\"Motronic Studio 2.0 [source=UNVERIFIED]\"");
+        w.WriteLine(MslHeader);w.WriteLine(MslUnits);
+        for(int i=0;i<data.Count;i++)w.WriteLine(Format(Values(data,i),"\t"));
     }
-
+    private static void CheckSize(string path){if(new FileInfo(path).Length>MaxInputBytes)throw new FormatException("Файл превышает 64 МиБ.");}
+    private static TelemetryFrame ParseFrame(double[] v,bool model,ref double prior,int row)
+    {
+        if(v==null||v.Length!=9||!v.All(double.IsFinite)||v[0]<0||v[0]<=prior)
+            throw new FormatException($"Кадр {row}: нужны 9 конечных чисел и строго возрастающее время.");
+        DateTime timestamp;
+        try{timestamp=DateTime.UnixEpoch.AddSeconds(v[0]);}catch(ArgumentOutOfRangeException){throw new FormatException($"Кадр {row}: недопустимое время.");}
+        if(prior>=0&&timestamp<=DateTime.UnixEpoch.AddSeconds(prior))throw new FormatException($"Кадр {row}: одинаковое время после округления.");
+        prior=v[0];return new TelemetryFrame(v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],0,0,model?"IMPORTED_MODEL":"IMPORTED",timestamp);
+    }
     public static List<TelemetryFrame> LoadCsvOrMsl(string path)
     {
-        var result = new List<TelemetryFrame>();
-        var lines = File.ReadAllLines(path);
-        bool isMsl = Path.GetExtension(path).Equals(".msl", StringComparison.OrdinalIgnoreCase);
-        char sep = isMsl ? '\t' : ',';
-        int start = isMsl ? 3 : 1;
-        DateTime baseTime = DateTime.UtcNow;
-        bool declaredModel = isMsl && lines.Length > 0 && lines[0].Contains("[source=MODEL]", StringComparison.Ordinal);
-        double prior = -1;
-
-        for (int i = start; i < lines.Length; i++)
+        CheckSize(path);using var r=new StreamReader(path,Encoding.UTF8,detectEncodingFromByteOrderMarks:true);
+        bool msl=Path.GetExtension(path).Equals(".msl",StringComparison.OrdinalIgnoreCase);
+        if(!msl&&!Path.GetExtension(path).Equals(".csv",StringComparison.OrdinalIgnoreCase))throw new FormatException("Поддерживаются только CSV/MSL Motronic Studio.");
+        var title=r.ReadLine();bool sourceColumn=!msl&&title==CsvHeader,modelTitle=msl&&title==MslModelTitle;int row=1;
+        if(msl)
         {
-            string line = lines[i].Trim();
-            if (line.Length == 0) continue;
-            string[] p = line.Split(sep);
-            if (p.Length < 9) continue;
-
-            // Reject missing/invalid values instead of turning them into real-looking zeroes.
-            var values = new double[9];
-            bool valid = true;
-            for (int c = 0; c < values.Length; c++)
-            {
-                if (!double.TryParse(p[c].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out values[c])
-                    || !double.IsFinite(values[c]))
-                { valid = false; break; }
-            }
-            if (!valid || values[0] < 0 || values[0] <= prior) continue;
-            DateTime timestamp;
-            try { timestamp = baseTime.AddSeconds(values[0]); }
-            catch (ArgumentOutOfRangeException) { continue; }
-            prior = values[0];
-            bool model = declaredModel || (!isMsl && p.Length > 9 && p[9] == "MODEL");
-            result.Add(new TelemetryFrame(
-                Rpm: values[1], LoadMs: values[2], IgnDeg: values[3], Afr: values[4],
-                TargetAfr: values[5], EctC: values[6], TpsPct: values[7], Vbat: values[8],
-                TraceRow: 0, TraceCol: 0,
-                SourceTag: model ? "IMPORTED_MODEL" : "IMPORTED",
-                TimestampUtc: timestamp));
+            if(title!=MslModelTitle&&title!="\"Motronic Studio 2.0 [source=UNVERIFIED]\""&&title!="\"Motronic Studio 2.0\"")throw new FormatException("Неизвестный заголовок MSL.");
+            if(r.ReadLine()!=MslHeader||r.ReadLine()!=MslUnits)throw new FormatException("Не совпадают названия или единицы MSL.");row=3;
         }
+        else if(!sourceColumn&&title!=CsvLegacyHeader)throw new FormatException("Не совпадают порядок, имена или единицы CSV.");
+        var result=new List<TelemetryFrame>();double prior=-1;string? line;
+        while((line=r.ReadLine())!=null)
+        {
+            row++;if(string.IsNullOrWhiteSpace(line))continue;
+            if(result.Count>=MaxFrames)throw new FormatException($"Превышен лимит {MaxFrames} кадров.");
+            var parts=line.Split(msl?'\t':',');if(parts.Length!=(sourceColumn?10:9))throw new FormatException($"Строка {row}: число полей не соответствует схеме.");
+            var v=new double[9];for(int i=0;i<v.Length;i++)if(!double.TryParse(parts[i],NumberStyles.Float,CultureInfo.InvariantCulture,out v[i]))throw new FormatException($"Строка {row}, колонка {i+1}: недопустимое число.");
+            result.Add(ParseFrame(v,modelTitle||(sourceColumn&&IsModelOrigin(parts[9])),ref prior,row));
+        }
+        if(result.Count==0)throw new FormatException("Файл не содержит кадров.");return result;
+    }
+    public sealed record PairPoint(double[] Values,string Origin);
+    public sealed record PairFile(string Schema,PairPoint[] A,PairPoint[] B);
+    private static PairPoint[] ToPoints(IReadOnlyList<TelemetryFrame> data)=>Enumerable.Range(0,data.Count).Select(i=>new PairPoint(Values(data,i),IsModelOrigin(data[i].SourceTag)?"MODEL":"UNKNOWN")).ToArray();
+    public static void SavePair(string path,IReadOnlyList<TelemetryFrame> a,IReadOnlyList<TelemetryFrame> b)
+    {
+        if(a.Count==0&&b.Count==0)throw new FormatException("Нет кадров для сохранения A/B.");
+        if(a.Count>MaxFrames||b.Count>MaxFrames)throw new FormatException("Превышен лимит кадров.");
+        // Serialize first: malformed data cannot truncate an existing file merely through serialization failure.
+        var json=JsonSerializer.Serialize(new PairFile(PairSchema,ToPoints(a),ToPoints(b)));
+        File.WriteAllText(path,json,Encoding.UTF8);
+    }
+    private static List<TelemetryFrame> FromPoints(PairPoint[] points)
+    {
+        if(points==null||points.Length>MaxFrames)throw new FormatException("Недопустимый массив кадров.");
+        double prior=-1;var result=new List<TelemetryFrame>(points.Length);
+        for(int i=0;i<points.Length;i++)
+        {var p=points[i];if(p==null||(p.Origin!="MODEL"&&p.Origin!="UNKNOWN"))throw new FormatException($"Кадр {i+1}: неизвестное происхождение.");result.Add(ParseFrame(p.Values,p.Origin=="MODEL",ref prior,i+1));}
         return result;
+    }
+    public static (List<TelemetryFrame> A,List<TelemetryFrame> B) LoadPair(string path)
+    {
+        CheckSize(path);using var r=File.OpenRead(path);
+        PairFile? pair;try{pair=JsonSerializer.Deserialize<PairFile>(r);}catch(JsonException e){throw new FormatException("Неверный формат A/B JSON.",e);}
+        if(pair==null||pair.Schema!=PairSchema)throw new FormatException("Неизвестная версия формата A/B.");
+        var a=FromPoints(pair.A);var b=FromPoints(pair.B);if(a.Count==0&&b.Count==0)throw new FormatException("Пустая сессия A/B.");return(a,b);
     }
 }

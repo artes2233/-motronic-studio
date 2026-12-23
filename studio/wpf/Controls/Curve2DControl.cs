@@ -27,6 +27,15 @@ public sealed class Curve2DControl : FrameworkElement
         Cursor = Cursors.Cross;
     }
 
+    public void ClearState()
+    {
+        _map = null;
+        _hoverCol = _dragIdx = -1;
+        _plotReady = false;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        InvalidateVisual();
+    }
+
     public void UpdateState(CalibrationMap map, int row, int activeCol)
     {
         int nextRow = map.Rows == 0 ? 0 : Math.Clamp(row, 0, map.Rows - 1);
@@ -96,8 +105,8 @@ public sealed class Curve2DControl : FrameworkElement
                 CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono, 10, labelBrush, dpi);
             dc.DrawText(tick, new Point(Math.Clamp(XAt(i) - tick.Width / 2, 0, Math.Max(0, w - tick.Width)), h - 18));
         }
-        string unit = string.IsNullOrWhiteSpace(_map.Unit) ? "" : $" · {_map.Unit}";
-        var axis = new FormattedText($"{_map.XLabel}{unit}", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+        string unit = string.IsNullOrWhiteSpace(_map.Unit) ? "" : $" · {_map.ValueUnitCaption}";
+        var axis = new FormattedText($"X: {_map.XAxisCaption}{unit}", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             mono, 10, labelBrush, dpi) { MaxTextWidth = Math.Max(1, pw), Trimming = TextTrimming.CharacterEllipsis };
         dc.DrawText(axis, new Point(PadL, 1));
 
@@ -107,7 +116,7 @@ public sealed class Curve2DControl : FrameworkElement
         double current = _map.Values[_row, inspect];
         double stock = _map.Stock[_row, inspect];
         string F(double value) => value.ToString($"F{decimals}", CultureInfo.InvariantCulture);
-        string hint = $"{(_hoverCol >= 0 ? "Курсор" : "Выбор")} · X {axisValue.ToString("G6", CultureInfo.InvariantCulture)} · {F(current)}{unit} · сток {F(stock)} · Δ {F(current - stock)}";
+        string hint = $"{(_hoverCol >= 0 ? "Курсор" : "Выбор")} · X {axisValue.ToString("G6", CultureInfo.InvariantCulture)} · {F(current)}{unit} · исходное {F(stock)} · Δ {F(current - stock)}";
         var inspector = new FormattedText(hint, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             mono, 10, new SolidColorBrush(Color.FromRgb(230, 237, 243)), dpi)
             { MaxTextWidth = Math.Max(1, pw), Trimming = TextTrimming.CharacterEllipsis };

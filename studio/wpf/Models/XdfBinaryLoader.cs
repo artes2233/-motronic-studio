@@ -128,8 +128,8 @@ public static class XdfBinaryLoader
             if (dMax <= dMin) { dMin = 0; dMax = Math.Max(1, rawMax); }
 
             // Read axis labels
-            double[] xAxis = ReadAxisLabels(node, "x", cols, out string xUnit);
-            double[] yAxis = ReadAxisLabels(node, "y", rows, out string yUnit);
+            double[] xAxis = ReadAxisLabels(node, "x", cols, out string xUnit, out bool xLabelsComplete);
+            double[] yAxis = ReadAxisLabels(node, "y", rows, out string yUnit, out bool yLabelsComplete);
 
             var stock = new double[rows, cols];
             var vals = new double[rows, cols];
@@ -164,6 +164,8 @@ public static class XdfBinaryLoader
                 YLabel = string.IsNullOrWhiteSpace(yUnit) ? (rows == 1 ? unit : "Y") : yUnit,
                 XAxis = xAxis,
                 YAxis = yAxis,
+                XAxisLabelsComplete = xLabelsComplete,
+                YAxisLabelsComplete = yLabelsComplete,
                 Stock = stock,
                 Values = vals,
                 BinOffset = fileOffset,
@@ -202,21 +204,27 @@ public static class XdfBinaryLoader
         }
     }
 
-    private static double[] ReadAxisLabels(XElement tableNode, string id, int count, out string unit)
+    private static double[] ReadAxisLabels(XElement tableNode, string id, int count, out string unit, out bool complete)
     {
         unit = "";
+        complete = false;
         var axisNode = tableNode.Elements("XDFAXIS").FirstOrDefault(e => e.Attribute("id")?.Value == id);
         if (axisNode == null) return Enumerable.Range(0, count).Select(i => (double)i).ToArray();
 
         unit = axisNode.Element("units")?.Value?.Trim() ?? "";
         var result = Enumerable.Range(0, count).Select(i => (double)i).ToArray();
+        var explicitLabel = new bool[count];
         foreach (var lbl in axisNode.Elements("LABEL"))
         {
             int idx = ParseInt(lbl.Attribute("index")?.Value, -1);
             if (idx >= 0 && idx < count && double.TryParse(lbl.Attribute("value")?.Value?.Replace(',', '.'),
                     NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+            {
                 result[idx] = v;
+                explicitLabel[idx] = double.IsFinite(v);
+            }
         }
+        complete = explicitLabel.All(x => x);
         return result;
     }
 

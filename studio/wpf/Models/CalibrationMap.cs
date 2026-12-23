@@ -19,6 +19,14 @@ public sealed class CalibrationMap
     public required string YLabel { get; init; }
     public required double[] XAxis { get; init; }
     public required double[] YAxis { get; init; }
+    // Presentation provenance only. Demo axes are explicit; imported axes can lack labels.
+    public bool XAxisLabelsComplete { get; init; } = true;
+    public bool YAxisLabelsComplete { get; init; } = true;
+    public string XAxisCaption => AxisCaption(XLabel, XAxisLabelsComplete);
+    public string YAxisCaption => AxisCaption(YLabel, YAxisLabelsComplete);
+    public string ValueUnitCaption => IsBinaryBacked ? Unit + " (XDF)" : Unit;
+    private string AxisCaption(string label, bool complete) => !IsBinaryBacked ? label :
+        complete ? label + " (XDF)" : label + " (индексы/неполный XDF)";
     public required double[,] Stock { get; init; }
     public required double[,] Values { get; set; }
 

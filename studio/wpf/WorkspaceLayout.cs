@@ -36,7 +36,7 @@ internal sealed class WorkspaceLayout
             Show = (bool[])Show.Clone(), Width = (double[])Width.Clone(),
             TableZoom = TableZoom, ChartRatio = ChartRatio
         };
-        internal static Layout Default(int i) => i == 1 ? new Layout { Show = new[] { false, true, false }, Width = new[] { 220d, 410d, 320d } } : new Layout();
+        internal static Layout Default(int i) => i == 1 ? new Layout { Show = new[] { false, true, true }, Width = new[] { 220d, 410d, 320d } } : new Layout();
     }
     private const int MaxNamedProfiles = 12;
     private readonly List<Layout> pages = new() { Layout.Default(0), Layout.Default(1), Layout.Default(2) };
@@ -53,6 +53,7 @@ internal sealed class WorkspaceLayout
     private readonly List<MenuItem> presets = new();
     private readonly MenuItem profileMenu = new() { Header = "Выбрать раскладку" };
     private readonly MenuItem renameProfileMenu = new() { Header = "Переименовать свою раскладку" };
+    private readonly MenuItem deleteProfileMenu = new() { Header = "Удалить свою раскладку…" };
     private readonly ContextMenu menu = new();
     private readonly ScaleTransform tableScale = new(1, 1);
     private readonly Grid chartPane;
@@ -111,8 +112,16 @@ internal sealed class WorkspaceLayout
             if (name != null && !RenameProfile(name))
                 MessageBox.Show(window, "Введите уникальное имя (1–38 символов).", "Раскладки");
         };
+        deleteProfileMenu.Click += (_, _) =>
+        {
+            if (current < Profiles.Length) return;
+            if (MessageBox.Show(window, $"Удалить раскладку «{names[current]}»? Встроенные раскладки не изменятся.",
+                    "Раскладки", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+                DeleteProfile(current);
+        };
         menu.Items.Add(createProfileMenu);
         menu.Items.Add(renameProfileMenu);
+        menu.Items.Add(deleteProfileMenu);
         menu.Items.Add(new Separator());
         for (int j = 0; j < panels.Length; j++)
         {
@@ -198,6 +207,9 @@ internal sealed class WorkspaceLayout
     private void SelectProfile(int i)
     {
         current = i;
+        // The built-in logger profile must expose recording and export controls.
+        // This also repairs the old saved preset that hid its own action pane.
+        if (i == 1) pages[i].Show[2] = true;
         Apply();
         Save();
     }
@@ -230,6 +242,17 @@ internal sealed class WorkspaceLayout
         name = name.Trim();
         if (current < Profiles.Length || !ValidName(name) || NameTaken(name, current)) return false;
         names[current] = name;
+        RebuildProfileMenu();
+        Apply(); Save();
+        return true;
+    }
+
+    internal bool DeleteProfile(int index)
+    {
+        if (index < Profiles.Length || index >= pages.Count) return false;
+        pages.RemoveAt(index);
+        names.RemoveAt(index);
+        current = current == index ? 2 : current > index ? current - 1 : current;
         RebuildProfileMenu();
         Apply(); Save();
         return true;
@@ -297,6 +320,7 @@ internal sealed class WorkspaceLayout
             }
             for (int i = 0; i < presets.Count; i++) presets[i].IsChecked = i == current;
             renameProfileMenu.IsEnabled = current >= Profiles.Length;
+            deleteProfileMenu.IsEnabled = current >= Profiles.Length;
             double zoom = pages[current].TableZoom;
             tableScale.ScaleX = tableScale.ScaleY = zoom;
             for (int i = 0; i < zoomItems.Length; i++) zoomItems[i].IsChecked = ZoomLevels[i] == zoom;

@@ -142,13 +142,13 @@
                                 <ComboBox Grid.Column="1" x:Name="GroupMapPicker" IsTextSearchEnabled="True" IsEnabled="False"
                                           AutomationProperties.Name="Карта выбранной группы" ToolTip="Открыть карту из выбранной группы"/>
                             </Grid>
-                            <WrapPanel>
+                            <WrapPanel x:Name="MapActionsToolbar">
                                 <Border Style="{StaticResource ToolGroupPanelStyle}" MaxWidth="232">
                                     <StackPanel>
                                         <TextBlock Text="ВИД КАРТЫ" Style="{StaticResource ToolGroupCaptionStyle}"/>
                                         <WrapPanel>
                                             <Button x:Name="ModeValBtn" Content="Значения" Style="{StaticResource MapModeSelectedStyle}" Click="Mode_Click" Tag="value" ToolTip="Показать значения карты"/>
-                                            <Button x:Name="ModeDeltaBtn" Content="Δ к стоку" Style="{StaticResource CompactToolStyle}" Click="Mode_Click" Tag="delta" ToolTip="Сравнить с исходными локальными значениями"/>
+                                            <Button x:Name="ModeDeltaBtn" Content="Δ к исходному" Style="{StaticResource CompactToolStyle}" Click="Mode_Click" Tag="delta" ToolTip="Сравнить с исходными локальными значениями"/>
                                             <Button x:Name="ModeAtBtn" Content="AutoTune MODEL" Style="{StaticResource CompactToolStyle}" Click="Mode_Click" Tag="autotune" ToolTip="Представление поправок; не подтверждает запись в ЭБУ"/>
                                         </WrapPanel>
                                     </StackPanel>
@@ -175,7 +175,7 @@
                                             <Button Content="Сгладить" Style="{StaticResource CompactToolStyle}" Click="Smooth_Click" ToolTip="Сглаживание выделения"/>
                                             <Button x:Name="UndoBtn" Content="↶" Style="{StaticResource CompactToolStyle}" Click="Undo_Click" IsEnabled="False" ToolTip="Отменить правку (Ctrl+Z)" AutomationProperties.Name="Отменить правку"/>
                                             <Button x:Name="RedoBtn" Content="↷" Style="{StaticResource CompactToolStyle}" Click="Redo_Click" IsEnabled="False" ToolTip="Повторить правку (Ctrl+Y)" AutomationProperties.Name="Повторить правку"/>
-                                            <Button Content="Сток" Style="{StaticResource CompactToolStyle}" Click="ResetMap_Click" ToolTip="Вернуть локальную карту к исходным значениям"/>
+                                            <Button Content="Исходное" Style="{StaticResource CompactToolStyle}" Click="ResetMap_Click" ToolTip="Вернуть локальную карту к исходным значениям"/>
                                         </WrapPanel>
                                     </StackPanel>
                                 </Border>
@@ -189,8 +189,9 @@
                         <TextBlock x:Name="SelectionInfo" Grid.Row="1" FontFamily="{StaticResource NumericFace}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                     </Grid>
 
-                    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="8,2">
-                        <Grid x:Name="CalTableGrid" Background="{StaticResource PanelBrush}"/>
+                    <ScrollViewer x:Name="CalTableScroll" Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="8,2"
+                                  Focusable="True" IsTabStop="True" AutomationProperties.Name="Таблица карты: навигация стрелками" FocusVisualStyle="{StaticResource KeyboardCue}">
+                        <Grid x:Name="CalTableGrid" Background="{StaticResource PanelBrush}" PreviewMouseLeftButtonDown="MapTable_PreviewMouseDown"/>
                     </ScrollViewer>
 
                     <Border Grid.Row="3" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,4">
@@ -214,7 +215,7 @@
                                 <DockPanel>
                                     <TextBlock Text="3D-поверхность" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <Button x:Name="WireBtn" Content="Сток" Style="{StaticResource DarkBtn}" Padding="6,2" FontSize="11" Margin="0,0,4,0" Click="WireBtn_Click"/>
+                                        <Button x:Name="WireBtn" Content="Исходное" Style="{StaticResource DarkBtn}" Padding="6,2" FontSize="11" Margin="0,0,4,0" Click="WireBtn_Click"/>
                                         <Button Content="⟲" Style="{StaticResource DarkBtn}" Padding="6,2" FontSize="11" Click="ResetOrbit_Click"/>
                                     </StackPanel>
                                 </DockPanel>
@@ -246,17 +247,18 @@
                 <DockPanel Grid.Column="0">
                     <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,6">
                         <DockPanel>
-                            <TextBlock Text="RPM (син) · Нагрузка (янт) · AFR (зел) · Цель AFR (сер) · УОЗ (фиол)" FontFamily="Consolas" FontSize="11"/>
+                            <TextBlock Text="A — сплошная · B — розовый пунктир · собственная шкала каждого канала" FontFamily="Consolas" FontSize="11"/>
                             <TextBlock x:Name="LogCursorText" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
                         </DockPanel>
                     </Border>
-                    <ctrl:LogIntervalPanel DockPanel.Dock="Bottom" Chart="{Binding ElementName=LogViewer}"/>
+                    <ctrl:LogIntervalPanel x:Name="LogTools" DockPanel.Dock="Bottom" Chart="{Binding ElementName=LogViewer}"/>
                     <ctrl:LogViewerControl x:Name="LogViewer"/>
                 </DockPanel>
                 <GridSplitter x:Name="LogGrip" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
                               HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{StaticResource BorderBrush}"
                               Focusable="True" KeyboardIncrement="10" ToolTip="Изменить ширину панели логгера" AutomationProperties.Name="Изменить ширину панели логгера"/>
                 <Border x:Name="LogOptionsPane" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0" Padding="12">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
                         <TextBlock Text="AutoTune (AEM → Топливо)" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
                         <DockPanel Margin="0,0,0,8">
@@ -284,13 +286,14 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Content="Сохранить .csv" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="SaveCsv_Click"/>
-                            <Button Grid.Column="1" Content="Сохранить .msl" Style="{StaticResource DarkBtn}" Margin="3,0,0,0" Click="SaveMsl_Click"/>
+                            <Button Grid.Column="0" Content="Сохранить A .csv" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="SaveCsv_Click"/>
+                            <Button Grid.Column="1" Content="Сохранить A .msl" Style="{StaticResource DarkBtn}" Margin="3,0,0,0" Click="SaveMsl_Click"/>
                         </Grid>
                         <Button Content="Открыть лог B (A/B)" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="OpenLogB_Click"/>
                         <Button Content="Сбросить лог B" Style="{StaticResource DarkBtn}" Click="ClearLogB_Click"/>
                         <TextBlock x:Name="LogRecText" Text="MODEL · просмотр текущих кадров / запись остановлена" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
+                    </ScrollViewer>
                 </Border>
             </Grid>
 
@@ -344,7 +347,7 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Карта" Binding="{Binding MapName}" Width="240"/>
                         <DataGridTextColumn Header="Точка" Binding="{Binding Point}" Width="120"/>
-                        <DataGridTextColumn Header="Сток" Binding="{Binding Stock}" Width="90"/>
+                        <DataGridTextColumn Header="Исходное" Binding="{Binding Stock}" Width="90"/>
                         <DataGridTextColumn Header="Текущее" Binding="{Binding Current}" Width="90"/>
                         <DataGridTextColumn Header="Δ" Binding="{Binding Delta}" Width="90"/>
                         <DataGridTextColumn Header="Δ %" Binding="{Binding Pct, StringFormat={}{0:F1}%}" Width="90"/>
@@ -364,8 +367,10 @@
                 <WrapPanel x:Name="ModelControls" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M50B25:" FontWeight="Bold" FontSize="11.5" Foreground="{StaticResource SkyBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <Button x:Name="IgnBtn" Content="Зажигание: ВКЛ" Style="{StaticResource DarkBtn}" Padding="7,2" FontSize="11" Margin="0,0,5,0" Click="IgnBtn_Click"/>
-                    <Button x:Name="StarterBtn" Content="Стартер (держи)" Style="{StaticResource DarkBtn}" Padding="7,2" FontSize="11" Margin="0,0,5,0" PreviewMouseLeftButtonDown="Starter_Down" PreviewMouseLeftButtonUp="Starter_Up"/>
-                    <Button Content="Холодный 10°C" Style="{StaticResource DarkBtn}" Padding="7,2" FontSize="11" Margin="0,0,12,0" Click="ColdStart_Click"/>
+                    <Button x:Name="StarterBtn" Content="Стартер (держи)" Style="{StaticResource DarkBtn}" Padding="7,2" FontSize="11" Margin="0,0,5,0" PreviewMouseLeftButtonDown="Starter_Down" PreviewMouseLeftButtonUp="Starter_Up"
+                             PreviewKeyDown="Starter_KeyDown" PreviewKeyUp="Starter_KeyUp"
+                             ToolTip="Удерживай мышью или пробелом, если кнопка в фокусе."/>
+                    <Button Content="Сброс модели" Style="{StaticResource DarkBtn}" Padding="7,2" FontSize="11" Margin="0,0,12,0" Click="ColdStart_Click"/>
                     <TextBlock Text="Педаль:" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
                     <Slider x:Name="PedalSlider" Width="130" Minimum="0" Maximum="100" Value="12" VerticalAlignment="Center" ValueChanged="PedalSlider_ValueChanged"/>
                     <TextBlock x:Name="PedalText" Text="12%" FontFamily="Consolas" FontSize="11" Width="36" VerticalAlignment="Center" Margin="5,0,12,0"/>

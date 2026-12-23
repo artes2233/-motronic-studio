@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../wpf/Models/M50B25PlantSource.cs" Link="M50B25PlantSource.cs"/>
+    <Compile Include="../../wpf/Models/CalibrationMap.cs" Link="CalibrationMap.cs"/>
+    <Compile Include="../../wpf/Models/TelemetrySource.cs" Link="TelemetrySource.cs"/>
+  </ItemGroup>
+</Project>

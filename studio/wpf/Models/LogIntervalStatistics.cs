@@ -26,7 +26,7 @@ internal static class LogIntervalStatistics
 
     // Inclusive timestamps. A reversed drag is normalized; no interpolation or filling gaps.
     internal static LogIntervalSummary Calculate(IReadOnlyList<TelemetryFrame> frames,
-        DateTime? boundA = null, DateTime? boundB = null)
+        DateTime? boundA = null, DateTime? boundB = null, bool allowImported = false, double? elapsedFrom = null, double? elapsedTo = null)
     {
         if (boundA.HasValue && boundB.HasValue && boundA.Value > boundB.Value)
             (boundA, boundB) = (boundB, boundA);
@@ -36,12 +36,14 @@ internal static class LogIntervalStatistics
         var maxima = new double[Channels.Length];
         DateTime? first = null, last = null;
         int samples = 0, rejected = 0;
-        foreach (var frame in frames)
+        for(int i=0;i<frames.Count;i++)
         {
+            var frame=frames[i];double elapsed=LogTimeline.Elapsed(frames,i);
+            if((elapsedFrom.HasValue&&elapsed<elapsedFrom.Value)||(elapsedTo.HasValue&&elapsed>elapsedTo.Value))continue;
             DateTime timestamp = frame.TimestampUtc;
             if ((boundA.HasValue && timestamp < boundA.Value) ||
                 (boundB.HasValue && timestamp > boundB.Value)) continue;
-            if (!string.Equals(frame.SourceTag, "MODEL", StringComparison.Ordinal))
+            if (!string.Equals(frame.SourceTag, "MODEL", StringComparison.Ordinal) && !(allowImported && (frame.SourceTag == "IMPORTED_MODEL" || frame.SourceTag == "IMPORTED")))
             {
                 rejected++;
                 continue;

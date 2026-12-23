@@ -13,6 +13,8 @@ internal sealed record EnginePanelSnapshot(
     double? PedalPct,
     double? BrakeNm,
     double? AmbientC,
+    double? PendingCoolantC,
+    double? PendingAmbientC,
     TelemetryFrame? Frame,
     double? IacvPct,
     double? TorqueNm,
@@ -24,6 +26,8 @@ internal sealed record EnginePanelActions(
     Action ColdStart,
     Action<double> SetPedal,
     Action<double> SetBrake,
+    Action<double> SetResetCoolant,
+    Action<double> SetResetAmbient,
     Action ToggleAdvance);
 
-internal readonly record struct EngineTrendPoint(DateTime TimestampUtc, double Rpm, double CoolantC);
+internal readonly record struct EngineTrendPoint(double ModelTimeSeconds, double Rpm, double CoolantC);

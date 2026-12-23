@@ -13,11 +13,17 @@ public sealed class M50B25PlantSource : ITelemetrySource
     public string DisplayName => "Стенд M50B25 (физика)";
     public bool IsWriteAllowed => true;
 
+    // Fixed simulation time: UI advances once per sample, independent of wall-clock delays.
+    public const int SamplePeriodMilliseconds = 110;
+    public double ModelTimeSeconds => _stepCount * SamplePeriodMilliseconds / 1000.0;
     public bool Ignition { get; set; } = true;
     public bool Starter { get; set; }
     public double PedalPct { get; set; } = 12;
     public double BrakeNm { get; set; }
-    public double AmbientC { get; set; } = 20;
+    public double AmbientC { get; private set; } = 20;
+    public const double MinimumInitialTemperatureC = -40;
+    public const double MaximumInitialCoolantC = 110;
+    public const double MaximumInitialAmbientC = 50;
 
     public double Rpm { get; private set; } = 850;
     public double EctC { get; private set; } = 82;
@@ -28,15 +34,23 @@ public sealed class M50B25PlantSource : ITelemetrySource
 
     private double _idleIntegral;
     private double _afrFiltered = 14.7;
-    private double _simTime;
+    private long _stepCount;
 
-    public void SetColdStart(double coolantC = 10)
+    public void SetColdStart(double coolantC = 10, double ambientC = 20)
     {
+        if (!double.IsFinite(coolantC) || coolantC < MinimumInitialTemperatureC || coolantC > MaximumInitialCoolantC)
+            throw new ArgumentOutOfRangeException(nameof(coolantC));
+        if (!double.IsFinite(ambientC) || ambientC < MinimumInitialTemperatureC || ambientC > MaximumInitialAmbientC)
+            throw new ArgumentOutOfRangeException(nameof(ambientC));
+        AmbientC = ambientC;
         EctC = coolantC;
         Rpm = 0;
         TorqueNm = 0;
         _idleIntegral = 0;
-        FanOn = false;
+        _afrFiltered = 14.7;
+        _stepCount = 0;
+        IacvPct = Math.Clamp(68.0 - 40.0 * Math.Clamp((EctC - 10.0) / 60.0, 0.0, 1.0) + 6.0, 10, 95);
+        FanOn = coolantC > 95;
         Ignition = true;
         Starter = false;
         PedalPct = 0;
@@ -45,8 +59,8 @@ public sealed class M50B25PlantSource : ITelemetrySource
 
     public TelemetryFrame Sample(CalibrationMap fuelMap, CalibrationMap afrTargetMap, CalibrationMap ignMap)
     {
-        const double dt = 0.08;
-        _simTime += dt;
+        const double dt = SamplePeriodMilliseconds / 1000.0;
+        ++_stepCount;
 
         double warm = Math.Clamp((EctC - 10.0) / 60.0, 0.0, 1.0);
         double targetIdle = 1150.0 * (1.0 - warm) + 780.0 * warm;
@@ -106,16 +120,25 @@ public sealed class M50B25PlantSource : ITelemetrySource
         if (Rpm >= 6480 && Ignition)
             Rpm -= 80;
 
-        // Thermal balance (warmup toward thermostat ~88°C, fan cuts in >95°C)
+        // Illustrative lumped thermal model, not measured M50B25 parameters.
+        // Closed thermostat isolates most radiator flow: retain an assumed 1/8
+        // of open conductance as a residual heat-loss path through the engine.
+        // Replace the abrupt switching with a continuous thermostat opening.
+        const double openConductance = 0.018;
+        const double residualConductance = openConductance / 8.0;
         double heatGain = running ? (0.14 + (Rpm / 6000.0) * 0.55 + (BrakeNm / 200.0) * 0.4) : 0.0;
-        double radCool = (EctC - AmbientC) * (EctC > 87 ? 0.018 : 0.0045);
+        double thermostatOpen = Math.Clamp((EctC - 82.0) / 12.0, 0.0, 1.0);
+        double conductance = residualConductance + (openConductance - residualConductance) * thermostatOpen;
         if (EctC > 95) FanOn = true;
         else if (EctC < 89) FanOn = false;
-        if (FanOn) radCool += (EctC - AmbientC) * 0.025;
-        EctC = Math.Clamp(EctC + (heatGain - radCool) * dt, AmbientC, 118);
+        if (FanOn) conductance += 0.025;
+        // Heat exchange reverses naturally when coolant is colder than air.
+        // No artificial ambient clamp or upper-temperature saturation.
+        double radCool = (EctC - AmbientC) * conductance;
+        EctC += (heatGain - radCool) * dt;
 
         double vbat = running ? 13.9 - (FanOn ? 0.25 : 0.0) : (Starter ? 10.6 : 12.5);
-        return new TelemetryFrame(Rpm, loadMs, sparkDeg, _afrFiltered, targetAfr, EctC, tps, vbat, tr, tc, "M50B25", DateTime.UtcNow);
+        return new TelemetryFrame(Rpm, loadMs, sparkDeg, _afrFiltered, targetAfr, EctC, tps, vbat, tr, tc, "MODEL", DateTime.UtcNow) { ModelTimeSeconds = ModelTimeSeconds };
     }
 
     private static int NearestIndex(double[] axis, double value)

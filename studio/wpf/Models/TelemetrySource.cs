@@ -14,7 +14,11 @@ public readonly record struct TelemetryFrame(
     int TraceRow,
     int TraceCol,
     string SourceTag,
-    DateTime TimestampUtc);
+    DateTime TimestampUtc)
+{
+    // Present only for deterministic local MODEL frames. UTC remains actual observation time.
+    public double? ModelTimeSeconds { get; init; }
+}
 
 /// <summary>
 /// Общий интерфейс источника данных для WPF-оболочки.

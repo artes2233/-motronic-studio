@@ -22,7 +22,7 @@ internal static class Program
     private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly XNamespace C = "clr-namespace:MotronicStudio.Wpf.Controls";
     private static readonly HashSet<string> Events = new(StringComparer.Ordinal) {
-        "Click", "PreviewKeyDown", "KeyDown", "SelectionChanged", "TextChanged",
+        "Click", "PreviewKeyDown", "PreviewKeyUp", "KeyDown", "SelectionChanged", "TextChanged",
         "ValueChanged", "PreviewMouseLeftButtonDown", "PreviewMouseLeftButtonUp"
     };
     private static readonly HashSet<string> PlotControls = new(StringComparer.Ordinal) {
@@ -55,11 +55,14 @@ internal static class Program
             Resize(window, 1024, 640);
             Resize(window, 1500, 880);
             VerifyFocus(window);
+            var mapScroll = Find<ScrollViewer>(window, "CalTableScroll");
+            Check(mapScroll.Focusable && mapScroll.IsTabStop && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(mapScroll)), "table has explicit keyboard focus target");
+            Check(Find<Border>(window, "LogOptionsPane").Child is ScrollViewer, "logger actions remain scrollable at compact height");
             VerifyEnginePreview(window);
             SelectPreset(window, "Графики");
             Check(Find<FrameworkElement>(window, "CatalogPane").Visibility == Visibility.Collapsed, "plots preset hides catalog");
             Check(Find<FrameworkElement>(window, "ChartPane").Visibility == Visibility.Visible, "plots preset preserves charts");
-            Check(Find<FrameworkElement>(window, "LogOptionsPane").Visibility == Visibility.Collapsed, "plots preset hides logger options");
+            Check(Find<FrameworkElement>(window, "LogOptionsPane").Visibility == Visibility.Visible, "plots preset preserves logger actions");
             Check(Find<TextBlock>(window, "LayoutStatus").Text.Contains("Графики"), "plots preset caption");
             InvokeMenu(window, "Масштаб таблицы", "150%");
             CheckScale(window, 1.5);
@@ -70,7 +73,8 @@ internal static class Program
             Find<GridSplitter>(window, "ChartGrip").RaiseEvent(new DragCompletedEventArgs(0, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
             Check(File.Exists(preferences), "layout file saved");
             Close(window); window = null;
-            window = Open(preferences);
+            WorkspaceLayout? layout = null;
+            window = Open(preferences, value => layout = value);
             Check(Find<TextBlock>(window, "LayoutStatus").Text.Contains("Графики"), "reopen restores selected preset");
             CheckScale(window, 1.5);
             CheckChartRows(window, false, true);
@@ -86,6 +90,16 @@ internal static class Program
             InvokeMenu(window, "Сбросить эту раскладку");
             Check(Find<FrameworkElement>(window, "CatalogPane").Visibility == Visibility.Visible &&
                   Find<FrameworkElement>(window, "ChartPane").Visibility == Visibility.Visible, "reset restores custom default");
+            int logClick = 0;
+            Find<Button>(window, "TabLogBtn").Click += (_, _) => logClick++;
+            InvokeMenu(window, "Логгер (профиль Графики)");
+            Check(logClick == 1 && Find<FrameworkElement>(window, "LogOptionsPane").Visibility == Visibility.Visible,
+                "quick logger requests navigation while retaining its actions");
+            var controller = layout ?? throw new InvalidOperationException("layout controller missing");
+            Check(controller.CreateProfile("Проверка удаления"), "create temporary named profile");
+            Check(!controller.DeleteProfile(0) && !controller.DeleteProfile(2), "built-in profiles protected");
+            Check(controller.DeleteProfile(3) && Find<TextBlock>(window, "LayoutStatus").Text.Contains("Своя"), "delete selected named profile falls back safely");
+            Check(XElement.Load(preferences).Elements("named").Count() == 0 && controller.CreateProfile("Проверка удаления"), "delete persists and releases the profile name/slot");
             Close(window); window = null;
             File.WriteAllText(preferences, "<workspaces><bad");
             window = Open(preferences);
@@ -159,12 +173,13 @@ internal static class Program
         return XamlReader.Load(reader);
     }
 
-    private static Window Open(string preferences)
+    private static Window Open(string preferences, Action<WorkspaceLayout>? onLayout = null)
     {
         var w = (Window)LoadPresentation("MainWindow.source.xaml", true);
         try
         {
-            new WorkspaceLayout(w, preferences); // Exact production layout controller, isolated settings.
+            var layout = new WorkspaceLayout(w, preferences); // Exact production layout controller, isolated settings.
+            onLayout?.Invoke(layout);
             bool rendered = false, loaded = false;
             w.Loaded += (_, _) => loaded = true;
             w.ContentRendered += (_, _) => rendered = true;

@@ -20,7 +20,7 @@ w=ET.fromstring(view);m=ET.fromstring(x)
 xns="{http://schemas.microsoft.com/winfx/2006/xaml}"
 names=[e.get(xns+"Name") for e in w.iter() if e.get(xns+"Name")]
 check("native WPF XAML and unique names",w.tag.endswith("Window") and len(names)==len(set(names)))
-check("all new view named controls referenced exist",set(re.findall(r"\b(?:OriginText|EngineStateText|FrameTimeText|RpmText|CoolantText|FanText|TorqueText|LoadText|IacText|AfrText|TargetAfrText|SparkText|TpsText|BatteryText|AmbientText|IgnitionControl|StarterControl|AdvanceControl|PedalValueText|BrakeValueText|PedalControl|BrakeControl|ModelActionsPanel|Trend|TrendStatusText)\b",win))<=set(names))
+check("all new view named controls referenced exist",set(re.findall(r"\b(?:OriginText|EngineStateText|FrameTimeText|RpmText|CoolantText|FanText|TorqueText|LoadText|IacText|AfrText|TargetAfrText|SparkText|TpsText|BatteryText|AmbientText|IgnitionControl|StarterControl|AdvanceControl|PedalValueText|BrakeValueText|PedalControl|BrakeControl|ResetCoolantValueText|ResetAmbientValueText|ResetCoolantControl|ResetAmbientControl|ModelActionsPanel|Trend|TrendStatusText)\b",win))<=set(names))
 resources=set(re.findall(r'x:Key="([^"]+)"',theme+view));refs=set(re.findall(r'\{StaticResource ([^}]+)\}',view))
 check("existing shared and local styles resolve",refs<=resources)
 handlers={e.attrib[k] for e in w.iter() for k in ("Click","ValueChanged","PreviewMouseLeftButtonDown","PreviewMouseLeftButtonUp") if k in e.attrib}
@@ -33,7 +33,7 @@ check("model tick guarded by source and existing pause", "if (!_running) return;
 check("one window creation and duplicate prevention",cs.count("new EngineWindow(")==1 and "_engineWindow is { } existing" in cs and "existing.Activate();" in cs)
 check("child Owner and closed reference cleanup","Owner = this" in cs and "ReferenceEquals(_engineWindow, panel)" in cs and "_engineWindow = null" in cs)
 check("child receives exact latest frame only if available","bool fresh = model && _hasModelFrame;" in cs and "fresh ? _lastFrame : null" in cs and "var frame = _modelAvailable ? s.Frame : null" in win)
-check("child history fed from owner model buffer","_log.Select(f => new EngineTrendPoint(f.TimestampUtc, f.Rpm, f.EctC))" in cs and "Array.Empty<EngineTrendPoint>()" in cs and "Trend.UpdatePoints(_modelAvailable ? history" in win)
+check("child history fed from owner model buffer","_log.Where(f => f.ModelTimeSeconds.HasValue)" in cs and "new EngineTrendPoint(f.ModelTimeSeconds!.Value, f.Rpm, f.EctC)" in cs and "Array.Empty<EngineTrendPoint>()" in cs and "Trend.UpdatePoints(_modelAvailable ? history" in win)
 check("no second graph data generator","new EngineTrendPoint(" not in win+chart and "Random" not in win+chart)
 check("model UI updated after actual tick","RefreshEngineWindow();" in cs[cs.index("private void TickModelPresentation()"):cs.index("private void TickSim()")])
 check("source switch updates child","RefreshEngineWindow();" in cs[cs.index("private void ApplySourcePresentation()"):cs.index("private void RamSyncBtn_Click")])
@@ -50,8 +50,12 @@ check("starter release action only if held","if (held) _actions.SetStarter(false
 check("model values use existing named contract",all(re.search(r"\b"+p+r"\b",telem) for p in ["Rpm","EctC","LoadMs","Afr","TargetAfr","IgnDeg","TpsPct","Vbat","TimestampUtc"]))
 check("owner model input and outputs exist",all(re.search(r"\b"+p+r"\b",model) for p in ["PedalPct","BrakeNm","AmbientC","IacvPct","TorqueNm","FanOn","Running","Ignition","Starter"]))
 check("local model provenance visible, no diagnostic assertion","MODEL · локальная модель" in win and "Это не показания" in view)
-check("graph elapsed actual times, disconnected gaps","TimestampUtc - start" in chart and "gap > 0.5" in chart and "double.IsFinite(value)" in chart)
+check("graph elapsed actual MODEL times, disconnected gaps","p.ModelTimeSeconds - start" in chart and "gap > 0.5" in chart and "double.IsFinite(value)" in chart)
 check("empty and unavailable chart clear","Array.Empty<EngineTrendPoint>()" in win and "Нет кадров MODEL" in chart and "ClipToBounds = true" in chart)
+check("model clock is fixed and separate from observation time","M50B25PlantSource.SamplePeriodMilliseconds" in cs and "SamplePeriodMilliseconds / 1000.0" in model and "ModelTimeSeconds = ModelTimeSeconds" in model and "DateTime.UtcNow" in model and "Время модели:" in win)
+check("reset temperatures selectable in MODEL only",all(n in names for n in ["ResetCoolantControl","ResetAmbientControl"]) and "_actions.SetResetCoolant" in win and "_actions.SetResetAmbient" in win and "_plant.SetColdStart(_pendingModelCoolantC, _pendingModelAmbientC)" in cs)
+check("reset stops recording and clears current model history",all(t in cs[cs.index("private void ResetModelColdStart()"):cs.index("private void PedalSlider_ValueChanged")] for t in ["_logger.Stop()","_log.Clear()","_showRecordedSession = false","RefreshLogView(resetCursor: true)"]))
+check("model reset covers stale filter, valve and clock",all(t in model[model.index("public void SetColdStart"):model.index("public TelemetryFrame Sample")] for t in ["_afrFiltered = 14.7","IacvPct =","_stepCount = 0","AmbientC = ambientC"]))
 check("new module no process/network/device code",not any(v in win+contract+chart for v in ["System.Net","Process.Start","SerialPort","Socket","TcpClient","UdpClient","HttpClient","MemoryMappedFile","File.ReadAllBytes"]))
 # Independent behavioral specification, no production code execution.
 class Owner:

@@ -45,8 +45,8 @@ public sealed class EngineTrendControl : FrameworkElement
             dc.DrawText(label, new Point((w - label.Width) / 2, (h - label.Height) / 2));
             return;
         }
-        DateTime start = _points[0].TimestampUtc;
-        double Elapsed(EngineTrendPoint p) => Math.Max(0, (p.TimestampUtc - start).TotalSeconds);
+        double start = _points[0].ModelTimeSeconds;
+        double Elapsed(EngineTrendPoint p) => Math.Max(0, p.ModelTimeSeconds - start);
         double duration = Math.Max(0.001, _points.Max(Elapsed));
         double maxRpm = Math.Max(7000, _points.Where(p => double.IsFinite(p.Rpm)).Select(p => p.Rpm).DefaultIfEmpty(7000).Max());
         double minCoolant = Math.Min(-20, _points.Where(p => double.IsFinite(p.CoolantC)).Select(p => p.CoolantC).DefaultIfEmpty(-20).Min());
@@ -62,7 +62,7 @@ public sealed class EngineTrendControl : FrameworkElement
 
             double x = left + pw * fraction;
             dc.DrawLine(gridPen, new Point(x, top), new Point(x, h - bottom));
-            var time = Label($"{fraction * duration:0.0}с", muted);
+            var time = Label($"{start + fraction * duration:0.0}с", muted);
             dc.DrawText(time, new Point(x - time.Width / 2, h - bottom + 7));
         }
         void Draw(Func<EngineTrendPoint,double> select, double min, double max, Brush brush)
@@ -75,7 +75,7 @@ public sealed class EngineTrendControl : FrameworkElement
                 {
                     double value = select(_points[i]);
                     if (!double.IsFinite(value)) { open = false; continue; }
-                    double gap = i > 0 ? (_points[i].TimestampUtc - _points[i-1].TimestampUtc).TotalSeconds : 0;
+                    double gap = i > 0 ? _points[i].ModelTimeSeconds - _points[i-1].ModelTimeSeconds : 0;
                     var xy = new Point(left + pw * Elapsed(_points[i]) / duration,
                         top + ph * (1 - Math.Clamp((value-min)/(max-min), 0, 1)));
                     if (!open || gap <= 0 || gap > 0.5) ctx.BeginFigure(xy, false, false);

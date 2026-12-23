@@ -78,7 +78,7 @@
                     <Border Style="{StaticResource EngineCard}" Margin="0">
                         <StackPanel>
                             <TextBlock Text="История текущей модели" FontSize="17" FontWeight="SemiBold"/>
-                            <TextBlock Text="Обороты (бирюзовый) · ОЖ (янтарный) · время, с" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,8"/>
+                            <TextBlock Text="Обороты (бирюзовый) · ОЖ (янтарный) · время модели, с" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,8"/>
                             <ctrl:EngineTrendControl x:Name="Trend" Height="225" AutomationProperties.Name="График фактических кадров локальной модели"/>
                             <TextBlock x:Name="TrendStatusText" Text="Нет кадров MODEL" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,8,0,0"/>
                         </StackPanel>
@@ -90,10 +90,25 @@
                         <TextBlock Text="Действия изменяют ту же локальную модель в основном окне." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,15"/>
                         <StackPanel x:Name="ModelActionsPanel" IsEnabled="False">
                             <Button x:Name="IgnitionControl" Content="Зажигание —" Click="Ignition_Click" Style="{StaticResource DarkBtn}" Padding="10" Margin="0,0,0,8"/>
-                            <Button x:Name="StarterControl" Content="Стартер · удерживать мышь" Style="{StaticResource DarkBtn}" Padding="10" Margin="0,0,0,8"
+                            <Button x:Name="StarterControl" Content="Стартер · мышь / пробел" Style="{StaticResource DarkBtn}" Padding="10" Margin="0,0,0,8"
                                     PreviewMouseLeftButtonDown="Starter_Down" PreviewMouseLeftButtonUp="Starter_Up"
-                                    ToolTip="Удерживайте кнопку. При отпускании мыши, смене фокуса или закрытии окна стартер отключается."/>
-                            <Button Content="Холодный пуск · 10 °C" Click="ColdStart_Click" Style="{StaticResource DarkBtn}" Padding="10" Margin="0,0,0,8"/>
+                                    PreviewKeyDown="Starter_KeyDown" PreviewKeyUp="Starter_KeyUp"
+                                    ToolTip="Удерживайте мышью или пробелом. При отпускании, смене фокуса или закрытии окна стартер отключается."/>
+                            <TextBlock Text="Условия следующего сброса MODEL" FontSize="13" FontWeight="SemiBold" Margin="0,6,0,5"/>
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock Text="Начальная ОЖ" FontSize="12"/>
+                                <TextBlock x:Name="ResetCoolantValueText" Text="—" DockPanel.Dock="Right" FontFamily="{StaticResource NumericFace}" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <Slider x:Name="ResetCoolantControl" Minimum="-40" Maximum="110" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="ResetCoolant_Changed" Margin="0,0,0,8" AutomationProperties.Name="Начальная температура ОЖ, градусы Цельсия"/>
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock Text="Начальный воздух" FontSize="12"/>
+                                <TextBlock x:Name="ResetAmbientValueText" Text="—" DockPanel.Dock="Right" FontFamily="{StaticResource NumericFace}" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <Slider x:Name="ResetAmbientControl" Minimum="-40" Maximum="50" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="ResetAmbient_Changed" Margin="0,0,0,8" AutomationProperties.Name="Начальная температура воздуха, градусы Цельсия"/>
+                            <Button Content="Сброс модели к выбранным условиям" Click="ColdStart_Click" Style="{StaticResource DarkBtn}" Padding="10" Margin="0,0,0,8"
+                                    ToolTip="Начинает новую историю модели с выбранными температурами. Завершённый лог сохраняется. Стартер после сброса не включается."/>
                             <Button x:Name="AdvanceControl" Content="Пуск / пауза MODEL" Click="Advance_Click" Style="{StaticResource DarkBtn}" Padding="10" Margin="0,0,0,18"/>
                             <DockPanel Margin="0,0,0,4">
                                 <TextBlock Text="Педаль" FontSize="13" FontWeight="SemiBold"/>

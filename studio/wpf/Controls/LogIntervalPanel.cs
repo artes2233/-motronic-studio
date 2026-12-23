@@ -24,6 +24,8 @@ public sealed class LogIntervalPanel : Border
 
     private readonly TextBlock _summary = new() { FontSize = 11, FontWeight = FontWeights.SemiBold };
     private readonly TextBlock _cursor = new() { FontSize = 10.5, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _compareSummary = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap };
+    public event Action? OpenARequested, ClearARequested, OpenPairRequested, SavePairRequested;
     private readonly UniformGrid _cards = new() { Columns = 4, Rows = 2 };
     private readonly TextBlock[] _labels = new TextBlock[8], _values = new TextBlock[8], _counts = new TextBlock[8];
     private readonly Button[] _buttons;
@@ -40,24 +42,48 @@ public sealed class LogIntervalPanel : Border
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
         _buttons = new[]
         {
-            MakeButton("Весь A", "Сбросить выделение; анализировать все отображаемые кадры MODEL A",
+            MakeButton("Весь A", "Сбросить выделение A/B",
                 () => Chart?.ShowWholeInterval()),
             MakeButton("◀ Кадр", "Предыдущий кадр в A", () => Chart?.MoveCursor(-1)),
             MakeButton("Кадр ▶", "Следующий кадр в A", () => Chart?.MoveCursor(1)),
             MakeButton("Начало", "Установить начало интервала на курсор", () => Chart?.SetIntervalBoundary(true)),
             MakeButton("Конец", "Установить конец интервала на курсор", () => Chart?.SetIntervalBoundary(false)),
+            MakeButton("+", "Приблизить шкалу времени", () => Chart?.Zoom(1)),
+            MakeButton("−", "Отдалить шкалу времени", () => Chart?.Zoom(-1)),
+            MakeButton("←", "Переместить окно времени влево", () => Chart?.Pan(-1)),
+            MakeButton("→", "Переместить окно времени вправо", () => Chart?.Pan(1)),
+            MakeButton("Масштаб 1:1", "Показать всё время", () => Chart?.Fit()),
         };
         foreach (var b in _buttons) actions.Children.Add(b);
         body.Children.Add(actions);
+        var io=new WrapPanel{Margin=new Thickness(0,0,0,4)};
+        foreach(var b in new[]{
+            MakeButton("Открыть A", "Импортировать сохранённый CSV/MSL как A", () => OpenARequested?.Invoke()),
+            MakeButton("Вернуть MODEL A", "Закрыть импорт A", () => ClearARequested?.Invoke()),
+            MakeButton("Открыть A/B", "Открыть локальный JSON сравнения", () => OpenPairRequested?.Invoke()),
+            MakeButton("Сохранить A/B", "Сохранить видимые кадры A и B в локальный JSON", () => SavePairRequested?.Invoke())})
+        {b.IsEnabled=true;io.Children.Add(b);}
+        body.Children.Add(io);
+        var signals=new WrapPanel{Margin=new Thickness(0,0,0,4)};
+        var labels=LogViewerControl.SignalLabels;
+        for(int i=0;i<labels.Count;i++)
+        {
+            int channel=i;var cb=new CheckBox{Content=labels[i],IsChecked=i<5,Margin=new Thickness(0,0,8,2),FontSize=10};
+            cb.SetResourceReference(Control.ForegroundProperty,"TextBrush");AutomationProperties.SetName(cb,"Канал "+labels[i]);
+            cb.Checked+=(_,_)=>Chart?.SetSignalVisible(channel,true);cb.Unchecked+=(_,_)=>Chart?.SetSignalVisible(channel,false);
+            signals.Children.Add(cb);
+        }
+        body.Children.Add(signals);
 
         _summary.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         body.Children.Add(_summary);
+        _compareSummary.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush");body.Children.Add(_compareSummary);
         _cursor.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         _cursor.Margin = new Thickness(0, 2, 0, 4);
         body.Children.Add(_cursor);
         var caption = new TextBlock
         {
-            Text = "МИН  ·  СР  ·  МАКС  (среднее по кадрам; без интерполяции)",
+            Text = "A/B · МИН · СР · МАКС  (Δ = среднее B − A; без интерполяции)",
             FontSize = 10, Margin = new Thickness(0, 0, 0, 3)
         };
         caption.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
@@ -122,31 +148,39 @@ public sealed class LogIntervalPanel : Border
     {
         var chart = Chart;
         bool hasFrames = chart != null && chart.FrameCount > 0;
-        foreach (var b in _buttons) b.IsEnabled = hasFrames;
-        var summary = chart?.AnalyzeModelA() ?? LogIntervalStatistics.Calculate(Array.Empty<TelemetryFrame>());
-        string mode = chart?.HasInterval == true ? "Выделение" : "Весь A";
-        DateTime? origin = chart?.TimeOrigin;
-        if (summary.First.HasValue && summary.Last.HasValue && origin.HasValue)
+        foreach (var button in _buttons) button.IsEnabled = hasFrames;
+        var a=chart?.AnalyzeModelA()??LogIntervalStatistics.Calculate(Array.Empty<TelemetryFrame>());
+        var b=chart?.AnalyzeB()??LogIntervalStatistics.Calculate(Array.Empty<TelemetryFrame>());
+        string mode=chart?.HasInterval==true?"Выделение":"Всё время";
+        string aName=chart?.IsImportedA==true?"Импорт A":"MODEL A";
+        string Summary(LogIntervalSummary v,string name,bool compare)
         {
-            double from = (summary.First.Value - origin.Value).TotalSeconds;
-            double to = (summary.Last.Value - origin.Value).TotalSeconds;
-            _summary.Text = $"MODEL A · {mode}: {from:F2}–{to:F2} с · Δt {to-from:F2} с · {summary.SampleCount} кадров";
+            if(chart!=null&&v.First.HasValue&&v.Last.HasValue)
+            {double from=chart.SummaryElapsed(v.First.Value,compare),to=chart.SummaryElapsed(v.Last.Value,compare);
+            return $"{name} · {mode}: {from:F2}–{to:F2} с · Δt {to-from:F2} с · {v.SampleCount} кадров";}
+            return $"{name} · {mode}: нет кадров";
         }
-        else _summary.Text = $"MODEL A · {mode}: нет кадров";
-        if (summary.RejectedSourceCount > 0)
-            _summary.Text += $" · исключено не-MODEL: {summary.RejectedSourceCount}";
-        _cursor.Text = chart != null && chart.TryGetCursor(out var frame) && origin.HasValue
-            && string.Equals(frame.SourceTag, "MODEL", StringComparison.Ordinal)
-            ? $"MODEL A · курсор: кадр {chart.ActiveCursorIndex + 1} · {(frame.TimestampUtc-origin.Value).TotalSeconds:F2} с. Клик — курсор, тяни по времени — интервал."
-            : "Клик — курсор; тяни по времени — интервал. Импорт B не входит в расчёт.";
-
-        for (int i = 0; i < summary.Channels.Count && i < _labels.Length; i++)
+        _summary.Text=Summary(a,aName,false)+(chart==null?"":" · "+chart.ClockLabel);
+        _compareSummary.Text=Summary(b,"Импорт B",true)+" · пунктир розовый; шкала общая A/B для каждого канала";
+        if(chart!=null&&chart.TryGetCursor(out _))
         {
-            LogChannelSummary c = summary.Channels[i];
-            _labels[i].Text = c.Unit.Length == 0 ? c.Name : $"{c.Name}, {c.Unit}";
-            _values[i].Text = $"{Format(c.Min, c.Digits)}  ·  {Format(c.Mean, c.Digits)}  ·  {Format(c.Max, c.Digits)}";
-            _values[i].ToolTip = _values[i].Text;
-            _counts[i].Text = $"{c.ValidCount}/{summary.SampleCount} кадров";
+            string V(TelemetryFrame f)=>$"RPM {f.Rpm:0} · Нагр. {f.LoadMs:F2} · AFR {f.Afr:F2}/{f.TargetAfr:F2} · УОЗ {f.IgnDeg:F1}° · ОЖ {f.EctC:F1}°C · ДПДЗ {f.TpsPct:F1}% · {f.Vbat:F2} В";
+            _cursor.Text=$"Курсор {chart.CursorElapsed:F2} с (ближайшие кадры, без интерполяции)";
+            if(chart.TryGetACursor(out var fa))_cursor.Text+=$"\nA {chart.SummaryElapsed(fa.TimestampUtc,false):F2} с: {V(fa)}";
+            else _cursor.Text+="\nA: нет сопоставимого кадра";
+            if(chart.TryGetCompareCursor(out var fb))_cursor.Text+=$"\nB {chart.SummaryElapsed(fb.TimestampUtc,true):F2} с: {V(fb)}";
+            else if(chart.CompareFrameCount>0)_cursor.Text+="\nB: нет сопоставимого кадра";
+        }
+        else _cursor.Text="Клик — курсор; тяни по времени — интервал.";
+        for(int i=0;i<a.Channels.Count&&i<_labels.Length;i++)
+        {
+            LogChannelSummary x=a.Channels[i],y=b.Channels[i];
+            _labels[i].Text=x.Unit.Length==0?x.Name:$"{x.Name}, {x.Unit}";
+            string Values(LogChannelSummary z)=>$"{Format(z.Min,z.Digits)} · {Format(z.Mean,z.Digits)} · {Format(z.Max,z.Digits)}";
+            _values[i].Text="A "+Values(x)+"\nB "+Values(y);_values[i].ToolTip=_values[i].Text;
+            double? delta=x.Mean.HasValue&&y.Mean.HasValue?y.Mean.Value-x.Mean.Value:null;
+            _counts[i].Text=$"Δ {Format(delta,x.Digits)} · A {x.ValidCount}/{a.SampleCount} · B {y.ValidCount}/{b.SampleCount}";
+            _counts[i].ToolTip=_counts[i].Text;
         }
     }
 }

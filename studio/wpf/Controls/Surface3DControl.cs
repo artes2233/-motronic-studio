@@ -19,6 +19,7 @@ public sealed class Surface3DControl : FrameworkElement
     private Point _lastPos;
     private Vector _pan;
     private bool _showStockWireframe = true;
+    private string _traceStatus = "нет точки";
     public bool ShowStockWireframe
     {
         get => _showStockWireframe;
@@ -37,9 +38,19 @@ public sealed class Surface3DControl : FrameworkElement
         ToolTip = "Левая кнопка: вращение · правая: панорама · колесо: масштаб";
     }
 
-    public void UpdateState(CalibrationMap map, int selRow, int selCol, int traceRow, int traceCol)
+    public void ClearState()
+    {
+        _map = null;
+        _traceRow = _traceCol = -1;
+        _trail.Observe(this, 0, 0, -1, -1);
+        InvalidateVisual();
+    }
+
+    public void UpdateState(CalibrationMap map, int selRow, int selCol, int traceRow, int traceCol,
+        string traceStatus = "нет точки")
     {
         _map = map;
+        _traceStatus = traceStatus;
         _selRow = selRow;
         _selCol = selCol;
         _traceRow = traceRow;
@@ -142,7 +153,7 @@ public sealed class Surface3DControl : FrameworkElement
         var labelBrush = new SolidColorBrush(Color.FromRgb(184, 199, 216));
         var font = new Typeface("Consolas");
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        string title = string.IsNullOrWhiteSpace(_map.Unit) ? _map.Name : $"{_map.Name} [{_map.Unit}]";
+        string title = string.IsNullOrWhiteSpace(_map.Unit) ? _map.Name : $"{_map.Name} [{_map.ValueUnitCaption}]";
         var caption = new FormattedText(title, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             font, 11, labelBrush, dpi) { MaxTextWidth = Math.Max(1, w - 16), Trimming = TextTrimming.CharacterEllipsis };
         void DrawLegend()
@@ -152,7 +163,7 @@ public sealed class Surface3DControl : FrameworkElement
             dc.DrawText(caption, new Point(8, 5));
 
             var text = _trail.Cells.Count == 0
-                ? "Выбор: кольцо · Модель: нет точки"
+                ? $"Выбор: кольцо · Модель: {_traceStatus}"
                 : $"Выбор: кольцо · Модель: путь по ячейкам ({_trail.Cells.Count})";
             var legend = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                 font, 10, labelBrush, dpi)

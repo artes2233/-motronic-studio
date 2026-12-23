@@ -23,21 +23,30 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _timer;
     private readonly List<TelemetryFrame> _log = new();
     private List<TelemetryFrame> _logB = new();
+    private List<TelemetryFrame>? _importedA;
+    private long _lastLogRefreshMs;
     private readonly SessionLogger _logger = new();
     private bool _showRecordedSession;
     private bool _sourceUiReady;
     private bool _hasModelFrame;
+    private bool _hasVisibleMap = true;
     private EngineWindow? _engineWindow;
+    private double _pendingModelCoolantC = 10, _pendingModelAmbientC = 20;
     private bool IsModelSource => (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string == "MODEL";
-    private IReadOnlyList<TelemetryFrame> DisplayedLog => _showRecordedSession ? _logger.Recorded
-        : IsModelSource ? _log : Array.Empty<TelemetryFrame>();
+    private IReadOnlyList<TelemetryFrame> DisplayedLog => _importedA is not null ? _importedA
+        : _showRecordedSession ? _logger.Recorded : IsModelSource ? _log : Array.Empty<TelemetryFrame>();
 
     private void RefreshSurfaceTrace()
     {
-        // Manual map selection remains, but never present a model marker as another source.
-        bool valid = IsModelSource && _hasModelFrame;
+        // TraceRow/TraceCol belong to the first argument of the existing model Sample call.
+        // A different editor map, even with equal dimensions/labels, is not that source.
+        if (!_hasVisibleMap) { Surface3D.ClearState(); return; }
+        bool sameMap = ReferenceEquals(_activeMap, _demoMapsForSim[0]);
+        bool valid = IsModelSource && _hasModelFrame && sameMap;
         Surface3D.UpdateState(_activeMap, _actR, _actC,
-            valid ? _lastFrame.TraceRow : -1, valid ? _lastFrame.TraceCol : -1);
+            valid ? _lastFrame.TraceRow : -1, valid ? _lastFrame.TraceCol : -1,
+            !IsModelSource || !_hasModelFrame ? "нет кадра" :
+            !sameMap ? "источник не совпадает с картой" : "нет точки");
     }
 
     private void RefreshLogView(bool resetCursor = false)
@@ -53,6 +62,7 @@ public partial class MainWindow : Window
     private bool _draggingSelection;
     private readonly Stack<UndoSnapshot> _undo = new();
     private readonly Stack<UndoSnapshot> _redo = new();
+    private readonly List<(CalibrationMap Map, double[,] Values)> _savedDraft = new();
     private readonly int[,] _atHits = new int[12, 12];
     private readonly double[,] _atErrSum = new double[12, 12];
 
@@ -87,10 +97,12 @@ public partial class MainWindow : Window
         _activeMap = _maps[0];
         InitGauges();
         TryAutoLoadRepoBinAndXdf();
+        CaptureSavedDraft();
         RenderMapList();
         RenderTable();
         RenderDtc();
         RefreshComPorts();
+        Closing += (_, e) => { if (!ConfirmReplaceLocalDraft()) e.Cancel = true; };
         Closed += (_, _) => _kw71.Dispose();
 
         Curve2D.DragStarted += PushUndo;
@@ -110,13 +122,17 @@ public partial class MainWindow : Window
             if (idx >= 0 && idx < frames.Count)
             {
                 var pt = frames[idx];
-                var elapsed = Math.Max(0, (pt.TimestampUtc - frames[0].TimestampUtc).TotalSeconds);
+                var elapsed = LogTimeline.Elapsed(frames, idx);
                 LogCursorText.Text = $"{pt.SourceTag} · {elapsed:F2} с · RPM {pt.Rpm:0} · Нагрузка {pt.LoadMs:F2} · AFR {pt.Afr:F2} · УОЗ {pt.IgnDeg:F1}°";
             }
             else LogCursorText.Text = "";
         };
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) };
+        LogTools.OpenARequested += OpenLogA;
+        LogTools.ClearARequested += ClearImportedA;
+        LogTools.OpenPairRequested += OpenLogPair;
+        LogTools.SavePairRequested += SaveLogPair;
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(M50B25PlantSource.SamplePeriodMilliseconds) };
         _timer.Tick += (_, _) => TickSim();
         _sourceUiReady = true;
         ApplySourcePresentation();
@@ -171,9 +187,12 @@ public partial class MainWindow : Window
     {
         if (_loadedBin == null) return;
         var res = XdfBinaryLoader.LoadXdf(xdfPath, _loadedBin);
+        string importSummary = $"Пропущено: {res.SkippedCount} · предупреждений: {res.Warnings.Count}";
+        BinStatusText.ToolTip = importSummary + (res.Warnings.Count == 0 ? "" :
+            "\n" + string.Join("\n", res.Warnings));
         if (res.Maps.Count == 0)
         {
-            BinStatusText.Text = $"XDF загружен, но совместимых таблиц не найдено (пропущено: {res.SkippedCount}).";
+            BinStatusText.Text = $"XDF: совместимых таблиц нет. Прежний каталог не заменён.\n{importSummary}";
             return;
         }
         _loadedXdfPath = xdfPath;
@@ -182,15 +201,68 @@ public partial class MainWindow : Window
         _actR = 0; _actC = 0; _selR0 = 0; _selC0 = 0; _selR1 = 0; _selC1 = 0;
         _undo.Clear(); _redo.Clear();
         UndoBtn.IsEnabled = false; RedoBtn.IsEnabled = false;
-        BinStatusText.Text = $"BIN: {Path.GetFileName(_loadedBinPath)} ({(_isStock7951 ? "7951 STOCK ✓" : _loadedBinSha?[..10])})\nXDF: {Path.GetFileName(xdfPath)} ({res.Maps.Count} карт)";
+        BinStatusText.Text = $"BIN: {Path.GetFileName(_loadedBinPath)} ({(_isStock7951 ? "7951 STOCK ✓" : _loadedBinSha?[..10])})\nXDF: {Path.GetFileName(xdfPath)} ({res.Maps.Count} карт)\n{importSummary}";
         RenderMapList();
         RenderTable();
+    }
+
+    // A local draft is dirty relative to the last successful save, not relative to stock.
+    private void CaptureSavedDraft()
+    {
+        _savedDraft.Clear();
+        foreach (var map in _maps) _savedDraft.Add((map, map.CloneValues()));
+    }
+
+    private bool HasUnsavedLocalDraft()
+    {
+        if (_savedDraft.Count != _maps.Count) return true;
+        for (int i = 0; i < _maps.Count; i++)
+        {
+            var map = _maps[i];
+            var saved = _savedDraft[i];
+            if (!ReferenceEquals(map, saved.Map) || saved.Values.GetLength(0) != map.Rows ||
+                saved.Values.GetLength(1) != map.Cols) return true;
+            for (int r = 0; r < map.Rows; r++)
+                for (int c = 0; c < map.Cols; c++)
+                    if (!map.Values[r, c].Equals(saved.Values[r, c])) return true;
+        }
+        return false;
+    }
+
+    private bool ConfirmReplaceLocalDraft()
+    {
+        if (!HasUnsavedLocalDraft()) return true;
+        var answer = MessageBox.Show(this,
+            "Есть несохранённые локальные правки.\n\nДа — экспортировать резервную копию значений в JSON.\nНет — продолжить без сохранения.\nОтмена — оставить текущий черновик открытым.",
+            "Несохранённый черновик", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+        return answer == MessageBoxResult.No || (answer == MessageBoxResult.Yes && SaveDraftJson());
     }
 
     private void OpenBin_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new OpenFileDialog { Filter = "Binary 32KB (*.bin)|*.bin|All files (*.*)|*.*", Title = "Выбери прошивку 7951.bin (32 КБ)" };
-        if (dlg.ShowDialog() != true) return;
+        if (dlg.ShowDialog(this) != true || !ConfirmReplaceLocalDraft()) return;
+        if (_loadedXdfPath != null && !File.Exists(_loadedXdfPath))
+        {
+            MessageBox.Show(this, "Старое описание XDF недоступно. Выбери описание для текущего проекта, затем повтори открытие BIN. Прежний черновик пока сохраняется.", "XDF недоступен", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var oldMaps = _maps;
+        var oldContext = (_loadedBin, _loadedBinPath, _loadedBinSha, _isStock7951, _loadedXdfPath);
+        var oldBadge = EcuBadgeText.Text;
+        var oldStatus = BinStatusText.Text;
+        var oldTip = BinStatusText.ToolTip;
+        var oldSave = SaveBinBtn.IsEnabled;
+        var oldSaveDiff = SaveBinDiffBtn.IsEnabled;
+        void RestoreUnreplacedCatalog()
+        {
+            (_loadedBin, _loadedBinPath, _loadedBinSha, _isStock7951, _loadedXdfPath) = oldContext;
+            EcuBadgeText.Text = oldBadge;
+            BinStatusText.Text = oldStatus;
+            BinStatusText.ToolTip = oldTip;
+            SaveBinBtn.IsEnabled = oldSave;
+            SaveBinDiffBtn.IsEnabled = oldSaveDiff;
+        }
         try
         {
             _loadedBin = XdfBinaryLoader.LoadBinary(dlg.FileName, out string sha, out bool isStock);
@@ -200,11 +272,27 @@ public partial class MainWindow : Window
             SaveBinBtn.IsEnabled = true;
             SaveBinDiffBtn.IsEnabled = true;
             EcuBadgeText.Text = isStock ? "7951 STOCK ✓" : $"BIN {sha[..8]}";
-            if (_loadedXdfPath != null && File.Exists(_loadedXdfPath)) ApplyXdfFile(_loadedXdfPath);
-            else BinStatusText.Text = $"BIN: {Path.GetFileName(dlg.FileName)} ({(isStock ? "7951 STOCK ✓" : sha[..10])})\nТеперь открой .xdf файл.";
+            if (_loadedXdfPath != null)
+            {
+                ApplyXdfFile(_loadedXdfPath);
+                if (ReferenceEquals(oldMaps, _maps))
+                {
+                    var importProblem = BinStatusText.Text;
+                    RestoreUnreplacedCatalog();
+                    MessageBox.Show(this, importProblem + "\nПрежний каталог и его BIN сохранены.", "BIN не заменён", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                CaptureSavedDraft();
+            }
+            else
+            {
+                BinStatusText.ToolTip = null;
+                BinStatusText.Text = $"BIN: {Path.GetFileName(dlg.FileName)} ({(isStock ? "7951 STOCK ✓" : sha[..10])})\nТеперь открой .xdf файл.";
+            }
         }
         catch (Exception ex)
         {
+            if (ReferenceEquals(oldMaps, _maps)) RestoreUnreplacedCatalog();
             MessageBox.Show(ex.Message, "Ошибка загрузки BIN", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -217,10 +305,12 @@ public partial class MainWindow : Window
             return;
         }
         var dlg = new OpenFileDialog { Filter = "TunerPro XDF (*.xdf)|*.xdf|All files (*.*)|*.*", Title = "Выбери XDF-описание карт" };
-        if (dlg.ShowDialog() != true) return;
+        if (dlg.ShowDialog(this) != true || !ConfirmReplaceLocalDraft()) return;
+        var oldMaps = _maps;
         try
         {
             ApplyXdfFile(dlg.FileName);
+            if (!ReferenceEquals(oldMaps, _maps)) CaptureSavedDraft();
         }
         catch (Exception ex)
         {
@@ -242,6 +332,8 @@ public partial class MainWindow : Window
             byte[] outBin = (byte[])_loadedBin.Clone();
             XdfBinaryLoader.ApplyMapsToBinary(_maps, outBin);
             File.WriteAllBytes(dlg.FileName, outBin);
+            // Only claim the local map draft was saved when it was part of this export.
+            if (_loadedXdfPath != null && _maps.All(m => m.IsBinaryBacked)) CaptureSavedDraft();
             UpdateRamBadge();
             BinStatusText.Text = $"Сохранено: {Path.GetFileName(dlg.FileName)} ({outBin.Length} Б)";
         }
@@ -280,8 +372,14 @@ public partial class MainWindow : Window
         if (_log.Count > 240) _log.RemoveAt(0);
         if (_logger.IsRecording)
         {
-            _logger.Record(_lastFrame);
-            LogRecText.Text = $"● Запись MODEL: {_logger.Count} кадров";
+            bool recorded = _logger.Record(_lastFrame);
+            if (!_logger.IsRecording)
+            {
+                RecLogBtn.Content = "● Начать запись MODEL";
+                LogRecText.Text = recorded ? $"Лимит записи MODEL: {_logger.Count} кадров; запись сохранена в памяти"
+                    : $"Запись остановлена: нарушен порядок времени MODEL ({_logger.Count} кадров сохранено)";
+            }
+            else LogRecText.Text = $"● Запись MODEL: {_logger.Count} кадров";
         }
 
         if (_atRunning && _lastFrame.EctC >= ParseDouble(AtMinEctBox.Text, 72))
@@ -306,8 +404,10 @@ public partial class MainWindow : Window
         _gaugeValues[8].Text = $"{_lastFrame.Vbat:F1} В";
 
         RefreshSurfaceTrace();
-        if (ViewLog.Visibility == Visibility.Visible && (_logger.IsRecording || !_showRecordedSession))
-            RefreshLogView();
+        // Limit presentation to 4 Hz, without dropping recorded MODEL samples.
+        long refreshNow=Environment.TickCount64;
+        if(ViewLog.Visibility==Visibility.Visible && _importedA is null && (_logger.IsRecording||!_showRecordedSession) && refreshNow-_lastLogRefreshMs>=250)
+        {_lastLogRefreshMs=refreshNow;RefreshLogView();}
         RefreshEngineWindow();
     }
 
@@ -326,22 +426,43 @@ public partial class MainWindow : Window
     {
         if (MapListBox == null || _activeMap == null) return;
         string q = (SearchBox?.Text ?? "").Trim().ToLowerInvariant();
+        bool wasVisible = _hasVisibleMap;
+        _hasVisibleMap = true;
         MapListBox.Items.Clear();
-        foreach (var m in _maps.Where(x => q.Length == 0 || x.Name.ToLowerInvariant().Contains(q) || x.Group.ToLowerInvariant().Contains(q)))
+        foreach (var m in _maps.Where(x => q.Length == 0 ||
+            x.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            (x.Group?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            x.Id.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            (x.BinOffset.HasValue && $"@0x{x.BinOffset.Value:X4}".Contains(q, StringComparison.OrdinalIgnoreCase))))
         {
-            int mod = m.CountModified();
-            string addr = m.BinOffset.HasValue ? $" @0x{m.BinOffset.Value:X4}" : "";
             var item = new ListBoxItem
             {
-                Content = $"{m.Name} [{m.DimensionLabel}{addr}]{(mod > 0 ? $" •{mod}" : "")}",
+                Content = MapListCaption(m),
                 Tag = m,
                 Padding = new Thickness(8, 6, 8, 6)
             };
             MapListBox.Items.Add(item);
             if (m == _activeMap) MapListBox.SelectedItem = item;
         }
+        _hasVisibleMap = MapListBox.Items.Count > 0;
+        if (_hasVisibleMap && MapListBox.SelectedItem == null)
+            MapListBox.SelectedIndex = 0;
         _mapGroups?.Refresh(_loadedXdfPath != null, MapListBox.Items.OfType<ListBoxItem>().Select(x => x.Tag)
-            .OfType<CalibrationMap>().Select(m => new MapChoice<CalibrationMap>(m, m.Name, m.Group?.Trim() ?? "")), _activeMap);
+            .OfType<CalibrationMap>().Select(m => new MapChoice<CalibrationMap>(m, m.Name, m.Group?.Trim() ?? "")), _hasVisibleMap ? _activeMap : null);
+        if (!wasVisible || !_hasVisibleMap) RenderTable();
+    }
+
+    private static string MapListCaption(CalibrationMap m)
+    {
+        int mod = m.CountModified();
+        string addr = m.BinOffset.HasValue ? $" @0x{m.BinOffset.Value:X4}" : "";
+        return $"{m.Name} [{m.DimensionLabel}{addr}]{(mod > 0 ? $" •{mod}" : "")}";
+    }
+
+    private void RefreshMapCatalogCounters()
+    {
+        foreach (var item in MapListBox.Items.OfType<ListBoxItem>())
+            if (item.Tag is CalibrationMap m) item.Content = MapListCaption(m);
     }
 
     private void RenderTable()
@@ -349,12 +470,23 @@ public partial class MainWindow : Window
         CalTableGrid.Children.Clear();
         CalTableGrid.RowDefinitions.Clear();
         CalTableGrid.ColumnDefinitions.Clear();
+        MapActionsToolbar.IsEnabled = _hasVisibleMap;
+        if (!_hasVisibleMap)
+        {
+            ActiveMapHeader.Text = "Поиск: карт не найдено.";
+            SelectionInfo.Text = "Выбор отсутствует.";
+            SliceHint.Text = "";
+            Curve2D.ClearState();
+            Surface3D.ClearState();
+            UpdateRamBadge();
+            return;
+        }
 
         string addrNote = _activeMap.BinOffset.HasValue
             ? $" · 0x{_activeMap.BinOffset.Value:X4} ({_activeMap.Bits}b {(_activeMap.IsLittleEndian ? "LE" : "BE")}, eq: {_activeMap.Equation})"
             : " (демо)";
-        ActiveMapHeader.Text = $"{_activeMap.Name} · {_activeMap.Unit}{addrNote}";
-        SliceHint.Text = _activeMap.Is1D ? _activeMap.XLabel : $"{_activeMap.YLabel} {_activeMap.YAxis[_actR]}";
+        ActiveMapHeader.Text = $"{_activeMap.Name} · {_activeMap.ValueUnitCaption}{addrNote}";
+        SliceHint.Text = _activeMap.Is1D ? _activeMap.XAxisCaption : $"{_activeMap.YAxisCaption} {_activeMap.YAxis[_actR]}";
 
         int rows = _activeMap.Rows, cols = _activeMap.Cols;
         bool wideVector = cols > 24;
@@ -453,7 +585,9 @@ public partial class MainWindow : Window
         }
 
         double av = _activeMap.Values[_actR, _actC], sv = _activeMap.Stock[_actR, _actC];
-        SelectionInfo.Text = $"[{_activeMap.YAxis[_actR]}×{_activeMap.XAxis[_actC]}] = {av.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)} (сток {sv.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)}, Δ {(av - sv):+0.##;-0.##;0})";
+        SelectionInfo.Text = $"[{_activeMap.YAxis[_actR]}×{_activeMap.XAxis[_actC]}] = {av.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)} (исходное {sv.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)}, Δ {(av - sv):+0.##;-0.##;0}) · X: {_activeMap.XAxisCaption}" +
+            (_activeMap.Is1D ? "" : $" · Y: {_activeMap.YAxisCaption}");
+        RefreshMapCatalogCounters();
         Curve2D.UpdateState(_activeMap, _actR, _actC);
         RefreshSurfaceTrace();
         UpdateRamBadge();
@@ -786,21 +920,33 @@ public partial class MainWindow : Window
         RenderTable();
     }
 
-    private void ExportJson_Click(object sender, RoutedEventArgs e)
+    private void ExportJson_Click(object sender, RoutedEventArgs e) => SaveDraftJson();
+
+    private bool SaveDraftJson()
     {
         var dlg = new SaveFileDialog { FileName = "motronic_7951_edits.json", Filter = "JSON (*.json)|*.json" };
-        if (dlg.ShowDialog() != true) return;
-        var payload = _maps.ToDictionary(m => m.Id, m =>
+        if (dlg.ShowDialog(this) != true) return false;
+        try
         {
-            var rows = new double[m.Rows][];
-            for (int r = 0; r < m.Rows; r++)
+            var payload = _maps.ToDictionary(m => m.Id, m =>
             {
-                rows[r] = new double[m.Cols];
-                for (int c = 0; c < m.Cols; c++) rows[r][c] = m.Values[r, c];
-            }
-            return rows;
-        });
-        File.WriteAllText(dlg.FileName, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+                var rows = new double[m.Rows][];
+                for (int r = 0; r < m.Rows; r++)
+                {
+                    rows[r] = new double[m.Cols];
+                    for (int c = 0; c < m.Cols; c++) rows[r][c] = m.Values[r, c];
+                }
+                return rows;
+            });
+            File.WriteAllText(dlg.FileName, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+            CaptureSavedDraft();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Локальный черновик не сохранён", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
+        }
     }
 
     private void ResetAll_Click(object sender, RoutedEventArgs e)
@@ -809,10 +955,16 @@ public partial class MainWindow : Window
         RenderMapList(); RenderTable(); RenderDiff();
     }
 
+    private void MapTable_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // The map keyboard shortcuts belong to the table, not to the whole window.
+        CalTableScroll.Focus();
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.FocusedElement is TextBox or GridSplitter || MapGroupTabs.IsKeyboardFocusWithin ||
-            GroupMapPicker.IsKeyboardFocusWithin || GroupMapPicker.IsDropDownOpen || ViewTune.Visibility != Visibility.Visible) return;
+        if (CalTableScroll == null || !CalTableScroll.IsKeyboardFocusWithin ||
+            CalTableGrid.Children.Count == 0 || ViewTune.Visibility != Visibility.Visible) return;
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             if (e.Key == Key.Z) { Undo_Click(sender, e); e.Handled = true; }
@@ -865,6 +1017,8 @@ public partial class MainWindow : Window
             ResetModelColdStart,
             pedal => { if (IsModelSource) PedalSlider.Value = pedal; },
             brake => { if (IsModelSource) LoadSlider.Value = brake; },
+            temp => { if (IsModelSource) { _pendingModelCoolantC = temp; RefreshEngineWindow(); } },
+            temp => { if (IsModelSource) { _pendingModelAmbientC = temp; RefreshEngineWindow(); } },
             ToggleModelAdvance))
         {
             Owner = this
@@ -894,16 +1048,20 @@ public partial class MainWindow : Window
             model, model && _running, model && _plant.Ignition,
             model && _plant.Starter, fresh && _plant.Running,
             model ? _plant.PedalPct : null, model ? _plant.BrakeNm : null,
-            model ? _plant.AmbientC : null, fresh ? _lastFrame : null,
+            model ? _plant.AmbientC : null,
+            model ? _pendingModelCoolantC : null, model ? _pendingModelAmbientC : null,
+            fresh ? _lastFrame : null,
             fresh ? _plant.IacvPct : null, fresh ? _plant.TorqueNm : null,
             fresh ? _plant.FanOn : null),
             model
-                ? _log.Select(f => new EngineTrendPoint(f.TimestampUtc, f.Rpm, f.EctC)).ToArray()
+                ? _log.Where(f => f.ModelTimeSeconds.HasValue)
+                    .Select(f => new EngineTrendPoint(f.ModelTimeSeconds!.Value, f.Rpm, f.EctC)).ToArray()
                 : Array.Empty<EngineTrendPoint>());
     }
 
     // Model-only momentary control: a lost pointer or inactive window must release it.
     private bool _starterReleaseHooksBound;
+    private bool _starterKeyHeld;
 
     private void BindStarterReleaseHooks()
     {
@@ -913,6 +1071,7 @@ public partial class MainWindow : Window
         {
             if (!StarterBtn.IsMouseCaptured) StopStarterHold();
         };
+        StarterBtn.LostKeyboardFocus += (_, _) => { if (_starterKeyHeld) StopStarterHold(); };
         StarterBtn.IsEnabledChanged += (_, _) =>
         {
             if (!StarterBtn.IsEnabled) StopStarterHold();
@@ -928,15 +1087,36 @@ public partial class MainWindow : Window
 
     private void StopStarterHold()
     {
+        _starterKeyHeld = false;
         _plant.Starter = false;
         if (StarterBtn.IsMouseCaptured) StarterBtn.ReleaseMouseCapture();
         RefreshEngineWindow();
+    }
+
+    private void Starter_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Space) return;
+        e.Handled = true;
+        BindStarterReleaseHooks();
+        if (e.IsRepeat || !IsModelSource || !IsActive || !StarterBtn.IsEnabled || !StarterBtn.IsVisible ||
+            !StarterBtn.IsKeyboardFocusWithin || _plant.Starter) return;
+        _starterKeyHeld = true;
+        _plant.Starter = true;
+        RefreshEngineWindow();
+    }
+
+    private void Starter_KeyUp(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Space) return;
+        e.Handled = true;
+        if (_starterKeyHeld) StopStarterHold();
     }
 
     private void Starter_Down(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
         BindStarterReleaseHooks();
+        if (_starterKeyHeld) StopStarterHold();
         _plant.Starter = StarterBtn.IsEnabled && StarterBtn.IsVisible
             && IsActive && e.LeftButton == MouseButtonState.Pressed
             && StarterBtn.CaptureMouse() && StarterBtn.IsMouseCaptured;
@@ -956,7 +1136,16 @@ public partial class MainWindow : Window
     {
         if (!IsModelSource) return;
         StopStarterHold();
-        _plant.SetColdStart(10);
+        _plant.SetColdStart(_pendingModelCoolantC, _pendingModelAmbientC);
+        // A reset starts a distinct MODEL history. Preserve a completed recording
+        // and imported comparison B; never append new-run frames to an old recording.
+        if (_logger.IsRecording) _logger.Stop();
+        _log.Clear();
+        _showRecordedSession = false;
+        RecLogBtn.Content = "● Начать запись MODEL";
+        LogViewModeBtn.Content = "Показать запись MODEL";
+        LogViewModeBtn.IsEnabled = _logger.Count > 0;
+        LogRecText.Text = $"Новая модель · запись остановлена ({_logger.Count} кадров предыдущей записи сохранено)";
         _hasModelFrame = false;
         foreach (var gauge in _gaugeValues) gauge.Text = "—";
         PlantStateText.Text = "MODEL · ожидание нового кадра";
@@ -964,6 +1153,7 @@ public partial class MainWindow : Window
         LoadSlider.Value = 0;
         IgnBtn.Content = "Зажигание: ВКЛ";
         RefreshSurfaceTrace();
+        RefreshLogView(resetCursor: true);
         RefreshEngineWindow();
     }
 
@@ -989,6 +1179,8 @@ public partial class MainWindow : Window
         if (!IsModelSource) return;
         if (!_logger.IsRecording)
         {
+            if (_logger.Count>0 && MessageBox.Show("Предыдущая запись MODEL будет заменена. Если она нужна, сначала сохрани её. Начать новую запись?","Новая запись",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+            _importedA=null;
             _logger.Start();
             _showRecordedSession = true;
             LogViewModeBtn.IsEnabled = true;
@@ -1007,26 +1199,28 @@ public partial class MainWindow : Window
 
     private void LogViewMode_Click(object sender, RoutedEventArgs e)
     {
+        _importedA=null;
         _showRecordedSession = !_showRecordedSession;
         LogViewModeBtn.Content = _showRecordedSession
             ? (IsModelSource ? "Показать текущие кадры MODEL" : "Скрыть запись MODEL")
             : "Показать запись MODEL";
         LogRecText.Text = _showRecordedSession
             ? $"Сохранённая запись MODEL: {_logger.Count} кадров (не текущий источник)"
-            : IsModelSource ? $"Текущие кадры MODEL: {_log.Count} (до 240); экспорт сохраняет запись"
+            : IsModelSource ? $"Текущие кадры MODEL: {_log.Count} (до 240); экспорт сохраняет видимый A"
             : "UNAVAILABLE · текущих кадров нет; импорт B отдельно.";
         RefreshLogView(resetCursor: true);
     }
 
     private void SaveCsv_Click(object sender, RoutedEventArgs e)
     {
-        if (_logger.Count == 0) { MessageBox.Show("Сначала запиши сеанс.", "Пустой лог"); return; }
-        var dlg = new SaveFileDialog { FileName = "motronic_model_session.csv", Filter = "CSV (*.csv)|*.csv" };
+        var frames=DisplayedLog;
+        if(frames.Count==0){MessageBox.Show("В A нет кадров.","Пустой лог");return;}
+        var dlg = new SaveFileDialog { FileName = "motronic_log_A.csv", Filter = "CSV (*.csv)|*.csv" };
         if (dlg.ShowDialog() != true) return;
         try
         {
-            _logger.SaveCsv(dlg.FileName);
-            LogRecText.Text = $"MODEL · CSV сохранён: {_logger.Count} кадров";
+            SessionLogger.SaveCsv(dlg.FileName,frames);
+            LogRecText.Text = $"A · CSV сохранён: {frames.Count} кадров";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1037,19 +1231,53 @@ public partial class MainWindow : Window
 
     private void SaveMsl_Click(object sender, RoutedEventArgs e)
     {
-        if (_logger.Count == 0) { MessageBox.Show("Сначала запиши сеанс.", "Пустой лог"); return; }
-        var dlg = new SaveFileDialog { FileName = "motronic_model_session.msl", Filter = "MegaLogViewer MSL (*.msl)|*.msl" };
+        var frames=DisplayedLog;
+        if(frames.Count==0){MessageBox.Show("В A нет кадров.","Пустой лог");return;}
+        var dlg = new SaveFileDialog { FileName = "motronic_log_A.msl", Filter = "MegaLogViewer MSL (*.msl)|*.msl" };
         if (dlg.ShowDialog() != true) return;
         try
         {
-            _logger.SaveMsl(dlg.FileName);
-            LogRecText.Text = $"MODEL · MSL сохранён: {_logger.Count} кадров";
+            SessionLogger.SaveMsl(dlg.FileName,frames);
+            LogRecText.Text = $"A · MSL сохранён: {frames.Count} кадров";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             LogRecText.Text = "MSL не сохранён.";
             MessageBox.Show(ex.Message, "Ошибка сохранения MSL", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private bool CanOpenArchive()
+    {
+        if(!_logger.IsRecording)return true;
+        MessageBox.Show("Сначала останови запись MODEL. Импорт не заменяет текущую запись.","Запись активна");return false;
+    }
+    private void OpenLogA()
+    {
+        if(!CanOpenArchive())return;
+        var dlg=new OpenFileDialog{Filter="Logs (*.csv;*.msl)|*.csv;*.msl"};if(dlg.ShowDialog()!=true)return;
+        try{var candidate=SessionLogger.LoadCsvOrMsl(dlg.FileName);_importedA=candidate;RefreshLogView(resetCursor:true);LogRecText.Text=$"Импорт A: {candidate.Count} кадров · запись MODEL не изменена";}
+        catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or FormatException){MessageBox.Show(ex.Message,"A не загружен; прежние данные сохранены",MessageBoxButton.OK,MessageBoxImage.Warning);}
+    }
+    private void ClearImportedA()
+    {
+        _importedA=null;_showRecordedSession=_logger.Count>0;
+        LogViewModeBtn.Content=_showRecordedSession?"Показать текущие кадры MODEL":"Показать запись MODEL";RefreshLogView(resetCursor:true);
+        LogRecText.Text=_showRecordedSession?"Сохранённая запись MODEL в A":"Текущие кадры MODEL в A";
+    }
+    private void OpenLogPair()
+    {
+        if(!CanOpenArchive())return;
+        var dlg=new OpenFileDialog{Filter="Motronic A/B JSON (*.json)|*.json"};if(dlg.ShowDialog()!=true)return;
+        try{var pair=SessionLogger.LoadPair(dlg.FileName);_importedA=pair.A;_logB=pair.B;RefreshLogView(resetCursor:true);LogRecText.Text=$"Импорт A/B: {pair.A.Count}/{pair.B.Count} кадров · не текущий источник";}
+        catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or FormatException){MessageBox.Show(ex.Message,"A/B не загружен; прежние данные сохранены",MessageBoxButton.OK,MessageBoxImage.Warning);}
+    }
+    private void SaveLogPair()
+    {
+        if(DisplayedLog.Count==0&&_logB.Count==0){MessageBox.Show("В A/B нет кадров.","Пустой лог");return;}
+        var dlg=new SaveFileDialog{FileName="motronic_log_AB.json",Filter="Motronic A/B JSON (*.json)|*.json"};if(dlg.ShowDialog()!=true)return;
+        try{SessionLogger.SavePair(dlg.FileName,DisplayedLog,_logB);LogRecText.Text=$"A/B сохранён: {DisplayedLog.Count}/{_logB.Count} кадров";}
+        catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or FormatException or System.Text.Json.JsonException or ArgumentException){MessageBox.Show(ex.Message,"A/B не сохранён",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
 
     private void OpenLogB_Click(object sender, RoutedEventArgs e)

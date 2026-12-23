@@ -5,16 +5,26 @@ on:
     branches: [ main, feat/wpf-shell ]
     paths:
       - 'studio/wpf/**'
+      - 'studio/tests/**'
       - '.github/workflows/motronic-wpf.yml'
   pull_request:
     branches: [ main ]
     paths:
       - 'studio/wpf/**'
+      - 'studio/tests/**'
+      - '.github/workflows/motronic-wpf.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: studio/wpf
     steps:
       - uses: actions/checkout@v4
 
@@ -24,16 +34,44 @@ jobs:
           dotnet-version: |
             8.0.x
 
-      - name: Build WPF (net8/net11 compat)
-        working-directory: studio/wpf
+      - name: Verify selected .NET SDK
         run: |
-          if (Test-Path "MotronicStudio.Wpf.csproj") {
-            (Get-Content MotronicStudio.Wpf.csproj) -replace 'net11\.0-windows', 'net8.0-windows' | Set-Content MotronicStudio.Wpf.csproj
-          }
-          dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+          $sdk = (dotnet --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $sdk -notmatch '^8\.') { throw "Expected .NET SDK 8, got $sdk" }
+          Write-Host "Using .NET SDK $sdk"
+
+      - name: WPF layout smoke (isolated view)
+        timeout-minutes: 5
+        run: dotnet run -c Release --project ../tests/WpfUiSmoke/WpfUiSmoke.csproj
+
+      - name: MODEL clock probe (pure model)
+        timeout-minutes: 5
+        run: dotnet run -c Release --project ../tests/WpfModelClockProbe/WpfModelClockProbe.csproj
+
+      - name: Native WPF MODEL controls smoke (neutral samples)
+        timeout-minutes: 5
+        run: dotnet run -c Release --project ../tests/WpfModelControlsSmoke/WpfModelControlsSmoke.csproj
+
+      - name: Publish WPF (net8, exact source)
+        run: |
+          dotnet publish MotronicStudio.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:InformationalVersion="2.0+$env:GITHUB_SHA" -p:IncludeSourceRevisionInInformationalVersion=false -o publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          @(
+            'Motronic Studio 2.0 WPF',
+            "commit=$env:GITHUB_SHA",
+            "ref=$env:GITHUB_REF",
+            "run=$env:GITHUB_RUN_ID",
+            "sdk=$(dotnet --version)",
+            'framework=net8.0-windows',
+            'runtime=win-x64',
+            'self-contained=true',
+            'qa=isolated-view layout smoke + MODEL clock probe + native MODEL control smoke with neutral frames',
+            'qa-limit=no full MainWindow acceptance, no physical input or ECU sessions'
+          ) | Set-Content -Path publish/BUILD_INFO.txt -Encoding utf8
 
       - name: Upload MotronicStudio.exe artifact
         uses: actions/upload-artifact@v4
         with:
           name: MotronicStudio-WPF-win-x64
           path: studio/wpf/publish/**
+          if-no-files-found: error
