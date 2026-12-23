@@ -122,6 +122,66 @@ internal static class Program
         }
     }
 
+    private static void CheckModelMapTrail()
+    {
+        var trail = new ModelMapTrailPresentation();
+        var map = new object();
+        var other = new object();
+        Guid run = Guid.NewGuid();
+        Check(trail.View(3, true).Head == null, "local trail starts without a sample");
+        Check(trail.Observe(map, run, 4, 4, false, "MODEL", 0, 0, 0) == ModelMapObservation.Rejected &&
+            trail.Observe(map, run, 4, 4, true, "IMPORTED", 0, 0, 0) == ModelMapObservation.Rejected &&
+            trail.View(3, true).Head == null, "unaccepted or nonlocal source cannot seed model trace");
+        Check(trail.Observe(map, run, 4, 4, true, "MODEL", 0, 0, 0) == ModelMapObservation.NewSegment &&
+            trail.Observe(map, run, 4, 4, true, "MODEL", 1, 2, .1) == ModelMapObservation.Continued &&
+            trail.Observe(map, run, 4, 4, true, "MODEL", 2, 1, .2) == ModelMapObservation.Continued,
+            "admitted local samples connect across both table axes");
+        var diagonal = trail.View(3, true);
+        Check(diagonal.Head == new ModelMapPoint(2, 1, .2) && diagonal.Segments.Count == 2 &&
+            diagonal.Visits.Count == 3 && diagonal.Segments.All(s => s.From.Row != s.To.Row && s.From.Col != s.To.Col),
+            "diagonal trail contains actual sampled centers, without invented cells");
+        Check(diagonal.Segments[0].Opacity < diagonal.Segments[1].Opacity &&
+            diagonal.Segments[1].Opacity == 1, "older admitted segment fades by model time");
+        var hidden = trail.View(3, false);
+        Check(hidden.Head == diagonal.Head && hidden.Segments.Count == 0 && hidden.Visits.Count == 0,
+            "trail switch hides history but keeps actual current cell");
+        Check(trail.Observe(map, run, 4, 4, true, "MODEL", 2, 1, .2) == ModelMapObservation.Unchanged &&
+            trail.View(3, true).Segments.Count == 2, "identical frame refresh is not counted twice");
+        Check(trail.Observe(map, run, 4, 4, true, "MODEL", 3, 1, .2) == ModelMapObservation.Rejected &&
+            trail.View(3, true).Head == null, "conflicting duplicate frame clears trail");
+        trail.Observe(map, run, 4, 4, true, "MODEL", 0, 0, .3);
+        Check(trail.Observe(map, run, 4, 4, true, "MODEL", 1, 1, 1.0) == ModelMapObservation.NewSegment &&
+            trail.View(3, true).Segments.Count == 0 && trail.View(3, true).Visits.Count == 1,
+            "gap starts a new segment instead of bridging missing time");
+        trail.Observe(map, run, 4, 4, true, "MODEL", 2, 2, 1.1);
+        Check(trail.Observe(map, Guid.NewGuid(), 4, 4, true, "MODEL", 3, 3, 1.2) == ModelMapObservation.NewSegment &&
+            trail.View(3, true).Segments.Count == 0, "new session does not reuse old trace");
+        trail.Observe(map, run, 4, 4, true, "MODEL", 0, 1, 0);
+        trail.Observe(map, run, 4, 4, true, "MODEL", 1, 2, .1);
+        Check(trail.Observe(other, run, 4, 4, true, "MODEL", 2, 3, .2) == ModelMapObservation.NewSegment &&
+            trail.View(3, true).Segments.Count == 0, "different map reference ends trace");
+        Check(trail.Observe(other, run, 4, 4, true, "MODEL", 2, 3, .1) == ModelMapObservation.Rejected &&
+            trail.View(3, true).Head == null, "time reversal cannot show a current trace");
+        Check(trail.Observe(map, run, 4, 4, true, "MODEL", 4, 0, .2) == ModelMapObservation.Rejected &&
+            trail.Observe(map, run, 4, 4, true, "MODEL", 0, 0, double.NaN) == ModelMapObservation.Rejected,
+            "invalid cell or model timestamp clears local trace");
+
+        trail.Clear();
+        for (int i = 0; i < 20; i++)
+            trail.Observe(map, run, 4, 4, true, "MODEL", i % 4, (i + 1) % 4, i * .2);
+        Check(trail.View(1, true).Segments.Count < trail.View(3, true).Segments.Count &&
+            trail.View(3, true).Segments.Count < trail.View(5, true).Segments.Count,
+            "adjustable model-time duration bounds visible segments");
+        trail.Clear();
+        for (int i = 0; i < 100; i++)
+            trail.Observe(map, run, 4, 4, true, "MODEL", i % 4, (i + 1) % 4, i * .03);
+        Check(trail.View(5, true).Segments.Count <= ModelMapTrailPresentation.Capacity - 1 &&
+            trail.View(5, true).Head?.ModelSeconds == 99 * .03, "dense sequence remains bounded and current");
+        trail.Clear();
+        Check(trail.View(3, true).Head == null && trail.View(3, true).Visits.Count == 0,
+            "explicit pause/stop/source reset removes all history and head");
+    }
+
     public static void Main()
     {
         var ascending = CurveAxisLayout.Create(new[] { 0d, 1d, 10d }, 3, true);
@@ -225,6 +285,7 @@ internal static class Program
         history.Clear();
         Check(!history.CanUndo && !history.CanRedo, "catalog replacement clears history");
         CheckLocalDraftDocument();
-        Console.WriteLine($"PASS {_count} synthetic presentation, local-history and local-draft checks");
+        CheckModelMapTrail();
+        Console.WriteLine($"PASS {_count} synthetic presentation, local-history, local-draft and local-trace checks");
     }
 }

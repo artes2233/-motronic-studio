@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private bool _hasModelFrame;
     private bool _hasVisibleMap = true;
     private EngineWindow? _engineWindow;
+    private ModelMapTrackingWindow? _modelMapTrackingWindow;
     private double _pendingModelCoolantC = 10, _pendingModelAmbientC = 20;
     private bool IsModelSource => (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string == "MODEL";
     private IReadOnlyList<TelemetryFrame> DisplayedLog => _importedA is not null ? _importedA
@@ -60,8 +61,37 @@ public partial class MainWindow : Window
         if(!string.IsNullOrWhiteSpace(notice))LogRecText.Text+=" · "+notice;
     }
 
+    private bool CurrentLocalMapTrackingAvailable => IsModelSource && _running && _plant.Ignition &&
+        _hasModelFrame && LogViewPresentation.IsCurrentSample(_lastFrame) && _lastFrame.ModelCombustionValuesValid;
+
+    private void RefreshLocalMapTrackingAvailability()
+    {
+        if (_modelMapTrackingWindow is not { } window) return;
+        if (!CurrentLocalMapTrackingAvailable)
+        {
+            window.PresentUnavailable(!IsModelSource ? "выбран не локальный источник" :
+                !_running ? "локальная модель на паузе" : "нет принятой активной клетки модели");
+            return;
+        }
+        // Context checks can clear stale history (including local map revisions);
+        // they never present a cached frame as a fresh observation.
+        window.CheckContext(_demoMapsForSim[0], _localModelRunId);
+    }
+
+    private void PresentAcceptedLocalMapFrame(TelemetryFrame frame)
+    {
+        if (_modelMapTrackingWindow is not { } window) return;
+        if (!CurrentLocalMapTrackingAvailable)
+        {
+            RefreshLocalMapTrackingAvailability();
+            return;
+        }
+        window.AcceptFrame(_demoMapsForSim[0], _localModelRunId, frame);
+    }
+
     private void RefreshSurfaceTrace()
     {
+        RefreshLocalMapTrackingAvailability();
         // TraceRow/TraceCol belong to the first argument of the existing model Sample call.
         // A different editor map, even with equal dimensions/labels, is not that source.
         if (!_hasVisibleMap) { Surface3D.ClearState(); return; }
@@ -442,6 +472,7 @@ public partial class MainWindow : Window
         {RejectLocalModelFrame("неподтверждённый локальный кадр или порядок модельного времени");return;}
         _lastFrame=frame;
         _hasModelFrame = true;
+        PresentAcceptedLocalMapFrame(frame);
         RefreshGaugeEvidence();
         PlantStateText.Text = $"PLANT_ONLY · РХХ {_plant.IacvPct:0}% · Момент {_plant.TorqueNm:0} Н·м · Вент. {(_plant.FanOn ? "ВКЛ" : "выкл")}";
         _log.Add(_lastFrame);
@@ -555,6 +586,7 @@ public partial class MainWindow : Window
 
     private void RenderTable(bool revealActiveCell = false)
     {
+        RefreshLocalMapTrackingAvailability();
         CalTableGrid.Children.Clear();
         CalTableGrid.RowDefinitions.Clear();
         CalTableGrid.ColumnDefinitions.Clear();
@@ -855,6 +887,7 @@ public partial class MainWindow : Window
         if (!_running) StopStarterHold();
         StarterBtn.IsEnabled = _running;
         PlayPauseBtn.Content = _running ? "⏸ Пауза MODEL" : "▶ Пуск MODEL";
+        RefreshLocalMapTrackingAvailability();
         RefreshGaugeEvidence();
         PlantStateText.Text = _running ? (_hasModelFrame ? "PLANT_ONLY · последний кадр, ожидание следующего" : "UNAVAILABLE · ожидание кадра PLANT_ONLY") :
             _hasModelFrame ? "PLANT_ONLY · пауза, последний кадр" : "UNAVAILABLE · модель на паузе, нет кадра";
@@ -1230,7 +1263,27 @@ public partial class MainWindow : Window
         if (!IsModelSource) return;
         _plant.Ignition = !_plant.Ignition;
         IgnBtn.Content = _plant.Ignition ? "Зажигание: ВКЛ" : "Зажигание: ВЫКЛ";
+        RefreshLocalMapTrackingAvailability();
         RefreshEngineWindow();
+    }
+
+    private void OpenModelMapTracking_Click(object sender, RoutedEventArgs e)
+    {
+        if (_modelMapTrackingWindow is { } existing)
+        {
+            if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+            existing.Activate();
+            RefreshLocalMapTrackingAvailability();
+            return;
+        }
+        var window = new ModelMapTrackingWindow { Owner = this };
+        _modelMapTrackingWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_modelMapTrackingWindow, window)) _modelMapTrackingWindow = null;
+        };
+        RefreshLocalMapTrackingAvailability();
+        window.Show();
     }
 
     private void OpenEngineWindow_Click(object sender, RoutedEventArgs e)

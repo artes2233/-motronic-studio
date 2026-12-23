@@ -96,12 +96,12 @@ public sealed class LogViewerControl : FrameworkElement
             long maxTicks=(data[^1].TimestampUtc-first.ObservationUtc).Ticks;
             if(maxTicks>=0)
             {
-                long delta=Math.Clamp((long)Math.Round(t*TimeSpan.TicksPerSecond),0L,maxTicks);
+                long delta=Math.Clamp(LogTimeline.RoundElapsedTicks(t),0L,maxTicks);
                 return new LogTimeAnchor(null,first.ObservationUtc.AddTicks(delta));
             }
         }
-        try{return new LogTimeAnchor(null,first.ObservationUtc.AddSeconds(t));}
-        catch(ArgumentOutOfRangeException){return null;}
+        try{return new LogTimeAnchor(null,first.ObservationUtc.AddTicks(LogTimeline.RoundElapsedTicks(t)));}
+        catch(Exception ex)when(ex is OverflowException or ArgumentOutOfRangeException){return null;}
     }
     private void RebaseSelection(IReadOnlyList<TelemetryFrame> oldPrimary,IReadOnlyList<TelemetryFrame> newPrimary)
     {

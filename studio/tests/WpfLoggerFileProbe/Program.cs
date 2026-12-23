@@ -17,6 +17,9 @@ var b=new[]{Frame(4,45,700)};
 Check(LogTimeline.Compare(LogTimeline.Anchor(a[0]),LogTimeline.Anchor(a[1]))<0,"duplicate wall time does not collapse MODEL anchors");
 Check(LogTimeline.Compare(LogTimeline.Anchor(a[1]),LogTimeline.Anchor(a[2]))<0,"backwards wall time does not reverse MODEL anchors");
 Check(Near(LogTimeline.Elapsed(a,2),.22),"elapsed uses simulation clock");
+Check(LogTimeline.RoundElapsedTicks(LogTimeline.Elapsed(a,1))==1_100_000&&
+    LogTimeline.RoundElapsedTicks(LogTimeline.Elapsed(a,2))==2_200_000,
+    "fractional model-clock arithmetic rounds to nearest observation tick");
 var summary=LogIntervalStatistics.Calculate(a,elapsedFrom:.1,elapsedTo:.23);
 Check(summary.SampleCount==2 && Near(summary.Channels[0].Mean!.Value,950),"interval uses model time");
 Check(Near(summary.FirstElapsed!.Value,.11)&&Near(summary.LastElapsed!.Value,.22),"exact model endpoints");
@@ -131,6 +134,13 @@ try
         }
     }
     Check(ab.B.Count==1&&Near(ab.B[0].Rpm,700)&&ab.B[0].SourceTag=="IMPORTED_MODEL","single frame B retained and imported");
+    Check((ab.A[1].TimestampUtc-ab.A[0].TimestampUtc).Ticks==1_100_000&&
+        (ab.A[2].TimestampUtc-ab.A[0].TimestampUtc).Ticks==2_200_000,
+        "serialized fractional model elapsed retains nearest exact imported ticks");
+    var roundtripInterval=LogIntervalStatistics.Calculate(ab.A,allowImported:true,
+        elapsedFrom:LogTimeline.Elapsed(a,1),elapsedTo:LogTimeline.Elapsed(a,2));
+    Check(roundtripInterval.SampleCount==2&&Near(roundtripInterval.Channels[0].Mean!.Value,950),
+        "same saved elapsed interval includes both original endpoint samples");
 
     // Backward-compatible optional A/B analysis presentation.
     string legacyPair=File.ReadAllText(pair);
@@ -197,7 +207,9 @@ try
         header+"\n0,800,2,10,14.7,14.8,22,5,12,MODEL\n0,900,2,10,14.7,14.8,22,5,12,MODEL",
         header+"\n0,800,2,10,NaN,14.8,22,5,12,MODEL",
         header+"\n0,800,2,10,14.7,14.8,22,5,12",
-        header+"\n0,800,2,10,14.7,14.8,22,5,12,MODEL\n.1,900,2,10,Infinity,14.8,22,5,12,MODEL"})
+        header+"\n0,800,2,10,14.7,14.8,22,5,12,MODEL\n.1,900,2,10,Infinity,14.8,22,5,12,MODEL",
+        header+"\n.00000001,800,2,10,14.7,14.8,22,5,12,MODEL\n.00000002,900,2,10,14.7,14.8,22,5,12,MODEL",
+        header+"\n1e30,800,2,10,14.7,14.8,22,5,12,MODEL"})
     {File.WriteAllText(invalid,content);Fails(()=>SessionLogger.LoadCsvOrMsl(invalid),"invalid CSV accepted");}
     var badMsl=Path.Combine(root,"invalid.msl");
     File.WriteAllText(badMsl,oldMsl.Replace("\ts\t", "\twrong\t").Replace("s\tRPM\tms\tdeg","s\tRPM\tkg/h\tdeg"));

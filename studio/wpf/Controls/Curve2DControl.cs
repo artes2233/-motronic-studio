@@ -16,6 +16,7 @@ public sealed class Curve2DControl : FrameworkElement
     private int _dragIdx = -1;
     private bool _plotReady;
     private CurveAxisLayout? _axisLayout;
+    private ModelMapTrailView? _localReadOnlyView;
     private double _vMin, _vMax;
     private const double PadL = 44, PadR = 16, PadT = 32, PadB = 26;
 
@@ -31,6 +32,7 @@ public sealed class Curve2DControl : FrameworkElement
     public void ClearState()
     {
         _map = null;
+        _localReadOnlyView = null;
         _hoverCol = _dragIdx = -1;
         _plotReady = false;
         _axisLayout = null;
@@ -40,6 +42,7 @@ public sealed class Curve2DControl : FrameworkElement
 
     public void UpdateState(CalibrationMap map, int row, int activeCol)
     {
+        _localReadOnlyView = null;
         int nextRow = map.Rows == 0 ? 0 : Math.Clamp(row, 0, map.Rows - 1);
         if (!ReferenceEquals(_map, map) || _row != nextRow)
         {
@@ -52,6 +55,14 @@ public sealed class Curve2DControl : FrameworkElement
         _map = map;
         _row = nextRow;
         _activeCol = map.Cols == 0 ? 0 : Math.Clamp(activeCol, 0, map.Cols - 1);
+        InvalidateVisual();
+    }
+
+    internal void UpdateLocalModelState(CalibrationMap snapshot, ModelMapTrailView view)
+    {
+        if (view.Head is not ModelMapPoint head) { ClearState(); return; }
+        UpdateState(snapshot, head.Row, head.Col);
+        _localReadOnlyView = view;
         InvalidateVisual();
     }
 
@@ -129,7 +140,7 @@ public sealed class Curve2DControl : FrameworkElement
         double current = _map.Values[_row, inspect];
         double stock = _map.Stock[_row, inspect];
         string F(double value) => value.ToString($"F{decimals}", CultureInfo.InvariantCulture);
-        string hint = $"{(_hoverCol >= 0 ? "Курсор" : "Выбор")} · {(axisLayout.UsesCatalogValues ? "X" : "ячейка")} {axisLabel} · {F(current)}{unit} · исходное {F(stock)} · Δ {F(current - stock)}";
+        string hint = $"{(_localReadOnlyView != null ? "PLANT_ONLY · текущая клетка" : _hoverCol >= 0 ? "Курсор" : "Выбор")} · {(axisLayout.UsesCatalogValues ? "X" : "ячейка")} {axisLabel} · {F(current)}{unit} · исходное {F(stock)} · Δ {F(current - stock)}";
         var inspector = new FormattedText(hint, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             mono, 10, new SolidColorBrush(Color.FromRgb(230, 237, 243)), dpi)
             { MaxTextWidth = Math.Max(1, pw), Trimming = TextTrimming.CharacterEllipsis };
@@ -154,6 +165,20 @@ public sealed class Curve2DControl : FrameworkElement
         for (int c = 0; c < cols - 1; c++)
             dc.DrawLine(linePen, new Point(XAt(c), YAt(_map.Values[_row, c])), new Point(XAt(c + 1), YAt(_map.Values[_row, c + 1])));
 
+        if (_localReadOnlyView is { } local)
+        {
+            // A 2D slice shows only history actually observed on its current row.
+            bool Valid(ModelMapPoint p) => p.Row == _row && p.Col >= 0 && p.Col < cols;
+            foreach (var segment in local.Segments)
+            {
+                if (!Valid(segment.From) || !Valid(segment.To)) continue;
+                var pen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(35 + 200 * segment.Opacity), 255, 128, 90)),
+                    1.4 + segment.Opacity) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                dc.DrawLine(pen, new Point(XAt(segment.From.Col), YAt(_map.Values[_row, segment.From.Col])),
+                    new Point(XAt(segment.To.Col), YAt(_map.Values[_row, segment.To.Col])));
+            }
+        }
+
         // Points
         var stroke = new Pen(new SolidColorBrush(Color.FromRgb(11, 15, 20)), 1.2);
         for (int c = 0; c < cols; c++)
@@ -163,8 +188,18 @@ public sealed class Curve2DControl : FrameworkElement
             var fill = mod ? Color.FromRgb(251, 191, 36) : Color.FromRgb(230, 237, 243);
             var point = new Point(XAt(c), YAt(_map.Values[_row, c]));
             dc.DrawEllipse(new SolidColorBrush(fill), stroke, point, 3.5, 3.5);
-            if (act)
+            if (act && _localReadOnlyView == null)
                 dc.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromRgb(245, 158, 11)), 2), point, 7, 7);
+        }
+        if (_localReadOnlyView is { } model)
+        {
+            foreach (var visit in model.Visits)
+                if (visit.Row == _row && visit.Col >= 0 && visit.Col < cols)
+                    dc.DrawEllipse(new SolidColorBrush(Color.FromArgb((byte)(150 * visit.Opacity), 56, 189, 248)), null,
+                        new Point(XAt(visit.Col), YAt(_map.Values[_row, visit.Col])), 5, 5);
+            if (model.Head is ModelMapPoint head && head.Row == _row && head.Col >= 0 && head.Col < cols)
+                dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(255, 223, 82)), stroke,
+                    new Point(XAt(head.Col), YAt(_map.Values[_row, head.Col])), 5.5, 5.5);
         }
     }
 
@@ -181,6 +216,7 @@ public sealed class Curve2DControl : FrameworkElement
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
+        if (_localReadOnlyView != null) return;
         var p = e.GetPosition(this);
         int col = ColumnAt(p);
         // Do not start the existing drag on axes, labels, or an unavailable chart.
@@ -193,6 +229,7 @@ public sealed class Curve2DControl : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_localReadOnlyView != null) return;
         var p = e.GetPosition(this);
         if (_dragIdx >= 0 && e.LeftButton == MouseButtonState.Pressed)
             ApplyDrag(p.Y);
@@ -227,7 +264,7 @@ public sealed class Curve2DControl : FrameworkElement
 
     private void ApplyDrag(double y)
     {
-        if (_map == null || _dragIdx < 0) return;
+        if (_localReadOnlyView != null || _map == null || _dragIdx < 0) return;
         double ph = Math.Max(1, ActualHeight - PadT - PadB);
         double t = Math.Clamp(1.0 - (y - PadT) / ph, 0, 1);
         double val = Math.Clamp(_vMin + t * (_vMax - _vMin), _map.Min, _map.Max);

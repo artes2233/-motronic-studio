@@ -23,6 +23,16 @@ internal static class LogTimeline
         left.ModelSeconds is double a&&right.ModelSeconds is double b?a.CompareTo(b):left.ObservationUtc.CompareTo(right.ObservationUtc);
     internal static double Elapsed(IReadOnlyList<TelemetryFrame> data,int i)=>Math.Max(0,Difference(data[0],data[i]));
     internal static bool HasModelClock(IReadOnlyList<TelemetryFrame> data)=>data.Count>0&&HasModelClock(data[0]);
+    // File samples and restored interval bounds must use the same tick
+    // rounding. Truncating AddSeconds can move an elapsed value such as
+    // (10.11 - 10) one 100 ns tick before its own restored selection.
+    internal static long RoundElapsedTicks(double seconds)
+    {
+        if(!double.IsFinite(seconds))throw new ArgumentOutOfRangeException(nameof(seconds));
+        double whole=Math.Truncate(seconds);
+        return checked((long)whole*TimeSpan.TicksPerSecond+
+            (long)Math.Round((seconds-whole)*TimeSpan.TicksPerSecond));
+    }
     internal static bool IsContinuous(TelemetryFrame first,TelemetryFrame last)
     {
         double gap=Difference(first,last);
@@ -178,13 +188,18 @@ public sealed class SessionLogger
         finally{if(created){try{File.Delete(temporary);}catch(IOException){}catch(UnauthorizedAccessException){}}}
     }
     private static void CheckSize(string path){if(new FileInfo(path).Length>MaxInputBytes)throw new FormatException("Файл превышает 64 МиБ.");}
+    private static DateTime ParseElapsedTimestamp(double seconds,int row)
+    {
+        try{return DateTime.UnixEpoch.AddTicks(LogTimeline.RoundElapsedTicks(seconds));}
+        catch(Exception ex)when(ex is OverflowException or ArgumentOutOfRangeException)
+        {throw new FormatException($"Кадр {row}: недопустимое время.",ex);}
+    }
     private static TelemetryFrame ParseFrame(double[] v,bool model,ref double prior,int row)
     {
         if(v==null||v.Length!=9||!v.All(double.IsFinite)||v[0]<0||v[0]<=prior)
             throw new FormatException($"Кадр {row}: нужны 9 конечных чисел и строго возрастающее время.");
-        DateTime timestamp;
-        try{timestamp=DateTime.UnixEpoch.AddSeconds(v[0]);}catch(ArgumentOutOfRangeException){throw new FormatException($"Кадр {row}: недопустимое время.");}
-        if(prior>=0&&timestamp<=DateTime.UnixEpoch.AddSeconds(prior))throw new FormatException($"Кадр {row}: одинаковое время после округления.");
+        DateTime timestamp=ParseElapsedTimestamp(v[0],row);
+        if(prior>=0&&timestamp<=ParseElapsedTimestamp(prior,row))throw new FormatException($"Кадр {row}: одинаковое время после округления.");
         prior=v[0];return new TelemetryFrame(v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],0,0,model?"IMPORTED_MODEL":"IMPORTED",timestamp);
     }
     public static List<TelemetryFrame> LoadCsvOrMsl(string path)

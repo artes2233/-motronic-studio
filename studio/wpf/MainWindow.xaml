@@ -369,6 +369,9 @@
                 <Button x:Name="OpenEngineWindowBtn" Content="Двигатель ↗" Style="{StaticResource DarkBtn}" DockPanel.Dock="Left"
                         Margin="0,0,9,0" Padding="8,2" FontSize="11" AutomationProperties.Name="Открыть отдельное окно двигателя"
                         Click="OpenEngineWindow_Click"/>
+                <Button x:Name="OpenModelMapTrackingBtn" Content="Карта модели ↗" Style="{StaticResource DarkBtn}" DockPanel.Dock="Left"
+                        Margin="0,0,9,0" Padding="8,2" FontSize="11" AutomationProperties.Name="Открыть карту локальной модели только для просмотра"
+                        ToolTip="PLANT_ONLY · отдельная локальная карта, не редактор и не данные ЭБУ" Click="OpenModelMapTracking_Click"/>
                 <WrapPanel x:Name="ModelControls" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M50B25:" FontWeight="Bold" FontSize="11.5" Foreground="{StaticResource SkyBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <Button x:Name="IgnBtn" Content="Зажигание: ВКЛ" Style="{StaticResource DarkBtn}" Padding="7,2" FontSize="11" Margin="0,0,5,0" Click="IgnBtn_Click"/>

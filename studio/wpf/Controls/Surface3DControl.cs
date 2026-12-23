@@ -12,6 +12,7 @@ public sealed class Surface3DControl : FrameworkElement
 {
     private CalibrationMap? _map;
     private readonly ModelCellTrail _trail = new();
+    private ModelMapTrailView? _localReadOnlyView;
     private int _selRow, _selCol, _traceRow, _traceCol;
     private double _yaw = -0.62, _pitch = 0.54, _zoom = 1.0;
     private bool _dragging;
@@ -42,6 +43,7 @@ public sealed class Surface3DControl : FrameworkElement
     public void ClearState()
     {
         _map = null;
+        _localReadOnlyView = null;
         _traceRow = _traceCol = -1;
         _trail.Observe(this, 0, 0, -1, -1);
         _dragging = _panning = false;
@@ -54,6 +56,7 @@ public sealed class Surface3DControl : FrameworkElement
         string traceStatus = "нет точки")
     {
         _map = map;
+        _localReadOnlyView = null;
         _traceStatus = traceStatus;
         _selRow = selRow;
         _selCol = selCol;
@@ -65,6 +68,21 @@ public sealed class Surface3DControl : FrameworkElement
         ToolTip = NavigationHint + "\n" + SurfacePlotLayout.TraceLegend(_trail.Cells.Count, _traceStatus);
         InvalidateVisual();
     }
+
+    // Used only by the standalone read-only model map window. Its history
+    // arrives as already admitted cells from the same presentation scope.
+    internal void UpdateLocalModelState(CalibrationMap snapshot, ModelMapTrailView view)
+    {
+        if (view.Head is not ModelMapPoint head) { ClearState(); return; }
+        UpdateState(snapshot, -1, -1, head.Row, head.Col);
+        _localReadOnlyView = view;
+        ToolTip = NavigationHint + "\n" + CurrentTraceLegend();
+        InvalidateVisual();
+    }
+
+    private string CurrentTraceLegend() => _localReadOnlyView is { } local
+        ? $"PLANT_ONLY · текущая клетка · история: {local.Visits.Count}"
+        : SurfacePlotLayout.TraceLegend(_trail.Cells.Count, _traceStatus);
 
     public void ResetOrbit()
     {
@@ -146,6 +164,25 @@ public sealed class Surface3DControl : FrameworkElement
 
         void DrawMarkers()
         {
+            if (_localReadOnlyView is { } local)
+            {
+                bool ValidCell(int row, int col) => row >= 0 && row < rows && col >= 0 && col < cols;
+                foreach (var segment in local.Segments)
+                {
+                    int ar = segment.From.Row, ac = segment.From.Col, br = segment.To.Row, bc = segment.To.Col;
+                    if (!ValidCell(ar, ac) || !ValidCell(br, bc)) continue;
+                    var pen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(35 + 200 * segment.Opacity), 255, 128, 90)),
+                        1.4 + segment.Opacity) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                    dc.DrawLine(pen, ValuePoint(ar, ac, _map.Values[ar, ac]), ValuePoint(br, bc, _map.Values[br, bc]));
+                }
+                foreach (var visit in local.Visits)
+                    Marker(visit.Row, visit.Col, new SolidColorBrush(Color.FromArgb((byte)(150 * visit.Opacity), 56, 189, 248)),
+                        Brushes.Transparent, 2);
+                if (local.Head is ModelMapPoint head)
+                    Marker(head.Row, head.Col, new SolidColorBrush(Color.FromRgb(255, 223, 82)), Brushes.White, 5);
+                DrawLegend();
+                return;
+            }
             // Consecutive observed cells only, never inferred intermediate measurements.
             var cells = _trail.Cells;
             bool Valid((int Row, int Col) cell) =>
@@ -187,7 +224,7 @@ public sealed class Surface3DControl : FrameworkElement
             dc.DrawText(caption, new Point(8, 5));
             dc.DrawText(axisCaption, new Point(8, 18));
 
-            var text = SurfacePlotLayout.TraceLegend(_trail.Cells.Count, _traceStatus);
+            var text = CurrentTraceLegend();
             ToolTip = NavigationHint + "\n" + axisText + "\n" + text;
             var legend = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                 font, 10, labelBrush, dpi)
