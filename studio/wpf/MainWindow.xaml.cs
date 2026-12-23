@@ -1,0 +1,864 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using MotronicStudio.Wpf.Controls;
+using MotronicStudio.Wpf.Models;
+
+namespace MotronicStudio.Wpf;
+
+public partial class MainWindow : Window
+{
+    private List<CalibrationMap> _maps = CalibrationMap.CreateDemoMaps();
+    private readonly List<CalibrationMap> _demoMapsForSim = CalibrationMap.CreateDemoMaps();
+    private readonly M50B25PlantSource _plant = new();
+    private readonly DispatcherTimer _timer;
+    private readonly List<TelemetryFrame> _log = new();
+    private List<TelemetryFrame> _logB = new();
+    private readonly SessionLogger _logger = new();
+    private readonly Kw71ReadOnlySource _kw71 = new();
+    private bool _draggingSelection;
+    private readonly Stack<UndoSnapshot> _undo = new();
+    private readonly Stack<UndoSnapshot> _redo = new();
+    private readonly int[,] _atHits = new int[12, 12];
+    private readonly double[,] _atErrSum = new double[12, 12];
+
+    private byte[]? _loadedBin;
+    private string? _loadedBinPath;
+    private string? _loadedBinSha;
+    private bool _isStock7951;
+    private string? _loadedXdfPath;
+
+    private CalibrationMap _activeMap;
+    private string _displayMode = "value";
+    private bool _running = true;
+    private bool _atRunning;
+    private bool _readOnlyMode;
+    private bool _ramSynced = true;
+    private int _selR0, _selC0, _selR1, _selC1;
+    private int _actR, _actC;
+    private TelemetryFrame _lastFrame;
+    private TextBlock[] _gaugeValues = Array.Empty<TextBlock>();
+    private string _dtcSim = "READ";
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        _activeMap = _maps[0];
+        InitGauges();
+        TryAutoLoadRepoBinAndXdf();
+        RenderMapList();
+        RenderTable();
+        RenderDtc();
+        RefreshComPorts();
+        Closed += (_, _) => _kw71.Dispose();
+
+        Curve2D.DragStarted += PushUndo;
+        Curve2D.PointChanged += (r, c, v) =>
+        {
+            if (_readOnlyMode) return;
+            _activeMap.Values[r, c] = v;
+            _ramSynced = false;
+            RenderTable();
+            Surface3D.UpdateState(_activeMap, _actR, _actC, _lastFrame.TraceRow, _lastFrame.TraceCol);
+            Curve2D.UpdateState(_activeMap, _actR, _actC);
+            UpdateRamBadge();
+        };
+
+        LogViewer.CursorChanged += idx =>
+        {
+            if (idx >= 0 && idx < _log.Count)
+            {
+                var pt = _log[idx];
+                LogCursorText.Text = $"RPM {pt.Rpm:0} · Load {pt.LoadMs:F2} · AFR {pt.Afr:F2} · УОЗ {pt.IgnDeg:F1}°";
+            }
+        };
+
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) };
+        _timer.Tick += (_, _) => TickSim();
+        _timer.Start();
+    }
+
+    private void TryAutoLoadRepoBinAndXdf()
+    {
+        try
+        {
+            string[] binCandidates =
+            {
+                Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "firmware", "7951", "7951.bin")),
+                Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "..", "..", "firmware", "7951", "7951.bin"))
+            };
+            string[] xdfCandidates =
+            {
+                Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "calibration", "xdf", "7951_B25_MAF_IDLE_INSPECT.xdf")),
+                Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "..", "..", "calibration", "xdf", "7951_B25_MAF_IDLE_INSPECT.xdf"))
+            };
+
+            string? binPath = binCandidates.FirstOrDefault(File.Exists);
+            if (binPath != null)
+            {
+                _loadedBin = XdfBinaryLoader.LoadBinary(binPath, out string sha, out bool isStock);
+                _loadedBinPath = binPath;
+                _loadedBinSha = sha;
+                _isStock7951 = isStock;
+                SaveBinBtn.IsEnabled = true;
+                SaveBinDiffBtn.IsEnabled = true;
+                EcuBadgeText.Text = isStock ? "7951 STOCK ✓" : $"BIN {sha[..8]}";
+            }
+
+            string? xdfPath = xdfCandidates.FirstOrDefault(File.Exists);
+            if (_loadedBin != null && xdfPath != null)
+            {
+                ApplyXdfFile(xdfPath);
+            }
+            else if (_loadedBin != null)
+            {
+                BinStatusText.Text = $"BIN: {Path.GetFileName(_loadedBinPath)} ({(_isStock7951 ? "STOCK ✓" : _loadedBinSha?[..10])})\nНажми «Открыть .xdf» для загрузки карт.";
+            }
+        }
+        catch (Exception ex)
+        {
+            BinStatusText.Text = $"Автозагрузка пропущена: {ex.Message}";
+        }
+    }
+
+    private void ApplyXdfFile(string xdfPath)
+    {
+        if (_loadedBin == null) return;
+        var res = XdfBinaryLoader.LoadXdf(xdfPath, _loadedBin);
+        if (res.Maps.Count == 0)
+        {
+            BinStatusText.Text = $"XDF загружен, но совместимых таблиц не найдено (пропущено: {res.SkippedCount}).";
+            return;
+        }
+        _loadedXdfPath = xdfPath;
+        _maps = res.Maps;
+        _activeMap = _maps[0];
+        _actR = 0; _actC = 0; _selR0 = 0; _selC0 = 0; _selR1 = 0; _selC1 = 0;
+        _undo.Clear(); _redo.Clear();
+        UndoBtn.IsEnabled = false; RedoBtn.IsEnabled = false;
+        BinStatusText.Text = $"BIN: {Path.GetFileName(_loadedBinPath)} ({(_isStock7951 ? "7951 STOCK ✓" : _loadedBinSha?[..10])})\nXDF: {Path.GetFileName(xdfPath)} ({res.Maps.Count} карт)";
+        RenderMapList();
+        RenderTable();
+    }
+
+    private void OpenBin_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Filter = "Binary 32KB (*.bin)|*.bin|All files (*.*)|*.*", Title = "Выбери прошивку 7951.bin (32 КБ)" };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            _loadedBin = XdfBinaryLoader.LoadBinary(dlg.FileName, out string sha, out bool isStock);
+            _loadedBinPath = dlg.FileName;
+            _loadedBinSha = sha;
+            _isStock7951 = isStock;
+            SaveBinBtn.IsEnabled = true;
+            SaveBinDiffBtn.IsEnabled = true;
+            EcuBadgeText.Text = isStock ? "7951 STOCK ✓" : $"BIN {sha[..8]}";
+            if (_loadedXdfPath != null && File.Exists(_loadedXdfPath)) ApplyXdfFile(_loadedXdfPath);
+            else BinStatusText.Text = $"BIN: {Path.GetFileName(dlg.FileName)} ({(isStock ? "7951 STOCK ✓" : sha[..10])})\nТеперь открой .xdf файл.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Ошибка загрузки BIN", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OpenXdf_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loadedBin == null)
+        {
+            MessageBox.Show("Сначала загрузи файл прошивки 7951.bin (32 КБ).", "Нет BIN-файла", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var dlg = new OpenFileDialog { Filter = "TunerPro XDF (*.xdf)|*.xdf|All files (*.*)|*.*", Title = "Выбери XDF-описание карт" };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            ApplyXdfFile(dlg.FileName);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Ошибка чтения XDF", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void SaveBin_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loadedBin == null) return;
+        var dlg = new SaveFileDialog
+        {
+            FileName = Path.GetFileNameWithoutExtension(_loadedBinPath ?? "7951") + "_mod.bin",
+            Filter = "Binary (*.bin)|*.bin"
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            byte[] outBin = (byte[])_loadedBin.Clone();
+            XdfBinaryLoader.ApplyMapsToBinary(_maps, outBin);
+            File.WriteAllBytes(dlg.FileName, outBin);
+            _ramSynced = true;
+            UpdateRamBadge();
+            BinStatusText.Text = $"Сохранено: {Path.GetFileName(dlg.FileName)} ({outBin.Length} Б)";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Ошибка сохранения BIN", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void InitGauges()
+    {
+        string[] labels = { "RPM", "НАГРУЗКА", "УОЗ", "AFR (AEM)", "ЦЕЛЬ AFR", "Δ СМЕСЬ", "ДТОЖ", "ДПДЗ", "БОРТСЕТЬ" };
+        _gaugeValues = new TextBlock[labels.Length];
+        for (int i = 0; i < labels.Length; i++)
+        {
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) };
+            stack.Children.Add(new TextBlock { Text = labels[i], FontSize = 10, Foreground = (Brush)FindResource("MutedBrush") });
+            var val = new TextBlock { Text = "—", FontFamily = new FontFamily("Consolas"), FontSize = 17, FontWeight = FontWeights.Bold };
+            _gaugeValues[i] = val;
+            stack.Children.Add(val);
+            GaugeStrip.Children.Add(new Border
+            {
+                BorderBrush = (Brush)FindResource("BorderBrush"),
+                BorderThickness = new Thickness(0, 0, 1, 0),
+                Child = stack
+            });
+        }
+    }
+
+    private void TickSim()
+    {
+        if (!_running) return;
+        _lastFrame = _plant.Sample(_demoMapsForSim[0], _demoMapsForSim[1], _demoMapsForSim[2]);
+        PlantStateText.Text = $"РХХ {_plant.IacvPct:0}% · Момент {_plant.TorqueNm:0} Н·м · Вент. {(_plant.FanOn ? "ВКЛ" : "выкл")}";
+        _log.Add(_lastFrame);
+        if (_log.Count > 240) _log.RemoveAt(0);
+        if (_logger.IsRecording)
+        {
+            _logger.Record(_lastFrame);
+            if (_logger.Count % 5 == 0) LogRecText.Text = $"● Запись: {_logger.Count} кадров";
+        }
+
+        if (_atRunning && _lastFrame.EctC >= ParseDouble(AtMinEctBox.Text, 72))
+        {
+            int r = _lastFrame.TraceRow, c = _lastFrame.TraceCol;
+            _atHits[r, c]++;
+            _atErrSum[r, c] += (_lastFrame.Afr - _lastFrame.TargetAfr) / _lastFrame.TargetAfr * 100.0;
+            int total = 0;
+            for (int i = 0; i < 12; i++) for (int j = 0; j < 12; j++) total += _atHits[i, j];
+            AtStatsText.Text = $"Накоплено попаданий: {total}";
+        }
+
+        double errPct = (_lastFrame.Afr - _lastFrame.TargetAfr) / _lastFrame.TargetAfr * 100.0;
+        _gaugeValues[0].Text = $"{_lastFrame.Rpm:0}";
+        _gaugeValues[1].Text = $"{_lastFrame.LoadMs:F2} мс";
+        _gaugeValues[2].Text = $"{_lastFrame.IgnDeg:F1}°";
+        _gaugeValues[3].Text = $"{_lastFrame.Afr:F2}";
+        _gaugeValues[4].Text = $"{_lastFrame.TargetAfr:F1}";
+        _gaugeValues[5].Text = $"{(errPct >= 0 ? "+" : "")}{errPct:F1}%";
+        _gaugeValues[6].Text = $"{_lastFrame.EctC:0}°C";
+        _gaugeValues[7].Text = $"{_lastFrame.TpsPct:0}%";
+        _gaugeValues[8].Text = $"{_lastFrame.Vbat:F1} В";
+
+        Surface3D.UpdateState(_activeMap, _actR, _actC, _lastFrame.TraceRow, _lastFrame.TraceCol);
+        if (_kw71.IsConnected)
+        {
+            var snap = _kw71.SendKeepaliveIfDue();
+            if (!Equals(snap, _kw71.LastSnapshot)) RenderDtc();
+        }
+        if (ViewLog.Visibility == Visibility.Visible) LogViewer.UpdateFrames(_log);
+    }
+
+    private void RenderMapList()
+    {
+        string q = (SearchBox?.Text ?? "").Trim().ToLowerInvariant();
+        MapListBox.Items.Clear();
+        foreach (var m in _maps.Where(x => q.Length == 0 || x.Name.ToLowerInvariant().Contains(q) || x.Group.ToLowerInvariant().Contains(q)))
+        {
+            int mod = m.CountModified();
+            string addr = m.BinOffset.HasValue ? $" @0x{m.BinOffset.Value:X4}" : "";
+            var item = new ListBoxItem
+            {
+                Content = $"{m.Name} [{m.DimensionLabel}{addr}]{(mod > 0 ? $" •{mod}" : "")}",
+                Tag = m,
+                Padding = new Thickness(8, 6, 8, 6)
+            };
+            MapListBox.Items.Add(item);
+            if (m == _activeMap) MapListBox.SelectedItem = item;
+        }
+    }
+
+    private void RenderTable()
+    {
+        CalTableGrid.Children.Clear();
+        CalTableGrid.RowDefinitions.Clear();
+        CalTableGrid.ColumnDefinitions.Clear();
+
+        string addrNote = _activeMap.BinOffset.HasValue
+            ? $" · 0x{_activeMap.BinOffset.Value:X4} ({_activeMap.Bits}b {(_activeMap.IsLittleEndian ? "LE" : "BE")}, eq: {_activeMap.Equation})"
+            : " (демо)";
+        ActiveMapHeader.Text = $"{_activeMap.Name} · {_activeMap.Unit}{addrNote}";
+        SliceHint.Text = _activeMap.Is1D ? _activeMap.XLabel : $"{_activeMap.YLabel} {_activeMap.YAxis[_actR]}";
+
+        int rows = _activeMap.Rows, cols = _activeMap.Cols;
+        bool wideVector = cols > 24;
+        CalTableGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
+        for (int r = 0; r < rows; r++) CalTableGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
+
+        CalTableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
+        for (int c = 0; c < cols; c++)
+            CalTableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = wideVector ? new GridLength(56) : new GridLength(1, GridUnitType.Star) });
+
+        double min = double.MaxValue, max = double.MinValue;
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++)
+            {
+                min = Math.Min(min, _activeMap.Values[r, c]);
+                max = Math.Max(max, _activeMap.Values[r, c]);
+            }
+        double span = Math.Max(0.001, max - min);
+
+        AddHeaderCell(0, 0, _activeMap.Is1D ? _activeMap.XLabel : "Y/X");
+        for (int c = 0; c < cols; c++) AddHeaderCell(0, c + 1, _activeMap.XAxis[c].ToString("0.#", CultureInfo.InvariantCulture));
+
+        int r0 = Math.Min(_selR0, _selR1), r1 = Math.Max(_selR0, _selR1);
+        int c0 = Math.Min(_selC0, _selC1), c1 = Math.Max(_selC0, _selC1);
+
+        for (int r = 0; r < rows; r++)
+        {
+            AddHeaderCell(r + 1, 0, _activeMap.Is1D ? _activeMap.YLabel : _activeMap.YAxis[r].ToString("0.#", CultureInfo.InvariantCulture));
+            for (int c = 0; c < cols; c++)
+            {
+                double val = _activeMap.Values[r, c];
+                double d = val - _activeMap.Stock[r, c];
+                string text = val.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
+                Color bg = Surface3DControl.HeatColor((val - min) / span);
+
+                if (_displayMode == "delta")
+                {
+                    text = Math.Abs(d) < 1e-4 ? "0" : (d > 0 ? "+" : "") + d.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
+                    bg = Math.Abs(d) < 1e-4 ? Color.FromRgb(21, 28, 37) : d > 0 ? Color.FromRgb(145, 92, 18) : Color.FromRgb(28, 98, 138);
+                }
+                else if (_displayMode == "autotune" && !_activeMap.IsBinaryBacked && _activeMap.Id == "fuel_main")
+                {
+                    int hits = _atHits[r, c];
+                    text = hits == 0 ? "—" : $"{(_atErrSum[r, c] / hits):+0.0;-0.0}% ({hits})";
+                    bg = hits == 0 ? Color.FromRgb(19, 25, 34) : (_atErrSum[r, c] > 0 ? Color.FromRgb(145, 92, 18) : Color.FromRgb(28, 98, 138));
+                }
+
+                bool sel = r >= r0 && r <= r1 && c >= c0 && c <= c1;
+                bool act = r == _actR && c == _actC;
+                int rr = r, cc = c;
+
+                var border = new Border
+                {
+                    Background = new SolidColorBrush(bg),
+                    BorderBrush = act ? Brushes.White : sel ? (Brush)FindResource("AmberBrush") : new SolidColorBrush(Color.FromRgb(15, 20, 28)),
+                    BorderThickness = act || sel ? new Thickness(2) : new Thickness(0.5),
+                    Cursor = Cursors.Cross,
+                    Child = new TextBlock
+                    {
+                        Text = text,
+                        FontFamily = new FontFamily("Consolas"),
+                        FontSize = 11.5,
+                        Foreground = Brushes.White,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                };
+                border.MouseLeftButtonDown += (_, ev) =>
+                {
+                    if (ev.ClickCount == 2)
+                    {
+                        SetValueBox.Text = val.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
+                        SetValueBox.Focus();
+                        SetValueBox.SelectAll();
+                        return;
+                    }
+                    _actR = rr; _actC = cc;
+                    if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { _selR1 = rr; _selC1 = cc; }
+                    else { _selR0 = rr; _selC0 = cc; _selR1 = rr; _selC1 = cc; _draggingSelection = true; }
+                    RenderTable();
+                };
+                border.MouseEnter += (_, ev) =>
+                {
+                    if (_draggingSelection && ev.LeftButton == MouseButtonState.Pressed)
+                    {
+                        _selR1 = rr; _selC1 = cc;
+                        RenderTable();
+                    }
+                    else _draggingSelection = false;
+                };
+                border.MouseLeftButtonUp += (_, _) => _draggingSelection = false;
+                Grid.SetRow(border, r + 1);
+                Grid.SetColumn(border, c + 1);
+                CalTableGrid.Children.Add(border);
+            }
+        }
+
+        double av = _activeMap.Values[_actR, _actC], sv = _activeMap.Stock[_actR, _actC];
+        SelectionInfo.Text = $"[{_activeMap.YAxis[_actR]}×{_activeMap.XAxis[_actC]}] = {av.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)} (сток {sv.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)}, Δ {(av - sv):+0.##;-0.##;0})";
+        Curve2D.UpdateState(_activeMap, _actR, _actC);
+        Surface3D.UpdateState(_activeMap, _actR, _actC, _lastFrame.TraceRow, _lastFrame.TraceCol);
+        UpdateRamBadge();
+    }
+
+    private void AddHeaderCell(int row, int col, string text)
+    {
+        var b = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(19, 25, 34)),
+            BorderBrush = (Brush)FindResource("BorderBrush"),
+            BorderThickness = new Thickness(0.5),
+            Child = new TextBlock
+            {
+                Text = text,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 10.5,
+                Foreground = (Brush)FindResource("MutedBrush"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        Grid.SetRow(b, row);
+        Grid.SetColumn(b, col);
+        CalTableGrid.Children.Add(b);
+    }
+
+    private void PushUndo()
+    {
+        _undo.Push(new UndoSnapshot(_activeMap.Id, _activeMap.CloneValues()));
+        _redo.Clear();
+        UndoBtn.IsEnabled = _undo.Count > 0;
+        RedoBtn.IsEnabled = false;
+    }
+
+    private void ApplyOp(Func<double, double> fn)
+    {
+        if (_readOnlyMode) return;
+        PushUndo();
+        int r0 = Math.Min(_selR0, _selR1), r1 = Math.Max(_selR0, _selR1);
+        int c0 = Math.Min(_selC0, _selC1), c1 = Math.Max(_selC0, _selC1);
+        for (int r = r0; r <= r1; r++)
+            for (int c = c0; c <= c1; c++)
+                _activeMap.Values[r, c] = Math.Round(Math.Clamp(fn(_activeMap.Values[r, c]), _activeMap.Min, _activeMap.Max), _activeMap.Decimals);
+        _ramSynced = false;
+        RenderMapList();
+        RenderTable();
+    }
+
+    private void UpdateRamBadge()
+    {
+        if (_readOnlyMode) { RamSyncBtn.Content = "KW71 · Только чтение"; return; }
+        int total = _maps.Sum(m => m.CountModified());
+        RamSyncBtn.Content = total == 0 ? "ОЗУ = Сток" : _ramSynced ? $"ОЗУ синхр. ({total}Δ)" : $"Применить ({total}Δ)";
+    }
+
+    private void RenderDiff()
+    {
+        var rows = new List<DiffRow>();
+        foreach (var m in _maps)
+            for (int r = 0; r < m.Rows; r++)
+                for (int c = 0; c < m.Cols; c++)
+                {
+                    double s = m.Stock[r, c], v = m.Values[r, c];
+                    if (Math.Abs(v - s) > 1e-4)
+                    {
+                        double d = v - s;
+                        double pct = Math.Abs(s) > 1e-4 ? d / s * 100 : 0;
+                        rows.Add(new DiffRow(m.Id, m.Name, r, c, m.Is1D ? $"{m.XAxis[c]}" : $"{m.YAxis[r]}×{m.XAxis[c]}", s, v, d, pct, m.Decimals));
+                    }
+                }
+        DiffGrid.ItemsSource = rows;
+        DiffSummaryText.Text = $"{rows.Count} изменённых ячеек";
+    }
+
+    private void RenderDtc()
+    {
+        DtcStatusText.Text = _dtcSim switch
+        {
+            "READ" => "Статус: READ\nПример кадра KW71: 08 0D FC 1A 24 00 00 01 03\nКод 0x1A (26) — демонстрационная запись.",
+            "VERIFIED_EMPTY" => "Статус: VERIFIED_EMPTY\nПамять неисправностей чиста (подтверждено ответом 0xFC/0x03).",
+            _ => "Статус: UNAVAILABLE\nНет квалифицированного события от хоста."
+        };
+    }
+
+    private void Tab_Click(object sender, RoutedEventArgs e)
+    {
+        string tag = ((Button)sender).Tag?.ToString() ?? "0";
+        ViewTune.Visibility = tag == "0" ? Visibility.Visible : Visibility.Collapsed;
+        ViewLog.Visibility = tag == "1" ? Visibility.Visible : Visibility.Collapsed;
+        ViewDiag.Visibility = tag == "2" ? Visibility.Visible : Visibility.Collapsed;
+        ViewDiff.Visibility = tag == "3" ? Visibility.Visible : Visibility.Collapsed;
+        if (tag == "3") RenderDiff();
+    }
+
+    private void SourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _readOnlyMode = SourceCombo.SelectedIndex == 1;
+        UpdateRamBadge();
+    }
+
+    private void RamSyncBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readOnlyMode) return;
+        _ramSynced = true;
+        UpdateRamBadge();
+    }
+
+    private void PlayPauseBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _running = !_running;
+        PlayPauseBtn.Content = _running ? "⏸ Пауза" : "▶ Пуск";
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RenderMapList();
+
+    private void MapListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (MapListBox.SelectedItem is ListBoxItem li && li.Tag is CalibrationMap m && m != _activeMap)
+        {
+            _activeMap = m;
+            _actR = 0; _actC = 0; _selR0 = 0; _selC0 = 0; _selR1 = 0; _selC1 = 0;
+            RenderTable();
+        }
+    }
+
+    private void Mode_Click(object sender, RoutedEventArgs e)
+    {
+        _displayMode = ((Button)sender).Tag?.ToString() ?? "value";
+        RenderTable();
+    }
+
+    private void Minus_Click(object sender, RoutedEventArgs e) => ApplyOp(v => v - _activeMap.Step);
+    private void Plus_Click(object sender, RoutedEventArgs e) => ApplyOp(v => v + _activeMap.Step);
+    private void MulDown_Click(object sender, RoutedEventArgs e) => ApplyOp(v => v * 0.98);
+    private void MulUp_Click(object sender, RoutedEventArgs e) => ApplyOp(v => v * 1.02);
+    private void SetValue_Click(object sender, RoutedEventArgs e)
+    {
+        if (double.TryParse(SetValueBox.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+            ApplyOp(_ => v);
+    }
+
+    private void InterpH_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readOnlyMode) return;
+        int r0 = Math.Min(_selR0, _selR1), r1 = Math.Max(_selR0, _selR1);
+        int c0 = Math.Min(_selC0, _selC1), c1 = Math.Max(_selC0, _selC1);
+        if (c1 - c0 < 2) return;
+        PushUndo();
+        for (int r = r0; r <= r1; r++)
+        {
+            double a = _activeMap.Values[r, c0], b = _activeMap.Values[r, c1];
+            for (int c = c0 + 1; c < c1; c++)
+                _activeMap.Values[r, c] = Math.Round(a + (b - a) * (c - c0) / (c1 - c0), _activeMap.Decimals);
+        }
+        _ramSynced = false; RenderTable();
+    }
+
+    private void InterpV_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readOnlyMode) return;
+        int r0 = Math.Min(_selR0, _selR1), r1 = Math.Max(_selR0, _selR1);
+        int c0 = Math.Min(_selC0, _selC1), c1 = Math.Max(_selC0, _selC1);
+        if (r1 - r0 < 2) return;
+        PushUndo();
+        for (int c = c0; c <= c1; c++)
+        {
+            double a = _activeMap.Values[r0, c], b = _activeMap.Values[r1, c];
+            for (int r = r0 + 1; r < r1; r++)
+                _activeMap.Values[r, c] = Math.Round(a + (b - a) * (r - r0) / (r1 - r0), _activeMap.Decimals);
+        }
+        _ramSynced = false; RenderTable();
+    }
+
+    private void Smooth_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readOnlyMode) return;
+        int r0 = Math.Min(_selR0, _selR1), r1 = Math.Max(_selR0, _selR1);
+        int c0 = Math.Min(_selC0, _selC1), c1 = Math.Max(_selC0, _selC1);
+        PushUndo();
+        var src = _activeMap.CloneValues();
+        for (int r = r0; r <= r1; r++)
+            for (int c = c0; c <= c1; c++)
+            {
+                double sum = src[r, c] * 2; int w = 2;
+                if (r > 0) { sum += src[r - 1, c]; w++; }
+                if (r < _activeMap.Rows - 1) { sum += src[r + 1, c]; w++; }
+                if (c > 0) { sum += src[r, c - 1]; w++; }
+                if (c < _activeMap.Cols - 1) { sum += src[r, c + 1]; w++; }
+                _activeMap.Values[r, c] = Math.Round(sum / w, _activeMap.Decimals);
+            }
+        _ramSynced = false; RenderTable();
+    }
+
+    private void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_undo.Count == 0) return;
+        var snap = _undo.Pop();
+        var map = _maps.FirstOrDefault(m => m.Id == snap.MapId);
+        if (map == null) return;
+        _redo.Push(new UndoSnapshot(map.Id, map.CloneValues()));
+        map.Values = snap.Values;
+        UndoBtn.IsEnabled = _undo.Count > 0;
+        RedoBtn.IsEnabled = _redo.Count > 0;
+        RenderMapList(); RenderTable();
+    }
+
+    private void Redo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_redo.Count == 0) return;
+        var snap = _redo.Pop();
+        var map = _maps.FirstOrDefault(m => m.Id == snap.MapId);
+        if (map == null) return;
+        _undo.Push(new UndoSnapshot(map.Id, map.CloneValues()));
+        map.Values = snap.Values;
+        UndoBtn.IsEnabled = _undo.Count > 0;
+        RedoBtn.IsEnabled = _redo.Count > 0;
+        RenderMapList(); RenderTable();
+    }
+
+    private void ResetMap_Click(object sender, RoutedEventArgs e)
+    {
+        PushUndo();
+        _activeMap.ResetToStock();
+        RenderMapList(); RenderTable();
+    }
+
+    private void WireBtn_Click(object sender, RoutedEventArgs e)
+    {
+        Surface3D.ShowStockWireframe = !Surface3D.ShowStockWireframe;
+        Surface3D.InvalidateVisual();
+    }
+
+    private void ResetOrbit_Click(object sender, RoutedEventArgs e) => Surface3D.ResetOrbit();
+
+    private void AtToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _atRunning = !_atRunning;
+        AtToggleBtn.Content = _atRunning ? "Стоп AutoTune" : "Старт AutoTune";
+    }
+
+    private void AtApply_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readOnlyMode) return;
+        var fuel = _demoMapsForSim[0];
+        int minHits = Math.Max(1, (int)ParseDouble(AtMinHitsBox.Text, 4));
+        double gain = Math.Clamp(ParseDouble(AtGainBox.Text, 35), 5, 100) / 100.0;
+        PushUndo();
+        for (int r = 0; r < 12; r++)
+            for (int c = 0; c < 12; c++)
+                if (_atHits[r, c] >= minHits)
+                {
+                    double errPct = _atErrSum[r, c] / _atHits[r, c];
+                    fuel.Values[r, c] = Math.Round(Math.Clamp(fuel.Values[r, c] * (1 + errPct / 100.0 * gain), fuel.Min, fuel.Max), fuel.Decimals);
+                    _atErrSum[r, c] *= (1 - gain);
+                }
+        _ramSynced = false; RenderMapList(); RenderTable();
+    }
+
+    private void AtClear_Click(object sender, RoutedEventArgs e)
+    {
+        Array.Clear(_atHits); Array.Clear(_atErrSum);
+        AtStatsText.Text = "Накоплено попаданий: 0";
+        RenderTable();
+    }
+
+    private void DtcSim_Click(object sender, RoutedEventArgs e)
+    {
+        _dtcSim = ((Button)sender).Tag?.ToString() ?? "READ";
+        RenderDtc();
+    }
+
+    private void ExportJson_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog { FileName = "motronic_7951_edits.json", Filter = "JSON (*.json)|*.json" };
+        if (dlg.ShowDialog() != true) return;
+        var payload = _maps.ToDictionary(m => m.Id, m =>
+        {
+            var rows = new double[m.Rows][];
+            for (int r = 0; r < m.Rows; r++)
+            {
+                rows[r] = new double[m.Cols];
+                for (int c = 0; c < m.Cols; c++) rows[r][c] = m.Values[r, c];
+            }
+            return rows;
+        });
+        File.WriteAllText(dlg.FileName, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private void ResetAll_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var m in _maps) m.ResetToStock();
+        _ramSynced = true;
+        RenderMapList(); RenderTable(); RenderDiff();
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.FocusedElement is TextBox || ViewTune.Visibility != Visibility.Visible) return;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            if (e.Key == Key.Z) { Undo_Click(sender, e); e.Handled = true; }
+            if (e.Key == Key.Y) { Redo_Click(sender, e); e.Handled = true; }
+            return;
+        }
+        bool moved = false;
+        if (e.Key == Key.Up) { _actR = Math.Max(0, _actR - 1); moved = true; }
+        else if (e.Key == Key.Down) { _actR = Math.Min(_activeMap.Rows - 1, _actR + 1); moved = true; }
+        else if (e.Key == Key.Left) { _actC = Math.Max(0, _actC - 1); moved = true; }
+        else if (e.Key == Key.Right) { _actC = Math.Min(_activeMap.Cols - 1, _actC + 1); moved = true; }
+        if (moved)
+        {
+            e.Handled = true;
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { _selR1 = _actR; _selC1 = _actC; }
+            else { _selR0 = _actR; _selC0 = _actC; _selR1 = _actR; _selC1 = _actC; }
+            RenderTable();
+            return;
+        }
+        if (e.Key is Key.OemPlus or Key.Add) { Plus_Click(sender, e); e.Handled = true; }
+        else if (e.Key is Key.OemMinus or Key.Subtract) { Minus_Click(sender, e); e.Handled = true; }
+        else if (e.Key == Key.H) { InterpH_Click(sender, e); e.Handled = true; }
+        else if (e.Key == Key.V) { InterpV_Click(sender, e); e.Handled = true; }
+        else if (e.Key == Key.S) { Smooth_Click(sender, e); e.Handled = true; }
+    }
+
+
+    private void IgnBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _plant.Ignition = !_plant.Ignition;
+        IgnBtn.Content = _plant.Ignition ? "Зажигание: ВКЛ" : "Зажигание: ВЫКЛ";
+    }
+
+    private void Starter_Down(object sender, MouseButtonEventArgs e) => _plant.Starter = true;
+    private void Starter_Up(object sender, MouseButtonEventArgs e) => _plant.Starter = false;
+
+    private void ColdStart_Click(object sender, RoutedEventArgs e)
+    {
+        _plant.SetColdStart(10);
+        PedalSlider.Value = 0;
+        LoadSlider.Value = 0;
+        IgnBtn.Content = "Зажигание: ВКЛ";
+    }
+
+    private void PedalSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (PedalText == null) return;
+        _plant.PedalPct = e.NewValue;
+        PedalText.Text = $"{e.NewValue:0}%";
+    }
+
+    private void LoadSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (LoadText == null) return;
+        _plant.BrakeNm = e.NewValue;
+        LoadText.Text = $"{e.NewValue:0} Н·м";
+    }
+
+
+    private void RecLog_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_logger.IsRecording)
+        {
+            _logger.Start();
+            RecLogBtn.Content = "■ Остановить запись";
+            LogRecText.Text = "● Запись: 0 кадров";
+        }
+        else
+        {
+            _logger.Stop();
+            RecLogBtn.Content = "● Начать запись сеанса";
+            LogRecText.Text = $"Записано: {_logger.Count} кадров";
+        }
+    }
+
+    private void SaveCsv_Click(object sender, RoutedEventArgs e)
+    {
+        if (_logger.Count == 0) { MessageBox.Show("Сначала запиши сеанс.", "Пустой лог"); return; }
+        var dlg = new SaveFileDialog { FileName = "motronic_session.csv", Filter = "CSV (*.csv)|*.csv" };
+        if (dlg.ShowDialog() != true) return;
+        _logger.SaveCsv(dlg.FileName);
+        LogRecText.Text = $"Сохранено CSV: {_logger.Count} кадров";
+    }
+
+    private void SaveMsl_Click(object sender, RoutedEventArgs e)
+    {
+        if (_logger.Count == 0) { MessageBox.Show("Сначала запиши сеанс.", "Пустой лог"); return; }
+        var dlg = new SaveFileDialog { FileName = "motronic_session.msl", Filter = "MegaLogViewer MSL (*.msl)|*.msl" };
+        if (dlg.ShowDialog() != true) return;
+        _logger.SaveMsl(dlg.FileName);
+        LogRecText.Text = $"Сохранено MSL: {_logger.Count} кадров";
+    }
+
+    private void OpenLogB_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Filter = "Logs (*.csv;*.msl)|*.csv;*.msl|All files (*.*)|*.*" };
+        if (dlg.ShowDialog() != true) return;
+        _logB = SessionLogger.LoadCsvOrMsl(dlg.FileName);
+        LogViewer.UpdateFrames(_log, -1, _logB);
+        LogRecText.Text = $"Лог B загружен: {_logB.Count} кадров (пунктир)";
+    }
+
+    private void ClearLogB_Click(object sender, RoutedEventArgs e)
+    {
+        _logB.Clear();
+        LogViewer.ClearCompare();
+        LogRecText.Text = "Лог B очищен";
+    }
+
+
+    private void RefreshComPorts()
+    {
+        var ports = Kw71ReadOnlySource.ListWindowsComPorts();
+        KlinePortCombo.Items.Clear();
+        AemPortCombo.Items.Clear();
+        if (ports.Length == 0)
+        {
+            KlinePortCombo.Items.Add("Нет COM-портов");
+            AemPortCombo.Items.Add("Нет COM-портов");
+        }
+        else
+        {
+            foreach (var p in ports)
+            {
+                KlinePortCombo.Items.Add(p);
+                AemPortCombo.Items.Add(p);
+            }
+        }
+        KlinePortCombo.SelectedIndex = 0;
+        AemPortCombo.SelectedIndex = 0;
+    }
+
+    private void RefreshPorts_Click(object sender, RoutedEventArgs e) => RefreshComPorts();
+
+    private void ConnectKw71Worker_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Title = "Выбери worker_12mhz_kw71_uart(.exe)", Filter = "Executable (*.*)|*.*" };
+        if (dlg.ShowDialog() != true) return;
+        string dir = Path.GetDirectoryName(dlg.FileName) ?? "";
+        string rom = _loadedBinPath ?? Path.Combine(dir, "7951.bin");
+        string mask = Path.Combine(dir, "mask.bin");
+        var snap = _kw71.ConnectWorker(dlg.FileName, rom, mask);
+        Kw71IdText.Text = _kw71.IdSummary + "\nKeepalive: 900 мс (активен при IsConnected)";
+        DtcStatusText.Text = $"Статус: {snap.Status}\nСеанс: {snap.SessionId} (epoch {snap.DiagnosticEpoch})\nКадр: {snap.RawFrameHex}\n{snap.Detail}";
+    }
+
+    private void DisconnectKw71_Click(object sender, RoutedEventArgs e)
+    {
+        _kw71.Disconnect();
+        Kw71IdText.Text = "Отключено.\nKeepalive: 900 мс (ниже порога 1,32 с на 7951 @ 12 МГц).";
+        RenderDtc();
+    }
+
+    private static double ParseDouble(string s, double fallback)
+        => double.TryParse(s.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : fallback;
+}
