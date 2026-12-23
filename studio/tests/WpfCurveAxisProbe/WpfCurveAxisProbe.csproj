@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../wpf/Models/CurveAxisLayout.cs" Link="CurveAxisLayout.cs" />
+    <Compile Include="../../wpf/Models/SurfacePlotLayout.cs" Link="SurfacePlotLayout.cs" />
     <Compile Include="../../wpf/Models/CalibrationMap.cs" Link="CalibrationMap.cs" />
     <Compile Include="../../wpf-tests/CurveAxisLayoutProbe.cs.txt" Link="Program.cs" />
   </ItemGroup>

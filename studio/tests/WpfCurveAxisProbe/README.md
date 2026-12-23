@@ -9,4 +9,4 @@ and the existing synthetic fixture, including the difference display check.
 No WPF runtime, hardware, connection profile, or external packages.
 
 Exit code is nonzero if an assertion fails. Successful output ends with
-`PASS 16 synthetic presentation checks`.
+`PASS 25 synthetic presentation checks`.

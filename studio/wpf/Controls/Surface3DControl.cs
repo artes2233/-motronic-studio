@@ -20,6 +20,7 @@ public sealed class Surface3DControl : FrameworkElement
     private Vector _pan;
     private bool _showStockWireframe = true;
     private string _traceStatus = "нет точки";
+    private const string NavigationHint = "Левая кнопка: вращение · правая: панорама · колесо: масштаб";
     public bool ShowStockWireframe
     {
         get => _showStockWireframe;
@@ -35,7 +36,7 @@ public sealed class Surface3DControl : FrameworkElement
     {
         ClipToBounds = true;
         Cursor = Cursors.SizeAll;
-        ToolTip = "Левая кнопка: вращение · правая: панорама · колесо: масштаб";
+        ToolTip = NavigationHint;
     }
 
     public void ClearState()
@@ -43,6 +44,9 @@ public sealed class Surface3DControl : FrameworkElement
         _map = null;
         _traceRow = _traceCol = -1;
         _trail.Observe(this, 0, 0, -1, -1);
+        _dragging = _panning = false;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        ToolTip = NavigationHint + "\nТрекинг: UNAVAILABLE · нет выбранной карты";
         InvalidateVisual();
     }
 
@@ -57,6 +61,8 @@ public sealed class Surface3DControl : FrameworkElement
         _traceCol = traceCol;
         // The caller supplies model-cell indices, or invalid indices for absent input.
         _trail.Observe(map, map.Rows, map.Cols, traceRow, traceCol);
+        // Invalidate the old tooltip immediately, including if the pane is currently hidden.
+        ToolTip = NavigationHint + "\n" + SurfacePlotLayout.TraceLegend(_trail.Cells.Count, _traceStatus);
         InvalidateVisual();
     }
 
@@ -74,21 +80,34 @@ public sealed class Surface3DControl : FrameworkElement
         dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(11, 15, 20)), null, new Rect(0, 0, w, h));
         if (_map == null || w < 100 || h < 80) return;
 
+        void Unavailable(string reason)
+        {
+            ToolTip = NavigationHint + "\n3D недоступен: " + reason + "\nТрекинг: UNAVAILABLE · поверхность недоступна";
+            var msg = new FormattedText("3D недоступен: " + reason,
+                CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Consolas"), 11,
+                new SolidColorBrush(Color.FromRgb(251, 191, 36)), VisualTreeHelper.GetDpi(this).PixelsPerDip)
+                { MaxTextWidth = Math.Max(1, w - 16), Trimming = TextTrimming.CharacterEllipsis };
+            dc.DrawText(msg, new Point(8, 8));
+        }
+
         int rows = _map.Rows, cols = _map.Cols;
         if (rows < 1 || cols < 1 ||
-            _map.Stock.GetLength(0) != rows || _map.Stock.GetLength(1) != cols) return;
+            _map.Stock.GetLength(0) != rows || _map.Stock.GetLength(1) != cols)
+        { Unavailable("неверный размер поверхности"); return; }
 
-        // A single row, column or point has a well-defined centred coordinate.
-        double N(int index, int count) => count <= 1 ? 0 : index * 2.0 / (count - 1) - 1;
         double min = double.MaxValue, max = double.MinValue;
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < cols; c++)
             {
-                if (!double.IsFinite(_map.Values[r, c]) || !double.IsFinite(_map.Stock[r, c])) return;
+                if (!double.IsFinite(_map.Values[r, c]) || !double.IsFinite(_map.Stock[r, c]))
+                { Unavailable("нечисловые значения"); return; }
                 min = Math.Min(min, Math.Min(_map.Values[r, c], _map.Stock[r, c]));
                 max = Math.Max(max, Math.Max(_map.Values[r, c], _map.Stock[r, c]));
             }
-        double span = Math.Max(0.001, max - min);
+        if (!SurfacePlotLayout.TryCreate(_map.XAxis, cols, _map.XAxisLabelsComplete,
+                _map.YAxis, rows, _map.YAxisLabelsComplete, min, max, out var layout))
+        { Unavailable("не удалось построить нормальную шкалу"); return; }
+
         double cosY = Math.Cos(_yaw), sinY = Math.Sin(_yaw);
         double cosP = Math.Cos(_pitch), sinP = Math.Sin(_pitch);
         double scale = Math.Min(w, h) * 0.42 * _zoom;
@@ -114,8 +133,9 @@ public sealed class Surface3DControl : FrameworkElement
 
         var edgePen = new Pen(new SolidColorBrush(Color.FromArgb(130, 11, 15, 20)), 0.8);
 
-        Point ValuePoint(int row, int col, double value) =>
-            Proj(N(col, cols), N(row, rows), (value - min) / span - 0.45).p;
+        (Point p, double depth) SamplePoint(int row, int col, double value) =>
+            Proj(layout.XAt(col), layout.YAt(row), layout.Normalize(value) - 0.45);
+        Point ValuePoint(int row, int col, double value) => SamplePoint(row, col, value).p;
 
         void Marker(int row, int col, Brush fill, Brush stroke, double radius)
         {
@@ -156,15 +176,19 @@ public sealed class Surface3DControl : FrameworkElement
         string title = string.IsNullOrWhiteSpace(_map.Unit) ? _map.Name : $"{_map.Name} [{_map.ValueUnitCaption}]";
         var caption = new FormattedText(title, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             font, 11, labelBrush, dpi) { MaxTextWidth = Math.Max(1, w - 16), Trimming = TextTrimming.CharacterEllipsis };
+        string axisText = "X: " + SurfacePlotLayout.DescribeAxis(layout.XAxis, _map.XAxisCaption) +
+            " · Y: " + SurfacePlotLayout.DescribeAxis(layout.YAxis, _map.YAxisCaption);
+        var axisCaption = new FormattedText(axisText, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            font, 10, labelBrush, dpi) { MaxTextWidth = Math.Max(1, w - 16), Trimming = TextTrimming.CharacterEllipsis };
         void DrawLegend()
         {
             var background = new SolidColorBrush(Color.FromArgb(230, 11, 15, 20));
-            dc.DrawRoundedRectangle(background, null, new Rect(3, 2, Math.Max(1, w - 6), 17), 3, 3);
+            dc.DrawRoundedRectangle(background, null, new Rect(3, 2, Math.Max(1, w - 6), 31), 3, 3);
             dc.DrawText(caption, new Point(8, 5));
+            dc.DrawText(axisCaption, new Point(8, 18));
 
-            var text = _trail.Cells.Count == 0
-                ? $"Выбор: кольцо · Модель: {_traceStatus}"
-                : $"Выбор: кольцо · Модель: путь по ячейкам ({_trail.Cells.Count})";
+            var text = SurfacePlotLayout.TraceLegend(_trail.Cells.Count, _traceStatus);
+            ToolTip = NavigationHint + "\n" + axisText + "\n" + text;
             var legend = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                 font, 10, labelBrush, dpi)
                 { MaxTextWidth = Math.Max(1, w - 16), Trimming = TextTrimming.CharacterEllipsis };
@@ -204,13 +228,15 @@ public sealed class Surface3DControl : FrameworkElement
         {
             for (int c = 0; c < cols - 1; c++)
             {
-                var q0 = Proj(N(c, cols), N(r, rows), (_map.Values[r, c] - min) / span - 0.45);
-                var q1 = Proj(N(c + 1, cols), N(r, rows), (_map.Values[r, c + 1] - min) / span - 0.45);
-                var q2 = Proj(N(c + 1, cols), N(r + 1, rows), (_map.Values[r + 1, c + 1] - min) / span - 0.45);
-                var q3 = Proj(N(c, cols), N(r + 1, rows), (_map.Values[r + 1, c] - min) / span - 0.45);
+                var q0 = SamplePoint(r, c, _map.Values[r, c]);
+                var q1 = SamplePoint(r, c + 1, _map.Values[r, c + 1]);
+                var q2 = SamplePoint(r + 1, c + 1, _map.Values[r + 1, c + 1]);
+                var q3 = SamplePoint(r + 1, c, _map.Values[r + 1, c]);
                 double depth = (q0.depth + q1.depth + q2.depth + q3.depth) * 0.25;
-                double valAvg = (_map.Values[r, c] + _map.Values[r, c + 1] + _map.Values[r + 1, c + 1] + _map.Values[r + 1, c]) * 0.25;
-                quads.Add((new[] { q0.p, q1.p, q2.p, q3.p }, depth, (valAvg - min) / span));
+                // Normalize before averaging; adding four finite catalog values can overflow.
+                double colorLevel = (layout.Normalize(_map.Values[r, c]) + layout.Normalize(_map.Values[r, c + 1]) +
+                    layout.Normalize(_map.Values[r + 1, c + 1]) + layout.Normalize(_map.Values[r + 1, c])) * 0.25;
+                quads.Add((new[] { q0.p, q1.p, q2.p, q3.p }, depth, colorLevel));
             }
         }
         quads.Sort((a, b) => b.depth.CompareTo(a.depth));
@@ -231,13 +257,12 @@ public sealed class Surface3DControl : FrameworkElement
         if (ShowStockWireframe && _map.CountModified() > 0)
         {
             var wirePen = new Pen(new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), 1);
-            for (int r = 0; r < rows; r += 2)
-                for (int c = 0; c < cols - 1; c++)
-                {
-                    var a = Proj(N(c, cols), N(r, rows), (_map.Stock[r, c] - min) / span - 0.45).p;
-                    var b = Proj(N(c + 1, cols), N(r, rows), (_map.Stock[r, c + 1] - min) / span - 0.45).p;
-                    dc.DrawLine(wirePen, a, b);
-                }
+            foreach (var edge in layout.GridEdges())
+            {
+                var a = ValuePoint(edge.RowA, edge.ColA, _map.Stock[edge.RowA, edge.ColA]);
+                var b = ValuePoint(edge.RowB, edge.ColB, _map.Stock[edge.RowB, edge.ColB]);
+                dc.DrawLine(wirePen, a, b);
+            }
         }
 
         DrawMarkers();

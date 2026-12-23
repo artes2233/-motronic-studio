@@ -1,7 +1,8 @@
 // Synthetic-only console probe. Compile in an isolated net8.0 console project
-// alongside ../wpf/Models/CurveAxisLayout.cs and ../wpf/Models/CalibrationMap.cs.
+// alongside ../wpf/Models/CurveAxisLayout.cs, SurfacePlotLayout.cs and CalibrationMap.cs.
 // Does not reference WPF, a connector, a profile, or an engine.
 using System;
+using System.Linq;
 using MotronicStudio.Wpf.Models;
 
 internal static class Program
@@ -51,6 +52,35 @@ internal static class Program
         var relative = unavailable with { Stock = 2, Current = 3, Delta = 1, Pct = 50 };
         Check(unavailable.PctDisplay == "—" && unavailable.Delta == 2, "undefined percent preserves absolute delta");
         Check(relative.PctDisplay == "50.0%", "defined percent remains visible");
+        Check(SurfacePlotLayout.TryCreate(new[] { 0d, 1d, 10d }, 3, true,
+            new[] { 10d, 1d, 0d }, 3, true, -2, 2, out var surface) && surface != null,
+            "finite neutral 3D surface");
+        Check(Math.Abs(surface!.XAt(1) + .8) < 1e-9 && Math.Abs(surface.YAt(1) - .8) < 1e-9,
+            "3D uses proportional X and descending Y geometry");
+        var edges = surface.GridEdges().ToArray();
+        Check(edges.Length == 12 && edges.Distinct().Count() == 12 &&
+            edges.Contains((1, 0, 1, 1)) && edges.Contains((0, 1, 1, 1)),
+            "3x3 original comparison grid has every adjacent edge in both directions");
+        Check(surface.Normalize(-2) == 0 && surface.Normalize(2) == 1 && surface.Normalize(0) == .5,
+            "finite values normalized at both endpoints and center");
+        Check(SurfacePlotLayout.TryCreate(new[] { 0d, 0d, 10d }, 3, true,
+            new[] { 5d }, 1, true, 4, 4, out var indexed) && indexed != null &&
+            !indexed.XAxis.UsesCatalogValues && indexed.XAt(1) == 0 &&
+            indexed.YAt(0) == 0 && indexed.Normalize(4) == .5,
+            "duplicate X uses explicit indices, singleton Y centered, flat surface finite");
+        Check(SurfacePlotLayout.DescribeAxis(indexed!.XAxis, "neutral label").Contains("индексы"),
+            "3D fallback explicitly labels indices");
+        Check(SurfacePlotLayout.TryCreate(new[] { 0d }, 1, true, new[] { 0d }, 1, true,
+            -double.MaxValue, double.MaxValue, out var huge) && huge != null &&
+            huge.Normalize(-double.MaxValue) == 0 && huge.Normalize(double.MaxValue) == 1 &&
+            double.IsFinite(huge.Normalize(0)) && Math.Abs(huge.Normalize(0) - .5) < 1e-9,
+            "finite extreme range is safely normalized");
+        Check(!SurfacePlotLayout.TryCreate(new[] { 0d }, 1, true, new[] { 0d }, 1, true,
+            double.NaN, 1, out _), "nonfinite range is unavailable");
+        Check(SurfacePlotLayout.TraceLegend(0, "нет совпадающего источника").Contains("UNAVAILABLE") &&
+            !SurfacePlotLayout.TraceLegend(0, "нет совпадающего источника").Contains("PLANT_ONLY") &&
+            SurfacePlotLayout.TraceLegend(2, "").Contains("PLANT_ONLY"),
+            "missing trace is unavailable; local trace is explicitly PLANT_ONLY");
         Console.WriteLine($"PASS {_count} synthetic presentation checks");
     }
 }
