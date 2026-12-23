@@ -13,10 +13,11 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="38"/>
             <RowDefinition Height="60"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- TOPBAR -->
-        <Border Grid.Row="0" Background="#0E1319" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="12,0">
+        <Border x:Name="LayoutTitleBand" Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="12,0">
             <DockPanel LastChildFill="False">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                     <Ellipse Width="8" Height="8" Fill="{StaticResource AmberBrush}" Margin="0,0,8,0"/>
@@ -34,12 +35,15 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <ComboBox x:Name="SourceCombo" Width="170" Margin="0,0,8,0" SelectionChanged="SourceCombo_SelectionChanged" SelectedIndex="0">
-                        <ComboBoxItem Content="Стенд (демо M50B25)"/>
-                        <ComboBoxItem Content="KW71 (только чтение)"/>
-                        <ComboBoxItem Content="Zero Cal RAM (онлайн)"/>
+                    <ComboBox x:Name="SourceCombo" Width="170" Margin="0,0,8,0" SelectionChanged="SourceCombo_SelectionChanged" SelectedIndex="0" ToolTip="Переключает режим интерфейса. Не устанавливает соединение и не меняет источник модельных приборов.">
+                        <ComboBoxItem Content="Модель M50B25"/>
+                        <ComboBoxItem Content="KW71 · режим чтения"/>
+                        <ComboBoxItem Content="Zero Cal · режим UI"/>
                     </ComboBox>
-                    <Button x:Name="RamSyncBtn" Content="ОЗУ = Сток" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="RamSyncBtn_Click"/>
+                    <Button x:Name="RamSyncBtn" Content="Черновик: 0Δ" Style="{StaticResource DarkBtn}" Margin="0,0,6,0"
+                            IsEnabled="False" ToolTipService.ShowOnDisabled="True"
+                            ToolTip="Количество локальных правок. Синхронизация с ЭБУ не подключена."
+                            AutomationProperties.Name="Локальный черновик, синхронизация недоступна" Click="RamSyncBtn_Click"/>
                     <Button x:Name="PlayPauseBtn" Content="⏸ Пауза" Style="{StaticResource DarkBtn}" Click="PlayPauseBtn_Click"/>
                 </StackPanel>
             </DockPanel>
@@ -50,13 +54,15 @@
             <!-- VIEW 0: TUNE -->
             <Grid x:Name="ViewTune" Visibility="Visible">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="260"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="380"/>
+                    <ColumnDefinition x:Name="CatalogColumn" Width="260" MinWidth="160" MaxWidth="320"/>
+                    <ColumnDefinition x:Name="CatalogGripColumn" Width="6"/>
+                    <ColumnDefinition Width="*" MinWidth="260"/>
+                    <ColumnDefinition x:Name="ChartGripColumn" Width="6"/>
+                    <ColumnDefinition x:Name="ChartColumn" Width="380" MinWidth="180" MaxWidth="420"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- Map Tree & BIN/XDF Loader -->
-                <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+                <Border x:Name="CatalogPane" Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top" Margin="8,8,8,4">
                             <Grid Margin="0,0,0,6">
@@ -71,7 +77,7 @@
                             <TextBox x:Name="SearchBox" Style="{StaticResource DarkBox}" TextChanged="SearchBox_TextChanged"/>
                         </StackPanel>
 
-                        <Border DockPanel.Dock="Bottom" Background="#0D1218" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8">
+                        <Border DockPanel.Dock="Bottom" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8">
                             <TextBlock x:Name="BinStatusText" Text="BIN/XDF не загружены — показаны демо-карты."
                                        Foreground="{StaticResource MutedBrush}" FontFamily="Consolas" FontSize="10.5" TextWrapping="Wrap"/>
                         </Border>
@@ -81,8 +87,11 @@
                     </DockPanel>
                 </Border>
 
+                <GridSplitter x:Name="CatalogGrip" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{StaticResource BorderBrush}"
+                              Focusable="True" KeyboardIncrement="10" ToolTip="Изменить ширину каталога" AutomationProperties.Name="Изменить ширину каталога"/>
                 <!-- Center Table -->
-                <Grid Grid.Column="1">
+                <Grid Grid.Column="2">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -91,6 +100,36 @@
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,5">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*" MaxWidth="250"/></Grid.ColumnDefinitions>
+                                <ListBox x:Name="MapGroupTabs" Grid.Column="0" Margin="0,0,8,0" SelectionMode="Single"
+                                         Background="Transparent" BorderThickness="0" Padding="0" Foreground="{StaticResource TextBrush}" FontSize="11"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                         KeyboardNavigation.TabNavigation="Once" AutomationProperties.Name="Группы карт из открытого XDF"
+                                         ToolTip="Выберите группу. Стрелки влево и вправо переключают вкладки.">
+                                    <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                                    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+                                        <Setter Property="Padding" Value="7,3"/><Setter Property="Margin" Value="0,0,3,0"/>
+                                        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                        <Setter Property="Background" Value="{StaticResource Panel2Brush}"/>
+                                        <Setter Property="BorderThickness" Value="0,0,0,2"/><Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                                            <Border CornerRadius="3" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                    BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter/>
+                                            </Border></ControlTemplate></Setter.Value></Setter>
+                                        <Style.Triggers>
+                                            <Trigger Property="IsSelected" Value="True"><Setter Property="BorderBrush" Value="{StaticResource SkyBrush}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+                                            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderThickness" Value="1,1,1,2"/><Setter Property="BorderBrush" Value="{StaticResource SkyBrush}"/></Trigger>
+                                        </Style.Triggers>
+                                    </Style></ListBox.ItemContainerStyle>
+                                </ListBox>
+                                <TextBlock x:Name="MapGroupNote" Grid.Column="0" Text="Группы появятся после загрузки XDF" FontSize="11"
+                                           VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                <ComboBox Grid.Column="1" x:Name="GroupMapPicker" IsTextSearchEnabled="True" IsEnabled="False"
+                                          AutomationProperties.Name="Карта выбранной группы" ToolTip="Открыть карту из выбранной группы"/>
+                            </Grid>
                         <WrapPanel>
                             <Button x:Name="ModeValBtn" Content="Значения" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="Mode_Click" Tag="value"/>
                             <Button x:Name="ModeDeltaBtn" Content="Δ к стоку" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="Mode_Click" Tag="delta"/>
@@ -110,6 +149,7 @@
                             <Button x:Name="RedoBtn" Content="↷" Style="{StaticResource DarkBtn}" Margin="0,0,3,0" Click="Redo_Click" IsEnabled="False"/>
                             <Button Content="Сток" Style="{StaticResource DarkBtn}" Click="ResetMap_Click"/>
                         </WrapPanel>
+                        </StackPanel>
                     </Border>
 
                     <DockPanel Grid.Row="1" Margin="10,6,10,4">
@@ -121,21 +161,24 @@
                         <Grid x:Name="CalTableGrid" Background="{StaticResource PanelBrush}"/>
                     </ScrollViewer>
 
-                    <Border Grid.Row="3" Background="#0D1218" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,4">
+                    <Border Grid.Row="3" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,4">
                         <TextBlock Text="Клавиши: +/- шаг · Shift+стрелки выделение · H/V интерполяция · S сгладить · Ctrl+Z/Y отмена · 3D: тяни мышью · 2D: тяни точки"
                                    FontFamily="Consolas" FontSize="10.5" Foreground="{StaticResource MutedBrush}"/>
                     </Border>
                 </Grid>
 
+                <GridSplitter x:Name="ChartGrip" Grid.Column="3" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{StaticResource BorderBrush}"
+                              Focusable="True" KeyboardIncrement="10" ToolTip="Изменить ширину графиков" AutomationProperties.Name="Изменить ширину графиков"/>
                 <!-- Right Visualizations -->
-                <Grid Grid.Column="2" Background="{StaticResource PanelBrush}">
+                <Grid x:Name="ChartPane" Grid.Column="4" Background="{StaticResource PanelBrush}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="1.15*"/>
                         <RowDefinition Height="0.85*"/>
                     </Grid.RowDefinitions>
                     <Border Grid.Row="0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,1">
                         <DockPanel>
-                            <Border DockPanel.Dock="Top" Background="#131922" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,5">
+                            <Border DockPanel.Dock="Top" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,5">
                                 <DockPanel>
                                     <TextBlock Text="3D-поверхность" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -149,7 +192,7 @@
                     </Border>
                     <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0">
                         <DockPanel>
-                            <Border DockPanel.Dock="Top" Background="#131922" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,5">
+                            <Border DockPanel.Dock="Top" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,5">
                                 <DockPanel>
                                     <TextBlock Text="2D-срез (тяни точки)" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="SliceHint" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
@@ -165,7 +208,8 @@
             <Grid x:Name="ViewLog" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="320"/>
+                    <ColumnDefinition x:Name="LogGripColumn" Width="6"/>
+                    <ColumnDefinition x:Name="LogPanelColumn" Width="320" MinWidth="205" MaxWidth="540"/>
                 </Grid.ColumnDefinitions>
                 <DockPanel Grid.Column="0">
                     <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,6">
@@ -176,7 +220,10 @@
                     </Border>
                     <ctrl:LogViewerControl x:Name="LogViewer"/>
                 </DockPanel>
-                <Border Grid.Column="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0" Padding="12">
+                <GridSplitter x:Name="LogGrip" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{StaticResource BorderBrush}"
+                              Focusable="True" KeyboardIncrement="10" ToolTip="Изменить ширину панели логгера" AutomationProperties.Name="Изменить ширину панели логгера"/>
+                <Border x:Name="LogOptionsPane" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0" Padding="12">
                     <StackPanel>
                         <TextBlock Text="AutoTune (AEM → Топливо)" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
                         <DockPanel Margin="0,0,0,8">
@@ -197,7 +244,8 @@
                         <TextBlock x:Name="AtStatsText" Text="Накоплено попаданий: 0" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,14"/>
                         <Separator Background="{StaticResource BorderBrush}" Margin="0,0,0,12"/>
                         <TextBlock Text="Запись лога и A/B сравнение" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                        <Button x:Name="RecLogBtn" Content="● Начать запись сеанса" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="RecLog_Click"/>
+                        <Button x:Name="RecLogBtn" Content="● Начать запись MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="RecLog_Click"/>
+                        <Button x:Name="LogViewModeBtn" Content="Показать запись MODEL" IsEnabled="False" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="LogViewMode_Click"/>
                         <Grid Margin="0,0,0,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -208,7 +256,7 @@
                         </Grid>
                         <Button Content="Открыть лог B (A/B)" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="OpenLogB_Click"/>
                         <Button Content="Сбросить лог B" Style="{StaticResource DarkBtn}" Click="ClearLogB_Click"/>
-                        <TextBlock x:Name="LogRecText" Text="Запись остановлена (0 кадров)" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="LogRecText" Text="MODEL · просмотр текущих кадров / запись остановлена" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
             </Grid>
@@ -219,12 +267,7 @@
                     <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14" Margin="0,0,8,0">
                         <StackPanel>
                             <TextBlock Text="Ошибки ЭБУ (studio-v2-engine-dtc/v1)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                <Button Content="READ" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="DtcSim_Click" Tag="READ"/>
-                                <Button Content="VERIFIED_EMPTY" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="DtcSim_Click" Tag="VERIFIED_EMPTY"/>
-                                <Button Content="UNAVAILABLE" Style="{StaticResource DarkBtn}" Click="DtcSim_Click" Tag="UNAVAILABLE"/>
-                            </StackPanel>
-                            <TextBlock x:Name="DtcStatusText" FontFamily="Consolas" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                            <TextBlock x:Name="DtcStatusText" Text="UNAVAILABLE · память неисправностей не прочитана." FontFamily="Consolas" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,6"/>
                         </StackPanel>
                     </Border>
                     <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14" Margin="8,0,0,0">
@@ -243,7 +286,7 @@
                                 <Button Content="Подключить worker" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="ConnectKw71Worker_Click"/>
                                 <Button Content="Отключить" Style="{StaticResource DarkBtn}" Click="DisconnectKw71_Click"/>
                             </StackPanel>
-                            <TextBlock x:Name="Kw71IdText" Text="Keepalive: 900 мс (ниже порога 1,32 с на 7951 @ 12 МГц).&#x0a;Режим: DEMO_PREVIEW (не COM)."
+                            <TextBlock x:Name="Kw71IdText" Text="KW71: источник не подключён."
                                        FontFamily="Consolas" FontSize="11.5" LineHeight="20" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
                         </StackPanel>
                     </Border>
@@ -262,7 +305,7 @@
                 </DockPanel>
                 <DataGrid x:Name="DiffGrid" AutoGenerateColumns="False" IsReadOnly="True"
                           Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}"
-                          RowBackground="{StaticResource PanelBrush}" AlternatingRowBackground="#131922"
+                          RowBackground="{StaticResource PanelBrush}" AlternatingRowBackground="{StaticResource Panel2Brush}"
                           BorderBrush="{StaticResource BorderBrush}" GridLinesVisibility="Horizontal"
                           HeadersVisibility="Column" FontFamily="Consolas" FontSize="12">
                     <DataGrid.Columns>
@@ -278,7 +321,7 @@
         </Grid>
 
         <!-- ENGINE PLANT CONTROL BAR -->
-        <Border Grid.Row="2" Background="#0D1218" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,0">
+        <Border Grid.Row="2" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,0">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M50B25:" FontWeight="Bold" FontSize="11.5" Foreground="{StaticResource SkyBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -297,8 +340,20 @@
         </Border>
 
         <!-- BOTTOM GAUGE STRIP -->
-        <Border Grid.Row="3" Background="#0F141B" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
             <UniformGrid x:Name="GaugeStrip" Columns="9" Rows="1"/>
+        </Border>
+        <!-- Always reachable, including when all optional panels are hidden. -->
+        <Border Grid.Row="4" Background="{StaticResource PanelBrush}" Padding="8,3" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+            <DockPanel LastChildFill="True">
+                <Button x:Name="LayoutButton" Content="Панели ▾" AutomationProperties.Name="Настроить раскладку панелей"
+                        Style="{StaticResource DarkBtn}" Padding="7,2" Margin="0,0,8,0"/>
+                <TextBlock x:Name="GaugeOrigin" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextBrush}" Text="Приборы: модель · не измерение автомобиля"
+                           ToolTip="Показания нижних приборов в этой версии поступают из модели, независимо от выбранного режима связи."/>
+                <TextBlock x:Name="LayoutStatus" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
+                           TextTrimming="CharacterEllipsis" Text="Раскладка: Карты"/>
+            </DockPanel>
         </Border>
     </Grid>
 </Window>

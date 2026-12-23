@@ -1,0 +1,73 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Xml.Linq;
+namespace MotronicStudio.Wpf;
+internal static class LayoutSmoke {
+    [STAThread] public static void Main() {
+        var a = new App(); a.InitializeComponent();
+        var p = System.IO.Path.Combine(Environment.GetEnvironmentVariable("LAYOUT_TEST_DIR")!, "isolated-layout.xml");
+        MainWindow New() {var w=new MainWindow(); _=new WorkspaceLayout(w,p);return w;}
+        T F<T>(Window w,string n) where T:class => (T)w.FindName(n);
+        MenuItem Item(Window w,string title) {var m=F<Button>(w,"LayoutButton").ContextMenu;
+            return m.Items.OfType<MenuItem>().Concat(m.Items.OfType<MenuItem>().SelectMany(x=>x.Items.OfType<MenuItem>())).Single(x=>(string)x.Header==title);}
+        void Pick(Window w,string title,bool? check=null){var m=Item(w,title);if(check.HasValue)m.IsChecked=check.Value;m.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,m));}
+        void Sure(bool v,string msg){if(!v)throw new ApplicationException(msg);Console.WriteLine("PASS "+msg);}
+        var w=New();
+        // Check the production group-bar class against this actual Window and real Selector events.
+        var aMap=new object();var bMap=new object();var selectedMap=aMap;int opens=0;
+        var list=F<ListBox>(w,"MapGroupTabs");var picker=F<ComboBox>(w,"GroupMapPicker");var note=F<TextBlock>(w,"MapGroupNote");
+        MapGroupBar<object>? groups=null;
+        groups=new MapGroupBar<object>(list,picker,note,map=>{opens++;selectedMap=map;groups!.Highlight(map);});
+        var titles=new[]{new MapChoice<object>(aMap,"Identical label","Group A"),new(bMap,"Identical label","Group B")};
+        groups.Refresh(false,titles,aMap);
+        Sure(!picker.IsEnabled && list.Visibility==Visibility.Collapsed && opens==0,"no demo items presented as XDF");
+        groups.Refresh(true,titles,aMap);var oldTabs=list.ItemsSource;var oldChoices=picker.ItemsSource;
+        groups.Refresh(true,titles.Select(x=>new MapChoice<object>(x.Item,x.Title,x.Group)),aMap);
+        Sure(ReferenceEquals(oldTabs,list.ItemsSource)&&ReferenceEquals(oldChoices,picker.ItemsSource),"table repaint keeps control items and keyboard focus");
+        list.SelectedIndex=2;
+        Sure(opens==1 && ReferenceEquals(selectedMap,bMap) && picker.Items.Count==1,"keyboard/selection chooses existing matching identity without side list");
+        list.SelectedIndex=0;picker.SelectedIndex=0;
+        Sure(opens==2 && ReferenceEquals(selectedMap,aMap),"map picker selects original item with duplicate title");
+        groups.Refresh(true,Array.Empty<MapChoice<object>>(),aMap);
+        Sure(opens==2 && !picker.IsEnabled && note.Text.Contains("не найдено"),"empty filtered results do not activate a map");
+        Sure(!System.IO.File.Exists(p),"no disk write on startup");
+        Sure(F<TextBlock>(w,"DtcStatusText").Text.StartsWith("UNAVAILABLE"),"initial DTC not read");
+        var col=F<ColumnDefinition>(w,"CatalogColumn");col.Width=new GridLength(292);
+        F<GridSplitter>(w,"CatalogGrip").RaiseEvent(new DragCompletedEventArgs(32,0,false){RoutedEvent=Thumb.DragCompletedEvent});
+        Sure(System.IO.File.Exists(p),"drag persisted");
+        double Zoom(Window x) => ((System.Windows.Media.ScaleTransform)F<Grid>(x,"CalTableGrid").LayoutTransform).ScaleX;
+        var charts=F<Grid>(w,"ChartPane");
+        Pick(w,"125%");Sure(Zoom(w)==1.25,"table zoom applies to only scrollable table");
+        Pick(w,"Только 3D");Sure(charts.RowDefinitions[1].Height.Value==0,"2D panel can collapse independently");
+        Pick(w,"Графики");Sure(Zoom(w)==1.0&&charts.RowDefinitions[1].Height.IsStar,"other profile keeps own zoom and graph split");
+        Pick(w,"Карты");Sure(Zoom(w)==1.25&&charts.RowDefinitions[1].Height.Value==0,"switch back restores zoom and graph split");
+        var reopened=New();Sure(Zoom(reopened)==1.25&&F<Grid>(reopened,"ChartPane").RowDefinitions[1].Height.Value==0,"fresh window restores zoom and graph split");
+        F<Button>(w,"TabDiagBtn").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pick(w,"Крупная карта (Своя)");
+        Sure(F<FrameworkElement>(w,"CatalogPane").Visibility==Visibility.Collapsed&&F<FrameworkElement>(w,"ChartPane").Visibility==Visibility.Collapsed,"large map clears side panels in custom profile");
+        Sure(F<Grid>(w,"ViewTune").Visibility==Visibility.Visible&&F<FrameworkElement>(w,"GaugeStrip").Visibility==Visibility.Visible,"large map navigates to native tune view and preserves gauges");
+        Pick(w,"Карты");
+        var oldPrefs=XElement.Load(p);
+        foreach(var profile in oldPrefs.Elements("profile")){profile.Attribute("zoom")?.Remove();profile.Attribute("chartRatio")?.Remove();}
+        oldPrefs.Save(p);
+        var legacy=New();Sure(Zoom(legacy)==1.0&&F<ColumnDefinition>(legacy,"CatalogColumn").Width.Value==292,"old preferences migrate without losing width");
+        Pick(w,"125%");Pick(w,"Только 3D");
+
+        Pick(w,"Каталог карт",false);Sure(col.Width.Value==0&&F<GridSplitter>(w,"CatalogGrip").Visibility==Visibility.Collapsed,"hide removes splitter and space");
+        Pick(w,"Графики");Pick(w,"Параметры логгера",true);Pick(w,"Карты");
+        Sure(col.Width.Value==0,"profiles independent");Pick(w,"Каталог карт",true);Sure(col.Width.Value==292,"reopen restores width");
+        Pick(w,"3D и 2D",false);Pick(w,"Карты");var v=New();
+        Sure(F<ColumnDefinition>(v,"CatalogColumn").Width.Value==292&&F<FrameworkElement>(v,"ChartPane").Visibility==Visibility.Collapsed,"fresh window restores user layout");
+        F<Button>(v,"TabDiagBtn").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Sure(F<Grid>(v,"ViewDiag").Visibility==Visibility.Visible&&F<TextBlock>(v,"DtcStatusText").Text.StartsWith("UNAVAILABLE"),"real tab navigates to diagnosis; no result synthesized");
+        Pick(v,"Сбросить эту раскладку");Sure(F<ColumnDefinition>(v,"CatalogColumn").Width.Value==260,"reset current");
+        Sure(Zoom(v)==1.0&&F<Grid>(v,"ChartPane").RowDefinitions[1].Height.IsStar,"reset restores default zoom and chart ratio");
+        Pick(v,"Графики");Sure(F<FrameworkElement>(v,"LogOptionsPane").Visibility==Visibility.Visible,"reset preserves other profile");
+        var invalidZoom=XElement.Load(p);invalidZoom.Elements("profile").First().SetAttributeValue("zoom","NaN");invalidZoom.Save(p);
+        var rejectedZoom=New();Sure(Zoom(rejectedZoom)==1.0&&F<TextBlock>(rejectedZoom,"LayoutStatus").Text.Contains("не прочитан"),"invalid zoom is rejected without partial restore");
+        System.IO.File.WriteAllText(p,"<workspaces unsafe='wrong'/>");var invalid=New();
+        Sure(F<ColumnDefinition>(invalid,"CatalogColumn").Width.Value==260&&F<TextBlock>(invalid,"LayoutStatus").Text.Contains("не прочитан"),"corrupt preferences recover");
+        Sure(!System.IO.Directory.EnumerateFiles(System.IO.Path.GetDirectoryName(p)!,"*.tmp").Any(),"no temporary file after save");
+    }
+}

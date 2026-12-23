@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -13,13 +14,26 @@ public sealed class Surface3DControl : FrameworkElement
     private int _selRow, _selCol, _traceRow, _traceCol;
     private double _yaw = -0.62, _pitch = 0.54, _zoom = 1.0;
     private bool _dragging;
+    private bool _panning;
     private Point _lastPos;
-    public bool ShowStockWireframe { get; set; } = true;
+    private Vector _pan;
+    private bool _showStockWireframe = true;
+    public bool ShowStockWireframe
+    {
+        get => _showStockWireframe;
+        set
+        {
+            if (_showStockWireframe == value) return;
+            _showStockWireframe = value;
+            InvalidateVisual();
+        }
+    }
 
     public Surface3DControl()
     {
         ClipToBounds = true;
         Cursor = Cursors.SizeAll;
+        ToolTip = "Левая кнопка: вращение · правая: панорама · колесо: масштаб";
     }
 
     public void UpdateState(CalibrationMap map, int selRow, int selCol, int traceRow, int traceCol)
@@ -35,6 +49,7 @@ public sealed class Surface3DControl : FrameworkElement
     public void ResetOrbit()
     {
         _yaw = -0.62; _pitch = 0.54; _zoom = 1.0;
+        _pan = new Vector();
         InvalidateVisual();
     }
 
@@ -46,10 +61,16 @@ public sealed class Surface3DControl : FrameworkElement
         if (_map == null || w < 100 || h < 80) return;
 
         int rows = _map.Rows, cols = _map.Cols;
+        if (rows < 1 || cols < 1 ||
+            _map.Stock.GetLength(0) != rows || _map.Stock.GetLength(1) != cols) return;
+
+        // A single row, column or point has a well-defined centred coordinate.
+        double N(int index, int count) => count <= 1 ? 0 : index * 2.0 / (count - 1) - 1;
         double min = double.MaxValue, max = double.MinValue;
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < cols; c++)
             {
+                if (!double.IsFinite(_map.Values[r, c]) || !double.IsFinite(_map.Stock[r, c])) return;
                 min = Math.Min(min, Math.Min(_map.Values[r, c], _map.Stock[r, c]));
                 max = Math.Max(max, Math.Max(_map.Values[r, c], _map.Stock[r, c]));
             }
@@ -65,7 +86,7 @@ public sealed class Surface3DControl : FrameworkElement
             double y2 = y1 * cosP - z * sinP;
             double z2 = y1 * sinP + z * cosP;
             double persp = 3.2 / (3.2 + y2 * 0.9);
-            return (new Point(w * 0.5 + x1 * scale * persp, h * 0.56 - z2 * scale * persp), y2);
+            return (new Point(w * 0.5 + _pan.X + x1 * scale * persp, h * 0.56 + _pan.Y - z2 * scale * persp), y2);
         }
 
         // Base grid
@@ -79,29 +100,54 @@ public sealed class Surface3DControl : FrameworkElement
 
         var edgePen = new Pen(new SolidColorBrush(Color.FromArgb(130, 11, 15, 20)), 0.8);
 
-        if (_map.Is1D)
+        Point ValuePoint(int row, int col, double value) =>
+            Proj(N(col, cols), N(row, rows), (value - min) / span - 0.45).p;
+
+        void Marker(int row, int col, Brush fill, Brush stroke, double radius)
         {
-            for (int c = 0; c < cols - 1; c++)
+            if (row < 0 || row >= rows || col < 0 || col >= cols) return;
+            dc.DrawEllipse(fill, new Pen(stroke, 1.5),
+                ValuePoint(row, col, _map.Values[row, col]), radius, radius);
+        }
+
+        void DrawMarkers()
+        {
+            Marker(_selRow, _selCol, new SolidColorBrush(Color.FromRgb(245, 158, 11)), Brushes.Black, 5);
+            Marker(_traceRow, _traceCol, new SolidColorBrush(Color.FromRgb(56, 189, 248)), Brushes.White, 4);
+        }
+
+        var labelBrush = new SolidColorBrush(Color.FromRgb(184, 199, 216));
+        var font = new Typeface("Consolas");
+        var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        string title = string.IsNullOrWhiteSpace(_map.Unit) ? _map.Name : $"{_map.Name} [{_map.Unit}]";
+        var caption = new FormattedText(title, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            font, 11, labelBrush, dpi) { MaxTextWidth = Math.Max(1, w - 16), Trimming = TextTrimming.CharacterEllipsis };
+        dc.DrawText(caption, new Point(8, 5));
+
+        if (rows == 1 || cols == 1)
+        {
+            // Degenerate surfaces are real one-dimensional profiles, not empty plots.
+            int count = Math.Max(rows, cols);
+            var profilePen = new Pen(new SolidColorBrush(Color.FromRgb(245, 158, 11)), 2);
+            var stockPen = new Pen(new SolidColorBrush(Color.FromArgb(160, 184, 199, 216)), 1.5)
+                { DashStyle = DashStyles.Dash };
+            bool showStock = ShowStockWireframe && _map.CountModified() > 0;
+            (int row, int col) At(int i) => rows == 1 ? (0, i) : (i, 0);
+            for (int i = 0; i < count; i++)
             {
-                double x0 = (double)c / (cols - 1) * 2 - 1;
-                double x1 = (double)(c + 1) / (cols - 1) * 2 - 1;
-                double z0 = (_map.Values[0, c] - min) / span - 0.45;
-                double z1 = (_map.Values[0, c + 1] - min) / span - 0.45;
-                var p1 = Proj(x0, -0.35, z0).p;
-                var p2 = Proj(x1, -0.35, z1).p;
-                var p3 = Proj(x1, 0.35, z1).p;
-                var p4 = Proj(x0, 0.35, z0).p;
-                var geo = new StreamGeometry();
-                using (var ctx = geo.Open())
-                {
-                    ctx.BeginFigure(p1, true, true);
-                    ctx.LineTo(p2, true, false);
-                    ctx.LineTo(p3, true, false);
-                    ctx.LineTo(p4, true, false);
-                }
-                double t = ((_map.Values[0, c] + _map.Values[0, c + 1]) * 0.5 - min) / span;
-                dc.DrawGeometry(new SolidColorBrush(HeatColor(t)), edgePen, geo);
+                var (r, c) = At(i);
+                var p = ValuePoint(r, c, _map.Values[r, c]);
+                dc.DrawEllipse(profilePen.Brush, null, p, 2.5, 2.5);
+                if (count == 1 && showStock)
+                    dc.DrawEllipse(null, stockPen, ValuePoint(r, c, _map.Stock[r, c]), 4, 4);
+                if (i == 0) continue;
+                var (pr, pc) = At(i - 1);
+                dc.DrawLine(profilePen, ValuePoint(pr, pc, _map.Values[pr, pc]), p);
+                if (showStock)
+                    dc.DrawLine(stockPen, ValuePoint(pr, pc, _map.Stock[pr, pc]),
+                        ValuePoint(r, c, _map.Stock[r, c]));
             }
+            DrawMarkers();
             return;
         }
 
@@ -110,10 +156,10 @@ public sealed class Surface3DControl : FrameworkElement
         {
             for (int c = 0; c < cols - 1; c++)
             {
-                var q0 = Proj((double)c / (cols - 1) * 2 - 1, (double)r / (rows - 1) * 2 - 1, (_map.Values[r, c] - min) / span - 0.45);
-                var q1 = Proj((double)(c + 1) / (cols - 1) * 2 - 1, (double)r / (rows - 1) * 2 - 1, (_map.Values[r, c + 1] - min) / span - 0.45);
-                var q2 = Proj((double)(c + 1) / (cols - 1) * 2 - 1, (double)(r + 1) / (rows - 1) * 2 - 1, (_map.Values[r + 1, c + 1] - min) / span - 0.45);
-                var q3 = Proj((double)c / (cols - 1) * 2 - 1, (double)(r + 1) / (rows - 1) * 2 - 1, (_map.Values[r + 1, c] - min) / span - 0.45);
+                var q0 = Proj(N(c, cols), N(r, rows), (_map.Values[r, c] - min) / span - 0.45);
+                var q1 = Proj(N(c + 1, cols), N(r, rows), (_map.Values[r, c + 1] - min) / span - 0.45);
+                var q2 = Proj(N(c + 1, cols), N(r + 1, rows), (_map.Values[r + 1, c + 1] - min) / span - 0.45);
+                var q3 = Proj(N(c, cols), N(r + 1, rows), (_map.Values[r + 1, c] - min) / span - 0.45);
                 double depth = (q0.depth + q1.depth + q2.depth + q3.depth) * 0.25;
                 double valAvg = (_map.Values[r, c] + _map.Values[r, c + 1] + _map.Values[r + 1, c + 1] + _map.Values[r + 1, c]) * 0.25;
                 quads.Add((new[] { q0.p, q1.p, q2.p, q3.p }, depth, (valAvg - min) / span));
@@ -140,36 +186,39 @@ public sealed class Surface3DControl : FrameworkElement
             for (int r = 0; r < rows; r += 2)
                 for (int c = 0; c < cols - 1; c++)
                 {
-                    var a = Proj((double)c / (cols - 1) * 2 - 1, (double)r / (rows - 1) * 2 - 1, (_map.Stock[r, c] - min) / span - 0.45).p;
-                    var b = Proj((double)(c + 1) / (cols - 1) * 2 - 1, (double)r / (rows - 1) * 2 - 1, (_map.Stock[r, c + 1] - min) / span - 0.45).p;
+                    var a = Proj(N(c, cols), N(r, rows), (_map.Stock[r, c] - min) / span - 0.45).p;
+                    var b = Proj(N(c + 1, cols), N(r, rows), (_map.Stock[r, c + 1] - min) / span - 0.45).p;
                     dc.DrawLine(wirePen, a, b);
                 }
         }
 
-        // Selected & live trace markers
-        var selPt = Proj((double)_selCol / (cols - 1) * 2 - 1, (double)_selRow / (rows - 1) * 2 - 1, (_map.Values[_selRow, _selCol] - min) / span - 0.45).p;
-        dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(245, 158, 11)), new Pen(Brushes.Black, 1.5), selPt, 5, 5);
-
-        int tr = Math.Clamp(_traceRow, 0, rows - 1), tc = Math.Clamp(_traceCol, 0, cols - 1);
-        var trPt = Proj((double)tc / (cols - 1) * 2 - 1, (double)tr / (rows - 1) * 2 - 1, (_map.Values[tr, tc] - min) / span - 0.45).p;
-        dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(56, 189, 248)), new Pen(Brushes.White, 1.5), trPt, 5, 5);
+        DrawMarkers();
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
-        _dragging = true;
+        if (_panning) return;
+        _dragging = CaptureMouse();
         _lastPos = e.GetPosition(this);
-        CaptureMouse();
+        e.Handled = _dragging;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (!_dragging) return;
+        if (!_dragging && !_panning) return;
         var p = e.GetPosition(this);
-        _yaw += (p.X - _lastPos.X) * 0.009;
-        _pitch = Math.Clamp(_pitch + (p.Y - _lastPos.Y) * 0.009, 0.15, 1.38);
+        if (_panning)
+        {
+            _pan.X = Math.Clamp(_pan.X + p.X - _lastPos.X, -ActualWidth, ActualWidth);
+            _pan.Y = Math.Clamp(_pan.Y + p.Y - _lastPos.Y, -ActualHeight, ActualHeight);
+        }
+        else
+        {
+            _yaw += (p.X - _lastPos.X) * 0.009;
+            _pitch = Math.Clamp(_pitch + (p.Y - _lastPos.Y) * 0.009, 0.15, 1.38);
+        }
         _lastPos = p;
         InvalidateVisual();
     }
@@ -177,8 +226,34 @@ public sealed class Surface3DControl : FrameworkElement
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
+        if (!_dragging) return;
         _dragging = false;
         ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonDown(e);
+        if (_dragging) return;
+        _panning = CaptureMouse();
+        _lastPos = e.GetPosition(this);
+        e.Handled = _panning;
+    }
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonUp(e);
+        if (!_panning) return;
+        _panning = false;
+        ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        _dragging = _panning = false;
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
@@ -186,6 +261,7 @@ public sealed class Surface3DControl : FrameworkElement
         base.OnMouseWheel(e);
         _zoom = Math.Clamp(_zoom + e.Delta * 0.0008, 0.65, 1.65);
         InvalidateVisual();
+        e.Handled = true;
     }
 
     public static Color HeatColor(double t)

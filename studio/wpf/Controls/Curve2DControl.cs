@@ -28,8 +28,8 @@ public sealed class Curve2DControl : FrameworkElement
     public void UpdateState(CalibrationMap map, int row, int activeCol)
     {
         _map = map;
-        _row = Math.Clamp(row, 0, map.Rows - 1);
-        _activeCol = Math.Clamp(activeCol, 0, map.Cols - 1);
+        _row = map.Rows == 0 ? 0 : Math.Clamp(row, 0, map.Rows - 1);
+        _activeCol = map.Cols == 0 ? 0 : Math.Clamp(activeCol, 0, map.Cols - 1);
         InvalidateVisual();
     }
 
@@ -42,23 +42,29 @@ public sealed class Curve2DControl : FrameworkElement
 
         double pw = w - PadL - PadR, ph = h - PadT - PadB;
         int cols = _map.Cols;
+        if (_map.Rows < 1 || cols < 1 || _map.XAxis.Length < cols ||
+            _map.Stock.GetLength(0) != _map.Rows || _map.Stock.GetLength(1) != cols ||
+            !double.IsFinite(_map.Step)) return;
 
         double min = double.MaxValue, max = double.MinValue;
         for (int c = 0; c < cols; c++)
         {
+            if (!double.IsFinite(_map.Values[_row, c]) || !double.IsFinite(_map.Stock[_row, c]) ||
+                !double.IsFinite(_map.XAxis[c])) return;
             min = Math.Min(min, Math.Min(_map.Values[_row, c], _map.Stock[_row, c]));
             max = Math.Max(max, Math.Max(_map.Values[_row, c], _map.Stock[_row, c]));
         }
-        double pad = Math.Max(_map.Step * 2, (max - min) * 0.18);
+        double pad = Math.Max(0.001, Math.Max(_map.Step * 2, (max - min) * 0.18));
         _vMin = min - pad;
         _vMax = max + pad;
 
-        double XAt(int i) => PadL + (cols <= 1 ? 0 : (double)i / (cols - 1)) * pw;
+        double XAt(int i) => PadL + (cols <= 1 ? 0.5 : (double)i / (cols - 1)) * pw;
         double YAt(double v) => PadT + (1.0 - (v - _vMin) / Math.Max(0.001, _vMax - _vMin)) * ph;
 
         var gridPen = new Pen(new SolidColorBrush(Color.FromRgb(30, 39, 51)), 1);
         var labelBrush = new SolidColorBrush(Color.FromRgb(139, 152, 168));
         var mono = new Typeface("Consolas");
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
         for (int i = 0; i <= 4; i++)
         {
@@ -66,13 +72,20 @@ public sealed class Curve2DControl : FrameworkElement
             dc.DrawLine(gridPen, new Point(PadL, y), new Point(PadL + pw, y));
             double val = _vMax - (i / 4.0) * (_vMax - _vMin);
             dc.DrawText(new FormattedText(val.ToString($"F{_map.Decimals}", CultureInfo.InvariantCulture),
-                CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono, 10, labelBrush, 1.0), new Point(4, y - 6));
+                CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono, 10, labelBrush, dpi), new Point(4, y - 6));
         }
-        for (int i = 0; i < cols; i += 2)
+        // Scale labels use the supplied axis values, including decimals, without guessing a conversion.
+        int stride = Math.Max(1, (int)Math.Ceiling((cols - 1) * 60 / Math.Max(1, pw)));
+        for (int i = 0; i < cols; i += stride)
         {
-            dc.DrawText(new FormattedText(_map.XAxis[i].ToString("0", CultureInfo.InvariantCulture),
-                CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono, 10, labelBrush, 1.0), new Point(XAt(i) - 10, h - 18));
+            var tick = new FormattedText(_map.XAxis[i].ToString("G6", CultureInfo.InvariantCulture),
+                CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono, 10, labelBrush, dpi);
+            dc.DrawText(tick, new Point(Math.Clamp(XAt(i) - tick.Width / 2, 0, Math.Max(0, w - tick.Width)), h - 18));
         }
+        string unit = string.IsNullOrWhiteSpace(_map.Unit) ? "" : $" · {_map.Unit}";
+        var axis = new FormattedText($"{_map.XLabel}{unit}", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            mono, 10, labelBrush, dpi) { MaxTextWidth = Math.Max(1, pw), Trimming = TextTrimming.CharacterEllipsis };
+        dc.DrawText(axis, new Point(PadL, 1));
 
         // Stock dashed line
         var stockPen = new Pen(new SolidColorBrush(Color.FromArgb(165, 148, 163, 184)), 1.5)

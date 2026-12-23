@@ -55,7 +55,8 @@ public sealed class SessionLogger
     public void SaveMsl(string path)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("\"Motronic Studio 2.0 (Bosch M3.1 405/7951)\"");
+        string origin = _recorded.Count > 0 && _recorded.All(f => f.SourceTag == "MODEL") ? "MODEL" : "UNVERIFIED";
+        sb.AppendLine($"\"Motronic Studio 2.0 [source={origin}]\"");
         sb.AppendLine("Time\tRPM\tLoad\tAdvance\tAFR\tTargetAFR\tCLT\tTPS\tBatteryV");
         sb.AppendLine("s\tRPM\tms\tdeg\tAFR\tAFR\tC\t%\tV");
         foreach (var f in _recorded)
@@ -83,6 +84,8 @@ public sealed class SessionLogger
         char sep = isMsl ? '\t' : ',';
         int start = isMsl ? 3 : 1;
         DateTime baseTime = DateTime.UtcNow;
+        bool declaredModel = isMsl && lines.Length > 0 && lines[0].Contains("[source=MODEL]", StringComparison.Ordinal);
+        double prior = -1;
 
         for (int i = start; i < lines.Length; i++)
         {
@@ -91,14 +94,27 @@ public sealed class SessionLogger
             string[] p = line.Split(sep);
             if (p.Length < 9) continue;
 
-            double D(int idx) => double.TryParse(p[idx].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : 0;
-            double t = D(0);
+            // Reject missing/invalid values instead of turning them into real-looking zeroes.
+            var values = new double[9];
+            bool valid = true;
+            for (int c = 0; c < values.Length; c++)
+            {
+                if (!double.TryParse(p[c].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out values[c])
+                    || !double.IsFinite(values[c]))
+                { valid = false; break; }
+            }
+            if (!valid || values[0] < 0 || values[0] <= prior) continue;
+            DateTime timestamp;
+            try { timestamp = baseTime.AddSeconds(values[0]); }
+            catch (ArgumentOutOfRangeException) { continue; }
+            prior = values[0];
+            bool model = declaredModel || (!isMsl && p.Length > 9 && p[9] == "MODEL");
             result.Add(new TelemetryFrame(
-                Rpm: D(1), LoadMs: D(2), IgnDeg: D(3), Afr: D(4),
-                TargetAfr: D(5), EctC: D(6), TpsPct: D(7), Vbat: D(8),
+                Rpm: values[1], LoadMs: values[2], IgnDeg: values[3], Afr: values[4],
+                TargetAfr: values[5], EctC: values[6], TpsPct: values[7], Vbat: values[8],
                 TraceRow: 0, TraceCol: 0,
-                SourceTag: p.Length > 9 ? p[9] : "LOG_B",
-                TimestampUtc: baseTime.AddSeconds(t)));
+                SourceTag: model ? "IMPORTED_MODEL" : "IMPORTED",
+                TimestampUtc: timestamp));
         }
         return result;
     }

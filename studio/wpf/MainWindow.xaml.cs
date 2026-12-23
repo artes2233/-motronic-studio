@@ -24,6 +24,18 @@ public partial class MainWindow : Window
     private readonly List<TelemetryFrame> _log = new();
     private List<TelemetryFrame> _logB = new();
     private readonly SessionLogger _logger = new();
+    private bool _showRecordedSession;
+    private IReadOnlyList<TelemetryFrame> DisplayedLog => _showRecordedSession ? _logger.Recorded : _log;
+
+    private void RefreshLogView(bool resetCursor = false)
+    {
+        if (resetCursor)
+        {
+            LogViewer.ResetCursor();
+            LogCursorText.Text = "";
+        }
+        LogViewer.UpdateFrames(DisplayedLog, -1, _logB);
+    }
     private readonly Kw71ReadOnlySource _kw71 = new();
     private bool _draggingSelection;
     private readonly Stack<UndoSnapshot> _undo = new();
@@ -38,20 +50,27 @@ public partial class MainWindow : Window
     private string? _loadedXdfPath;
 
     private CalibrationMap _activeMap;
+    private MapGroupBar<CalibrationMap>? _mapGroups;
     private string _displayMode = "value";
     private bool _running = true;
     private bool _atRunning;
     private bool _readOnlyMode;
-    private bool _ramSynced = true;
     private int _selR0, _selC0, _selR1, _selC1;
     private int _actR, _actC;
     private TelemetryFrame _lastFrame;
     private TextBlock[] _gaugeValues = Array.Empty<TextBlock>();
-    private string _dtcSim = "READ";
+
 
     public MainWindow()
     {
         InitializeComponent();
+        WorkspaceLayout.Attach(this);
+        _mapGroups = new MapGroupBar<CalibrationMap>(MapGroupTabs, GroupMapPicker, MapGroupNote, map =>
+        {
+            // Select the original item. The existing selection handler is the only route that opens it.
+            var item = MapListBox.Items.OfType<ListBoxItem>().FirstOrDefault(x => ReferenceEquals(x.Tag, map));
+            if (item != null) MapListBox.SelectedItem = item;
+        });
         _activeMap = _maps[0];
         InitGauges();
         TryAutoLoadRepoBinAndXdf();
@@ -66,7 +85,6 @@ public partial class MainWindow : Window
         {
             if (_readOnlyMode) return;
             _activeMap.Values[r, c] = v;
-            _ramSynced = false;
             RenderTable();
             Surface3D.UpdateState(_activeMap, _actR, _actC, _lastFrame.TraceRow, _lastFrame.TraceCol);
             Curve2D.UpdateState(_activeMap, _actR, _actC);
@@ -75,15 +93,19 @@ public partial class MainWindow : Window
 
         LogViewer.CursorChanged += idx =>
         {
-            if (idx >= 0 && idx < _log.Count)
+            var frames = DisplayedLog;
+            if (idx >= 0 && idx < frames.Count)
             {
-                var pt = _log[idx];
-                LogCursorText.Text = $"RPM {pt.Rpm:0} · Load {pt.LoadMs:F2} · AFR {pt.Afr:F2} · УОЗ {pt.IgnDeg:F1}°";
+                var pt = frames[idx];
+                var elapsed = Math.Max(0, (pt.TimestampUtc - frames[0].TimestampUtc).TotalSeconds);
+                LogCursorText.Text = $"{pt.SourceTag} · {elapsed:F2} с · RPM {pt.Rpm:0} · Нагрузка {pt.LoadMs:F2} · AFR {pt.Afr:F2} · УОЗ {pt.IgnDeg:F1}°";
             }
         };
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) };
         _timer.Tick += (_, _) => TickSim();
+        _readOnlyMode = SourceCombo.SelectedIndex == 1;
+        UpdateRamBadge();
         _timer.Start();
     }
 
@@ -205,7 +227,6 @@ public partial class MainWindow : Window
             byte[] outBin = (byte[])_loadedBin.Clone();
             XdfBinaryLoader.ApplyMapsToBinary(_maps, outBin);
             File.WriteAllBytes(dlg.FileName, outBin);
-            _ramSynced = true;
             UpdateRamBadge();
             BinStatusText.Text = $"Сохранено: {Path.GetFileName(dlg.FileName)} ({outBin.Length} Б)";
         }
@@ -217,7 +238,7 @@ public partial class MainWindow : Window
 
     private void InitGauges()
     {
-        string[] labels = { "RPM", "НАГРУЗКА", "УОЗ", "AFR (AEM)", "ЦЕЛЬ AFR", "Δ СМЕСЬ", "ДТОЖ", "ДПДЗ", "БОРТСЕТЬ" };
+        string[] labels = { "RPM", "НАГРУЗКА", "УОЗ", "AFR (MODEL)", "ЦЕЛЬ AFR", "Δ СМЕСЬ", "ДТОЖ", "ДПДЗ", "БОРТСЕТЬ" };
         _gaugeValues = new TextBlock[labels.Length];
         for (int i = 0; i < labels.Length; i++)
         {
@@ -238,14 +259,14 @@ public partial class MainWindow : Window
     private void TickSim()
     {
         if (!_running) return;
-        _lastFrame = _plant.Sample(_demoMapsForSim[0], _demoMapsForSim[1], _demoMapsForSim[2]);
-        PlantStateText.Text = $"РХХ {_plant.IacvPct:0}% · Момент {_plant.TorqueNm:0} Н·м · Вент. {(_plant.FanOn ? "ВКЛ" : "выкл")}";
+        _lastFrame = _plant.Sample(_demoMapsForSim[0], _demoMapsForSim[1], _demoMapsForSim[2]) with { SourceTag = "MODEL" };
+        PlantStateText.Text = $"MODEL · РХХ {_plant.IacvPct:0}% · Момент {_plant.TorqueNm:0} Н·м · Вент. {(_plant.FanOn ? "ВКЛ" : "выкл")}";
         _log.Add(_lastFrame);
         if (_log.Count > 240) _log.RemoveAt(0);
         if (_logger.IsRecording)
         {
             _logger.Record(_lastFrame);
-            if (_logger.Count % 5 == 0) LogRecText.Text = $"● Запись: {_logger.Count} кадров";
+            LogRecText.Text = $"● Запись MODEL: {_logger.Count} кадров";
         }
 
         if (_atRunning && _lastFrame.EctC >= ParseDouble(AtMinEctBox.Text, 72))
@@ -275,11 +296,13 @@ public partial class MainWindow : Window
             var snap = _kw71.SendKeepaliveIfDue();
             if (!Equals(snap, _kw71.LastSnapshot)) RenderDtc();
         }
-        if (ViewLog.Visibility == Visibility.Visible) LogViewer.UpdateFrames(_log);
+        if (ViewLog.Visibility == Visibility.Visible && (_logger.IsRecording || !_showRecordedSession))
+            RefreshLogView();
     }
 
     private void RenderMapList()
     {
+        if (MapListBox == null || _activeMap == null) return;
         string q = (SearchBox?.Text ?? "").Trim().ToLowerInvariant();
         MapListBox.Items.Clear();
         foreach (var m in _maps.Where(x => q.Length == 0 || x.Name.ToLowerInvariant().Contains(q) || x.Group.ToLowerInvariant().Contains(q)))
@@ -295,6 +318,8 @@ public partial class MainWindow : Window
             MapListBox.Items.Add(item);
             if (m == _activeMap) MapListBox.SelectedItem = item;
         }
+        _mapGroups?.Refresh(_loadedXdfPath != null, MapListBox.Items.OfType<ListBoxItem>().Select(x => x.Tag)
+            .OfType<CalibrationMap>().Select(m => new MapChoice<CalibrationMap>(m, m.Name, m.Group?.Trim() ?? "")), _activeMap);
     }
 
     private void RenderTable()
@@ -416,7 +441,7 @@ public partial class MainWindow : Window
     {
         var b = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(19, 25, 34)),
+            Background = (Brush)FindResource("Panel2Brush"),
             BorderBrush = (Brush)FindResource("BorderBrush"),
             BorderThickness = new Thickness(0.5),
             Child = new TextBlock
@@ -451,16 +476,15 @@ public partial class MainWindow : Window
         for (int r = r0; r <= r1; r++)
             for (int c = c0; c <= c1; c++)
                 _activeMap.Values[r, c] = Math.Round(Math.Clamp(fn(_activeMap.Values[r, c]), _activeMap.Min, _activeMap.Max), _activeMap.Decimals);
-        _ramSynced = false;
         RenderMapList();
         RenderTable();
     }
 
     private void UpdateRamBadge()
     {
-        if (_readOnlyMode) { RamSyncBtn.Content = "KW71 · Только чтение"; return; }
+        if (RamSyncBtn == null) return;
         int total = _maps.Sum(m => m.CountModified());
-        RamSyncBtn.Content = total == 0 ? "ОЗУ = Сток" : _ramSynced ? $"ОЗУ синхр. ({total}Δ)" : $"Применить ({total}Δ)";
+        RamSyncBtn.Content = _readOnlyMode ? "Только чтение" : $"Черновик: {total}Δ";
     }
 
     private void RenderDiff()
@@ -482,14 +506,10 @@ public partial class MainWindow : Window
         DiffSummaryText.Text = $"{rows.Count} изменённых ячеек";
     }
 
+    // This view is scoped to the running engine. A separate reader or the model is not its DTC receipt.
     private void RenderDtc()
     {
-        DtcStatusText.Text = _dtcSim switch
-        {
-            "READ" => "Статус: READ\nПример кадра KW71: 08 0D FC 1A 24 00 00 01 03\nКод 0x1A (26) — демонстрационная запись.",
-            "VERIFIED_EMPTY" => "Статус: VERIFIED_EMPTY\nПамять неисправностей чиста (подтверждено ответом 0xFC/0x03).",
-            _ => "Статус: UNAVAILABLE\nНет квалифицированного события от хоста."
-        };
+        DtcStatusText.Text = "UNAVAILABLE · память неисправностей не прочитана.\nНет подтверждённого ответа текущего сеанса двигателя; это не означает, что ошибок нет.";
     }
 
     private void Tab_Click(object sender, RoutedEventArgs e)
@@ -499,21 +519,18 @@ public partial class MainWindow : Window
         ViewLog.Visibility = tag == "1" ? Visibility.Visible : Visibility.Collapsed;
         ViewDiag.Visibility = tag == "2" ? Visibility.Visible : Visibility.Collapsed;
         ViewDiff.Visibility = tag == "3" ? Visibility.Visible : Visibility.Collapsed;
+        if (tag == "1") RefreshLogView();
         if (tag == "3") RenderDiff();
     }
 
     private void SourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        _readOnlyMode = SourceCombo.SelectedIndex == 1;
+        if (sender is not ComboBox combo) return;
+        _readOnlyMode = combo.SelectedIndex == 1;
         UpdateRamBadge();
     }
 
-    private void RamSyncBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (_readOnlyMode) return;
-        _ramSynced = true;
-        UpdateRamBadge();
-    }
+    private void RamSyncBtn_Click(object sender, RoutedEventArgs e) => UpdateRamBadge();
 
     private void PlayPauseBtn_Click(object sender, RoutedEventArgs e)
     {
@@ -525,9 +542,11 @@ public partial class MainWindow : Window
 
     private void MapListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (MapListBox == null || _activeMap == null || CalTableGrid == null) return;
         if (MapListBox.SelectedItem is ListBoxItem li && li.Tag is CalibrationMap m && m != _activeMap)
         {
             _activeMap = m;
+            _mapGroups?.Highlight(m);
             _actR = 0; _actC = 0; _selR0 = 0; _selC0 = 0; _selR1 = 0; _selC1 = 0;
             RenderTable();
         }
@@ -562,7 +581,7 @@ public partial class MainWindow : Window
             for (int c = c0 + 1; c < c1; c++)
                 _activeMap.Values[r, c] = Math.Round(a + (b - a) * (c - c0) / (c1 - c0), _activeMap.Decimals);
         }
-        _ramSynced = false; RenderTable();
+        RenderTable();
     }
 
     private void InterpV_Click(object sender, RoutedEventArgs e)
@@ -578,7 +597,7 @@ public partial class MainWindow : Window
             for (int r = r0 + 1; r < r1; r++)
                 _activeMap.Values[r, c] = Math.Round(a + (b - a) * (r - r0) / (r1 - r0), _activeMap.Decimals);
         }
-        _ramSynced = false; RenderTable();
+        RenderTable();
     }
 
     private void Smooth_Click(object sender, RoutedEventArgs e)
@@ -598,7 +617,7 @@ public partial class MainWindow : Window
                 if (c < _activeMap.Cols - 1) { sum += src[r, c + 1]; w++; }
                 _activeMap.Values[r, c] = Math.Round(sum / w, _activeMap.Decimals);
             }
-        _ramSynced = false; RenderTable();
+        RenderTable();
     }
 
     private void Undo_Click(object sender, RoutedEventArgs e)
@@ -663,7 +682,7 @@ public partial class MainWindow : Window
                     fuel.Values[r, c] = Math.Round(Math.Clamp(fuel.Values[r, c] * (1 + errPct / 100.0 * gain), fuel.Min, fuel.Max), fuel.Decimals);
                     _atErrSum[r, c] *= (1 - gain);
                 }
-        _ramSynced = false; RenderMapList(); RenderTable();
+        RenderMapList(); RenderTable();
     }
 
     private void AtClear_Click(object sender, RoutedEventArgs e)
@@ -671,12 +690,6 @@ public partial class MainWindow : Window
         Array.Clear(_atHits); Array.Clear(_atErrSum);
         AtStatsText.Text = "Накоплено попаданий: 0";
         RenderTable();
-    }
-
-    private void DtcSim_Click(object sender, RoutedEventArgs e)
-    {
-        _dtcSim = ((Button)sender).Tag?.ToString() ?? "READ";
-        RenderDtc();
     }
 
     private void ExportJson_Click(object sender, RoutedEventArgs e)
@@ -699,13 +712,13 @@ public partial class MainWindow : Window
     private void ResetAll_Click(object sender, RoutedEventArgs e)
     {
         foreach (var m in _maps) m.ResetToStock();
-        _ramSynced = true;
         RenderMapList(); RenderTable(); RenderDiff();
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.FocusedElement is TextBox || ViewTune.Visibility != Visibility.Visible) return;
+        if (Keyboard.FocusedElement is TextBox or GridSplitter || MapGroupTabs.IsKeyboardFocusWithin ||
+            GroupMapPicker.IsKeyboardFocusWithin || GroupMapPicker.IsDropDownOpen || ViewTune.Visibility != Visibility.Visible) return;
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             if (e.Key == Key.Z) { Undo_Click(sender, e); e.Handled = true; }
@@ -739,8 +752,51 @@ public partial class MainWindow : Window
         IgnBtn.Content = _plant.Ignition ? "Зажигание: ВКЛ" : "Зажигание: ВЫКЛ";
     }
 
-    private void Starter_Down(object sender, MouseButtonEventArgs e) => _plant.Starter = true;
-    private void Starter_Up(object sender, MouseButtonEventArgs e) => _plant.Starter = false;
+    // Model-only momentary control: a lost pointer or inactive window must release it.
+    private bool _starterReleaseHooksBound;
+
+    private void BindStarterReleaseHooks()
+    {
+        if (_starterReleaseHooksBound) return;
+        _starterReleaseHooksBound = true;
+        StarterBtn.LostMouseCapture += (_, _) =>
+        {
+            if (!StarterBtn.IsMouseCaptured) StopStarterHold();
+        };
+        StarterBtn.IsEnabledChanged += (_, _) =>
+        {
+            if (!StarterBtn.IsEnabled) StopStarterHold();
+        };
+        StarterBtn.IsVisibleChanged += (_, _) =>
+        {
+            if (!StarterBtn.IsVisible) StopStarterHold();
+        };
+        StarterBtn.Unloaded += (_, _) => StopStarterHold();
+        Deactivated += (_, _) => StopStarterHold();
+        Closed += (_, _) => StopStarterHold();
+    }
+
+    private void StopStarterHold()
+    {
+        _plant.Starter = false;
+        if (StarterBtn.IsMouseCaptured) StarterBtn.ReleaseMouseCapture();
+    }
+
+    private void Starter_Down(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        BindStarterReleaseHooks();
+        _plant.Starter = StarterBtn.IsEnabled && StarterBtn.IsVisible
+            && IsActive && e.LeftButton == MouseButtonState.Pressed
+            && StarterBtn.CaptureMouse() && StarterBtn.IsMouseCaptured;
+        if (!_plant.Starter) StopStarterHold();
+    }
+
+    private void Starter_Up(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        StopStarterHold();
+    }
 
     private void ColdStart_Click(object sender, RoutedEventArgs e)
     {
@@ -770,49 +826,94 @@ public partial class MainWindow : Window
         if (!_logger.IsRecording)
         {
             _logger.Start();
-            RecLogBtn.Content = "■ Остановить запись";
-            LogRecText.Text = "● Запись: 0 кадров";
+            _showRecordedSession = true;
+            LogViewModeBtn.IsEnabled = true;
+            LogViewModeBtn.Content = "Показать текущие кадры MODEL";
+            RecLogBtn.Content = "■ Остановить запись MODEL";
+            LogRecText.Text = "● Запись MODEL: 0 кадров";
         }
         else
         {
             _logger.Stop();
-            RecLogBtn.Content = "● Начать запись сеанса";
-            LogRecText.Text = $"Записано: {_logger.Count} кадров";
+            RecLogBtn.Content = "● Начать запись MODEL";
+            LogRecText.Text = $"Запись MODEL завершена: {_logger.Count} кадров";
         }
+        RefreshLogView(resetCursor: true);
+    }
+
+    private void LogViewMode_Click(object sender, RoutedEventArgs e)
+    {
+        _showRecordedSession = !_showRecordedSession;
+        LogViewModeBtn.Content = _showRecordedSession ? "Показать текущие кадры MODEL" : "Показать запись MODEL";
+        LogRecText.Text = _showRecordedSession
+            ? $"Просмотр записи MODEL: {_logger.Count} кадров"
+            : $"Текущие кадры MODEL: {_log.Count} (до 240); экспорт сохраняет запись";
+        RefreshLogView(resetCursor: true);
     }
 
     private void SaveCsv_Click(object sender, RoutedEventArgs e)
     {
         if (_logger.Count == 0) { MessageBox.Show("Сначала запиши сеанс.", "Пустой лог"); return; }
-        var dlg = new SaveFileDialog { FileName = "motronic_session.csv", Filter = "CSV (*.csv)|*.csv" };
+        var dlg = new SaveFileDialog { FileName = "motronic_model_session.csv", Filter = "CSV (*.csv)|*.csv" };
         if (dlg.ShowDialog() != true) return;
-        _logger.SaveCsv(dlg.FileName);
-        LogRecText.Text = $"Сохранено CSV: {_logger.Count} кадров";
+        try
+        {
+            _logger.SaveCsv(dlg.FileName);
+            LogRecText.Text = $"MODEL · CSV сохранён: {_logger.Count} кадров";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogRecText.Text = "CSV не сохранён.";
+            MessageBox.Show(ex.Message, "Ошибка сохранения CSV", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void SaveMsl_Click(object sender, RoutedEventArgs e)
     {
         if (_logger.Count == 0) { MessageBox.Show("Сначала запиши сеанс.", "Пустой лог"); return; }
-        var dlg = new SaveFileDialog { FileName = "motronic_session.msl", Filter = "MegaLogViewer MSL (*.msl)|*.msl" };
+        var dlg = new SaveFileDialog { FileName = "motronic_model_session.msl", Filter = "MegaLogViewer MSL (*.msl)|*.msl" };
         if (dlg.ShowDialog() != true) return;
-        _logger.SaveMsl(dlg.FileName);
-        LogRecText.Text = $"Сохранено MSL: {_logger.Count} кадров";
+        try
+        {
+            _logger.SaveMsl(dlg.FileName);
+            LogRecText.Text = $"MODEL · MSL сохранён: {_logger.Count} кадров";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogRecText.Text = "MSL не сохранён.";
+            MessageBox.Show(ex.Message, "Ошибка сохранения MSL", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void OpenLogB_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new OpenFileDialog { Filter = "Logs (*.csv;*.msl)|*.csv;*.msl|All files (*.*)|*.*" };
         if (dlg.ShowDialog() != true) return;
-        _logB = SessionLogger.LoadCsvOrMsl(dlg.FileName);
-        LogViewer.UpdateFrames(_log, -1, _logB);
-        LogRecText.Text = $"Лог B загружен: {_logB.Count} кадров (пунктир)";
+        try
+        {
+            var candidate = SessionLogger.LoadCsvOrMsl(dlg.FileName);
+            if (candidate.Count == 0)
+            {
+                LogRecText.Text = "Лог B не загружен: нет корректных кадров.";
+                return;
+            }
+            _logB = candidate;
+            RefreshLogView(resetCursor: true);
+            LogRecText.Text = $"Импорт B: {_logB.Count} кадров (пунктир, отдельно от MODEL)";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            LogRecText.Text = "Лог B не загружен.";
+            MessageBox.Show(ex.Message, "Ошибка чтения лога", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void ClearLogB_Click(object sender, RoutedEventArgs e)
     {
         _logB.Clear();
         LogViewer.ClearCompare();
-        LogRecText.Text = "Лог B очищен";
+        RefreshLogView(resetCursor: true);
+        LogRecText.Text = "Импорт B очищен";
     }
 
 
@@ -849,7 +950,7 @@ public partial class MainWindow : Window
         string mask = Path.Combine(dir, "mask.bin");
         var snap = _kw71.ConnectWorker(dlg.FileName, rom, mask);
         Kw71IdText.Text = _kw71.IdSummary + "\nKeepalive: 900 мс (активен при IsConnected)";
-        DtcStatusText.Text = $"Статус: {snap.Status}\nСеанс: {snap.SessionId} (epoch {snap.DiagnosticEpoch})\nКадр: {snap.RawFrameHex}\n{snap.Detail}";
+        RenderDtc();
     }
 
     private void DisconnectKw71_Click(object sender, RoutedEventArgs e)

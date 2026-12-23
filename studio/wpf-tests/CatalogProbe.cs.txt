@@ -1,0 +1,32 @@
+// Test names are synthetic labels. No calibration, firmware, protocol or measured values.
+using System;
+using System.Linq;
+namespace MotronicStudio.Wpf;
+internal static class CatalogProbe
+{
+    public static int Main()
+    {
+        var a = new object(); var b = new object(); var c = new object(); var d = new object();
+        var choices = new[] { new MapChoice<object>(a, "Same name", "Group A"), new(b, "Same name", "Group B"),
+            new(c, "Other", "group a"), new(d, "No assigned group", "") };
+        var s = new MapGroupIndex<object>(); int checks=0;
+        void Check(bool ok,string what) { if(!ok) throw new Exception(what); checks++; Console.WriteLine("OK "+what); }
+        s.Replace(choices); Check(s.Groups.SequenceEqual(new[]{"Group A","Group B",""}),"existing groups in source order; no duplicate case variants");
+        Check(s.Choices.Count()==4,"all real items included");
+        s.PickGroup("Group A"); Check(s.Choices.Select(x=>x.Item).SequenceEqual(new[]{a,c}),"filter only selected group");
+        Check(s.FindChoice(b)==null,"duplicate display names do not select a different map");
+        s.Follow(b); Check(s.Group=="Group B" && ReferenceEquals(s.FindChoice(b)?.Item,b),"side selection changes active group by object identity");
+        s.PickGroup(""); Check(ReferenceEquals(s.Choices.Single().Item,d),"ungrouped real entry is selectable");
+        s.PickGroup("invented"); Check(s.Group=="","unknown group not created");
+        s.PickGroup(null); s.Follow(a); Check(s.Group==null,"all groups stays selected while following an item");
+        s.PickGroup("Group A"); s.Replace(choices.Skip(1).Take(1)); Check(s.Group==null && s.Choices.Count()==1,"existing text search removes excluded groups; no stale entry");
+        s.Follow(a); Check(s.FindChoice(a)==null,"filtered active is not offered under another identity");
+        s.Replace(Array.Empty<MapChoice<object>>()); Check(!s.Groups.Any()&&!s.Choices.Any(),"empty source/search has no map or synthetic group");
+        s.Replace(choices.Reverse()); Check(ReferenceEquals(s.Choices.Last().Item,a),"source ordering preserved");
+        var u=new object(); s.Replace(new[]{new MapChoice<object>(u,"Same name","Group A")});
+        Check(s.FindChoice(a)==null && ReferenceEquals(s.FindChoice(u)?.Item,u),"new catalogue with identical text does not reuse stale map");
+        Check(MapGroupIndex<object>.SameRow(choices[0],new MapChoice<object>(a,"Same name","Group A")),"repaint preserves the same binding even for fresh descriptors");
+        Check(!MapGroupIndex<object>.SameRow(choices[0],new MapChoice<object>(u,"Same name","Group A")),"matching display text cannot preserve a replaced object");
+        Console.WriteLine($"PASS {checks} portable catalog cases"); return 0;
+    }
+}
