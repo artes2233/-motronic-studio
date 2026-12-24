@@ -263,6 +263,7 @@ public partial class MainWindow : Window
             _bootwinCts?.Cancel();
             _bootwinCts?.Dispose();
             _bootwinCts = null;
+            _aem.Dispose();
             _bootwin.Dispose();
             _worker34.Dispose();
             _namedPreviewHistory = null;
@@ -2279,6 +2280,9 @@ public partial class MainWindow : Window
 
     private readonly MotronicStudio.Wpf.Services.Worker12All34JobsBridge _worker34 = new();
     private readonly MotronicStudio.Wpf.Services.BootwinZeroCalClient _bootwin = new();
+    private readonly MotronicStudio.Wpf.Services.AemWidebandClient _aem = new();
+    private readonly MotronicStudio.Wpf.Services.DisFaultJournal _faultJournal = new();
+    private bool _aemWired;
     private CancellationTokenSource? _virtualLoopCts;
     private MotronicStudio.Wpf.Services.Worker12All34JobsBridge.Virtual7951Frame? _lastVirtualFrame;
     private bool _hasVirtualFrame;
@@ -2377,7 +2381,7 @@ public partial class MainWindow : Window
             _gaugeValues[0].Text = $"{vf.Rpm:0}";
             _gaugeValues[1].Text = vf.Rpm > 50 ? $"{loadMs:F2} мс" : "—";
             _gaugeValues[2].Text = double.IsFinite(ignVal) ? $"{ignVal:F1}°" : "—";
-            _gaugeValues[3].Text = double.IsFinite(vf.Afr) ? $"{vf.Afr:F2}" : "—";
+            _gaugeValues[3].Text = (_aem.IsOpen && _aem.LastAfr is double aemAfr) ? $"{aemAfr:F2}" : (double.IsFinite(vf.Afr) ? $"{vf.Afr:F2}" : "—");
             _gaugeValues[4].Text = "—";
             _gaugeValues[5].Text = "—";
             _gaugeValues[6].Text = double.IsFinite(vf.EctC) ? $"{vf.EctC:0}°C" : "—";
@@ -2526,6 +2530,67 @@ public partial class MainWindow : Window
             return;
         }
         DtcStatusText.Text = "UNAVAILABLE · нет активного кадра для стоп-кадра.";
+    }
+
+    private void ToggleAemWideband_Click(object sender, RoutedEventArgs e)
+    {
+        if (_aem.IsOpen)
+        {
+            _aem.Close();
+            AemToggleBtn.Content = "ШДК AEM";
+            Kw71IdText.Text = "AEM 30-0300 отключён.";
+            return;
+        }
+        try
+        {
+            string? port = AemPortCombo.SelectedItem?.ToString();
+            if (string.IsNullOrWhiteSpace(port) || port.Contains("не найден", StringComparison.OrdinalIgnoreCase))
+            {
+                Kw71IdText.Text = "AEM 30-0300 · выбери отдельный COM-порт.";
+                return;
+            }
+            if (!_aemWired)
+            {
+                _aemWired = true;
+                _aem.SampleReceived += (afr, _) => _ = Dispatcher.BeginInvoke(() =>
+                {
+                    if (_gaugeValues.Length >= 4) _gaugeValues[3].Text = $"{afr:F2}";
+                    Kw71IdText.Text = $"AEM 30-0300 LIVE ({_aem.PortName}): {afr:F2} AFR (λ {afr / 14.7:F3})";
+                });
+            }
+            _aem.Open(port, 9600);
+            AemToggleBtn.Content = "AEM: ВКЛ";
+            Kw71IdText.Text = $"AEM 30-0300 открыт ({port} @ 9600), ожидание AFR...";
+            _faultJournal.Add("AEM_30_0300", "OPEN", port);
+        }
+        catch (Exception ex)
+        {
+            Kw71IdText.Text = $"AEM 30-0300 UNAVAILABLE · {ex.Message}";
+        }
+    }
+
+    private async void RunDisShortTest_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!EnsureWorker34Started()) return;
+            string[] coreJobs = { "01", "07", "18", "19", "20", "21", "22", "23", "24", "25" };
+            JobStatusHeader.Text = "RUNNING · короткий тест DIS (10 ключевых заданий)...";
+            var rows = new List<LiveJobGridRow>(coreJobs.Length);
+            foreach (var id in coreJobs)
+            {
+                var r = await _worker34.RunJobAsync(id);
+                rows.Add(new LiveJobGridRow($"{r.Id} {r.Name}", r.Status, r.RawLine, "DIS Short Test"));
+                _faultJournal.Add($"{r.Id} {r.Name}", r.Status, r.RawLine);
+            }
+            JobStatusGrid.ItemsSource = rows;
+            JobStatusHeader.Text = $"DIS SHORT TEST · выполнено {rows.Count}/10 заданий";
+            DtcStatusText.Text = _faultJournal.FormatRecent(6);
+        }
+        catch (Exception ex)
+        {
+            DtcStatusText.Text = $"DIS SHORT TEST UNAVAILABLE · {ex.Message}";
+        }
     }
 
     private async void ClearDtc34_Click(object sender, RoutedEventArgs e)
@@ -2684,6 +2749,8 @@ public partial class MainWindow : Window
     {
         _bootwinCts?.Cancel();
         StopVirtualLoop();
+        _aem.Close();
+        if (AemToggleBtn is not null) AemToggleBtn.Content = "ШДК AEM";
         _kw71.Disconnect();
         _worker34.Stop();
         _bootwin.Close();

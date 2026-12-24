@@ -621,7 +621,8 @@
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button Content="Обновить порты" Style="{StaticResource DarkBtn}" Margin="0,0,6,6" Click="RefreshPorts_Click"/>
                                         <Button Content="Подключить" Style="{StaticResource DarkBtn}" Margin="0,0,6,6" Click="ConnectKw71Worker_Click"/>
-                                        <Button Content="Отключить" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="DisconnectKw71_Click"/>
+                                        <Button Content="Отключить" Style="{StaticResource DarkBtn}" Margin="0,0,6,6" Click="DisconnectKw71_Click"/>
+                                        <Button x:Name="AemToggleBtn" Content="ШДК AEM" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="ToggleAemWideband_Click"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -710,7 +711,8 @@
                                     <Button Content="Опрос всех 34 (12 MHz)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="RunAll34Jobs_Click"/>
                                     <Button Content="Стоп (rpm=0)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="StopVirtualEngine_Click"/>
                                     <Button Content="Очистить ошибки (0x05)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="ClearDtc34_Click"/>
-                                    <Button Content="Стоп-кадр (FREEZE)" Style="{StaticResource DarkBtn}" Margin="0,0,10,4" Click="FreezeFrameSnapshot_Click"/>
+                                    <Button Content="Стоп-кадр (FREEZE)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="FreezeFrameSnapshot_Click"/>
+                                    <Button Content="Короткий тест DIS" Style="{StaticResource DarkBtn}" Margin="0,0,10,4" Click="RunDisShortTest_Click"/>
                                     <TextBlock x:Name="JobStatusHeader" Text="UNAVAILABLE · источник результатов не подключён." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center"/>
                                 </WrapPanel>
                                 <DataGrid x:Name="JobStatusGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="340"
