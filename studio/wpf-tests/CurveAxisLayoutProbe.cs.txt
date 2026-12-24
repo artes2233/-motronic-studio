@@ -408,6 +408,19 @@ internal static class Program
         var exactLabels = CurveAxisLayout.Create(new[] { .011, .012 }, 2, true);
         Check(exactLabels.UsesCatalogValues && exactLabels.LabelAt(0) != exactLabels.LabelAt(1),
             "small distinct axis labels do not round to the same text");
+        var gestureMap = NeutralMap("no-op history");
+        var gestureHistory = new LocalDraftHistory();
+        bool gesture = false;
+        Check(!gestureHistory.TryEditCell(gestureMap, 0, 0, 1, ref gesture) &&
+            !gesture && !gestureHistory.CanUndo, "same-value click consumes no history");
+        Check(gestureHistory.TryEditCell(gestureMap, 0, 0, 2, ref gesture) &&
+            gestureHistory.TryEditCell(gestureMap, 0, 0, 3, ref gesture) &&
+            gestureHistory.TryUndo(new[] { gestureMap }) && gestureMap.Values[0, 0] == 1 &&
+            !gestureHistory.CanUndo, "multiple movements are one undo");
+        gesture = false;
+        Check(!gestureHistory.TryEditCell(gestureMap, 0, 0, 1, ref gesture) && !gesture &&
+            gestureHistory.TryRedo(new[] { gestureMap }) && gestureMap.Values[0, 0] == 3,
+            "same-value gesture after undo does not destroy redo");
         var first = NeutralMap("same-name"); var second = NeutralMap("same-name");
         var history = new LocalDraftHistory();
         history.Push(first);
@@ -436,9 +449,21 @@ internal static class Program
             "replacement object with same identity label cannot restore other catalog");
         history.Clear();
         first.Values[0, 0] = 1.00000001;
+        Check(first.IsCellModified(0, 0) && first.CountModified() == 1 &&
+            CalibrationMap.FormatLocalDelta(first.Values[0, 0], 1, 2) == "+1E-8" &&
+            CalibrationMap.FormatLocalDelta(1, first.Values[0, 0], 2) == "−1E-8",
+            "one sub-display-precision change remains visible to diff, curve and rollback");
+        Check(CalibrationMap.FormatLocalDelta(1.25, 1, 2) == "+0.25" &&
+            CalibrationMap.FormatLocalDelta(1, 1, 2) == "0" &&
+            CalibrationMap.LocalRelativePercent(.00002, .00001) == 100 &&
+            double.IsNaN(CalibrationMap.LocalRelativePercent(1, 0)),
+            "display precision kept; small nonzero baseline valid, zero baseline undefined");
         Check(LocalDraftHistory.HasDifferences(first) && history.TryResetToStock(new[] { first }) &&
             history.TryUndo(new[] { first }) && first.Values[0, 0] == 1.00000001,
             "sub-display precision local values survive reset undo exactly");
+        Check(first.CountModified() == 1 && history.TryRedo(new[] { first }) &&
+            first.CountModified() == 0 && !first.IsCellModified(0, 0),
+            "redo grouped reset removes the same difference counted by the UI");
         history.Clear();
         Check(!history.CanUndo && !history.CanRedo, "catalog replacement clears history");
         CheckLocalDraftDocument();

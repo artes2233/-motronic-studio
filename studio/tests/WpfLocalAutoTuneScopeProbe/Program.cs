@@ -67,4 +67,26 @@ Check(LocalModelAutoTuneRows.Build(true, hits, before, new double[1,1]).Count ==
 Check(LocalModelAutoTuneRows.Build(true, new int[2,2], before, current).Count == 1, "collection clear keeps factual last-package comparison");
 Check(LocalModelAutoTuneRows.Build(true, new int[2,2], null, before).Count == 0, "rollback/owner reset leaves no fabricated cells");
 Check(hits[0,0] == 2 && current[0,1] == 6 && before[0,1] == 5, "presentation is non-mutating");
+// Exercise the same production input and undo decisions used by the Apply button.
+var edits = new LocalModelAutoTuneScope();
+edits.Begin(a); edits.TryAcceptSample(a, true);
+double[,] start = { { 10, 20 } }, changed = { { 10, 21 } };
+Check(!edits.TryNoteChangedBatch(a, null, start) && !edits.TryNoteChangedBatch(a, start, (double[,])start.Clone()) &&
+      edits.AppliedBatches == 0 && !edits.CanRollback(a), "empty or unchanged first apply is not an undoable package");
+Check(edits.TryNoteChangedBatch(a, start, changed) && edits.AppliedBatches == 1 && edits.CanRollback(a),
+      "actual finite change produces a single undoable package");
+Check(!edits.TryNoteChangedBatch(a, (double[,])changed.Clone(), changed) && !edits.TryNoteChangedBatch(b, start, changed) &&
+      !edits.TryNoteChangedBatch(a, new double[1, 1], changed) && edits.AppliedBatches == 1 && edits.CanRollback(a),
+      "no-op and invalid proposals leave the actual package available for undo");
+edits.NoteRollback(a);
+Check(edits.RolledBackBatches == 1 && !edits.CanRollback(a), "the one actual package is undoable once");
+foreach (var (h, g) in new[] { ("", "35"), ("oops","35"), ("0","35"), ("2.5","35"), ("2147483648","35"),
+                                 ("4",""), ("4","no"), ("4","NaN"), ("4","Infinity"), ("4","4.9"), ("4","100.1") })
+    Check(!LocalModelAutoTuneScope.TryParseApplyInputs(h, g, out _, out _), "no silent input default or clamp: " + h + "/" + g);
+foreach (var (h, g, expected) in new[] { ("1","5",5d), ("4","35,5",35.5d), ("4","35.5",35.5d), ("8","100",100d) })
+    Check(LocalModelAutoTuneScope.TryParseApplyInputs(h, g, out int n, out double gain) &&
+          n == int.Parse(h) && gain == expected, "valid localized inputs and closed bounds: " + h + "/" + g);
+Check(!LocalModelAutoTuneScope.TryParseFinite("", out _) && !LocalModelAutoTuneScope.TryParseFinite("NaN", out _) &&
+      LocalModelAutoTuneScope.TryParseFinite("-12,5", out double ect) && ect == -12.5,
+      "blank or nonfinite coolant threshold must not silently enable collection; decimal comma accepted");
 Console.WriteLine($"PASS WPF Local MODEL AutoTune lifecycle and table: {checks} neutral checks; no engine/device or adjustment calculations.");

@@ -178,11 +178,13 @@ public partial class MainWindow : Window
         Closing += (_, e) => { if (!ConfirmReplaceLocalDraft()) e.Cancel = true; };
         Closed += (_, _) => _kw71.Dispose();
 
-        Curve2D.DragStarted += PushUndo;
+        bool curveGestureSaved = false;
+        Curve2D.DragStarted += () => curveGestureSaved = false;
         Curve2D.PointChanged += (r, c, v) =>
         {
-            if (_readOnlyMode) return;
-            _activeMap.Values[r, c] = v;
+            if (_readOnlyMode || !_hasVisibleMap ||
+                !_draftHistory.TryEditCell(_activeMap, r, c, v, ref curveGestureSaved)) return;
+            RefreshDraftHistoryButtons();
             RenderTable();
             RefreshSurfaceTrace();
             Curve2D.UpdateState(_activeMap, _actR, _actC);
@@ -196,7 +198,7 @@ public partial class MainWindow : Window
             {
                 var pt = frames[idx];
                 var elapsed = LogTimeline.Elapsed(frames, idx);
-                LogCursorText.Text = $"{LogViewPresentation.Label(LogViewer.AOrigin)} · {elapsed:F2} с · RPM {pt.Rpm:0} · Нагрузка {pt.LoadMs:F2} · AFR {pt.Afr:F2} · УОЗ {pt.IgnDeg:F1}°";
+                LogCursorText.Text = $"{LogViewPresentation.Label(LogViewer.AOrigin)} · {elapsed:F2} с · RPM {pt.Rpm:0} · Нагрузка {LogObservation.Text(pt, pt.LoadMs, "F2")} · AFR {LogObservation.Text(pt, pt.Afr, "F2")} · УОЗ {LogObservation.Text(pt, pt.IgnDeg, "F1", "°")}";
             }
             else LogCursorText.Text = "";
         };
@@ -548,7 +550,7 @@ public partial class MainWindow : Window
             else RefreshLogPresentation();
         }
 
-        if (_atScope.IsCollecting && _lastFrame.EctC >= ParseDouble(AtMinEctBox.Text, 72))
+        if (_atScope.IsCollecting && LocalModelAutoTuneScope.TryParseFinite(AtMinEctBox.Text, out double minEct) && _lastFrame.EctC >= minEct)
         {
             int r = _lastFrame.TraceRow, c = _lastFrame.TraceCol;
             // Off/invalid model samples have no usable combustion observation or trace.
@@ -691,8 +693,7 @@ public partial class MainWindow : Window
     {
         if (_displayMode != "delta")
             return value.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
-        double d = value - stock;
-        return Math.Abs(d) < 1e-4 ? "0" : (d > 0 ? "+" : "") + d.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
+        return CalibrationMap.FormatLocalDelta(value, stock, _activeMap.Decimals);
     }
 
     private void RenderTable(bool revealActiveCell = false)
@@ -784,7 +785,7 @@ public partial class MainWindow : Window
 
                 if (_displayMode == "delta")
                 {
-                    bg = Math.Abs(d) < 1e-4 ? Color.FromRgb(21, 28, 37) : d > 0 ? Color.FromRgb(145, 92, 18) : Color.FromRgb(28, 98, 138);
+                    bg = !_activeMap.IsCellModified(r, c) ? Color.FromRgb(21, 28, 37) : d > 0 ? Color.FromRgb(145, 92, 18) : Color.FromRgb(28, 98, 138);
                 }
 
                 bool sel = r >= r0 && r <= r1 && c >= c0 && c <= c1;
@@ -841,7 +842,7 @@ public partial class MainWindow : Window
 
         double av = _activeMap.Values[_actR, _actC], sv = _activeMap.Stock[_actR, _actC];
         string point = _activeMap.Is1D ? xAxis.LabelAt(_actC) : $"{yAxis.LabelAt(_actR)}×{xAxis.LabelAt(_actC)}";
-        SelectionInfo.Text = $"[{point}] = {av.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)} (исходное {sv.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)}, Δ {(av - sv):+0.##;-0.##;0}) · X: {xCaption}" +
+        SelectionInfo.Text = $"[{point}] = {av.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)} (исходное {sv.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)}, Δ {CalibrationMap.FormatLocalDelta(av, sv, _activeMap.Decimals)}) · X: {xCaption}" +
             (_activeMap.Is1D ? "" : $" · Y: {yCaption}");
         UpdatePinnedMapHeaders();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdatePinnedMapHeaders));
@@ -917,22 +918,18 @@ public partial class MainWindow : Window
         RedoBtn.ToolTip = "Повторить правку локальной карты (Ctrl+Y)";
     }
 
-    private void PushUndo()
-    {
-        if (_readOnlyMode || !_hasVisibleMap) return;
-        _draftHistory.Push(_activeMap);
-        RefreshDraftHistoryButtons();
-    }
-
     private void ApplyOp(Func<double, double> fn)
     {
-        if (_readOnlyMode) return;
-        PushUndo();
+        if (_readOnlyMode || !_hasVisibleMap) return;
+        bool saved = false;
         int r0 = Math.Min(_selR0, _selR1), r1 = Math.Max(_selR0, _selR1);
         int c0 = Math.Min(_selC0, _selC1), c1 = Math.Max(_selC0, _selC1);
         for (int r = r0; r <= r1; r++)
             for (int c = c0; c <= c1; c++)
-                _activeMap.Values[r, c] = Math.Round(Math.Clamp(fn(_activeMap.Values[r, c]), _activeMap.Min, _activeMap.Max), _activeMap.Decimals);
+                _draftHistory.TryEditCell(_activeMap, r, c,
+                    Math.Round(Math.Clamp(fn(_activeMap.Values[r, c]), _activeMap.Min, _activeMap.Max), _activeMap.Decimals), ref saved);
+        if (!saved) return;
+        RefreshDraftHistoryButtons();
         RenderMapList();
         RenderTable();
     }
@@ -957,10 +954,10 @@ public partial class MainWindow : Window
                 for (int c = 0; c < m.Cols; c++)
                 {
                     double s = m.Stock[r, c], v = m.Values[r, c];
-                    if (Math.Abs(v - s) > 1e-4)
+                    if (m.IsCellModified(r, c))
                     {
                         double d = v - s;
-                        double pct = Math.Abs(s) > 1e-4 ? d / s * 100 : double.NaN; // Undefined relative delta.
+                        double pct = CalibrationMap.LocalRelativePercent(v, s);
                         string point = m.Is1D ? xAxis.LabelAt(c) : $"{yAxis.LabelAt(r)}×{xAxis.LabelAt(c)}";
                         rows.Add(new DiffRow(m.Id, m.Name, r, c, point, s, v, d, pct, m.Decimals));
                     }
@@ -1228,42 +1225,48 @@ public partial class MainWindow : Window
 
     private void InterpH_Click(object sender, RoutedEventArgs e)
     {
-        if (_readOnlyMode) return;
+        if (_readOnlyMode || !_hasVisibleMap) return;
         int r0 = Math.Min(_selR0, _selR1), r1 = Math.Max(_selR0, _selR1);
         int c0 = Math.Min(_selC0, _selC1), c1 = Math.Max(_selC0, _selC1);
         if (c1 - c0 < 2) return;
-        PushUndo();
+        bool saved = false;
         for (int r = r0; r <= r1; r++)
         {
             double a = _activeMap.Values[r, c0], b = _activeMap.Values[r, c1];
             for (int c = c0 + 1; c < c1; c++)
-                _activeMap.Values[r, c] = Math.Round(a + (b - a) * (c - c0) / (c1 - c0), _activeMap.Decimals);
+                _draftHistory.TryEditCell(_activeMap, r, c,
+                    Math.Round(a + (b - a) * (c - c0) / (c1 - c0), _activeMap.Decimals), ref saved);
         }
+        if (!saved) return;
+        RefreshDraftHistoryButtons();
         RenderTable();
     }
 
     private void InterpV_Click(object sender, RoutedEventArgs e)
     {
-        if (_readOnlyMode) return;
+        if (_readOnlyMode || !_hasVisibleMap) return;
         int r0 = Math.Min(_selR0, _selR1), r1 = Math.Max(_selR0, _selR1);
         int c0 = Math.Min(_selC0, _selC1), c1 = Math.Max(_selC0, _selC1);
         if (r1 - r0 < 2) return;
-        PushUndo();
+        bool saved = false;
         for (int c = c0; c <= c1; c++)
         {
             double a = _activeMap.Values[r0, c], b = _activeMap.Values[r1, c];
             for (int r = r0 + 1; r < r1; r++)
-                _activeMap.Values[r, c] = Math.Round(a + (b - a) * (r - r0) / (r1 - r0), _activeMap.Decimals);
+                _draftHistory.TryEditCell(_activeMap, r, c,
+                    Math.Round(a + (b - a) * (r - r0) / (r1 - r0), _activeMap.Decimals), ref saved);
         }
+        if (!saved) return;
+        RefreshDraftHistoryButtons();
         RenderTable();
     }
 
     private void Smooth_Click(object sender, RoutedEventArgs e)
     {
-        if (_readOnlyMode) return;
+        if (_readOnlyMode || !_hasVisibleMap) return;
         int r0 = Math.Min(_selR0, _selR1), r1 = Math.Max(_selR0, _selR1);
         int c0 = Math.Min(_selC0, _selC1), c1 = Math.Max(_selC0, _selC1);
-        PushUndo();
+        bool saved = false;
         var src = _activeMap.CloneValues();
         for (int r = r0; r <= r1; r++)
             for (int c = c0; c <= c1; c++)
@@ -1273,8 +1276,10 @@ public partial class MainWindow : Window
                 if (r < _activeMap.Rows - 1) { sum += src[r + 1, c]; w++; }
                 if (c > 0) { sum += src[r, c - 1]; w++; }
                 if (c < _activeMap.Cols - 1) { sum += src[r, c + 1]; w++; }
-                _activeMap.Values[r, c] = Math.Round(sum / w, _activeMap.Decimals);
+                _draftHistory.TryEditCell(_activeMap, r, c, Math.Round(sum / w, _activeMap.Decimals), ref saved);
             }
+        if (!saved) return;
+        RefreshDraftHistoryButtons();
         RenderTable();
     }
 
@@ -1341,6 +1346,8 @@ public partial class MainWindow : Window
             : "UNAVAILABLE · нет текущего сбора MODEL";
         if (notice is not null) _atNotice = notice;
         if (model && !string.IsNullOrWhiteSpace(_atNotice)) AtStatsText.Text += "\n" + _atNotice;
+        if (model && _atScope.IsCollecting && !LocalModelAutoTuneScope.TryParseFinite(AtMinEctBox.Text, out _))
+            AtStatsText.Text += "\nВведите числовой порог ДТОЖ в °C; новые попадания пока не учитываются.";
         RefreshLocalAutoTuneRows(refreshRowsImmediately);
     }
 
@@ -1384,16 +1391,12 @@ public partial class MainWindow : Window
         if (!IsModelSource || _readOnlyMode) return;
         if (!_atScope.CanApply(_localModelRunId, HasCurrentAutoTuneFrame)) return;
         var fuel = _demoMapsForSim[0];
-        double hitsSetting = ParseDouble(AtMinHitsBox.Text, 4);
-        double gainSetting = ParseDouble(AtGainBox.Text, 35);
-        if (!double.IsFinite(hitsSetting) || hitsSetting > int.MaxValue || hitsSetting < int.MinValue ||
-            !double.IsFinite(gainSetting))
+        if (!LocalModelAutoTuneScope.TryParseApplyInputs(AtMinHitsBox.Text, AtGainBox.Text, out int minHits, out double gainSetting))
         {
-            RefreshAutoTunePresentation("Некорректные параметры сбора; пакет не применён.");
+            RefreshAutoTunePresentation("Введите целое число попаданий от 1 и коэффициент от 5 до 100 %. Пакет не применён.");
             return;
         }
-        int minHits = Math.Max(1, (int)hitsSetting);
-        double gain = Math.Clamp(gainSetting, 5, 100) / 100.0;
+        double gain = gainSetting / 100.0;
         // The separate local model has no editor-map history. Never create an
         // editor Undo entry for a correction that acts on that model instead.
         double[,]? before = null;
@@ -1406,12 +1409,11 @@ public partial class MainWindow : Window
                     fuel.Values[r, c] = Math.Round(Math.Clamp(fuel.Values[r, c] * (1 + errPct / 100.0 * gain), fuel.Min, fuel.Max), fuel.Decimals);
                     _atErrSum[r, c] *= (1 - gain);
                 }
-        if (before is not null)
-        {
-            _atPreviousModelValues = before;
-            _atScope.NoteApplied(_localModelRunId);
-        }
-        RefreshAutoTunePresentation(before is null ? "Недостаточно попаданий для пакета." : "Пакет применён только к локальной модели.");
+        bool changed = _atScope.TryNoteChangedBatch(_localModelRunId, before, fuel.Values);
+        if (changed) _atPreviousModelValues = before;
+        RefreshAutoTunePresentation(before is null ? "Недостаточно попаданий для пакета." :
+            changed ? "Пакет применён только к локальной модели." :
+            "Значения ячеек не изменились. Новый пакет не создан; состояние отката сохранено.");
     }
 
     private void AtRollback_Click(object sender, RoutedEventArgs e)
@@ -2055,6 +2057,4 @@ public partial class MainWindow : Window
         RenderDtc();
     }
 
-    private static double ParseDouble(string s, double fallback)
-        => double.TryParse(s.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : fallback;
 }

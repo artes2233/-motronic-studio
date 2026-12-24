@@ -196,10 +196,10 @@ public sealed class LogViewerControl : FrameworkElement
     }
     private static readonly (string Id,string Label,Func<TelemetryFrame,double> Select,Color Color)[] Signals={
         ("rpm","RPM, об/мин",f=>f.Rpm,Color.FromRgb(56,189,248)),
-        ("load_ms","Нагрузка, мс",f=>f.LoadMs,Color.FromRgb(245,158,11)),
-        ("afr","AFR",f=>f.Afr,Color.FromRgb(16,185,129)),
-        ("target_afr","Цель AFR",f=>f.TargetAfr,Color.FromRgb(148,163,184)),
-        ("ign_deg","УОЗ, °",f=>f.IgnDeg,Color.FromRgb(192,132,252)),
+        ("load_ms","Нагрузка, мс",f=>LogObservation.Combustion(f,f.LoadMs),Color.FromRgb(245,158,11)),
+        ("afr","AFR",f=>LogObservation.Combustion(f,f.Afr),Color.FromRgb(16,185,129)),
+        ("target_afr","Цель AFR",f=>LogObservation.Combustion(f,f.TargetAfr),Color.FromRgb(148,163,184)),
+        ("ign_deg","УОЗ, °",f=>LogObservation.Combustion(f,f.IgnDeg),Color.FromRgb(192,132,252)),
         ("ect_c","ДТОЖ, °C",f=>f.EctC,Color.FromRgb(248,113,113)),
         ("tps_pct","ДПДЗ, %",f=>f.TpsPct,Color.FromRgb(34,211,238)),
         ("vbat","Бортсеть, В",f=>f.Vbat,Color.FromRgb(253,224,71))};

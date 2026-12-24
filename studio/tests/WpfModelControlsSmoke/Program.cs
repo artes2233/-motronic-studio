@@ -550,6 +550,25 @@ internal static class Program
                 "persistent toolbar disables unavailable close/export actions");
             Check(panel.SourceAChipLabel.Contains("UNAVAILABLE")&&panel.SourceBChipLabel.Contains("нет импорта"),
                 "empty source chips distinguish unavailable A and absent B");
+            // The actual panel/chart route must not turn finite stopped-engine placeholders into observations.
+            var stoppedForLog=Frame(.2, 320) with { ModelCombustionValuesValid=false, LoadMs=77, Afr=40, TargetAfr=55, IgnDeg=88 };
+            var phaseLog=new[]{Frame(0, 800),stoppedForLog,Frame(.4, 900)};
+            chart.UpdateFrames(phaseLog,1,Array.Empty<TelemetryFrame>(),LogViewOrigin.CurrentModel);
+            var byPhase=chart.AnalyzeModelA();
+            Check(byPhase.SampleCount==3 && Enumerable.Range(1,4).All(j=>byPhase.Channels[j].ValidCount==2)
+                && byPhase.Channels[0].ValidCount==3 && Enumerable.Range(5,3).All(j=>byPhase.Channels[j].ValidCount==3)
+                && Eq(byPhase.Channels[3].Mean,14.7),"inactive phase excludes only four combustion channels, not the real sample or RPM");
+            var betweenPhase=LogTimeline.VisibleSpan(phaseLog,.10,.15,f=>LogObservation.Combustion(f,f.Afr));
+            Check(betweenPhase.First==betweenPhase.EndExclusive,"finite placeholder cannot bridge AFR plot across stopped combustion");
+            var inactiveCursor=Descendants(panel).OfType<TextBlock>().FirstOrDefault(x=>x.Text.StartsWith("Курсор "));
+            Check(inactiveCursor!=null && inactiveCursor.Text.Contains("RPM 320") && inactiveCursor.Text.Contains("AFR —/—")
+                && inactiveCursor.Text.Contains("УОЗ —") && inactiveCursor.Text.Contains("Нагр. —"),
+                "actual logger cursor retains RPM but shows dashes, never plausible inactive fuel/spark values");
+            var legacyLog=new[]{stoppedForLog with{SourceTag="IMPORTED_MODEL", ModelTimeSeconds=null}};
+            chart.UpdateFrames(legacyLog,0,Array.Empty<TelemetryFrame>(),LogViewOrigin.ImportedA);
+            Check(Eq(chart.AnalyzeModelA().Channels[3].Mean,40) &&
+                Descendants(panel).OfType<TextBlock>().Any(x=>x.Text.Contains(LogObservation.ImportNote)),
+                "legacy imported file retains stated value with visible warning about missing phase flag");
             var a = new[] { Frame(0, 700), Frame(2, 900, double.NaN), Frame(4, 1100) };
             var b = new[] { Frame(0,99999) with{SourceTag="IMPORTED_MODEL",ModelTimeSeconds=null},
                 Frame(4,99999) with{SourceTag="IMPORTED_MODEL",ModelTimeSeconds=null} };

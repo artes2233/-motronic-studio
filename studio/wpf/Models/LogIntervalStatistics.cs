@@ -10,15 +10,33 @@ internal sealed record LogChannelSummary(string Name, string Unit, int Digits,
 internal sealed record LogIntervalSummary(DateTime? First, DateTime? Last, int SampleCount,
     int RejectedSourceCount, IReadOnlyList<LogChannelSummary> Channels, double? FirstElapsed=null, double? LastElapsed=null);
 
+// An inactive MODEL frame still has valid RPM, temperature, throttle and voltage,
+// but its finite combustion fields are legacy placeholders, not observations.
+// Imported files carry values, not this in-memory phase flag: keep their legacy
+// values explicitly classified as file data, never as live combustion evidence.
+internal static class LogObservation
+{
+    internal static double Combustion(TelemetryFrame f, double value) =>
+        f.SourceTag == "MODEL" && !f.ModelCombustionValuesValid ? double.NaN : value;
+
+    internal static string Text(TelemetryFrame f, double value, string format, string unit = "")
+    {
+        double observed = Combustion(f, value);
+        return double.IsFinite(observed) ? observed.ToString(format, System.Globalization.CultureInfo.CurrentCulture) + unit : "—";
+    }
+
+    internal const string ImportNote = "Файл не хранит признак сгорания: значения из файла, не подтверждение работы двигателя.";
+}
+
 internal static class LogIntervalStatistics
 {
     private static readonly (string Name, string Unit, int Digits, Func<TelemetryFrame,double> Select)[] Channels =
     {
         ("Обороты", "об/мин", 0, f => f.Rpm),
-        ("Нагрузка", "мс", 2, f => f.LoadMs),
-        ("УОЗ", "°", 1, f => f.IgnDeg),
-        ("AFR", "", 2, f => f.Afr),
-        ("Цель AFR", "", 2, f => f.TargetAfr),
+        ("Нагрузка", "мс", 2, f => LogObservation.Combustion(f, f.LoadMs)),
+        ("УОЗ", "°", 1, f => LogObservation.Combustion(f, f.IgnDeg)),
+        ("AFR", "", 2, f => LogObservation.Combustion(f, f.Afr)),
+        ("Цель AFR", "", 2, f => LogObservation.Combustion(f, f.TargetAfr)),
         ("ДТОЖ", "°C", 1, f => f.EctC),
         ("ДПДЗ", "%", 1, f => f.TpsPct),
         ("Бортсеть", "В", 2, f => f.Vbat),

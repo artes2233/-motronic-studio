@@ -23,6 +23,20 @@ internal sealed class LocalDraftHistory
 
     public void Push(CalibrationMap map) => Remember(new[] { map });
 
+    // A click or drag that rounds/clamps to the existing value is not an edit.
+    // One flag per gesture ensures a real rectangle/drag still undoes in one step.
+    public bool TryEditCell(CalibrationMap map, int row, int col, double value, ref bool savedThisGesture)
+    {
+        if (map.Values[row, col].Equals(value)) return false;
+        if (!savedThisGesture)
+        {
+            Push(map);
+            savedThisGesture = true;
+        }
+        map.Values[row, col] = value;
+        return true;
+    }
+
     private void Remember(IEnumerable<CalibrationMap> maps)
     {
         Entry[] group = maps.Distinct().Select(m => new Entry(m, m.CloneValues())).ToArray();

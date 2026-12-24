@@ -217,7 +217,7 @@ public sealed class LogIntervalPanel : Border
         _eventStatus.Text=chart?.EventStatus??"Наблюдения (не DTC) · нет кадров";
         if(chart!=null&&chart.TryGetCursor(out _))
         {
-            string V(TelemetryFrame f)=>$"RPM {f.Rpm:0} · Нагр. {f.LoadMs:F2} · AFR {f.Afr:F2}/{f.TargetAfr:F2} · УОЗ {f.IgnDeg:F1}° · ОЖ {f.EctC:F1}°C · ДПДЗ {f.TpsPct:F1}% · {f.Vbat:F2} В";
+            string V(TelemetryFrame f)=>$"RPM {f.Rpm:0} · Нагр. {LogObservation.Text(f, f.LoadMs, "F2")} · AFR {LogObservation.Text(f, f.Afr, "F2")}/{LogObservation.Text(f, f.TargetAfr, "F2")} · УОЗ {LogObservation.Text(f, f.IgnDeg, "F1", "°")} · ОЖ {f.EctC:F1}°C · ДПДЗ {f.TpsPct:F1}% · {f.Vbat:F2} В";
             _cursor.Text=$"Курсор {chart.CursorElapsed:F2} с (ближайшие кадры, без интерполяции)";
             if(chart.TryGetACursor(out var fa,out double timeA))_cursor.Text+=$"\nA {timeA:F2} с: {V(fa)}";
             else _cursor.Text+="\nA: нет сопоставимого кадра";
@@ -267,8 +267,8 @@ public sealed class LogIntervalPanel : Border
             return $"{name} · {mode}: {from:F2}–{to:F2} с · Δt {to-from:F2} с · {v.SampleCount} кадров";}
             return $"{name} · {mode}: нет кадров";
         }
-        _summary.Text=Summary(a,aName)+(chart==null?"":" · "+chart.AClockLabel);
-        _compareSummary.Text=Summary(b,"Импорт B · не текущая модель")+(chart==null?"":" · "+chart.BClockLabel)+" · пунктир розовый; шкала общая A/B для каждого канала";
+        _summary.Text=Summary(a,aName)+(chart==null?"":" · "+chart.AClockLabel)+(origin==LogViewOrigin.ImportedA?" · "+LogObservation.ImportNote:"");
+        _compareSummary.Text=Summary(b,"Импорт B · не текущая модель")+(chart==null?"":" · "+chart.BClockLabel)+" · пунктир розовый; шкала общая A/B для каждого канала"+(hasB?" · "+LogObservation.ImportNote:"");
         RefreshPlaybackAndCursor();
         for(int i=0;i<a.Channels.Count&&i<_labels.Length;i++)
         {

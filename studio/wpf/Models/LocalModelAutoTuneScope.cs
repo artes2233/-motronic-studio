@@ -43,6 +43,32 @@ internal sealed class LocalModelAutoTuneScope
         HasRollback = true;
     }
 
+    // The counter/undo slot describe actual model changes, not button presses.
+    internal bool TryNoteChangedBatch(Guid runId, double[,]? before, double[,] after)
+    {
+        if (!CanApply(runId, true) || before == null ||
+            before.GetLength(0) != after.GetLength(0) || before.GetLength(1) != after.GetLength(1)) return false;
+        for (int r = 0; r < before.GetLength(0); r++)
+            for (int c = 0; c < before.GetLength(1); c++)
+                if (double.IsFinite(before[r, c]) && double.IsFinite(after[r, c]) && before[r, c] != after[r, c])
+                {
+                    NoteApplied(runId);
+                    return true;
+                }
+        return false;
+    }
+
+    internal static bool TryParseFinite(string? text, out double value) =>
+        double.TryParse(text?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
+        double.IsFinite(value);
+
+    internal static bool TryParseApplyInputs(string? hitText, string? gainText, out int hits, out double gainPercent)
+    {
+        gainPercent = 0;
+        return int.TryParse(hitText, NumberStyles.Integer, CultureInfo.InvariantCulture, out hits) && hits >= 1 &&
+            TryParseFinite(gainText, out gainPercent) && gainPercent >= 5 && gainPercent <= 100;
+    }
+
     internal bool CanRollback(Guid runId) => RunId == runId && HasRollback;
 
     internal void NoteRollback(Guid runId)

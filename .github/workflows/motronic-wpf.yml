@@ -125,8 +125,13 @@ jobs:
             'physical-vehicle=NOT_USED',
             'virtual-source=UNAVAILABLE (no qualified live provider implemented in production WPF)',
             'qa=isolated WPF measure/handlers + pure MODEL clock + pure logger files + curve axis + named session contract fixtures + production WPF MODEL controls/handlers + local MODEL AutoTune scope fixtures + KB44 descriptive catalog + named diagnostic display fixtures + local project menu + source status chips + local MODEL power view',
-            'qa-limit=displayed Window/ContentRendered/OS input NOT_RUN; full MainWindow and external source acceptance NOT_RUN'
+            'qa-limit=isolated suites run offscreen; for production startup see windows-runtime; OS input, external source and live diagnostics NOT_RUN'
           ) | Set-Content -Path publish/BUILD_INFO.txt -Encoding utf8
+
+      - name: Native startup of the published EXE (clean hosted runner, PLANT_ONLY)
+        shell: powershell
+        timeout-minutes: 2
+        run: ../tests/WpfPublishedStartup/Test-PublishedMainWindow.ps1 -PublishDirectory ./publish
 
       - name: Upload isolated WPF preview images
         if: success() && steps.offscreen_preview.outcome == 'success'
@@ -155,6 +160,13 @@ jobs:
           $built = Test-Path -LiteralPath 'installer-output/MotronicStudio-2.0-win-x64-setup.exe' -PathType Leaf
           "built=$($built.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
+      - name: Install, reinstall and uninstall exact setup (disposable runner only)
+        if: success() && steps.windows_installer.outputs.built == 'true'
+        timeout-minutes: 4
+        env:
+          MOTRONIC_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./installer/Test-InstallerLifecycle.ps1
+
       - name: Upload optional Windows installer
         if: success() && steps.windows_installer.outputs.built == 'true'
         uses: actions/upload-artifact@v4
@@ -163,4 +175,5 @@ jobs:
           path: |
             studio/wpf/installer-output/MotronicStudio-2.0-win-x64-setup.exe
             studio/wpf/installer-output/INSTALLER_BUILD_INFO.txt
+            studio/wpf/installer-output/INSTALLER_ACCEPTANCE.txt
           if-no-files-found: error

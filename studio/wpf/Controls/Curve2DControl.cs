@@ -184,7 +184,7 @@ public sealed class Curve2DControl : FrameworkElement
         for (int c = 0; c < cols; c++)
         {
             bool act = c == _activeCol;
-            bool mod = Math.Abs(_map.Values[_row, c] - _map.Stock[_row, c]) > 1e-4;
+            bool mod = _map.IsCellModified(_row, c);
             var fill = mod ? Color.FromRgb(251, 191, 36) : Color.FromRgb(230, 237, 243);
             var point = new Point(XAt(c), YAt(_map.Values[_row, c]));
             dc.DrawEllipse(new SolidColorBrush(fill), stroke, point, 3.5, 3.5);

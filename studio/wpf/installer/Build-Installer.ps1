@@ -132,7 +132,7 @@ try {
         "installer-sha256=$hash"
         "compiler=$engine"
         'compile=PASS'
-        'install-uninstall-visible-runtime=NOT_RUN'
+        'scope=compiler-only (see separate INSTALLER_ACCEPTANCE.txt for CI unattended lifecycle)'
         'virtual-ecu=NOT_RUN'
     ) | Set-Content -LiteralPath (Join-Path $output 'INSTALLER_BUILD_INFO.txt') -Encoding utf8
     Write-Host "PASS: installer compilation and output hash. Runtime/install tests NOT_RUN. $destination"

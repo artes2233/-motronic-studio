@@ -92,12 +92,37 @@ public sealed class CalibrationMap
         return $"{origin} · Ячейки: {cells} {ValueUnitCaption} ({finite}/{Values.Length}) · X: {x}{y}";
     }
 
+    public bool IsCellModified(int row, int col) => !Values[row, col].Equals(Stock[row, col]);
+
+    // Local editor comparisons use the same exact values as the undo snapshot.
+    // Keep the declared precision normally, but do not turn a real edit into ±0.
+    public static string FormatLocalDelta(double current, double stock, int decimals)
+    {
+        if (current.Equals(stock)) return "0";
+        double delta = current - stock;
+        if (!double.IsFinite(delta)) return "—";
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        string sign = delta > 0 ? "+" : "−";
+        double magnitude = Math.Abs(delta);
+        int digits = Math.Clamp(decimals, 0, 15);
+        return sign + (Math.Round(magnitude, digits) == 0
+            ? magnitude.ToString("0.###E+0", culture)
+            : magnitude.ToString("F" + digits, culture));
+    }
+
+    public static double LocalRelativePercent(double current, double stock)
+    {
+        if (stock == 0 || !double.IsFinite(stock) || !double.IsFinite(current)) return double.NaN;
+        double pct = (current - stock) / stock * 100;
+        return double.IsFinite(pct) ? pct : double.NaN;
+    }
+
     public int CountModified()
     {
         int n = 0;
         for (int r = 0; r < Rows; r++)
             for (int c = 0; c < Cols; c++)
-                if (Math.Abs(Values[r, c] - Stock[r, c]) > 1e-4) n++;
+                if (IsCellModified(r, c)) n++;
         return n;
     }
 
