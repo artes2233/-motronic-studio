@@ -1,3 +1,7 @@
+// Emulator compatibility clock, same as studio/windows/v1.3.6/monitor/core58.inc (B25_COMPAT).
+// Stock 7951 calibrates CD*40 rpm for 16 ticks at 8 MHz; a 12 MHz bench needs 24.
+// With 16 the firmware saw 2/3 of the real speed and used the wrong map cells.
+static constexpr unsigned VM_TIMER1_OSC_TICKS = 24;
 // Adapted from MAME MCS96, BSD-3-Clause, Olivier Galibert, R. Belmont.
 #include <cstdint>
 #include <cstdio>
@@ -55,7 +59,7 @@ if(hsi_valid&&!extra_hsi){extra_hsi=true;extra_tags=u8(1u<<(2*pin));}else captur
 return;} if(captures.empty()&&!hsi_valid)hsi_due=cycles+16;captures.push_back({t,u8(1u<<(2*pin))});hsi_irq();}
 // VM56: 1 state = 2 oscillator clocks. Slot order and simultaneous priorities
 // are model choices, not measurements. Compare the coming value, act on increment.
-u64 scan_at=2, next_t1=16, reset_due=0, last_edge=0, busy_at=0;
+u64 scan_at=2, next_t1=VM_TIMER1_OSC_TICKS, reset_due=0, last_edge=0, busy_at=0;
 unsigned scan_slot=0, overwritten=0, short_edges=0, short_hsi=0;
 bool edge_seen=false,reset_pin=false,tx_wait=false,ti_raised=false;
 u8 tx_latch=0;u16 last_hso=0,t1=0,adc_sample=0;
@@ -63,7 +67,7 @@ u64 ti_at=0;
 std::array<u64,4> pin_time{};
 u8 seen_pin=0;
 void cold(){
- scan_at=cycles+2;next_t1=cycles+16;scan_slot=0;t1=0;reset_due=busy_at=0;
+ scan_at=cycles+2;next_t1=cycles+VM_TIMER1_OSC_TICKS;scan_slot=0;t1=0;reset_due=busy_at=0;
  edge_seen=false;seen_pin=0;last_hso=0;tx_wait=ti_raised=false;
 }
 void commit(u16 t){
@@ -142,7 +146,7 @@ void events(){
   cycles=scan_at;scan_at+=2;
   if(holding_valid||!cam.empty())scan();else scan_slot=(scan_slot+1)&7;
   if(cycles==next_t1){
-   next_t1+=16;
+   next_t1+=VM_TIMER1_OSC_TICKS;
    if(++t1==0){ios1|=32;if(ioc1&4)pending_irq|=1;}
    bool reset=reset_due&&cycles>=reset_due;
    fire(false,t1);
