@@ -259,12 +259,16 @@ public partial class EngineWindow : Window
             "thermostat" => EngineTrendMode.Thermostat,
             "pressure" => EngineTrendMode.IntakePressure,
             "airflow" => EngineTrendMode.IntakeFlow,
+            "intaketemp" => EngineTrendMode.IntakeTemperature,
+            "appliedtps" => EngineTrendMode.AppliedTps,
             _ => EngineTrendMode.Both
         };
         var window = ((TrendWindow.SelectedItem as ComboBoxItem)?.Tag as string) switch
         {
             "10" => EngineTrendWindow.Seconds10,
             "20" => EngineTrendWindow.Seconds20,
+            "5" => EngineTrendWindow.Seconds5,
+            "15" => EngineTrendWindow.Seconds15,
             _ => EngineTrendWindow.Available
         };
         Trend.SetView(mode, window);
@@ -286,6 +290,9 @@ public partial class EngineWindow : Window
             EngineTrendMode.Radiator => Label("Радиатор (голубой штрих-точка), °C", EngineTrendSeries.Radiator),
             EngineTrendMode.Thermostat => Label("Термостат (фиолетовый), %", EngineTrendSeries.Thermostat),
             EngineTrendMode.IntakePressure => Label("Абсолютное давление впуска (зелёный), кПа", EngineTrendSeries.IntakePressure),
+            EngineTrendMode.IntakeTemperature => Label("ОЖ (янтарный)", EngineTrendSeries.Coolant) + " · " +
+                Label("Воздух коллектора MODEL (зелёный пунктир, не датчик IAT)", EngineTrendSeries.IntakeTemperature) + " · °C",
+            EngineTrendMode.AppliedTps => Label("TPS · применено в кадре MODEL (бирюзовый), %", EngineTrendSeries.AppliedTps),
             EngineTrendMode.IntakeFlow => Label("Приток (бирюзовый)", EngineTrendSeries.IntakeFresh) + " · " +
                 Label("В цилиндры (фиолетовый пунктир)", EngineTrendSeries.IntakeCylinder) + " · " +
                 Label("Отток (коралловый штрих-точка)", EngineTrendSeries.IntakeVent) + " · г/с",

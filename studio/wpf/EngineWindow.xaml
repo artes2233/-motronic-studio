@@ -189,11 +189,15 @@
                                     <ComboBoxItem Content="Термостат · %" Tag="thermostat"/>
                                     <ComboBoxItem Content="Давление впуска · кПа" Tag="pressure"/>
                                     <ComboBoxItem Content="Потоки впуска · г/с" Tag="airflow"/>
+                                    <ComboBoxItem Content="ОЖ + воздух коллектора · °C" Tag="intaketemp"/>
+                                    <ComboBoxItem Content="Применённый TPS · %" Tag="appliedtps"/>
                                 </ComboBox>
                                 <ComboBox x:Name="TrendWindow" Width="158" Margin="0,0,0,4" SelectedIndex="0" SelectionChanged="TrendOptions_Changed" AutomationProperties.Name="Интервал графика локальной модели">
                                     <ComboBoxItem Content="Доступное окно" Tag="all"/>
                                     <ComboBoxItem Content="Последние 10 с" Tag="10"/>
                                     <ComboBoxItem Content="Последние 20 с" Tag="20"/>
+                                    <ComboBoxItem Content="Последние 5 с" Tag="5"/>
+                                    <ComboBoxItem Content="Последние 15 с" Tag="15"/>
                                 </ComboBox>
                             </WrapPanel>
                             <TextBlock x:Name="TrendPreferencesText" Text="Каналы и интервал — настройки вида; история не сохраняется" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4"/>

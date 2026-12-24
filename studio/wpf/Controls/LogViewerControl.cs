@@ -111,6 +111,18 @@ public sealed class LogViewerControl : FrameworkElement
         return LogTimeline.PlaybackBounds(Primary,range.From,range.To);
     }
     internal bool CanPlayback=>PlaybackSpan().First>=0;
+    // A discrete scrubber selects a real retained frame rather than inventing
+    // a measurement anywhere between timestamps. It is a presentation feature
+    // for recordings only, independent of the selected analysis interval.
+    internal bool CanScrubRecorded=>(_aOrigin is LogViewOrigin.ImportedA or LogViewOrigin.SavedModel)&&Primary.Count>1;
+    internal void SeekRecordedFrame(int index)
+    {
+        if(!CanScrubRecorded||index<0||index>=Primary.Count)return;
+        ResetPlayback();
+        SetCursor(index);
+        FollowPlaybackCursor();
+        NotifyPlayback(true);
+    }
     internal bool IsPlaybackRunning=>_playTimer?.IsEnabled==true;
     internal string PlaybackStatus
     {

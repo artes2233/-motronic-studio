@@ -40,6 +40,11 @@ public sealed class LogIntervalPanel : Border
     private readonly WrapPanel _playbackPanel;
     private readonly Button _playbackButton,_playbackStart;
     private readonly TextBlock _playbackStatus=new(){FontSize=10.5,TextWrapping=TextWrapping.Wrap};
+    private readonly Slider _recordedCursor=new(){Minimum=0,Width=150,SmallChange=1,LargeChange=1,
+        TickFrequency=1,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,IsEnabled=false,
+        Margin=new Thickness(4,0,4,3),VerticalAlignment=VerticalAlignment.Center};
+    private readonly TextBlock _recordedCursorLabel=new(){FontSize=10.5,VerticalAlignment=VerticalAlignment.Center};
+    private bool _syncingRecordedCursor;
 
     public LogIntervalPanel()
     {
@@ -105,6 +110,15 @@ public sealed class LogIntervalPanel : Border
         _playbackStatus.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush");
         _playbackStatus.Margin=new Thickness(2,3,0,3);
         _playbackPanel.Children.Add(_playbackButton);_playbackPanel.Children.Add(_playbackStart);
+        _recordedCursor.ToolTip="Курсор кадров A/B. Выбирает фактический кадр ведущей записи; время видно рядом. Без интерполяции.";
+        AutomationProperties.SetName(_recordedCursor,"Курсор кадров A/B");
+        _recordedCursor.ValueChanged+=(_,e)=>{
+            if(!_syncingRecordedCursor&&Chart?.CanScrubRecorded==true)
+                Chart.SeekRecordedFrame((int)Math.Round(e.NewValue));
+        };
+        _recordedCursorLabel.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush");
+        _recordedCursorLabel.Margin=new Thickness(0,0,6,3);
+        _playbackPanel.Children.Add(_recordedCursor);_playbackPanel.Children.Add(_recordedCursorLabel);
         _playbackPanel.Children.Add(_playbackStatus);body.Children.Add(_playbackPanel);
         var signals=new WrapPanel{Margin=new Thickness(0,0,0,4)};
         var labels=LogViewerControl.SignalLabels;
@@ -212,6 +226,21 @@ public sealed class LogIntervalPanel : Border
         _playbackStart.IsEnabled=chart?.CanPlayback==true;
         _playbackButton.Content=chart?.IsPlaybackRunning==true?"⏸ Пауза просмотра":"▶ Просмотр записи";
         _playbackStatus.Text=chart?.PlaybackStatus??"";
+        // Programmatic cursor updates (timer, frame buttons, open/close A/B)
+        // must not seek again or cancel playback.
+        int frameCount=explicitRecord?(chart?.FrameCount??0):0;
+        _syncingRecordedCursor=true;
+        try
+        {
+            _recordedCursor.IsEnabled=chart?.CanScrubRecorded==true;
+            _recordedCursor.Maximum=Math.Max(0,frameCount-1);
+            _recordedCursor.LargeChange=Math.Max(1,frameCount/10);
+            _recordedCursor.Value=frameCount>0?Math.Max(0,chart!.ActiveCursorIndex):0;
+        }
+        finally{_syncingRecordedCursor=false;}
+        _recordedCursorLabel.Text=frameCount>0
+            ? $"Кадр {chart!.ActiveCursorIndex+1}/{frameCount} · {chart.CursorElapsed:F2} с"
+            : "Кадры отсутствуют";
         _previousEvent.IsEnabled=chart?.CanPreviousEvent==true;
         _nextEvent.IsEnabled=chart?.CanNextEvent==true;
         _eventStatus.Text=chart?.EventStatus??"Наблюдения (не DTC) · нет кадров";

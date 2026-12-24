@@ -76,6 +76,8 @@ internal readonly record struct EngineTrendPoint(double ModelTimeSeconds, double
     internal double? MetalC { get; init; }
     internal double? RadiatorC { get; init; }
     internal double? ThermostatOpenPct { get; init; }
+    // Applied TPS comes from the accepted model frame, never the current slider.
+    internal double? AppliedTpsPct { get; init; }
     // Optional same-step intake observation; no history is reconstructed from current state.
     internal EngineManifoldObservation? Manifold { get; init; }
 }

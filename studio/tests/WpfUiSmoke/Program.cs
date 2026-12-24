@@ -463,6 +463,8 @@ internal static class Program
                 AutomationProperties.GetName(t) == "Выбранная ячейка справочника");
             var expander = right.Children.OfType<Expander>().Single();
             var plot = (PublishedStockMapPlot)expander.Content;
+            var plotMode = ((WrapPanel)expander.Header).Children.OfType<ComboBox>().Single();
+            Check(plotMode.IsEnabled && plotMode.SelectedIndex == 0, "matrix initially offers the original 3D / 2D row modes");
             Check(list.Items.Count == 99 && list.SelectedIndex == 26 &&
                 table.Items.Count == 16 && table.Columns.Count == 13,
                 "99 reference maps selectable; actual selected 16×12 table with both axes");
@@ -524,6 +526,25 @@ internal static class Program
                 ReferenceEquals(plot.Table, stock) && plot.PlotKind == "SURFACE_RAW",
                 "selected high cell keeps heat fill, receives explicit outline and same-node static surface cursor");
             Check(MeasuredVisible(plot), "actual offscreen static 3D surface has a measured viewport");
+
+            // Studio v2 had a selectable row curve for a full matrix as well as its 3D view.
+            plotMode.SelectedIndex = 1;
+            MeasureContent(view, "published matrix selected row 2D curve");
+            Check(plot.PlotKind == "ROW_CURVE_RAW" && MeasuredVisible(plot) &&
+                plot.SelectedRow == mr && plot.SelectedColumn == mc &&
+                plot.CurveValues.SequenceEqual(Enumerable.Range(0, stock.Columns).Select(c => stock.Cell(mr, c))),
+                "2D row plot uses the exact selected row in the same immutable matrix");
+            var other = new DataGridCellInfo(table.Items[0], table.Columns[2]);
+            table.SelectedCells.Clear(); table.CurrentCell = other;
+            if (!table.SelectedCells.Contains(other)) table.SelectedCells.Add(other);
+            Check(plot.SelectedRow == 0 && plot.SelectedColumn == 1 &&
+                plot.CurveValues.SequenceEqual(Enumerable.Range(0, stock.Columns).Select(c => stock.Cell(0, c))),
+                "changing the selected cell changes the 2D row and marker without changing values");
+            if (_previewDirectory != null) CapturePreview(view, "16-stock-B25-published-row-curve.png");
+            table.SelectedCells.Clear();
+            Check(plot.CurveValues.Count == 0 && plot.SelectedRow == -1, "no numeric cell leaves no stale 2D row");
+            plotMode.SelectedIndex = 0;
+            Check(plot.PlotKind == "SURFACE_RAW" && ReferenceEquals(plot.Table, stock), "return to full 3D surface");
             expander.IsExpanded = false;
             MeasureContent(view, "published map with collapsed static plot");
             Check(MeasuredVisible(table) && table.Items.Count == 16, "collapse plot retains actual colored matrix");
@@ -537,8 +558,9 @@ internal static class Program
             search.Text = "#87";
             var curve = PublishedStockMapCatalog.All.Single(x => x.Ordinal == 87);
             Check(list.Items.Count == 1 && table.Items.Count == 4 && table.Columns.Count == 2 &&
-                ReferenceEquals(plot.Table, curve) && plot.PlotKind == "CURVE_RAW",
-                "search selects real 4×1 curve and the matching static plot");
+                ReferenceEquals(plot.Table, curve) && plot.PlotKind == "CURVE_RAW" &&
+                !plotMode.IsEnabled && plotMode.SelectedIndex == 0 && plot.CurveValues.SequenceEqual(curve.Cells),
+                "search selects real 4×1 curve, disables matrix modes and plots its actual values");
             VerifyCell(curve, 0, 0);
             if (_previewDirectory != null) CapturePreview(view, "15-stock-B25-published-raw-curve.png");
 
@@ -552,13 +574,15 @@ internal static class Program
                 "constant RAW table is neutral with explicit legend, not red/blue extreme");
             search.Text = "несуществующая карта";
             Check(list.Items.Count == 0 && table.Items.Count == 0 && table.Columns.Count == 0 &&
-                legend.Background == null && selected.Text.Length == 0 && plot.Table == null,
-                "empty search clears old colors, numeric cells and plot");
+                legend.Background == null && selected.Text.Length == 0 && plot.Table == null &&
+                !plotMode.IsEnabled && plot.CurveValues.Count == 0,
+                "empty search clears old colors, numeric cells, plot and row controls");
             search.Clear();
             Check(list.Items.Count == 99, "clearing published table search restores all 99");
             search.Text = "#27";
             Check(list.Items.Count == 1 && table.Items.Count == 16 && table.Columns.Count == 13 &&
-                ReferenceEquals(plot.Table, stock), "search returns exact 16×12 matrix and matching plot again");
+                ReferenceEquals(plot.Table, stock) && plotMode.IsEnabled && plotMode.SelectedIndex == 0,
+                "search returns exact 16×12 matrix and matching plot again");
         }
         finally { view.Close(); }
     }

@@ -283,6 +283,47 @@ internal static class Program
             Check(engineTrend.AvailablePointCount == 0 && !engineTrend.HasVisibleValues(EngineTrendSeries.IntakeVent),
                 "future intake observations cannot appear behind earlier frame");
 
+            // Restore legacy temperature / applied pedal graph modes using only existing local samples.
+            view.ApplySnapshot(graphSample, bounded);
+            trendChannels.SelectedIndex = 9;
+            Check(engineTrend.ViewMode == EngineTrendMode.IntakeTemperature &&
+                !engineTrend.HasVisibleValues(EngineTrendSeries.IntakeTemperature) &&
+                engineTrend.HasVisibleValues(EngineTrendSeries.Coolant) &&
+                Find<TextBlock>(view, "TrendLegendText").Text.Contains("не датчик IAT"),
+                "legacy intake thermal view does not invent intake temperature from ambient or coolant");
+            var legacyHistory = intakeHistory.Select((p, i) => p with
+            {
+                AppliedTpsPct = i switch { 0 => 0.0, 1 => 25.0, 2 => null, 3 => 101.0, 4 => 70.0, _ => 100.0 }
+            }).ToArray();
+            view.ApplySnapshot(graphSample, legacyHistory);
+            Check(engineTrend.VisibleRunCount(EngineTrendSeries.IntakeTemperature) == 3 &&
+                engineTrend.VisibleRunCount(EngineTrendSeries.Coolant) == 2,
+                "intake temperature keeps absent/invalid manifold and explicit history gaps");
+            trendChannels.SelectedIndex = 10;
+            Check(engineTrend.ViewMode == EngineTrendMode.AppliedTps && engineTrend.VisibleDrawableCount == 4 &&
+                engineTrend.VisibleRunCount(EngineTrendSeries.AppliedTps) == 3 &&
+                Find<TextBlock>(view, "TrendLegendText").Text.Contains("применено") &&
+                !Find<TextBlock>(view, "TrendLegendText").Text.Contains("°C"),
+                "applied TPS accepts 0/100, rejects missing/invalid data, and uses percent scale");
+            view.ApplySnapshot(graphSample with { Advancing = false, PedalPct = 99 }, legacyHistory);
+            Check(engineTrend.VisibleDrawableCount == 4 && !starterButton.IsEnabled,
+                "paused engine shows accepted applied pedal history rather than new draft input");
+            view.ApplySnapshot(graphSample with { IsModelSource = false, SelectedSourceMode = "VIRTUAL" }, legacyHistory);
+            Check(engineTrend.VisiblePointCount == 0 && !engineTrend.HasVisibleValues(EngineTrendSeries.AppliedTps) &&
+                Find<TextBlock>(view, "TrendStatusText").Text.Contains("UNAVAILABLE"),
+                "new legacy series clear when switching away from MODEL");
+            trendChannels.SelectedIndex = 9;
+            Check(!engineTrend.HasVisibleValues(EngineTrendSeries.IntakeTemperature),
+                "temperature selector cannot revive previous run samples");
+            view.ApplySnapshot(graphSample, bounded);
+            trendWindow.SelectedIndex = 3;
+            Check(engineTrend.ViewWindow == EngineTrendWindow.Seconds5 && engineTrend.VisiblePointCount == 46,
+                "legacy five-second window slices by accepted model timestamps");
+            trendWindow.SelectedIndex = 4;
+            Check(engineTrend.ViewWindow == EngineTrendWindow.Seconds15 && engineTrend.VisiblePointCount == 137,
+                "legacy fifteen-second window slices by accepted model timestamps");
+            trendWindow.SelectedIndex = 2;
+
             // Restore the preexisting fixture and original view for legacy checks.
             trendChannels.SelectedIndex = 2;
             view.ApplySnapshot(graphSample, bounded);
@@ -857,6 +898,12 @@ internal static class Program
             // Optional playback is a presentation view of an explicit local
             // recorded/imported log, never a current or recording MODEL mode.
             Check(chart.CanPlayback,"explicit saved capture can be viewed");
+            var scrub=Descendants(panel).OfType<Slider>().Single();
+            Check(scrub.IsEnabled&&scrub.Maximum==2&&scrub.Value==2,
+                "saved recording has discrete seek slider at current real frame");
+            scrub.Value=0;
+            Check(chart.ActiveCursorIndex==0&&chart.CursorElapsed==0&&chart.AFrameCount==3,
+                "scrubbing saved recording selects actual first frame without editing recording");
             Click(FindButton(panel,"▶ Просмотр записи"));
             Check(chart.IsPlaybackRunning&&chart.ActiveCursorIndex==0,"saved playback starts at an existing frame");
             chart.UpdateFrames(modelClock,-1,Array.Empty<TelemetryFrame>(),LogViewOrigin.RecordingModel);
@@ -864,17 +911,25 @@ internal static class Program
                 !FindButton(panel,"▶ Просмотр записи").IsEnabled,"recording mode stops and disables playback");
             chart.TogglePlayback();
             Check(!chart.IsPlaybackRunning,"recording guard also enforced by chart action");
+            Check(!scrub.IsEnabled&&scrub.Maximum==0&&!chart.CanScrubRecorded,
+                "recording cannot be scrubbed as archived capture");
+            var recordingCursor=chart.ActiveCursorIndex;
+            chart.SeekRecordedFrame(0);
+            Check(chart.ActiveCursorIndex==recordingCursor,"direct seek cannot change recording-mode cursor");
 
             // Cursor is in the trailing recording's actual gap. Previously the
             // chart returned the nearest edge, even 0.1 s into a missing span.
             var nestedGap=RoundTripPair(new[]{Frame(0,900),Frame(.2,950),Frame(.9,960),Frame(1.2,970)},
                 new[]{Frame(0,400),Frame(.1,410),Frame(1,420),Frame(1.2,430)});
             chart.UpdateFrames(nestedGap.A,1,nestedGap.B,LogViewOrigin.ImportedA);
+            Check(scrub.IsEnabled&&scrub.Maximum==3&&scrub.Value==1,"import seeks across actual primary frames");
             Check(chart.TryGetACursor(out var earlyA)&&Eq(earlyA.Rpm,950)&&!chart.TryGetCompareCursor(out _),
                 "cursor presents A but no early B gap edge from reopened pair");
-            chart.MoveCursor(1);
+            scrub.Value=2;
             Check(chart.TryGetACursor(out var lateA)&&Eq(lateA.Rpm,960)&&!chart.TryGetCompareCursor(out _),
-                "cursor presents A but no future B gap edge");
+                "scrub selects actual A but no future B gap edge");
+            Check(chart.ActiveCursorIndex==2&&Eq(chart.CursorElapsed,.9)&&scrub.Value==2,
+                "scrub position follows actual irregular time, not a fictitious interpolated sample");
             chart.MoveCursor(1);
             Check(chart.TryGetCompareCursor(out var resumedB,out var resumedTime)&&Eq(resumedB.Rpm,430)&&Eq(resumedTime,1.2),
                 "actual B observation returns after the gap");
@@ -891,6 +946,8 @@ internal static class Program
             Check(chart.ActiveCursorIndex==0,"playback holds the first frame before the next timestamp");
             chart.AdvancePlaybackBy(.05);
             Check(chart.ActiveCursorIndex==1&&Eq(chart.CursorElapsed,.1),"playback reaches the actual next sample time");
+            Check(scrub.Value==1&&chart.IsPlaybackRunning,
+                "playback drives slider without causing another seek or interrupting playback");
             chart.AdvancePlaybackBy(.6);
             Check(chart.ActiveCursorIndex==1&&chart.PlaybackStatus.Contains("разрыв"),"playback holds cursor across a gap");
             Click(FindButton(panel,"⏸ Пауза просмотра"));
@@ -900,14 +957,22 @@ internal static class Program
             chart.AdvancePlaybackBy(.31);
             Check(chart.IsPlaybackRunning&&chart.ActiveCursorIndex==2&&Eq(chart.CursorElapsed,1),
                 "resume retains elapsed gap progress, selects actual next frame");
-            Click(next);
-            Check(!chart.IsPlaybackRunning&&chart.ActiveCursorIndex==3&&chart.FrameCount==4,
-                "manual frame step pauses without adding data");
+            scrub.Value=1;
+            Check(!chart.IsPlaybackRunning&&chart.ActiveCursorIndex==1&&Eq(chart.CursorElapsed,.1),
+                "manual slider seek pauses playback without adding data");
+            scrub.Value=2;Click(next);
+            Check(!chart.IsPlaybackRunning&&chart.ActiveCursorIndex==3&&chart.FrameCount==4&&scrub.Value==3,
+                "manual frame step pauses without adding data and refreshes slider");
             Click(FindButton(panel,"■ К началу записи"));
             Check(!chart.IsPlaybackRunning&&chart.ActiveCursorIndex==0,"stop returns to first actual sample");
 
             Click(next);Click(start);Click(next);Click(end);
             Check(chart.HasInterval&&chart.AnalyzeModelA().SampleCount==2,"selected playback interval contains two samples");
+            scrub.Value=3;
+            Check(chart.HasInterval&&chart.AnalyzeModelA().SampleCount==2&&chart.ActiveCursorIndex==3,
+                "manual seek outside selected range does not change interval or analysis");
+            chart.SeekRecordedFrame(-1);chart.SeekRecordedFrame(4);
+            Check(chart.ActiveCursorIndex==3,"invalid seek indices leave actual cursor unchanged");
             Click(FindButton(panel,"▶ Просмотр записи"));
             Check(chart.IsPlaybackRunning&&chart.ActiveCursorIndex==1,"playback respects selected interval start");
             chart.AdvancePlaybackBy(.95);
@@ -921,6 +986,8 @@ internal static class Program
             chart.UpdateFrames(onlyB.A,-1,singleB,LogViewOrigin.ImportedA);
             Check(!chart.IsPlaybackRunning&&!chart.HasInterval&&chart.FrameCount==1,
                 "replacement clears playback and prior interval");
+            Check(!scrub.IsEnabled&&scrub.Maximum==0&&scrub.Value==0,
+                "single-frame replacement resets and disables slider");
             Click(FindButton(panel,"▶ Просмотр записи"));
             Check(!chart.IsPlaybackRunning&&chart.ActiveCursorIndex==0&&chart.PrimaryIsB,
                 "B-only single-frame playback finishes without starting timer");

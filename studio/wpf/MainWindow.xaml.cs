@@ -1933,6 +1933,7 @@ public partial class MainWindow : Window
         double thermostat = _plant.ThermostatOpenPct;
         var point = new EngineTrendPoint(time, frame.Rpm, frame.EctC)
         {
+            AppliedTpsPct = double.IsFinite(frame.TpsPct) && frame.TpsPct >= 0 && frame.TpsPct <= 100 ? frame.TpsPct : null,
             MetalC = sameClock ? Present(_plant.ModelMetalC) : null,
             RadiatorC = sameClock ? Present(_plant.ModelRadiatorC) : null,
             ThermostatOpenPct = sameClock && double.IsFinite(thermostat) && thermostat >= 0 && thermostat <= 100

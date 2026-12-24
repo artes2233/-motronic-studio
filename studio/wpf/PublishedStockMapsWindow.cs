@@ -37,6 +37,12 @@ internal sealed class PublishedStockMapsWindow : Window
     private readonly TextBlock _legendText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _selectedCell = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 4) };
     private readonly PublishedStockMapPlot _plot = new();
+    private readonly ComboBox _plotMode = new()
+    {
+        ItemsSource = new[] { "Поверхность 3D / кривая 1D", "Кривая 2D выбранной строки" },
+        SelectedIndex = 0, Margin = new Thickness(8, 0, 0, 0),
+        MinWidth = 210, VerticalAlignment = VerticalAlignment.Center
+    };
     private PublishedStockMapTable? _activeTable;
     private bool _rebuilding;
 
@@ -108,8 +114,14 @@ internal sealed class PublishedStockMapsWindow : Window
         AutomationProperties.SetName(_selectedCell, "Выбранная ячейка справочника");
         selected.Children.Add(_legendText); selected.Children.Add(_heatLegend); selected.Children.Add(_selectedCell);
         DockPanel.SetDock(selected, Dock.Top); right.Children.Add(selected);
-        var plotPane = new Expander { Header = "Статический график RAW (свернуть / раскрыть)",
+        var plotHeader = new WrapPanel();
+        plotHeader.Children.Add(new TextBlock { Text = "Статический график RAW", VerticalAlignment = VerticalAlignment.Center });
+        AutomationProperties.SetName(_plotMode, "Режим справочного графика");
+        _plotMode.ToolTip = "Для матрицы: 3D всей таблицы или 2D срез выбранной строки. Для 1D всегда кривая.";
+        plotHeader.Children.Add(_plotMode);
+        var plotPane = new Expander { Header = plotHeader,
             Content = _plot, IsExpanded = true, Margin = new Thickness(0, 6, 0, 0) };
+        plotPane.SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(plotPane, "График справочной карты");
         DockPanel.SetDock(plotPane, Dock.Bottom); right.Children.Add(plotPane);
         _matrix.SetResourceReference(BackgroundProperty, "PanelBrush");
@@ -124,6 +136,7 @@ internal sealed class PublishedStockMapsWindow : Window
         Content = border;
         _list.SelectionChanged += (_, _) => Present();
         _matrix.SelectedCellsChanged += (_, _) => PresentSelectedCell();
+        _plotMode.SelectionChanged += (_, _) => PresentSelectedCell();
         _search.TextChanged += (_, _) => Refresh((_list.SelectedItem as Choice)?.Table.Ordinal);
         Refresh(initialOrdinal);
     }
@@ -154,12 +167,15 @@ internal sealed class PublishedStockMapsWindow : Window
                 _note.Text = "Измените запрос или нажмите «Сбросить поиск».";
                 _legendText.Text = ""; _heatLegend.Background = null;
                 _heatLegend.Visibility = Visibility.Collapsed;
+                _plotMode.SelectedIndex = 0; _plotMode.IsEnabled = false;
                 _selectedCell.Text = ""; _plot.Present(null);
                 return;
             }
             var table = choice.Table;
             var range = PublishedStockMapRange.Of(table);
             _activeTable = table;
+            _plotMode.IsEnabled = !table.IsCurve;
+            if (table.IsCurve) _plotMode.SelectedIndex = 0;
             _heading.Text = choice.Caption;
             _note.Text = $"Название: {choice.Label.NameBasisLabel}. Роль: {choice.Label.RoleLabel}. " +
                 "Ось 1 — строки; " + (table.IsCurve ? "" : "ось 2 — столбцы; ") + "значения и узлы показаны в RAW." +
@@ -232,11 +248,11 @@ internal sealed class PublishedStockMapsWindow : Window
         if (table is null || row < 0 || col < 0 || row >= table.Rows || col >= table.Columns)
         {
             _selectedCell.Text = table is null ? "" : "Выберите числовую ячейку (рамка — только выбор)";
-            _plot.Present(table);
+            _plot.Present(table, rowCurve: _plotMode.SelectedIndex == 1);
             return;
         }
         _selectedCell.Text = $"Выбор: {row + 1}, {col + 1} · узел RAW {table.RowNodes[row]}" +
             (table.IsCurve ? "" : $" / {table.ColumnNodes[col]}") + $" · значение RAW {table.Cell(row, col)}";
-        _plot.Present(table, row, col);
+        _plot.Present(table, row, col, rowCurve: _plotMode.SelectedIndex == 1);
     }
 }

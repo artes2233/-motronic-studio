@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
@@ -44,7 +45,14 @@ internal sealed class PublishedStockMapPlot : FrameworkElement
     internal PublishedStockMapTable? Table { get; private set; }
     internal int SelectedRow { get; private set; } = -1;
     internal int SelectedColumn { get; private set; } = -1;
-    internal string PlotKind => Table is null ? "NONE" : Table.IsCurve ? "CURVE_RAW" : "SURFACE_RAW";
+    private bool _rowCurve;
+    internal string PlotKind => Table is null ? "NONE" : Table.IsCurve ? "CURVE_RAW" :
+        _rowCurve ? "ROW_CURVE_RAW" : "SURFACE_RAW";
+
+    internal IReadOnlyList<byte> CurveValues => Table is not { } t ? Array.Empty<byte>() :
+        t.IsCurve ? t.Cells : _rowCurve && SelectedRow >= 0
+            ? Array.AsReadOnly(Enumerable.Range(0, t.Columns).Select(c => t.Cell(SelectedRow, c)).ToArray())
+            : Array.Empty<byte>();
 
     internal PublishedStockMapPlot()
     {
@@ -54,9 +62,10 @@ internal sealed class PublishedStockMapPlot : FrameworkElement
         ToolTip = "Статический график опубликованных ячеек RAW, только визуальные линии между узлами. Не физические оси и не трекинг.";
     }
 
-    internal void Present(PublishedStockMapTable? table, int row = -1, int column = -1)
+    internal void Present(PublishedStockMapTable? table, int row = -1, int column = -1, bool rowCurve = false)
     {
         Table = table;
+        _rowCurve = rowCurve && table is { IsCurve: false };
         if (table is null || row < 0 || column < 0 || row >= table.Rows || column >= table.Columns)
             SelectedRow = SelectedColumn = -1;
         else { SelectedRow = row; SelectedColumn = column; }
@@ -78,13 +87,23 @@ internal sealed class PublishedStockMapPlot : FrameworkElement
         var scale = PublishedStockMapRange.Of(table);
         Label(dc, table.IsCurve
             ? "Кривая 1D · RAW · порядок узлов"
-            : "Поверхность 3D · RAW · порядок узлов", 12, 5, true);
+            : _rowCurve ? SelectedRow >= 0
+                ? $"Кривая 2D · строка {SelectedRow + 1} (узел RAW {table.RowNodes[SelectedRow]}) · ось 2 RAW"
+                : "Кривая 2D · выберите числовую ячейку"
+                : "Поверхность 3D · RAW · порядок узлов", 12, 5, true);
         Label(dc, $"min {scale.Minimum} · max {scale.Maximum} RAW", 12, h - 18);
-        if (table.IsCurve) Curve(dc, table, scale, w, h);
+        if (table.IsCurve || _rowCurve)
+        {
+            var values = CurveValues;
+            if (values.Count > 0)
+                Curve(dc, values, table.IsCurve ? table.RowNodes : table.ColumnNodes,
+                    table.IsCurve ? SelectedRow : SelectedColumn, scale, w, h);
+        }
         else Surface(dc, table, scale, w, h);
     }
 
-    private void Curve(DrawingContext dc, PublishedStockMapTable t, PublishedStockMapRange s, double w, double h)
+    private void Curve(DrawingContext dc, IReadOnlyList<byte> values, IReadOnlyList<byte> nodes,
+        int selectedIndex, PublishedStockMapRange s, double w, double h)
     {
         double x0 = 56, x1 = w - 28, y0 = 29, y1 = h - 35;
         var grid = new Pen(new SolidColorBrush(Color.FromRgb(43, 57, 72)), 1);
@@ -94,20 +113,20 @@ internal sealed class PublishedStockMapPlot : FrameworkElement
             double py = y0 + (y1 - y0) * i / 4;
             dc.DrawLine(grid, new Point(x0, py), new Point(x1, py));
         }
-        Point At(int r) => new(x0 + (x1 - x0) * r / Math.Max(1, t.Rows - 1),
-            y1 - (y1 - y0) * s.HeightFraction(t.Cell(r, 0)));
+        Point At(int r) => new(x0 + (x1 - x0) * r / Math.Max(1, values.Count - 1),
+            y1 - (y1 - y0) * s.HeightFraction(values[r]));
         var line = new Pen(new SolidColorBrush(Color.FromRgb(131, 196, 239)), 2);
-        for (int r = 0; r < t.Rows; ++r)
+        for (int r = 0; r < values.Count; ++r)
         {
             Point p = At(r);
             if (r > 0) dc.DrawLine(line, At(r - 1), p);
-            dc.DrawEllipse(s.Fill(t.Cell(r, 0)), grid, p, 3.5, 3.5);
+            dc.DrawEllipse(s.Fill(values[r]), grid, p, 3.5, 3.5);
         }
         Label(dc, s.Maximum.ToString(CultureInfo.InvariantCulture), 7, y0 - 6);
         Label(dc, s.Minimum.ToString(CultureInfo.InvariantCulture), 7, y1 - 6);
-        Label(dc, t.RowNodes[0].ToString(CultureInfo.InvariantCulture), x0, y1 + 3);
-        if (t.Rows > 1) Label(dc, t.RowNodes[^1].ToString(CultureInfo.InvariantCulture), x1 - 21, y1 + 3);
-        if (SelectedRow >= 0) Selection(dc, At(SelectedRow));
+        Label(dc, nodes[0].ToString(CultureInfo.InvariantCulture), x0, y1 + 3);
+        if (values.Count > 1) Label(dc, nodes[^1].ToString(CultureInfo.InvariantCulture), x1 - 21, y1 + 3);
+        if (selectedIndex >= 0 && selectedIndex < values.Count) Selection(dc, At(selectedIndex));
     }
 
     private void Surface(DrawingContext dc, PublishedStockMapTable t, PublishedStockMapRange s, double w, double h)
