@@ -245,6 +245,7 @@ internal static class Program
             VerifyDiagSectionPicker(directory);
             VerifyHeaderActions(directory);
             VerifyReferenceCatalogPreviews();
+            VerifyPublishedStockMapsPreview();
             VerifyLocalDiffWorkspace(directory);
             VerifySavedDraftCompareWindow();
             if (_layoutOnly) VerifyStockLocalProject(directory);
@@ -355,6 +356,9 @@ internal static class Program
             Check(table.IsReadOnly && table.Columns.All(c => c.IsReadOnly) &&
                 !table.CanUserAddRows && !table.CanUserDeleteRows,
                 "catalog preview is read-only");
+            Check(tools.Children.OfType<Button>().Any(c =>
+                AutomationProperties.GetName(c) == "Открыть справочные таблицы стока B25" && c.IsEnabled),
+                "reference catalog exposes the separate published table viewer");
             Check(ReferenceCatalog.All.Count == 151 && table.Items.Count == 151,
                 "all 151 real descriptive reference entries available");
             Check(kind.SelectedIndex == 0, "default catalog starts with all entries");
@@ -434,6 +438,51 @@ internal static class Program
             CaptureSection(3, ReferenceKind.Constant, 51, "05-kb44-constant-reference.png");
         }
         finally { catalog.Close(); }
+    }
+
+    private static void VerifyPublishedStockMapsPreview()
+    {
+        // This production viewer accepts only the immutable published fixture,
+        // not a binary file, editable map, worker, model or external session.
+        var view = new PublishedStockMapsWindow(27) { Width = 1600, Height = 900 };
+        try
+        {
+            var root = (DockPanel)((Border)view.Content).Child;
+            root.Background = view.Background;
+            var workspace = root.Children.OfType<Grid>().Single();
+            var left = workspace.Children.OfType<DockPanel>().First();
+            var right = workspace.Children.OfType<DockPanel>().Last();
+            var search = left.Children.OfType<StackPanel>().Single().Children.OfType<TextBox>().Single();
+            var list = left.Children.OfType<ListBox>().Single();
+            var table = right.Children.OfType<DataGrid>().Single();
+            Check(list.Items.Count == 99 && list.SelectedIndex == 26 &&
+                table.Items.Count == 16 && table.Columns.Count == 13,
+                "99 reference maps selectable; actual selected 16×12 table with both axes");
+            Check(table.IsReadOnly && !table.CanUserAddRows && !table.CanUserDeleteRows &&
+                !table.CanUserSortColumns && table.Columns.All(c => c.IsReadOnly),
+                "published numeric table cannot modify or reorder observations");
+            search.Text = "#87";
+            Check(list.Items.Count == 1 && table.Items.Count == 4 && table.Columns.Count == 2,
+                "search selects exact published 4×1 curve");
+            search.Text = "несуществующая карта";
+            Check(list.Items.Count == 0 && table.Items.Count == 0 && table.Columns.Count == 0,
+                "empty reference search clears old numeric cells");
+            search.Clear();
+            Check(list.Items.Count == 99, "clearing published table search restores all 99");
+            search.Text = "#27";
+            Check(list.Items.Count == 1 && table.Items.Count == 16 && table.Columns.Count == 13,
+                "search returns exact 16×12 matrix again");
+            table.ApplyTemplate();
+            MeasureContent(view, "published stock RAW matrix");
+            table.ScrollIntoView(table.Items[0], table.Columns[1]); table.UpdateLayout();
+            MeasureContent(view, "published stock RAW measured cell");
+            var stock = PublishedStockMapCatalog.All.Single(x => x.Ordinal == 27);
+            Check(table.Columns[1].GetCellContent(table.Items[0]) is TextBlock displayed &&
+                displayed.Text == stock.Cell(0, 0).ToString() && MeasuredVisible(displayed),
+                "actual measured WPF cell binds the published RAW value");
+            if (_previewDirectory != null) CapturePreview(view, "14-stock-B25-published-raw-table.png");
+        }
+        finally { view.Close(); }
     }
 
     // Local, read-only file acceptance using the same importers as MainWindow. No engine or transport.
@@ -1421,9 +1470,38 @@ internal static class Program
             Check(ReferenceEquals(dashboard.Current,child), "repeated dashboard action creates no second window");
             child.WindowState = WindowState.Normal;
             child.Width = 1080; child.Height = 700;
-            MeasureContent(child,"dashboard neutral");
-            Check(child.Readouts.All(t => MeasuredVisible(t) && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(t))),
-                "all nine dashboard readouts arranged and accessible");
+            void CheckDashboardBounds(string label)
+            {
+                MeasureContent(child, label);
+                var root = (FrameworkElement)child.Content;
+                Check(Math.Abs(root.ActualWidth-child.Width)<1 && Math.Abs(root.ActualHeight-child.Height)<1,
+                    label + ": full viewport, not cropped to inner margin");
+                var extent = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
+                bool Fits(FrameworkElement control)
+                {
+                    var r = control.TransformToAncestor(root).TransformBounds(new Rect(control.RenderSize));
+                    return r.Width > 0 && r.Height > 0 && extent.Contains(r);
+                }
+                Check(Fits(child.CloseButton), label + ": entire close action fits");
+                foreach (var readout in child.Readouts)
+                {
+                    DependencyObject? parent = VisualTreeHelper.GetParent(readout);
+                    while (parent is not Border && parent is not null)
+                        parent = VisualTreeHelper.GetParent(parent);
+                    Check(parent is Border card && Fits(card) && Fits(readout),
+                        label + ": entire card and reading fit");
+                    Check(MeasuredVisible(readout) && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(readout)),
+                        label + ": reading arranged and accessible");
+                }
+            }
+            CheckDashboardBounds("dashboard neutral 1080x700");
+            if (_layoutOnly)
+            {
+                child.Width = 560; child.Height = 420;
+                CheckDashboardBounds("dashboard compact 560x420");
+                child.Width = 1080; child.Height = 700;
+                CheckDashboardBounds("dashboard restored 1080x700");
+            }
             CapturePreview(child, "14-gauges-isolated-unavailable.png");
             // Synthetic fixture is written only to the existing owner readouts.
             // The dashboard cannot obtain or invent any own sample.

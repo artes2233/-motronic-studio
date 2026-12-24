@@ -93,6 +93,17 @@ internal sealed class ReferenceCatalogWindow : Window
             Refresh(); _search.Focus();
         };
         tools.Children.Add(reset);
+        var published = new Button { Content = "Сток B25 · таблицы (справочно)",
+            Margin = new Thickness(8, 0, 0, 5), Padding = new Thickness(8, 3, 8, 3),
+            ToolTip = "99 опубликованных таблиц RAW; без редактора, модели и сеанса ЭБУ" };
+        System.Windows.Automation.AutomationProperties.SetName(published, "Открыть справочные таблицы стока B25");
+        published.Click += (_, _) =>
+        {
+            int ordinal = _grid.SelectedItem is ReferenceCatalogEntry { Kind: ReferenceKind.StructuralMap } entry
+                ? entry.Ordinal : 1;
+            new PublishedStockMapsWindow(ordinal) { Owner = this }.ShowDialog();
+        };
+        tools.Children.Add(published);
         Grid.SetRow(tools, 1); root.Children.Add(tools);
 
         var wrap = new Style(typeof(TextBlock));

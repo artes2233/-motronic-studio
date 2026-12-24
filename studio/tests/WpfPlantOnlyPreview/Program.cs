@@ -137,6 +137,27 @@ internal static class Program
                           ((System.Windows.Shapes.Line)engine.FindName("ModelAfrNeedle")).Visibility == Visibility.Visible,
                           "cockpit needles must be backed by the active plant sample");
                     Capture((FrameworkElement)engine.Content,"Двигатель · педаль 35% / нагрузка 25 Н·м",Path.Combine(dst.FullName,"01-engine-loaded.png"),1240,780);
+                    // The existing accepted PLANT_ONLY sample above populates this
+                    // isolated strip fixture. No invented numeric value or extra sample:
+                    // the dashboard uses its production one-way bindings to these controls.
+                    var labels = new[] { "RPM", "НАГРУЗКА", "УОЗ", "AFR (MODEL)", "ЦЕЛЬ AFR", "Δ СМЕСЬ", "ДТОЖ", "ДПДЗ", "БОРТСЕТЬ" };
+                    double error = f.TargetAfr > 0 ? (f.Afr-f.TargetAfr)/f.TargetAfr*100.0 : double.NaN;
+                    var readings = new[] { $"{f.Rpm:0}", $"{f.LoadMs:F2} мс", $"{f.IgnDeg:F1}°", $"{f.Afr:F2}",
+                        $"{f.TargetAfr:F1}", double.IsFinite(error) ? $"{(error>=0?"+":"")}{error:F1}%" : "—",
+                        $"{f.EctC:0}°C", $"{f.TpsPct:0}%", $"{f.Vbat:F1} В" };
+                    Check(f.ModelCombustionValuesValid && readings.Take(5).All(v=>v!="—"), "loaded MODEL dashboard needs actual accepted combustion frame");
+                    var ownerReadouts = readings.Select(v=>new TextBlock{Text=v,Foreground=(Brush)app.FindResource("AmberBrush")}).ToArray();
+                    var chosen = new TextBlock{Text="Цель · PLANT_ONLY",Foreground=(Brush)app.FindResource("SkyBrush")};
+                    var available = new TextBlock{Text=$"Приборы · PLANT_ONLY · кадр {t:F2} с",Foreground=(Brush)app.FindResource("EmeraldBrush")};
+                    var dashboard = new GaugeDashboardWindow(labels,ownerReadouts,chosen,available);
+                    try
+                    {
+                        dashboard.WindowState=WindowState.Normal;
+                        Check(dashboard.Readouts.Select(v=>v.Text).SequenceEqual(readings) &&
+                            dashboard.EvidenceReadout.Text==available.Text, "dashboard mirrors only the captured accepted model sample");
+                        Capture((FrameworkElement)dashboard.Content,"Приборы · принятый MODEL-кадр",Path.Combine(dst.FullName,"05-gauges-model-loaded.png"),1080,700);
+                    }
+                    finally { dashboard.Close(); }
                     power.Present(true,"");
                     Capture((FrameworkElement)power.Content,"Мощность · по результирующему моменту модели",Path.Combine(dst.FullName,"02-model-power.png"),1000,650);
                 }
@@ -172,7 +193,7 @@ internal static class Program
                 realWideband=false }, missing="unavailable combustion channels are blank when stopped",
             commit=Environment.GetEnvironmentVariable("GITHUB_SHA")},new JsonSerializerOptions{WriteIndented=true}));
         power.Close(); engine.Close(); app.Shutdown();
-        Console.WriteLine($"PASS PLANT_ONLY: {count} frames; {plant.ModelTimeSeconds:F2} model seconds; 4 real control PNGs (including MODEL map); native ECU NOT RUN.");
+        Console.WriteLine($"PASS PLANT_ONLY: {count} frames; {plant.ModelTimeSeconds:F2} model seconds; 5 real control PNGs (including MODEL map and dashboard); native ECU NOT RUN.");
         return 0;
     }
 }

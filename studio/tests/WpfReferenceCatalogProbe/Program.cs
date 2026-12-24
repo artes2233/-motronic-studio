@@ -183,4 +183,38 @@ Check(ReferenceCatalog.Filter("#87", confidence: ReferenceConfidenceFilter.Publi
 Check(new[] { "#", "№", "#-3", "#0", "#151", "#03 №07" }.All(q => ReferenceCatalog.Filter(q).Count == 0),
       "invalid and conflicting IDs never silently display everything");
 Check(ReferenceCatalog.Filter("").SequenceEqual(all), "clear both filters and ID restores all rows in original order");
+// Numeric integrity of the published high-level display fixture. Do not
+// open the firmware, interpret a scale, or use the data in the editor/model.
+var published = PublishedStockMapCatalog.All;
+Check(published.Count == 99 && published.Select(x => x.Ordinal).SequenceEqual(Enumerable.Range(1, 99)),
+      "99 published RAW tables in stable reference order");
+Check(published.Count(x => x.IsCurve) == 73 && published.Count(x => !x.IsCurve) == 26,
+      "published 73 curves + 26 matrices");
+Check(published.Sum(x => x.IsCurve ? 1 : 2) == 125 &&
+      published.Sum(x => x.RowNodes.Count + x.ColumnNodes.Count) == 699,
+      "125 axes / all 699 published RAW nodes");
+Check(published.Sum(x => x.Cells.Count) == 1565 &&
+      published.All(x => x.Rows * x.Columns == x.Cells.Count &&
+          x.RowNodes.Count == x.Rows && (x.IsCurve ? x.Columns == 1 : x.ColumnNodes.Count == x.Columns)),
+      "all 1,565 cells and axis lengths agree with the tables");
+Check(published.All(x => maps.Single(m => m.Ordinal == x.Ordinal).Shape == x.Shape),
+      "descriptive and numeric catalogue dimensions match");
+Check(published.All(t => Enumerable.Range(0, t.Rows).SelectMany(r =>
+          Enumerable.Range(0, t.Columns).Select(c => t.Cell(r,c))).SequenceEqual(t.Cells)),
+      "read-only row/column indexing preserves published cell order");
+Check(published.All(t => t.Cells is IList<byte> cv && cv.IsReadOnly &&
+          t.RowNodes is IList<byte> ry && ry.IsReadOnly && t.ColumnNodes is IList<byte> cx && cx.IsReadOnly),
+      "numeric values and nodes are immutable views");
+Check(PublishedStockMapCatalog.Scope == "PINNED_ROM_RAW_ONLY" &&
+      PublishedStockMapCatalog.Source.Contains("09e54beb97aa6cb7101d3b993f726fd199db87d8"),
+      "pinned reference origin and RAW status explicit");
+string Raw(string[] fields) => string.Join("|", fields) + "\n";
+string Values(IEnumerable<byte> xs) => string.Join(",",xs.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+var canonical = string.Concat(published.Select(t => Raw(new[] { t.Ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture),
+    t.Rows.ToString(System.Globalization.CultureInfo.InvariantCulture), t.Columns.ToString(System.Globalization.CultureInfo.InvariantCulture),
+    Values(t.RowNodes), Values(t.ColumnNodes), Values(t.Cells) })));
+var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+    System.Text.Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+Check(digest == "73e5142b05048d8fca9d7fe3f6441d457007dcb203d7128b5ade15355b2e6476",
+      "sanitized displayed numeric fixture exact digest");
 Console.WriteLine($"PASS WPF reference catalog: {checks} checks; fixed stock reference only, no device or editor access.");

@@ -104,7 +104,13 @@ internal sealed class GaugeDashboardWindow : Window
         ShowInTaskbar = false;
         SetResourceReference(BackgroundProperty, "BgBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
-        var body = new DockPanel { LastChildFill = true, Margin = new Thickness(14) };
+        // Padding belongs inside the root visual: an outer Margin reduces
+        // ActualWidth/Height but leaves a content offset in offscreen renders.
+        // The on-screen inset is unchanged, and the full viewport now has a background.
+        var root = new Border { Padding = new Thickness(14) };
+        root.SetResourceReference(Border.BackgroundProperty, "BgBrush");
+        var body = new DockPanel { LastChildFill = true };
+        root.Child = body;
         var header = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 10) };
         DockPanel.SetDock(header, Dock.Top);
         CloseButton = new Button { Content = "Закрыть (Esc)", Padding = new Thickness(10, 6, 10, 6),
@@ -160,7 +166,7 @@ internal sealed class GaugeDashboardWindow : Window
         }
         Readouts = readouts;
         body.Children.Add(grid);
-        Content = body;
+        Content = root;
         CloseButton.Click += (_, _) => Close();
         PreviewKeyDown += (_, e) =>
         {

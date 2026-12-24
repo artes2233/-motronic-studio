@@ -34,6 +34,8 @@
     <Compile Include="../../wpf/Models/QualifiedSessionView.cs" Link="QualifiedSessionView.cs" />
     <Compile Include="../../wpf/Models/QualifiedNamedDiagnosticsPresentation.cs" Link="QualifiedNamedDiagnosticsPresentation.cs" />
     <Compile Include="../../wpf/ReferenceCatalogWindow.cs" Link="ReferenceCatalogWindow.cs" />
+    <Compile Include="../../wpf/PublishedStockMapsWindow.cs" Link="PublishedStockMapsWindow.cs" />
+    <Compile Include="../../wpf/Models/PublishedStockMapCatalog.cs" Link="PublishedStockMapCatalog.cs" />
     <None Include="../../wpf/MainWindow.xaml" Link="MainWindow.source.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../wpf/EngineWindow.xaml" Link="EngineWindow.source.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../wpf/Themes/InstrumentPaper.xaml" Link="InstrumentPaper.source.xaml" CopyToOutputDirectory="PreserveNewest" />

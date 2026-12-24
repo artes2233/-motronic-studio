@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../wpf/Models/ReferenceCatalog.cs" Link="ReferenceCatalog.cs" />
+    <Compile Include="../../wpf/Models/PublishedStockMapCatalog.cs" Link="PublishedStockMapCatalog.cs" />
   </ItemGroup>
 </Project>
