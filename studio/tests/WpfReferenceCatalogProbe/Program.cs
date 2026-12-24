@@ -154,4 +154,33 @@ Check(fields.Single(x => x.Ordinal == 29).StockRaw == 33 && fields.Single(x => x
 Check((maps.Single(x => x.Ordinal == 87) with { Shape = "1×1" }).RpmCells == null &&
       StockB25Reference.FieldRaw(0) == null && StockB25Reference.FieldRaw(52) == null,
       "unexpected shape or field ID cannot silently map to a known value");
+var rpmAxes = ReferenceCatalog.Filter(null, confidence: ReferenceConfidenceFilter.HistoricalRpmAxis);
+Check(rpmAxes.Count == 49 && rpmAxes.SequenceEqual(maps.Where(x => x.HasRpmAxisEvidence)),
+      "RPM axis filter uses axis evidence, not candidate title or cell units");
+var temp = ReferenceCatalog.Filter(null, confidence: ReferenceConfidenceFilter.TemperatureAxisCandidate);
+Check(temp.All(x => x.Kind == ReferenceKind.StructuralMap && !x.UnitsConfirmed) &&
+      temp.SelectMany(x => x.AxisGroups).Count(g => g is ReferenceAxisGroup.IntakeTemperatureCandidate or ReferenceAxisGroup.CoolantTemperatureCandidate) == 44,
+      "44 temperature candidate axes, rows not doubled and degrees not asserted");
+Check(ReferenceCatalog.Filter(null, confidence: ReferenceConfidenceFilter.PublishedRawField).SequenceEqual(fields),
+      "published RAW values only, no unit inference");
+var missing = ReferenceCatalog.Filter(null, confidence: ReferenceConfidenceFilter.NoPublishedCellValue);
+Check(missing.Count == 96 && missing.All(x => x.StockDisplay == "—") && missing.Contains(maf.Single()),
+      "without published cell/field value includes separate MAF without inventing units");
+Check(ReferenceCatalog.Filter("расходомер LMM", ReferenceKind.MafCurve).Single() == maf.Single() &&
+      !maf.Single().UnitsConfirmed, "Russian/German MAF aliases do not imply a physical unit");
+Check(ReferenceCatalog.Filter("температура воздуха впуск", confidence: ReferenceConfidenceFilter.TemperatureAxisCandidate)
+      .Any(x => x.AxisGroups.Contains(ReferenceAxisGroup.IntakeTemperatureCandidate)), "Russian intake vocabulary finds candidate axis");
+Check(ReferenceCatalog.Filter("охлаждающей жидкости", confidence: ReferenceConfidenceFilter.TemperatureAxisCandidate)
+      .All(x => !x.UnitsConfirmed) && ReferenceCatalog.Filter("охлаждающей жидкости", confidence: ReferenceConfidenceFilter.TemperatureAxisCandidate).Count > 0,
+      "Russian coolant query retains explicit uncertainty");
+Check(ReferenceCatalog.Filter("№87 об/мин").Single().Ordinal == 87, "advertised exact ordinal and unit search");
+Check(ReferenceCatalog.Filter("карта #3").Single().Id == "Карта 03", "exact map ID never aliases 13/30/33");
+Check(ReferenceCatalog.Filter("№ 003").Count == 2 && ReferenceCatalog.Filter("#03", ReferenceKind.Constant).Single().Ordinal == 3,
+      "shared zero-padded ordinal, with and without section filter");
+Check(ReferenceCatalog.Filter("#87", confidence: ReferenceConfidenceFilter.PublishedRawField).Count == 0 &&
+      ReferenceCatalog.Filter("№87", confidence: ReferenceConfidenceFilter.NoPublishedCellValue).Count == 0,
+      "exact ID intersects with evidence and cannot surface an excluded row");
+Check(new[] { "#", "№", "#-3", "#0", "#151", "#03 №07" }.All(q => ReferenceCatalog.Filter(q).Count == 0),
+      "invalid and conflicting IDs never silently display everything");
+Check(ReferenceCatalog.Filter("").SequenceEqual(all), "clear both filters and ID restores all rows in original order");
 Console.WriteLine($"PASS WPF reference catalog: {checks} checks; fixed stock reference only, no device or editor access.");

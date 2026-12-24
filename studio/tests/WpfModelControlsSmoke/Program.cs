@@ -865,6 +865,20 @@ internal static class Program
             chart.TogglePlayback();
             Check(!chart.IsPlaybackRunning,"recording guard also enforced by chart action");
 
+            // Cursor is in the trailing recording's actual gap. Previously the
+            // chart returned the nearest edge, even 0.1 s into a missing span.
+            var nestedGap=RoundTripPair(new[]{Frame(0,900),Frame(.2,950),Frame(.9,960),Frame(1.2,970)},
+                new[]{Frame(0,400),Frame(.1,410),Frame(1,420),Frame(1.2,430)});
+            chart.UpdateFrames(nestedGap.A,1,nestedGap.B,LogViewOrigin.ImportedA);
+            Check(chart.TryGetACursor(out var earlyA)&&Eq(earlyA.Rpm,950)&&!chart.TryGetCompareCursor(out _),
+                "cursor presents A but no early B gap edge from reopened pair");
+            chart.MoveCursor(1);
+            Check(chart.TryGetACursor(out var lateA)&&Eq(lateA.Rpm,960)&&!chart.TryGetCompareCursor(out _),
+                "cursor presents A but no future B gap edge");
+            chart.MoveCursor(1);
+            Check(chart.TryGetCompareCursor(out var resumedB,out var resumedTime)&&Eq(resumedB.Rpm,430)&&Eq(resumedTime,1.2),
+                "actual B observation returns after the gap");
+
             var gapPair=RoundTripPair(new[]{Frame(0,700),Frame(.1,900),Frame(1,1100),Frame(1.2,1300)},fixtureB);
             chart.UpdateFrames(gapPair.A,-1,gapPair.B,LogViewOrigin.ImportedA);
             Click(FindButton(panel,"▶ Просмотр записи"));

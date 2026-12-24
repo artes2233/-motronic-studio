@@ -280,8 +280,7 @@ public sealed class LogViewerControl : FrameworkElement
     private bool TryGetAligned(IReadOnlyList<TelemetryFrame> data,out TelemetryFrame frame,out double elapsed)
     {
         frame=default;elapsed=0;if(data.Count==0||ActiveCursorIndex<0)return false;
-        double t=CursorElapsed;if(t>Duration(data)+1e-9)return false;
-        int i=Nearest(data,t);if(i<0||Math.Abs(LogTimeline.Elapsed(data,i)-t)>0.5)return false;
+        int i=LogTimeline.ComparableIndex(data,CursorElapsed);if(i<0)return false;
         frame=data[i];elapsed=LogTimeline.Elapsed(data,i);return true;
     }
     internal bool TryGetCompareCursor(out TelemetryFrame frame)=>TryGetAligned(_compareFrames,out frame,out _);
@@ -475,6 +474,10 @@ public sealed class LogViewerControl : FrameworkElement
         var range=SelectedElapsed();
         if(range.From.HasValue&&range.To.HasValue&&range.To.Value>=view.From&&range.From.Value<=view.To)
         {double x1=X(Math.Max(range.From.Value,view.From)),x2=X(Math.Min(range.To.Value,view.To));dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(40,56,189,248)),null,new Rect(x1,PadT,Math.Max(1,x2-x1),ph));}
+        // Resolve once for all lanes. Mark each real observation at its OWN
+        // elapsed time; A/B may legitimately sample on different schedules.
+        bool hasA=TryGetACursor(out var cursorA,out double timeA);
+        bool hasB=TryGetCompareCursor(out var cursorB,out double timeB);
         var gridPen=new Pen(new SolidColorBrush(Color.FromRgb(38,46,60)),1);
         for(int lane=0;lane<selected.Length;lane++)
         {
@@ -532,18 +535,19 @@ public sealed class LogViewerControl : FrameworkElement
             try
             {
                 Draw(_frames,false,aSpan);Draw(_compareFrames,true,bSpan);
-                // Only a finite observation from the leading series' actual cursor frame.
-                // Never guess a mixture value from a missing observation or another series.
-                int i=ActiveCursorIndex;
-                if(i>=0)
+                void Mark(TelemetryFrame frame,double elapsed,bool compare)
                 {
-                    double t=CursorElapsed,v=s.Select(Primary[i]);
-                    if(t>=view.From&&t<=view.To&&double.IsFinite(v))
-                    {
-                        var ink=new SolidColorBrush(PrimaryIsB?Color.FromRgb(251,113,133):s.Color);
-                        dc.DrawEllipse(Brushes.Black,new Pen(ink,1.5),new Point(X(t),Y(v)),3,3);
-                    }
+                    if(elapsed<view.From||elapsed>view.To)return;
+                    double v=s.Select(frame);if(!double.IsFinite(v))return;
+                    var ink=new SolidColorBrush(compare?Color.FromRgb(251,113,133):s.Color);
+                    // A ring and B square remain distinguishable when coincident.
+                    var markerPen=new Pen(ink,1.5);
+                    var pt=new Point(X(elapsed),Y(v));
+                    if(compare)dc.DrawRectangle(null,markerPen,new Rect(pt.X-4.5,pt.Y-4.5,9,9));
+                    else dc.DrawEllipse(Brushes.Black,markerPen,pt,2.5,2.5);
                 }
+                if(hasA)Mark(cursorA,timeA,false);
+                if(hasB)Mark(cursorB,timeB,true);
             }
             finally{dc.Pop();}
         }

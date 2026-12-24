@@ -64,7 +64,7 @@ internal static class SourceStatusChips
     internal static SourceStatusChip Named(string? category, int displayedCount,
         NamedSessionViewStatus? status, string presentationDetail)
     {
-        const string scope = "Только именованные числовые показания, отдельно от приборов, двигателя, IDENT и DTC.";
+        const string scope = "Только именованные числовые показания, не подтверждает работу двигателя, IDENT или DTC.";
         if (category != "VIRTUAL_7951_12MHZ")
             return new("Именованные · UNAVAILABLE", "Выбран другой режим; представление очищено. " + scope,
                 false, false, false);

@@ -14,7 +14,8 @@ internal enum ReferenceNameBasis { ResearchDescription, XdfCandidate, StructureD
 internal enum ReferenceConfidenceFilter
 {
     All, GeometryKnown, RoleLimited, RoleUnresolved, NameXdfOnly, NameUnknown,
-    XdfCandidatePresent, XdfCandidateAbsent, UnitsUnresolved, NameResearch, NameStructure, PublishedRpmCells, TechnicalFieldNote
+    XdfCandidatePresent, XdfCandidateAbsent, UnitsUnresolved, NameResearch, NameStructure, PublishedRpmCells, TechnicalFieldNote,
+    HistoricalRpmAxis, TemperatureAxisCandidate, PublishedRawField, NoPublishedCellValue
 }
 
 internal sealed record ReferenceEvidenceSummary(
@@ -99,6 +100,21 @@ internal sealed record ReferenceCatalogEntry(
         _ when HasRpmAxisEvidence => "об/мин · истор. VM; другая ось неизвестна",
         _ => "Физ. единицы осей неизвестны"
     };
+    // Vocabulary for discovery, not alternate OEM names or new unit evidence.
+    public string SearchAliases
+    {
+        get
+        {
+            if (Kind == ReferenceKind.MafCurve) return "ДМРВ MAF LMM расходомер";
+            var groups = AxisGroups;
+            return string.Join(" ", new[]
+            {
+                groups.Contains(ReferenceAxisGroup.Rpm) ? "ось RPM обороты двигателя об/мин" : "",
+                groups.Contains(ReferenceAxisGroup.IntakeTemperatureCandidate) ? "ось кандидат IAT температура воздуха на впуске" : "",
+                groups.Contains(ReferenceAxisGroup.CoolantTemperatureCandidate) ? "ось кандидат ECT температура охлаждающей жидкости ОЖ" : ""
+            });
+        }
+    }
     public string CandidateDisplay => string.IsNullOrEmpty(Candidates) ? "—" : Candidates;
 
     // Qualitative reading guide for the existing limited scalar roles.
@@ -471,8 +487,24 @@ internal static class ReferenceCatalog
         ReferenceKind? kind = null, ReferenceStatus? status = null,
         ReferenceConfidenceFilter confidence = ReferenceConfidenceFilter.All)
     {
-        string[] words = (search ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        return All.Where(row => (!kind.HasValue || row.Kind == kind.Value) &&
+        // #87 / №87 identifies an entry, never an unrelated number in a cell or name.
+        // Ordinals overlap between maps and fields; the existing section filter disambiguates.
+        string[] tokens = (search ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var words = new List<string>();
+        int? exactId = null;
+        for (int i = 0; i < tokens.Length; i++)
+        {
+            string token = tokens[i];
+            if (token[0] != '№' && token[0] != '#') { words.Add(token); continue; }
+            string digits = token.Length > 1 ? token.Substring(1)
+                : ++i < tokens.Length ? tokens[i] : "";
+            if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int id) ||
+                id <= 0 || (exactId.HasValue && exactId.Value != id))
+                return Array.Empty<ReferenceCatalogEntry>();
+            exactId = id;
+        }
+        return All.Where(row => (!exactId.HasValue || row.Ordinal == exactId.Value) &&
+            (!kind.HasValue || row.Kind == kind.Value) &&
             (!status.HasValue || row.Status == status.Value) && MeetsConfidence(row, confidence) && words.All(word =>
                 row.Id.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Name.Contains(word, StringComparison.OrdinalIgnoreCase) ||
@@ -490,6 +522,7 @@ internal static class ReferenceCatalog
                 row.Units.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.AxisUnitsLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.AxisGroupsLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.SearchAliases.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Source.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Candidates.Contains(word, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
@@ -498,6 +531,11 @@ internal static class ReferenceCatalog
         confidence switch
         {
             ReferenceConfidenceFilter.All => true,
+            ReferenceConfidenceFilter.HistoricalRpmAxis => row.HasRpmAxisEvidence,
+            ReferenceConfidenceFilter.TemperatureAxisCandidate => row.AxisGroups.Any(g =>
+                g == ReferenceAxisGroup.IntakeTemperatureCandidate || g == ReferenceAxisGroup.CoolantTemperatureCandidate),
+            ReferenceConfidenceFilter.PublishedRawField => row.Kind == ReferenceKind.Constant && row.StockRaw.HasValue,
+            ReferenceConfidenceFilter.NoPublishedCellValue => row.RpmCells == null && !row.StockRaw.HasValue,
             ReferenceConfidenceFilter.PublishedRpmCells => row.RpmCells != null,
             ReferenceConfidenceFilter.TechnicalFieldNote => row.TechnicalNote.Length != 0,
             ReferenceConfidenceFilter.GeometryKnown => row.GeometryKnown,

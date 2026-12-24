@@ -14,6 +14,7 @@ internal sealed class ReferenceCatalogWindow : Window
     private readonly TextBox _search = new() { MinWidth = 230, Margin = new Thickness(0, 0, 8, 5) };
     private readonly ComboBox _kind = new() { MinWidth = 160, Margin = new Thickness(0, 0, 8, 5) };
     private readonly ComboBox _confidence = new() { MinWidth = 240, Margin = new Thickness(0, 0, 8, 5) };
+    private bool _resetting;
     private readonly DataGrid _grid = new()
     {
         IsReadOnly = true, AutoGenerateColumns = false, CanUserAddRows = false,
@@ -41,7 +42,11 @@ internal sealed class ReferenceCatalogWindow : Window
         ("Название: из исследования", ReferenceConfidenceFilter.NameResearch),
         ("Название: описание структуры", ReferenceConfidenceFilter.NameStructure),
         ("Сток B25: ячейки в об/мин по XDF", ReferenceConfidenceFilter.PublishedRpmCells),
-        ("Сток B25: уточнён механизм поля", ReferenceConfidenceFilter.TechnicalFieldNote)
+        ("Сток B25: уточнён механизм поля", ReferenceConfidenceFilter.TechnicalFieldNote),
+        ("Ось: об/мин по исторической сверке", ReferenceConfidenceFilter.HistoricalRpmAxis),
+        ("Ось: температура-кандидат, без шкалы °C", ReferenceConfidenceFilter.TemperatureAxisCandidate),
+        ("Поля: есть исходное значение RAW", ReferenceConfidenceFilter.PublishedRawField),
+        ("Нет опубликованных значений ячеек или полей", ReferenceConfidenceFilter.NoPublishedCellValue)
     };
 
     internal ReferenceCatalogWindow()
@@ -68,7 +73,7 @@ internal sealed class ReferenceCatalogWindow : Window
         root.Children.Add(heading);
 
         var tools = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        _search.ToolTip = "Поиск по номеру, названию, категории, форме, роли, основанию названия, единицам и источнику";
+        _search.ToolTip = "Точный номер: №87 или #87. Допишите название или единицы, например: №87 об/мин. Для совпадающих номеров карт и констант выберите раздел.";
         System.Windows.Automation.AutomationProperties.SetName(_search, "Поиск в справочнике KB44");
         _kind.ItemsSource = new[] { "Все разделы", "Карты (99)", "ДМРВ (1)", "Константы (51)" };
         _confidence.ItemsSource = ConfidenceOptions.Select(x => x.Label).ToArray();
@@ -77,6 +82,17 @@ internal sealed class ReferenceCatalogWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(_confidence, "Доказательность справочника");
         tools.Children.Add(new TextBlock { Text = "Поиск:", Margin = new Thickness(0, 5, 6, 5) });
         tools.Children.Add(_search); tools.Children.Add(_kind); tools.Children.Add(_confidence);
+        var reset = new Button { Content = "Сбросить фильтры", Margin = new Thickness(0, 0, 0, 5),
+            Padding = new Thickness(8, 3, 8, 3), ToolTip = "Показать все 151 запись" };
+        System.Windows.Automation.AutomationProperties.SetName(reset, "Сбросить поиск и фильтры справочника");
+        reset.Click += (_, _) =>
+        {
+            _resetting = true;
+            try { _search.Clear(); _kind.SelectedIndex = 0; _confidence.SelectedIndex = 0; }
+            finally { _resetting = false; }
+            Refresh(); _search.Focus();
+        };
+        tools.Children.Add(reset);
         Grid.SetRow(tools, 1); root.Children.Add(tools);
 
         var wrap = new Style(typeof(TextBlock));
@@ -126,7 +142,7 @@ internal sealed class ReferenceCatalogWindow : Window
 
     private void Refresh()
     {
-        if (_kind.SelectedIndex < 0 || _confidence.SelectedIndex < 0) return;
+        if (_resetting || _kind.SelectedIndex < 0 || _confidence.SelectedIndex < 0) return;
         var previous = _grid.SelectedItem as ReferenceCatalogEntry;
         var filtered = ReferenceCatalog.Filter(_search.Text, Kinds[_kind.SelectedIndex],
             confidence: ConfidenceOptions[_confidence.SelectedIndex].Filter);
@@ -149,7 +165,7 @@ internal sealed class ReferenceCatalogWindow : Window
     {
         if (_grid.SelectedItem is not ReferenceCatalogEntry row)
         {
-            _detail.Text = "Нет выбранной строки.";
+            _detail.Text = _grid.Items.Count == 0 ? "Совпадений нет. Измените запрос или нажмите «Сбросить фильтры»." : "Нет выбранной строки.";
             return;
         }
         _detail.Text = $"{row.Id} · {row.ReferenceName} · {row.Category}\n" +

@@ -83,6 +83,16 @@ internal static class Program
             Check(editPanel.IsExpanded && ReferenceEquals(Find<Button>(window, "UndoBtn"), undoControl), "opening map tools preserves the original Undo control");
             editPanel.IsExpanded = false;
             Check(!editPanel.IsExpanded && ReferenceEquals(editPanel.Content, toolbar), "closing map tools preserves toolbar");
+            var entry = Find<TextBox>(window, "SetValueBox");
+            entry.Text = "previous";
+            Check(!LocalMapValueEntry.TryOpen(editPanel, entry, false, "660") &&
+                !editPanel.IsExpanded && entry.Text == "previous", "read-only entry cannot open or replace field text");
+            Check(LocalMapValueEntry.TryOpen(editPanel, entry, true, "660") &&
+                editPanel.IsExpanded && entry.Text == "660" && entry.SelectedText == "660",
+                "local edit opens collapsed instruments and selects the requested value");
+            Check(LocalMapValueEntry.TryOpen(editPanel, entry, true, "") && entry.Text.Length == 0,
+                "missing local value leaves entry blank, not zero or the preceding cell");
+            editPanel.IsExpanded = false;
             Check(LastNavigation[window] == 0 && !File.Exists(preferences), "first startup routes to maps without rewriting preferences");
             Resize(window, 1024, 640);
             Check(Find<FrameworkElement>(window, "CatalogPane").Visibility == Visibility.Visible &&
@@ -259,7 +269,6 @@ internal static class Program
 
     private static void VerifyReferenceCatalogPreviews()
     {
-        if (_previewDirectory == null) return;
         // This is the exact independent production catalog window, linked as source;
         // it has only descriptive metadata, no project/engine/diagnostic source.
         var catalog = new ReferenceCatalogWindow { Width = 1500, Height = 880 };
@@ -301,10 +310,24 @@ internal static class Program
             Check(details.Text.Contains("Источник:") && details.Text.Contains("Константа 51"),
                 "selected row shows original provenance");
             search.Text = "нет такого имени";
-            Check(table.Items.Count == 0 && details.Text == "Нет выбранной строки." && footer.Text.Contains("Показано 0 / 151"),
+            Check(table.Items.Count == 0 && details.Text.Contains("Совпадений нет") && !details.Text.Contains("Константа 51") && footer.Text.Contains("Показано 0 / 151"),
                 "empty selection clears old detail and counts");
-            search.Text = ""; confidence.SelectedIndex = 0; kind.SelectedIndex = 0;
-            Check(table.Items.Count == 151, "clearing filters restores complete original catalog");
+            var reset = tools.Children.OfType<Button>().Single(c =>
+                AutomationProperties.GetName(c) == "Сбросить поиск и фильтры справочника");
+            reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(table.Items.Count == 151 && search.Text.Length == 0 && kind.SelectedIndex == 0 && confidence.SelectedIndex == 0,
+                "one reset click restores complete original catalog");
+            search.Text = "№87 об/мин";
+            Check(table.Items.Count == 1 && ((ReferenceCatalogEntry)table.Items[0]).Ordinal == 87 &&
+                details.Text.Contains("960 / 840 / 680 / 660"), "advertised search selects published row and displays stock evidence");
+            search.Clear();
+            confidence.SelectedItem = "Ось: об/мин по исторической сверке";
+            Check(table.Items.Count == 49 && table.Items.Cast<ReferenceCatalogEntry>().All(x => x.HasRpmAxisEvidence),
+                "real selector filters evidence for axis, not body");
+            var priorRow = (ReferenceCatalogEntry)table.SelectedItem;
+            reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(table.Items.Count == 151 && ReferenceEquals(table.SelectedItem, priorRow) && details.Text.Contains(priorRow.Id),
+                "reset keeps the current row when it remains visible and refreshes details");
             double priorWidth = catalog.Width, priorHeight = catalog.Height;
             catalog.Width = catalog.MinWidth; catalog.Height = catalog.MinHeight;
             MeasureContent(catalog, "catalog compact controls");
@@ -315,6 +338,7 @@ internal static class Program
             catalog.Width = priorWidth; catalog.Height = priorHeight;
 
 
+            if (_previewDirectory == null) return; // Required interaction checks above also run without PNG output.
             void CaptureSection(int index, ReferenceKind expectedKind, int expectedCount, string file)
             {
                 // Use the original selector event, not a parallel list or reconstructed display.

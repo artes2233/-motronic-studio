@@ -880,10 +880,7 @@ public partial class MainWindow : Window
                 {
                     if (ev.ClickCount == 2)
                     {
-                        SetValueBox.Text = double.IsFinite(val)
-                            ? CalibrationMap.FormatLocalValue(val, _activeMap.Decimals) : string.Empty;
-                        SetValueBox.Focus();
-                        SetValueBox.SelectAll();
+                        ev.Handled = BeginLocalValueEntry(val);
                         return;
                     }
                     _actR = rr; _actC = cc;
@@ -1057,6 +1054,15 @@ public partial class MainWindow : Window
         bool selected = IsNamedVirtualPresentation;
         var shot = _namedWorkspace.Refresh();
         var presentation = shot.Diagnostics;
+        if (selected)
+        {
+            var strip = NamedStripReadout.Project(shot);
+            for (int i = 0; i < _gaugeValues.Length; i++) _gaugeValues[i].Text = strip.ValueAt(i);
+            GaugeOrigin.Text = strip.Count > 0 ? $"Приборы · VIRTUAL · {strip.Count}/9" : "Приборы · UNAVAILABLE";
+            GaugeOrigin.ToolTip = "Только обороты, ОЖ и питание из текущего именованного снимка. " +
+                "Остальные приборы не получают значений из модели или истории.\n" + presentation.StatusText;
+            GaugeOrigin.Foreground = (Brush)FindResource(strip.Count > 0 ? "SkyBrush" : "AmberBrush");
+        }
         NamedDiagnosticStatusText.Text = presentation.StatusText;
         NamedDiagnosticRows.ItemsSource = presentation.Rows;
         // Both projections consume exactly the same gate read; neither requests a job.
@@ -1110,7 +1116,6 @@ public partial class MainWindow : Window
     {
         string mode = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         _namedWorkspace.Select(mode == "VIRTUAL");
-        RefreshNamedDiagnostics();
         bool model = mode == "MODEL";
         // Preserve existing local-edit modes; an unavailable virtual source is read-only.
         _readOnlyMode = mode != "MODEL" && mode != "ZEROCAL";
@@ -1145,6 +1150,8 @@ public partial class MainWindow : Window
             // Do not silently resume a prior recording or AutoTune after a source change.
         }
         RefreshGaugeEvidence();
+        // Render after clearing the previous source's strip; read the gate only once.
+        RefreshNamedDiagnostics();
         RefreshAutoTunePresentation();
         RefreshLogPresentation();
         RefreshSurfaceTrace();
@@ -1611,6 +1618,14 @@ public partial class MainWindow : Window
         CalTableScroll.Focus();
     }
 
+    private bool BeginLocalValueEntry(double value)
+    {
+        if (LogicalTreeHelper.GetParent(MapActionsToolbar) is not Expander panel) return false;
+        return LocalMapValueEntry.TryOpen(panel, SetValueBox,
+            !_readOnlyMode && _hasVisibleMap && ViewTune.Visibility == Visibility.Visible,
+            double.IsFinite(value) ? CalibrationMap.FormatLocalValue(value, _activeMap.Decimals) : string.Empty);
+    }
+
     private bool TryMapNavigationShortcut(KeyEventArgs e)
     {
         // This is deliberately not a global hotkey. Text editing, buttons,
@@ -1645,9 +1660,29 @@ public partial class MainWindow : Window
     {
         if (e.Handled) return;
         if (TryMapNavigationShortcut(e)) { e.Handled = true; return; }
+        if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.None &&
+            CalTableScroll?.IsKeyboardFocused == true && _hasVisibleMap && !_readOnlyMode)
+        {
+            e.Handled = BeginLocalValueEntry(_activeMap.Values[_actR, _actC]);
+            return;
+        }
         if (CalTableScroll == null || !CalTableScroll.IsKeyboardFocusWithin ||
             CalTableGrid.Children.Count == 0 || ViewTune.Visibility != Visibility.Visible) return;
         if ((Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Windows)) != ModifierKeys.None) return;
+        if (e.Key is Key.Home or Key.End)
+        {
+            // Do not hijack keyboard commands from an inner scrollbar or any
+            // other workspace. Focus goes directly to CalTableScroll on selection.
+            if (!CalTableScroll.IsKeyboardFocused || !_hasVisibleMap) return;
+            var current = new LocalMapSelection(_actR, _actC, _selR0, _selC0, _selR1, _selC1);
+            var next = current.MoveToEdge(_activeMap.Rows, _activeMap.Cols, e.Key == Key.End,
+                Keyboard.Modifiers.HasFlag(ModifierKeys.Control), Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            e.Handled = true;
+            if (e.IsRepeat && next == current) return;
+            (_actR, _actC, _selR0, _selC0, _selR1, _selC1) = next;
+            RenderTable(revealActiveCell: true);
+            return;
+        }
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             if (e.Key == Key.Z) { Undo_Click(sender, e); e.Handled = true; }

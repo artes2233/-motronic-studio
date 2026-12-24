@@ -212,6 +212,52 @@ startup.Select(true);
 Check(startup.Refresh() is { Status: NamedSessionViewStatus.Unavailable, History.Count: 0, Diagnostics.DisplayedCount: 0, Jobs.ReportedCount: 0 },
     "ordinary startup has no source, no history and no implicit model");
 
+// Main strip and diagnostics use the same accepted workspace snapshot; rendering
+// must not consume the publication twice or substitute a different kind of value.
+var stripProvider = new NeutralPublication();
+var stripGate = new QualifiedReadOnlySessionView(owner, stripProvider, TimeSpan.FromSeconds(2), () => now);
+var stripWorkspace = new QualifiedNamedWorkspace(stripGate);
+stripWorkspace.Select(true);
+stripProvider.Publication = new(owner, Frame(owner, 10, observations));
+var stripShot = stripWorkspace.Refresh();
+int stripReads = stripProvider.Reads;
+var namedStrip = NamedStripReadout.Project(stripShot);
+Check(namedStrip.Count == 3 && namedStrip.ValueAt(0) == "1.25" && namedStrip.ValueAt(6) == "2.5 °C" &&
+      namedStrip.ValueAt(8) == "7 В", "top gauges use exact qualified RPM, coolant and battery values");
+Check(new[] { 1, 2, 3, 4, 5, 7 }.All(slot => namedStrip.ValueAt(slot) == "—") && stripProvider.Reads == stripReads,
+    "diagnostic angle, volts and other named values never turn into model channels; no extra read");
+Check(NamedStripReadout.Project(stripWorkspace.Refresh()) == namedStrip, "unchanged current frame holds same valid strip values");
+stripProvider.Publication = new(owner, Frame(owner, 11, new NamedDisplayObservation("STATUS_UBATT", 12.3, "mV"),
+    new NamedDisplayObservation("STATUS_MOTORDREHZAHL", 0.0, "1/min")));
+var partialStrip = NamedStripReadout.Project(stripWorkspace.Refresh());
+Check(partialStrip.Count == 1 && partialStrip.ValueAt(0) == "0" &&
+    partialStrip.ValueAt(6) == "—" && partialStrip.ValueAt(8) == "—", "real zero persists; absent and wrong-unit gauges clear");
+stripProvider.Publication = new(owner, Frame(owner, 12, new NamedDisplayObservation("STATUS_MOTORDREHZAHL", -1, "1/min"),
+    new NamedDisplayObservation("STATUS_MOTORTEMPERATUR", -20, "Grad C"), new NamedDisplayObservation("STATUS_UBATT", -1, "V")));
+var coldStrip = NamedStripReadout.Project(stripWorkspace.Refresh());
+Check(coldStrip.Count == 1 && coldStrip.ValueAt(0) == "—" && coldStrip.ValueAt(6) == "-20 °C" && coldStrip.ValueAt(8) == "—",
+    "negative coolant is valid; impossible negative RPM and battery are not gauges");
+foreach (double invalid in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+{
+    bool refused = false;
+    try { _ = Frame(owner, 13, new NamedDisplayObservation("STATUS_UBATT", invalid, "V")); }
+    catch (ArgumentException) { refused = true; }
+    Check(refused, "non-finite observation cannot enter a gauge publication");
+}
+stripProvider.Publication = new(owner, StatusFrame(13, Receipt(0, "READ", 13)));
+var statusesOnly = stripWorkspace.Refresh();
+Check(statusesOnly.Jobs.ReportedCount == 1 && statusesOnly.History.Count > 0 && NamedStripReadout.Project(statusesOnly).Count == 0,
+    "no numeric strip fallback from status-only frame or non-empty history");
+stripProvider.Publication = new(owner, Frame(owner, 14, observations));
+stripWorkspace.Refresh();
+now = now.AddSeconds(3);
+Check(NamedStripReadout.Project(stripWorkspace.Refresh()).Count == 0, "stale numeric evidence clears all gauges");
+stripProvider.Publication = new(other, Frame(other, 15, observations));
+Check(NamedStripReadout.Project(stripWorkspace.Refresh()).Count == 0, "lookalike owner cannot populate a gauge");
+stripWorkspace.Select(false);
+Check(NamedStripReadout.Project(stripWorkspace.Refresh()).Count == 0 && NamedStripReadout.Project(startup.Refresh()).Count == 0,
+    "unselected or absent provider cannot populate the strip");
+
 Console.WriteLine($"PASS WPF qualified named diagnostics presentation: {checks} neutral checks. NOT_RUN: provider qualification, native session, WPF visible interaction, IDENT/DTC.");
 
 sealed class NeutralPublication : IQualifiedNamedSnapshotProvider

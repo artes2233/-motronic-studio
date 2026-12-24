@@ -490,6 +490,34 @@ Check(stoppedCool.FreshInKgPerS > 0 && stoppedCool.VentKgPerS == 0 && stoppedCoo
     Math.Abs(stoppedColdEquilibrium.MassKg - air.MassKg) < 1e-10 &&
     Math.Abs(stoppedColdEquilibrium.PressurePa - ModelManifoldAir.AmbientPressurePa) < .001,
     "MODEL stationary cooling draws fresh mass back and returns to original equilibrium");
+// Cold-soaked engine moved into warmer air: a stopped crank cannot pump
+// cylinders, but cooling the trapped charge draws mass from the atmosphere.
+var wallEqual = AirSegment(air, 0, 0, 30, 20, 100);
+var wallCold1 = AirSegment(wallEqual, 0, 0, 30, -20, 1);
+var wallHot1 = AirSegment(wallEqual, 0, 0, 30, 60, 1);
+var wallCold = AirSegment(wallCold1, 0, 0, 30, -20, 99);
+var wallReturn = AirSegment(wallCold, 0, 0, 30, 20, 100);
+Check(wallCold1.TemperatureK < wallEqual.TemperatureK &&
+    Math.Abs((wallHot1.TemperatureK - wallEqual.TemperatureK) -
+        (wallEqual.TemperatureK - wallCold1.TemperatureK)) < 1e-9 &&
+    wallCold1.MassKg > wallEqual.MassKg && wallCold1.FreshInKgPerS > 0 &&
+    wallCold1.VentKgPerS == 0 && wallCold1.CylinderKgPerS == 0,
+    "MODEL colder walls cool charge and draw mass without cylinder pumping");
+Check(wallCold.TemperatureK > 253.15 && wallCold.TemperatureK < wallEqual.TemperatureK &&
+    Math.Abs(wallReturn.TemperatureK - wallEqual.TemperatureK) < 1e-4 &&
+    Math.Abs(wallReturn.MassKg - wallEqual.MassKg) < 1e-8 &&
+    Math.Abs(wallReturn.PressurePa - wallEqual.PressurePa) < .01 &&
+    wallReturn.TotalVentKg < wallCold.TotalVentKg && wallReturn.TotalCylinderKg == 0,
+    "MODEL stationary ambient/cold-wall/ambient A/B/A closes with return vent");
+var coldWallPlant = new M50B25PlantSource();
+coldWallPlant.SetColdStart(-20, 20);
+coldWallPlant.Ignition = false;
+var coldFrame = Sample(coldWallPlant);
+Check(coldFrame.SourceTag == "MODEL" && coldFrame.Rpm == 0 && !coldWallPlant.Running &&
+    coldWallPlant.ModelManifold.TemperatureK < 293.15 &&
+    coldWallPlant.ModelManifold.FreshInKgPerS > 0 &&
+    coldWallPlant.ModelManifold.CylinderKgPerS == 0 && coldWallPlant.ModelHeatInputW == 0,
+    "MODEL Sample exposes cold-soak intake without fictitious combustion");
 var oneInterval = ModelManifoldAir.Advance(air, 2500, 30, 40, 20, 82, .11);
 var splitInterval = air;
 for (int i = 0; i < 22; i++)

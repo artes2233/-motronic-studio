@@ -218,7 +218,7 @@ public sealed class LogIntervalPanel : Border
         if(chart!=null&&chart.TryGetCursor(out _))
         {
             string V(TelemetryFrame f)=>$"RPM {f.Rpm:0} · Нагр. {LogObservation.Text(f, f.LoadMs, "F2")} · AFR {LogObservation.Text(f, f.Afr, "F2")}/{LogObservation.Text(f, f.TargetAfr, "F2")} · УОЗ {LogObservation.Text(f, f.IgnDeg, "F1", "°")} · ОЖ {f.EctC:F1}°C · ДПДЗ {f.TpsPct:F1}% · {f.Vbat:F2} В";
-            _cursor.Text=$"Курсор {chart.CursorElapsed:F2} с (ближайшие кадры, без интерполяции)";
+            _cursor.Text=$"Курсор {chart.CursorElapsed:F2} с (○ A, □ B: ближайшие кадры внутри непрерывных участков, без интерполяции)";
             if(chart.TryGetACursor(out var fa,out double timeA))_cursor.Text+=$"\nA {timeA:F2} с: {V(fa)}";
             else _cursor.Text+="\nA: нет сопоставимого кадра";
             if(chart.TryGetCompareCursor(out var fb,out double timeB))_cursor.Text+=$"\nB {timeB:F2} с: {V(fb)}";

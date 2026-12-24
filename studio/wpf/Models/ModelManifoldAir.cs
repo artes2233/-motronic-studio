@@ -47,7 +47,10 @@ public static class ModelManifoldAir
             throw new ArgumentException("Invalid standalone manifold history.", nameof(old));
 
         double ambientK = ambientC + 273.15;
-        double targetK = ambientK + .22 * Math.Max(0, coolantC - ambientC);
+        // A colder wall can remove heat from the manifold charge just as a
+        // warmer one can supply it. Coolant is only a wall-temperature proxy;
+        // the illustrative weighting and relaxation time are unchanged.
+        double targetK = ambientK + .22 * (coolantC - ambientC);
         double q = pedal / 100.0;
         double throttleArea = 1.6e-6 + 2.45e-3 * (.24 * q + .76 * Math.Pow(q, 2.1));
         double bypassArea = 1.4e-6 + 3.8e-5 * Math.Pow(bypass / 100, 1.15);

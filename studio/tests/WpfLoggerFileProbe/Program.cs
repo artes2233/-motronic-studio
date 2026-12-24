@@ -193,6 +193,29 @@ try
     Check(roundtripInterval.SampleCount==2&&Near(roundtripInterval.Channels[0].Mean!.Value,950),
         "same saved elapsed interval includes both original endpoint samples");
 
+    // Real imported pair: A has a cursor sample 0.1 s after B stops
+    // recording and 0.1 s before it resumes. Neither B edge is comparable.
+    string gapFile=Path.Combine(root,"cursor-gap.json");
+    try
+    {
+        SessionLogger.SavePair(gapFile,new[]{Frame(0,0),Frame(.2,.2),Frame(.9,.9),Frame(1.2,1.2)},
+            new[]{Frame(0,0),Frame(.1,.1),Frame(1,1),Frame(1.2,1.2)});
+        var imported=SessionLogger.LoadPair(gapFile);
+        Check(imported.B.All(LogViewPresentation.IsImported),"comparison uses actual imported frames");
+        Check(LogTimeline.ComparableIndex(imported.B,LogTimeline.Elapsed(imported.A,1))<0&&
+            LogTimeline.ComparableIndex(imported.B,LogTimeline.Elapsed(imported.A,2))<0,
+            "comparison never borrows either gap edge even within half a second");
+        Check(LogTimeline.ComparableIndex(imported.B,.1)==1&&LogTimeline.ComparableIndex(imported.B,1)==2,
+            "both exact observations bordering the gap remain available");
+        Check(LogTimeline.ComparableIndex(imported.B,.04)==0&&LogTimeline.ComparableIndex(imported.B,.08)==1,
+            "continuous spans select nearest original observation without interpolation");
+        Check(LogTimeline.ComparableIndex(imported.B,.05)==0,"equal-distance tie selects earlier observation");
+        Check(LogTimeline.ComparableIndex(imported.B,-.01)<0&&LogTimeline.ComparableIndex(imported.B,1.21)<0&&
+            LogTimeline.ComparableIndex(imported.B,double.NaN)<0&&LogTimeline.ComparableIndex(Array.Empty<TelemetryFrame>(),0)<0,
+            "out-of-range, missing and invalid cursor times remain unavailable");
+    }
+    finally{if(File.Exists(gapFile))File.Delete(gapFile);}
+
     // Backward-compatible optional A/B analysis presentation.
     string legacyPair=File.ReadAllText(pair);
     var oldFormat=SessionLogger.LoadPairWithView(pair);

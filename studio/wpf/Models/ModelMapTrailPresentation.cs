@@ -40,6 +40,24 @@ internal sealed class ModelMapTrailPresentation
         _rows = _cols = 0;
     }
 
+    // User-requested visual reset is not a source reset: retain the last
+    // observed cell, timestamp and owner so duplicates/older input are still
+    // checked against the same watermark, even while the trail is hidden.
+    internal bool CanClearHistory
+    {
+        get
+        {
+            if (_points.Count < 2) return false;
+            var head = _points[^1];
+            return _points.Any(p => p.Row != head.Row || p.Col != head.Col);
+        }
+    }
+
+    internal void ClearHistoryKeepingHead()
+    {
+        if (_points.Count > 1) _points.RemoveRange(0, _points.Count - 1);
+    }
+
     internal ModelMapObservation ObserveOwnedMap(CalibrationMap? expected, CalibrationMap map, Guid run,
         bool accepted, string? sourceTag, int row, int col, double? modelSeconds)
     {

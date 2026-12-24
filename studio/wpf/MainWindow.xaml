@@ -205,7 +205,9 @@
                                             <Button Content="+" Style="{StaticResource CompactToolStyle}" Click="Plus_Click" ToolTip="Увеличить на шаг" AutomationProperties.Name="Увеличить на шаг"/>
                                             <Button Content="−2%" Style="{StaticResource CompactToolStyle}" Click="MulDown_Click" ToolTip="Уменьшить выделение на 2%"/>
                                             <Button Content="+2%" Style="{StaticResource CompactToolStyle}" Click="MulUp_Click" ToolTip="Увеличить выделение на 2%"/>
-                                            <TextBox x:Name="SetValueBox" Width="48" Style="{StaticResource DarkBox}" Margin="0,0,3,3" AutomationProperties.Name="Значение выделенных ячеек"/>
+                                            <TextBox x:Name="SetValueBox" Width="48" Style="{StaticResource DarkBox}" Margin="0,0,3,3" AutomationProperties.Name="Значение выделенных ячеек"
+                                                     AutomationProperties.HelpText="Двойной щелчок по ячейке или F2 в таблице открывает поле. Изменение применяется только кнопкой =."
+                                                     ToolTip="Открыть: двойной щелчок по ячейке или F2 в таблице. Применить введённое: =."/>
                                             <Button Content="=" Style="{StaticResource CompactToolStyle}" Click="SetValue_Click" ToolTip="Задать введённое значение" AutomationProperties.Name="Задать введённое значение"/>
                                         </WrapPanel>
                                     </StackPanel>
@@ -248,7 +250,7 @@
                     </Border>
 
                     <ScrollViewer x:Name="CalTableScroll" Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="8,2" CanContentScroll="False" ScrollChanged="CalTableScroll_ScrollChanged"
-                                  Focusable="True" IsTabStop="True" AutomationProperties.Name="Таблица карты: навигация стрелками" FocusVisualStyle="{StaticResource KeyboardCue}">
+                                  Focusable="True" IsTabStop="True" AutomationProperties.Name="Таблица карты: навигация стрелками" AutomationProperties.HelpText="Home и End: края строки. С Ctrl: углы всей таблицы. С Shift: расширить выделение." FocusVisualStyle="{StaticResource KeyboardCue}">
                         <Grid x:Name="CalTableGrid" Background="{StaticResource PanelBrush}" PreviewMouseLeftButtonDown="MapTable_PreviewMouseDown"/>
                     </ScrollViewer>
 
@@ -269,7 +271,7 @@
                     <Border Grid.Row="4" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                       AutomationProperties.Name="Подсказки клавиатуры и графиков">
-                            <TextBlock Text="Клавиши: +/- шаг · Shift+стрелки выделение · H/V интерполяция · S сгладить · Ctrl+Z/Y отмена · 3D: тяни мышью · 2D: тяни точки"
+                            <TextBlock Text="Клавиши: +/- шаг · Shift+стрелки выделение · Home/End края строки · Ctrl+Home/End углы таблицы · +Shift выделение до края · H/V интерполяция · S сгладить · Ctrl+Z/Y отмена · 3D: тяни мышью · 2D: тяни точки"
                                        FontFamily="{StaticResource NumericFace}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
                         </ScrollViewer>
                     </Border>

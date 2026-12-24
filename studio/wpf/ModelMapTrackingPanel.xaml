@@ -16,6 +16,9 @@
                 <TextBlock Text="Длительность (с модельного времени):" Foreground="{StaticResource MutedBrush}"
                            VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <ComboBox x:Name="TrailDuration" Width="62" AutomationProperties.Name="Длительность следа модели"/>
+                <Button x:Name="ClearTrailButton" Content="Очистить след" IsEnabled="False" Margin="12,0,0,0"
+                        ToolTip="Убрать прошлые клетки и линии. Последняя принятая клетка останется."
+                        AutomationProperties.Name="Очистить историю следа, сохранив рабочую точку"/>
             </WrapPanel>
         </StackPanel>
         <Border DockPanel.Dock="Bottom" Background="{StaticResource Panel2Brush}" Padding="10,7"

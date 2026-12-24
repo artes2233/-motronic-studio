@@ -40,6 +40,24 @@ internal static class LogTimeline
         return gap>0&&gap<=MaximumContinuousGapSeconds;
     }
 
+    // A/B align elapsed time, not frame number. Only a real observation, or a
+    // nearest endpoint of a continuous pair, is comparable. Never borrow either
+    // edge of a visible gap to populate the other recording's cursor readout.
+    internal static int ComparableIndex(IReadOnlyList<TelemetryFrame> data,double t)
+    {
+        if(data.Count==0||!double.IsFinite(t))return -1;
+        const double epsilon=1e-9; // less than one imported timestamp tick
+        int lo=0,hi=data.Count;
+        while(lo<hi){int m=lo+(hi-lo)/2;if(Elapsed(data,m)<t)lo=m+1;else hi=m;}
+        int right=lo,left=right-1;
+        double dl=left>=0?t-Elapsed(data,left):double.PositiveInfinity;
+        double dr=right<data.Count?Elapsed(data,right)-t:double.PositiveInfinity;
+        int nearest=dl<=dr?left:right; // an exact tie prefers the earlier sample
+        if(Math.Min(dl,dr)<=epsilon)return nearest;
+        if(left<0||right>=data.Count||!IsContinuous(data[left],data[right]))return -1;
+        return nearest;
+    }
+
     // Local playback follows only existing chronological sample indices.
     // It shares the selected elapsed interval with the analysis and never
     // synthesizes a frame between observations. A gap holds its prior index.

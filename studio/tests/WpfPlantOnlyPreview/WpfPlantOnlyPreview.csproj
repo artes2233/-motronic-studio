@@ -10,6 +10,14 @@
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
   </PropertyGroup>
   <ItemGroup>
+    <Page Include="../../wpf/ModelMapTrackingPanel.xaml" Link="ModelMapTrackingPanel.xaml" />
+    <Compile Include="../../wpf/ModelMapTrackingPanel.xaml.cs" Link="ModelMapTrackingPanel.xaml.cs" />
+    <Compile Include="../../wpf/Controls/ModelMapTrackingTable.cs" Link="ModelMapTrackingTable.cs" />
+    <Compile Include="../../wpf/Controls/Curve2DControl.cs" Link="Curve2DControl.cs" />
+    <Compile Include="../../wpf/Controls/Surface3DControl.cs" Link="Surface3DControl.cs" />
+    <Compile Include="../../wpf/Models/ModelMapTrailPresentation.cs" Link="ModelMapTrailPresentation.cs" />
+    <Compile Include="../../wpf/Models/CurveAxisLayout.cs" Link="CurveAxisLayout.cs" />
+    <Compile Include="../../wpf/Models/SurfacePlotLayout.cs" Link="SurfacePlotLayout.cs" />
     <Page Include="../../wpf/EngineWindow.xaml" Link="EngineWindow.xaml" />
     <Page Include="../../wpf/Themes/InstrumentPaper.xaml" Link="Themes/InstrumentPaper.xaml" />
     <Compile Include="../../wpf/EngineWindow.xaml.cs" Link="EngineWindow.xaml.cs" />

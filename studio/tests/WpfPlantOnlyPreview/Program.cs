@@ -52,6 +52,15 @@ internal static class Program
             Source=new Uri("/WpfPlantOnlyPreview;component/Themes/InstrumentPaper.xaml",UriKind.Relative) });
         var plant=new M50B25PlantSource(); var maps=CalibrationMap.CreateDemoMaps();
         plant.SetColdStart(20,20);
+        // Exact reusable panel used inside the main window. It observes the
+        // same map object and the same sample as the current standalone plant.
+        var tracking = new ModelMapTrackingPanel();
+        tracking.BindOwner(maps[0]);
+        var clearTrail = (Button)tracking.FindName("ClearTrailButton");
+        var showTrail = (CheckBox)tracking.FindName("ShowTrail");
+        var trailStatus = (TextBlock)tracking.FindName("TrackingStatus");
+        bool trailCaptured = false;
+        Check(!clearTrail.IsEnabled, "no clear action before any local samples");
         var run=Guid.NewGuid(); var log=new SessionLogger(); Check(log.Start(modelRunId:run),"log start");
         var scope=new LocalModelAutoTuneScope(); scope.Begin(run);
         var warmOnly=new LocalModelAutoTuneScope(); warmOnly.Begin(run);
@@ -72,6 +81,22 @@ internal static class Program
             bool accepted=f.SourceTag=="MODEL" && f.ModelTimeSeconds==t && Math.Abs(t-.11*(i+1))<1e-8;
             Check(accepted,"nonlocal or nonmonotone frame");
             Check(log.Record(f,run),"invalid sample rejected by production logger");
+            tracking.AcceptFrame(maps[0], run, f);
+            if (!trailCaptured && i >= 90 && f.ModelCombustionValuesValid && clearTrail.IsEnabled)
+            {
+                string head = $"клетка R{f.TraceRow+1} C{f.TraceCol+1}";
+                Check(trailStatus.Text.Contains("PLANT_ONLY") && trailStatus.Text.Contains(head),
+                    "displayed MODEL head must match the active sample's exact cell");
+                Capture(tracking, "Рабочая карта MODEL · путь по принятым клеткам", Path.Combine(dst.FullName,"04-model-map-tracking.png"),1240,720);
+                showTrail.IsChecked = false;
+                Check(clearTrail.IsEnabled, "hidden trace can be explicitly cleared");
+                clearTrail.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                showTrail.IsChecked = true;
+                Check(!clearTrail.IsEnabled && trailStatus.Text.Contains(head) &&
+                    trailStatus.Text.EndsWith("посещённых клеток: 1", StringComparison.Ordinal),
+                    "clicking clear keeps latest qualified MODEL cell and hidden trail must not return");
+                trailCaptured = true;
+            }
             Check(curve.TryObserve(run,true,t,f.Rpm,plant.NetShaftTorqueNm),"net power rejected");
             Check(plant.Running==f.ModelCombustionValuesValid,"combustion validity mismatch");
             var m=plant.ModelManifold;
@@ -120,6 +145,8 @@ internal static class Program
         }
         Check(phaseCounts.ContainsKey("Running") && phaseCounts.ContainsKey("Cranking") && phaseCounts.ContainsKey("Coasting") &&
             phaseCounts.ContainsKey("Stopped") && Math.Abs(pedalRpm-idleRpm)>1 && loadedMoment>0,"missing dynamic response");
+        Check(trailCaptured && !clearTrail.IsEnabled && trailStatus.Text.StartsWith("UNAVAILABLE", StringComparison.Ordinal),
+            "running trace and subsequent stopped-model cleanup were both exercised");
         log.Stop(); scope.Stop(); warmOnly.Stop();
         Check(warmOnly.Count(LocalObservationStatus.Accepted)+warmOnly.RejectedCount==count &&
             warmOnly.Count(LocalObservationStatus.Accepted)+warmOnly.Count(LocalObservationStatus.Cold)==acceptedHits,
@@ -145,7 +172,7 @@ internal static class Program
                 realWideband=false }, missing="unavailable combustion channels are blank when stopped",
             commit=Environment.GetEnvironmentVariable("GITHUB_SHA")},new JsonSerializerOptions{WriteIndented=true}));
         power.Close(); engine.Close(); app.Shutdown();
-        Console.WriteLine($"PASS PLANT_ONLY: {count} frames; {plant.ModelTimeSeconds:F2} model seconds; 3 real control PNGs; native ECU NOT RUN.");
+        Console.WriteLine($"PASS PLANT_ONLY: {count} frames; {plant.ModelTimeSeconds:F2} model seconds; 4 real control PNGs (including MODEL map); native ECU NOT RUN.");
         return 0;
     }
 }

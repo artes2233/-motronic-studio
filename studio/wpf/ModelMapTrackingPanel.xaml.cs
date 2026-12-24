@@ -20,6 +20,11 @@ public partial class ModelMapTrackingPanel : UserControl
     public ModelMapTrackingPanel()
     {
         InitializeComponent();
+        ClearTrailButton.Click += (_, _) =>
+        {
+            _trail.ClearHistoryKeepingHead();
+            RenderPresentation(false);
+        };
         TrailDuration.ItemsSource = new[] { 1, 3, 5 };
         TrailDuration.SelectedItem = 3;
         TrailDuration.SelectionChanged += (_, _) => RenderPresentation(false);
@@ -41,6 +46,7 @@ public partial class ModelMapTrackingPanel : UserControl
     {
         if (_snapshot == null && _lastUnavailableReason == reason) return;
         _lastUnavailableReason = reason;
+        ClearTrailButton.IsEnabled = false;
         _trail.Clear();
         _sourceMap = null; _snapshot = null; _run = Guid.Empty;
         MapTitle.Text = "Локальная карта недоступна";
@@ -129,6 +135,7 @@ public partial class ModelMapTrackingPanel : UserControl
     {
         int duration = TrailDuration.SelectedItem is int seconds ? seconds : 3;
         var view = _trail.View(duration, ShowTrail.IsChecked == true);
+        ClearTrailButton.IsEnabled = _trail.CanClearHistory;
         ModelTable.UpdatePresentation(_snapshot, view, interpolate);
         if (_snapshot is not CalibrationMap snapshot || view.Head is not ModelMapPoint head)
         {

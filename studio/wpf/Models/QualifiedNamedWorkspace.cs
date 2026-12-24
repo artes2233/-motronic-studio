@@ -78,3 +78,33 @@ internal sealed class QualifiedNamedWorkspace
         _history = Array.Empty<NamedHistorySample>();
     }
 }
+
+// A receipt for an unrelated channel must not light a gauge. Indices match the
+// permanent workspace strip; local-only fields (including TPS % / AFR) stay blank.
+// In particular, an angle reported by diagnostics is not the plant's final spark.
+internal sealed record NamedStripReadout(string? Rpm, string? Coolant, string? Battery)
+{
+    internal int Count => (Rpm is null ? 0 : 1) + (Coolant is null ? 0 : 1) + (Battery is null ? 0 : 1);
+    internal string ValueAt(int index) => (index switch { 0 => Rpm, 6 => Coolant, 8 => Battery, _ => null }) ?? "—";
+
+    internal static NamedStripReadout Project(NamedWorkspaceSnapshot shot)
+    {
+        string? rpm = null, coolant = null, battery = null;
+        if (shot.Diagnostics.Identity is not null &&
+            shot.Status is NamedSessionViewStatus.AcceptedNew or NamedSessionViewStatus.CurrentUnchanged)
+        {
+            foreach (var row in shot.Diagnostics.Rows)
+            {
+                if (!row.HasValue || row.Observation is not { } value) continue;
+                string number = value.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+                switch (value.Name, value.Unit)
+                {
+                    case ("STATUS_MOTORDREHZAHL", "1/min") when value.Value >= 0: rpm = number; break;
+                    case ("STATUS_MOTORTEMPERATUR", "Grad C"): coolant = number + " °C"; break;
+                    case ("STATUS_UBATT", "V") when value.Value >= 0: battery = number + " В"; break;
+                }
+            }
+        }
+        return new(rpm, coolant, battery);
+    }
+}

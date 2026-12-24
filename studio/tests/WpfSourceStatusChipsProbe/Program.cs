@@ -43,7 +43,8 @@ Check(namedAbsent.Visible && !namedAbsent.HasAcceptedDisplay && !namedAbsent.Fre
     namedAbsent.Text == "Именованные · UNAVAILABLE", "virtual selection without publication");
 var namedNew = SourceStatusChips.Named("VIRTUAL_7951_12MHZ", 3, NamedSessionViewStatus.AcceptedNew, "neutral new");
 Check(namedNew.Text == "Именованные · 3/8 · новый" && namedNew.HasAcceptedDisplay && namedNew.Fresh, "partial named snapshot label");
-Check(namedNew.Detail.Contains("отдельно от приборов") && namedNew.Detail.Contains("IDENT и DTC"),
+Check(namedNew.Detail.Contains("Только именованные числовые показания") &&
+    namedNew.Detail.Contains("не подтверждает работу двигателя, IDENT или DTC"),
     "named display boundary in tooltip");
 var namedSame = SourceStatusChips.Named("VIRTUAL_7951_12MHZ", 8, NamedSessionViewStatus.CurrentUnchanged, "neutral same");
 Check(namedSame.Text == "Именованные · 8/8 · тот же" && namedSame.HasAcceptedDisplay && namedSame.Fresh,
