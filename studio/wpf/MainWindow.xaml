@@ -12,13 +12,13 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="60"/>
+            <RowDefinition Height="68"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- TOPBAR: actual project context above a separate wrap-safe workspace rail.
              Auto row height avoids cutting off commands at compact widths/DPI. -->
-        <Border x:Name="LayoutTitleBand" Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,5,10,0">
+        <Border x:Name="LayoutTitleBand" Grid.Row="0" Background="{StaticResource TitleBandBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,6,10,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -26,8 +26,8 @@
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" LastChildFill="True" Margin="0,0,0,2">
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,4">
-                        <Border Width="27" Height="27" CornerRadius="5" Background="{StaticResource AccentDeepBrush}" Margin="0,0,7,0">
-                            <TextBlock Text="M" FontWeight="Bold" FontSize="15" Foreground="{StaticResource OnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border Width="28" Height="28" CornerRadius="5" Background="{StaticResource AmberBrush}" Margin="0,0,8,0">
+                            <TextBlock Text="M" FontWeight="Bold" FontSize="15" Foreground="{StaticResource InstrumentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Motronic Studio" Style="{StaticResource WorkspaceTitleStyle}"/>
@@ -400,7 +400,8 @@
                                     <TextBlock Text="1. BOOTWIN_ZERO_CAL (MODE_1)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" Margin="0,0,0,6"/>
                                     <TextBlock x:Name="ModeReadOnlyStatusText" Text="Активный режим: UNKNOWN · UNAVAILABLE" FontFamily="{StaticResource NumericFace}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
                                     <TextBlock Text="KW71 / MODE_1: нет подтверждённого снимка режима." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,0"/>
-                                    <TextBlock Text="Только отображение статуса. Возврат из MODE_1 в заводской KW71 выполняется выкл/вкл KL15." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="10.5" Margin="0,4,0,0"/>
+                                    <TextBlock Text="Возврат из MODE_1 в заводской KW71: выкл/вкл KL15 без отправки 0xA5." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="10.5" Margin="0,4,0,6"/>
+                                    <Button Content="Вход 0xA5 (14400)" Style="{StaticResource DarkBtn}" HorizontalAlignment="Left" Click="BootwinEnter_Click"/>
                                 </StackPanel>
                             </Border>
 
@@ -444,7 +445,12 @@
                                     <TextBlock DockPanel.Dock="Right" Text="7951.bin · λ-вариант · STEUERN/UPROG_AUS при rpm=0" FontSize="10.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                                     <TextBlock Text="DME31 — 34 функции KW71" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                 </DockPanel>
-                                <TextBlock x:Name="JobStatusHeader" Text="UNAVAILABLE · источник результатов не подключён." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource AmberBrush}" Margin="0,0,0,6"/>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button Content="Опрос всех 34 (12 MHz)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="RunAll34Jobs_Click"/>
+                                    <Button Content="Стоп (rpm=0)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="StopVirtualEngine_Click"/>
+                                    <Button Content="Очистить ошибки (0x05)" Style="{StaticResource DarkBtn}" Margin="0,0,10,4" Click="ClearDtc34_Click"/>
+                                    <TextBlock x:Name="JobStatusHeader" Text="UNAVAILABLE · источник результатов не подключён." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center"/>
+                                </WrapPanel>
                                 <DataGrid x:Name="JobStatusGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="340"
                                           CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
                                           Background="{StaticResource InstrumentBrush}" Foreground="{StaticResource TextBrush}"
@@ -546,8 +552,8 @@
             </Grid>
         </Border>
 
-        <!-- BOTTOM GAUGE STRIP -->
-        <Border Grid.Row="3" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+        <!-- BOTTOM GAUGE STRIP (Haltech NSP-style dark amber readout tiles) -->
+        <Border Grid.Row="3" Background="{StaticResource InstrumentBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="4,4">
             <UniformGrid x:Name="GaugeStrip" Columns="9" Rows="1"/>
         </Border>
         <!-- Always reachable, including when all optional panels are hidden. -->

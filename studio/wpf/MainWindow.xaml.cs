@@ -461,15 +461,18 @@ public partial class MainWindow : Window
         _gaugeValues = new TextBlock[labels.Length];
         for (int i = 0; i < labels.Length; i++)
         {
-            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) };
-            stack.Children.Add(new TextBlock { Text = labels[i], FontSize = 10, Foreground = (Brush)FindResource("MutedBrush") });
-            var val = new TextBlock { Text = "—", FontFamily = new FontFamily("Consolas"), FontSize = 17, FontWeight = FontWeights.Bold };
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 2, 8, 2) };
+            stack.Children.Add(new TextBlock { Text = labels[i], FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("MutedBrush") });
+            var val = new TextBlock { Text = "—", FontFamily = (FontFamily)FindResource("NumericFace"), FontSize = 19, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("AmberBrush") };
             _gaugeValues[i] = val;
             stack.Children.Add(val);
             GaugeStrip.Children.Add(new Border
             {
+                Background = (Brush)FindResource("PanelBrush"),
                 BorderBrush = (Brush)FindResource("BorderBrush"),
-                BorderThickness = new Thickness(0, 0, 1, 0),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Margin = new Thickness(2, 0, 2, 0),
                 Child = stack
             });
         }
@@ -2055,9 +2058,99 @@ public partial class MainWindow : Window
         RenderDtc();
     }
 
+    private readonly MotronicStudio.Wpf.Services.Worker12All34JobsBridge _worker34 = new();
+    private readonly MotronicStudio.Wpf.Services.BootwinZeroCalClient _bootwin = new();
+
+    private sealed record LiveJobGridRow(string Name, string Status, string Detail, string Label);
+
+    private bool EnsureWorker34Started()
+    {
+        if (_worker34.IsRunning) return true;
+        var dlg = new OpenFileDialog { Title = "Выбери worker_12mhz_coupled_m50(.exe)", Filter = "Executable (*.*)|*.*" };
+        if (dlg.ShowDialog() != true) return false;
+        string dir = Path.GetDirectoryName(dlg.FileName) ?? "";
+        string rom = _loadedBinPath ?? Path.Combine(dir, "7951.bin");
+        string mask = Path.Combine(dir, "mask.bin");
+        _worker34.Start(dlg.FileName, rom, mask);
+        return true;
+    }
+
+    private async void RunAll34Jobs_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!EnsureWorker34Started()) return;
+            JobStatusHeader.Text = "RUNNING · опрос 34 функций DME31 по чистому UART KW71...";
+            var results = await _worker34.RunAll34JobsAsync();
+            var rows = new List<LiveJobGridRow>(results.Count);
+            foreach (var r in results)
+                rows.Add(new LiveJobGridRow($"{r.Id} {r.Name}", r.Status, r.RawLine, "DME31 UART 12 MHz"));
+            JobStatusGrid.ItemsSource = rows;
+            JobStatusHeader.Text = $"LIVE · получено {results.Count}/34 ответов от worker_12mhz_coupled_m50";
+            Kw71IdText.Text = string.Join("\n", results.Select(r => $"{r.Id} {r.Name}: {r.Status}"));
+        }
+        catch (Exception ex)
+        {
+            JobStatusHeader.Text = $"UNAVAILABLE · {ex.Message}";
+        }
+    }
+
+    private async void StopVirtualEngine_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!EnsureWorker34Started()) return;
+            var reply = await _worker34.StopEngineAsync();
+            Kw71IdText.Text = reply + "\nГотово к тесту STEUERN_* (09–17) и UPROG_AUS (29) при rpm=0.";
+        }
+        catch (Exception ex)
+        {
+            Kw71IdText.Text = "UNAVAILABLE · " + ex.Message;
+        }
+    }
+
+    private async void ClearDtc34_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!EnsureWorker34Started()) return;
+            var r = await _worker34.RunJobAsync("08");
+            DtcStatusText.Text = $"{r.Status} · {r.RawLine}";
+        }
+        catch (Exception ex)
+        {
+            DtcStatusText.Text = "UNAVAILABLE · " + ex.Message;
+        }
+    }
+
+    private async void BootwinEnter_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string? port = KlinePortCombo.SelectedItem?.ToString();
+            if (string.IsNullOrWhiteSpace(port) || port.Contains("не найден", StringComparison.OrdinalIgnoreCase))
+            {
+                ModeReadOnlyStatusText.Text = "UNAVAILABLE · выбери COM-порт K-line";
+                return;
+            }
+            ModeReadOnlyStatusText.Text = $"BOOTWIN · отправка 0xA5 в {port} (14400)...";
+            _bootwin.Open(port, MotronicStudio.Wpf.Services.BootwinZeroCalClient.DefaultBaud);
+            bool entered = await _bootwin.EnterMode1Async(1500);
+            ModeReadOnlyStatusText.Text = entered
+                ? $"MODE_1 · OK ({port} @ 14400, AA 55 SUM8)"
+                : $"TIMEOUT · окно 0xA5 не поймано на {port} (перевключи KL15)";
+        }
+        catch (Exception ex)
+        {
+            ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message;
+        }
+    }
+
     private void DisconnectKw71_Click(object sender, RoutedEventArgs e)
     {
         _kw71.Disconnect();
+        _worker34.Stop();
+        _bootwin.Close();
         Kw71IdText.Text = "Отключено.\nKeepalive: 900 мс (ниже порога 1,32 с на 7951 @ 12 МГц).";
         RenderDtc();
     }
