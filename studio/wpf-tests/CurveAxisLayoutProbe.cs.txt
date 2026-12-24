@@ -453,6 +453,17 @@ internal static class Program
             CalibrationMap.FormatLocalDelta(first.Values[0, 0], 1, 2) == "+1E-8" &&
             CalibrationMap.FormatLocalDelta(1, first.Values[0, 0], 2) == "−1E-8",
             "one sub-display-precision change remains visible to diff, curve and rollback");
+        Check(CalibrationMap.FormatLocalValue(double.NaN, 2) == "—" &&
+            CalibrationMap.FormatLocalValue(double.PositiveInfinity, 2) == "—" &&
+            CalibrationMap.FormatLocalValue(double.NegativeInfinity, 2) == "—",
+            "missing current/stock never displayed as a number");
+        Check(CalibrationMap.FormatLocalValue(0, 2) == "0.00" &&
+            CalibrationMap.FormatLocalValue(-1.25, 2) == "-1.25",
+            "finite local numbers keep their precision and sign");
+        Check(CalibrationMap.FormatLocalDelta(double.NaN, double.NaN, 2) == "—" &&
+            CalibrationMap.FormatLocalDelta(double.PositiveInfinity, double.PositiveInfinity, 2) == "—" &&
+            CalibrationMap.FormatLocalDelta(double.MaxValue, -double.MaxValue, 2) == "—",
+            "missing pairs or overflow cannot look like zero change");
         Check(CalibrationMap.FormatLocalDelta(1.25, 1, 2) == "+0.25" &&
             CalibrationMap.FormatLocalDelta(1, 1, 2) == "0" &&
             CalibrationMap.LocalRelativePercent(.00002, .00001) == 100 &&

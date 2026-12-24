@@ -694,11 +694,9 @@ public partial class MainWindow : Window
 
     private string DisplayMapCellText(double value, double stock)
     {
-        if (!double.IsFinite(value)) return "—";
-        if (_displayMode != "delta")
-            return value.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
-        return double.IsFinite(stock) && double.IsFinite(value - stock)
-            ? CalibrationMap.FormatLocalDelta(value, stock, _activeMap.Decimals) : "—";
+        return _displayMode == "delta"
+            ? CalibrationMap.FormatLocalDelta(value, stock, _activeMap.Decimals)
+            : CalibrationMap.FormatLocalValue(value, _activeMap.Decimals);
     }
 
     private void RenderTable(bool revealActiveCell = false)
@@ -835,7 +833,8 @@ public partial class MainWindow : Window
                 {
                     if (ev.ClickCount == 2)
                     {
-                        SetValueBox.Text = val.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
+                        SetValueBox.Text = double.IsFinite(val)
+                            ? CalibrationMap.FormatLocalValue(val, _activeMap.Decimals) : string.Empty;
                         SetValueBox.Focus();
                         SetValueBox.SelectAll();
                         return;
@@ -864,7 +863,7 @@ public partial class MainWindow : Window
 
         double av = _activeMap.Values[_actR, _actC], sv = _activeMap.Stock[_actR, _actC];
         string point = _activeMap.Is1D ? xAxis.LabelAt(_actC) : $"{yAxis.LabelAt(_actR)}×{xAxis.LabelAt(_actC)}";
-        SelectionInfo.Text = $"[{point}] = {av.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)} (исходное {sv.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture)}, Δ {CalibrationMap.FormatLocalDelta(av, sv, _activeMap.Decimals)}) · X: {xCaption}" +
+        SelectionInfo.Text = $"[{point}] = {CalibrationMap.FormatLocalValue(av, _activeMap.Decimals)} (исходное {CalibrationMap.FormatLocalValue(sv, _activeMap.Decimals)}, Δ {CalibrationMap.FormatLocalDelta(av, sv, _activeMap.Decimals)}) · X: {xCaption}" +
             (_activeMap.Is1D ? "" : $" · Y: {yCaption}");
         UpdatePinnedMapHeaders();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdatePinnedMapHeaders));

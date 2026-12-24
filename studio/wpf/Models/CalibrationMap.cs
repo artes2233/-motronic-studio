@@ -96,8 +96,13 @@ public sealed class CalibrationMap
 
     // Local editor comparisons use the same exact values as the undo snapshot.
     // Keep the declared precision normally, but do not turn a real edit into ±0.
+    public static string FormatLocalValue(double value, int decimals) => double.IsFinite(value)
+        ? value.ToString($"F{Math.Clamp(decimals, 0, 15)}", System.Globalization.CultureInfo.InvariantCulture)
+        : "—";
+
     public static string FormatLocalDelta(double current, double stock, int decimals)
     {
+        if (!double.IsFinite(current) || !double.IsFinite(stock)) return "—";
         if (current.Equals(stock)) return "0";
         double delta = current - stock;
         if (!double.IsFinite(delta)) return "—";

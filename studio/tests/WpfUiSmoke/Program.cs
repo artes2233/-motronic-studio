@@ -69,6 +69,15 @@ internal static class Program
             app.Resources.MergedDictionaries.Add((ResourceDictionary)LoadPresentation("InstrumentPaper.source.xaml", false));
             window = Open(preferences);
             VerifyDefault(window);
+            var toolbar = Find<WrapPanel>(window, "MapActionsToolbar");
+            var editPanel = LogicalTreeHelper.GetParent(toolbar) as Expander
+                ?? throw new InvalidOperationException("map tools expander missing");
+            var undoControl = Find<Button>(window, "UndoBtn");
+            Check(!editPanel.IsExpanded && ReferenceEquals(editPanel.Content, toolbar), "map tools start collapsed with original controls");
+            editPanel.IsExpanded = true;
+            Check(editPanel.IsExpanded && ReferenceEquals(Find<Button>(window, "UndoBtn"), undoControl), "opening map tools preserves the original Undo control");
+            editPanel.IsExpanded = false;
+            Check(!editPanel.IsExpanded && ReferenceEquals(editPanel.Content, toolbar), "closing map tools preserves toolbar");
             Check(LastNavigation[window] == 0 && !File.Exists(preferences), "first startup routes to maps without rewriting preferences");
             Resize(window, 1024, 640);
             Check(Find<FrameworkElement>(window, "CatalogPane").Visibility == Visibility.Visible &&
@@ -532,6 +541,40 @@ internal static class Program
               !Directory.EnumerateFiles(folder, ".motronic-draft-*.tmp").Any(), "unlocked text replacement succeeds with no staging file");
     }
 
+    // Only this exact, passive panel on this exact list belongs in the isolated loader.
+    private static bool IsNamedRowsPanelProperty(XElement el)
+    {
+        if (el.Name != P + "ItemsControl.ItemsPanel" || el.HasAttributes ||
+            el.Parent?.Name != P + "ItemsControl" || (string?)el.Parent.Attribute(X + "Name") != "NamedDiagnosticRows")
+            return false;
+        var templates = el.Elements().ToArray();
+        if (templates.Length != 1 || templates[0].Name != P + "ItemsPanelTemplate" || templates[0].HasAttributes)
+            return false;
+        var grids = templates[0].Elements().ToArray();
+        return grids.Length == 1 && grids[0].Name == P + "UniformGrid" && !grids[0].HasElements &&
+            grids[0].Attributes().Count() == 1 && (string?)grids[0].Attribute("Columns") == "2" &&
+            !el.DescendantNodes().OfType<XText>().Any(t => !string.IsNullOrWhiteSpace(t.Value));
+    }
+
+    private static void VerifyNamedRowsPanelGuard(XElement root)
+    {
+        var list = root.Descendants(P + "ItemsControl").Single(e => (string?)e.Attribute(X + "Name") == "NamedDiagnosticRows");
+        var candidate = list.Elements(P + "ItemsControl.ItemsPanel").Single();
+        Check(IsNamedRowsPanelProperty(candidate), "two-column named diagnostic card panel is admitted");
+        var changed = new XElement(list);
+        changed.Descendants(P + "UniformGrid").Single().SetAttributeValue("Columns", "3");
+        Check(!IsNamedRowsPanelProperty(changed.Elements(P + "ItemsControl.ItemsPanel").Single()), "other geometry rejected");
+        changed = new XElement(list);
+        changed.SetAttributeValue(X + "Name", "OtherItems");
+        Check(!IsNamedRowsPanelProperty(changed.Elements(P + "ItemsControl.ItemsPanel").Single()), "panel on another list rejected");
+        changed = new XElement(list);
+        changed.Descendants(P + "UniformGrid").Single().SetAttributeValue("DataContext", "unexpected");
+        Check(!IsNamedRowsPanelProperty(changed.Elements(P + "ItemsControl.ItemsPanel").Single()), "panel with extra property rejected");
+        changed = new XElement(list);
+        changed.Descendants(P + "UniformGrid").Single().Add(new XElement(P + "Border"));
+        Check(!IsNamedRowsPanelProperty(changed.Elements(P + "ItemsControl.ItemsPanel").Single()), "additional panel content rejected");
+    }
+
     private static object LoadPresentation(string file, bool stripMainWindow)
     {
         using var xml = XmlReader.Create(Path.Combine(AppContext.BaseDirectory, file),
@@ -541,6 +584,8 @@ internal static class Program
         if (stripMainWindow)
         {
             Check(root.Name == P + "Window", "base view is a WPF Window");
+            if ((string?)root.Attribute(X + "Class") == "MotronicStudio.Wpf.MainWindow")
+                VerifyNamedRowsPanelGuard(root);
             root.Attribute(X + "Class")?.Remove();
             foreach (var el in root.DescendantsAndSelf().ToArray())
             {
@@ -576,7 +621,8 @@ internal static class Program
             // templates or data providers into the isolated XAML loader.
             bool namedList = el.Name == P + "ItemsControl" && (string?)el.Attribute(X + "Name") == "NamedDiagnosticRows" &&
                 el.Attribute("ItemsSource") == null && el.Attribute("DataContext") == null &&
-                el.Elements().Select(x => x.Name).SequenceEqual(new[] { P + "ItemsControl.ItemTemplate" });
+                el.Elements().Select(x => x.Name).SequenceEqual(new[] { P + "ItemsControl.ItemsPanel", P + "ItemsControl.ItemTemplate" });
+            namedList |= IsNamedRowsPanelProperty(el);
             bool namedTemplateProperty = el.Name == P + "ItemsControl.ItemTemplate" &&
                 el.Parent?.Name == P + "ItemsControl" && (string?)el.Parent.Attribute(X + "Name") == "NamedDiagnosticRows" &&
                 el.Elements().Select(x => x.Name).SequenceEqual(new[] { P + "DataTemplate" });
@@ -586,7 +632,16 @@ internal static class Program
             bool engineDetails = el.Name == P + "Expander" &&
                 ((string?)el.Attribute(X + "Name") is "EngineDetailExpander" or "ResetConditionsExpander" or "EngineHelpExpander") &&
                 el.Attribute("DataContext") == null && el.Elements().Count() == 1;
-            Check(el.Name.Namespace == P && (Visuals.Contains(el.Name.LocalName.Split('.')[0]) || namedList || namedTemplateProperty || namedTemplate || engineDetails),
+            bool mapTools = file == "MainWindow.source.xaml" && stripMainWindow && el.Name == P + "Expander" &&
+                (string?)el.Attribute("Header") == "Правка карты · значения, выделение и история" &&
+                (string?)el.Attribute("IsExpanded") == "False" &&
+                (string?)el.Attribute("AutomationProperties.Name") == "Развернуть инструменты редактора" &&
+                el.Attributes().All(a => a.Name.Namespace == XNamespace.None &&
+                    (a.Name.LocalName is "Header" or "IsExpanded" or "Margin" or "Foreground" or "AutomationProperties.Name")) &&
+                el.Ancestors(P + "Grid").Any(g => (string?)g.Attribute(X + "Name") == "ViewTune") &&
+                el.Elements().Select(c => c.Name).SequenceEqual(new[] { P + "WrapPanel" }) &&
+                (string?)el.Elements().Single().Attribute(X + "Name") == "MapActionsToolbar";
+            Check(el.Name.Namespace == P && (Visuals.Contains(el.Name.LocalName.Split('.')[0]) || namedList || namedTemplateProperty || namedTemplate || engineDetails || mapTools),
                 "presentation-only element " + el.Name);
             foreach (var a in el.Attributes())
             {
