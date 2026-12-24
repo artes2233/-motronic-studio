@@ -10,7 +10,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="68"/>
+            <RowDefinition Height="Auto" MinHeight="48"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -68,7 +68,7 @@
         </Border>
 
         <!-- TOP GAUGE STRIP (Haltech NSP-style dark amber readout tiles) -->
-        <Border Grid.Row="1" Background="{StaticResource InstrumentBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="4,4">
+        <Border Grid.Row="1" Background="{StaticResource InstrumentBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="4,3">
             <UniformGrid x:Name="GaugeStrip" Columns="9" Rows="1"/>
         </Border>
 
@@ -252,7 +252,7 @@
                         </Grid>
                     </Border>
 
-                    <ScrollViewer x:Name="CalTableScroll" Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="8,2" CanContentScroll="False" ScrollChanged="CalTableScroll_ScrollChanged"
+                    <ScrollViewer x:Name="CalTableScroll" Grid.Row="2" Background="{StaticResource PanelBrush}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="8,2" CanContentScroll="False" ScrollChanged="CalTableScroll_ScrollChanged"
                                   Focusable="True" IsTabStop="True" AutomationProperties.Name="Таблица карты: навигация стрелками" AutomationProperties.HelpText="Home и End: края строки. С Ctrl: углы всей таблицы. С Shift: расширить выделение." FocusVisualStyle="{StaticResource KeyboardCue}">
                         <Grid x:Name="CalTableGrid" Background="{StaticResource PanelBrush}" PreviewMouseLeftButtonDown="MapTable_PreviewMouseDown"/>
                     </ScrollViewer>
@@ -365,7 +365,7 @@
                     <ColumnDefinition x:Name="LogGripColumn" Width="6"/>
                     <ColumnDefinition x:Name="LogPanelColumn" Width="320" MinWidth="205" MaxWidth="540"/>
                 </Grid.ColumnDefinitions>
-                <DockPanel x:Name="LogChartPane" Grid.Column="0">
+                <DockPanel x:Name="LogChartPane" Grid.Column="0" Background="{StaticResource InstrumentBrush}">
                     <Border DockPanel.Dock="Top" Background="{StaticResource TitleBandBrush}" BorderBrush="{StaticResource AmberBrush}" BorderThickness="0,0,0,1" Padding="10,6">
                         <StackPanel>
                             <DockPanel>
@@ -573,13 +573,13 @@
                                     </ListBox>
                                 </StackPanel>
                             </Border>
-                            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,0,0,10">
+                            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="0,0,0,8">
                                 <StackPanel>
-                                    <TextBlock Text="BOOTWIN_ZERO_CAL (MODE_1)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" Margin="0,0,0,6"/>
-                                    <TextBlock x:Name="ModeReadOnlyStatusText" Text="Активный режим: UNKNOWN · UNAVAILABLE" FontFamily="{StaticResource NumericFace}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
-                                    <TextBlock Text="KW71 / MODE_1: нет подтверждённого снимка режима." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,0"/>
-                                    <TextBlock Text="Сначала нажми «Ждать KL15», затем спокойно включи зажигание (30 с). Возврат в KW71: выкл/вкл KL15 без 0xA5." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="10.5" Margin="0,4,0,6"/>
-                                    <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="BOOTWIN_ZERO_CAL (MODE_1)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="ModeReadOnlyStatusText" Text="Активный режим: UNKNOWN · UNAVAILABLE" FontFamily="{StaticResource NumericFace}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+                                    <TextBlock Text="KW71 / MODE_1: нет подтверждённого снимка режима." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="10.5" Margin="0,2,0,0"/>
+                                    <TextBlock Text="Сначала нажми «Ждать KL15», затем спокойно включи зажигание (30 с). Возврат в KW71: выкл/вкл KL15 без 0xA5." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="10" Margin="0,2,0,4"/>
+                                    <DockPanel Margin="0,0,0,4">
                                         <TextBlock Text="Скорость:" Foreground="{StaticResource MutedBrush}" Width="72" VerticalAlignment="Center" FontSize="11"/>
                                         <ComboBox x:Name="BootwinBaudCombo" Height="25" SelectedIndex="0">
                                             <ComboBoxItem Content="14400"/>
@@ -895,7 +895,7 @@
         </Grid>
 
         <!-- ENGINE PLANT CONTROL BAR -->
-        <Border Grid.Row="3" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,0">
+        <Border Grid.Row="3" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,4,10,4">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" LastChildFill="True" Margin="0,3,0,0">
@@ -923,7 +923,7 @@
                     <TextBlock x:Name="LoadText" Text="0 Н·м" FontFamily="Consolas" FontSize="11" Width="46" VerticalAlignment="Center" Margin="5,0,10,0"/>
                 </WrapPanel>
                 </DockPanel>
-                <TextBlock x:Name="PlantStateText" Grid.Row="1" FontFamily="{StaticResource NumericFace}" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="2,2,2,3" TextWrapping="Wrap"/>
+                <TextBlock x:Name="PlantStateText" Grid.Row="1" FontFamily="{StaticResource NumericFace}" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="2,4,2,1" TextWrapping="Wrap"/>
             </Grid>
         </Border>
 
