@@ -544,7 +544,7 @@ public sealed class LogViewerControl : FrameworkElement
                     var markerPen=new Pen(ink,1.5);
                     var pt=new Point(X(elapsed),Y(v));
                     if(compare)dc.DrawRectangle(null,markerPen,new Rect(pt.X-4.5,pt.Y-4.5,9,9));
-                    else dc.DrawEllipse(Brushes.Black,markerPen,pt,2.5,2.5);
+                    else dc.DrawEllipse(Brushes.Black,markerPen,pt,3,3);
                 }
                 if(hasA)Mark(cursorA,timeA,false);
                 if(hasB)Mark(cursorB,timeB,true);
