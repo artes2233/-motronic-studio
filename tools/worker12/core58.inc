@@ -48,6 +48,7 @@ void receive9(u8 v,bool ninth,bool framing_error=false){
 }
 void receive(u8 v){receive9(v,false);}
 u16 t2cap=0; bool cap_level=false; void capture_t2(bool level){if(level&&!cap_level){t2cap=external_t2?t2count:u16((cycles-timer2_base)/t2div);pending1|=8;check_irq();}cap_level=level;} u8 ioc2=0; bool t2down=false; unsigned t2div=16; bool external_t2=true; u16 t2count=0; bool t2clk_level=false; u64 timer2_base=0, adc_deadline=0; u16 adc_result=0; std::array<u16,8> analog{};
+static inline void (*read_hook)(unsigned)=nullptr; // test only: which addresses the program reads
 struct Cam {u8 cmd; u16 time; u64 at; unsigned slot=0; bool scanned=false;}; std::vector<Cam> cam; bool holding_valid=false; Cam holding{}; u8 hcmd=0, ios0=0, ios1=0, ios2=0, ioc0=0,ioc1=0, hsi=0, adcmd=0; u64 last_tick=0; unsigned watchdog_writes=0; bool wd_armed=false,wd_first=false; u64 wd_deadline=0,timer1_base=0; unsigned wd_resets=0; u8 pwm=0,hsi_mode=0;
 struct Capture {u16 time; u8 tags;}; std::vector<Capture> captures; unsigned capture_drops=0; bool hsi_valid=false; Capture hsi_hold{}; u64 hsi_due=0; bool hsi_threshold=false,hsi_four=false;
 void hsi_irq(){bool threshold=captures.size()>=6;if(threshold&&!hsi_threshold){pending1|=64;if(ioc1&128)pending_irq|=4;}bool four=captures.size()>=4;if(four&&!hsi_four)pending1|=4;hsi_four=four;hsi_threshold=threshold;check_irq();}
@@ -175,7 +176,7 @@ void events(){
 void device_reset(){cold();PC=PPC=0x2080;PSW=0;pending_irq=0;wd_armed=wd_first=false;wd_deadline=0;timer1_base=cycles;hsi_mode=255;hsi_div.fill(0);extra_hsi=false;extra_tags=0;captures.clear();hsi_valid=false;hsi_due=0;hsi_threshold=hsi_four=false;pending1=mask1=wsr=0;rx=0;rx_unread=false;last_spcon_write=0;tx9=tx9_latch=0;irq_requested=false;inst_state=STATE_FETCH;cam.clear();holding_valid=false;hcmd=0;pwm=0;ioc2=0;t2cap=0;cap_level=false;t2down=false;t2count=0;timer2_base=cycles;ios0=ios1=ios2=0;ioc0=0;ioc1=0x21;adc_result=0x7ff0;adc_deadline=0;con &= 0x17;status &= 0x80;high=false;busy=false;last_tick=cycles;}
 void tick(){if(wd_armed && cycles>=wd_deadline){wd_resets++;device_reset();return;}events();}
 int external_p23=-1;
-u8 any_r8(u16 a){
+u8 any_r8(u16 a){ if(read_hook)read_hook(a);
  if(a==0x10 && wsr==0 && external_p23>=0) return (mem[a]&~8)|(external_p23?8:0);
  if(board.enabled && a==15 && wsr==0){
   board.advance(cycles);

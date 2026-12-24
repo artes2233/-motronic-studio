@@ -79,6 +79,15 @@ public sealed class Firmware
         _undo.Clear(); _redo.Clear(); _merge = null; Revision++;
     }
 
+    /// <summary>Zero Cal R3 for the bench: the owner's image with this project's calibration inside.</summary>
+    public byte[] ExportZeroCal(int baud)
+    {
+        if (!CodeIsStock) throw new InvalidOperationException("В этой прошивке изменён код. С Zero Cal можно запускать только проекты на стоковом коде 7951.");
+        var o = Res.Bytes(baud == 14400 ? "zc14400.bin" : "zc2400.bin");
+        Export().AsSpan(CalStart, CalEnd + 2 - CalStart).CopyTo(o.AsSpan(CalStart));
+        return o;
+    }
+
     /// <summary>Image for the chip: calibration checksum recalculated (sum of bytes, big-endian at 0x799C).</summary>
     public byte[] Export()
     {

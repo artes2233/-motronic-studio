@@ -34,7 +34,7 @@ public sealed class Session : IDisposable
             {
                 seq = _seq, source = _ecu?.Kind ?? "none", paused = _paused, error = _error, frame = _last,
                 bench = new { injectors = _injectors, maf = _maf, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
-                tuning = _tune?.On ?? false,
+                diag = _diagOpen, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0),
                 recording = _recording, logCount = _log.Count,
                 file = new { name = _fw.Name, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock }
             };
@@ -50,20 +50,23 @@ public sealed class Session : IDisposable
             };
     }
 
-    public void StartVirtual(double coolant)
+    /// <param name="baud">0: stock 7951, the tracker reads the emulator directly. 2400 or 14400: Zero Cal R3, everything over the K-line.</param>
+    public void StartVirtual(double coolant, int baud = 0, bool crank = true)
     {
         lock (_gate)
         {
             if (_ecu != null) throw new InvalidOperationException("ЭБУ уже подключён.");
             _error = ""; _last = null; _paused = false; _diagOpen = false;
-            var ecu = new VirtualEcu(_fw.Export());
+            if (baud is not (0 or 2400 or 14400)) throw new InvalidOperationException("Скорость K-Line: 2400 или 14400.");
+            var ecu = new VirtualEcu(baud == 0 ? _fw.Export() : _fw.ExportZeroCal(baud)) { OnFrame = Lived };
             try
             {
                 ecu.Command(FormattableString.Invariant($"SET_COOLANT {Math.Clamp(coolant, -30, 110):F1}"));
                 Fit(ecu);
                 foreach (var x in _broken) ecu.Command($"SET_FAULT {x} 1");
                 ecu.Run(10); // power up before cranking
-                ecu.Command("START_ENGINE");
+                if (baud != 0) ecu.GoOnline(baud); // ignition on, engine still off, as on the car
+                if (crank) ecu.Command("START_ENGINE");
             }
             catch { ecu.Dispose(); throw; }
             _ecu = ecu; _stop = false;
@@ -82,12 +85,16 @@ public sealed class Session : IDisposable
     private void Idle() { _recording = false; _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
     private void Fit(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_HARDWARE {_injectors:F3} {_maf:F3}"));
 
+    /// <summary>Engine time spent while the wire was busy with a write also belongs to the log.</summary>
+    private void Lived(Frame f) { if (_ecu == null) return; _last = f; _seq++; if (_recording && _log.Count < MaxLog) _log.Add(f); }
+
     private void Pump()
     {
         var clock = Stopwatch.StartNew();
         double due = 0;
         while (!_stop)
         {
+            double lived = SlotMs * SlotsPerFrame;
             try
             {
                 lock (_gate)
@@ -96,7 +103,10 @@ public sealed class Session : IDisposable
                     if (!_paused)
                     {
                         if (_drive != null) Steer(_ecu);
-                        _last = _ecu.Run(SlotsPerFrame);
+                        double was = _last?.T ?? 0;
+                        _last = _diagOpen ? _ecu.Hold(SlotsPerFrame) : _ecu.Run(SlotsPerFrame);
+                        if (_diagOpen && !_last.Kw) _diagOpen = false; // the ECU hung up
+                        if (was > 0 && _last.T > was) lived = (_last.T - was) * 1000;
                         if (_tune is { On: true }) Tune(_last);
                         _seq++;
                         if (_recording) { _log.Add(_last); if (_log.Count >= MaxLog) _recording = false; }
@@ -108,7 +118,7 @@ public sealed class Session : IDisposable
                 lock (_gate) { _error = e.Message; _ecu?.Dispose(); _ecu = null; _last = null; Idle(); _seq++; }
                 return;
             }
-            due += SlotMs * SlotsPerFrame;
+            due += Math.Min(lived, 400); // a tester telegram may stretch the step a little; keep model time equal to wall time
             double wait = due - clock.Elapsed.TotalMilliseconds;
             if (wait < -500) { due = clock.Elapsed.TotalMilliseconds; wait = 1; } // slow PC: run late, never skip model time
             Thread.Sleep(Math.Max(1, (int)wait));
@@ -268,26 +278,66 @@ public sealed class Session : IDisposable
         }
     }
 
+    /// <summary>Ignition on for the workshop session. Zero Cal answers no KW71 until the next ignition cycle, so it is restarted on stock code.</summary>
+    public object DiagStart()
+    {
+        double ect;
+        lock (_gate)
+        {
+            ect = _last is { } f && double.IsFinite(f.Ect) ? f.Ect : 20;
+            if (_ecu is { Link: null }) return State();
+        }
+        StopVirtual();
+        StartVirtual(ect, 0, crank: false);
+        return State();
+    }
+
     /// <summary>One DME31 job over the emulated K-line. The engine keeps running in ECU time while it answers.</summary>
-    public object Job(int id)
+    /// <param name="a">RAM or ROM address, ADC channel, or CO value.</param><param name="n">Bytes to read.</param>
+    public object Job(int id, int? a = null, int? n = null)
     {
         if (id < 1 || id > 34) throw new InvalidOperationException("Нет такой функции.");
+        string arg = "";
+        if (id is 3 or 4)
+        {
+            int addr = a ?? (id == 3 ? 0xCD : 0x8068), len = n ?? (id == 3 ? 2 : 4);
+            // The 7951 adds 3E00 to every address above 00FF, so its external RAM 4000..5FFF is asked for as 0200..21FF.
+            bool ok = id == 4 ? addr >= 0x2000 && addr + len <= 0x10000 && (addr < 0x4000 ? addr + len <= 0x4000 : addr >= 0x8000)
+                : addr >= 0 && (addr + len <= 0x100 || addr >= 0x4000 && addr + len <= 0x6000);
+            if (len is < 1 or > 24 || !ok) throw new InvalidOperationException(id == 3
+                ? "ОЗУ этого ЭБУ: 0000–00FF и 4000–5FFF. За один раз не больше 24 байт." : "ПЗУ этого ЭБУ: 2000–3FFF и 8000–FFFF. За один раз не больше 24 байт.");
+            arg = FormattableString.Invariant($" {(id == 3 && addr >= 0x4000 ? addr - 0x3E00 : addr):X4} {len}");
+        }
+        else if (id == 5) arg = a is null or (>= 0 and <= 14) ? " " + (a ?? 0) : throw new InvalidOperationException("Каналы АЦП: от 0 до 14.");
+        else if (id == 31) arg = a is >= 0 and <= 254 ? " " + a : throw new InvalidOperationException("Поправка CO: от 0 до 254, 128 = без поправки.");
         lock (_gate)
         {
             var e = Ecu();
-            if (_last is { Rpm: > 1900 }) throw new InvalidOperationException("Штатная прошивка начинает диагностику только ниже 2000 об/мин. Отпустите педаль.");
+            if (e.Link != null) throw new InvalidOperationException("Zero Cal сейчас в онлайне, и штатная диагностика молчит до выключения зажигания.");
+            if (!_diagOpen && _last is { Rpm: > 1900 }) throw new InvalidOperationException("Штатная прошивка начинает диагностику только ниже 2000 об/мин. Отпустите педаль.");
+            if (id == 33 && !_diagOpen) return new { id, status = "OK", raw = "status=OK reply=NOT_OPEN", ident = _ident };
             if (!_diagOpen || id == 1)
             {
+                if (_diagOpen) { e.Command("KW71_JOB 33"); e.Run(25); } // the ECU hears a new wake-up only after it has hung up
                 string open = e.Command("KW71_OPEN");
                 _diagOpen = open.Contains("status=OK", StringComparison.Ordinal);
-                if (!_diagOpen) return new { id, status = "UNAVAILABLE", raw = open };
+                if (!_diagOpen) return new { id, status = "UNAVAILABLE", raw = open, ident = _ident };
+                _ident = Ident(open);
+                if (id == 1) return new { id, status = "OK", raw = open, ident = _ident };
             }
-            string raw = e.Command("KW71_JOB " + id.ToString("D2", CultureInfo.InvariantCulture));
+            string raw = e.Command("KW71_JOB " + id.ToString("D2", CultureInfo.InvariantCulture) + arg);
             if (id == 33) _diagOpen = false;
             string status = raw.Split(' ').FirstOrDefault(x => x.StartsWith("status=", StringComparison.Ordinal))?[7..] ?? "UNKNOWN";
             if (status == "UNAVAILABLE") _diagOpen = false; // reopen next time; silence is not "no faults"
-            return new { id, status, raw };
+            return new { id, status, raw, ident = _ident };
         }
+    }
+    private string[] _ident = Array.Empty<string>();
+    /// <summary>The wake-up answer: blocks F6 with ASCII written backwards (Bosch part, Bosch software, BMW part, change index).</summary>
+    private static string[] Ident(string open)
+    {
+        string hex = open.Split(' ').FirstOrDefault(x => x.StartsWith("ident=", StringComparison.Ordinal))?[6..] ?? "";
+        return hex.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => new string(Convert.FromHexString(x)[1..].Where(b => b is > 32 and < 127).Select(b => (char)b).Reverse().ToArray())).Where(x => x != "").ToArray();
     }
 
     public void Dispose() => StopVirtual();

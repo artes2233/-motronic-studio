@@ -86,7 +86,8 @@ public sealed class AutoTune
         _seen = (byte[])region.Clone();
         _recent.Enqueue(f); if (_recent.Count > Settle) _recent.Dequeue();
         _sinceApply++;
-        int V(int reg) => f.Vars.Length >= (reg - 0xB0) * 2 + 2 ? Convert.ToInt32(f.Vars.Substring((reg - 0xB0) * 2, 2), 16) : 0;
+        if (f.Ram(0xB6) < 0) { Collecting = false; Status = "Жду данные по K-Line"; return null; }
+        int V(int reg) => f.Ram(reg);
         bool idle = (V(0xB6) & 2) != 0, wot = (V(0xB6) & 1) != 0;
 
         _leanFrames = wot && !f.Cut && f.Wide > Opt.Wot + 1.5 && f.Rpm > 1500 ? _leanFrames + 1 : 0;

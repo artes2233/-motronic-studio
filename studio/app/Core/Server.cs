@@ -39,6 +39,8 @@ public sealed class Server : IAsyncDisposable
         });
         _app.MapGet("/app.js", () => Results.Bytes(Res.Bytes("ui/app.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/sound.js", () => Results.Bytes(Res.Bytes("ui/sound.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/activity.js", () => Results.Bytes(Res.Bytes("ui/activity.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/diag.js", () => Results.Bytes(Res.Bytes("ui/diag.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/engine.js", () => Results.Bytes(Res.Bytes("ui/engine.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/style.css", () => Results.Bytes(Res.Bytes("ui/style.css"), "text/css; charset=utf-8"));
         _app.MapGet("/api/catalog", () => Results.Bytes(Res.Bytes("maps.json"), "application/json"));
@@ -47,7 +49,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/api/log", () => Ok(_session.Log()));
         _app.MapGet("/api/log.csv", () => Results.File(Encoding.UTF8.GetBytes(_session.Csv()), "text/csv", $"motronic_{DateTime.Now:yyyyMMdd_HHmm}.csv"));
         _app.MapGet("/api/save", () => { var (d, n) = _session.Export(); return Results.File(d, "application/octet-stream", n + "_edit.bin"); });
-        _app.MapPost("/api/ecu/start", (double coolant) => { _session.StartVirtual(coolant); return Ok(_session.State()); });
+        _app.MapPost("/api/ecu/start", (double coolant, int? baud) => { _session.StartVirtual(coolant, baud ?? 0); return Ok(_session.State()); });
         _app.MapPost("/api/ecu/stop", () => { _session.StopVirtual(); return Ok(_session.State()); });
         _app.MapPost("/api/control", (ControlBody x) => { _session.Control(x.What, x.Value); return Ok(_session.State()); });
         _app.MapPost("/api/bench", (ControlBody x) => { _session.Bench(x.What, x.Value); return Ok(_session.State()); });
@@ -61,7 +63,8 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/undo", () => Ok(_session.Undo()));
         _app.MapPost("/api/redo", () => Ok(_session.Redo()));
         _app.MapPost("/api/record", (bool on) => { _session.Record(on); return Ok(_session.State()); });
-        _app.MapPost("/api/job/{id:int}", (int id) => Ok(_session.Job(id)));
+        _app.MapPost("/api/job/{id:int}", (int id, int? a, int? n) => Ok(_session.Job(id, a, n)));
+        _app.MapPost("/api/diag/start", () => Ok(_session.DiagStart()));
         _app.MapPost("/api/open", async (HttpRequest r, string name) =>
         {
             using var m = new MemoryStream();

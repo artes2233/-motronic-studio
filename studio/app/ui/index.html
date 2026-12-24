@@ -22,11 +22,13 @@
 <main id="tune" class="page">
   <aside class="maps" aria-label="Список карт">
     <input id="search" type="search" placeholder="Найти карту" aria-label="Найти карту">
+    <label id="onlyLiveBox" class="onlyLive" hidden><input id="onlyLive" type="checkbox"> Только те, что ЭБУ читает сейчас</label>
     <div id="mapList"></div>
   </aside>
   <section class="editor">
     <div class="mapHead"><h1 id="mapTitle"></h1><span id="proof" class="proof"></span></div>
     <p id="mapNote"></p>
+    <div id="liveBar" hidden><span id="liveNow"></span><span id="liveUse"></span><label><input id="follow" type="checkbox"> Переходить за ЭБУ</label></div>
     <div class="tools" role="toolbar" aria-label="Правка выделенных ячеек">
       <button id="undo" title="Ctrl+Z">Отменить</button><button id="redo" title="Ctrl+Y">Повторить</button><span class="sep"></span>
       <button data-op="dec" title="Клавиша −">−</button><button data-op="inc" title="Клавиша +">+</button>
@@ -35,7 +37,7 @@
       <button data-op="smooth" title="Клавиша S">Сгладить</button><button data-op="lerp" title="Клавиша I. Провести ровно между краями выделения">Выровнять</button>
       <button data-op="revert" title="Вернуть выделенные ячейки к значениям открытого файла">Вернуть</button>
     </div>
-    <div class="axisRow"><span id="axisX"></span><label class="unit"><input type="checkbox" id="raw"> сырые числа</label></div>
+    <div class="axisRow"><span id="axisX"></span><button id="swap" title="Обороты по строкам или по столбцам">Поменять оси</button><label class="unit"><input type="checkbox" id="raw"> сырые числа</label></div>
     <div class="gridWrap" id="gridWrap" tabindex="0" aria-label="Таблица карты. Стрелки двигают выделение, плюс и минус меняют значение"><table id="grid"></table><canvas id="trace" aria-hidden="true"></canvas></div>
     <p class="hint" id="hint"></p>
   </section>
@@ -73,10 +75,11 @@
 </main>
 
 <main id="diag" class="page" hidden>
-  <div class="tools"><button id="check" class="primary">Проверить ЭБУ</button><button id="clearDtc">Стереть ошибки</button><span id="diagInfo" class="muted"></span></div>
-  <div class="diagGrid"><section><h2>Ошибки</h2><div id="dtc" class="muted">Нажмите «Проверить ЭБУ» при работающем двигателе.</div></section><section><h2>Показания из ЭБУ</h2><table id="live"></table></section></div>
-  <section class="breaks"><h2>Сломать датчик на стенде</h2><p class="muted">Отключите датчик, поездите полминуты и нажмите «Проверить ЭБУ». Реакцию и код выдаёт сама прошивка 7951, программа их не рисует.</p><div id="breaks"></div></section>
-  <details><summary>Все 34 функции DME31</summary><table id="jobs"></table></details>
+  <div class="dgHead"><span id="dgLink" class="badge"></span><span id="dgEngine"></span><button id="dgIgn" class="primary" hidden></button><button id="dgCrank" hidden>Завести</button><button id="dgKill" hidden>Заглушить мотор</button><span id="diagInfo" class="muted"></span><p id="dgWhy" class="muted"></p></div>
+  <nav id="diagMenu" aria-label="Функции диагностики"><button id="dgEnd">Завершить связь</button></nav>
+  <section id="diagPanel"></section>
+  <details id="wireBox"><summary>Что передавалось по проводу</summary><pre id="wire"></pre></details>
+  <div id="breaksHome" hidden><div id="breaks"></div></div>
 </main>
 
 </div>
@@ -86,6 +89,7 @@
       <div id="engineOff">
         <p>Настоящая прошивка 7951 на виртуальном процессоре крутит модель M50B25. Правки карт сразу попадают в неё.</p>
         <label>Температура двигателя <select id="coolant"><option value="-10">−10 °C, мороз</option><option value="20">20 °C, холодный</option><option value="82" selected>82 °C, прогретый</option></select></label>
+        <label>Прошивка на стенде <select id="fwMode"><option value="2400">Zero Cal R3, K-Line 2400</option><option value="14400">Zero Cal R3, K-Line 14400</option><option value="0">Сток 7951, данные напрямую</option></select></label>
         <button id="start" class="primary">Запустить двигатель</button>
       </div>
       <div id="engineOn" hidden>
@@ -113,5 +117,5 @@
 
 <footer id="gauges" aria-label="Приборы"></footer>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/engine.js"></script><script src="/app.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script>
 </body></html>

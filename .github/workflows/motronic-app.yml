@@ -9,7 +9,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +30,12 @@ jobs:
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
-          node studio/app/tests/ui.cjs
+          foreach ($t in 'ui', 'tracker', 'diag') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+      - name: Zero Cal R3 and the map tracker against the running code
+        run: |
+          $worker = (Resolve-Path tools/worker12/worker.exe).Path
+          foreach ($b in 2400, 14400) { node studio/app/tests/activity.cjs $worker $b; if ($LASTEXITCODE) { exit 1 } }
+          python tools/worker12/test_zero_cal.py $worker
           if ($LASTEXITCODE) { exit 1 }
       - name: Publish one EXE
         run: |

@@ -1,3 +1,4 @@
+#include <array>
 // Closed-loop 12 MHz virtual Bosch 405 / 7951.bin coupled to M50B25 engine physics.
 // Zero changes to 7951.bin and mask.bin. core58.inc: only the Timer1 divider differs from the original copy.
 // Uses pure hardware pin/port I/O:
@@ -169,7 +170,8 @@ struct M50B25CoupledPlant {
     }
 
     static constexpr double StarterStallNm = 65.0, StarterFreeRpm = 330.0;
-    void start_engine(double seconds = 6.0) { crankSeconds = seconds; }
+    void start_engine(double seconds = 6.0) { crankSeconds = seconds; stalled = false; }
+    bool stalled = false; // combustion off with the ignition on: the shaft coasts down by friction
 
     void step(double dt, const EcuCommand& now) {
         ecu = now;
@@ -236,7 +238,7 @@ struct M50B25CoupledPlant {
 
         double w = max(0.0, rpm * RadPerRpm);
         double burnedGs = w > 1.0 ? min(vapourGs, airGs / Stoich) : 0.0;
-        double powerW = burnedGs * LhvJg * Eta * (1.0 - 0.30 * (1.0 - fill)) * sparkEff * mixEff * firing;
+        double powerW = burnedGs * LhvJg * Eta * (1.0 - 0.30 * (1.0 - fill)) * sparkEff * mixEff * firing * (stalled ? 0.0 : 1.0);
         double frictionNm = 17.0 + 0.0036 * rpm;
         if (rpm < 1.0) frictionNm = min(frictionNm, starterNm); // static, cannot drive the shaft
         double pumpingNm = 14.0 * (1.0 - fill);
@@ -280,7 +282,20 @@ struct M50B25CoupledPlant {
     }
 };
 
+// Test ground truth: which calibration tables the running firmware really reads (from ROM or from the Zero Cal RAM copy).
+struct MapReads {
+    static inline vector<u8> owner;          // file offset -> table id
+    static inline array<u32, 256> hits{};
+    static void hook(unsigned a) {
+        unsigned o = a >= 0x8000 ? a - 0x8000 : (a >= 0x5000 && a < 0x5ECE) ? a - 0x5000 + 0x6A00 : 0;
+        if (owner[o]) hits[owner[o]]++;
+    }
+};
+// RAM the tracker needs, the same blocks a Zero Cal R2 client reads over the K-line.
+static constexpr pair<unsigned, unsigned> TrackBlocks[] = {{0xB6, 32}, {0x9E, 14}, {0x4006, 2}, {0x448F, 13}, {0x4642, 1}, {0x465A, 1}, {0x8C, 2}};
+
 struct CoupledOwner {
+    size_t lineSeen = 0;         // ECU bytes already reported in a FRAME
     deque<pair<u64, u8>> lineIn; // bytes on the K-line: arrival time, value
     mcs96_device c;
     M50B25CoupledPlant plant;
@@ -304,6 +319,8 @@ struct CoupledOwner {
         copy(mask.begin(), mask.end(), c.mem.begin() + 8192);
         plant.capture_maf(rom);
         c.device_reset();
+        // 80C196KB async rate = XTAL / (64 * (n + 1)). Check: the factory KW71 code loads n = 19, which gives 9375 = 9600 baud class.
+        c.uart_factor = 64;
         c.echo = false;
         c.mux_enabled = true;
         c.board.configure(32);
@@ -349,44 +366,58 @@ struct CoupledOwner {
 
     void run_cycles(u64 dc) {
         u64 target = c.cycles + dc;
-        while (c.cycles < target) {
-            step(c);
-            c.board.advance(c.cycles);
-        }
+        while (c.cycles < target) tick();
     }
 
-    void run_slot() {
-        plant.apply_adc(c);
-        EcuCommand now = plant.ecu;
-        now.frames = 0;
-        now.liveFrames = 0;
-        u64 hso2High = 0, lastCycles = c.cycles;
-        now.deliveredCounts = 0;
-        u32 seen = c.board.stream;
-        u64 begin = c.cycles, target = begin + slot_cycles;
-        // The shaft has inertia: sweep speed smoothly across the slot. A 40 ms speed step looks
-        // like a false missing tooth and makes the stock firmware restart itself.
-        constexpr int Sweeps = 20;
-        int sweep = 0;
-        while (c.cycles < target) {
-            if (sweep < Sweeps && c.cycles >= begin + slot_cycles * sweep / Sweeps) {
-                ++sweep;
-                set_crank_speed(crankRpm + (plant.rpm - crankRpm) * sweep / Sweeps);
-            }
-            step(c);
-            if (!lineIn.empty() && c.cycles >= lineIn.front().first) { c.receive(lineIn.front().second); lineIn.pop_front(); }
-            if (c.ios0 & 4) hso2High += c.cycles - lastCycles;
-            lastCycles = c.cycles;
-            c.board.advance(c.cycles);
-            if (c.board.stream == seen) continue;
-            seen = c.board.stream;
+    string track_hex() {
+        vector<u8> b;
+        for (auto [a, n] : TrackBlocks) b.insert(b.end(), c.mem.begin() + a, c.mem.begin() + a + n);
+        return to_hex(b);
+    }
+    string line_out() {
+        vector<u8> b;
+        for (; lineSeen < g_tx_wire.size(); ++lineSeen) b.push_back(g_tx_wire[lineSeen].byte);
+        return to_hex(b);
+    }
+    // One instruction of ECU life with the engine attached. Slots of 40 ms close by themselves, so the engine also keeps
+    // living while a diagnostic exchange is in progress.
+    static constexpr int Sweeps = 20; // sweep speed smoothly: a 40 ms step looks like a false missing tooth
+    bool slotOpen = false;
+    int sweep = 0;
+    u64 slotBegin = 0, hso2High = 0, lastCycles = 0;
+    u32 seenStream = 0;
+    void tick() {
+        EcuCommand& now = plant.ecu;
+        if (!slotOpen) {
+            slotOpen = true;
+            plant.apply_adc(c);
+            now.frames = now.liveFrames = 0;
+            now.deliveredCounts = 0;
+            hso2High = 0; sweep = 0;
+            slotBegin = lastCycles = c.cycles;
+            seenStream = c.board.stream;
+        }
+        if (sweep < Sweeps && c.cycles >= slotBegin + slot_cycles * sweep / Sweeps) {
+            ++sweep;
+            set_crank_speed(crankRpm + (plant.rpm - crankRpm) * sweep / Sweeps);
+        }
+        step(c);
+        if (!lineIn.empty() && c.cycles >= lineIn.front().first) { c.receive(lineIn.front().second); lineIn.pop_front(); }
+        if (c.ios0 & 4) hso2High += c.cycles - lastCycles;
+        lastCycles = c.cycles;
+        c.board.advance(c.cycles);
+        if (c.board.stream != seenStream) {
+            seenStream = c.board.stream;
             now.frames++;
             now.cmd = c.board.complete[2];
             now.fuelWord = static_cast<u16>(c.board.complete[3] | (c.board.complete[4] << 8));
-            if (!(plant.deadInjectors >> (now.cmd & 7) & 1)) now.liveFrames++;
+            bool dead = plant.deadInjectors >> (now.cmd & 7) & 1;
+            if (!dead) now.liveFrames++;
             if (!now.fuelCut())
-                now.deliveredCounts += (plant.deadInjectors >> (now.cmd & 7) & 1 ? 0u : now.fuelWord) * (now.startMode() ? M50B25CoupledPlant::StartWordGain : 1u);
+                now.deliveredCounts += (dead ? 0u : now.fuelWord) * (now.startMode() ? M50B25CoupledPlant::StartWordGain : 1u);
         }
+        if (c.cycles < slotBegin + slot_cycles) return;
+        slotOpen = false;
         crankRpm = plant.rpm;
         now.angleRaw = c.mem[0x00AE];
         now.loadRaw = c.mem[0x00D2];
@@ -396,12 +427,12 @@ struct CoupledOwner {
         plant.step(0.04, now);
         slot_index++;
     }
+    void run_slot() { for (u64 was = slot_index; slot_index == was;) tick(); }
 
     bool wait_tx(u64 max_cycles) {
         u64 end = c.cycles + max_cycles + max_cycles / 2;
         while (c.cycles < end) {
-            step(c);
-            c.board.advance(c.cycles);
+            tick();
             if (tx_idx < g_tx_wire.size()) return true;
         }
         return false;
@@ -410,7 +441,8 @@ struct CoupledOwner {
     WireTxByte pop_tx() { return g_tx_wire[tx_idx++]; }
 
     void send_rx(u8 b) {
-        run_cycles(8000ULL);
+        // Real wire: the ECU's byte lasts 14080 clocks (11 bits at 9375), then the tester thinks a little and sends its own.
+        run_cycles(20000ULL);
         c.receive(b);
     }
 
@@ -468,16 +500,19 @@ struct CoupledOwner {
         }
         send_rx(static_cast<u8>(~initb[2] & 0xFF));
         int blocks = 0;
+        string ident;
         for (int i = 0; i < 8; ++i) {
             vector<u8> blk;
             if (!rx_block(blk)) break;
             blocks++;
+            if (blk.size() > 4) ident += (ident.empty() ? "" : ",") + to_hex(vector<u8>(blk.begin() + 2, blk.end() - 1));
             if (blk.size() >= 4 && blk[2] == 0x09) break;
             if (!send_cmd(0x09)) break;
         }
         kw71_open_ok = (blocks >= 1);
         cout << "KW71_ID status=" << (kw71_open_ok ? "OK" : "UNAVAILABLE")
              << " init=" << to_hex(initb) << " blocks=" << blocks
+             << " ident=" << ident
              << " resets=" << c.resets << " wd_resets=" << c.wd_resets << "\n";
     }
 
@@ -616,7 +651,20 @@ struct CoupledOwner {
         }
     }
 
-    void kw71_run_job(const string& key) {
+    // Actuator codes: the 7951 compares the request with its own table at 80B5..80BF (they are its fault codes);
+    // the DIS file sends the same ones for jobs 09..17.
+    static constexpr u8 kActuator[9] = {0x03, 0x05, 0x04, 0x21, 0x1F, 0x20, 0x24, 0x1D, 0x25};
+
+    void read_job(const char* what, unsigned n, unsigned addr, u8 cmd) {
+        vector<u8> blk;
+        bool ok = n >= 1 && n <= 24 && addr <= 0xFFFF && kw71_read_mem(cmd, static_cast<u16>(addr), static_cast<u8>(n), blk);
+        cout << "KW71_JOB id=" << what;
+        if (!ok) { cout << " status=UNAVAILABLE reason=NO_REPLY\n"; return; }
+        cout << " status=" << (blk[2] == 0x0A ? "NAK_0x0A" : "READ") << " addr=0x" << hex << setw(4) << setfill('0') << addr << dec << setfill(' ')
+             << " data=" << to_hex(vector<u8>(blk.begin() + 3, blk.end() - 1)) << " raw=" << to_hex(blk) << "\n";
+    }
+
+    void kw71_run_job(const string& key, unsigned a = 0, unsigned b = 0) {
         size_t n = 0;
         const auto* jobs = dme31_catalog(n);
         const Dme31JobDef* j = nullptr;
@@ -637,23 +685,14 @@ struct CoupledOwner {
             cout << "KW71_JOB id=06 name=IDENT status=" << (kw71_open_ok ? "OK" : "UNAVAILABLE")
                  << " reason=" << (kw71_open_ok ? "SESSION_IDENTIFIED" : "NOT_IDENTIFIED") << "\n";
         } else if (id == "03") {
-            vector<u8> blk;
-            if (kw71_read_mem(0x01, 0x00CD, 2, blk))
-                cout << "KW71_JOB id=03 name=RAM_LESEN status=READ addr=0x00CD raw=" << to_hex(blk) << "\n";
-            else
-                cout << "KW71_JOB id=03 name=RAM_LESEN status=UNAVAILABLE reason=NO_REPLY\n";
+            read_job("03 name=RAM_LESEN", b ? b : 2, b ? a : 0x00CD, 0x01);
         } else if (id == "04") {
-            vector<u8> blk;
-            if (kw71_read_mem(0x03, 0x8068, 4, blk))
-                cout << "KW71_JOB id=04 name=ROM_LESEN status=READ addr=0x8068 raw=" << to_hex(blk) << "\n";
-            else
-                cout << "KW71_JOB id=04 name=ROM_LESEN status=UNAVAILABLE reason=NO_REPLY\n";
+            read_job("04 name=ROM_LESEN", b ? b : 4, b ? a : 0x8068, 0x03);
         } else if (id == "05") {
             vector<u8> blk;
-            if (kw71_read_adc(0, blk)) {
-                int raw10 = (blk[3] << 8) | blk[4];
-                cout << "KW71_JOB id=05 name=ADC_LESEN status=READ ch=0 raw10=" << raw10 << " raw=" << to_hex(blk) << "\n";
-            } else
+            if (a < 15 && kw71_read_adc(static_cast<u8>(a), blk) && blk.size() >= 6)
+                cout << "KW71_JOB id=05 name=ADC_LESEN status=READ ch=" << a << " raw10=" << (blk[3] << 8 | blk[4]) << " raw=" << to_hex(blk) << "\n";
+            else
                 cout << "KW71_JOB id=05 name=ADC_LESEN status=UNAVAILABLE reason=NO_REPLY\n";
         } else if (id == "07") {
             kw71_fs_lesen();
@@ -742,8 +781,7 @@ struct CoupledOwner {
             if (!kw71_open_ok) {
                 cout << "KW71_JOB id=" << id << " name=" << j->name << " status=UNAVAILABLE reason=NOT_IDENTIFIED\n";
             } else {
-                // Actuator test: KW71 cmd 0x04 with actuator subcode (0x01..0x06 EV, 0x07 TEV, 0x08 LL, 0x09 LSH)
-                u8 act = static_cast<u8>(stoi(id) - 8);
+                u8 act = kActuator[stoi(id) - 9];
                 u8 next_seq = static_cast<u8>((kw71_seq + 1) & 0xFF);
                 vector<u8> req = {0x04, next_seq, 0x04, act, 0x03};
                 if (!send_frame(req)) {
@@ -780,21 +818,8 @@ struct CoupledOwner {
                 }
             }
         } else if (id == "29") {
-            if (!kw71_open_ok) {
-                cout << "KW71_JOB id=29 name=UPROG_AUS status=UNAVAILABLE reason=NOT_IDENTIFIED\n";
-            } else if (!send_cmd(0x0C)) {
-                cout << "KW71_JOB id=29 name=UPROG_AUS status=UNAVAILABLE reason=TX_ECHO_FAIL\n";
-            } else {
-                vector<u8> blk;
-                if (rx_block(blk)) {
-                    u8 rcmd = (blk.size() >= 3) ? blk[2] : 0;
-                    cout << "KW71_JOB id=29 name=UPROG_AUS status=" << (rcmd == 0x09 ? "ACK" : (rcmd == 0x0A ? "NAK_0x0A" : "REPLY"))
-                         << " cmd=0x0C rcmd=0x" << hex << setw(2) << setfill('0') << static_cast<unsigned>(rcmd) << dec
-                         << " raw=" << to_hex(blk) << "\n";
-                } else {
-                    cout << "KW71_JOB id=29 name=UPROG_AUS status=UNAVAILABLE reason=NO_REPLY cmd=0x0C\n";
-                }
-            }
+            // DIS sends nothing here: it only tells its own adapter to drop the programming voltage.
+            cout << "KW71_JOB id=29 name=UPROG_AUS status=ADAPTER_ONLY\n";
         } else if (id == "30") {
             if (!kw71_open_ok) {
                 cout << "KW71_JOB id=30 name=CO_ABGLEICH_LESEN status=UNAVAILABLE reason=NOT_IDENTIFIED\n";
@@ -820,14 +845,14 @@ struct CoupledOwner {
                 cout << "KW71_JOB id=31 name=CO_ABGLEICH_VERSTELLEN status=UNAVAILABLE reason=NOT_IDENTIFIED\n";
             } else {
                 u8 next_seq = static_cast<u8>((kw71_seq + 1) & 0xFF);
-                vector<u8> req = {0x06, next_seq, 0x22, 0x01, 0x00, 0x00, 0x03};
+                vector<u8> req = {0x06, next_seq, 0x22, 0x01, 0x00, static_cast<u8>(min(a, 254u)), 0x03}; // 128 = no correction
                 if (!send_frame(req)) {
                     cout << "KW71_JOB id=31 name=CO_ABGLEICH_VERSTELLEN status=UNAVAILABLE reason=TX_ECHO_FAIL\n";
                 } else {
                     vector<u8> blk;
                     if (rx_block(blk)) {
                         u8 rcmd = (blk.size() >= 3) ? blk[2] : 0;
-                        cout << "KW71_JOB id=31 name=CO_ABGLEICH_VERSTELLEN status=" << (rcmd == 0x0A ? "NAK_0x0A" : "REPLY")
+                        cout << "KW71_JOB id=31 name=CO_ABGLEICH_VERSTELLEN status=" << (rcmd == 0x0A ? "NAK_0x0A" : rcmd == 0x09 ? "ACK" : "REPLY")
                              << " cmd=0x22 rcmd=0x" << hex << setw(2) << setfill('0') << static_cast<unsigned>(rcmd) << dec
                              << " raw=" << to_hex(blk) << "\n";
                     } else {
@@ -872,7 +897,7 @@ struct CoupledOwner {
         }
     }
 
-    void print_state(const char* tag) const {
+    void print_state(const char* tag) {
         cout << fixed << setprecision(2)
              << tag
              << " idx=" << slot_index
@@ -911,6 +936,12 @@ struct CoupledOwner {
              << " purge_raw=" << int(c.mem[0x46D0])
              << " idle_target=" << plant.ecu.idleTargetRaw * 10
              << " idle_share=" << plant.ecu.idleOpenShare * 100.0
+             << " trk=" << track_hex()
+             << " line=" << line_out()
+             // Workshop view: session alive, idle valve drive %, purge valve register, lambda heater line, injector test pulses (count, mask, word)
+             << " kw=" << int(kw71_open_ok)
+             << " out=" << int(c.mem[0x86] | c.mem[0x87] << 8) / 50 << "," << int(c.mem[0x6002]) << "," << int((c.mem[0x1000] >> 6) & 1)
+             << "," << c.board.tests << "," << int(c.board.test[2]) << "," << int(c.board.test[4] | c.board.test[5] << 8)
              << " res_j=" << setprecision(4) << plant.residualJ
              << " resets=" << c.resets
              << " wd_resets=" << c.wd_resets << "\n";
@@ -980,6 +1011,17 @@ int main(int argc, char** argv) {
             n = max(1, min(n, 500));
             for (int i = 0; i < n; ++i) owner.run_slot();
             owner.print_state("FRAME");
+        } else if (cmd == "KW71_HOLD") {
+            // Engine life with an open DIS session: the tester keeps acknowledging, otherwise the 7951 hangs up in about 2 s.
+            int n = 2;
+            iss >> n;
+            u64 end = owner.c.cycles + owner.slot_cycles * max(1, min(n, 50));
+            while (owner.kw71_open_ok && owner.c.cycles < end) {
+                vector<u8> blk;
+                if (!owner.send_cmd(0x09) || !owner.rx_block(blk)) owner.kw71_open_ok = false;
+            }
+            while (owner.c.cycles < end) owner.run_slot();
+            owner.print_state("FRAME");
         } else if (cmd == "SET_PEDAL") {
             double v = owner.plant.pedalPct;
             iss >> v;
@@ -1035,9 +1077,11 @@ int main(int argc, char** argv) {
         } else if (cmd == "KW71_JOBS") {
             owner.kw71_list_jobs();
         } else if (cmd == "KW71_JOB") {
-            string key;
-            iss >> key;
-            owner.kw71_run_job(key);
+            string key, x, y; // optional: address (hex) or value, then length
+            iss >> key >> x >> y;
+            bool memory = key == "03" || key == "04";
+            owner.kw71_run_job(key, x.empty() ? 0 : static_cast<unsigned>(strtoul(x.c_str(), nullptr, memory ? 16 : 10)),
+                               y.empty() ? 0 : static_cast<unsigned>(strtoul(y.c_str(), nullptr, 10)));
         } else if (cmd == "KW71_RAW") {
             string hexstr;
             iss >> hexstr;
@@ -1088,6 +1132,25 @@ int main(int argc, char** argv) {
                     cout << "WROTE " << to_hex(vector<u8>(at, at + len)) << "\n";
                 }
             }
+        } else if (cmd == "KSEND") {
+            // KSEND <hex> <byte time> <gap>: queue bytes and return at once; the reply comes in the "line" field of later frames.
+            string h; u64 byteTime = 0, gap = 0; iss >> h >> byteTime >> gap;
+            if (h.empty() || h.size() % 2 || h.find_first_not_of("0123456789abcdef") != string::npos) cout << "ERR ksend_format\n";
+            else {
+                owner.c.echo = true;
+                u64 at = max<u64>(owner.c.cycles, owner.lineIn.empty() ? 0 : owner.lineIn.back().first + gap);
+                for (size_t i = 0; i < h.size(); i += 2) { at += byteTime; owner.lineIn.push_back({at, static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16))}); at += gap; }
+                cout << "KSENT\n";
+            }
+        } else if (cmd == "MAP_BODIES") {
+            // MAP_BODIES <id:first:last+1 file offsets, hex>...: start recording table reads
+            MapReads::owner.assign(65536, 0); string t; int n = 0;
+            while (iss >> t) { unsigned id, a, b; char x, y; istringstream q(t); if (!(q >> dec >> id >> x >> hex >> a >> y >> b) || id > 255 || b > 0x8000) break; for (; a < b; ++a) MapReads::owner[a] = static_cast<u8>(id); ++n; }
+            mcs96_device::read_hook = MapReads::hook;
+            cout << "MAP_BODIES " << n << "\n";
+        } else if (cmd == "MAP_READS") {
+            cout << "MAP_READS"; for (size_t i = 1; i < MapReads::hits.size(); ++i) if (MapReads::hits[i]) cout << " " << i; cout << "\n"; MapReads::hits.fill(0);
+        } else if (cmd == "SET_INPUTS") { int v = 0; iss >> v; owner.inputs = owner.c.board.in0 = static_cast<u8>(v); cout << "SET_OK inputs=" << v << "\n";
         } else if (cmd == "KLINE") {
             // KLINE <hex or -> <byte time> <gap> <slots>: raw bytes on the single wire (times in CPU clocks), engine
             // keeps running; prints what the ECU sent. The ECU hears its own bytes, as on the real wire.
@@ -1133,18 +1196,8 @@ int main(int argc, char** argv) {
                      << dec << nouppercase << "\n";
             }
         } else if (cmd == "STOP_ENGINE") {
-            owner.plant.rpm = 0.0;
-            owner.plant.crankSeconds = 0.0;
-            owner.plant.pedalPct = 0.0;
-            owner.plant.tpsPct = 0.0;
-            owner.plant.airGs = 0.0;
-            owner.plant.fuelGs = 0.0;
-            owner.plant.afr = 0.0;
-            owner.plant.torqueNm = 0.0;
-            owner.plant.ignDeg = NAN;
-            owner.plant.residualJ = 0.0;
-            owner.plant.brakeNm = 0.0;
-            owner.plant.starterNm = 0.0;
+            owner.plant.stalled = true;
+            owner.plant.crankSeconds = owner.plant.starterNm = owner.plant.pedalPct = owner.plant.brakeNm = 0.0;
             cout << "SET_OK engine=STOPPED\n";
         } else if (cmd == "BYE" || cmd == "OFF") {
             cout << "BYE\n";

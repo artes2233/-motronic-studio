@@ -15,7 +15,21 @@ public interface IEcu : IDisposable
 public sealed record Frame(double T, double Rpm, double Tps, double AirGs, double Afr, double Ign, double Nm, double Ect,
     double Vbat, double LoadMs, int EcuRpm, int FuelWord, bool Cut, bool Start, bool Cranking, double Pedal, double Brake,
     int Resets, string Vars, double Wide, double Net, int IdleTarget, double IdleValve,
-    int[] Adc, double Iat, int DwellRaw, int PurgeRaw);
+    int[] Adc, double Iat, int DwellRaw, int PurgeRaw, string Track,
+    bool Kw, int[] Out) // Out: idle valve drive %, purge register, heater line (0 = on), injector test pulses, last mask, last pulse word
+{
+    /// <summary>One RAM byte from the tracker blocks, -1 when it is not known.</summary>
+    public int Ram(int addr)
+    {
+        int at = 0;
+        foreach (var (a, n) in ZeroCalLink.Blocks)
+        {
+            if (addr >= a && addr < a + n) { at += addr - a; return Track.Length >= at * 2 + 2 && Track[at * 2] != '-' ? Convert.ToInt32(Track.Substring(at * 2, 2), 16) : -1; }
+            at += n;
+        }
+        return -1;
+    }
+}
 
 /// <summary>Stock 7951 code on the emulated 12 MHz CPU, driving the M50B25 model.</summary>
 public sealed class VirtualEcu : IEcu
@@ -46,18 +60,62 @@ public sealed class VirtualEcu : IEcu
 
     public byte[] Read(int addr, int length)
     {
+        if (Link != null) return Link.Read(addr - Firmware.CalStart + ZeroCalLink.Window, length, Wait);
         string r = Command(FormattableString.Invariant($"READ_CAL {addr:X4} {length}"));
         return r.StartsWith("CAL ", StringComparison.Ordinal) ? Convert.FromHexString(r[4..]) : throw new IOException(r);
     }
 
     public void Write(int addr, byte[] expected, byte[] next)
     {
+        if (Link != null) { Link.Write(addr - Firmware.CalStart + ZeroCalLink.Window, expected, next, Wait); return; }
         string hex = Convert.ToHexString(next).ToLowerInvariant();
         string r = Command($"WRITE_CAL {addr:X4} {Convert.ToHexString(expected).ToLowerInvariant()} {hex}");
         if (r != "WROTE " + hex) throw new IOException("ЭБУ не подтвердил запись: " + r);
     }
 
-    public Frame Run(int slots) => Parse(Command("RUN_SLOTS " + slots));
+    public ZeroCalLink? Link { get; private set; }
+    public Action<Frame>? OnFrame { get; set; } // every piece of engine life, also the ones spent waiting for the wire
+
+    public Frame Run(int slots)
+    {
+        if (Link != null) for (; slots > 1; slots--) Run(1); // look at the wire every 40 ms
+        string line = Command("RUN_SLOTS " + slots);
+        var f = Parse(line);
+        if (Link != null)
+        {
+            Link.Tick(f.T, Sent(line));
+            f = f with { Track = Link.Snapshot(f.T) }; // from here on the tracker knows only what came over the wire
+        }
+        return f;
+    }
+    /// <summary>Same as Run, but an open workshop session is kept alive the way DIS does it: one acknowledge after another.</summary>
+    public Frame Hold(int slots) => Parse(Command("KW71_HOLD " + slots));
+    private static byte[] Sent(string line)
+    {
+        int i = line.IndexOf(" line=", StringComparison.Ordinal);
+        if (i < 0) return Array.Empty<byte>();
+        int end = line.IndexOf(' ', i + 6);
+        return Convert.FromHexString(end < 0 ? line[(i + 6)..] : line[(i + 6)..end]);
+    }
+    private (double, byte[]) Wait()
+    {
+        string line = Command("RUN_SLOTS 1");
+        var f = Parse(line);
+        OnFrame?.Invoke(f with { Track = Link?.Snapshot(f.T) ?? f.Track });
+        return (f.T, Sent(line));
+    }
+    /// <summary>Switch the running Zero Cal R3 image to online mode over the emulated K-line.</summary>
+    public void GoOnline(int baud)
+    {
+        long bit = 120_000_000L / baud, gap = baud <= 2400 ? 0 : 48_000;
+        var link = new ZeroCalLink(baud, b =>
+        {
+            string r = Command($"KSEND {Convert.ToHexString(b).ToLowerInvariant()} {bit} {gap}");
+            if (r != "KSENT") throw new IOException(r);
+        });
+        link.Enter(Wait);
+        Link = link;
+    }
 
     internal static Frame Parse(string line)
     {
@@ -69,7 +127,8 @@ public sealed class VirtualEcu : IEcu
         return new Frame(N("t") / 12e6, N("rpm"), N("tps"), N("air_gs"), N("afr"), N("ign"), N("nm"), N("ect"), N("vbatt"),
             N("ecu_load_ms"), I("ecu_rpm"), I("ecu_fuel_word"), I("ecu_cut") == 1, I("ecu_start") == 1, I("starter") == 1,
             N("pedal"), N("brake"), I("resets"), f.GetValueOrDefault("vars", ""), N("lambda_afr"), N("net"), I("idle_target"), N("iac"),
-            f.GetValueOrDefault("adc", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray(), N("iat"), I("dwell_raw"), I("purge_raw"));
+            f.GetValueOrDefault("adc", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray(), N("iat"), I("dwell_raw"), I("purge_raw"), f.GetValueOrDefault("trk", ""),
+            I("kw") == 1, f.GetValueOrDefault("out", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray());
     }
 
     public void Dispose()
