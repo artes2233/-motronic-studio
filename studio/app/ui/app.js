@@ -197,7 +197,7 @@ function volLabel(){$('volOut').textContent=+$('vol').value?$('vol').value+'%':'
 $('vol').value=store.get('volume','35');$('vol').oninput=()=>{volLabel();hear()};volLabel()
 // Browsers allow audio only after a click, so the engine is built on the first "start" or volume change.
 function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext());sound.ctx.resume()}catch{sound=null}}
-async function loop(){try{apply(await api('state'));sound?.update(state.paused?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface()}else if(!$('log').hidden)await chart();else if(!$('auto').hidden)await auto()}catch(e){sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
+async function loop(){try{apply(await api('state'));sound?.update(state.paused?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface()}else if(!$('log').hidden)await chart();else if(!$('auto').hidden)await auto();else if(!$('engine').hidden)engineView.update()}catch(e){sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
 $('crank').onclick=act(()=>{hear();return api('control',{what:'start',value:1})})
@@ -316,7 +316,7 @@ $('refSearch').oninput=$('refProof').onchange=reference
 
 // ---- shell
 const go=page=>document.querySelector(`[data-page=${page}]`).click()
-document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==b.dataset.page);if(b.dataset.page==='ref')reference();document.querySelectorAll('[data-only]').forEach(p=>p.hidden=p.dataset.only!==b.dataset.page);document.querySelectorAll('[data-page]').forEach(x=>x===b?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));if(b.dataset.page==='tune'){table();surface()}})
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==b.dataset.page);if(b.dataset.page==='ref')reference();if(b.dataset.page==='engine')engineView.update();document.querySelectorAll('[data-only]').forEach(p=>p.hidden=p.dataset.only!==b.dataset.page);document.querySelectorAll('[data-page]').forEach(x=>x===b?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));if(b.dataset.page==='tune'){table();surface()}})
 function theme(t){document.documentElement.dataset.theme=t;$('theme').textContent=t==='dark'?'Светлая тема':'Тёмная тема';store.set('theme',t);if(map){table();surface()}}
 $('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark')
 $('search').oninput=list

@@ -14,7 +14,8 @@ public interface IEcu : IDisposable
 
 public sealed record Frame(double T, double Rpm, double Tps, double AirGs, double Afr, double Ign, double Nm, double Ect,
     double Vbat, double LoadMs, int EcuRpm, int FuelWord, bool Cut, bool Start, bool Cranking, double Pedal, double Brake,
-    int Resets, string Vars, double Wide, double Net, int IdleTarget, double IdleValve);
+    int Resets, string Vars, double Wide, double Net, int IdleTarget, double IdleValve,
+    int[] Adc, double Iat, int DwellRaw, int PurgeRaw);
 
 /// <summary>Stock 7951 code on the emulated 12 MHz CPU, driving the M50B25 model.</summary>
 public sealed class VirtualEcu : IEcu
@@ -67,7 +68,8 @@ public sealed class VirtualEcu : IEcu
         int I(string k) => double.IsFinite(N(k)) ? (int)N(k) : 0;
         return new Frame(N("t") / 12e6, N("rpm"), N("tps"), N("air_gs"), N("afr"), N("ign"), N("nm"), N("ect"), N("vbatt"),
             N("ecu_load_ms"), I("ecu_rpm"), I("ecu_fuel_word"), I("ecu_cut") == 1, I("ecu_start") == 1, I("starter") == 1,
-            N("pedal"), N("brake"), I("resets"), f.GetValueOrDefault("vars", ""), N("lambda_afr"), N("net"), I("idle_target"), N("iac"));
+            N("pedal"), N("brake"), I("resets"), f.GetValueOrDefault("vars", ""), N("lambda_afr"), N("net"), I("idle_target"), N("iac"),
+            f.GetValueOrDefault("adc", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray(), N("iat"), I("dwell_raw"), I("purge_raw"));
     }
 
     public void Dispose()

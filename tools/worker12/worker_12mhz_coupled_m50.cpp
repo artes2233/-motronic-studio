@@ -901,6 +901,11 @@ struct CoupledOwner {
              << " brake=" << plant.brakeNm
              << " vars=" << to_hex(vector<u8>(c.mem.begin() + 0xB0, c.mem.begin() + 0xE0))
              << " net=" << plant.netNm
+             // Raw 10-bit inputs as wired to the ECU, then three ECU decisions: coil charge, purge duty, cylinder code.
+             << " adc=" << c.analog[0] << "," << c.analog[2] << "," << c.analog[6] << "," << c.mux_analog[0] << "," << c.mux_analog[1]
+             << " iat=" << plant.iatC
+             << " dwell_raw=" << (c.mem[0x445A] | c.mem[0x445B] << 8)
+             << " purge_raw=" << int(c.mem[0x46D0])
              << " idle_target=" << plant.ecu.idleTargetRaw * 10
              << " idle_share=" << plant.ecu.idleOpenShare * 100.0
              << " res_j=" << setprecision(4) << plant.residualJ

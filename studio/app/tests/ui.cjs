@@ -50,6 +50,9 @@ const shots=process.env.SHOTS
   assert.equal(await p.evaluate(()=>state.frame.resets),0);ok('no firmware restarts while the engine runs')
   // unplugged MAF: the firmware itself stores its code 0x29
   await slide('pedal',0);await slide('load',0);await p.click('#hwStock');await p.click('[data-page=diag]');await p.check('#brk-maf');await wait(6000);await p.click('#check');await p.waitForFunction(()=>diagInfo.textContent==='Готово.',null,{timeout:90000});assert((await p.locator('#dtc').textContent()).includes('Расходомер воздуха'));await shot('fault');ok('unplugged MAF: 7951 reports its own fault code');await p.uncheck('#brk-maf');await wait(2000);if(await gauge(0)<400){await p.click('#crank');await p.waitForFunction(()=>state.frame.rpm>600&&!state.frame.start,null,{timeout:20000});await wait(3000)}await p.evaluate(()=>{diagInfo.textContent=''})
+  // engine drawing: every part has a live value; an unplugged coolant sensor shows the ECU's own substitute
+  await p.click('[data-page=engine]');await wait(400);assert.equal(await p.locator('#m50 .chip').count(),13);const chips=await p.locator('#m50 .chip .val').allTextContents();assert(chips.every(t=>t&&t!=='—'&&!t.includes('NaN')),chips.join('|'));await shot('engine')
+  await p.locator('.chip[data-k=ect]').click();await p.click('#partToggle');await wait(5000);const tp=(await p.locator('#partRows td:last-child').allTextContents()).map(parseFloat);assert(tp[0]>4.9&&Math.abs(tp[1]-tp[2])>20,'ect '+tp);await p.click('#partToggle');await wait(1500);const tb=(await p.locator('#partRows td:last-child').allTextContents()).map(parseFloat);assert(Math.abs(tb[1]-tb[2])<4,'ect back '+tb);ok(`engine page: without the sensor the ECU assumes ${tp[1]} °C instead of ${tp[2]} °C`)
   // log
   await p.click('[data-page=log]');await p.click('#rec');await wait(2500);await slide('pedal',60);await wait(2500);await slide('pedal',0);await slide('load',0);await wait(5000);await p.click('#rec');await wait(500);await shot('log')
   const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#csv')]);const csv=fs.readFileSync(await dl.path(),'utf8').trim().split('\n');assert(csv.length>100);assert(csv[0].includes('VIRTUAL_7951'));ok('CSV with '+(csv.length-2)+' frames')
@@ -60,7 +63,7 @@ const shots=process.env.SHOTS
   const [bin]=await Promise.all([p.waitForEvent('download'),p.click('#save')]);const f=fs.readFileSync(await bin.path());let sum=0;for(let i=0x6A00;i<0x799C;i++)sum+=f[i];assert.equal(f.length,32768);assert.equal(f.readUInt16BE(0x799C),sum&0xffff);assert(f.equals(fs.readFileSync(path.join(__dirname,'../../../firmware/7951/7951.bin'))));ok('unchanged project saves the exact stock image')
   await p.click('[data-page=tune]');await p.click('#stop');await p.waitForFunction(()=>state.source==='none');assert.equal(await p.locator('.g b').first().textContent(),'—');ok('stop clears every reading')
   await p.setInputFiles('#openFile',{name:'bad.bin',mimeType:'application/octet-stream',buffer:Buffer.alloc(32768)});await wait(300);assert((await p.locator('#toast').textContent()).includes('не прошивка 7951'));ok('foreign image is refused')
-  await p.click('#theme');await wait(200);await shot('light');await p.setViewportSize({width:1100,height:680});await wait(300);await shot('small')
+  await p.click('#theme');await wait(200);await shot('light');await p.setViewportSize({width:1100,height:680});await wait(300);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('header').scrollWidth<=innerWidth),'narrow window overflows');await shot('small')
   assert.deepEqual(errors.filter(e=>!e.includes('400')),[]);ok('no page errors')
  }finally{await b.close();srv.kill()}
 process.exit(0)

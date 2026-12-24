@@ -10,7 +10,7 @@
 <header>
   <b class="brand">Motronic Studio</b>
   <nav aria-label="Разделы">
-    <button data-page="tune" aria-current="page">Настройка</button><button data-page="auto">Автонастройка</button><button data-page="log">Журнал</button><button data-page="diag">Диагностика</button><button data-page="ref">Справочник</button>
+    <button data-page="tune" aria-current="page">Настройка</button><button data-page="engine">Двигатель</button><button data-page="auto">Автонастройка</button><button data-page="log">Журнал</button><button data-page="diag">Диагностика</button><button data-page="ref">Справочник</button>
   </nav>
   <div class="file"><span id="fileName"></span><span id="fileEdits"></span></div>
   <button id="open">Открыть прошивку</button><input id="openFile" type="file" accept=".bin,.BIN" hidden>
@@ -39,6 +39,11 @@
     <div class="gridWrap" id="gridWrap" tabindex="0" aria-label="Таблица карты. Стрелки двигают выделение, плюс и минус меняют значение"><table id="grid"></table><canvas id="trace" aria-hidden="true"></canvas></div>
     <p class="hint" id="hint"></p>
   </section>
+</main>
+
+<main id="engine" class="page" hidden>
+  <div class="engineWrap"><svg id="m50" viewBox="0 0 1100 650" role="group" aria-label="Двигатель M50, вид со стороны впуска"></svg></div>
+  <p class="hint">Нажмите на датчик, чтобы увидеть сигнал и отключить его. Рисунок схематичный: вид со стороны впуска, перед двигателя слева. <span id="slowNote"></span></p>
 </main>
 
 <main id="auto" class="page" hidden>
@@ -92,6 +97,7 @@
         <p id="ecuNote" class="muted"></p>
       </div>
     </section>
+    <section id="part" data-only="engine" aria-live="polite" hidden></section>
     <section>
       <details id="hw"><summary><h2>Железо на стенде</h2><span id="hwNote" class="muted"></span></summary>
         <label>Форсунки льют <output id="injectorsOut"></output><input id="injectors" type="range" min="70" max="160" value="100"></label>
@@ -107,5 +113,5 @@
 
 <footer id="gauges" aria-label="Приборы"></footer>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/app.js"></script>
+<script src="/sound.js"></script><script src="/engine.js"></script><script src="/app.js"></script>
 </body></html>
