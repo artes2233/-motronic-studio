@@ -2467,7 +2467,8 @@ public partial class MainWindow : Window
         {
             if (!EnsureWorker34Started()) return;
             var reply = await _worker34.StopEngineAsync();
-            Kw71IdText.Text = reply + "\nГотово к тесту STEUERN_* (09–17) и UPROG_AUS (29) при rpm=0.";
+            var reopen = await _worker34.SendCommandAsync("KW71_OPEN");
+            Kw71IdText.Text = $"{reply}\n{reopen}\nГотово к тесту STEUERN_* (09–17) и UPROG_AUS (29) при rpm=0.";
         }
         catch (Exception ex)
         {
@@ -2552,7 +2553,7 @@ public partial class MainWindow : Window
             if (!_aemWired)
             {
                 _aemWired = true;
-                _aem.SampleReceived += (afr, _) => _ = Dispatcher.BeginInvoke(() =>
+                _aem.SampleReceived += (afr, _ts) => _ = Dispatcher.BeginInvoke(() =>
                 {
                     if (_gaugeValues.Length >= 4) _gaugeValues[3].Text = $"{afr:F2}";
                     Kw71IdText.Text = $"AEM 30-0300 LIVE ({_aem.PortName}): {afr:F2} AFR (λ {afr / 14.7:F3})";
