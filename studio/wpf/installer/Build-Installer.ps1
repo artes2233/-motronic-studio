@@ -93,10 +93,9 @@ if (-not $compiler) {
     if ($SkipIfCompilerMissing) { Write-Warning 'NOT_RUN: Inno Setup compiler absent; no installer created.'; return }
     throw 'ISCC.exe not found. Install Inno Setup 6.3+ manually from the official source or add its compiler to PATH.'
 }
-$version = (Get-Item -LiteralPath $compiler).VersionInfo
-if ($version.FileMajorPart -lt 6 -or ($version.FileMajorPart -eq 6 -and $version.FileMinorPart -lt 3)) {
-    throw 'Inno Setup 6.3+ required (x64os architecture identifier).'
-}
+# ISCC from PATH may be a package-manager shim. Let the actual compiler enforce
+# the version floor in MotronicStudio.iss and report its own engine version.
+Write-Host "ISCC launcher: $compiler"
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('motronic-wpf-installer-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
 try {
@@ -108,8 +107,16 @@ try {
     }
     $iss = Join-Path $stage 'MotronicStudio.iss'
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'MotronicStudio.iss') -Destination $iss
-    & $compiler $iss
-    if ($LASTEXITCODE -ne 0) { throw "ISCC compilation failed (exit $LASTEXITCODE)." }
+    # Capture stdout (including the engine's version banner); stderr remains
+    # visible. Check the native exit code before accepting any output.
+    $compileLog = @(& $compiler $iss)
+    $compileExit = $LASTEXITCODE
+    $compileLog | ForEach-Object { Write-Host $_ }
+    if ($compileExit -ne 0) { throw "ISCC compilation failed (exit $compileExit)." }
+    $headers = @($compileLog | Select-String -Pattern '^\s*Compiler engine version:\s+(.+?)\s*$')
+    if ($headers.Count -ne 1) { throw 'ISCC did not report one unambiguous compiler engine version.' }
+    $engine = $headers[0].Matches[0].Groups[1].Value
+    if ($engine -notmatch '\b\d+\.\d+\.\d+\b') { throw "Missing numeric compiler engine version in: $engine" }
     $built = Get-Item -LiteralPath (Join-Path $stage 'output\MotronicStudio-2.0-win-x64-setup.exe')
     if ($built.Length -le 0) { throw 'Empty installer output.' }
     New-Item -ItemType Directory -Path $output | Out-Null
@@ -123,7 +130,7 @@ try {
         "app-exe-sha256=$($release.Sha256)"
         "installer=$($built.Name)"
         "installer-sha256=$hash"
-        "compiler=$($version.FileVersion)"
+        "compiler=$engine"
         'compile=PASS'
         'install-uninstall-visible-runtime=NOT_RUN'
         'virtual-ecu=NOT_RUN'

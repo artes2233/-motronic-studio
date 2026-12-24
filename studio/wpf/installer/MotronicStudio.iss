@@ -1,5 +1,9 @@
 ; Compile in an isolated directory containing only this script, the verified
 ; MotronicStudio.exe and BUILD_INFO.txt (see Build-Installer.ps1).
+#if VER < EncodeVer(6,3,0,0)
+  #error Inno Setup 6.3 or newer is required for x64os.
+#endif
+
 [Setup]
 AppId=MotronicStudio-Wpf-win-x64-per-user
 AppName=Motronic Studio WPF
