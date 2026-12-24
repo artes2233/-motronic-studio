@@ -204,11 +204,15 @@
                     </Border>
 
                     <Grid Margin="9,6,9,5">
-                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                         <TextBlock x:Name="ActiveMapHeader" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         <TextBlock x:Name="SelectionInfo" Grid.Row="1" FontFamily="{StaticResource NumericFace}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        <TextBlock x:Name="MapValueOverview" Grid.Row="2" Margin="0,4,0,0" FontSize="11"
+                                   Text="Нет выбранной локальной карты." TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                   AutomationProperties.Name="Диапазоны локальных значений и осей; происхождение шкалы"/>
                         <!-- Project landing stays in the header: it never overlays the table or its keyboard target. -->
-                        <Border x:Name="ProjectLandingPane" Grid.Row="2" Margin="0,5,0,2" Padding="9,7" CornerRadius="5"
+                        <Border x:Name="ProjectLandingPane" Grid.Row="3" Margin="0,5,0,2" Padding="9,7" CornerRadius="5"
                                 Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
                             <StackPanel>
                                 <TextBlock x:Name="ProjectLandingTitle" Text="Проект не открыт" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>

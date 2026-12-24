@@ -142,6 +142,46 @@ internal static class Program
             "provenance captions do not change existing numeric data");
     }
 
+    private static void CheckLocalNumericSummary()
+    {
+        var local = NeutralMap("local");
+        string demo = local.LocalNumericSummary(true, true);
+        Check(demo.Contains("не показания ЭБУ") && demo.Contains("1.00 u (демо) (1/1)"),
+            "local readout shows real displayed demo number and origin");
+        Check(demo.Contains("X: X 0") && !demo.Contains(" · Y:"), "1D readout shows only X axis");
+
+        var table = new CalibrationMap
+        {
+            Id = "neutral-overview", Group = "neutral", Name = "neutral",
+            Unit = "unit", Step = 1, Decimals = 2, Min = -10, Max = 10,
+            Is1D = false, XLabel = "A", YLabel = "B",
+            XAxis = new[] { 4d, 1d }, YAxis = new[] { -1d, 2d },
+            Stock = new double[,] {{ -2d, 4d }, { 7d, 0d }},
+            Values = new double[,] {{ -2d, double.NaN }, { 7d, 0d }},
+            BinOffset = 0
+        };
+        string preview = table.LocalNumericSummary(true, true);
+        Check(preview.Contains("шкала автора не подтверждена") &&
+            preview.Contains("-2.00 … 7.00 unit (XDF: не подтверждено) (3/4)"),
+            "imported readout has observed finite range and missing count");
+        Check(preview.Contains("X: A 4 … 1") && preview.Contains("Y: B -1 … 2"),
+            "descending and ascending endpoint order preserved");
+        string indexed = table.LocalNumericSummary(false, true);
+        Check(indexed.Contains("X: #1 … #2 (физ. шкала неизвестна)") && !indexed.Contains("X: A 4"),
+            "unadmitted axis cannot display a numeric scale");
+        Check(table.Values[0, 0] == -2d && double.IsNaN(table.Values[0, 1]) &&
+            table.Stock[0, 1] == 4d && table.XAxis[0] == 4d,
+            "overview does not modify values or axes");
+        table.Values = new double[,] {{ double.NaN, double.PositiveInfinity },
+            { double.NegativeInfinity, double.NaN }};
+        Check(table.LocalNumericSummary(true, true).Contains("нет числовых значений"),
+            "all nonfinite values never become a finite range");
+        var missing = NeutralMap("missing-readout", true, "", false, "");
+        Check(missing.LocalNumericSummary(true, true).Contains("единицы не указаны") &&
+            missing.LocalNumericSummary(true, true).Contains("#1 (физ. шкала неизвестна)"),
+            "missing units and incomplete axes remain unknown");
+    }
+
     private static LocalDraftDocument.Prepared ReadDraft(string json, CalibrationMap[] catalog,
         string kind = LocalDraftDocument.DemoKind, string? source = null)
     {
@@ -300,6 +340,7 @@ internal static class Program
     public static void Main()
     {
         CheckUnitProvenance();
+        CheckLocalNumericSummary();
         var ascending = CurveAxisLayout.Create(new[] { 0d, 1d, 10d }, 3, true);
         Check(ascending.UsesCatalogValues && ascending.FractionAt(0) == 0 &&
             Math.Abs(ascending.FractionAt(1) - .1) < 1e-9 && ascending.FractionAt(2) == 1,

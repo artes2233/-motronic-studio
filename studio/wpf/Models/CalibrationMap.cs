@@ -55,6 +55,43 @@ public sealed class CalibrationMap
         return copy;
     }
 
+    // Read-only overview of the numbers already visible in this local editor.
+    // No decoding, interpolation, unit conversion or proof of physical scaling.
+    public string LocalNumericSummary(bool xUsesCatalogValues, bool yUsesCatalogValues)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        string format = $"F{Math.Clamp(Decimals, 0, 15)}";
+        int finite = 0;
+        double min = double.PositiveInfinity, max = double.NegativeInfinity;
+        foreach (double value in Values)
+        {
+            if (!double.IsFinite(value)) continue;
+            finite++;
+            min = Math.Min(min, value);
+            max = Math.Max(max, value);
+        }
+        string cells = finite == 0 ? "нет числовых значений" :
+            min == max ? min.ToString(format, culture) :
+            min.ToString(format, culture) + " … " + max.ToString(format, culture);
+        string Axis(string label, double[] values, int count, bool admitted, bool complete)
+        {
+            if (count == 0) return "нет меток";
+            if (!admitted || !complete || values.Length != count ||
+                Array.Exists(values, v => !double.IsFinite(v)))
+                return count == 1 ? "#1 (физ. шкала неизвестна)" :
+                    $"#1 … #{count} (физ. шкала неизвестна)";
+            string first = values[0].ToString("G", culture);
+            string last = values[count - 1].ToString("G", culture);
+            string range = count == 1 ? first : first + " … " + last;
+            return (string.IsNullOrWhiteSpace(label) ? "ось" : label) + " " + range;
+        }
+        string origin = IsBinaryBacked ? "Локальный XDF: шкала автора не подтверждена" :
+            "Локальная демо-карта: не показания ЭБУ";
+        string x = Axis(XLabel, XAxis, Cols, xUsesCatalogValues, XAxisLabelsComplete);
+        string y = Is1D ? "" : " · Y: " + Axis(YLabel, YAxis, Rows, yUsesCatalogValues, YAxisLabelsComplete);
+        return $"{origin} · Ячейки: {cells} {ValueUnitCaption} ({finite}/{Values.Length}) · X: {x}{y}";
+    }
+
     public int CountModified()
     {
         int n = 0;

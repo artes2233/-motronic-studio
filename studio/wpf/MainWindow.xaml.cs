@@ -705,6 +705,7 @@ public partial class MainWindow : Window
         {
             ActiveMapHeader.Text = "Поиск: карт не найдено.";
             SelectionInfo.Text = "Выбор отсутствует.";
+            MapValueOverview.Text = "Нет выбранной локальной карты.";
             SliceHint.Text = "";
             Curve2D.ClearState();
             Surface3D.ClearState();
@@ -721,6 +722,7 @@ public partial class MainWindow : Window
         var yAxis = CurveAxisLayout.Create(_activeMap.YAxis, rows, _activeMap.YAxisLabelsComplete);
         string xCaption = SurfacePlotLayout.DescribeAxis(xAxis, _activeMap.XAxisCaption);
         string yCaption = SurfacePlotLayout.DescribeAxis(yAxis, _activeMap.YAxisCaption);
+        MapValueOverview.Text = _activeMap.LocalNumericSummary(xAxis.UsesCatalogValues, yAxis.UsesCatalogValues);
         SliceHint.Text = _activeMap.Is1D ? xCaption : $"{yCaption} {yAxis.LabelAt(_actR)}";
         CalTableGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
         for (int r = 0; r < rows; r++) CalTableGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });

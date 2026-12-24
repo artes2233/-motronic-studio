@@ -45,6 +45,14 @@ Check(fields.Single(x => x.Ordinal == 2).ConstantReadingHint.Contains("един�
 Check(fields.Single(x => x.Ordinal == 4).ConstantReadingHint.Contains("нельзя считать числом процентов"), "neutral correction is not percent");
 Check(fields.Single(x => x.Ordinal == 41).ConstantReadingHint.Contains("не означает обороты"), "idle substitution is not an rpm target");
 Check(fields.Single(x => x.Ordinal == 42).ConstantReadingHint.Contains("не означает напрямую"), "air check is not a measured air signal");
+Check(fields.Where(x => !x.RoleLimited).All(x => !x.HasXdfCandidate && !x.UnitsConfirmed),
+      "all 31 unresolved scalar fields retain absent XDF candidate and unresolved units");
+Check(fields.Count(x => x.ConstantReadingHint.Contains("технически упакованная запись")) == 1,
+      "only the source-identified packed record carries the special hint");
+Check(ReferenceCatalog.Filter("упакованная запись", ReferenceKind.Constant).Single().Ordinal == 45,
+      "packed record found through qualitative hint without claiming a role");
+Check(fields.Single(x => x.Ordinal == 45) is { RoleLimited: false, UnitsConfirmed: false, NameBasis: ReferenceNameBasis.Unknown },
+      "packed classification is structural and not a semantic promotion");
 Check(maps.Concat(maf).All(x => x.ConstantReadingHint == ""), "no scalar guide on other entries");
 Check(fields.All(x => x.GeometryLabel == "Поле описано") && maps.Concat(maf).All(x => x.GeometryLabel == "Форма известна"),
       "scalar structure distinguished from map geometry");
@@ -79,6 +87,34 @@ Check(maps.Where(x => x.HasRpmAxisEvidence).All(x => !x.UnitsConfirmed),
       "RPM axis evidence never qualifies map-cell units");
 Check(ReferenceCatalog.Filter("об/мин · истор. VM", ReferenceKind.StructuralMap).Count == 49,
       "historical axis evidence searchable");
+Check(maps.All(x => x.AxisGroups.Count == (x.Shape.EndsWith("×1", StringComparison.Ordinal) ? 1 : 2)),
+      "all 99 structural maps retain all descriptive axis groups");
+Check(maps.SelectMany(x => x.AxisGroups).Count() == 125, "all 125 axes represented without values");
+var groupCounts = maps.SelectMany(x => x.AxisGroups).GroupBy(x => x).ToDictionary(x => x.Key, x => x.Count());
+Check(groupCounts.Count == 10 && groupCounts[ReferenceAxisGroup.Rpm] == 49 &&
+      groupCounts[ReferenceAxisGroup.IntakeTemperatureCandidate] == 6 &&
+      groupCounts[ReferenceAxisGroup.CoolantTemperatureCandidate] == 38 &&
+      groupCounts[ReferenceAxisGroup.FilteredLoad] == 13 && groupCounts[ReferenceAxisGroup.CurrentLoad] == 4 &&
+      groupCounts[ReferenceAxisGroup.BatteryVoltageCandidate] == 2 && groupCounts[ReferenceAxisGroup.ThrottleCandidate] == 2 &&
+      groupCounts[ReferenceAxisGroup.CounterCandidate] == 1 && groupCounts[ReferenceAxisGroup.ServiceCandidate] == 2 &&
+      groupCounts[ReferenceAxisGroup.Unknown] == 8, "axis group evidence totals");
+Check(maps.Single(x => x.Ordinal == 29).AxisGroups.SequenceEqual(new[] { ReferenceAxisGroup.CounterCandidate }) &&
+      new[] { 41, 69 }.All(n => maps.Single(x => x.Ordinal == n).AxisGroups.SequenceEqual(new[] { ReferenceAxisGroup.ServiceCandidate })),
+      "XDF explicit counter and service intent remain candidates");
+Check(maps.Single(x => x.Ordinal == 99).AxisGroups.SequenceEqual(new[] { ReferenceAxisGroup.Unknown }),
+      "unresolved final map does not get a guessed axis scale");
+Check(fields.Concat(maf).All(x => x.AxisGroups.Count == 0), "not applied to nonstructural records");
+Check(ReferenceAxisEvidence.For(1, "1×1").Count == 0 && ReferenceAxisEvidence.For(1000, "1×1").Count == 0,
+      "wrong shape or ordinal rejected");
+Check(maps.All(x => !x.UnitsConfirmed) && maps.Where(x => !x.HasRpmAxisEvidence)
+      .All(x => x.AxisUnitsLabel == "Физ. единицы осей неизвестны"), "groups do not qualify physical scales");
+Check(maps.Where(x => x.AxisGroups.Contains(ReferenceAxisGroup.IntakeTemperatureCandidate))
+      .All(x => x.AxisGroupsLabel.Contains("температура впуска (°C? без шкалы)") && !x.UnitsConfirmed) &&
+      maps.Where(x => x.AxisGroups.Contains(ReferenceAxisGroup.CoolantTemperatureCandidate))
+      .All(x => x.AxisGroupsLabel.Contains("температура ОЖ (°C? без шкалы)") && !x.UnitsConfirmed),
+      "temperature intent clearly flagged without scale");
+Check(ReferenceCatalog.Filter("счётчик", ReferenceKind.StructuralMap).Any(x => x.Ordinal == 29),
+      "search matches descriptive axis group");
 Check(ReferenceCatalog.Filter("неизвестно", ReferenceKind.Constant, confidence: ReferenceConfidenceFilter.NameUnknown).Count == 31,
       "text searches name basis within kind and confidence");
 Check(ReferenceCatalog.Filter("поле описано", ReferenceKind.StructuralMap).Count == 0, "geometry text avoids scalar/map conflation");

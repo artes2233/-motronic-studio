@@ -66,11 +66,16 @@ internal sealed record ReferenceCatalogEntry(
     };
     public string CandidateLabel => HasXdfCandidate ? "Есть" : "Нет";
     public string Units => "Не подтверждены";
-    // A separate descriptive dimension from map-cell units: the 49 ordinals are
-    // cross-checked against the 99 structural rows of docs/verification/b25_7951_maps.csv
-    // and the existing Alpha 6 catalog acceptance. Historical evidence only.
-    public bool HasRpmAxisEvidence => Kind == ReferenceKind.StructuralMap &&
-        (Ordinal is 8 or 10 or 11 or 12 or 17 or 18 or 25 or 26 or 27 or 30 or 33 or 34 or 36 or 38 or 39 or 42 or 44 or 45 or 46 or 47 or 54 or 55 or 56 or 57 or 58 or 60 or 61 or 62 or 63 or 64 or 65 or 70 or 71 or 72 or 73 or 74 or 75 or 76 or 77 or 78 or 79 or 80 or 82 or 84 or 93 or 94 or 95 or 96 or 97);
+    // Axis groups are detached descriptive evidence, not physical map-cell units.
+    public IReadOnlyList<ReferenceAxisGroup> AxisGroups => Kind == ReferenceKind.StructuralMap
+        ? ReferenceAxisEvidence.For(Ordinal, Shape) : Array.Empty<ReferenceAxisGroup>();
+    public bool HasRpmAxisEvidence => AxisGroups.Contains(ReferenceAxisGroup.Rpm);
+    public string AxisGroupsLabel => Kind switch
+    {
+        ReferenceKind.Constant => "—",
+        ReferenceKind.MafCurve => "Отдельная характеристика",
+        _ => ReferenceAxisEvidence.Describe(AxisGroups)
+    };
     public string AxisUnitsLabel => Kind switch
     {
         ReferenceKind.Constant => "—",
@@ -85,7 +90,9 @@ internal sealed record ReferenceCatalogEntry(
     // Qualitative reading guide for the existing limited scalar roles.
     // This never establishes a physical scale or supplies a calibration number.
     public string ConstantReadingHint => Kind != ReferenceKind.Constant ? "" :
-        !RoleLimited ? "Нет доказанного назначения: численное значение и физическая единица неизвестны." :
+        !RoleLimited ? (Ordinal == 45
+            ? "Нет доказанного назначения: технически упакованная запись, не одна физическая константа. Раздельное назначение компонентов не установлено."
+            : "Нет доказанного назначения: численное значение и физическая единица неизвестны.") :
         Ordinal switch
         {
             1 => "Коэффициент расчёта: численный масштаб и размерность не установлены.",
@@ -102,6 +109,143 @@ internal sealed record ReferenceCatalogEntry(
             47 or 48 or 49 => "Ограничение коррекции; физическая шкала не установлена.",
             _ => "Ограниченная роль известна, численная шкала не установлена."
         };
+}
+
+internal enum ReferenceAxisGroup
+{
+    Rpm, IntakeTemperatureCandidate, CoolantTemperatureCandidate, FilteredLoad, CurrentLoad, BatteryVoltageCandidate, ThrottleCandidate, CounterCandidate, ServiceCandidate, Unknown
+}
+
+// Ordinal + shape projection only; sorted group labels deliberately carry no X/Y
+// position, raw values, address, scale formula, or acquisition method.
+internal static class ReferenceAxisEvidence
+{
+    private static (string Shape, IReadOnlyList<ReferenceAxisGroup> Groups)
+        Entry(string shape, params ReferenceAxisGroup[] groups) => (shape, Array.AsReadOnly(groups));
+
+    private static readonly Dictionary<int, (string Shape, IReadOnlyList<ReferenceAxisGroup> Groups)> ByOrdinal = new()
+    {
+        [1] = Entry("15×1", ReferenceAxisGroup.Unknown),
+        [2] = Entry("3×1", ReferenceAxisGroup.IntakeTemperatureCandidate),
+        [3] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [4] = Entry("2×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [5] = Entry("8×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [6] = Entry("8×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [7] = Entry("3×1", ReferenceAxisGroup.Unknown),
+        [8] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [9] = Entry("5×1", ReferenceAxisGroup.BatteryVoltageCandidate),
+        [10] = Entry("4×6", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.CurrentLoad),
+        [11] = Entry("6×1", ReferenceAxisGroup.Rpm),
+        [12] = Entry("6×1", ReferenceAxisGroup.Rpm),
+        [13] = Entry("4×4", ReferenceAxisGroup.IntakeTemperatureCandidate, ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [14] = Entry("8×5", ReferenceAxisGroup.IntakeTemperatureCandidate, ReferenceAxisGroup.Unknown),
+        [15] = Entry("6×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [16] = Entry("5×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [17] = Entry("4×4", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [18] = Entry("6×6", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.CurrentLoad),
+        [19] = Entry("6×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [20] = Entry("4×1", ReferenceAxisGroup.Unknown),
+        [21] = Entry("4×1", ReferenceAxisGroup.Unknown),
+        [22] = Entry("6×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [23] = Entry("4×1", ReferenceAxisGroup.IntakeTemperatureCandidate),
+        [24] = Entry("4×1", ReferenceAxisGroup.Unknown),
+        [25] = Entry("6×3", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [26] = Entry("16×1", ReferenceAxisGroup.Rpm),
+        [27] = Entry("16×12", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [28] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [29] = Entry("3×1", ReferenceAxisGroup.CounterCandidate),
+        [30] = Entry("3×1", ReferenceAxisGroup.Rpm),
+        [31] = Entry("4×1", ReferenceAxisGroup.IntakeTemperatureCandidate),
+        [32] = Entry("4×1", ReferenceAxisGroup.Unknown),
+        [33] = Entry("6×7", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.ThrottleCandidate),
+        [34] = Entry("4×4", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.CurrentLoad),
+        [35] = Entry("5×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [36] = Entry("4×4", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [37] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [38] = Entry("4×4", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [39] = Entry("4×4", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [40] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [41] = Entry("4×1", ReferenceAxisGroup.ServiceCandidate),
+        [42] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [43] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [44] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [45] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [46] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [47] = Entry("3×1", ReferenceAxisGroup.Rpm),
+        [48] = Entry("3×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [49] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [50] = Entry("5×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [51] = Entry("6×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [52] = Entry("5×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [53] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [54] = Entry("6×6", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [55] = Entry("8×1", ReferenceAxisGroup.Rpm),
+        [56] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [57] = Entry("16×6", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [58] = Entry("16×12", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [59] = Entry("3×4", ReferenceAxisGroup.IntakeTemperatureCandidate, ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [60] = Entry("12×5", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [61] = Entry("16×1", ReferenceAxisGroup.Rpm),
+        [62] = Entry("12×7", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.BatteryVoltageCandidate),
+        [63] = Entry("6×1", ReferenceAxisGroup.Rpm),
+        [64] = Entry("6×6", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.CurrentLoad),
+        [65] = Entry("6×1", ReferenceAxisGroup.Rpm),
+        [66] = Entry("6×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [67] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [68] = Entry("5×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [69] = Entry("5×1", ReferenceAxisGroup.ServiceCandidate),
+        [70] = Entry("6×6", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [71] = Entry("4×6", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [72] = Entry("4×6", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [73] = Entry("4×6", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [74] = Entry("6×1", ReferenceAxisGroup.Rpm),
+        [75] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [76] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [77] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [78] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [79] = Entry("6×6", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [80] = Entry("4×6", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [81] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [82] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [83] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [84] = Entry("6×1", ReferenceAxisGroup.Rpm),
+        [85] = Entry("10×1", ReferenceAxisGroup.ThrottleCandidate),
+        [86] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [87] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [88] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [89] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [90] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [91] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [92] = Entry("4×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [93] = Entry("8×8", ReferenceAxisGroup.Rpm, ReferenceAxisGroup.FilteredLoad),
+        [94] = Entry("6×1", ReferenceAxisGroup.Rpm),
+        [95] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [96] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [97] = Entry("4×1", ReferenceAxisGroup.Rpm),
+        [98] = Entry("5×1", ReferenceAxisGroup.CoolantTemperatureCandidate),
+        [99] = Entry("4×1", ReferenceAxisGroup.Unknown),
+    };
+
+    internal static IReadOnlyList<ReferenceAxisGroup> For(int ordinal, string shape) =>
+        ByOrdinal.TryGetValue(ordinal, out var entry) && string.Equals(entry.Shape, shape, StringComparison.Ordinal)
+            ? entry.Groups : Array.Empty<ReferenceAxisGroup>();
+
+    private static string GroupLabel(ReferenceAxisGroup group) => group switch
+    {
+        ReferenceAxisGroup.Rpm => "Обороты (об/мин, истор. VM)",
+        ReferenceAxisGroup.IntakeTemperatureCandidate => "Канд. температура впуска (°C? без шкалы)",
+        ReferenceAxisGroup.CoolantTemperatureCandidate => "Канд. температура ОЖ (°C? без шкалы)",
+        ReferenceAxisGroup.FilteredLoad => "Нагрузка, фильтрованный цифровой код (не мс)",
+        ReferenceAxisGroup.CurrentLoad => "Нагрузка, текущий цифровой код (не мс)",
+        ReferenceAxisGroup.BatteryVoltageCandidate => "Канд. напряжение (В? без шкалы)",
+        ReferenceAxisGroup.ThrottleCandidate => "Канд. положение дросселя (%? без шкалы)",
+        ReferenceAxisGroup.CounterCandidate => "Канд. счётчик (XDF; без шкалы)",
+        ReferenceAxisGroup.ServiceCandidate => "Канд. служебный параметр (XDF; без шкалы)",
+        _ => "Группа неизвестна; шкала неизвестна"
+    };
+
+    internal static string Describe(IReadOnlyList<ReferenceAxisGroup> groups) =>
+        groups.Count == 0 ? "Форма не сопоставлена" : string.Join(" + ", groups.Select(GroupLabel));
 }
 
 internal static class ReferenceCatalog
@@ -260,7 +404,7 @@ internal static class ReferenceCatalog
         new(42, ReferenceKind.Constant, "Верхний порог проверки RAW [идентификатор опущен]", "1 поле", "Контроль воздуха", ReferenceStatus.LimitedRole, "Роль подтверждена отдельным архивным исследованием точного B25.", "KB44 · stock-scalars, каталог B25", ""),
         new(43, ReferenceKind.Constant, "Нижний порог проверки RAW [идентификатор опущен]", "1 поле", "Контроль воздуха", ReferenceStatus.LimitedRole, "Роль подтверждена отдельным архивным исследованием точного B25.", "KB44 · stock-scalars, каталог B25", ""),
         new(44, ReferenceKind.Constant, "Назначение не установлено", "1 поле", "Назначение не установлено", ReferenceStatus.Unknown, "Структура известна, назначение и физические единицы не подтверждены.", "KB44 · stock-scalars, каталог B25", ""),
-        new(45, ReferenceKind.Constant, "Назначение не установлено", "1 поле", "Назначение не установлено", ReferenceStatus.Unknown, "Структура известна, назначение и физические единицы не подтверждены.", "KB44 · stock-scalars, каталог B25", ""),
+        new(45, ReferenceKind.Constant, "Назначение не установлено", "1 поле", "Назначение не установлено", ReferenceStatus.Unknown, "Технически упакованная запись по классификации stock-scalars; не установлено назначение компонентов. Не одна физическая константа.", "KB44 · stock-scalars, каталог B25", ""),
         new(46, ReferenceKind.Constant, "Назначение не установлено", "1 поле", "Назначение не установлено", ReferenceStatus.Unknown, "Структура известна, назначение и физические единицы не подтверждены.", "KB44 · stock-scalars, каталог B25", ""),
         new(47, ReferenceKind.Constant, "Альтернативный верхний предел [идентификатор опущен]", "1 поле", "Коррекция смеси", ReferenceStatus.LimitedRole, "Роль подтверждена в отдельном историческом исследовании.", "KB44 · stock-scalars, каталог B25", ""),
         new(48, ReferenceKind.Constant, "Нижнее ограничение RAW [идентификатор опущен]", "1 поле", "Коррекция смеси", ReferenceStatus.LimitedRole, "Роль подтверждена статической сверкой и архивным контекстом.", "KB44 · stock-scalars, каталог B25", ""),
@@ -278,6 +422,7 @@ internal static class ReferenceCatalog
             (!status.HasValue || row.Status == status.Value) && MeetsConfidence(row, confidence) && words.All(word =>
                 row.Id.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Name.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.ConstantReadingHint.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Category.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.KindLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.StatusLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
@@ -287,6 +432,7 @@ internal static class ReferenceCatalog
                 row.NameBasisLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Units.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.AxisUnitsLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.AxisGroupsLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Source.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Candidates.Contains(word, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
