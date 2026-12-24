@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace MotronicStudio.Wpf.Services;
+
+/// <summary>
+/// C# bridge to worker_12mhz_coupled_m50 supporting all 34 DME31 KW71 jobs (01..34)
+/// over pure UART emulation (stock 7951.bin + mask.bin @ 12 MHz).
+/// Preserves honest firmware states: OK / READ / ACK / REPLY / NAK_0x0A / UNAVAILABLE.
+/// </summary>
+public sealed class Worker12All34JobsBridge : IDisposable
+{
+    public sealed record Dme31JobResult(string Id, string Name, string Status, string RawLine);
+
+    private readonly SemaphoreSlim _ioLock = new(1, 1);
+    private Process? _proc;
+    private StreamWriter? _stdin;
+    private StreamReader? _stdout;
+
+    public bool IsRunning => _proc is { HasExited: false };
+
+    public void Start(string workerExePath, string romPath, string maskPath)
+    {
+        Stop();
+        var psi = new ProcessStartInfo
+        {
+            FileName = workerExePath,
+            Arguments = $"--rom \"{romPath}\" --mask \"{maskPath}\"",
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        _proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start worker_12mhz_coupled_m50.");
+        _stdin = _proc.StandardInput;
+        _stdin.AutoFlush = true;
+        _stdout = _proc.StandardOutput;
+    }
+
+    public void Stop()
+    {
+        try
+        {
+            if (_proc is { HasExited: false } && _stdin is not null)
+            {
+                _stdin.WriteLine("BYE");
+                _proc.WaitForExit(1000);
+            }
+        }
+        catch { }
+        try { if (_proc is { HasExited: false }) _proc.Kill(entireProcessTree: true); } catch { }
+        _proc?.Dispose();
+        _proc = null;
+        _stdin = null;
+        _stdout = null;
+    }
+
+    public void Dispose() => Stop();
+
+    public async Task<string> SendCommandAsync(string command, CancellationToken ct = default)
+    {
+        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!IsRunning || _stdin is null || _stdout is null)
+                throw new InvalidOperationException("Worker is not running.");
+            await _stdin.WriteLineAsync(command.AsMemory(), ct).ConfigureAwait(false);
+            var line = await _stdout.ReadLineAsync(ct).ConfigureAwait(false);
+            return line ?? throw new EndOfStreamException("Worker closed stdout unexpectedly.");
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
+
+    public async Task<Dme31JobResult> RunJobAsync(string idOrName, CancellationToken ct = default)
+    {
+        var line = await SendCommandAsync($"KW71_JOB {idOrName}", ct).ConfigureAwait(false);
+        string id = ParseField(line, "id") ?? idOrName;
+        string name = ParseField(line, "name") ?? idOrName;
+        string status = ParseField(line, "status") ?? "UNKNOWN";
+        return new Dme31JobResult(id, name, status, line);
+    }
+
+    public async Task<IReadOnlyList<Dme31JobResult>> RunAll34JobsAsync(CancellationToken ct = default)
+    {
+        var results = new List<Dme31JobResult>(34);
+        for (int i = 1; i <= 34; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            string id = i.ToString("D2");
+            results.Add(await RunJobAsync(id, ct).ConfigureAwait(false));
+        }
+        return results;
+    }
+
+    public Task<string> StopEngineAsync(CancellationToken ct = default) => SendCommandAsync("STOP_ENGINE", ct);
+    public Task<string> RunSlotsAsync(int slots = 25, CancellationToken ct = default) => SendCommandAsync($"RUN_SLOTS {Math.Clamp(slots, 1, 500)}", ct);
+    public Task<string> SetPedalAsync(double pct, CancellationToken ct = default) => SendCommandAsync($"SET_PEDAL {pct:F2}", ct);
+    public Task<string> SetLoadAsync(double nm, CancellationToken ct = default) => SendCommandAsync($"SET_LOAD {nm:F2}", ct);
+
+    private static string? ParseField(string line, string key)
+    {
+        var token = key + "=";
+        int idx = line.IndexOf(token, StringComparison.Ordinal);
+        if (idx < 0) return null;
+        int start = idx + token.Length;
+        int end = line.IndexOf(' ', start);
+        return end < 0 ? line[start..] : line[start..end];
+    }
+}
