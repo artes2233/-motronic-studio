@@ -304,7 +304,7 @@
                     <ColumnDefinition x:Name="LogPanelColumn" Width="320" MinWidth="205" MaxWidth="540"/>
                 </Grid.ColumnDefinitions>
                 <DockPanel x:Name="LogChartPane" Grid.Column="0">
-                    <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,5">
+                    <Border DockPanel.Dock="Top" Background="{StaticResource TitleBandBrush}" BorderBrush="{StaticResource AmberBrush}" BorderThickness="0,0,0,1" Padding="10,6">
                         <StackPanel>
                             <DockPanel>
                                 <Button x:Name="LogChartPanelMenuBtn" DockPanel.Dock="Right" Content="⋯" Style="{StaticResource CompactToolStyle}" AutomationProperties.Name="Панели логгера" ToolTip="Расположение и видимость параметров логгера"/>
@@ -375,6 +375,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <!-- Modern dark BMW DIS module banner -->
@@ -457,9 +458,12 @@
                                         <Button Content="Подключить" Style="{StaticResource DarkBtn}" Margin="0,0,6,6" Click="ConnectKw71Worker_Click"/>
                                         <Button Content="Отключить" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="DisconnectKw71_Click"/>
                                     </WrapPanel>
-                                    <Border Background="{StaticResource InstrumentBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8">
-                                        <TextBlock x:Name="Kw71IdText" Text="KW71: источник не подключён."
-                                                   FontFamily="{StaticResource NumericFace}" FontSize="11.5" LineHeight="18" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+                                    <Border Background="#05070A" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="9,7">
+                                        <StackPanel>
+                                            <TextBlock Text="TX/RX · KW71 WIRE LOG" FontFamily="{StaticResource NumericFace}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource EmeraldBrush}" Margin="0,0,0,4"/>
+                                            <TextBlock x:Name="Kw71IdText" Text="KW71: источник не подключён."
+                                                       FontFamily="{StaticResource NumericFace}" FontSize="11.5" LineHeight="17" TextWrapping="Wrap" Foreground="#E2E8F0"/>
+                                        </StackPanel>
                                     </Border>
                                 </StackPanel>
                             </Border>
@@ -481,6 +485,7 @@
                                     <TextBlock x:Name="JobStatusHeader" Text="UNAVAILABLE · источник результатов не подключён." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center"/>
                                 </WrapPanel>
                                 <DataGrid x:Name="JobStatusGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="340"
+                                          RowHeight="25" ColumnHeaderHeight="28"
                                           CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
                                           Background="{StaticResource InstrumentBrush}" Foreground="{StaticResource TextBrush}"
                                           AlternatingRowBackground="{StaticResource Panel2Brush}" RowBackground="{StaticResource PanelBrush}"
@@ -562,6 +567,22 @@
                         </ScrollViewer>
                     </Border>
                 </Grid>
+
+                <!-- BMW DIS bottom softkey bar -->
+                <Border Grid.Row="2" Background="{StaticResource TitleBandBrush}" BorderBrush="{StaticResource AccentDeepBrush}" BorderThickness="1,2,1,1" CornerRadius="0,0,5,5" Padding="10,7" Margin="0,10,0,0">
+                    <DockPanel LastChildFill="True">
+                        <TextBlock DockPanel.Dock="Right" Text="KW71 · 5-baud · 12 MHz · 0 261 200 405"
+                                   FontFamily="{StaticResource NumericFace}" FontSize="10.5" Foreground="{StaticResource MutedBrush}"
+                                   VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        <WrapPanel VerticalAlignment="Center">
+                            <Button Content="F1 · Опрос 34" Style="{StaticResource DarkBtn}" Padding="10,4" Margin="0,0,6,0" Click="RunAll34Jobs_Click"/>
+                            <Button Content="F2 · Стоп (rpm=0)" Style="{StaticResource DarkBtn}" Padding="10,4" Margin="0,0,6,0" Click="StopVirtualEngine_Click"/>
+                            <Button Content="F3 · Сброс DTC" Style="{StaticResource DarkBtn}" Padding="10,4" Margin="0,0,6,0" Click="ClearDtc34_Click"/>
+                            <Button Content="F4 · Ждать KL15" Style="{StaticResource DarkBtn}" Padding="10,4" Margin="0,0,6,0" Click="BootwinEnter_Click"/>
+                            <Button Content="F5 · Двигатель ↗" Style="{StaticResource DarkBtn}" Padding="10,4" Margin="0,0,0,0" Click="OpenEngineWindow_Click"/>
+                        </WrapPanel>
+                    </DockPanel>
+                </Border>
             </Grid>
 
             <!-- VIEW 3: COMPARE -->

@@ -44,6 +44,40 @@
                         <TextBlock x:Name="FrameTimeText" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,0"/>
                     </StackPanel>
                 </Border>
+        <Border DockPanel.Dock="Top" Background="#05070A" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource AmberBrush}" BorderThickness="1,2,1,1" CornerRadius="4" Padding="10,6">
+                    <StackPanel>
+                        <TextBlock Text="ДВИГАТЕЛЬ" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}"/>
+                        <TextBlock Text="BMW M50B25 · 6 cyl · 2.5 L" FontFamily="{StaticResource NumericFace}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock Text="non-VANOS · 60-2 VR · MAF / TPS / CLT" FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+                    </StackPanel>
+                </Border>
+                <TextBlock Grid.Column="1" Text="  ⇄  " FontSize="15" FontWeight="Bold" Foreground="{StaticResource SkyBrush}" VerticalAlignment="Center"/>
+                <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource AccentDeepBrush}" BorderThickness="1,2,1,1" CornerRadius="4" Padding="10,6">
+                    <StackPanel>
+                        <TextBlock Text="ЭБУ · МОДЕЛЬ 12 МГЦ" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}"/>
+                        <TextBlock Text="Bosch M3.1 · 0 261 200 405" FontFamily="{StaticResource NumericFace}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock Text="SW 1267357951 · 7951.bin · 34 KW71" FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+                    </StackPanel>
+                </Border>
+                <TextBlock Grid.Column="3" Text="  ⇄  " FontSize="15" FontWeight="Bold" Foreground="{StaticResource EmeraldBrush}" VerticalAlignment="Center"/>
+                <Border Grid.Column="4" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource EmeraldBrush}" BorderThickness="1,2,1,1" CornerRadius="4" Padding="10,6">
+                    <StackPanel>
+                        <TextBlock Text="КАНАЛ СВЯЗИ" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource EmeraldBrush}"/>
+                        <TextBlock Text="K-Line · KW71 / MODE_1" FontFamily="{StaticResource NumericFace}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock Text="VAGKKL 409.1 (pin 7) · 14400 / 2400" FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
             </Grid>
         </Border>
         <ScrollViewer x:Name="EngineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
