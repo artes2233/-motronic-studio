@@ -1034,11 +1034,17 @@ public partial class MainWindow : Window
         DtcStatusText.Text = "UNAVAILABLE · память неисправностей не прочитана.\nНет подтверждённого ответа текущего сеанса двигателя; это не означает, что ошибок нет.";
     }
 
-    private void RefreshNamedDiagnostics()
+    private NamedWorkspaceSnapshot? RefreshNamedDiagnostics(bool preserveSeparateJobResults = false)
     {
-        if (!_sourceUiReady) return;
+        if (!_sourceUiReady) return null;
+        bool keepIndependentJobs = preserveSeparateJobResults &&
+            (!IsNamedVirtualPresentation || _qualifiedNamedView is null);
+        return _namedWorkspace.RefreshAndPresent(shot => PresentNamedDiagnostics(shot, keepIndependentJobs));
+    }
+
+    private void PresentNamedDiagnostics(NamedWorkspaceSnapshot shot, bool keepIndependentJobs)
+    {
         bool selected = IsNamedVirtualPresentation;
-        var shot = _namedWorkspace.Refresh();
         var presentation = shot.Diagnostics;
         if (selected)
         {
@@ -1054,9 +1060,14 @@ public partial class MainWindow : Window
         // Both projections consume exactly the same gate read; neither requests a job.
         var jobStatuses = shot.Jobs;
         QualifiedReceiptSummaryText.Text = NamedJobReceiptSummary.Build(jobStatuses).Text;
-        JobStatusHeader.Text = jobStatuses.Header;
-        if (!ReferenceEquals(JobStatusGrid.ItemsSource, jobStatuses.Rows))
-            JobStatusGrid.ItemsSource = jobStatuses.Rows;
+        // Exporting an unavailable qualified view must not erase a separately
+        // displayed results table when there is no bound named session to render.
+        if (!keepIndependentJobs)
+        {
+            JobStatusHeader.Text = jobStatuses.Header;
+            if (!ReferenceEquals(JobStatusGrid.ItemsSource, jobStatuses.Rows))
+                JobStatusGrid.ItemsSource = jobStatuses.Rows;
+        }
         // One gate read and one immutable presentation per refresh, shared by both views.
         _engineWindow?.ApplyNamedReadOnlyPresentation(selected, presentation);
         string category = FrameEvidencePresentation.SelectedCategory((SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string);
@@ -1090,9 +1101,11 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
 
         // The file picker may have remained open past the freshness window.
-        // Read just the already-published immutable result once *after* confirmation,
-        // through the existing gate, independently of any separate jobs display.
-        var shot = _namedWorkspace.Refresh();
+        // Read and render the immutable result once *after* confirmation, through
+        // the existing presentation route. Export precisely the object now shown.
+        // The separate transport grid or local MODEL history is not a source for it.
+        var shot = RefreshNamedDiagnostics(preserveSeparateJobResults: true);
+        if (shot is null) return;
         try
         {
             File.WriteAllText(dialog.FileName, NamedDiagnosticReport.Create(shot, DateTimeOffset.UtcNow));

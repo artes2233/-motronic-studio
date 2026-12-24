@@ -272,6 +272,37 @@ try
     var mixedOrigins=new[]{csvA[0],csvA[1] with{SourceTag="IMPORTED"}};
     Fails(()=>SessionLogger.SaveMsl(msl,mixedOrigins),"mixed provenance silently downlabelled by MSL");
     Check(File.ReadAllText(csv)==oldCsv&&File.ReadAllText(msl)==oldMsl&&File.ReadAllText(pair)==oldPair,"invalid exports preserve previous bytes");
+    // A named or foreign frame is not a local log row merely because it
+    // has eight finite numbers. Test each actual export entry point, including
+    // B, and preserve the previous file on all rejection paths.
+    foreach(var forbidden in new[]{
+        a[0] with{SourceTag="VIRTUAL_7951_12MHZ"},
+        a[0] with{SourceTag="HW_KW71",ModelTimeSeconds=null},
+        a[0] with{SourceTag="QUALIFIED_NAMED",ModelTimeSeconds=null},
+        a[0] with{SourceTag="UNAVAILABLE",ModelTimeSeconds=null},
+        a[0] with{SourceTag="MODEL",ModelTimeSeconds=null},
+        a[0] with{SourceTag="IMPORTED_MODEL"},
+        a[0] with{SourceTag="IMPORTED"}})
+    {
+        string desc=forbidden.SourceTag+"/"+forbidden.ModelTimeSeconds.HasValue;
+        Fails(()=>SessionLogger.SaveCsv(csv,new[]{forbidden}),"foreign or inconsistent frame entered local CSV: "+desc);
+        Fails(()=>SessionLogger.SaveMsl(msl,new[]{forbidden}),"foreign or inconsistent frame entered local MSL: "+desc);
+        Fails(()=>SessionLogger.SavePair(pair,new[]{forbidden},b),"foreign or inconsistent frame entered A: "+desc);
+        Fails(()=>SessionLogger.SavePair(pair,a,new[]{forbidden}),"foreign or inconsistent frame entered B: "+desc);
+    }
+    Check(File.ReadAllText(csv)==oldCsv&&File.ReadAllText(msl)==oldMsl&&File.ReadAllText(pair)==oldPair,"foreign and inconsistent provenance never replace output bytes");
+    // Genuine legacy file rows remain import-only, even after re-export.
+    var importedUnknown=csvA.Select(f=>f with{SourceTag="IMPORTED"}).ToArray();
+    SessionLogger.SavePair(pair,csvA,importedUnknown);
+    var importedAgain=SessionLogger.LoadPair(pair);
+    Check(importedAgain.A.All(LogViewPresentation.IsImported)&&importedAgain.A.All(f=>f.SourceTag=="IMPORTED_MODEL")&&
+        importedAgain.B.All(f=>f.SourceTag=="IMPORTED"),"re-export preserves independent imported origins without promoting either");
+    SessionLogger.SaveCsv(csv,importedUnknown);
+    SessionLogger.SaveMsl(msl,importedUnknown);
+    Check(SessionLogger.LoadCsvOrMsl(csv).All(f=>f.SourceTag=="IMPORTED")&&
+        SessionLogger.LoadCsvOrMsl(msl).All(f=>f.SourceTag=="IMPORTED"),"unknown file values remain explicitly imported on CSV/MSL reopen");
+    // Restore neutral fixture files for the subsequent invalid-input tests.
+    File.WriteAllText(csv,oldCsv);File.WriteAllText(msl,oldMsl);File.WriteAllText(pair,oldPair);
     Check(!Directory.EnumerateFiles(root,".motronic-log-*.tmp").Any(),"no stray temporary files");
 
     string invalid=Path.Combine(root,"invalid.csv");

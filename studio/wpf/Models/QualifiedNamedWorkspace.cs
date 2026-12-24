@@ -45,6 +45,17 @@ internal sealed class QualifiedNamedWorkspace
         if (!virtualSelected) ClearHistory();
     }
 
+    // Rendering and a caller such as local report export must consume the same
+    // accepted immutable publication. The renderer is called once, synchronously,
+    // and the exact object it rendered is returned; no second gate read occurs.
+    internal NamedWorkspaceSnapshot RefreshAndPresent(Action<NamedWorkspaceSnapshot> present)
+    {
+        ArgumentNullException.ThrowIfNull(present);
+        var shot = Refresh();
+        present(shot);
+        return shot;
+    }
+
     internal NamedWorkspaceSnapshot Refresh()
     {
         NamedSessionView? view = _closed ? new NamedSessionView(NamedSessionViewStatus.Closed, null)

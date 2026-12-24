@@ -316,6 +316,11 @@ public sealed class SessionLogger
         for(int i=0;i<data.Count;i++)
         {
             var frame=data[i];
+            // Local exports obey the same provenance boundary as the chart
+            // and recorder. A foreign/qualified snapshot cannot be serialized
+            // as an unidentified local observation (or as MODEL by tag alone).
+            if(!LogViewPresentation.IsCurrentSample(frame)&&!LogViewPresentation.IsImported(frame))
+                throw new FormatException($"Кадр {i+1}: не локальный MODEL и не импорт; отдельный именованный источник не сохраняется в лог A/B.");
             if((frame.ModelTimeSeconds.HasValue&&!LogTimeline.HasModelClock(frame))||LogTimeline.HasModelClock(frame)!=modelClock)
                 throw new FormatException($"Кадр {i+1}: недопустимые или смешанные часы времени.");
             // Identical validation and precision as the import parser; this data can be opened again.

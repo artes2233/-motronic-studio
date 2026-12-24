@@ -340,6 +340,60 @@ reportWorkspace.Close();
 AssertEmptyReport(reportWorkspace.Refresh(), "closed session report unavailable");
 AssertEmptyReport(startup.Refresh(), "ordinary startup report explicitly unavailable");
 
+// Production RefreshAndPresent is shared by the regular timer and the report
+// save. A new frame arriving while the file picker is open must replace every
+// current named consumer together; the exported object must be that same one.
+var atomicProvider = new NeutralPublication();
+var atomicGate = new QualifiedReadOnlySessionView(owner, atomicProvider, TimeSpan.FromSeconds(2), () => now);
+var atomicWorkspace = new QualifiedNamedWorkspace(atomicGate);
+atomicWorkspace.Select(true);
+NamedWorkspaceSnapshot? rendered = null;
+NamedStripReadout? renderedStrip = null;
+NamedDiagnosticPresentation? engineCard = null;
+JobStatusDisplay? diagnosticTable = null;
+int renderedCount = 0;
+void Render(NamedWorkspaceSnapshot shot)
+{
+    renderedCount++;
+    rendered = shot;
+    renderedStrip = NamedStripReadout.Project(shot);
+    engineCard = shot.Diagnostics;
+    diagnosticTable = shot.Jobs;
+}
+atomicProvider.Publication = new(owner, new NamedObservationFrame(owner, NamedSampleOrigin.Virtual, 30, now,
+    new[] { new NamedDisplayObservation("STATUS_MOTORDREHZAHL", 2, "1/min") },
+    new[] { Receipt(0, "ACK", 30) }));
+var beforeDialog = atomicWorkspace.RefreshAndPresent(Render);
+Check(ReferenceEquals(rendered, beforeDialog) && renderedCount == 1 &&
+    atomicProvider.Reads == 1 && renderedStrip?.ValueAt(0) == "2", "ordinary refresh renders one frame and returns the same object");
+now = now.AddMilliseconds(50);
+atomicProvider.Publication = new(owner, new NamedObservationFrame(owner, NamedSampleOrigin.Virtual, 31, now,
+    new[] { new NamedDisplayObservation("STATUS_MOTORDREHZAHL", 5, "1/min") },
+    new[] { Receipt(0, "READ", 31) }));
+var atSave = atomicWorkspace.RefreshAndPresent(Render);
+using (var doc = System.Text.Json.JsonDocument.Parse(NamedDiagnosticReport.Create(atSave, now)))
+{
+    var report = doc.RootElement;
+    Check(atomicProvider.Reads == 2 && renderedCount == 2 && ReferenceEquals(rendered, atSave) &&
+        ReferenceEquals(engineCard, atSave.Diagnostics) && ReferenceEquals(diagnosticTable, atSave.Jobs),
+        "save refresh fans out one exact snapshot and serialization never reads again");
+    Check(report.GetProperty("sequence").GetInt64() == 31 && engineCard?.Identity?.Sequence == 31 &&
+        renderedStrip?.ValueAt(0) == "5" && diagnosticTable?.Rows[0].Status == "READ" &&
+        report.GetProperty("jobs").GetProperty("rows")[0].GetProperty("status").GetString() == "READ" &&
+        report.GetProperty("measurements").EnumerateArray().Single(r => r.GetProperty("name").GetString() == "STATUS_MOTORDREHZAHL").GetProperty("value").GetDouble() == 5,
+        "instruments, engine named card, diagnostics and report agree on the new publication");
+    Check(beforeDialog.Diagnostics.Identity?.Sequence == 30 && NamedStripReadout.Project(beforeDialog).ValueAt(0) == "2" &&
+        beforeDialog.Jobs.Rows[0].Status == "ACK" && atSave.History.Count == 2,
+        "older immutable result stays old and historical; never a fallback for current data");
+}
+now = now.AddSeconds(3);
+var expiredSave = atomicWorkspace.RefreshAndPresent(Render);
+Check(ReferenceEquals(rendered, expiredSave) && renderedCount == 3 && atomicProvider.Reads == 3 &&
+    renderedStrip?.Count == 0 && engineCard?.DisplayedCount == 0 && diagnosticTable?.ReportedCount == 0 &&
+    expiredSave.History.Count == 0, "expired save simultaneously clears all named consumers");
+AssertEmptyReport(expiredSave, "export of the cleared presentation has no stale values");
+atomicWorkspace.Close();
+
 Console.WriteLine($"PASS WPF qualified named diagnostics presentation: {checks} neutral checks. NOT_RUN: provider qualification, native session, WPF visible interaction, IDENT/DTC.");
 
 sealed class NeutralPublication : IQualifiedNamedSnapshotProvider
