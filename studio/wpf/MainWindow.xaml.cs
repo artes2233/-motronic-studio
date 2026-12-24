@@ -1008,6 +1008,55 @@ public partial class MainWindow : Window
         RefreshDraftHistoryButtons();
         RenderMapList();
         RenderTable();
+        SyncEditedCellsToWorker34(_activeMap, r0, r1, c0, c1);
+    }
+
+    private void SyncEditedCellsToWorker34(CalibrationMap map, int r0, int r1, int c0, int c1)
+    {
+        if (!_worker34.IsRunning || !IsVirtualSource || _loadedBin is null || !map.IsBinaryBacked || !map.BinOffset.HasValue)
+            return;
+        try
+        {
+            byte[] encoded = (byte[])_loadedBin.Clone();
+            XdfBinaryLoader.ApplyMapsToBinary(new[] { map }, encoded);
+            int byteSize = Math.Max(1, map.Bits / 8);
+            var pokes = new List<(ushort Offset, byte Value)>();
+            for (int r = r0; r <= r1; r++)
+            {
+                for (int c = c0; c <= c1; c++)
+                {
+                    int start = map.BinOffset.Value + (r * map.Cols + c) * byteSize;
+                    for (int b = 0; b < byteSize; b++)
+                    {
+                        int off = start + b;
+                        if (off >= 0x6A00 && off <= 0x799B && off < encoded.Length)
+                            pokes.Add(((ushort)off, encoded[off]));
+                    }
+                }
+            }
+            if (pokes.Count == 0) return;
+            _ = PushPokeRomBatchAsync(pokes);
+        }
+        catch (Exception ex)
+        {
+            Kw71IdText.Text = $"POKE_ROM ошибка кодирования: {ex.Message}";
+        }
+    }
+
+    private async Task PushPokeRomBatchAsync(List<(ushort Offset, byte Value)> pokes)
+    {
+        try
+        {
+            string? lastReply = null;
+            foreach (var (offset, value) in pokes)
+                lastReply = await _worker34.PokeRomAsync(offset, value);
+            if (lastReply is not null)
+                Kw71IdText.Text = $"LIVE CAL ({pokes.Count} Б): {lastReply}";
+        }
+        catch (Exception ex)
+        {
+            Kw71IdText.Text = $"POKE_ROM UNAVAILABLE · {ex.Message}";
+        }
     }
 
     private void UpdateRamBadge()
@@ -2589,7 +2638,26 @@ public partial class MainWindow : Window
                 _aem.SampleReceived += (afr, _ts) => _ = Dispatcher.BeginInvoke(() =>
                 {
                     if (_gaugeValues.Length >= 4) _gaugeValues[3].Text = $"{afr:F2}";
-                    Kw71IdText.Text = $"AEM 30-0300 LIVE ({_aem.PortName}): {afr:F2} AFR (λ {afr / 14.7:F3})";
+                    string atNote = "";
+                    if (double.IsFinite(afr) && afr >= 9.0 && afr <= 22.0 && (_hasVirtualFrame || _hasModelFrame))
+                    {
+                        double rpm = _hasVirtualFrame ? _lastVirtualFrame!.Rpm : _lastFrame.Rpm;
+                        if (rpm > 50.0)
+                        {
+                            int rows = _atHits.GetLength(0);
+                            int cols = _atHits.GetLength(1);
+                            int tr = Math.Clamp(_lastFrame.TraceRow, 0, rows - 1);
+                            int tc = Math.Clamp(_lastFrame.TraceCol, 0, cols - 1);
+                            double target = double.IsFinite(_lastFrame.TargetAfr) && _lastFrame.TargetAfr > 8.0
+                                ? _lastFrame.TargetAfr
+                                : 14.7;
+                            _atHits[tr, tc]++;
+                            _atErrSum[tr, tc] += (afr - target) / target * 100.0;
+                            atNote = $" · AutoTune [{tr},{tc}] n={_atHits[tr, tc]} (цель {target:F1})";
+                            RefreshAutoTunePresentation(notice: $"AEM 30-0300 LIVE → [{tr},{tc}] AFR={afr:F2}", refreshRowsImmediately: false);
+                        }
+                    }
+                    Kw71IdText.Text = $"AEM 30-0300 LIVE ({_aem.PortName}): {afr:F2} AFR (λ {afr / 14.7:F3}){atNote}";
                 });
             }
             _aem.Open(port, 9600);
