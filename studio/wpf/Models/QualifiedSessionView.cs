@@ -36,6 +36,11 @@ internal sealed class NamedSessionOwner
 // Already-decoded display values only. No commands, addresses, mutable buffers or raw payloads.
 internal readonly record struct NamedDisplayObservation(string Name, double Value, string Unit);
 
+// Passive status receipt, not an operation or a dispatcher key. The receipt is
+// eligible only in the exact immutable publication in which it was observed.
+internal readonly record struct NamedJobStatusObservation(
+    string Name, string Status, NamedSessionOwner Owner, long Sequence, DateTimeOffset ObservedUtc);
+
 internal sealed class NamedObservationFrame
 {
     internal NamedSessionOwner Owner { get; }
@@ -43,6 +48,7 @@ internal sealed class NamedObservationFrame
     internal long Sequence { get; }
     internal DateTimeOffset ObservedUtc { get; }
     internal IReadOnlyList<NamedDisplayObservation> Observations { get; }
+    internal IReadOnlyList<NamedJobStatusObservation> JobStatuses { get; }
 
     internal NamedObservationFrame(
         NamedSessionOwner owner,
@@ -50,6 +56,11 @@ internal sealed class NamedObservationFrame
         long sequence,
         DateTimeOffset observedUtc,
         IEnumerable<NamedDisplayObservation> observations)
+        : this(owner, origin, sequence, observedUtc, observations, Array.Empty<NamedJobStatusObservation>()) { }
+
+    internal NamedObservationFrame(
+        NamedSessionOwner owner, NamedSampleOrigin origin, long sequence, DateTimeOffset observedUtc,
+        IEnumerable<NamedDisplayObservation> observations, IEnumerable<NamedJobStatusObservation> jobStatuses)
     {
         Owner = owner ?? throw new ArgumentNullException(nameof(owner));
         if (!Enum.IsDefined(origin) || origin == NamedSampleOrigin.Unknown)
@@ -66,12 +77,33 @@ internal sealed class NamedObservationFrame
                 throw new ArgumentException("Invalid or duplicate named display observation.", nameof(observations));
             copy.Add(item);
         }
-        if (copy.Count == 0) throw new ArgumentException("No named display observations.", nameof(observations));
+        ArgumentNullException.ThrowIfNull(jobStatuses);
+        var statuses = new List<NamedJobStatusObservation>();
+        var statusNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in jobStatuses)
+        {
+            if (statuses.Count >= 34 || !ValidToken(item.Name, 64) || !ValidToken(item.Status, 32)
+                || !statusNames.Add(item.Name) || !ReferenceEquals(item.Owner, Owner)
+                || item.Sequence != sequence || item.ObservedUtc != observedUtc)
+                throw new ArgumentException("Invalid, duplicate or mismatched status receipt.", nameof(jobStatuses));
+            statuses.Add(item);
+        }
+        if (copy.Count == 0 && statuses.Count == 0)
+            throw new ArgumentException("No named display observations.", nameof(observations));
+        JobStatuses = statuses.AsReadOnly();
         Origin = origin;
         Sequence = sequence;
         ObservedUtc = observedUtc.ToUniversalTime();
         // The caller's mutable collection is never exposed or retained.
         Observations = new ReadOnlyCollection<NamedDisplayObservation>(copy);
+    }
+
+    private static bool ValidToken(string? text, int limit)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length > limit) return false;
+        foreach (char c in text)
+            if (!(char.IsAsciiLetterOrDigit(c) || c == '_')) return false;
+        return true;
     }
 }
 

@@ -93,6 +93,57 @@ gate.Close();
 Empty(Read(), "closed view clears");
 var modelFrame = new NamedObservationFrame(owner, NamedSampleOrigin.Model, 9, now, observations);
 Empty(QualifiedNamedDiagnosticsPresentation.Build(true, new NamedSessionView(NamedSessionViewStatus.AcceptedNew, modelFrame)), "nonvirtual provenance rejected defensively");
+// Passive UI fixture only: no backend, serial port, command, or DTC result is exercised.
+var statusSource = new NeutralPublication();
+var statusGate = new QualifiedReadOnlySessionView(owner, statusSource, TimeSpan.FromSeconds(2), () => now);
+JobStatusDisplay Statuses(bool selected = true) =>
+    QualifiedNamedDiagnosticsPresentation.BuildJobStatuses(selected, selected ? statusGate.Read() : null);
+var none = Statuses();
+Check(none.ReportedCount == 0 && none.Rows.Count == 34 &&
+    none.Rows.Select(row => row.Name).Distinct(StringComparer.Ordinal).Count() == 34 &&
+    none.Rows.All(row => row.Status == "UNAVAILABLE" && !row.Reported), "34 catalog positions, no fabricated responses");
+string[] codes = { "OK", "READ", "ACK", "REPLY", "NAK_0x0A", "UNAVAILABLE" };
+NamedJobStatusObservation Receipt(int index, string status, long seq) =>
+    new(none.Rows[index].Name, status, owner, seq, now);
+NamedObservationFrame StatusFrame(long seq, params NamedJobStatusObservation[] receipts) =>
+    new(owner, NamedSampleOrigin.Virtual, seq, now, Array.Empty<NamedDisplayObservation>(), receipts);
+var allReceipts = Enumerable.Range(0, 34).Select(i => Receipt(i, codes[i % codes.Length], 1)).ToArray();
+var allFrame = StatusFrame(1, allReceipts);
+allReceipts[0] = Receipt(0, "NAK_0x0A", 1);
+statusSource.Publication = new(owner, allFrame);
+var every = Statuses();
+Check(every.ReportedCount == 34 && every.Rows.All(row => row.Reported) &&
+    every.Rows.Select(row => row.Status).SequenceEqual(Enumerable.Range(0, 34).Select(i => codes[i % 6])),
+    "all six literal source statuses survive in all 34 rows, independent of mutable input");
+Check(every.Header.Contains("neutral-owner") && every.Header.Contains("снимок 1") && every.Header.Contains("UTC"),
+    "table identifies owner, sequence and observation time");
+Check(ReferenceEquals(every.Rows, Statuses().Rows), "same accepted frame keeps current view and scroll state");
+Empty(QualifiedNamedDiagnosticsPresentation.Build(true, statusGate.Read()), "job receipts alone never fabricate numeric/DTC data");
+statusSource.Publication = new(owner, StatusFrame(2, Receipt(4, "NAK_0x0A", 2), Receipt(6, "UNAVAILABLE", 2),
+    Receipt(8, "NEW_STATUS", 2)));
+var few = Statuses();
+Check(few.ReportedCount == 3 && few.Rows[4].Status == "NAK_0x0A" && few.Rows[4].Reported &&
+    few.Rows[6].Status == "UNAVAILABLE" && few.Rows[6].Reported &&
+    few.Rows[0].Status == "UNAVAILABLE" && !few.Rows[0].Reported &&
+    few.Rows[8].Status == "NEW_STATUS" && few.Rows[8].Detail.Contains("Неизвестный"),
+    "fresh receipts only; negative, explicit absence, missing, unknown distinguished");
+Check(Statuses(false).Rows.All(row => !row.Reported), "switching source clears all receipts");
+now = now.AddSeconds(3);
+Check(Statuses().ReportedCount == 0, "stale status cannot survive in table");
+statusSource.Publication = new(other, StatusFrame(3, Receipt(0, "OK", 3)));
+Check(Statuses().ReportedCount == 0, "wrong publication owner rejected");
+void RejectReceipts(params NamedJobStatusObservation[] receipts) {
+    bool rejected = false;
+    try { _ = StatusFrame(4, receipts); } catch (ArgumentException) { rejected = true; }
+    Check(rejected, "malformed, foreign or carried-forward status receipt rejected");
+}
+RejectReceipts(Receipt(1, "OK", 3));
+RejectReceipts(Receipt(1, "OK", 4) with { Owner = other });
+RejectReceipts(Receipt(1, "OK", 4) with { ObservedUtc = now.AddSeconds(-1) });
+RejectReceipts(Receipt(1, "OK", 4), Receipt(1, "READ", 4));
+RejectReceipts(Receipt(1, "OK\n", 4));
+statusGate.Close();
+Check(Statuses().ReportedCount == 0, "closing clears table");
 Console.WriteLine($"PASS WPF qualified named diagnostics presentation: {checks} neutral checks. NOT_RUN: provider qualification, native session, WPF visible interaction, IDENT/DTC.");
 
 sealed class NeutralPublication : IQualifiedNamedSnapshotProvider

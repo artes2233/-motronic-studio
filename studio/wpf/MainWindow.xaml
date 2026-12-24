@@ -383,6 +383,23 @@
                                 <TextBlock Text="Ошибки ЭБУ (studio-v2-engine-dtc/v1)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
                                 <TextBlock x:Name="DtcStatusText" Text="UNAVAILABLE · память неисправностей не прочитана." FontFamily="Consolas" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,6"/>
                                 <Separator Background="{StaticResource BorderBrush}" Margin="0,8,0,10"/>
+                                <TextBlock Text="DME31 · статусы 34 заданий" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="Просмотр уже полученных результатов. Список заданий не означает, что они выполнены; отсутствие ответа не означает отсутствие ошибок."
+                                           TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,4"/>
+                                <TextBlock x:Name="JobStatusHeader" Text="UNAVAILABLE · источник результатов не подключён." TextWrapping="Wrap" FontSize="11.5" Margin="0,0,0,6"/>
+                                <DataGrid x:Name="JobStatusGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="235"
+                                          CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
+                                          Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}"
+                                          AlternatingRowBackground="{StaticResource Panel2Brush}" RowBackground="{StaticResource PanelBrush}"
+                                          BorderBrush="{StaticResource BorderBrush}" AutomationProperties.Name="Фактические статусы 34 заданий, только просмотр">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Задание" Binding="{Binding Name}" Width="SizeToCells"/>
+                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="95"/>
+                                        <DataGridTextColumn Header="Результат" Binding="{Binding Detail}" Width="190"/>
+                                        <DataGridTextColumn Header="Описание" Binding="{Binding Label}" Width="245"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <Separator Background="{StaticResource BorderBrush}" Margin="0,8,0,10"/>
                                 <TextBlock Text="ИМЕНОВАННЫЕ ПОКАЗАНИЯ · VIRTUAL" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,5"/>
                                 <TextBlock Text="Только уже опубликованные числовые результаты одного квалифицированного владельца. Это не запуск ЭБУ, не IDENT и не подтверждение DTC." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                                 <TextBlock x:Name="NamedDiagnosticStatusText" Text="UNAVAILABLE · квалифицированный источник не передан приложению." TextWrapping="Wrap" FontSize="11.5" Margin="0,0,0,8"/>

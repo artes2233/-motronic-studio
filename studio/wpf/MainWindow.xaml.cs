@@ -991,6 +991,11 @@ public partial class MainWindow : Window
         var presentation = QualifiedNamedDiagnosticsPresentation.Build(selected, view);
         NamedDiagnosticStatusText.Text = presentation.StatusText;
         NamedDiagnosticRows.ItemsSource = presentation.Rows;
+        // Both projections consume exactly the same gate read; neither requests a job.
+        var jobStatuses = QualifiedNamedDiagnosticsPresentation.BuildJobStatuses(selected, view);
+        JobStatusHeader.Text = jobStatuses.Header;
+        if (!ReferenceEquals(JobStatusGrid.ItemsSource, jobStatuses.Rows))
+            JobStatusGrid.ItemsSource = jobStatuses.Rows;
         // One gate read and one immutable presentation per refresh, shared by both views.
         _engineWindow?.ApplyNamedReadOnlyPresentation(selected, presentation);
         string category = FrameEvidencePresentation.SelectedCategory((SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string);
