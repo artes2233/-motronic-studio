@@ -292,7 +292,7 @@ struct MapReads {
     }
 };
 // RAM the tracker needs, the same blocks a Zero Cal R2 client reads over the K-line.
-static constexpr pair<unsigned, unsigned> TrackBlocks[] = {{0xB6, 32}, {0x9E, 14}, {0x4006, 2}, {0x448F, 13}, {0x4642, 1}, {0x465A, 1}, {0x8C, 2}};
+static constexpr pair<unsigned, unsigned> TrackBlocks[] = {{0xB6, 32}, {0x9E, 17}, {0x4006, 2}, {0x448F, 13}, {0x4640, 3}, {0x465A, 2}, {0x8C, 2}};
 
 struct CoupledOwner {
     size_t lineSeen = 0;         // ECU bytes already reported in a FRAME

@@ -17,11 +17,13 @@ public sealed class Session : IDisposable
     private Frame? _last;
     private bool _recording, _paused, _diagOpen;
     private string _error = "";
+    private bool _logCar;
     private long _seq;
     // Bench hardware survives engine stop: it is what is "bolted on".
     private static readonly string[] Parts = { "maf", "tps", "ect", "iat", "lambda", "cam", "crank", "injector" };
     private readonly HashSet<string> _broken = new();
     private double _injectors = 1, _maf = 1;
+    private CarEcu? _car;
     private Drive? _drive;
     private AutoTune? _tune;
     private static readonly (int Addr, int Len) Injectors = (0x6A16, 2), MafCurve = (0x6BFC, 512);
@@ -32,9 +34,9 @@ public sealed class Session : IDisposable
         lock (_gate)
             return new
             {
-                seq = _seq, source = _ecu?.Kind ?? "none", paused = _paused, error = _error, frame = _last,
+                seq = _seq, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
                 bench = new { injectors = _injectors, maf = _maf, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
-                diag = _diagOpen, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0),
+                diag = _diagOpen, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count,
                 file = new { name = _fw.Name, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock }
             };
@@ -64,6 +66,7 @@ public sealed class Session : IDisposable
         lock (_gate)
         {
             if (_ecu != null) throw new InvalidOperationException("ЭБУ уже подключён.");
+            if (_car != null) throw new InvalidOperationException("Сначала отключитесь от машины.");
             _error = ""; _last = null; _paused = false; _diagOpen = false;
             if (baud is not (0 or 2400 or 14400)) throw new InvalidOperationException("Скорость K-Line: 2400 или 14400.");
             var ecu = new VirtualEcu(baud == 0 ? _fw.Export() : _fw.ExportZeroCal(baud)) { OnFrame = Lived };
@@ -90,6 +93,38 @@ public sealed class Session : IDisposable
         if (t != null && t != Thread.CurrentThread) t.Join(3000);
         lock (_gate) { _ecu?.Dispose(); _ecu = null; _thread = null; _last = null; Idle(); _seq++; }
     }
+    /// <summary>A real ECU over a K-Line adapter, reading only. Edits stay in the project.</summary>
+    public object CarStart(string port, int baud)
+    {
+        lock (_gate)
+        {
+            if (_ecu != null) throw new InvalidOperationException("Сначала выключите двигатель на стенде.");
+            if (_car != null) throw new InvalidOperationException("Подключение уже открыто.");
+            _error = ""; _last = null; _diagOpen = false;
+            _car = new CarEcu(port, baud, Heard);
+            _seq++;
+        }
+        return State();
+    }
+    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= MaxLog) _recording = false; } } }
+    public object CarStop()
+    {
+        CarEcu? c; lock (_gate) { c = _car; _car = null; _last = null; Idle(); _seq++; }
+        c?.Dispose(); // outside the lock: its thread may be handing over a frame
+        return State();
+    }
+    public string CarReport() { lock (_gate) return _car?.Report(_fw.Cal()) ?? throw new InvalidOperationException("Подключения к машине нет."); }
+    /// <summary>The calibration read from the car, shown like another file. Bytes outside the Zero Cal window are the project's own.</summary>
+    public object CarCal()
+    {
+        lock (_gate)
+        {
+            var w = _car?.Window ?? throw new InvalidOperationException("Карты из ЭБУ ещё не прочитаны.");
+            var cal = _fw.Cal(); w.CopyTo(cal, 0);
+            return new { name = "ЭБУ", data = Convert.ToHexString(cal), passport = new { code = 0 } };
+        }
+    }
+
     private void Idle() { _recording = false; _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
     private void Fit(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_HARDWARE {_injectors:F3} {_maf:F3}"));
 
@@ -272,13 +307,13 @@ public sealed class Session : IDisposable
     }
     public (byte[] Data, string Name) Export() { lock (_gate) return (_fw.Export(), Path.GetFileNameWithoutExtension(_fw.Name)); }
 
-    public void Record(bool on) { lock (_gate) { if (on) { Ecu(); _log.Clear(); } _recording = on; _seq++; } }
+    public void Record(bool on) { lock (_gate) { if (on) { if (_car == null) Ecu(); _log.Clear(); _logCar = _car != null; } _recording = on; _seq++; } }
     public object Log() { lock (_gate) return _log.Select(f => new[] { f.T, f.Rpm, f.LoadMs, f.Wide < 25 ? f.Wide : double.NaN, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat }.Select(x => double.IsFinite(x) ? x : (double?)null)).ToArray(); }
     public string Csv()
     {
         lock (_gate)
         {
-            var b = new StringBuilder("source=VIRTUAL_7951_12MHZ\nTime_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts\n");
+            var b = new StringBuilder(_logCar ? "source=CAR_ZERO_CAL_R3_KLINE\n" : "source=VIRTUAL_7951_12MHZ\n"); b.Append("Time_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts\n");
             foreach (var f in _log)
                 b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord, f.Cut ? 1 : 0, f.Resets }
                     .Select(x => double.IsFinite(x) ? x.ToString("0.###", CultureInfo.InvariantCulture) : ""))).Append('\n');
@@ -292,6 +327,7 @@ public sealed class Session : IDisposable
         double ect;
         lock (_gate)
         {
+            if (_car != null) throw new InvalidOperationException("Диагностика машины пока не подключена.");
             ect = _last is { } f && double.IsFinite(f.Ect) ? f.Ect : 20;
             if (_ecu is { Link: null }) return State();
         }
@@ -348,5 +384,5 @@ public sealed class Session : IDisposable
         return hex.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => new string(Convert.FromHexString(x)[1..].Where(b => b is > 32 and < 127).Select(b => (char)b).Reverse().ToArray())).Where(x => x != "").ToArray();
     }
 
-    public void Dispose() => StopVirtual();
+    public void Dispose() { StopVirtual(); CarStop(); }
 }

@@ -9,7 +9,7 @@ public sealed class ZeroCalLink
 {
     public const int Window = 0x5000, WindowEnd = 0x5ECE; // end exclusive; table pointers follow and must never be written
     /// <summary>What the map tracker needs; ui/activity.js uses the same list. The first block carries the working point and flags.</summary>
-    public static readonly (int Addr, int Len)[] Blocks = { (0xB6, 32), (0x9E, 14), (0x4006, 2), (0x448F, 13), (0x4642, 1), (0x465A, 1), (0x8C, 2) };
+    public static readonly (int Addr, int Len)[] Blocks = { (0xB6, 32), (0x9E, 17), (0x4006, 2), (0x448F, 13), (0x4640, 3), (0x465A, 2), (0x8C, 2) };
     public static readonly (int Addr, string Text) Mark = (0xFF9D, "ZCAL-R3");
     private readonly Action<byte[]> _send;
     private readonly double _byteTime, _gap;
@@ -17,12 +17,14 @@ public sealed class ZeroCalLink
     private readonly double[] _at = Blocks.Select(_ => double.NegativeInfinity).ToArray();
     private readonly List<byte> _rx = new();
     private readonly Queue<double> _good = new();
-    private int _ask = -1, _slow = 1;
+    private int _ask = -1, _slow = 2;
     private int _turn;
     private double _until, _quiet;
     public int Baud { get; }
     public bool Online { get; private set; }
     public int Lost { get; private set; }
+    public int Updates { get; private set; } // fresh working points
+    public bool Refused { get; private set; } // something answered, but it is not Zero Cal R3
 
     public ZeroCalLink(int baud, Action<byte[]> send)
     {
@@ -55,7 +57,7 @@ public sealed class ZeroCalLink
         {
             var (a, n) = Blocks[_ask];
             var d = Find(_rx, a, n);
-            if (d != null) { _data[_ask] = d; _at[_ask] = now; if (_ask == 0) _good.Enqueue(now); _ask = -1; }
+            if (d != null) { _data[_ask] = d; _at[_ask] = now; if (_ask == 0) { _good.Enqueue(now); Updates++; } _ask = -1; }
             else if (now > _until) { Lost++; _ask = -1; _quiet = now + .3; } // the ECU forgets an unfinished command after silence
             else return;
         }
@@ -64,8 +66,9 @@ public sealed class ZeroCalLink
         // Working point and flags most of the time; the slowly changing rest in between. At first everything once.
         int missing = Array.FindIndex(_at, double.IsNegativeInfinity);
         if (missing >= 0) _ask = missing;
-        else if (++_turn % 5 != 0) _ask = 0;
-        else { _ask = _slow; _slow = _slow % (Blocks.Length - 1) + 1; }
+        else if (++_turn % 3 != 0) _ask = 0;
+        else if (_turn % 9 != 0) _ask = 1; // spark angle
+        else { _ask = _slow; _slow = _slow % (Blocks.Length - 1) + 1; if (_slow == 1) _slow = 2; }
         var f = ReadFrame(Blocks[_ask].Addr, Blocks[_ask].Len);
         _rx.Clear(); _send(f); _until = now + Answer(f.Length, Blocks[_ask].Len + 5);
     }
@@ -103,6 +106,8 @@ public sealed class ZeroCalLink
 
     public void Enter(Func<(double, byte[])> wait)
     {
+        Online = false; _ask = -1; Refused = false; _rx.Clear();
+        Array.Fill(_at, double.NegativeInfinity);
         for (int i = 0; i < 40; i++)
         {
             _send(new byte[] { 0xA5 }); wait(); wait();
@@ -113,7 +118,7 @@ public sealed class ZeroCalLink
                 // The table window alone could belong to another build: write nothing unless the image names itself.
                 byte[]? m = null;
                 for (int k = 0; k < 4 && m == null; k++) m = Exchange(ReadFrame(Mark.Addr, Mark.Text.Length), Mark.Addr, Mark.Text.Length, wait);
-                if (System.Text.Encoding.ASCII.GetString(m ?? Array.Empty<byte>()) != Mark.Text) throw new IOException("В ЭБУ не Zero Cal R3: отметки версии нет. Запись заблокирована.");
+                if (System.Text.Encoding.ASCII.GetString(m ?? Array.Empty<byte>()) != Mark.Text && (Refused = true)) throw new IOException("В ЭБУ не Zero Cal R3: отметки версии нет. Запись заблокирована.");
                 Online = true; return;
             }
         }

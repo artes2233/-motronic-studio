@@ -94,10 +94,26 @@
     <section class="engine" aria-label="Виртуальный двигатель">
       <div class="row"><h2>Двигатель</h2><span id="ecuState"></span></div>
       <div id="engineOff">
-        <p>Настоящая прошивка 7951 на виртуальном процессоре крутит модель M50B25. Правки карт сразу попадают в неё.</p>
+        <div class="seg" role="group" aria-label="Источник"><button data-src="bench" aria-pressed="true">Стенд</button><button data-src="car" aria-pressed="false">Машина</button></div>
+        <div id="carOff" hidden>
+          <p>Только чтение: в ЭБУ ничего не записывается.</p>
+          <ol><li>В ЭБУ стоит Zero Cal R3.</li><li>Адаптер подключён к K-Line.</li><li>Зажигание включено, мотор не запущен.</li></ol>
+          <label>Адаптер <select id="carPort"></select></label><button id="carScan">Обновить список</button>
+          <label>Скорость прошивки R3 <select id="carBaud"><option value="2400">2400</option><option value="14400">14400</option></select></label>
+          <button id="carGo" class="primary">Подключиться</button>
+          <p id="carErr" class="warnText"></p>
+        </div>
+        <div id="benchOff"><p>Настоящая прошивка 7951 на виртуальном процессоре крутит модель M50B25. Правки карт сразу попадают в неё.</p>
         <label>Температура двигателя <select id="coolant"><option value="-10">−10 °C, мороз</option><option value="20">20 °C, холодный</option><option value="82" selected>82 °C, прогретый</option></select></label>
         <label>Прошивка на стенде <select id="fwMode"><option value="2400">Zero Cal R3, K-Line 2400</option><option value="14400">Zero Cal R3, K-Line 14400</option><option value="0">Сток 7951, данные напрямую</option></select></label>
-        <button id="start" class="primary">Запустить двигатель</button>
+        <button id="start" class="primary">Запустить двигатель</button></div>
+      </div>
+      <div id="carOn" hidden>
+        <p id="carText"></p><progress id="carBar" max="1"></progress>
+        <table id="carInfo"></table>
+        <button id="carCmp">Сравнить карты ЭБУ с проектом</button><a id="carReport" class="btn" download>Сохранить отчёт проверки</a>
+        <button id="carStop">Отключиться</button>
+        <p class="muted">Правки карт остаются в проекте, в ЭБУ они не отправляются.</p>
       </div>
       <div id="engineOn" hidden>
         <label>Педаль газа <output id="pedalOut">0%</output><input id="pedal" type="range" min="0" max="100" value="0"></label>
@@ -124,5 +140,5 @@
 
 <footer id="gauges" aria-label="Приборы"></footer>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script>
 </body></html>

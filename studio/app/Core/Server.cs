@@ -41,6 +41,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/sound.js", () => Results.Bytes(Res.Bytes("ui/sound.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/activity.js", () => Results.Bytes(Res.Bytes("ui/activity.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/diag.js", () => Results.Bytes(Res.Bytes("ui/diag.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/car.js", () => Results.Bytes(Res.Bytes("ui/car.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/file.js", () => Results.Bytes(Res.Bytes("ui/file.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/engine.js", () => Results.Bytes(Res.Bytes("ui/engine.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/style.css", () => Results.Bytes(Res.Bytes("ui/style.css"), "text/css; charset=utf-8"));
@@ -71,6 +72,11 @@ public sealed class Server : IAsyncDisposable
             return Ok(_session.Open(await File(r), name));
         });
         _app.MapPost("/api/other", async (HttpRequest r, string name) => Ok(Session.Other(await File(r), name)));
+        _app.MapGet("/api/ports", () => Ok(ComPort.List()));
+        _app.MapPost("/api/car/start", (string port, int baud) => Ok(_session.CarStart(port, baud)));
+        _app.MapPost("/api/car/stop", () => Ok(_session.CarStop()));
+        _app.MapGet("/api/car/cal", () => Ok(_session.CarCal()));
+        _app.MapGet("/api/car/report", () => Results.File(Encoding.UTF8.GetBytes("\uFEFF" + _session.CarReport()), "text/plain; charset=utf-8", $"ecu_read_check_{DateTime.Now:yyyyMMdd_HHmm}.txt"));
         _app.MapGet("/api/passport", () => Ok(_session.Passport()));
     }
 

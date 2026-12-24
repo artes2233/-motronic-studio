@@ -35,7 +35,8 @@ async function passport(){
     ['Контрольная сумма',ok?x.sumReal+', сходится':`в файле ${x.sumStored}, по содержимому ${x.sumReal}. При сохранении программа её исправит`],['Код программы',x.code?`отличается от стока: ${x.code} байт`:'стоковый 7951']].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok?'good':'warnText':''}))))
 }
 fileShown=()=>{compared();act(passport)()}
+function compareWith(r,name,label){other={name,cal:bytes(r.data),passport:r.passport};let o=$('cmpWith').querySelector('[value=other]');if(!o)$('cmpWith').append(o=el('option',{value:'other'}));o.textContent=label;$('cmpWith').value='other';compared()}
+compareCar=async()=>{const r=await api('car/cal');go('file');compareWith(r,'ЭБУ в машине','ЭБУ в машине')}
 $('cmpWith').onchange=compared;$('cmpOpen').onclick=()=>$('cmpFile').click()
-$('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>65536)throw Error('Это не прошивка 7951: файл слишком большой.');const r=await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true)
-  other={name:'файла '+f.name,cal:bytes(r.data),passport:r.passport};let o=$('cmpWith').querySelector('[value=other]');if(!o)$('cmpWith').append(o=el('option',{value:'other'}));o.textContent='файлом '+f.name;$('cmpWith').value='other';compared()})
+$('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>65536)throw Error('Это не прошивка 7951: файл слишком большой.');compareWith(await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true),'файла '+f.name,'файлом '+f.name)})
 })()

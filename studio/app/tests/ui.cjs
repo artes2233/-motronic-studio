@@ -63,6 +63,8 @@ const shots=process.env.SHOTS
   const [bin]=await Promise.all([p.waitForEvent('download'),p.click('#save')]);const f=fs.readFileSync(await bin.path());let sum=0;for(let i=0x6A00;i<0x799C;i++)sum+=f[i];assert.equal(f.length,32768);assert.equal(f.readUInt16BE(0x799C),sum&0xffff);assert(f.equals(fs.readFileSync(path.join(__dirname,'../../../firmware/7951/7951.bin'))));ok('unchanged project saves the exact stock image')
   await p.click('[data-page=tune]');await p.click('#stop');await p.waitForFunction(()=>state.source==='none');assert.equal(await p.locator('.g b').first().textContent(),'—');ok('stop clears every reading')
   await p.setInputFiles('#openFile',{name:'bad.bin',mimeType:'application/octet-stream',buffer:Buffer.alloc(32768)});await wait(300);assert((await p.locator('#toast').textContent()).includes('не прошивка 7951'));ok('foreign image is refused')
+  // the real Windows serial code: the port list answers, a missing port is explained
+  if(process.platform==='win32'){const l=await p.evaluate(()=>api('ports'));assert(Array.isArray(l));await p.evaluate(()=>api('car/start?port=COM250&baud=2400',{})).then(()=>assert.fail('opened'),e=>assert(String(e).includes('Порта COM250 нет'),String(e)));ok('Windows serial ports: '+JSON.stringify(l)+', a missing port is explained')}
   await p.click('#theme');await wait(200);await shot('light');await p.setViewportSize({width:1100,height:680});await wait(300);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('header').scrollWidth<=innerWidth),'narrow window overflows');await shot('small')
   assert.deepEqual(errors.filter(e=>!e.includes('400')),[]);ok('no page errors')
  }finally{await b.close();srv.kill()}

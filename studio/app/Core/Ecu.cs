@@ -16,7 +16,7 @@ public sealed record Frame(double T, double Rpm, double Tps, double AirGs, doubl
     double Vbat, double LoadMs, int EcuRpm, int FuelWord, bool Cut, bool Start, bool Cranking, double Pedal, double Brake,
     int Resets, string Vars, double Wide, double Net, int IdleTarget, double IdleValve,
     int[] Adc, double Iat, int DwellRaw, int PurgeRaw, string Track,
-    bool Kw, int[] Out) // Out: idle valve drive %, purge register, heater line (0 = on), injector test pulses, last mask, last pulse word
+    bool Kw, int[] Out, double LambdaVolt = double.NaN) // Out: idle valve drive %, purge register, heater line (0 = on), injector test pulses, last mask, last pulse word
 {
     /// <summary>One RAM byte from the tracker blocks, -1 when it is not known.</summary>
     public int Ram(int addr)

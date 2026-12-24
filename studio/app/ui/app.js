@@ -85,7 +85,7 @@ function table(){
   $('raw').parentElement.hidden=!map.scale;fitRows();info();trace()
 }
 // Fill the free height, but keep short tables looking like tables.
-function fitRows(){$('grid').style.setProperty('--rh',Math.max(23,Math.min(44,Math.floor(($('gridWrap').clientHeight-30)/V.R)))+'px')}
+function fitRows(){$('grid').style.setProperty('--rh',Math.max(23,Math.min(44,Math.floor(($('gridWrap').clientHeight-38)/V.R)))+'px')}
 // One outline around the whole selection, a light veil inside.
 function edge(td,q){const r=+td.dataset.r,c=+td.dataset.c,on=r>=q.a&&r<=q.b&&c>=q.c&&c<=q.d;td.classList.toggle('sel',on)
   td.style.boxShadow=on?[r===q.a&&'inset 0 2px',r===q.b&&'inset 0 -2px',c===q.c&&'inset 2px 0',c===q.d&&'inset -2px 0'].filter(Boolean).map(x=>x+' var(--sel)').concat('inset 0 0 0 99px var(--veil)').join(','):''}
@@ -208,15 +208,16 @@ $('gauges').replaceChildren(...G.map(([n,u])=>el('div',{className:'g'},el('span'
 const roll=[]
 let seen=-1,prevSource='none'
 function apply(s){
-  const fresh=s.seq!==seen;seen=s.seq;state=s;track(s);const f=s.frame,on=s.source!=='none'
+  const fresh=s.seq!==seen;seen=s.seq;state=s;track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
   document.querySelectorAll('.g b').forEach((b,i)=>{const v=f?G[i][2](f):null;b.textContent=typeof v==='number'&&Number.isFinite(v)?v.toFixed(G[i][3]):'—'})
-  $('engineOff').hidden=on;$('engineOn').hidden=!on
-  const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.error?'остановился':!on?'выключен':!f?'включается':f.cranking?'крутит стартер':f.rpm<1?'мотор стоит':f.start?'пуск':f.cut?'сброс газа, топливо выключено':'работает'
-  $('ecuNote').textContent=!on||!f?'':[f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
+  $('engineOff').hidden=on;$('engineOn').hidden=!on||car;carTick(s)
+  const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.error?'остановился':!on?'выключен':car&&s.car.stage!=='live'?'подключаюсь':!f?'включается':f.cranking?'крутит стартер':f.rpm<1?'мотор стоит':f.start?'пуск':f.cut?'сброс газа, топливо выключено':'работает'
+  $('ecuNote').textContent=!on||!f||car?'':[f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
   $('crank').disabled=!on||!f||f.rpm>400||f.cranking
-  $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on
+  $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car
   $('open').title=on?'Сначала выключите двигатель':''
   if(on!==(prevSource!=='none')){trail=[];roll.length=0;if(on)knobs(0,0);hint()}prevSource=s.source
+  for(const x of['engine','auto','diag']){const b=document.querySelector(`[data-page=${x}]`);b.disabled=car;b.title=car?'Пока работает только со стендом':''}$('hw').parentElement.hidden=car
   const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:'Проехать по всем режимам';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
   hardware(s.bench)
   if(s.error&&fresh)toast(s.error)
@@ -225,7 +226,7 @@ function apply(s){
   $('logInfo').textContent=s.recording?`Идёт запись, кадров: ${s.logCount}`:s.logCount?`Записано кадров: ${s.logCount}`:on?'Показаны последние 70 секунд. Начните запись, чтобы сохранить их в файл.':'Запустите двигатель в разделе «Настройка».'
   $('csv').hidden=!s.logCount;diagTick()
 }
-function hint(){$('hint').textContent=state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
+function hint(){$('hint').textContent=state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
 let frames=0,sound=null,wasDrive=false
 function knobs(p,l){$('pedal').value=p;$('load').value=l;$('pedalOut').textContent=Math.round(p)+'%';$('loadOut').textContent=Math.round(l)+' Н·м'}
 const volume=()=>+$('vol').value/100
@@ -233,7 +234,7 @@ function volLabel(){$('volOut').textContent=+$('vol').value?$('vol').value+'%':'
 $('vol').value=store.get('volume','35');$('vol').oninput=()=>{volLabel();hear()};volLabel()
 // Browsers allow audio only after a click, so the engine is built on the first "start" or volume change.
 function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext());sound.ctx.resume()}catch{sound=null}}
-async function loop(){try{apply(await api('state'));sound?.update(state.paused?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface()}else if(!$('log').hidden)await chart();else if(!$('auto').hidden)await auto();else if(!$('engine').hidden)engineView.update()}catch(e){sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
+async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface()}else if(!$('log').hidden)await chart();else if(!$('auto').hidden)await auto();else if(!$('engine').hidden)engineView.update()}catch(e){sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
 $('fwMode').value=store.get('fwMode','2400');$('fwMode').onchange=()=>store.set('fwMode',$('fwMode').value)
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value+'&baud='+$('fwMode').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
@@ -317,7 +318,7 @@ $('chart').onpointermove=e=>{cursor=e.offsetX};$('chart').onpointerleave=()=>cur
 $('rec').onclick=act(async()=>apply(await api('record?on='+!state.recording,{})))
 
 // ---- diagnostics live in diag.js
-let diagTick=()=>{},diagShown=()=>{},fileShown=()=>{}
+let carTick=()=>{},diagTick=()=>{},diagShown=()=>{},fileShown=()=>{},compareCar=async()=>{}
 
 // ---- reference: every table and constant in plain words
 function reference(){
