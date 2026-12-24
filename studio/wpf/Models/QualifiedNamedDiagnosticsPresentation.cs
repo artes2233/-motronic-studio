@@ -136,6 +136,12 @@ internal static class QualifiedNamedDiagnosticsPresentation
             else if (!string.Equals(observation.Unit, channel.Unit, StringComparison.Ordinal) ||
                 !double.IsFinite(observation.Value))
                 rows.Add(Missing(channel, "Единица или значение не соответствует контракту."));
+            // RPM and supply voltage are non-negative in the existing strip.
+            // Apply that constraint once, before *any* consumer sees the value;
+            // temperatures and the diagnostic angle remain signed.
+            else if (observation.Value < 0 &&
+                channel.Name is ("STATUS_MOTORDREHZAHL" or "STATUS_UBATT"))
+                rows.Add(Missing(channel, "Отрицательное значение не соответствует контракту канала."));
             else
                 rows.Add(new NamedDiagnosticRow(channel.Name, channel.Label,
                     observation.Value.ToString("R", CultureInfo.InvariantCulture) + " " + channel.DisplayUnit,

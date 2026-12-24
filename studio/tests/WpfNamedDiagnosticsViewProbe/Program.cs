@@ -234,9 +234,31 @@ Check(partialStrip.Count == 1 && partialStrip.ValueAt(0) == "0" &&
     partialStrip.ValueAt(6) == "—" && partialStrip.ValueAt(8) == "—", "real zero persists; absent and wrong-unit gauges clear");
 stripProvider.Publication = new(owner, Frame(owner, 12, new NamedDisplayObservation("STATUS_MOTORDREHZAHL", -1, "1/min"),
     new NamedDisplayObservation("STATUS_MOTORTEMPERATUR", -20, "Grad C"), new NamedDisplayObservation("STATUS_UBATT", -1, "V")));
-var coldStrip = NamedStripReadout.Project(stripWorkspace.Refresh());
+var coldShot = stripWorkspace.Refresh();
+var coldStrip = NamedStripReadout.Project(coldShot);
 Check(coldStrip.Count == 1 && coldStrip.ValueAt(0) == "—" && coldStrip.ValueAt(6) == "-20 °C" && coldStrip.ValueAt(8) == "—",
     "negative coolant is valid; impossible negative RPM and battery are not gauges");
+Check(coldShot.Diagnostics.DisplayedCount == 1 && coldShot.Diagnostics.Rows.Single(r => r.HasValue).Name == "STATUS_MOTORTEMPERATUR" &&
+    coldShot.Diagnostics.Rows.Where(r => r.Name is "STATUS_MOTORDREHZAHL" or "STATUS_UBATT")
+        .All(r => !r.HasValue && r.Observation is null && r.ValueText == "—"),
+    "diagnostics rejects exactly the same impossible values as the shared strip");
+Check(coldShot.History[^1].Identity == coldShot.Diagnostics.Identity &&
+    coldShot.History[^1].Values.Count == 1 && coldShot.History[^1].Values[0].Name == "STATUS_MOTORTEMPERATUR",
+    "same accepted history excludes rejected observations");
+using (var rejectedValueReport = System.Text.Json.JsonDocument.Parse(NamedDiagnosticReport.Create(coldShot, now)))
+{
+    var fields = rejectedValueReport.RootElement.GetProperty("measurements").EnumerateArray().ToArray();
+    Check(fields.Count(r => r.GetProperty("available").GetBoolean()) == 1 &&
+        fields.Where(r => r.GetProperty("name").GetString() is "STATUS_MOTORDREHZAHL" or "STATUS_UBATT")
+            .All(r => r.GetProperty("value").ValueKind == System.Text.Json.JsonValueKind.Null),
+        "report uses the same missing values as diagnostics and history");
+}
+// A signed diagnostic angle must not be rejected by the nonnegative-channel rule.
+var signedFrame = Frame(owner, 99, new NamedDisplayObservation("STATUS_ZUENDWINKEL", -6, "Grad KW"));
+var signedDisplay = QualifiedNamedDiagnosticsPresentation.Build(true,
+    new NamedSessionView(NamedSessionViewStatus.AcceptedNew, signedFrame));
+Check(signedDisplay.DisplayedCount == 1 && signedDisplay.Rows.Single(r => r.HasValue).ValueText == "-6 ° коленвала",
+    "signed diagnostic angle is preserved independently of nonnegative RPM and supply voltage");
 foreach (double invalid in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
 {
     bool refused = false;
