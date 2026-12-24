@@ -46,7 +46,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/file.js", () => Results.Bytes(Res.Bytes("ui/file.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/engine.js", () => Results.Bytes(Res.Bytes("ui/engine.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/style.css", () => Results.Bytes(Res.Bytes("ui/style.css"), "text/css; charset=utf-8"));
-        _app.MapGet("/api/catalog", () => Results.Bytes(Res.Bytes("maps.json"), "application/json"));
+        _app.MapGet("/api/catalog", () => Results.Bytes(_session.Catalog(), "application/json"));
         _app.MapGet("/api/cal", () => Ok(_session.Cal()));
         _app.MapGet("/api/state", () => Ok(_session.State()));
         _app.MapGet("/api/log", () => Ok(_session.Log()));
@@ -72,7 +72,7 @@ public sealed class Server : IAsyncDisposable
         {
             return Ok(_session.Open(await File(r), name));
         });
-        _app.MapPost("/api/other", async (HttpRequest r, string name) => Ok(Session.Other(await File(r), name)));
+        _app.MapPost("/api/other", async (HttpRequest r, string name) => Ok(_session.Other(await File(r), name)));
         _app.MapGet("/api/ports", () => Ok(ComPort.List()));
         _app.MapPost("/api/car/start", (string port, int baud) => Ok(_session.CarStart(port, baud)));
         _app.MapPost("/api/car/stop", () => Ok(_session.CarStop()));
@@ -88,7 +88,7 @@ public sealed class Server : IAsyncDisposable
         for (int n; (n = await r.Body.ReadAsync(chunk)) > 0;)
         {
             m.Write(chunk, 0, n);
-            if (m.Length > 2 * Firmware.Size) throw new InvalidOperationException("Файл слишком большой для прошивки 7951.");
+            if (m.Length > 65536) throw new InvalidOperationException("Файл больше 64 КБ, это не прошивка такого блока.");
         }
         return m.ToArray();
     }

@@ -1,0 +1,40 @@
+// Every supported ECU program: recognised by itself, all tables drawn, an edit saved with the right checksum, the layout guarded.
+const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('child_process'),path=require('path'),fs=require('fs'),assert=require('assert/strict'),shots=process.env.SHOTS,ok=t=>console.log('PASS',t)
+const root=path.join(__dirname,'../../..'),blocks=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/blocks.json')))
+const image=b=>fs.readFileSync(path.join(root,b.id==='7951'?'firmware/7951/7951.bin':`firmware/blocks/${b.id}.bin`)),bin=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer})
+const total=(d,s)=>d.subarray(s.a,s.b).reduce((x,y)=>x+y,0)&65535,stored=(d,s)=>s.hi?d.readUInt16BE(s.at):d.readUInt16LE(s.at)
+;(async()=>{
+ const srv=spawn('dotnet',[path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll')]),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
+ const b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
+ const toast=t=>p.waitForFunction(t=>document.getElementById('toast').textContent.includes(t),t),open=async(name,d)=>{await p.setInputFiles('#openFile',bin(name,d));await p.waitForFunction(n=>fileName.textContent===n,name)}
+ const save=async()=>{const[d]=await Promise.all([p.waitForEvent('download'),p.click('#save')]);return fs.readFileSync(await d.path())}
+ try{
+  await p.goto(url);await p.waitForSelector('#grid td')
+  for(const k of blocks.slice(1).concat(blocks[0])){
+    const src=image(k);await open(k.id+'.bin',src);await p.waitForFunction(id=>document.body.dataset.block===id,k.id)
+    // every table and constant is drawn with finite numbers and ordered axes
+    const bad=await p.evaluate(()=>{const out=[];for(const m of maps){pick(m);const t=[...document.querySelectorAll('#grid td')];if(t.length!==m.rows*m.cols||t.some(x=>!/\d/.test(x.textContent)||x.textContent.includes('NaN')))out.push(m.id+' '+m.title);if([...document.querySelectorAll('#grid th')].some(x=>/NaN|undefined/.test(x.textContent)))out.push('axis '+m.id)}return out})
+    assert.deepEqual(bad,[],k.id)
+    // breakpoints on the screen are the ones in the catalogue made from the same image
+    const axes=await p.evaluate(()=>maps.map(m=>m.axes.map(a=>a.raw.join())+'|'+m.axes.map(a=>a.var)));assert.deepEqual(axes,k.maps.map(m=>m.axes.map(a=>a.raw.join())+'|'+m.axes.map(a=>a.var)),k.id)
+    // edit the first fuel table, undo, redo, save: only the cell and the checksums change
+    await p.evaluate(()=>pick(maps[0]));if(shots&&['413','ms40_0','404'].includes(k.id))await p.screenshot({path:`${shots}/block_${k.id}.png`})
+    await p.click('[data-op=inc]');await p.waitForFunction(()=>fileEdits.textContent.includes('1'));const d=await save(),m=k.maps[0],diff=[];assert.equal(d.length,k.size)
+    for(let i=0;i<d.length;i++)if(d[i]!==src[i]&&!k.sums.some(s=>i===s.at||i===s.at+1))diff.push(i);assert.deepEqual(diff,[m.addr],k.id)
+    for(const s of k.sums)assert.equal(stored(d,s),total(d,s),k.id+' checksum')
+    await p.click('[data-page=file]');await p.waitForSelector('#cmpTable tr');const t=await p.locator('#cmpTable').innerText();assert(t.includes(m.title),t);assert((await p.locator('#cmpSum').innerText()).includes(k.maps[0].cols*k.maps[0].rows>1?'таблиц 1, констант 0':''),k.id)
+    await p.waitForFunction(t=>document.getElementById('passport').innerText.includes(t),k.title);if(shots&&k.id==='413')await p.screenshot({path:shots+'/block_file.png'})
+    await p.click('[data-page=tune]');await p.click('#undo');await p.waitForFunction(()=>!fileEdits.textContent)
+    const files=await p.evaluate(()=>[document.querySelector('[data-page=engine]').disabled,noBench.hidden]);assert.deepEqual(files,k.id==='7951'?[false,true]:[true,false],k.id)
+    console.log('PASS',k.id.padEnd(9),k.title,'-',k.maps.length,'maps, edit, checksum, comparison')
+  }
+  // a file of another ECU is not compared cell by cell, a moved table is refused, an unknown file too
+  await p.click('[data-page=file]');await p.setInputFiles('#cmpFile',bin('m3.bin',image(blocks.find(k=>k.id==='413m3'))));await toast('У них разные карты')
+  const k=blocks.find(k=>k.id==='413'),moved=Buffer.from(image(k));moved[k.maps[0].axes[0].at-1]++;await p.setInputFiles('#openFile',bin('moved.bin',moved));await toast('по другим адресам')
+  await p.setInputFiles('#openFile',bin('zero.bin',Buffer.alloc(65536)));await toast('пока не знает');assert.equal(await p.locator('#fileName').innerText(),'7951.bin');ok('foreign, moved and unknown files are refused, the project stays')
+  // 7951 edited in its last table (next to the map directory) opens again
+  const e=Buffer.from(image(blocks[0]));const last=blocks[0].maps.find(m=>m.id===99);e[last.addr]^=1;await open('last.bin',e);ok('7951 with an edited last table opens')
+  assert.deepEqual(errors,[])
+ }finally{await b.close();srv.kill()}
+ process.exit(0)
+})().catch(e=>{console.error('FAIL',e);process.exit(1)})

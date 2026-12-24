@@ -80,14 +80,14 @@
 </main>
 
 <main id="ref" class="page" hidden>
-  <div class="tools"><input id="refSearch" type="search" placeholder="Найти: пуск, лямбда, F0FC…" aria-label="Найти в справочнике"><select id="refProof" aria-label="Насколько проверено"><option value="">Всё</option><option value="bench">Проверено на стенде</option><option value="sister">По родственной прошивке</option><option value="xdf">По описанию XDF</option><option value="code">Выведено из кода</option></select><span id="refCount" class="muted"></span></div>
+  <div class="tools"><input id="refSearch" type="search" placeholder="Найти: пуск, лямбда, F0FC…" aria-label="Найти в справочнике"><select id="refProof" aria-label="Насколько проверено"><option value="">Всё</option></select><span id="refCount" class="muted"></span></div>
   <div class="refWrap"><table><thead><tr><th>Что это</th><th>Оси</th><th>Значения сейчас</th><th>Проверка и адрес</th></tr></thead><tbody id="refBody"></tbody></table></div>
 </main>
 
 <main id="file" class="page" hidden>
   <section><h2>Паспорт</h2><table id="passport"></table></section>
   <section><h2>Что отличается</h2>
-    <div class="tools"><label>Сравнить с <select id="cmpWith"><option value="orig">файлом, каким он был открыт</option><option value="stock">стоком 7951</option></select></label><button id="cmpOpen">Другой файл…</button><input id="cmpFile" type="file" accept=".bin,.BIN" hidden></div>
+    <div class="tools"><label>Сравнить с <select id="cmpWith"><option value="orig">файлом, каким он был открыт</option><option value="stock" id="cmpStock">стоком 7951</option></select></label><button id="cmpOpen">Другой файл…</button><input id="cmpFile" type="file" accept=".bin,.BIN" hidden></div>
     <p id="cmpSum"></p><table id="cmpTable"></table></section>
 </main>
 
@@ -103,6 +103,7 @@
 <aside class="side">
     <section class="engine" aria-label="Виртуальный двигатель">
       <div class="row"><h2>Двигатель</h2><span id="ecuState"></span></div>
+      <div id="noBench" hidden><p><b></b>: карты можно открыть, изменить, сравнить и сохранить.</p><p class="muted">Стенд, автонастройка и связь с машиной для этого блока ещё не готовы.</p></div>
       <div id="engineOff">
         <div class="seg" role="group" aria-label="Источник"><button data-src="bench" aria-pressed="true">Стенд</button><button data-src="car" aria-pressed="false">Машина</button></div>
         <div id="carOff" hidden>

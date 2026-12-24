@@ -14,8 +14,7 @@ function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clea
 const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
 
 // ---- firmware model
-const ORDER=[27,26,25,9,204,102,101,58,57,55,91,88,15,22,28,100]
-let maps=[],map,cal,orig,stockCal,calStart,state={},rawMode=false
+let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
 const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?src[o]|src[o+1]<<8:src[o]}
@@ -27,10 +26,12 @@ const AX={ // axis variable -> label, conversion, live value from the ECU's own 
   CD:{t:'Обороты, об/мин',f:x=>x*40},D2:{t:'Нагрузка, мс',f:x=>(x*.05).toFixed(1)},D0:{t:'Температура воздуха, °C',f:x=>Math.round(x*.75-48)},
   D4:{t:'Температура двигателя, °C',f:x=>Math.round(x*.75-48)},CB:{t:'Дроссель, %',f:x=>Math.round((x+3)/2)},D5:{t:'Напряжение, В',f:x=>(x*.0681).toFixed(1)},
   D3:{t:'Нагрузка без сглаживания, мс',f:x=>(x*.05).toFixed(1)},C9:{t:'Расход воздуха, кг/ч',f:x=>x*4},CF:{t:'Как быстро падают обороты, об/мин за секунду',f:x=>x*10},
+  // M3.3.1 and MS40
+  MAF5:{t:'Сигнал ДМРВ, В примерно',f:x=>(x*5/256).toFixed(2)},'+5':{t:'прибавить, В',f:x=>'+'+(x*5/256).toFixed(2)},M32:{t:'Обороты, об/мин',f:x=>x*32},
   D6:{t:'Циклов после первой вспышки',f:x=>x},D1:{t:'Время после горячего пуска, шагов',f:x=>x},CA:{t:'Потенциометр CO, шаг от середины',f:x=>x-128},'1C':{t:'Разница с целью, об/мин',f:x=>x*10},27:{t:'Напряжение датчика, В',f:x=>(x*5/255).toFixed(2)},
   // BMW's own DME31 scale for this input: the ECU board subtracts 1.9 V from the sensor before the ADC.
   MAF:{t:'Напряжение на датчике ДМРВ, В',f:x=>(1.899+x*4*.003175).toFixed(2)},'+':{t:'прибавить, В',f:x=>'+'+(x*4*.003175).toFixed(2)},'-':{t:'',f:()=>''}}
-const ax=a=>AX[a.var]||{t:'Переменная ЭБУ '+a.var,f:x=>x}
+const ax=a=>AX[a.var]||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
 let swapped=store.get('swap','')==='1'
 const shortUnit=a=>{const t=ax(a).t;return a.var==='CD'?'об/мин':t.includes(', ')?t.split(', ').pop():t}
@@ -43,9 +44,18 @@ function view(m){
 let V,sel={r0:0,c0:0,r1:0,c1:0}
 const range=()=>({a:Math.min(sel.r0,sel.r1),b:Math.max(sel.r0,sel.r1),c:Math.min(sel.c0,sel.c1),d:Math.max(sel.c0,sel.c1)})
 const changed=m=>{let n=0;for(let i=0;i<cells(m);i++)if(rd(cal,m,i)!==rd(orig,m,i))n++;return n}
-// Breakpoints live in the file in front of each table as steps: a point is 256 minus the steps from it to the end of the axis.
-const headLen=m=>m.id<100&&!m.const?m.axes.reduce((s,a)=>s+a.raw.length+2,0):0
-function readAxes(){for(const m of maps){if(!headLen(m))continue;let at=m.addr-calStart-headLen(m);for(const a of m.axes){let sum=0;for(let i=a.raw.length-1;i>=0;i--){sum+=cal[at+2+i];a.raw[i]=256-sum&255}at+=a.raw.length+2}}}
+// Bosch: breakpoints live in the file in front of each table as steps, a point is 256 minus the steps from it to the end of the axis.
+// Siemens: the axis is a separate list of plain numbers, often shared by several tables.
+const addrOf=m=>(m.addr+block.base).toString(16).toUpperCase(),noOf=m=>m.no??String(m.id)
+const axisBytes=m=>m.axes.filter(a=>a.at!==undefined).map(a=>a.enc?[a.at,a.raw.length*(a.enc==='word'?2:1)]:[a.at-2,a.raw.length+2])
+function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefined)continue;const o=a.at-calStart,n=a.raw.length
+  if(a.enc==='word')for(let i=0;i<n;i++)a.raw[i]=cal[o+2*i]|cal[o+2*i+1]<<8
+  else if(a.enc)for(let i=0;i<n;i++)a.raw[i]=cal[o+i]
+  else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
+/** Another ECU program: its own list of maps. */
+async function useBlock(id){if(block.id===id)return;const b=await api('catalog');block=b;maps=b.maps;map=null;openGroups.clear();store.set('block',id);document.body.dataset.block=id;$('cmpStock').textContent='образцом: '+b.ref
+  $('refProof').replaceChildren($('refProof').options[0],...Object.keys(PROOF).filter(p=>maps.some(m=>m.proof===p)).map(p=>el('option',{value:p,textContent:PROOF[p][0][0].toUpperCase()+PROOF[p][0].slice(1)})));$('refProof').value=''}
+async function openCal(c){await useBlock(c.block);takeCal(c);if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
 function takeCal(c){calStart=c.start;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
 
 // ---- list
@@ -54,7 +64,7 @@ function list(){
   const q=$('search').value.trim().toLowerCase(),box=$('mapList'),top=box.scrollTop,kids=[]
   const item=m=>{const n=changed(m),b=el('button',{className:'map'+(using(m)?' live':''),title:using(m)?'ЭБУ сейчас читает эту карту':'',onclick:()=>pick(m)},m.title);if(n)b.append(el('i',{textContent:n,title:'Изменено ячеек'}));if(m===map)b.setAttribute('aria-current','true');return b}
   if(live&&$('onlyLive').checked&&!q){const f=maps.filter(using);let g='';for(const m of[...f].sort((a,b)=>b.main-a.main||a.group.localeCompare(b.group))){const h=m.main?'Главные':m.group;if(h!==g)kids.push(el('h3',{textContent:g=h}));kids.push(item(m))}}
-  else if(q){const f=maps.filter(m=>(m.title+' '+m.group+' №'+m.id+' '+(m.addr+32768).toString(16)+' '+m.note).toLowerCase().includes(q));kids.push(...f.map(item));if(!f.length)kids.push(el('p',{className:'muted',textContent:'Ничего не нашлось.'}))}
+  else if(q){const f=maps.filter(m=>(m.title+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()+' '+m.note).toLowerCase().includes(q));kids.push(...f.map(item));if(!f.length)kids.push(el('p',{className:'muted',textContent:'Ничего не нашлось.'}))}
   else{
     let g='';for(const m of maps.filter(m=>m.main)){if(m.group!==g)kids.push(el('h3',{textContent:g=m.group}));kids.push(item(m))}
     for(const[head,isConst]of[['Остальные таблицы',false],['Константы',true]]){kids.push(el('h3',{textContent:head}))
@@ -63,12 +73,12 @@ function list(){
   }
   box.replaceChildren(...kids);box.scrollTop=top
 }
-function pick(m){map=m;V=view(m);sel={r0:0,c0:0,r1:0,c1:0};trail=[];if(!m.main)openGroups.add((m.const?'Константы':'Остальные таблицы')+m.group);store.set('map',m.id);list();table();surface();$('gridWrap').focus({preventScroll:true})}
+function pick(m){map=m;V=view(m);sel={r0:0,c0:0,r1:0,c1:0};trail=[];if(!m.main)openGroups.add((m.const?'Константы':'Остальные таблицы')+m.group);store.set('map-'+block.id,m.id);list();table();surface();$('gridWrap').focus({preventScroll:true})}
 
 // ---- table
 const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t))
 function heat(t){const p=document.documentElement.dataset.theme==='light'?[[170,208,242],[240,240,234],[246,172,150]]:[[27,82,128],[66,74,84],[150,56,34]];return`rgb(${t<.5?mix(p[0],p[1],t*2):mix(p[1],p[2],t*2-1)})`}
-const PROOF={bench:['проверено на стенде','Значение проверено на работающей прошивке 7951 на виртуальном стенде.'],sister:['по родственной прошивке','Название и формула взяты из описания Motronic M3.3.1 (M50 с VANOS), где та же таблица имеет такой же размер и оси. На нашем стенде не проверено.'],xdf:['по описанию XDF','Название и шкала взяты из описаний XDF, на стенде пока не проверены.'],code:['выведено из кода','Роль и единицы восстановлены по коду прошивки, на стенде не проверены. Меняйте с осторожностью.']}
+const PROOF={bench:['проверено на стенде','Значение проверено на работающей прошивке 7951 на виртуальном стенде.'],sister:['по описанию M3.3.1','Название и формула взяты из опубликованных описаний Motronic M3.3.1. На стенде не проверено.'],twin:['по аналогии с 7951','В списке этого блока на том же месте стоит таблица с теми же осями, что в 7951, часто с теми же числами. Название и единицы взяты оттуда, на этом блоке отдельно не проверялись.'],vm:['проверено на виртуальном ЭБУ блока','Таблицу изменили на виртуальном ЭБУ этого самого блока, и изменилось именно то, что говорит название.'],none:['назначение неизвестно','Известны только адрес, размер и оси. Числа показаны как есть.'],xdf:['по описанию XDF','Название и шкала взяты из описаний XDF, на стенде пока не проверены.'],code:['выведено из кода','Роль и единицы восстановлены по коду прошивки, на стенде не проверены. Меняйте с осторожностью.']}
 const UNIT={'×':'множитель, 1.00 = без изменений','°':'градусы, больше = искра раньше','° позже':'на сколько градусов позже искра','%':'проценты','% топлива':'сколько топлива добавить, %','мс':'миллисекунды','об/мин':'обороты в минуту','с':'секунды','° цикла':'градусы рабочего цикла, 720° = полный'}
 function table(){
   $('mapTitle').textContent=map.title;$('mapNote').textContent=map.note||'Точное назначение и единицы не подтверждены.'
@@ -94,7 +104,7 @@ function info(){
   const q=range(),n=(q.b-q.a+1)*(q.d-q.c+1),i=V.idx(sel.r1,sel.c1),v=rd(cal,map,i),o=rd(orig,map,i),s=scaleOf(map,i)
   const where=[V.row&&`${ax(V.row).t}: ${ax(V.row).f(V.rowRaw(sel.r1))}`,ax(V.col).t&&`${ax(V.col).t}: ${ax(V.col).f(V.col.raw[sel.c1])}`].filter(Boolean)
   $('cellInfo').replaceChildren(el('div',{className:'row'},el('h2',{textContent:n>1?`Выделено ячеек: ${n}`:'Ячейка'}),el('b',{textContent:`${show(map,v,i)} ${s.dec||s.unit!=='число ЭБУ'?s.unit:''}`})),
-    el('div',{className:'muted'},...where.flatMap(w=>[w,el('br')]),v!==o?`Было в файле: ${show(map,o,i)}`:'Как в файле',el('br'),`Адрес ${(map.addr+32768+i*step(map)).toString(16).toUpperCase()}, в файле хранится ${v}`))
+    el('div',{className:'muted'},...where.flatMap(w=>[w,el('br')]),v!==o?`Было в файле: ${show(map,o,i)}`:'Как в файле',el('br'),`Адрес ${(map.addr+block.base+i*step(map)).toString(16).toUpperCase()}, в файле хранится ${v}`))
 }
 
 // ---- edit
@@ -151,7 +161,7 @@ const liveVar=n=>{
   if(n==='1C'){const a=ram(0xAB),b=ram(0x465A);return a===null||b===null?null:Math.abs(a-b)}
   if(n==='MAF'){const lo=ram(0x8C),hi=ram(0x8D),m=maps.find(x=>x.id===100);if(lo===null||hi===null||!m)return null;const v=lo|hi<<8;let i=0;while(i<255&&rd(cal,m,i)<v)i++;return i}
   return/^[0-9A-F]{2}$/.test(n)?ram(parseInt(n,16)):null}
-const using=m=>!!live&&m.id<=100&&live.has(m.id)
+const using=m=>!!live&&live.has(m.id)
 // Tables that replace each other: exactly one of a row works at a time.
 const TURNS=[[28,31,25,27,26],[47,55,58,57],[90,91,88,89],[63,64,65],[81,79,80],[60,61],[10,11,12],[50,52],[77,78],[15,16,19],[17,18,20,21]]
 const instead=m=>{const t=TURNS.find(r=>r.includes(m.id));return t?maps.find(x=>x.id!==m.id&&t.includes(x.id)&&using(x)):null}
@@ -217,9 +227,9 @@ function apply(s){
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car
   $('open').title=on?'Сначала выключите двигатель':''
   if(on!==(prevSource!=='none')){trail=[];roll.length=0;if(on)knobs(0,0);hint()}prevSource=s.source
-  for(const x of['engine','auto','diag']){const b=document.querySelector(`[data-page=${x}]`);b.disabled=car;b.title=car?'Пока работает только со стендом':''}$('hw').parentElement.hidden=car
+  const files=!s.file.block.bench;for(const x of['engine','auto','diag','log']){const b=document.querySelector(`[data-page=${x}]`);b.disabled=files||car&&x!=='log';b.title=files?'Для этого блока пока работают только карты и файлы':b.disabled?'Пока работает только со стендом':''}$('hw').parentElement.hidden=car||files;$('noBench').hidden=!files;if(files){$('engineOff').hidden=true;$('noBench').querySelector('b').textContent=s.file.block.title}
   const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:tuneState.on&&tuneState.options.goal!=='tables'?'Проехать для настройки':'Проехать по всем режимам';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
-  hardware(s.bench);$('speedBox').hidden=car||(!on&&src()==='car');if(document.activeElement!==$('speed'))$('speed').value=String(s.bench.speed);$('speedOut').textContent=on&&s.bench.speed!==1&&!s.paused?'сейчас '+s.bench.reached.toFixed(1).replace('.',',')+'×':''
+  hardware(s.bench);$('speedBox').hidden=files||car||(!on&&src()==='car');if(document.activeElement!==$('speed'))$('speed').value=String(s.bench.speed);$('speedOut').textContent=on&&s.bench.speed!==1&&!s.paused?'сейчас '+s.bench.reached.toFixed(1).replace('.',',')+'×':''
   if(s.error&&fresh)toast(s.error)
   if(f&&fresh){roll.push(f);if(roll.length>900)roll.shift();if(map){const p=livePoint();if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[]}}
   $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on
@@ -354,10 +364,10 @@ function reference(){
   const span=a=>{const x=ax(a);return x.t?`${x.t}: ${x.f(a.raw[0])} … ${x.f(a.raw[a.raw.length-1])}`:''}
   for(const kind of[false,true])for(const group of[...new Set(maps.map(m=>m.group))])for(const m of maps){
     if(!!m.const!==kind||m.group!==group||only&&m.proof!==only)continue
-    if(q&&!(m.title+' '+m.note+' '+m.group+' №'+m.id+' '+(m.addr+32768).toString(16)).toLowerCase().includes(q))continue
+    if(q&&!(m.title+' '+m.note+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()).toLowerCase().includes(q))continue
     const head=(kind?'Константы: ':'')+group;if(head!==g)rows.push(el('tr',{className:'group'},el('th',{colSpan:4,textContent:g=head})))
     const V=[...Array(cells(m)).keys()].map(i=>+show(m,rd(cal,m,i),i)),lo=Math.min(...V),hi=Math.max(...V),s=scaleOf(m),b=el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}})
-    rows.push(el('tr',{},el('td',{},b,el('div',{className:'muted',textContent:m.note})),el('td',{},...m.axes.map(span).filter(Boolean).flatMap(t=>[t,el('br')])),el('td',{textContent:`${lo===hi?lo.toFixed(s.dec):lo.toFixed(s.dec)+' … '+hi.toFixed(s.dec)} ${s.unit}`}),el('td',{},el('span',{className:'proof '+m.proof,textContent:PROOF[m.proof][0],title:PROOF[m.proof][1]}),el('div',{className:'muted',textContent:`${m.const?'':'№'+m.id+', '}${(m.addr+32768).toString(16).toUpperCase()}`}))))
+    rows.push(el('tr',{},el('td',{},b,el('div',{className:'muted',textContent:m.note})),el('td',{},...m.axes.map(span).filter(Boolean).flatMap(t=>[t,el('br')])),el('td',{textContent:`${lo===hi?lo.toFixed(s.dec):lo.toFixed(s.dec)+' … '+hi.toFixed(s.dec)} ${s.unit}`}),el('td',{},el('span',{className:'proof '+m.proof,textContent:PROOF[m.proof][0],title:PROOF[m.proof][1]}),el('div',{className:'muted',textContent:`${m.const?'':'№'+noOf(m)+', '}${addrOf(m)}`}))))
   }
   $('refBody').replaceChildren(...rows);$('refCount').textContent=`Показано: ${rows.filter(r=>r.className!=='group').length} из ${maps.length}`
 }
@@ -373,9 +383,9 @@ $('open').onclick=()=>$('openFile').click()
 $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if($('fileEdits').textContent&&!confirmOpen(f))return;await load(f)})
 let pendingOpen=null
 function confirmOpen(f){if(pendingOpen===f.name){pendingOpen=null;return true}pendingOpen=f.name;toast('Есть несохранённые правки. Чтобы заменить их, выберите тот же файл ещё раз.');return false}
-async function load(f){if(f.size>65536)throw Error('Это не прошивка 7951: файл слишком большой.');takeCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));toast('Открыто: '+f.name)}
-$('save').onclick=()=>{el('a',{href:'/api/save?k='+KEY,download:''}).click();toast('Файл 32 КБ с пересчитанной контрольной суммой сохранён в «Загрузки».')}
+async function load(f){if(f.size>65536)throw Error('Файл больше 64 КБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(!$('ref').hidden)reference();if(!$('file').hidden)fileShown();else if(document.querySelector('[data-page][aria-current]').dataset.page!=='tune'&&$('ref').hidden)go('tune');toast(`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}.`)}
+$('save').onclick=()=>{el('a',{href:'/api/save?k='+KEY,download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой сохранён в «Загрузки».`)}
 $('csv').href='/api/log.csv?k='+KEY
 addEventListener('resize',()=>{if(map){fitRows();trace();surface()}})
 theme(store.get('theme','dark'))
-act(async()=>{maps=await api('catalog');maps.sort((a,b)=>(ORDER.indexOf(a.id)+1||999)-(ORDER.indexOf(b.id)+1||999)||a.id-b.id);takeCal(await api('cal'));pick(maps.find(m=>m.id==store.get('map','27'))||maps[0]);hint();loop()})()
+act(async()=>{await openCal(await api('cal'));hint();loop()})()

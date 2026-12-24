@@ -2,7 +2,7 @@ name: Motronic Studio (app)
 on:
   push:
     branches: [feat/studio-app]
-    paths: ['studio/app/**', 'tools/worker12/**', 'firmware/7951/**', '.github/workflows/motronic-app.yml']
+    paths: ['studio/app/**', 'tools/worker12/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-app.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
-          foreach ($t in 'ui', 'file', 'tracker', 'tune', 'diag') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($t in 'ui', 'file', 'blocks', 'tracker', 'tune', 'diag') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
       - name: Zero Cal R3 and the map tracker against the running code
         run: |
           $worker = (Resolve-Path tools/worker12/worker.exe).Path

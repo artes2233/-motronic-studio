@@ -1,42 +1,47 @@
 'use strict';(()=>{
 // Passport of the opened image and a comparison table by table, as in DME Analyzer and DME Toolbox.
 let other=null
-const target=()=>({orig:['открытого файла',orig],stock:['стока 7951',stockCal],other:[other?.name,other?.cal]})[$('cmpWith').value]
+const target=()=>({orig:['открытого файла',orig],stock:['образца',stockCal],other:[other?.name,other?.cal]})[$('cmpWith').value]
 const cellsOf=(d,m)=>[...Array(cells(m)).keys()].map(i=>rd(d,m,i))
 /** Values, breakpoints and everything the catalogue does not know, each counted once. */
 function compare(a,b){
   const seen=new Uint8Array(a.length),rows=[]
-  for(const m of[...maps].sort((x,y)=>(x.id>100)-(y.id>100)||x.id-y.id)){
-    const o=m.addr-calStart,h=headLen(m),size=cells(m)*step(m);let bytes=0,axes=false
-    for(let i=o-h;i<o+size;i++){if(a[i]!==b[i]){if(i<o)axes=true;if(!seen[i])bytes++}seen[i]=1}
+  for(const m of[...maps].sort((x,y)=>!!x.const-!!y.const||x.id-y.id)){
+    let bytes=0,axes=false;const look=(at,n,ax)=>{for(let i=at-calStart,e=i+n;i<e;i++){if(a[i]!==b[i]){if(ax)axes=true;if(!seen[i])bytes++}seen[i]=1}}
+    for(const[at,n]of axisBytes(m))look(at,n,true)
+    look(m.addr,cells(m)*step(m),false)
     if(!bytes)continue
     const A=cellsOf(a,m),B=cellsOf(b,m),D=A.map((v,i)=>[+show(m,v,i)-+show(m,B[i],i),i]).filter((x,i)=>A[i]!==B[i]),top=D.reduce((x,y)=>Math.abs(y[0])>Math.abs(x[0])?y:x,[0,0])
     rows.push({m,n:D.length,axes,mean:D.length?D.reduce((s,x)=>s+x[0],0)/D.length:0,top,A,B})
   }
+  for(const s of block.sums)for(const k of[0,1])if(s.at+k>=calStart&&s.at+k-calStart<a.length)seen[s.at+k-calStart]=1 // checksums are recalculated on saving
   let rest=0;for(let i=0;i<a.length;i++)if(!seen[i]&&a[i]!==b[i])rest++
   return{rows,rest}
 }
 const sign=(v,d)=>(v>0?'+':'')+v.toFixed(d)
 async function take(m,from){ // a table together with its breakpoints, in pieces the ECU link accepts
-  const a=m.addr-calStart-headLen(m),b=m.addr-calStart+cells(m)*step(m)
-  for(let i=a;i<b;i+=512){const j=Math.min(b,i+512),x=cal.slice(i,j),y=from.slice(i,j);if(x.some((v,k)=>v!==y[k]))takeCal(await api('write',{addr:calStart+i,expected:hex(x),next:hex(y)}))}
+  const parts=[...axisBytes(m),[m.addr,cells(m)*step(m)]].sort((x,y)=>x[0]-y[0]),runs=[]
+  for(const[at,n]of parts){const l=runs[runs.length-1];if(l&&l[0]+l[1]===at)l[1]+=n;else runs.push([at,n])} // an axis right in front of its table goes in the same step
+  for(const[at,n]of runs)for(let i=at-calStart,b=i+n;i<b;i+=512){const j=Math.min(b,i+512),x=cal.slice(i,j),y=from.slice(i,j);if(x.some((v,k)=>v!==y[k]))takeCal(await api('write',{addr:calStart+i,expected:hex(x),next:hex(y)}))}
   toast('Взято из '+target()[0]+': '+m.title)
 }
 function compared(){
-  const[name,b]=target(),{rows,rest}=compare(cal,b),kinds=rows.filter(r=>!r.m.const&&r.m.id<=100).length
+  const[name,b]=target(),{rows,rest}=compare(cal,b),kinds=rows.filter(r=>r.m.rows*r.m.cols>1).length
   $('cmpSum').textContent=rows.length||rest?`Отличий от ${name}: таблиц ${kinds}, констант ${rows.length-kinds}${rest?`, байт с неизвестным назначением ${rest}`:''}${other&&$('cmpWith').value==='other'&&other.passport.code?`. Код программы там не стоковый: ${other.passport.code} байт`:''}.`:`Калибровки такие же, как у ${name}.`
   $('cmpTable').replaceChildren(...rows.length?[el('tr',{},...['Карта','Ячеек','В среднем','Сильнее всего: там → здесь',''].map((t,i)=>el('th',{textContent:t,className:i>0&&i<4?'n':''}))),...rows.map(({m,n,axes,mean,top,A,B})=>{
     const s=scaleOf(m,top[1]),one=cells(m)===1,d=Math.max(s.dec,1)
     return el('tr',{},el('td',{},el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}}),...axes?[el('div',{className:'warnText',textContent:n?'Отличаются и точки осей':'Отличаются только точки осей'})]:[]),el('td',{className:'n',textContent:one||!n?'':n}),el('td',{className:'n',textContent:one||!n?'':sign(mean,d)+' '+s.unit}),el('td',{className:'n',textContent:n?`${show(m,B[top[1]],top[1])} → ${show(m,A[top[1]],top[1])} ${s.unit}`:''}),el('td',{},el('button',{textContent:'Взять оттуда',title:'Заменить эту карту значениями из '+name,onclick:act(()=>take(m,b))})))})]:[])
 }
 async function passport(){
-  const x=await api('passport'),ok=x.sumStored===x.sumReal
-  $('passport').replaceChildren(...[['Файл',state.file?.name||''],['Блок Bosch',x.hw],['Программа Bosch',x.sw],['База BMW',x.bmw],['Номер ZB',x.zb||'—'],['Номер TYP',x.typ||'—'],['Номер программы BMW',x.swNr||'—'],['AM-код',x.am||'—'],['VIN',x.vin&&x.vin!=='WBA0000000AA00000'?x.vin:'не вписан'],['Номер дилера',x.dealer||'—'],['Поправка CO',x.co===null?'нет':String(x.co)],
-    ['Контрольная сумма',ok?x.sumReal+', сходится':`в файле ${x.sumStored}, по содержимому ${x.sumReal}. При сохранении программа её исправит`],['Код программы',x.code?`отличается от стока: ${x.code} байт`:'стоковый 7951']].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok?'good':'warnText':''}))))
+  const x=await api('passport'),ok=!x.sumsBad,sum=!ok?x.sums>1?`не сходится: ${x.sumsBad} из ${x.sums}. При сохранении программа исправит`:`в файле ${x.sumStored}, по содержимому ${x.sumReal}. При сохранении программа её исправит`:x.sums>1?`все ${x.sums} сходятся`:x.sumReal+', сходится'
+  const code=x.code===null?'не сравнивается: заводского образца этой программы нет':!x.code?`стоковый ${block.id==='7951'?'7951':x.program}`:`отличается от образца: ${x.code} байт`
+  $('passport').replaceChildren(...[['Файл',state.file?.name||''],['Блок',x.block+', '+x.engine],['Программа',x.program],...x.hw?[['Номер Bosch',x.hw],['Программа Bosch',x.sw],['База BMW',x.bmw]]:[],...x.full?[['Номер ZB',x.zb||'—'],['Номер TYP',x.typ||'—'],['Номер программы BMW',x.swNr||'—'],['AM-код',x.am||'—']]:[],
+    ...x.full||x.vin?[['VIN',x.vin&&x.vin!=='WBA0000000AA00000'?x.vin:'не вписан']]:[],...x.full?[['Номер дилера',x.dealer||'—'],['Поправка CO',x.co===null?'нет':String(x.co)]]:[],
+    ['Контрольная сумма',sum],['Код программы',code]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok?'good':'warnText':''}))))
 }
-fileShown=()=>{compared();act(passport)()}
-function compareWith(r,name,label){other={name,cal:bytes(r.data),passport:r.passport};let o=$('cmpWith').querySelector('[value=other]');if(!o)$('cmpWith').append(o=el('option',{value:'other'}));o.textContent=label;$('cmpWith').value='other';compared()}
+fileShown=()=>{if(other&&other.block!==block.id){other=null;$('cmpWith').querySelector('[value=other]').remove();$('cmpWith').value='orig'}compared();act(passport)()}
+function compareWith(r,name,label){other={name,block:block.id,cal:bytes(r.data),passport:r.passport};let o=$('cmpWith').querySelector('[value=other]');if(!o)$('cmpWith').append(o=el('option',{value:'other'}));o.textContent=label;$('cmpWith').value='other';compared()}
 compareCar=async()=>{const r=await api('car/cal');go('file');compareWith(r,'ЭБУ в машине','ЭБУ в машине')}
 $('cmpWith').onchange=compared;$('cmpOpen').onclick=()=>$('cmpFile').click()
-$('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>65536)throw Error('Это не прошивка 7951: файл слишком большой.');compareWith(await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true),'файла '+f.name,'файлом '+f.name)})
+$('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>65536)throw Error('Файл больше 64 КБ, это не прошивка такого блока.');compareWith(await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true),'файла '+f.name,'файлом '+f.name)})
 })()

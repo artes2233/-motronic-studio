@@ -36,7 +36,7 @@ public sealed class Session : IDisposable
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count,
-                file = new { name = _fw.Name, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock }
+                file = new { name = _fw.Name, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench } }
             };
     }
 
@@ -45,19 +45,23 @@ public sealed class Session : IDisposable
         lock (_gate)
             return new
             {
-                start = Firmware.CalStart, revision = _fw.Revision, name = _fw.Name,
-                data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(Firmware.StockCal())
+                block = _fw.Block.Id, start = _fw.Block.Start, revision = _fw.Revision, name = _fw.Name,
+                data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal())
             };
     }
 
     public object Passport() { lock (_gate) return _fw.Passport(); }
     /// <summary>Another file, only to look at: nothing in the project changes.</summary>
-    public static object Other(byte[] file, string name)
+    public object Other(byte[] file, string name)
     {
-        var d = Firmware.Check(file);
-        return new { name, data = Convert.ToHexString(d[Firmware.CalStart..Firmware.CalEnd]), passport = Firmware.Passport(d) };
+        var (k, d) = Block.Detect(file);
+        lock (_gate)
+            if (k != _fw.Block) throw new InvalidOperationException($"Это {k.Title}, а открыт {_fw.Block.Title}. У них разные карты, сравнивать их ячейка к ячейке нельзя.");
+        return new { name, data = Convert.ToHexString(d[k.Start..k.End]), passport = Firmware.Passport(k, d) };
     }
+    public byte[] Catalog() { lock (_gate) return _fw.Block.Json; }
 
+    private void NeedBench() { if (!_fw.Block.Bench) throw new InvalidOperationException($"Для {_fw.Block.Title} пока работают только карты и файлы: стенд и связь с машиной ещё не готовы."); }
     /// <param name="baud">0: stock 7951, the tracker reads the emulator directly. 2400 or 14400: Zero Cal R3, everything over the K-line.</param>
     public void StartVirtual(double coolant, int baud = 0, bool crank = true)
     {
@@ -65,6 +69,7 @@ public sealed class Session : IDisposable
         {
             if (_ecu != null) throw new InvalidOperationException("ЭБУ уже подключён.");
             if (_car != null) throw new InvalidOperationException("Сначала отключитесь от машины.");
+            NeedBench();
             _error = ""; _last = null; _paused = false; _diagOpen = false;
             if (baud is not (0 or 2400 or 14400)) throw new InvalidOperationException("Скорость K-Line: 2400 или 14400.");
             var ecu = new VirtualEcu(baud == 0 ? _fw.Export() : _fw.ExportZeroCal(baud)) { OnFrame = Lived };
@@ -98,6 +103,7 @@ public sealed class Session : IDisposable
         {
             if (_ecu != null) throw new InvalidOperationException("Сначала выключите двигатель на стенде.");
             if (_car != null) throw new InvalidOperationException("Подключение уже открыто.");
+            NeedBench();
             _error = ""; _last = null; _diagOpen = false;
             _car = new CarEcu(port, baud, Heard);
             _seq++;
@@ -285,6 +291,7 @@ public sealed class Session : IDisposable
         lock (_gate)
         {
             if (_ecu != null) throw new InvalidOperationException("Сначала остановите ЭБУ, затем откройте файл.");
+            if (_car != null && Block.Detect(file).Block != _fw.Block) throw new InvalidOperationException("Это прошивка другого блока. Сначала отключитесь от машины.");
             _fw.Load(file, name); _tune = null; _seq++;
             return Cal();
         }
