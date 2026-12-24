@@ -49,6 +49,7 @@
       <div id="engineOn" hidden>
         <label>Педаль газа <output id="pedalOut">0%</output><input id="pedal" type="range" min="0" max="100" value="0"></label>
         <label>Нагрузка на колёса <output id="loadOut">0 Н·м</output><input id="load" type="range" min="0" max="180" value="0"></label>
+        <label>Громкость звука <output id="volOut"></output><input id="vol" type="range" min="0" max="100" value="35"></label>
         <div class="row"><button id="crank">Завести</button><button id="stop">Выключить</button></div>
         <p id="ecuNote" class="muted"></p>
       </div>
@@ -71,5 +72,5 @@
 
 <footer id="gauges" aria-label="Приборы"></footer>
 <div id="toast" role="status"></div>
-<script src="/app.js"></script>
+<script src="/sound.js"></script><script src="/app.js"></script>
 </body></html>

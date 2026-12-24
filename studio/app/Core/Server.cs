@@ -38,6 +38,7 @@ public sealed class Server : IAsyncDisposable
             return Results.Content(Encoding.UTF8.GetString(Res.Bytes("ui/index.html")).Replace("%KEY%", _key), "text/html; charset=utf-8");
         });
         _app.MapGet("/app.js", () => Results.Bytes(Res.Bytes("ui/app.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/sound.js", () => Results.Bytes(Res.Bytes("ui/sound.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/style.css", () => Results.Bytes(Res.Bytes("ui/style.css"), "text/css; charset=utf-8"));
         _app.MapGet("/api/catalog", () => Results.Bytes(Res.Bytes("maps.json"), "application/json"));
         _app.MapGet("/api/cal", () => Ok(_session.Cal()));

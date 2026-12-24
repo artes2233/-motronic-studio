@@ -24,6 +24,11 @@ const shots=process.env.SHOTS
   await wait(3000);const idle=await gauge(0);assert(idle>650&&idle<1000,'idle '+idle);ok('idle '+idle+' rpm')
   await slide('pedal',15);await slide('load',50);await wait(9000);const ign0=await gauge(3),rpm0=await gauge(0);await shot('ignition')
   assert.equal(await p.evaluate(()=>state.frame.ecuRpm>0&&Math.abs(state.frame.ecuRpm-state.frame.rpm)<80),true);ok('ECU and engine agree on speed')
+  // sound: firing frequency of a straight six is rpm/20; silent when stopped or muted, muffled on fuel cut
+  const snd=await p.evaluate(async()=>{const run=async(f,v=.5)=>{const c=new OfflineAudioContext(1,48000*2,48000),s=new EngineSound(c);s.update(f,v);const d=(await c.startRendering()).getChannelData(0).slice(48000);let e=0,pk=0;for(const x of d){e+=x*x;pk=Math.max(pk,Math.abs(x))}
+     const amp=hz=>{let a=0,b=0;for(let i=0;i<d.length;i++){a+=d[i]*Math.cos(2*Math.PI*hz*i/48000);b+=d[i]*Math.sin(2*Math.PI*hz*i/48000)}return Math.hypot(a,b)};let best=0,bv=0;for(let h=90;h<=210;h++){const x=amp(h);if(x>bv){bv=x;best=h}}return{rms:Math.sqrt(e/d.length),pk,best}}
+    const on={rpm:3000,tps:40,nm:150,cut:false,cranking:false};return{run:await run(on),cut:await run({...on,cut:true,nm:0}),off:await run(null),mute:await run(on,0),live:sound&&sound.on}})
+  assert.equal(snd.run.best,150);assert(snd.run.pk<1&&snd.run.rms>.02);assert(snd.cut.rms<snd.run.rms*.7);assert(snd.off.rms<1e-4&&snd.mute.rms<1e-4);assert.equal(snd.live,true);ok(`sound: ${snd.run.best} Hz at 3000 rpm, quieter on fuel cut, silent when stopped`)
   // edit whole spark table by 4 units = 3 degrees, on the running ECU
   await p.focus('#gridWrap');await p.keyboard.press('Control+a');for(let i=0;i<4;i++)await p.keyboard.press('+');await wait(5000)
   const d=await gauge(3)-ign0;assert(Math.abs(d-3)<1.6,'spark moved '+d);ok(`spark table +3.0° moved the engine by ${d.toFixed(2)}° (${rpm0} -> ${await gauge(0)} rpm)`)

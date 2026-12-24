@@ -120,6 +120,8 @@ struct M50B25CoupledPlant {
     double tpsPct = 0.0;
     double iacPct = 30.0;
     double iacIntegral = 0.0;
+    double lastRpm = 0.0;
+    double runSeconds = 0.0;
     double ignDeg = NAN;
     double residualJ = 0.0;
     double secondsSinceFuel = 0.0;
@@ -162,10 +164,14 @@ struct M50B25CoupledPlant {
         tpsPct += (pedalPct - tpsPct) * min(1.0, dt * 14.0);
         // Idle valve is still a bench regulator, not the ECU's HSO2/HSO3 output.
         if (pedalPct < 2.0 && rpm > 300.0) {
-            double err = clamp_d(780.0 - rpm, -400.0, 400.0);
-            iacIntegral = clamp_d(iacIntegral + err * 0.010 * dt, -14.0, 40.0);
-            iacPct += (clamp_d(24.0 + iacIntegral + err * 0.035, 8.0, 90.0) - iacPct) * min(1.0, dt * 6.0);
+            double err = clamp_d(780.0 - rpm, -150.0, 400.0);
+            // No wind-up on overrun; a falling engine is caught early (dashpot), not after it is starved.
+            if (rpm < 1000.0) iacIntegral = clamp_d(iacIntegral + err * 0.010 * dt, -10.0, 40.0);
+            double falling = clamp_d((lastRpm - rpm) / dt, 0.0, 900.0);
+            double dashpot = rpm < 1500.0 ? 0.022 * falling : 0.0;
+            iacPct += (clamp_d(24.0 + iacIntegral + err * 0.035 + dashpot, 12.0, 90.0) - iacPct) * min(1.0, dt * 8.0);
         } else iacPct += (30.0 - iacPct) * min(1.0, dt * 3.0);
+        lastRpm = rpm;
 
         if (rpm < 20.0 && starterNm < 1.0 && !cranking) {
             rpm = airGs = fuelGs = afr = torqueNm = residualJ = 0.0;
@@ -192,6 +198,9 @@ struct M50B25CoupledPlant {
         // Cold fuel does not all evaporate. Illustrative fraction, 1.0 for a warm engine.
         double cold = clamp_d(80.0 - ectC, 0.0, 110.0);
         double vapCrank = exp(-cold / 46.0), vapRun = 1.0 - 0.0018 * cold;
+        // Cold intake walls hold fuel back for the first half-minute; the stock after-start maps expect it.
+        runSeconds = rpm > 300.0 ? runSeconds + dt : 0.0;
+        vapRun -= 0.5 * pow(cold / 90.0, 3.0) * exp(-runSeconds / 25.0);
         double runShare = now.startMode() ? 0.15 * clamp_d((rpm - 350.0) / 450.0, 0.0, 1.0) : 1.0;
         double vapourGs = fuelGs * (vapCrank + (vapRun - vapCrank) * runShare);
         afr = vapourGs > 1e-4 ? airGs / vapourGs : 0.0;
@@ -205,7 +214,7 @@ struct M50B25CoupledPlant {
         double sparkEff = sparkUsable ? clamp_d(1.0 - miss * miss, 0.0, 1.0) : 0.0;
         // Combustible window; torque peaks slightly rich, falls quickly when lean.
         double lambda = afr / Stoich;
-        double mixEff = (afr < 8.0 || afr > 21.0) ? 0.0
+        double mixEff = (afr < 6.6 || afr > 21.0) ? 0.0
             : lambda < 1.0 ? clamp_d(1.0 + 0.45 * (1.0 - lambda) - 2.2 * pow(1.0 - lambda, 2.0), 0.0, 1.05)
             : clamp_d(1.0 - 1.6 * pow(lambda - 1.0, 1.5), 0.0, 1.0);
 

@@ -184,11 +184,16 @@ function apply(s){
   $('csv').hidden=!s.logCount
 }
 function hint(){$('hint').textContent=state.source==='virtual'?'Двигатель работает: каждая правка сразу записывается в ЭБУ и проверяется чтением. Кольцо показывает, где он сейчас на карте.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
-let frames=0
-async function loop(){try{apply(await api('state'));if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface()}else if(!$('log').hidden)await chart()}catch(e){$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
-$('start').onclick=act(async()=>{$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value,{}))}finally{$('start').disabled=false}})
+let frames=0,sound=null
+const volume=()=>+$('vol').value/100
+function volLabel(){$('volOut').textContent=+$('vol').value?$('vol').value+'%':'выключен';store.set('volume',$('vol').value)}
+$('vol').value=store.get('volume','35');$('vol').oninput=()=>{volLabel();hear()};volLabel()
+// Browsers allow audio only after a click, so the engine is built on the first "start" or volume change.
+function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext());sound.ctx.resume()}catch{sound=null}}
+async function loop(){try{apply(await api('state'));sound?.update(state.paused?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface()}else if(!$('log').hidden)await chart()}catch(e){sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
+$('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
-$('crank').onclick=act(()=>api('control',{what:'start',value:1}))
+$('crank').onclick=act(()=>{hear();return api('control',{what:'start',value:1})})
 const slider=(id,out,unit)=>{let busy=false,want=null;const send=async()=>{if(busy||want===null)return;busy=true;const v=want;want=null;try{await api('control',{what:id,value:v})}catch(e){toast(e.message)}busy=false;send()};$(id).oninput=e=>{$(out).textContent=e.target.value+unit;want=+e.target.value;send()}}
 slider('pedal','pedalOut','%');slider('load','loadOut',' Н·м')
 
