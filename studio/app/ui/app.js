@@ -28,7 +28,8 @@ const AX={ // axis variable -> label, conversion, live value from the ECU's own 
   D4:{t:'Температура двигателя, °C',f:x=>Math.round(x*.75-48)},CB:{t:'Дроссель, %',f:x=>Math.round((x+3)/2)},D5:{t:'Напряжение, В',f:x=>(x*.0681).toFixed(1)},
   D3:{t:'Нагрузка без сглаживания, мс',f:x=>(x*.05).toFixed(1)},C9:{t:'Расход воздуха, кг/ч',f:x=>x*4},CF:{t:'Как быстро падают обороты, об/мин за секунду',f:x=>x*10},
   D6:{t:'Циклов после первой вспышки',f:x=>x},D1:{t:'Время после горячего пуска, шагов',f:x=>x},CA:{t:'Потенциометр CO, шаг от середины',f:x=>x-128},'1C':{t:'Разница с целью, об/мин',f:x=>x*10},27:{t:'Напряжение датчика, В',f:x=>(x*5/255).toFixed(2)},
-  MAF:{t:'Напряжение ДМРВ, В',f:x=>(x*5/256).toFixed(2)},'+':{t:'прибавить, В',f:x=>'+'+(x*5/256).toFixed(2)},'-':{t:'',f:()=>''}}
+  // BMW's own DME31 scale for this input: the ECU board subtracts 1.9 V from the sensor before the ADC.
+  MAF:{t:'Напряжение на датчике ДМРВ, В',f:x=>(1.899+x*4*.003175).toFixed(2)},'+':{t:'прибавить, В',f:x=>'+'+(x*4*.003175).toFixed(2)},'-':{t:'',f:()=>''}}
 const ax=a=>AX[a.var]||{t:'Переменная ЭБУ '+a.var,f:x=>x}
 // Speed always runs left to right and load bottom to top, as people read an engine map.
 function view(m){
@@ -232,7 +233,7 @@ $('aGo').onclick=act(async()=>{
   await auto()})
 $('aApply').onclick=act(async()=>{takeCal(await api('tune/apply',{}));toast('Правки записаны в карты. Отменить можно одной кнопкой «Вернуть как было».');await auto()})
 $('aRevert').onclick=act(async()=>{takeCal(await api('tune/revert',{}));await auto()})
-document.querySelectorAll('[data-where]').forEach(b=>b.onclick=act(async()=>{takeCal(await api('tune/common?where='+b.dataset.where,{}));toast('Общая поправка записана, топливные карты возвращены к началу. Проедьте режимы ещё раз.');await auto()}))
+document.querySelectorAll('[data-where]').forEach(b=>b.onclick=act(async()=>{takeCal(await api('tune/common?where='+b.dataset.where,{}));toast(b.dataset.where==='injectors'?'Константа записана. Осторожно: вместе с ней изменилась нагрузка, и угол зажигания на полном газе станет раньше. Проверьте карты угла до езды.':'Общая поправка записана, топливные карты возвращены к началу. Проедьте режимы ещё раз.');await auto()}))
 async function auto(){
   const t=tuneState=await api('tune'),lock=!!t.on,m=maps.find(x=>x.id===tab),v=view(m),T=t.tables?.find(x=>x.id===tab),sg=x=>(x>0?'+':'')+x.toFixed(0).replace('-','−')
   if(t.changed!==undefined&&t.options.auto&&t.on&&frames++%6===0)takeCal(await api('cal'))
