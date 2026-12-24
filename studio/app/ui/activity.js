@@ -1,6 +1,6 @@
 // Which tables the 7951 code is using right now, decided only from RAM that a Zero Cal R3 client can read over the K-line.
 // Every rule is a branch of the factory code. tests/activity.cjs compares them with the tables the running firmware really reads.
-const TRACK_BLOCKS=[[0xB6,32],[0x9E,17],[0x4006,2],[0x448F,13],[0x4640,3],[0x465A,2],[0x8C,2]]
+const TRACK_BLOCKS=[[0xB6,32],[0x9E,17],[0x4006,2],[0x448F,13],[0x4640,3],[0x465A,2],[0x8C,2],[0x44DE,14],[0x4114,2]]
 const trackRam=(()=>{const at=new Map;let o=0;for(const[a,n]of TRACK_BLOCKS)for(let i=0;i<n;i++)at.set(a+i,o++);return{size:o,
   reader:hex=>a=>{const i=at.get(a);if(i===undefined)return null;const t=hex.slice(i*2,i*2+2);return/^[0-9a-f]{2}$/i.test(t)?parseInt(t,16):null}}})()
 // Returns null until all the needed cells are known, otherwise a Set of table ids.

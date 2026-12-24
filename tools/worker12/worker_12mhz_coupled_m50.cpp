@@ -133,6 +133,7 @@ struct M50B25CoupledPlant {
     // Hardware fitted to the bench engine. The firmware is never told about it.
     double injectorScale = 1.0; // real injector flow / stock
     double mafScale = 1.0;      // reading of the fitted sensor / stock sensor at the same air flow
+    double mafShape = 0.0;      // the same ratio grows by this much from small to full flow: a sensor with another curve
     bool noMaf = false, noTps = false, noEct = false, noIat = false, noLambda = false, noCam = false, noCrank = false;
     unsigned deadInjectors = 0; // bit per command index 0..5
     vector<double> mafCurve;   // stock sensor transfer (256 points), captured once from the ROM
@@ -145,7 +146,7 @@ struct M50B25CoupledPlant {
 
     double maf_adc() const {
         // g/s -> firmware MAF counts: airPerCyl = airGs*20/rpm, load = airPerCyl/AirGPerLoadCount.
-        double want = airGs * mafScale * 20.0 / AirGPerLoadCount / LoadRpmPerMaf;
+        double want = airGs * mafScale * (1.0 + mafShape * (2.0 * sqrt(clamp_d(airGs / 140.0, 0.0, 1.0)) - 1.0)) * 20.0 / AirGPerLoadCount / LoadRpmPerMaf;
         if (mafCurve.empty() || want <= mafCurve.front()) return 0.0;
         for (int i = 1; i < 256; ++i)
             if (want <= mafCurve[i]) {
@@ -272,7 +273,7 @@ struct M50B25CoupledPlant {
         dev.analog[0] = static_cast<u16>(noMaf ? 0.0 : clamp_d(maf_adc(), 20.0, 1020.0));    // ch 0: MAF
         dev.analog[2] = static_cast<u16>(noTps ? 0.0 : clamp_d(100.0 + tpsPct * 8.0, 60.0, 960.0));     // ch 2: TPS
         dev.analog[3] = static_cast<u16>(clamp_d(vbatt / 0.017025, 300.0, 950.0));        // ch 3: VBATT
-        double nbV = 0.45 + 0.37 * tanh((14.7 - lambdaAfr) * 5.0);
+        double nbV = 0.45 + 0.37 * tanh((14.7 - lambdaAfr) * 20.0);
         dev.analog[6] = static_cast<u16>(noLambda ? 360.0 : clamp_d(nbV / 0.00125, 20.0, 980.0)); // unplugged: 0.45 V bias            // ch 6: Narrowband O2
         int iatRaw = noIat ? 1023 : ntc_temp_to_raw10(iatC); // open circuit reads full scale
         int ectRaw = noEct ? 1023 : ntc_temp_to_raw10(ectC);
@@ -292,7 +293,7 @@ struct MapReads {
     }
 };
 // RAM the tracker needs, the same blocks a Zero Cal R2 client reads over the K-line.
-static constexpr pair<unsigned, unsigned> TrackBlocks[] = {{0xB6, 32}, {0x9E, 17}, {0x4006, 2}, {0x448F, 13}, {0x4640, 3}, {0x465A, 2}, {0x8C, 2}};
+static constexpr pair<unsigned, unsigned> TrackBlocks[] = {{0xB6, 32}, {0x9E, 17}, {0x4006, 2}, {0x448F, 13}, {0x4640, 3}, {0x465A, 2}, {0x8C, 2}, {0x44DE, 14}, {0x4114, 2}};
 
 struct CoupledOwner {
     size_t lineSeen = 0;         // ECU bytes already reported in a FRAME
@@ -1040,7 +1041,9 @@ int main(int argc, char** argv) {
         } else if (cmd == "SET_HARDWARE") {
             // SET_HARDWARE <injector flow ratio> <MAF reading ratio>
             double inj = 1.0, maf = 1.0;
-            iss >> inj >> maf;
+            double shape = 0.0;
+            iss >> inj >> maf >> shape;
+            owner.plant.mafShape = clamp_d(shape, -0.3, 0.3);
             owner.plant.injectorScale = clamp_d(inj, 0.5, 2.0);
             owner.plant.mafScale = clamp_d(maf, 0.5, 2.0);
             cout << "SET_OK injectors=" << owner.plant.injectorScale << " maf=" << owner.plant.mafScale << "\n";

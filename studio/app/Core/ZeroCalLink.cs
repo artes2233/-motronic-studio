@@ -9,7 +9,7 @@ public sealed class ZeroCalLink
 {
     public const int Window = 0x5000, WindowEnd = 0x5ECE; // end exclusive; table pointers follow and must never be written
     /// <summary>What the map tracker needs; ui/activity.js uses the same list. The first block carries the working point and flags.</summary>
-    public static readonly (int Addr, int Len)[] Blocks = { (0xB6, 32), (0x9E, 17), (0x4006, 2), (0x448F, 13), (0x4640, 3), (0x465A, 2), (0x8C, 2) };
+    public static readonly (int Addr, int Len)[] Blocks = { (0xB6, 32), (0x9E, 17), (0x4006, 2), (0x448F, 13), (0x4640, 3), (0x465A, 2), (0x8C, 2), (0x44DE, 14), (0x4114, 2) };
     public static readonly (int Addr, string Text) Mark = (0xFF9D, "ZCAL-R3");
     private readonly Action<byte[]> _send;
     private readonly double _byteTime, _gap;
@@ -20,6 +20,9 @@ public sealed class ZeroCalLink
     private int _ask = -1, _slow = 2;
     private int _turn;
     private double _until, _quiet;
+    private int? _watched;
+    /// <summary>Poll the block with this address more often than the other slow ones.</summary>
+    public void Watch(int addr) => _watched = Array.FindIndex(Blocks, b => b.Addr == addr);
     public int Baud { get; }
     public bool Online { get; private set; }
     public int Lost { get; private set; }
@@ -67,7 +70,7 @@ public sealed class ZeroCalLink
         int missing = Array.FindIndex(_at, double.IsNegativeInfinity);
         if (missing >= 0) _ask = missing;
         else if (++_turn % 3 != 0) _ask = 0;
-        else if (_turn % 9 != 0) _ask = 1; // spark angle
+        else if (_turn % 9 != 0) _ask = _watched ?? 1; // spark angle, or the lambda correction while tuning
         else { _ask = _slow; _slow = _slow % (Blocks.Length - 1) + 1; if (_slow == 1) _slow = 2; }
         var f = ReadFrame(Blocks[_ask].Addr, Blocks[_ask].Len);
         _rx.Clear(); _send(f); _until = now + Answer(f.Length, Blocks[_ask].Len + 5);
@@ -153,6 +156,6 @@ public sealed class ZeroCalLink
 
     /// <summary>All tracker blocks in one string; unknown or stale bytes are "--".</summary>
     public string Snapshot(double now) => string.Concat(Blocks.Select((b, i) =>
-        now - _at[i] < (i == 0 ? 1.2 : 15) ? Convert.ToHexString(_data[i]) : new string('-', b.Len * 2)));
+        now - _at[i] < (i == 0 ? 1.2 : i == _watched ? 2.5 : 15) ? Convert.ToHexString(_data[i]) : new string('-', b.Len * 2)));
     public object View(double now) => new { baud = Baud, rate = Math.Round(_good.Count / 2.0, 1), age = double.IsFinite(_at[0]) ? Math.Round(now - _at[0], 2) : (double?)null, lost = Lost };
 }

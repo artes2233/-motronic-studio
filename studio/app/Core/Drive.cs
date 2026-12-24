@@ -3,13 +3,26 @@ namespace MotronicApp;
 /// <summary>Bench driver: holds the engine at a list of speed/pedal points with the brake, like a chassis dyno.</summary>
 public sealed class Drive
 {
-    private const int FramesPerPoint = 50; // 4 s: 2 s to arrive, the rest is steady
-    private static readonly (int Rpm, int Pedal)[] Points = Build();
-    private int _frame;
+    private const int Longest = 50; // 4 s: 2 s to arrive, the rest is steady
+    private static readonly (int Rpm, int Pedal)[] All = Build(),
+        Flow = { (0, 0), (1320, 8), (1720, 13), (2200, 13), (2520, 19), (2960, 19), (2960, 27), (3360, 27), (3760, 40), (4120, 40), (4520, 55), (5000, 55), (3360, 100), (4520, 100), (5400, 100), (5760, 100) },
+        Few = { (0, 0), (1720, 13), (2520, 19), (3360, 27), (4120, 40), (3360, 100) };
+    private readonly (int Rpm, int Pedal)[] _points;
+    private readonly int _longest, _enough;
+    private int _at, _frame, _from;
     private double _trim;
-    public bool Done => _frame >= Points.Length * FramesPerPoint;
-    public double Progress => Math.Min(1, _frame / (double)(Points.Length * FramesPerPoint));
-    public (int Rpm, int Pedal) Point => Points[Math.Min(Points.Length - 1, _frame / FramesPerPoint)];
+
+    /// <param name="goal">What AutoTune looks for: one number needs a handful of points, the MAF curve every air flow once, the tables every cell. Null: just drive.</param>
+    /// <param name="narrow">Stock sensor: no full throttle, and longer averaging, because the ECU's correction swings around the right value.</param>
+    public Drive(string? goal = null, bool narrow = false)
+    {
+        _points = (goal switch { "injectors" => Few, "maf" => Flow, _ => All }).Where(p => !narrow || p.Pedal < 100).ToArray();
+        _enough = goal == null ? int.MaxValue : (goal == "injectors" ? 14 : 24) * (narrow ? 2 : 1);
+        _longest = narrow ? Longest * 3 : Longest;
+    }
+    public bool Done => _at >= _points.Length;
+    public double Progress => Math.Min(1, (_at + Math.Min(1, _frame / (double)_longest)) / _points.Length);
+    public (int Rpm, int Pedal) Point => _points[Math.Min(_points.Length - 1, _at)];
 
     private static (int, int)[] Build()
     {
@@ -25,11 +38,12 @@ public sealed class Drive
         return p.ToArray();
     }
 
-    /// <summary>Pedal and brake for the next frame.</summary>
-    public (double Pedal, double Brake) Next(Frame? last)
+    /// <summary>Pedal and brake for the next frame. Moves on as soon as AutoTune has taken enough samples at this point.</summary>
+    public (double Pedal, double Brake) Next(Frame? last, int accepted)
     {
+        if (_frame == 0) { _trim = 0; _from = accepted; }
+        else if (_frame >= _longest || accepted - _from >= _enough) { _at++; _frame = 0; _trim = 0; _from = accepted; }
         var (rpm, pedal) = Point;
-        if (_frame % FramesPerPoint == 0) _trim = 0;
         _frame++;
         if (rpm == 0 || last == null) return (0, 0);
         double e = last.Rpm - rpm;

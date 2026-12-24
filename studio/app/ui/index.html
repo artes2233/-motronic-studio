@@ -50,18 +50,28 @@
 
 <main id="auto" class="page" hidden>
   <div class="autoTop">
-    <fieldset id="autoMode"><legend>Кто правит карту</legend>
-      <label><input type="radio" name="mode" value="0" checked> Программа предлагает, я применяю</label>
-      <label><input type="radio" name="mode" value="1"> Программа правит сама</label>
-      <span id="autoLimits" hidden>не больше <input id="aStep" value="5" inputmode="decimal" aria-label="Шаг, процентов">% за раз и <input id="aLimit" value="25" inputmode="decimal" aria-label="Предел, процентов">% всего</span></fieldset>
+    <fieldset id="autoSensor"><legend>Чем измерять смесь</legend>
+      <label><input type="radio" name="sensor" value="wide" checked> Широкополосный зонд</label>
+      <label><input type="radio" name="sensor" value="narrow"> Штатная лямбда</label></fieldset>
+    <fieldset id="autoGoal"><legend>Что поправить</legend>
+      <label><input type="radio" name="goal" value="tables" checked> Карты топлива</label>
+      <label><input type="radio" name="goal" value="maf"> Кривую ДМРВ</label>
+      <label><input type="radio" name="goal" value="injectors"> Форсунки</label></fieldset>
+    <fieldset id="autoMode"><legend>Кто правит</legend>
+      <label><input type="radio" name="mode" value="0" checked> Я применяю</label>
+      <label><input type="radio" name="mode" value="1"> Программа сама</label></fieldset>
     <fieldset id="autoTarget"><legend>Нужная смесь, AFR</legend>
-      <label>холостой ход <input id="aIdle" value="14.7" inputmode="decimal"></label><label>обычная езда <input id="aPart" value="14.7" inputmode="decimal"></label><label>полный газ <input id="aWot" value="12.8" inputmode="decimal"></label></fieldset>
+      <label>холостой ход <input id="aIdle" value="14.7" inputmode="decimal"></label><label>езда <input id="aPart" value="14.7" inputmode="decimal"></label><label>полный газ <input id="aWot" value="12.8" inputmode="decimal"></label></fieldset>
+    <fieldset id="autoLimits"><legend>Пределы, %</legend><label>за раз <input id="aStep" value="5" inputmode="decimal"></label><label>всего <input id="aLimit" value="25" inputmode="decimal"></label></fieldset>
   </div>
+  <p id="aHelp" class="muted"></p>
   <div class="tools"><button id="aGo" class="primary">Начать</button><button id="aApply">Применить</button><button id="aRevert">Вернуть как было</button><span id="aStatus" role="status"></span></div>
   <p id="aAlarm" class="alarm" role="alert" hidden></p>
-  <div id="aCommon" class="common" hidden><p></p><button data-where="injectors">Менял форсунки: поправить константу форсунок</button><button data-where="maf">Менял ДМРВ: поправить его характеристику</button></div>
-  <div class="autoTabs" role="tablist"><button data-t="25" role="tab">Холостой ход</button><button data-t="27" role="tab">Обычная езда</button><button data-t="26" role="tab">Полный газ</button><span id="aLegend" class="muted"></span></div>
-  <div id="autoWrap"><table id="aGrid"></table></div>
+  <div id="aCause" class="common" hidden><p></p><button></button></div>
+  <div id="aTables" class="autoBody"><div class="autoTabs" role="tablist"><button data-t="25" role="tab">Холостой ход</button><button data-t="27" role="tab">Обычная езда</button><button data-t="26" role="tab">Полный газ</button><span id="aLegend" class="muted"></span></div>
+  <div id="autoWrap"><table id="aGrid"></table></div></div>
+  <div id="aMaf" class="autoBody" hidden><canvas id="aCurve" role="img" aria-label="Кривая ДМРВ до и после"></canvas></div>
+  <div id="aInj" class="autoBody" hidden><div id="aInjBox"></div></div>
 </main>
 
 <main id="log" class="page" hidden>
@@ -108,6 +118,7 @@
         <label>Прошивка на стенде <select id="fwMode"><option value="2400">Zero Cal R3, K-Line 2400</option><option value="14400">Zero Cal R3, K-Line 14400</option><option value="0">Сток 7951, данные напрямую</option></select></label>
         <button id="start" class="primary">Запустить двигатель</button></div>
       </div>
+      <label id="speedBox" title="Прошивка и мотор живут в своём времени, результат тот же, только быстрее">Скорость времени на стенде <output id="speedOut"></output><select id="speed"><option value="1">обычная</option><option value="2">в 2 раза быстрее</option><option value="5">в 5 раз быстрее</option><option value="0">максимальная</option></select></label>
       <div id="carOn" hidden>
         <p id="carText"></p><progress id="carBar" max="1"></progress>
         <table id="carInfo"></table>
@@ -129,9 +140,10 @@
       <details id="hw"><summary><h2>Железо на стенде</h2><span id="hwNote" class="muted"></span></summary>
         <label>Форсунки льют <output id="injectorsOut"></output><input id="injectors" type="range" min="70" max="160" value="100"></label>
         <label>ДМРВ показывает <output id="mafOut"></output><input id="maf" type="range" min="70" max="130" value="100"></label>
+        <label>Форма кривой ДМРВ <output id="shapeOut"></output><input id="shape" type="range" min="-20" max="20" value="0"></label>
         <label class="check"><input id="lambda" type="checkbox" checked> Лямбда-зонд подключён</label>
         <button id="hwStock">Вернуть заводское</button>
-        <p class="muted">Прошивка об этом не знает, как и в машине. Процент сравнивается с родной деталью. У ДМРВ от другой машины отличается ещё и форма кривой, здесь только масштаб.</p>
+        <p class="muted">Прошивка об этом не знает, как и в машине. Процент сравнивается с родной деталью. Форма: на сколько чужой ДМРВ завышает на большом расходе и занижает на малом.</p>
       </details>
     </section>
     <section data-only="tune"><div class="row"><h2>Форма карты</h2><span class="muted">крутите мышью</span></div><canvas id="surface" height="190" role="img" aria-label="Трёхмерный вид карты"></canvas></section>

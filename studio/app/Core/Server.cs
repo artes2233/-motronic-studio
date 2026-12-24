@@ -23,6 +23,7 @@ public sealed class Server : IAsyncDisposable
     private readonly Session _session = new();
     private readonly string _key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
     public string Url { get; private set; } = "";
+    public Task Stopped() => Microsoft.Extensions.Hosting.HostingAbstractionsHostExtensions.WaitForShutdownAsync(_app);
 
     public Server(int port = 0)
     {
@@ -60,7 +61,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/tune/stop", () => Ok(_session.TuneStop()));
         _app.MapPost("/api/tune/apply", () => Ok(_session.TuneApply()));
         _app.MapPost("/api/tune/revert", () => Ok(_session.TuneRevert()));
-        _app.MapPost("/api/tune/common", (string where) => Ok(_session.TuneCommon(where)));
+        _app.MapPost("/api/tune/goal", (string goal) => Ok(_session.TuneGoal(goal)));
         _app.MapPost("/api/write", (WriteBody x) => Ok(_session.Write(x.Addr, Convert.FromHexString(x.Expected), Convert.FromHexString(x.Next))));
         _app.MapPost("/api/undo", () => Ok(_session.Undo()));
         _app.MapPost("/api/redo", () => Ok(_session.Redo()));

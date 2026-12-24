@@ -22,12 +22,10 @@ public sealed class Session : IDisposable
     // Bench hardware survives engine stop: it is what is "bolted on".
     private static readonly string[] Parts = { "maf", "tps", "ect", "iat", "lambda", "cam", "crank", "injector" };
     private readonly HashSet<string> _broken = new();
-    private double _injectors = 1, _maf = 1;
+    private double _injectors = 1, _maf = 1, _shape; // _shape: how much more a foreign MAF reads at high flow than at low
     private CarEcu? _car;
     private Drive? _drive;
     private AutoTune? _tune;
-    private static readonly (int Addr, int Len) Injectors = (0x6A16, 2), MafCurve = (0x6BFC, 512);
-    private Firmware.Edit[] _tuneScale = Array.Empty<Firmware.Edit>(); // values at the start of AutoTune
 
     public object State()
     {
@@ -35,7 +33,7 @@ public sealed class Session : IDisposable
             return new
             {
                 seq = _seq, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
-                bench = new { injectors = _injectors, maf = _maf, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
+                bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count,
                 file = new { name = _fw.Name, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock }
@@ -126,15 +124,17 @@ public sealed class Session : IDisposable
     }
 
     private void Idle() { _recording = false; _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
-    private void Fit(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_HARDWARE {_injectors:F3} {_maf:F3}"));
+    private void Fit(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_HARDWARE {_injectors:F3} {_maf:F3} {_shape:F3}"));
 
     /// <summary>Engine time spent while the wire was busy with a write also belongs to the log.</summary>
     private void Lived(Frame f) { if (_ecu == null) return; _last = f; _seq++; if (_recording && _log.Count < MaxLog) _log.Add(f); }
 
+    // The bench lives in ECU time: running it faster changes nothing for the firmware, the engine or the K-line. 0 = as fast as this PC can.
+    private double _speed = Environment.GetEnvironmentVariable("MOTRONIC_FAST") == "1" ? 0 : 1, _reached = 1;
     private void Pump()
     {
         var clock = Stopwatch.StartNew();
-        double due = 0;
+        double due = 0, markWall = 0, markModel = 0;
         while (!_stop)
         {
             double lived = SlotMs * SlotsPerFrame;
@@ -161,10 +161,13 @@ public sealed class Session : IDisposable
                 lock (_gate) { _error = e.Message; _ecu?.Dispose(); _ecu = null; _last = null; Idle(); _seq++; }
                 return;
             }
-            due += Math.Min(lived, 400); // a tester telegram may stretch the step a little; keep model time equal to wall time
+            double speed; lock (_gate) speed = _speed;
+            markModel += lived;
+            if (clock.Elapsed.TotalMilliseconds - markWall is > 1000 and var span) { _reached = markModel / span; markWall += span; markModel = 0; }
+            due += speed == 0 ? 0 : Math.Min(lived, 400) / speed; // a tester telegram may stretch the step a little; keep model time equal to wall time
             double wait = due - clock.Elapsed.TotalMilliseconds;
             if (wait < -500) { due = clock.Elapsed.TotalMilliseconds; wait = 1; } // slow PC: run late, never skip model time
-            Thread.Sleep(Math.Max(1, (int)wait));
+            if (speed == 0) { due = clock.Elapsed.TotalMilliseconds; Thread.Yield(); } else Thread.Sleep(Math.Max(1, (int)wait));
         }
     }
 
@@ -174,13 +177,14 @@ public sealed class Session : IDisposable
     {
         lock (_gate)
         {
+            if (what == "speed") { _speed = value is 0 or 1 or 2 or 5 ? value : throw new InvalidOperationException("Скорость стенда: 1, 2, 5 или максимум."); _seq++; return; }
             var e = Ecu();
             string v = value.ToString("F1", CultureInfo.InvariantCulture);
             switch (what)
             {
                 case "pedal": _drive = null; e.Command("SET_PEDAL " + v); break;
                 case "load": _drive = null; e.Command("SET_LOAD " + v); break;
-                case "drive": if (value != 0) _drive = new Drive(); else { _drive = null; e.Command("SET_PEDAL 0"); e.Command("SET_LOAD 0"); } _seq++; break;
+                case "drive": if (value != 0) _drive = _tune is { On: true } t ? new Drive(t.Opt.Goal, t.Opt.Sensor == "narrow") : new Drive(); else { _drive = null; e.Command("SET_PEDAL 0"); e.Command("SET_LOAD 0"); } _seq++; break;
                 case "start": e.Command("START_ENGINE"); break;
                 case "kill": e.Command("STOP_ENGINE"); break;
                 case "pause": _paused = value != 0; _seq++; break;
@@ -200,6 +204,11 @@ public sealed class Session : IDisposable
                 if (what == "injectors") _injectors = value; else _maf = value;
                 if (_ecu != null) Fit(_ecu);
             }
+            else if (what == "maf-shape")
+            {
+                if (!(value is >= -.3 and <= .3)) throw new InvalidOperationException("Допустимо от −30 до 30%.");
+                _shape = value; if (_ecu != null) Fit(_ecu);
+            }
             else if (Parts.Contains(what))
             {
                 if (value != 0) _broken.Add(what); else _broken.Remove(what);
@@ -213,34 +222,32 @@ public sealed class Session : IDisposable
 
     private void Steer(VirtualEcu e)
     {
-        var (pedal, brake) = _drive!.Next(_last);
+        var (pedal, brake) = _drive!.Next(_last, _tune?.Accepted ?? 0);
         e.Command(FormattableString.Invariant($"SET_PEDAL {pedal:F1}"));
         e.Command(FormattableString.Invariant($"SET_LOAD {brake:F1}"));
         if (_drive.Done) _drive = null;
     }
 
     // ---- AutoTune
-    private byte[] Region() => _fw.Read(AutoTune.Start, AutoTune.Length);
+    private Firmware.Edit Change(int addr, byte[] next) => _fw.Prepare(addr, _fw.Read(addr, next.Length), next);
     private void Tune(Frame f)
     {
-        var next = _tune!.Feed(f, Region(), !_broken.Contains("lambda"));
-        if (next == null) return;
-        var e = new[] { _fw.Prepare(AutoTune.Start, Region(), next) };
+        if (_tune!.Feed(f, _fw.Cal()) is not { } p) return;
+        var e = new[] { Change(p.Addr, p.Next) };
         try { Apply(e, () => _fw.Commit(e, _tune)); }
         catch (IOException x) { _tune.On = false; _tune.Status = "Запись не подтверждена, настройка остановлена: " + x.Message; }
     }
-    public object TuneState() { lock (_gate) return _tune == null ? new { on = false } : _tune.View(Region(), _tuneScale.Any(Moved)); }
-    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); _tune = new AutoTune(Region(), o, _fw.Cal()); _tuneScale = new[] { Injectors, MafCurve }.Select(x => new Firmware.Edit(x.Addr, Array.Empty<byte>(), _fw.Read(x.Addr, x.Len))).ToArray(); _seq++; return TuneState(); } }
+    public object TuneState() { lock (_gate) return _tune == null ? new { on = false } : _tune.View(_fw.Cal()); }
+    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); _tune = new AutoTune(_fw.Cal(), o); _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState(); } }
     public object TuneStop() { lock (_gate) { if (_tune != null) { _tune.On = false; _tune.Status = "Остановлено"; } _seq++; return TuneState(); } }
-    private bool Moved(Firmware.Edit was) => !_fw.Read(was.Addr, was.After.Length).AsSpan().SequenceEqual(was.After);
+    public object TuneGoal(string goal) { lock (_gate) { Tuned().SetGoal(goal); _seq++; return TuneState(); } }
     private AutoTune Tuned() => _tune ?? throw new InvalidOperationException("Сначала запустите автонастройку.");
     public object TuneApply()
     {
         lock (_gate)
         {
-            var now = Region(); var next = Tuned().Proposal(now, false);
-            if (next.AsSpan().SequenceEqual(now)) throw new InvalidOperationException("Пока нечего применять.");
-            var e = new[] { _fw.Prepare(AutoTune.Start, now, next) };
+            var p = Tuned().Proposal(_fw.Cal(), false) ?? throw new InvalidOperationException("Пока нечего применять.");
+            var e = new[] { Change(p.Addr, p.Next) };
             Apply(e, () => _fw.Commit(e));
             return Cal();
         }
@@ -249,32 +256,9 @@ public sealed class Session : IDisposable
     {
         lock (_gate)
         {
-            var e = _tuneScale.Append(new Firmware.Edit(AutoTune.Start, Array.Empty<byte>(), Tuned().Base)).Where(Moved)
-                .Select(x => _fw.Prepare(x.Addr, _fw.Read(x.Addr, x.After.Length), x.After)).ToArray();
+            var e = Tuned().Undone(_fw.Cal()).Select(x => Change(x.Addr, x.Bytes)).ToArray();
             if (e.Length > 0) Apply(e, () => _fw.Commit(e));
-            _tune!.On = false; _tune.Status = "Карты возвращены как было"; _tune.Forget();
-            return Cal();
-        }
-    }
-    /// <summary>Move an equal error of all cells into the injector constant or the MAF curve; the tables return to the start.</summary>
-    public object TuneCommon(string where)
-    {
-        lock (_gate)
-        {
-            var t = Tuned(); var now = Region();
-            double k = t.Common()?.Factor ?? throw new InvalidOperationException("Общей ошибки сейчас не видно.");
-            var (addr, len) = where switch { "injectors" => Injectors, "maf" => MafCurve, _ => throw new InvalidOperationException("Неизвестная цель.") };
-            byte[] a = _fw.Read(addr, len), b = new byte[len];
-            for (int i = 0; i < len; i += 2)
-            {
-                int v = (int)Math.Clamp(Math.Round((a[i] | a[i + 1] << 8) * k), 0, 65535);
-                b[i] = (byte)v; b[i + 1] = (byte)(v >> 8);
-            }
-            var e = new List<Firmware.Edit> { _fw.Prepare(addr, a, b) };
-            if (!now.AsSpan().SequenceEqual(t.Base)) e.Add(_fw.Prepare(AutoTune.Start, now, t.Base));
-            var all = e.ToArray();
-            Apply(all, () => _fw.Commit(all));
-            t.Forget();
+            _tune!.On = false; _tune.Status = "Возвращено как было"; _tune.Forget();
             return Cal();
         }
     }

@@ -14,7 +14,7 @@ function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clea
 const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
 
 // ---- firmware model
-const ORDER=[27,26,25,9,102,101,58,57,55,91,88,15,22,28,100]
+const ORDER=[27,26,25,9,204,102,101,58,57,55,91,88,15,22,28,100]
 let maps=[],map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
@@ -218,8 +218,8 @@ function apply(s){
   $('open').title=on?'Сначала выключите двигатель':''
   if(on!==(prevSource!=='none')){trail=[];roll.length=0;if(on)knobs(0,0);hint()}prevSource=s.source
   for(const x of['engine','auto','diag']){const b=document.querySelector(`[data-page=${x}]`);b.disabled=car;b.title=car?'Пока работает только со стендом':''}$('hw').parentElement.hidden=car
-  const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:'Проехать по всем режимам';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
-  hardware(s.bench)
+  const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:tuneState.on&&tuneState.options.goal!=='tables'?'Проехать для настройки':'Проехать по всем режимам';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
+  hardware(s.bench);$('speedBox').hidden=car||(!on&&src()==='car');if(document.activeElement!==$('speed'))$('speed').value=String(s.bench.speed);$('speedOut').textContent=on&&s.bench.speed!==1&&!s.paused?'сейчас '+s.bench.reached.toFixed(1).replace('.',',')+'×':''
   if(s.error&&fresh)toast(s.error)
   if(f&&fresh){roll.push(f);if(roll.length>900)roll.shift();if(map){const p=livePoint();if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[]}}
   $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on
@@ -242,6 +242,8 @@ $('crank').onclick=act(()=>{hear();return api('control',{what:'start',value:1})}
 const slider=(id,out,unit)=>{let busy=false,want=null;const send=async()=>{if(busy||want===null)return;busy=true;const v=want;want=null;try{await api('control',{what:id,value:v})}catch(e){toast(e.message)}busy=false;send()};$(id).oninput=e=>{$(out).textContent=e.target.value+unit;want=+e.target.value;send()}}
 slider('pedal','pedalOut','%');slider('load','loadOut',' Н·м')
 
+const src=()=>$('carOff').hidden?'bench':'car'
+$('speed').onchange=act(async()=>{await api('control',{what:'speed',value:+$('speed').value});$('speed').blur()})
 $('drive').onclick=act(async()=>apply(await api('control',{what:'drive',value:state.bench?.drive?0:1})))
 
 // ---- parts on the bench engine: injectors, MAF, unplugged sensors
@@ -250,37 +252,51 @@ const bench=(what,value)=>api('bench',{what,value}).then(apply)
 $('breaks').replaceChildren(...Object.entries(BREAK).map(([k,t])=>{const i=el('input',{type:'checkbox',id:'brk-'+k});i.onchange=act(()=>bench(k,i.checked?1:0));return el('label',{},i,t)}))
 $('lambda').onchange=act(()=>bench('lambda',$('lambda').checked?0:1))
 let sliding=0
-for(const[id,what]of[['injectors','injectors'],['maf','maf-scale']]){$(id).oninput=()=>{sliding=Date.now();$(id+'Out').textContent=$(id).value+'%'};$(id).onchange=act(async()=>{await bench(what,+$(id).value/100);sliding=0})}
-$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('lambda',0)})
+for(const[id,what]of[['injectors','injectors'],['maf','maf-scale'],['shape','maf-shape']]){$(id).oninput=()=>{sliding=Date.now();$(id+'Out').textContent=$(id).value+'%'};$(id).onchange=act(async()=>{await bench(what,+$(id).value/100);sliding=0})}
+$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);await bench('lambda',0)})
 function hardware(b){
   for(const k in BREAK)$('brk-'+k).checked=b.broken.includes(k)
   const off=b.broken.includes('lambda');$('lambda').checked=!off
-  if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['maf',b.maf]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
-  const n=[b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.join(', ')||'заводское'
+  if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['maf',b.maf],['shape',b.shape]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
+  const n=[b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.join(', ')||'заводское'
 }
 
 // ---- AutoTune
 let tab=27,tuneState={on:false}
-const autoOn=()=>document.querySelector('[name=mode]:checked').value==='1'
-document.querySelectorAll('[name=mode]').forEach(r=>r.onchange=()=>{$('autoLimits').hidden=!autoOn()})
+const radio=n=>document.querySelector(`[name=${n}]:checked`).value,setRadio=(n,v)=>{document.querySelector(`[name=${n}][value="${v}"]`).checked=true},autoOn=()=>radio('mode')==='1'
+const GOAL={tables:'карты топлива',maf:'кривую ДМРВ',injectors:'форсунки'}
+for(const n of['mode','sensor','goal'])document.querySelectorAll(`[name=${n}]`).forEach(r=>r.onchange=act(async()=>{if(n==='goal'&&tuneState.on)await api('tune/goal?goal='+radio('goal'),{});await auto()}))
 document.querySelectorAll('.autoTabs [data-t]').forEach(b=>b.onclick=act(()=>{tab=+b.dataset.t;return auto()}))
 $('aGo').onclick=act(async()=>{
   if(tuneState.on)await api('tune/stop',{})
-  else{const o={auto:autoOn()};for(const[k,id,n]of[['idle','aIdle','Цель на холостом ходу'],['part','aPart','Цель на обычной езде'],['wot','aWot','Цель на полном газе'],['step','aStep','Шаг'],['limit','aLimit','Предел']]){o[k]=num($(id).value);if(!Number.isFinite(o[k])||!$(id).value.trim())throw Error(n+': введите число.')}await api('tune/start',o)}
+  else{const o={auto:autoOn(),sensor:radio('sensor'),goal:radio('goal')};for(const[k,id,n]of[['idle','aIdle','Цель на холостом ходу'],['part','aPart','Цель на обычной езде'],['wot','aWot','Цель на полном газе'],['step','aStep','Шаг'],['limit','aLimit','Предел']]){o[k]=num($(id).value);if(!Number.isFinite(o[k])||!$(id).value.trim())throw Error(n+': введите число.')}await api('tune/start',o)}
   await auto()})
-$('aApply').onclick=act(async()=>{takeCal(await api('tune/apply',{}));toast('Правки записаны в карты. Отменить можно одной кнопкой «Вернуть как было».');await auto()})
+$('aApply').onclick=act(async()=>{takeCal(await api('tune/apply',{}));toast('Записано. Проедьте ещё раз, чтобы проверить. Отмена: «Вернуть как было».');await auto()})
 $('aRevert').onclick=act(async()=>{takeCal(await api('tune/revert',{}));await auto()})
-document.querySelectorAll('[data-where]').forEach(b=>b.onclick=act(async()=>{takeCal(await api('tune/common?where='+b.dataset.where,{}));toast(b.dataset.where==='injectors'?'Константа записана. Осторожно: вместе с ней изменилась нагрузка, и угол зажигания на полном газе станет раньше. Проверьте карты угла до езды.':'Общая поправка записана, топливные карты возвращены к началу. Проедьте режимы ещё раз.');await auto()}))
+$('aCause').querySelector('button').onclick=act(async()=>{const g=$('aCause').dataset.goal;await api('tune/goal?goal='+g,{});setRadio('goal',g);await auto()})
+const HELP={
+  tables:'Правит отдельные ячейки. Подходит, когда железо штатное, а смесь местами не та.',
+  maf:'Правит кривую «напряжение → воздух». Для ДМРВ от другой машины. Карты топлива должны быть исправными: по ним программа знает, какую смесь хотел ЭБУ.',
+  injectors:'Правит одно число, общий множитель топлива. Для форсунок другой производительности. Нагрузка и угол зажигания не меняются.'}
 async function auto(){
-  const t=tuneState=await api('tune'),lock=!!t.on,m=maps.find(x=>x.id===tab),v=view(m),T=t.tables?.find(x=>x.id===tab),sg=x=>(x>0?'+':'')+x.toFixed(0).replace('-','−')
+  const t=tuneState=await api('tune'),lock=!!t.on,m=maps.find(x=>x.id===tab),v=view(m),T=t.tables?.find(x=>x.id===tab),sg=x=>Math.round(x)?(x>0?'+':'−')+Math.abs(x).toFixed(0):'0'
+  const goal=t.on?t.options.goal:radio('goal'),narrow=(t.on?t.options.sensor:radio('sensor'))==='narrow'
   if(t.changed!==undefined&&t.options.auto&&t.on&&frames++%6===0)takeCal(await api('cal'))
   $('aGo').textContent=lock?'Остановить':'Начать';$('aGo').disabled=!lock&&!(state.frame?.rpm>300);$('aGo').classList.toggle('primary',!lock)
-  for(const i of document.querySelectorAll('#auto fieldset'))i.disabled=lock
-  $('aApply').hidden=lock?t.options.auto:autoOn();$('aApply').disabled=!t.ready;$('aApply').textContent=t.ready?`Применить (ячеек: ${t.ready})`:'Применить'
-  $('aRevert').disabled=!t.changed&&!t.scaleChanged
+  for(const i of document.querySelectorAll('#auto fieldset'))i.disabled=lock&&i.id!=='autoGoal'
+  $('autoTarget').hidden=narrow||goal!=='tables';$('autoLimits').hidden=goal==='injectors'
+  $('aHelp').textContent=HELP[goal]+(narrow?' Штатная лямбда видит только 14,7, поэтому полный газ и холодный мотор так не настроить. На машине на это время заглушите шланг вентиляции бака: пары бензина исказят результат.':'')
+  $('aApply').hidden=lock?t.options.auto:autoOn();$('aApply').disabled=!t.ready;$('aApply').textContent=goal==='tables'&&t.ready?`Применить (ячеек: ${t.ready})`:'Применить'
+  $('aRevert').disabled=!t.changed
   $('aStatus').textContent=t.status??(state.source==='none'?'Запустите двигатель справа.':'Нажмите «Начать» и поездите на разных оборотах и нагрузке.');$('aStatus').style.color=t.collecting&&t.on?'var(--ok)':''
   $('aAlarm').hidden=!t.alarm||!t.on;$('aAlarm').textContent=t.alarm||''
-  $('aCommon').hidden=!t.common;if(t.common){const p=(t.common.factor-1)*100;$('aCommon').firstChild.textContent=`Все проверенные ячейки (${t.common.cells}) просят почти одинаковую поправку: ${sg(p)}% топлива от начального. Обычно это значит, что стоят другие форсунки или другой ДМРВ. Лучше поправить их один раз, чем искажать всю карту.`}
+  const o=t.overall,pc0=o&&sg((o.factor-1)*100),other=t.cause&&t.cause!=='none'&&t.cause!==goal
+  $('aCause').hidden=!(t.cause==='none'||other);$('aCause').dataset.goal=t.cause||''
+  if(t.cause)$('aCause').firstChild.textContent={none:'Смесь правильная во всём проверенном диапазоне, править нечего.',injectors:`Ошибка везде одинаковая, ${pc0}% топлива. Так бывает с другими форсунками: лучше поправить одно число, чем все карты.`,maf:'Ошибка зависит от расхода воздуха. Похоже на ДМРВ с другой кривой: лучше поправить её, чем карты.',tables:'Ошибка разная при одном и том же расходе воздуха. ДМРВ и форсунки тут ни при чём, правьте карты.'}[t.cause]
+  $('aCause').querySelector('button').hidden=!other;$('aCause').querySelector('button').textContent=other?'Поправить '+GOAL[t.cause]:''
+  for(const[id,g]of[['aTables','tables'],['aMaf','maf'],['aInj','injectors']])$(id).hidden=g!==goal
+  if(goal==='maf')return curve(t.maf)
+  if(goal==='injectors'){const f=t.fuel;$('aInjBox').replaceChildren(...!f?[el('p',{className:'muted',textContent:'После пуска здесь появится найденный множитель.'})]:[el('table',{id:'aInjTable'},...[['Множитель топлива в начале',f.was.toFixed(3)],['Сейчас',f.now.toFixed(3)],['Нужно',f.next?f.next.toFixed(3):o?'уже верно':'мало данных'],['Проверено участков по расходу',o?o.points:0],['Разброс между участками',o?'±'+(o.spread*100).toFixed(1)+'%':'—']].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b})))),...o&&o.spread>.035?[el('p',{className:'warnText',textContent:'Участки просят разного. Одним числом это не исправить, смотрите подсказку выше.'})]:[],...(f.next||f.now)>1.4?[el('p',{className:'warnText',textContent:'Выше 1,4 с подключённым лямбда-зондом ЭБУ на стенде записал ошибку зонда.'})]:[],el('p',{className:'muted',textContent:'Время открытия новых форсунок этот режим не находит. Его берут из их паспорта: карта «Время открытия форсунок».'})]);return}
   document.querySelectorAll('.autoTabs [data-t]').forEach(b=>{const q=t.tables?.find(x=>x.id==b.dataset.t);b.setAttribute('aria-selected',+b.dataset.t===tab);b.textContent={25:'Холостой ход',27:'Обычная езда',26:'Полный газ'}[b.dataset.t]+(q?` (${q.data.filter(x=>x>=1).length} из ${q.data.length})`:'')})
   $('aLegend').textContent=`${ax(v.col).t} →${v.row?', '+(v.up?'↑ ':'↓ ')+ax(v.row).t.toLowerCase():''}. Проценты: сколько топлива добавить или убрать`
   const cur=using(m),pc=cur?pos(v.col):null,pr=cur?(v.row?pos(v.row):0):null,nr=pr===null?-1:Math.round(v.up?v.R-1-pr:pr),nc=pc===null?-1:Math.round(pc)
@@ -292,6 +308,18 @@ async function auto(){
       if(r===nr&&c===nc)td.classList.add('now');tr.append(td)}
     body.append(tr)}
   $('aGrid').replaceChildren(el('thead',{},head),body);$('aGrid').style.maxWidth=v.C<8?v.C*110+64+'px':''
+}
+/** MAF curve: start, now, proposed, and above it the measured error at every visited air flow. */
+function curve(d){
+  const cv=$('aCurve'),box=cv.parentElement,w=box.clientWidth,h=Math.max(260,box.clientHeight),g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n)
+  g.font='13px "Segoe UI",sans-serif';const m=maps.find(x=>x.id===100),D=d||{was:[...Array(256).keys()].map(i=>rd(cal,m,i)),now:[],next:null,error:[],data:[]},L=54,B=26,T=74,X=i=>L+i/255*(w-L-10),kg=x=>x/4,top=Math.max(...D.was,...D.next||[])*1.02,Y=v=>h-B-v/top*(h-B-T)
+  g.strokeStyle=C('--line');g.fillStyle=C('--soft');g.lineWidth=1;g.textAlign='right';for(let k=0;k<=kg(top);k+=200){g.beginPath();g.moveTo(L,Y(k*4));g.lineTo(w-10,Y(k*4));g.stroke();g.fillText(k,L-6,Y(k*4)+4)}
+  g.textAlign='center';for(let v=2;v<=5;v+=.5){const i=(v-1.899)/.003175/4;if(i>=0&&i<256)g.fillText(v.toFixed(1).replace('.',',')+' В',X(i),h-8)}
+  g.textAlign='left';g.fillText('Воздух, кг/ч',L,T-6);g.fillText('Ошибка топлива по расходу',L,14)
+  const line=(a,c,wd,dash=[])=>{if(!a?.length)return;g.strokeStyle=c;g.lineWidth=wd;g.setLineDash(dash);g.beginPath();a.forEach((v,i)=>g[i?'lineTo':'moveTo'](X(i),Y(v)));g.stroke();g.setLineDash([])}
+  line(D.was,C('--soft'),1.5,[4,4]);line(D.now,C('--ink'),2);line(D.next,C('--ok'),2.5)
+  const y0=38,bw=(w-L-10)/16*.8;D.error.forEach((e,i)=>{const q=D.data[i];if(!q)return;const x=Math.max(L,Math.min(w-10-bw,X(Math.min(255,i*16))-bw/2));g.globalAlpha=q>=1?1:.35;g.fillStyle=q>=1?tint(e,1):C('--btnH');g.fillRect(x,y0-14,bw,20);g.globalAlpha=1;g.fillStyle=C('--ink');g.textAlign='center';if(q>=1)g.fillText((Math.round(e)?(e>0?'+':'−'):'')+Math.abs(e).toFixed(0)+'%',x+bw/2,y0+1)})
+  g.textAlign='right';let x=w-12;for(const[n,c]of[...D.next?[['предлагаю','--ok']]:[],['сейчас','--ink'],['в начале','--soft']]){g.fillStyle=C(c);g.fillText(n,x,h-B-10);x-=g.measureText(n).width+16}
 }
 // Correct cells are green; the further from the target, the stronger the colour: blue takes fuel away, red adds.
 function tint(x){const l=document.documentElement.dataset.theme==='light',g=l?[190,228,200]:[38,92,62],far=x<0?(l?[150,196,240]:[27,82,150]):(l?[246,172,150]:[150,56,34]);return`rgb(${mix(g,far,Math.min(1,Math.max(0,Math.abs(x)-1.2)/12))})`}
