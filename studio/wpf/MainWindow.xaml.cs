@@ -259,6 +259,12 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _timer.Stop(); _namedWorkspace.Close();
+            StopVirtualLoop();
+            _bootwinCts?.Cancel();
+            _bootwinCts?.Dispose();
+            _bootwinCts = null;
+            _bootwin.Dispose();
+            _worker34.Dispose();
             _namedPreviewHistory = null;
             NamedHistoryList.ItemsSource = null;
             _hasModelFrame = false; _lastLocalReceiptMs = null;
@@ -644,7 +650,7 @@ public partial class MainWindow : Window
     {
         // Presentation reads only a previously published immutable named result.
         // Local model pause does not prevent freshness expiry for that separate view.
-        if (_qualifiedNamedView is not null && IsNamedVirtualPresentation) RefreshNamedDiagnostics();
+        if (_qualifiedNamedView is not null && IsNamedVirtualPresentation && !_hasVirtualFrame) RefreshNamedDiagnostics();
         if (IsModelSource && _running && _hasModelFrame &&
             !SourceStatusChips.IsRecentLocalReceipt(_lastLocalReceiptMs, Environment.TickCount64))
         {
@@ -1144,6 +1150,8 @@ public partial class MainWindow : Window
     {
         string mode = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         _namedWorkspace.Select(mode == "VIRTUAL");
+        if (mode == "VIRTUAL" && _worker34.IsRunning) StartVirtualLoop();
+        else if (mode != "VIRTUAL") StopVirtualLoop();
         bool model = mode == "MODEL";
         // Preserve existing local-edit modes; an unavailable virtual source is read-only.
         _readOnlyMode = mode != "MODEL" && mode != "ZEROCAL";
@@ -2089,6 +2097,7 @@ public partial class MainWindow : Window
         if (PedalText == null) return;
         _plant.PedalPct = e.NewValue;
         PedalText.Text = $"{e.NewValue:0}%";
+        if (IsVirtualSource && _worker34.IsRunning) _ = _worker34.SetPedalAsync(e.NewValue);
         RefreshEngineWindow();
     }
 
@@ -2097,6 +2106,7 @@ public partial class MainWindow : Window
         if (LoadText == null) return;
         _plant.BrakeNm = e.NewValue;
         LoadText.Text = $"{e.NewValue:0} Н·м";
+        if (IsVirtualSource && _worker34.IsRunning) _ = _worker34.SetLoadAsync(e.NewValue);
         RefreshEngineWindow();
     }
 
@@ -2269,6 +2279,11 @@ public partial class MainWindow : Window
 
     private readonly MotronicStudio.Wpf.Services.Worker12All34JobsBridge _worker34 = new();
     private readonly MotronicStudio.Wpf.Services.BootwinZeroCalClient _bootwin = new();
+    private CancellationTokenSource? _virtualLoopCts;
+    private MotronicStudio.Wpf.Services.Worker12All34JobsBridge.Virtual7951Frame? _lastVirtualFrame;
+    private bool _hasVirtualFrame;
+
+    private bool IsVirtualSource => (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string == "VIRTUAL";
 
     private sealed record LiveJobGridRow(string Name, string Status, string Detail, string Label);
 
@@ -2278,10 +2293,143 @@ public partial class MainWindow : Window
         var dlg = new OpenFileDialog { Title = "Выбери worker_12mhz_coupled_m50(.exe)", Filter = "Executable (*.*)|*.*" };
         if (dlg.ShowDialog() != true) return false;
         string dir = Path.GetDirectoryName(dlg.FileName) ?? "";
-        string rom = _loadedBinPath ?? Path.Combine(dir, "7951.bin");
+        string rom = (_loadedBinPath is not null && File.Exists(_loadedBinPath)) ? _loadedBinPath : Path.Combine(dir, "7951.bin");
         string mask = Path.Combine(dir, "mask.bin");
         _worker34.Start(dlg.FileName, rom, mask);
+        if (IsVirtualSource) StartVirtualLoop();
         return true;
+    }
+
+    private void StartVirtualLoop()
+    {
+        StopVirtualLoop();
+        if (!_worker34.IsRunning) return;
+        var cts = new CancellationTokenSource();
+        _virtualLoopCts = cts;
+        _ = RunVirtualLoopAsync(cts.Token);
+    }
+
+    private void StopVirtualLoop()
+    {
+        var cts = _virtualLoopCts;
+        _virtualLoopCts = null;
+        if (cts is not null)
+        {
+            try { cts.Cancel(); } catch { }
+            cts.Dispose();
+        }
+        _hasVirtualFrame = false;
+        _lastVirtualFrame = null;
+    }
+
+    private async Task RunVirtualLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested && _worker34.IsRunning)
+            {
+                var vf = await _worker34.RunSlotsFrameAsync(5, ct).ConfigureAwait(false);
+                if (vf is not null)
+                    _ = Dispatcher.BeginInvoke(() => ApplyVirtual7951Frame(vf));
+                await Task.Delay(90, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                _hasVirtualFrame = false;
+                PlantStateText.Text = $"UNAVAILABLE · VIRTUAL_7951_12MHZ остановлен: {ex.Message}";
+            });
+        }
+    }
+
+    private void ApplyVirtual7951Frame(MotronicStudio.Wpf.Services.Worker12All34JobsBridge.Virtual7951Frame vf)
+    {
+        if (!IsVirtualSource || _virtualLoopCts is null) return;
+        _lastVirtualFrame = vf;
+        _hasVirtualFrame = true;
+
+        // 1. Derive approximate cycle load (ms) only while engine is turning; keep IGN/Target honestly unavailable if not emitted by FRAME.
+        double loadMs = vf.Rpm > 50 && double.IsFinite(vf.AirGs)
+            ? Math.Clamp((vf.AirGs / Math.Max(vf.Rpm, 1.0)) * 420.0, 0.5, 12.0)
+            : 0.0;
+        int tr = 0, tc = 0;
+        if (_demoMapsForSim.Count > 0)
+        {
+            tr = NearestAxisIndex(_demoMapsForSim[0].YAxis, loadMs);
+            tc = NearestAxisIndex(_demoMapsForSim[0].XAxis, vf.Rpm);
+        }
+        var tf = new TelemetryFrame(
+            vf.Rpm, loadMs, double.NaN, vf.Afr, double.NaN, vf.EctC, vf.TpsPct, vf.Vbatt,
+            tr, tc, "VIRTUAL_7951_12MHZ", DateTime.UtcNow)
+        {
+            ModelTimeSeconds = vf.Cycles / 12_000_000.0,
+            ModelCombustionValuesValid = vf.Rpm > 50
+        };
+        _lastFrame = tf;
+
+        // 2. Feed GaugeStrip directly from the single shared frame.
+        if (_gaugeValues.Length >= 9)
+        {
+            _gaugeValues[0].Text = $"{vf.Rpm:0}";
+            _gaugeValues[1].Text = vf.Rpm > 50 ? $"{loadMs:F2} мс" : "—";
+            _gaugeValues[2].Text = "—";
+            _gaugeValues[3].Text = double.IsFinite(vf.Afr) ? $"{vf.Afr:F2}" : "—";
+            _gaugeValues[4].Text = "—";
+            _gaugeValues[5].Text = "—";
+            _gaugeValues[6].Text = double.IsFinite(vf.EctC) ? $"{vf.EctC:0}°C" : "—";
+            _gaugeValues[7].Text = double.IsFinite(vf.TpsPct) ? $"{vf.TpsPct:0}%" : "—";
+            _gaugeValues[8].Text = double.IsFinite(vf.Vbatt) ? $"{vf.Vbatt:F1} В" : "—";
+        }
+        PlantStateText.Text = $"VIRTUAL_7951_12MHZ · idx={vf.SlotIndex} · {vf.Rpm:0} об/мин · {vf.AirGs:F2} г/с · {vf.TorqueNm:F1} Н·м · stream={vf.EcuStream} · resets={vf.Resets}";
+
+        // 3. Feed ViewLog (rolling buffer) from the exact same frame.
+        _log.Add(tf);
+        if (_log.Count > 240) _log.RemoveAt(0);
+        if (ViewLog.Visibility == Visibility.Visible) RefreshLogView();
+
+        // 4. Feed EngineWindow from the exact same frame.
+        if (_engineWindow is { } panel)
+        {
+            panel.ApplySnapshot(new EnginePanelSnapshot(
+                true, true, true, false, vf.Rpm > 50,
+                vf.TpsPct, null, null, null, null,
+                tf, null, vf.TorqueNm, null)
+            {
+                SelectedSourceMode = "VIRTUAL"
+            }, _engineTrendHistory.ToArray());
+        }
+
+        // 5. Feed NamedDiagnosticRows from the exact same frame.
+        var rows = new List<NamedDiagnosticRow>
+        {
+            new("STATUS_MOTORDREHZAHL", "Обороты двигателя", $"{vf.Rpm:0} об/мин", vf.RawLine, true),
+            new("STATUS_DKP_VOLT", "Дроссель (TPS)", $"{vf.TpsPct:F1} %", "VIRTUAL_7951_12MHZ", true),
+            new("STATUS_LMM_AIR", "Расход воздуха (ДМРВ)", $"{vf.AirGs:F2} г/с", "VIRTUAL_7951_12MHZ", true),
+            new("STATUS_FUEL_RATE", "Подача топлива", $"{vf.FuelGs:F3} г/с", "VIRTUAL_7951_12MHZ", true),
+            new("STATUS_L_SONDE", "Смесь (AFR)", double.IsFinite(vf.Afr) ? $"{vf.Afr:F2}" : "—", "VIRTUAL_7951_12MHZ", double.IsFinite(vf.Afr)),
+            new("STATUS_TORQUE", "Крутящий момент", $"{vf.TorqueNm:F1} Н·м", "VIRTUAL_7951_12MHZ", true),
+            new("STATUS_MOTORTEMPERATUR", "Температура ОЖ", $"{vf.EctC:F1} °C", "VIRTUAL_7951_12MHZ", true),
+            new("STATUS_UBATT", "Напряжение бортсети", $"{vf.Vbatt:F2} В", "VIRTUAL_7951_12MHZ", true),
+            new("ECU_STREAM", "Кадры / поток UART", $"{vf.EcuFrames} / {vf.EcuStream}", $"fuel_word={vf.EcuFuelWord} resets={vf.Resets} wd={vf.WdResets}", true)
+        };
+        NamedDiagnosticStatusText.Text = $"LIVE · VIRTUAL_7951_12MHZ · idx={vf.SlotIndex} · resets={vf.Resets} · wd_resets={vf.WdResets}";
+        NamedDiagnosticRows.ItemsSource = rows;
+    }
+
+    private static int NearestAxisIndex(double[] axis, double value)
+    {
+        if (axis.Length == 0 || !double.IsFinite(value)) return 0;
+        int best = 0;
+        double bestDist = Math.Abs(axis[0] - value);
+        for (int i = 1; i < axis.Length; i++)
+        {
+            double d = Math.Abs(axis[i] - value);
+            if (d < bestDist) { bestDist = d; best = i; }
+        }
+        return best;
     }
 
     private async void RunAll34Jobs_Click(object sender, RoutedEventArgs e)
@@ -2297,6 +2445,7 @@ public partial class MainWindow : Window
             JobStatusGrid.ItemsSource = rows;
             JobStatusHeader.Text = $"LIVE · получено {results.Count}/34 ответов от worker_12mhz_coupled_m50";
             Kw71IdText.Text = string.Join("\n", results.Select(r => $"{r.Id} {r.Name}: {r.Status}"));
+            if (IsVirtualSource && _virtualLoopCts is null) StartVirtualLoop();
         }
         catch (Exception ex)
         {
@@ -2354,20 +2503,24 @@ public partial class MainWindow : Window
                 ModeReadOnlyStatusText.Text = "UNAVAILABLE · выбери COM-порт K-line";
                 return;
             }
+            _kw71.Disconnect();
             int baud = SelectedBootwinBaud();
             ModeReadOnlyStatusText.Text = $"ОЖИДАНИЕ KL15 · шлю 0xA5 в {port} ({baud}), включи зажигание (30 с)...";
             _bootwin.Open(port, baud);
             bool entered = await _bootwin.EnterMode1Async(30000, _bootwinCts.Token);
+            if (!entered) _bootwin.Close();
             ModeReadOnlyStatusText.Text = entered
                 ? $"MODE_1 · OK ({port} @ {baud}, AA 55 SUM8)"
                 : $"TIMEOUT · за 30 с окно 0xA5 не поймано на {port}";
         }
         catch (OperationCanceledException)
         {
+            _bootwin.Close();
             ModeReadOnlyStatusText.Text = "ОТМЕНЕНО · ожидание KL15 остановлено";
         }
         catch (Exception ex)
         {
+            _bootwin.Close();
             ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message;
         }
     }
@@ -2454,6 +2607,8 @@ public partial class MainWindow : Window
 
     private void DisconnectKw71_Click(object sender, RoutedEventArgs e)
     {
+        _bootwinCts?.Cancel();
+        StopVirtualLoop();
         _kw71.Disconnect();
         _worker34.Stop();
         _bootwin.Close();

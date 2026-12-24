@@ -1,32 +1,62 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace MotronicStudio.Wpf.Services;
 
 /// <summary>
-/// C# bridge to worker_12mhz_coupled_m50 supporting all 34 DME31 KW71 jobs (01..34)
-/// over pure UART emulation (stock 7951.bin + mask.bin @ 12 MHz).
+/// C# bridge to worker_12mhz_coupled_m50 supporting continuous coupled 12 MHz frames
+/// and all 34 DME31 KW71 jobs (01..34) over pure UART emulation (stock 7951.bin + mask.bin @ 12 MHz).
 /// Preserves honest firmware states: OK / READ / ACK / REPLY / NAK_0x0A / UNAVAILABLE.
 /// </summary>
 public sealed class Worker12All34JobsBridge : IDisposable
 {
     public sealed record Dme31JobResult(string Id, string Name, string Status, string RawLine);
 
+    public sealed record Virtual7951Frame(
+        long SlotIndex,
+        long Cycles,
+        double Rpm,
+        double TpsPct,
+        double AirGs,
+        double FuelGs,
+        double Afr,
+        double TorqueNm,
+        double EctC,
+        double Vbatt,
+        long EcuFrames,
+        long EcuStream,
+        long EcuFuelWord,
+        double ResidualJ,
+        long Resets,
+        long WdResets,
+        string RawLine);
+
     private readonly SemaphoreSlim _ioLock = new(1, 1);
     private Process? _proc;
     private StreamWriter? _stdin;
     private StreamReader? _stdout;
+    private string? _lastStderr;
 
     public bool IsRunning => _proc is { HasExited: false };
+    public string? LastStderr => Volatile.Read(ref _lastStderr);
 
     public void Start(string workerExePath, string romPath, string maskPath)
     {
+        if (!File.Exists(workerExePath))
+            throw new FileNotFoundException($"Не найден worker_12mhz_coupled_m50: {workerExePath}", workerExePath);
+        if (!File.Exists(romPath))
+            throw new FileNotFoundException($"Не найден ROM (7951.bin): {romPath}", romPath);
+        if (!File.Exists(maskPath))
+            throw new FileNotFoundException($"Не найден mask.bin: {maskPath}", maskPath);
+
         Stop();
+        Volatile.Write(ref _lastStderr, null);
+
         var psi = new ProcessStartInfo
         {
             FileName = workerExePath,
@@ -37,10 +67,17 @@ public sealed class Worker12All34JobsBridge : IDisposable
             RedirectStandardError = true,
             CreateNoWindow = true
         };
-        _proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start worker_12mhz_coupled_m50.");
-        _stdin = _proc.StandardInput;
+        var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start worker_12mhz_coupled_m50.");
+        proc.ErrorDataReceived += (_, e) =>
+        {
+            if (!string.IsNullOrWhiteSpace(e.Data))
+                Volatile.Write(ref _lastStderr, e.Data);
+        };
+        proc.BeginErrorReadLine();
+        _proc = proc;
+        _stdin = proc.StandardInput;
         _stdin.AutoFlush = true;
-        _stdout = _proc.StandardOutput;
+        _stdout = proc.StandardOutput;
     }
 
     public void Stop()
@@ -69,10 +106,22 @@ public sealed class Worker12All34JobsBridge : IDisposable
         try
         {
             if (!IsRunning || _stdin is null || _stdout is null)
-                throw new InvalidOperationException("Worker is not running.");
+            {
+                var err = LastStderr;
+                throw new InvalidOperationException(string.IsNullOrEmpty(err)
+                    ? "Worker is not running."
+                    : $"Worker is not running ({err}).");
+            }
             await _stdin.WriteLineAsync(command.AsMemory(), ct).ConfigureAwait(false);
             var line = await _stdout.ReadLineAsync(ct).ConfigureAwait(false);
-            return line ?? throw new EndOfStreamException("Worker closed stdout unexpectedly.");
+            if (line is null)
+            {
+                var err = LastStderr;
+                throw new EndOfStreamException(string.IsNullOrEmpty(err)
+                    ? "Worker closed stdout unexpectedly."
+                    : $"Worker closed stdout: {err}");
+            }
+            return line;
         }
         finally
         {
@@ -103,8 +152,39 @@ public sealed class Worker12All34JobsBridge : IDisposable
 
     public Task<string> StopEngineAsync(CancellationToken ct = default) => SendCommandAsync("STOP_ENGINE", ct);
     public Task<string> RunSlotsAsync(int slots = 25, CancellationToken ct = default) => SendCommandAsync($"RUN_SLOTS {Math.Clamp(slots, 1, 500)}", ct);
-    public Task<string> SetPedalAsync(double pct, CancellationToken ct = default) => SendCommandAsync($"SET_PEDAL {pct:F2}", ct);
-    public Task<string> SetLoadAsync(double nm, CancellationToken ct = default) => SendCommandAsync($"SET_LOAD {nm:F2}", ct);
+    public Task<string> SetPedalAsync(double pct, CancellationToken ct = default) => SendCommandAsync($"SET_PEDAL {pct.ToString("F2", CultureInfo.InvariantCulture)}", ct);
+    public Task<string> SetLoadAsync(double nm, CancellationToken ct = default) => SendCommandAsync($"SET_LOAD {nm.ToString("F2", CultureInfo.InvariantCulture)}", ct);
+
+    public async Task<Virtual7951Frame?> RunSlotsFrameAsync(int slots = 5, CancellationToken ct = default)
+    {
+        var line = await RunSlotsAsync(slots, ct).ConfigureAwait(false);
+        return ParseFrameLine(line);
+    }
+
+    public static Virtual7951Frame? ParseFrameLine(string line)
+    {
+        if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("FRAME ", StringComparison.Ordinal))
+            return null;
+
+        return new Virtual7951Frame(
+            SlotIndex: ParseLong(line, "idx"),
+            Cycles: ParseLong(line, "t"),
+            Rpm: ParseDouble(line, "rpm"),
+            TpsPct: ParseDouble(line, "tps"),
+            AirGs: ParseDouble(line, "air_gs"),
+            FuelGs: ParseDouble(line, "fuel_gs"),
+            Afr: ParseDouble(line, "afr"),
+            TorqueNm: ParseDouble(line, "nm"),
+            EctC: ParseDouble(line, "ect"),
+            Vbatt: ParseDouble(line, "vbatt"),
+            EcuFrames: ParseLong(line, "ecu_frames"),
+            EcuStream: ParseLong(line, "ecu_stream"),
+            EcuFuelWord: ParseLong(line, "ecu_fuel_word"),
+            ResidualJ: ParseDouble(line, "res_j"),
+            Resets: ParseLong(line, "resets"),
+            WdResets: ParseLong(line, "wd_resets"),
+            RawLine: line);
+    }
 
     private static string? ParseField(string line, string key)
     {
@@ -114,5 +194,17 @@ public sealed class Worker12All34JobsBridge : IDisposable
         int start = idx + token.Length;
         int end = line.IndexOf(' ', start);
         return end < 0 ? line[start..] : line[start..end];
+    }
+
+    private static double ParseDouble(string line, string key)
+    {
+        var s = ParseField(line, key);
+        return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : double.NaN;
+    }
+
+    private static long ParseLong(string line, string key)
+    {
+        var s = ParseField(line, key);
+        return long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 0;
     }
 }
