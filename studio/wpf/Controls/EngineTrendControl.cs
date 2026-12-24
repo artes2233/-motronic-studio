@@ -8,9 +8,9 @@ using MotronicStudio.Wpf.Models;
 
 namespace MotronicStudio.Wpf.Controls;
 
-internal enum EngineTrendMode { Both, Rpm, Coolant, Thermal, Metal, Radiator, Thermostat }
+internal enum EngineTrendMode { Both, Rpm, Coolant, Thermal, Metal, Radiator, Thermostat, IntakePressure, IntakeFlow }
 internal enum EngineTrendWindow { Available, Seconds10, Seconds20 }
-internal enum EngineTrendSeries { Rpm, Coolant, Metal, Radiator, Thermostat }
+internal enum EngineTrendSeries { Rpm, Coolant, Metal, Radiator, Thermostat, IntakePressure, IntakeFresh, IntakeCylinder, IntakeVent }
 
 // Draws only the already available local-model history supplied by MainWindow.
 // View selection never reads another source or acquires/advances new frames.
@@ -87,6 +87,8 @@ public sealed class EngineTrendControl : FrameworkElement
         EngineTrendMode.Metal => new[] { EngineTrendSeries.Metal },
         EngineTrendMode.Radiator => new[] { EngineTrendSeries.Radiator },
         EngineTrendMode.Thermostat => new[] { EngineTrendSeries.Thermostat },
+        EngineTrendMode.IntakePressure => new[] { EngineTrendSeries.IntakePressure },
+        EngineTrendMode.IntakeFlow => new[] { EngineTrendSeries.IntakeFresh, EngineTrendSeries.IntakeCylinder, EngineTrendSeries.IntakeVent },
         _ => new[] { EngineTrendSeries.Rpm, EngineTrendSeries.Coolant }
     };
 
@@ -97,11 +99,18 @@ public sealed class EngineTrendControl : FrameworkElement
         EngineTrendSeries.Metal => point.MetalC,
         EngineTrendSeries.Radiator => point.RadiatorC,
         EngineTrendSeries.Thermostat => point.ThermostatOpenPct,
+        EngineTrendSeries.IntakePressure when point.Manifold is { IsValid: true } air => air.PressurePa / 1000,
+        EngineTrendSeries.IntakeFresh when point.Manifold is { IsValid: true } air => air.FreshInKgPerS * 1000,
+        EngineTrendSeries.IntakeCylinder when point.Manifold is { IsValid: true } air => air.CylinderKgPerS * 1000,
+        EngineTrendSeries.IntakeVent when point.Manifold is { IsValid: true } air => air.VentKgPerS * 1000,
         _ => null
     };
 
     private static bool Temperature(EngineTrendSeries series) => series is
         EngineTrendSeries.Coolant or EngineTrendSeries.Metal or EngineTrendSeries.Radiator;
+
+    private static bool IntakeFlow(EngineTrendSeries series) => series is
+        EngineTrendSeries.IntakeFresh or EngineTrendSeries.IntakeCylinder or EngineTrendSeries.IntakeVent;
 
     // Finite plotting bounds are numeric display guards, not calibration limits.
     private static bool Drawable(EngineTrendSeries series, double? candidate) =>
@@ -109,6 +118,8 @@ public sealed class EngineTrendControl : FrameworkElement
         {
             EngineTrendSeries.Rpm => value >= 0 && value <= 1e6,
             EngineTrendSeries.Thermostat => value >= 0 && value <= 100,
+            EngineTrendSeries.IntakePressure or EngineTrendSeries.IntakeFresh or EngineTrendSeries.IntakeCylinder => value >= 0 && value <= 1e6,
+            EngineTrendSeries.IntakeVent => value <= 0 && value >= -1e6,
             _ => Temperature(series) && Math.Abs(value) <= 1e6
         });
 
@@ -154,6 +165,7 @@ public sealed class EngineTrendControl : FrameworkElement
         var metalBrush = new SolidColorBrush(Color.FromRgb(255, 133, 149));
         var radiatorBrush = new SolidColorBrush(Color.FromRgb(143, 191, 255));
         var thermostatBrush = new SolidColorBrush(Color.FromRgb(196, 181, 253));
+        var pressureBrush = new SolidColorBrush(Color.FromRgb(82, 210, 158));
         var gridPen = new Pen(new SolidColorBrush(Color.FromRgb(56, 71, 84)), 1);
         var muted = new SolidColorBrush(Color.FromRgb(169, 184, 199));
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
@@ -174,8 +186,11 @@ public sealed class EngineTrendControl : FrameworkElement
         bool showRpm = selected.Contains(EngineTrendSeries.Rpm);
         bool showTemperature = selected.Any(Temperature);
         bool showThermostat = selected.Contains(EngineTrendSeries.Thermostat);
+        bool showPressure = selected.Contains(EngineTrendSeries.IntakePressure);
+        bool showFlow = selected.Any(IntakeFlow);
         double maxRpm = Math.Max(7000, _points.Where(p => Drawable(EngineTrendSeries.Rpm, p.Rpm)).Select(p => p.Rpm).DefaultIfEmpty(7000).Max());
         double minTemp = -20, maxTemp = 120;
+        double maxPressure = 110, minFlow = -5, maxFlow = 5;
         foreach (var point in _points)
             foreach (var series in selected)
             {
@@ -185,18 +200,27 @@ public sealed class EngineTrendControl : FrameworkElement
                     minTemp = Math.Min(minTemp, value!.Value);
                     maxTemp = Math.Max(maxTemp, value.Value);
                 }
+                else if (series == EngineTrendSeries.IntakePressure && Drawable(series, value))
+                    maxPressure = Math.Max(maxPressure, value!.Value);
+                else if (IntakeFlow(series) && Drawable(series, value))
+                {
+                    minFlow = Math.Min(minFlow, value!.Value);
+                    maxFlow = Math.Max(maxFlow, value.Value);
+                }
             }
-        // The three temperatures share one °C scale. Thermostat position has its
-        // own percent mode; it must never be plotted against a temperature axis.
+        // All thermal nodes share °C; thermostat, pressure and signed flow each
+        // have their own scale. Flow includes zero and keeps vent negative.
         for (int i = 0; i <= 4; i++)
         {
             double fraction = i / 4.0, y = top + ph * (1 - fraction);
             dc.DrawLine(gridPen, new Point(left, y), new Point(w - right, y));
             var rpm = Label($"{fraction * maxRpm:0}", rpmBrush);
             if (showRpm) dc.DrawText(rpm, new Point(left - rpm.Width - 7, y - rpm.Height / 2));
-            if (showTemperature || showThermostat)
+            if (showTemperature || showThermostat || showPressure || showFlow)
             {
                 var axis = showThermostat ? Label($"{100 * fraction:0}%", thermostatBrush) :
+                    showPressure ? Label($"{fraction * maxPressure:0.#} кПа", pressureBrush) :
+                    showFlow ? Label($"{minFlow + fraction * (maxFlow-minFlow):0.#} г/с", muted) :
                     Label($"{minTemp + fraction * (maxTemp-minTemp):0}°C", muted);
                 dc.DrawText(axis, new Point(w - right + 7, y - axis.Height / 2));
             }
@@ -212,6 +236,10 @@ public sealed class EngineTrendControl : FrameworkElement
             EngineTrendSeries.Coolant => coolantBrush,
             EngineTrendSeries.Metal => metalBrush,
             EngineTrendSeries.Radiator => radiatorBrush,
+            EngineTrendSeries.IntakePressure => pressureBrush,
+            EngineTrendSeries.IntakeFresh => rpmBrush,
+            EngineTrendSeries.IntakeCylinder => thermostatBrush,
+            EngineTrendSeries.IntakeVent => metalBrush,
             _ => thermostatBrush
         };
         Point Position(SeriesPoint point, double min, double max) =>
@@ -224,13 +252,15 @@ public sealed class EngineTrendControl : FrameworkElement
             {
                 EngineTrendSeries.Rpm => (0, maxRpm),
                 EngineTrendSeries.Thermostat => (0, 100),
+                EngineTrendSeries.IntakePressure => (0, maxPressure),
+                _ when IntakeFlow(series) => (minFlow, maxFlow),
                 _ => (minTemp, maxTemp)
             };
             var brush = BrushFor(series);
             var pen = new Pen(brush, 2) { DashStyle = series switch
             {
-                EngineTrendSeries.Metal => DashStyles.Dash,
-                EngineTrendSeries.Radiator => DashStyles.DashDot,
+                EngineTrendSeries.Metal or EngineTrendSeries.IntakeCylinder => DashStyles.Dash,
+                EngineTrendSeries.Radiator or EngineTrendSeries.IntakeVent => DashStyles.DashDot,
                 _ => DashStyles.Solid
             }};
             foreach (var run in SplitSeries(series))

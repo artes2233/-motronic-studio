@@ -234,6 +234,54 @@ internal static class Program
             Check(engineTrend.AvailablePointCount == 0 && !engineTrend.HasVisibleValues(EngineTrendSeries.Radiator),
                 "future thermal observations cannot appear behind earlier frame");
 
+            // Intake history is optional and belongs to the accepted local MODEL clock.
+            view.ApplySnapshot(graphSample, bounded);
+            trendChannels.SelectedIndex = 7;
+            Check(engineTrend.ViewMode == EngineTrendMode.IntakePressure &&
+                engineTrend.VisibleDrawableCount == 0 &&
+                Find<TextBlock>(view, "TrendLegendText").Text.Contains("кПа"),
+                "old model history cannot invent intake pressure");
+            trendChannels.SelectedIndex = 8;
+            Check(engineTrend.ViewMode == EngineTrendMode.IntakeFlow &&
+                engineTrend.VisibleDrawableCount == 0 &&
+                Find<TextBlock>(view, "TrendLegendText").Text.Contains("г/с") &&
+                !Find<TextBlock>(view, "TrendLegendText").Text.Contains("кПа"),
+                "old model history cannot invent flow or use pressure units");
+
+            var manifoldNeutral = new EngineManifoldObservation(90000, 303, .010, .012, -.002, .004);
+            var intakeHistory = new[]
+            {
+                Trend(latest - 1.20, 800, 25) with { Manifold = manifoldNeutral },
+                Trend(latest - 1.09, 800, 26) with { Manifold = manifoldNeutral with { PressurePa = 95000 } },
+                Trend(latest - .98, 800, 27) with { Manifold = null },
+                Trend(latest - .87, 800, 28) with { Manifold = manifoldNeutral with { VentKgPerS = .001 } },
+                Trend(latest - .76, 800, 29) with { Manifold = manifoldNeutral },
+                Trend(latest, 800, 30) with { Manifold = manifoldNeutral with { VentKgPerS = 0 } }
+            };
+            view.ApplySnapshot(graphSample, intakeHistory);
+            Check(engineTrend.VisibleDrawableCount == 4 &&
+                engineTrend.VisibleRunCount(EngineTrendSeries.IntakeFresh) == 3 &&
+                engineTrend.VisibleRunCount(EngineTrendSeries.IntakeCylinder) == 3 &&
+                engineTrend.VisibleRunCount(EngineTrendSeries.IntakeVent) == 3,
+                "intake flow accepts signed/zero vent, splits missing/invalid history and time gap");
+            trendChannels.SelectedIndex = 7;
+            Check(engineTrend.ViewMode == EngineTrendMode.IntakePressure &&
+                engineTrend.VisibleDrawableCount == 4 &&
+                engineTrend.VisibleRunCount(EngineTrendSeries.IntakePressure) == 3 &&
+                !Find<TextBlock>(view, "TrendLegendText").Text.Contains("г/с"),
+                "absolute pressure has isolated units, same accepted history and gaps");
+            view.ApplySnapshot(graphSample with { Advancing = false }, intakeHistory);
+            Check(engineTrend.VisibleDrawableCount == 4 && !starterButton.IsEnabled,
+                "pause preserves accepted intake samples without advancing model");
+            view.ApplySnapshot(graphSample with { IsModelSource = false, SelectedSourceMode = "VIRTUAL" }, intakeHistory);
+            trendChannels.SelectedIndex = 8;
+            Check(engineTrend.AvailablePointCount == 0 && !engineTrend.HasVisibleValues(EngineTrendSeries.IntakeFresh) &&
+                Find<TextBlock>(view, "TrendStatusText").Text.Contains("UNAVAILABLE"),
+                "external source clears intake history; selection cannot restore model values");
+            view.ApplySnapshot(graphSample with { Frame = Frame(latest - .11, 1098) }, intakeHistory);
+            Check(engineTrend.AvailablePointCount == 0 && !engineTrend.HasVisibleValues(EngineTrendSeries.IntakeVent),
+                "future intake observations cannot appear behind earlier frame");
+
             // Restore the preexisting fixture and original view for legacy checks.
             trendChannels.SelectedIndex = 2;
             view.ApplySnapshot(graphSample, bounded);
@@ -317,7 +365,33 @@ internal static class Program
             Check(!panel.IsEnabled && Label("OriginText").Contains("Выбран VIRTUAL_7951_12MHZ · кадр UNAVAILABLE") &&
                   Label("RpmText") == "—" && Label("TorqueText") == "—" && Label("IdleTargetText").EndsWith("—"),
                 "unqualified virtual selector clears model values and disables local model actions");
+            var namedPanel = Find<FrameworkElement>(view, "NamedEnginePanel");
+            Check(namedPanel.Visibility == Visibility.Visible && Label("NamedEngineStatusText").StartsWith("UNAVAILABLE") &&
+                Label("NamedEngineValuesText") == "", "virtual named card starts unavailable");
+            // Neutral, already-projected values only; no real source or engine exists in this fixture.
+            var namedOwner = new NamedSessionOwner("neutral-cockpit", NamedSampleOrigin.Virtual);
+            var namedFrame = new NamedObservationFrame(namedOwner, NamedSampleOrigin.Virtual, 1, new DateTimeOffset(Epoch),
+                new[] { new NamedDisplayObservation("STATUS_MOTORDREHZAHL", 1.25, "1/min"),
+                        new NamedDisplayObservation("STATUS_MOTORTEMPERATUR", 2.5, "Grad C") });
+            var named = QualifiedNamedDiagnosticsPresentation.Build(true,
+                new NamedSessionView(NamedSessionViewStatus.AcceptedNew, namedFrame));
+            view.ApplyNamedReadOnlyPresentation(true, named);
+            Check(named.Identity is { Sequence: 1 } && ReferenceEquals(named.Identity.Owner, namedOwner) &&
+                named.Identity.ObservedUtc == namedFrame.ObservedUtc && Label("NamedEngineStatusText") == named.StatusText,
+                "shared named identity is owner token, sequence and timestamp");
+            Check(Label("NamedEngineValuesText").Contains("1.25 об/мин") &&
+                Label("NamedEngineValuesText").Contains("2.5 °C") && Label("NamedEngineValuesText").Contains("—"),
+                "cockpit mirrors projected exact-unit values without inventing missing fields");
+            Check(!panel.IsEnabled && Label("RpmText") == "—" && Label("TorqueText") == "—",
+                "named projection neither substitutes model frame nor enables local controls");
+            view.ApplyNamedReadOnlyPresentation(true, QualifiedNamedDiagnosticsPresentation.Build(true,
+                new NamedSessionView(NamedSessionViewStatus.Stale, null)));
+            Check(Label("NamedEngineStatusText").Contains("устарел") && Label("NamedEngineValuesText") == "",
+                "stale publication clears cockpit named values");
+            view.ApplyNamedReadOnlyPresentation(true, named);
             view.ApplySnapshot(sample with { IsModelSource = false, SelectedSourceMode = "KW71", Observation = observed }, trend);
+            Check(namedPanel.Visibility == Visibility.Collapsed && Label("NamedEngineValuesText") == "",
+                "source change hides and clears named values");
             Check(!panel.IsEnabled && Label("OriginText").Contains("Выбран HW_KW71 · кадр UNAVAILABLE") &&
                   Label("RpmText") == "—" && Label("TorqueText") == "—" && Label("IdleTargetText").EndsWith("—"),
                 "hardware selection cannot relabel a stale local sample as hardware evidence");

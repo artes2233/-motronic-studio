@@ -50,6 +50,14 @@
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="278"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                    <Border x:Name="NamedEnginePanel" Style="{StaticResource EngineCard}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="Именованные значения · только чтение" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="NamedEngineStatusText" Text="UNAVAILABLE · нет общего снимка" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,6"/>
+                            <TextBlock x:Name="NamedEngineValuesText" TextWrapping="Wrap" FontFamily="{StaticResource NumericFace}"/>
+                            <TextBlock Text="Тот же снимок, что на вкладке диагностики. Не доказательство управления двигателем, не замена кадра модели, не IDENT/DTC." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource EngineCard}" Margin="0,0,0,12" Background="{StaticResource InstrumentBrush}">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -88,6 +96,8 @@
                                     <ComboBoxItem Content="Температура металла" Tag="metal"/>
                                     <ComboBoxItem Content="Температура радиатора" Tag="radiator"/>
                                     <ComboBoxItem Content="Термостат · %" Tag="thermostat"/>
+                                    <ComboBoxItem Content="Давление впуска · кПа" Tag="pressure"/>
+                                    <ComboBoxItem Content="Потоки впуска · г/с" Tag="airflow"/>
                                 </ComboBox>
                                 <ComboBox x:Name="TrendWindow" Width="158" Margin="0,0,0,4" SelectedIndex="0" SelectionChanged="TrendOptions_Changed" AutomationProperties.Name="Интервал графика локальной модели">
                                     <ComboBoxItem Content="Доступное окно" Tag="all"/>

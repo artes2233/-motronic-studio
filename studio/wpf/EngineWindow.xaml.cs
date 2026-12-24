@@ -64,6 +64,9 @@ public partial class EngineWindow : Window
                 observation.ModelTimeSeconds == frameClock ? observation : null;
             // The selected source and the accepted frame are separate pieces of evidence.
             var selectedMode = s.SelectedSourceMode ?? (_modelAvailable ? "MODEL" : null);
+            if (selectedMode != "VIRTUAL") ApplyNamedReadOnlyPresentation(false, null);
+            else if (NamedEnginePanel.Visibility != Visibility.Visible)
+                ApplyNamedReadOnlyPresentation(true, null);
             OriginText.Text = FrameEvidencePresentation.Describe(selectedMode, frame is not null, s.Advancing);
             OriginText.Foreground = (System.Windows.Media.Brush)FindResource(frame is not null ? "EmeraldBrush" : "AmberBrush");
             EngineStateText.Text = !_modelAvailable ? "Нет текущих данных: общий источник не подключён"
@@ -130,6 +133,30 @@ public partial class EngineWindow : Window
         finally { _applying = false; }
     }
 
+    // The controller supplies the same immutable, already-validated projection to both windows.
+    // This card never reads a provider, changes a model frame, or calls an engine action.
+    internal void ApplyNamedReadOnlyPresentation(bool selectedVirtual, NamedDiagnosticPresentation? presentation)
+    {
+        if (!_ready) return;
+        NamedEnginePanel.Visibility = selectedVirtual ? Visibility.Visible : Visibility.Collapsed;
+        if (!selectedVirtual || presentation is null)
+        {
+            NamedEngineStatusText.Text = "UNAVAILABLE · нет общего снимка";
+            NamedEngineValuesText.Text = "";
+            return;
+        }
+        if (presentation.DisplayedCount <= 0 || presentation.Identity is null)
+        {
+            NamedEngineStatusText.Text = presentation.DisplayedCount == 0 ? presentation.StatusText :
+                "UNAVAILABLE · отсутствует идентификатор принятого снимка";
+            NamedEngineValuesText.Text = "";
+            return;
+        }
+        NamedEngineStatusText.Text = presentation.StatusText;
+        NamedEngineValuesText.Text = string.Join("\n", System.Linq.Enumerable.Select(presentation.Rows,
+            row => row.Label + ": " + row.ValueText));
+    }
+
     // These are presentation controls only: they do not invoke owner actions
     // or advance model time. Empty/unavailable history stays empty in every view.
     private void TrendOptions_Changed(object sender, SelectionChangedEventArgs e)
@@ -147,6 +174,8 @@ public partial class EngineWindow : Window
             "metal" => EngineTrendMode.Metal,
             "radiator" => EngineTrendMode.Radiator,
             "thermostat" => EngineTrendMode.Thermostat,
+            "pressure" => EngineTrendMode.IntakePressure,
+            "airflow" => EngineTrendMode.IntakeFlow,
             _ => EngineTrendMode.Both
         };
         var window = ((TrendWindow.SelectedItem as ComboBoxItem)?.Tag as string) switch
@@ -173,6 +202,10 @@ public partial class EngineWindow : Window
             EngineTrendMode.Metal => Label("Металл (коралловый пунктир), °C", EngineTrendSeries.Metal),
             EngineTrendMode.Radiator => Label("Радиатор (голубой штрих-точка), °C", EngineTrendSeries.Radiator),
             EngineTrendMode.Thermostat => Label("Термостат (фиолетовый), %", EngineTrendSeries.Thermostat),
+            EngineTrendMode.IntakePressure => Label("Абсолютное давление впуска (зелёный), кПа", EngineTrendSeries.IntakePressure),
+            EngineTrendMode.IntakeFlow => Label("Приток (бирюзовый)", EngineTrendSeries.IntakeFresh) + " · " +
+                Label("В цилиндры (фиолетовый пунктир)", EngineTrendSeries.IntakeCylinder) + " · " +
+                Label("Отток (коралловый штрих-точка)", EngineTrendSeries.IntakeVent) + " · г/с",
             _ => Label("Обороты (бирюзовый), об/мин", EngineTrendSeries.Rpm) + " · " +
                 Label("ОЖ (янтарный), °C", EngineTrendSeries.Coolant)
         };

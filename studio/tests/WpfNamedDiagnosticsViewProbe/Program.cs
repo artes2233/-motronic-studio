@@ -4,7 +4,7 @@ int checks = 0;
 void Check(bool condition, string name) { if (!condition) throw new Exception(name); checks++; }
 void Empty(NamedDiagnosticPresentation display, string name)
 {
-    Check(display.DisplayedCount == 0 && display.Rows.Count == 8 &&
+    Check(display.DisplayedCount == 0 && display.Identity is null && display.Rows.Count == 8 &&
         display.Rows.All(r => !r.HasValue && r.ValueText == "—") &&
         display.StatusText.StartsWith("UNAVAILABLE", StringComparison.Ordinal), name);
 }
@@ -42,7 +42,11 @@ Check(eight.Rows.Single(r => r.Name == "STATUS_LMM_VOLT").ValueText == "4 В", "
 Check(eight.Rows.Single(r => r.Name == "STATUS_ZUENDWINKEL").ValueText == "6 ° коленвала", "declared diagnostic angle");
 Check(eight.StatusText.Contains("neutral-owner") && eight.StatusText.Contains("последовательность 1") &&
     eight.StatusText.Contains("UTC") && eight.StatusText.Contains("Принят новый снимок"), "owner label/sequence/time and new snapshot");
-Check(Read().StatusText.Contains("не новый результат"), "unchanged object not new sample");
+Check(eight.Identity is { Sequence: 1 } && ReferenceEquals(eight.Identity.Owner, owner) &&
+    eight.Identity.ObservedUtc == first.ObservedUtc, "typed identity identifies accepted session frame");
+var same = Read();
+Check(same.StatusText.Contains("не новый результат"), "unchanged object not new sample");
+Check(same.Identity == eight.Identity, "unchanged presentation refers to the same session frame");
 Empty(QualifiedNamedDiagnosticsPresentation.Build(false, new NamedSessionView(NamedSessionViewStatus.AcceptedNew, first)), "other selected source clears even valid input");
 
 now = now.AddSeconds(.2);

@@ -158,6 +158,7 @@ public partial class MainWindow : Window
     {
         _qualifiedNamedView = qualifiedNamedView;
         InitializeComponent();
+        InitGauges();
         WorkspaceLayout.Attach(this);
         _projectPresentation = new LocalProjectPresentation(this);
         _mapGroups = new MapGroupBar<CalibrationMap>(MapGroupTabs, GroupMapPicker, MapGroupNote, map =>
@@ -167,7 +168,6 @@ public partial class MainWindow : Window
             if (item != null) MapListBox.SelectedItem = item;
         });
         _activeMap = _maps[0];
-        InitGauges();
         TryAutoLoadRepoBinAndXdf();
         CaptureSavedDraft();
         RenderMapList();
@@ -454,7 +454,7 @@ public partial class MainWindow : Window
 
     private void InitGauges()
     {
-        string[] labels = { "RPM", "НАГРУЗКА", "УОЗ", "AFR (MODEL)", "ЦЕЛЬ AFR", "Δ СМЕСЬ", "ДТОЖ", "ДПДЗ", "БОРТСЕТЬ" };
+        string[] labels = WorkspaceLayout.GaugeLabels;
         _gaugeValues = new TextBlock[labels.Length];
         for (int i = 0; i < labels.Length; i++)
         {
@@ -982,6 +982,8 @@ public partial class MainWindow : Window
         var presentation = QualifiedNamedDiagnosticsPresentation.Build(selected, view);
         NamedDiagnosticStatusText.Text = presentation.StatusText;
         NamedDiagnosticRows.ItemsSource = presentation.Rows;
+        // One gate read and one immutable presentation per refresh, shared by both views.
+        _engineWindow?.ApplyNamedReadOnlyPresentation(selected, presentation);
         string category = FrameEvidencePresentation.SelectedCategory((SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string);
         var named = SourceStatusChips.Named(category, presentation.DisplayedCount, view?.Status, presentation.StatusText);
         NamedSourceChipBorder.Visibility = named.Visible ? Visibility.Visible : Visibility.Collapsed;
@@ -1630,6 +1632,7 @@ public partial class MainWindow : Window
             if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
             existing.Activate();
             RefreshEngineWindow();
+            RefreshNamedDiagnostics();
             return;
         }
         var panel = new EngineWindow(new EnginePanelActions(
@@ -1650,6 +1653,7 @@ public partial class MainWindow : Window
             if (ReferenceEquals(_engineWindow, panel)) _engineWindow = null;
         };
         RefreshEngineWindow();
+        RefreshNamedDiagnostics();
         panel.Show();
     }
 
@@ -1679,7 +1683,11 @@ public partial class MainWindow : Window
             MetalC = sameClock ? Present(_plant.ModelMetalC) : null,
             RadiatorC = sameClock ? Present(_plant.ModelRadiatorC) : null,
             ThermostatOpenPct = sameClock && double.IsFinite(thermostat) && thermostat >= 0 && thermostat <= 100
-                ? thermostat : null
+                ? thermostat : null,
+            Manifold = sameClock ? new EngineManifoldObservation(_plant.ModelManifold.PressurePa,
+                _plant.ModelManifold.TemperatureK, _plant.ModelManifold.FreshInKgPerS,
+                _plant.ModelManifold.CylinderKgPerS, _plant.ModelManifold.VentKgPerS,
+                _plant.ModelManifold.MassKg) : null
         };
         _engineTrendHistory.Add(point);
         if (_engineTrendHistory.Count > EngineTrendControl.MaxHistoryPoints) _engineTrendHistory.RemoveAt(0);

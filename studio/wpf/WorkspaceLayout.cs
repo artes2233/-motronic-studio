@@ -18,6 +18,8 @@ internal sealed class WorkspaceLayout
 {
     internal static readonly string[] Profiles = { "Карты", "Графики", "Своя" };
     private static readonly string[] Labels = { "Каталог карт", "3D и 2D", "Параметры логгера" };
+    internal static readonly string[] GaugeLabels = { "RPM", "НАГРУЗКА", "УОЗ", "AFR (MODEL)", "ЦЕЛЬ AFR", "Δ СМЕСЬ", "ДТОЖ", "ДПДЗ", "БОРТСЕТЬ" };
+    private const int GaugeCount = 9, AllGauges = (1 << GaugeCount) - 1;
     private static readonly string[] TabNames = { "TabTuneBtn", "TabLogBtn", "TabDiagBtn", "TabDiffBtn" };
     private static readonly int[] Min = { 160, 180, 205 }, Max = { 320, 420, 540 };
     private static readonly double[] ZoomLevels = { .75, .90, 1.0, 1.25, 1.50, 1.75 };
@@ -34,11 +36,14 @@ internal sealed class WorkspaceLayout
         internal double ChartRatio = .575;
         internal int LastTab;
         internal bool MapSidesSwapped, LogOptionsLeft;
+        internal int[] GaugeOrder = Enumerable.Range(0, GaugeCount).ToArray();
+        internal int GaugeMask = AllGauges;
         internal Layout Copy() => new Layout
         {
             Show = (bool[])Show.Clone(), Width = (double[])Width.Clone(),
             TableZoom = TableZoom, ChartRatio = ChartRatio, LastTab = LastTab,
-            MapSidesSwapped = MapSidesSwapped, LogOptionsLeft = LogOptionsLeft
+            MapSidesSwapped = MapSidesSwapped, LogOptionsLeft = LogOptionsLeft,
+            GaugeOrder = (int[])GaugeOrder.Clone(), GaugeMask = GaugeMask
         };
         internal static Layout Default(int i) => i == 1 ? new Layout { Show = new[] { false, true, true }, Width = new[] { 220d, 410d, 320d } } : new Layout();
     }
@@ -61,6 +66,9 @@ internal sealed class WorkspaceLayout
     private readonly Button button;
     private readonly Button[] navButtons;
     private readonly TextBlock status;
+    private readonly UniformGrid gaugeStrip;
+    private readonly UIElement[] gaugeCards;
+    private readonly MenuItem[] gaugeVisibility = new MenuItem[GaugeCount], gaugeLeft = new MenuItem[GaugeCount], gaugeRight = new MenuItem[GaugeCount];
     private readonly MenuItem[] checks = new MenuItem[3];
     private readonly List<MenuItem> presets = new();
     private readonly MenuItem profileMenu = new() { Header = "Выбрать раскладку" };
@@ -109,6 +117,11 @@ internal sealed class WorkspaceLayout
         logPlotColumn = Find<ColumnDefinition>("LogContentColumn");
         logPlot = Find<FrameworkElement>("LogChartPane");
         button = Find<Button>("LayoutButton"); status = Find<TextBlock>("LayoutStatus");
+        gaugeStrip = Find<UniformGrid>("GaugeStrip");
+        // Capture the existing presentation objects; their original TextBlock references remain the value targets.
+        gaugeCards = gaugeStrip.Children.Cast<UIElement>().ToArray();
+        if (gaugeCards.Length != GaugeCount || GaugeLabels.Length != GaugeCount)
+            throw new InvalidOperationException("Gauge strip must contain the nine original instruments.");
         navButtons = TabNames.Select(n => Find<Button>(n)).ToArray();
         for (int j = 0; j < navButtons.Length; j++)
         {
@@ -214,6 +227,37 @@ internal sealed class WorkspaceLayout
         logPlacementItems[0] = PlacementChoice("Параметры логгера справа", () => SetPlacement(logLeft: false));
         logPlacementItems[1] = PlacementChoice("Параметры логгера слева", () => SetPlacement(logLeft: true));
         menu.Items.Add(placement);
+        var gauges = new MenuItem { Header = "Приборы", ToolTip = "Порядок и видимость сохраняются в текущей раскладке." };
+        for (int j = 0; j < GaugeCount; j++)
+        {
+            int i = j;
+            var item = new MenuItem { Header = GaugeLabels[i] };
+            gaugeVisibility[i] = new MenuItem { Header = "Показывать", IsCheckable = true, StaysOpenOnClick = true };
+            gaugeVisibility[i].Click += (_, _) =>
+            {
+                int next = pages[current].GaugeMask ^ (1 << i);
+                if (next == 0) { Apply(); return; }
+                pages[current].GaugeMask = next; Apply(); Save();
+            };
+            gaugeLeft[i] = new MenuItem { Header = "Переместить влево", StaysOpenOnClick = true };
+            gaugeRight[i] = new MenuItem { Header = "Переместить вправо", StaysOpenOnClick = true };
+            gaugeLeft[i].Click += (_, _) => MoveGauge(i, -1);
+            gaugeRight[i].Click += (_, _) => MoveGauge(i, 1);
+            item.Items.Add(gaugeVisibility[i]);
+            item.Items.Add(gaugeLeft[i]);
+            item.Items.Add(gaugeRight[i]);
+            gauges.Items.Add(item);
+        }
+        gauges.Items.Add(new Separator());
+        var resetGauges = new MenuItem { Header = "Исходные приборы" };
+        resetGauges.Click += (_, _) =>
+        {
+            pages[current].GaugeOrder = Enumerable.Range(0, GaugeCount).ToArray();
+            pages[current].GaugeMask = AllGauges;
+            Apply(); Save();
+        };
+        gauges.Items.Add(resetGauges);
+        menu.Items.Add(gauges);
         floatChart.ToolTip = "Перенести существующие 2D и 3D графики в обычное отдельное окно без второй сессии. Закрытие возвращает их на место.";
         floatChart.Click += (_, _) => ToggleChartWindow();
         menu.Items.Add(floatChart);
@@ -604,6 +648,41 @@ internal sealed class WorkspaceLayout
         return visible;
     }
 
+    private void MoveGauge(int id, int direction)
+    {
+        var order = pages[current].GaugeOrder;
+        int index = Array.IndexOf(order, id);
+        int target = index + direction;
+        if (index < 0 || target < 0 || target >= order.Length) return;
+        (order[index], order[target]) = (order[target], order[index]);
+        Apply(); Save();
+    }
+
+    private void ApplyGaugeLayout()
+    {
+        var layout = pages[current];
+        // Reorder only the already-owned visuals. Hidden cards continue to receive the same display updates.
+        var desired = layout.GaugeOrder.Select(i => gaugeCards[i]).ToArray();
+        if (!gaugeStrip.Children.Cast<UIElement>().SequenceEqual(desired))
+        {
+            gaugeStrip.Children.Clear();
+            foreach (var card in desired) gaugeStrip.Children.Add(card);
+        }
+        int shown = 0;
+        for (int i = 0; i < GaugeCount; i++)
+        {
+            bool visible = (layout.GaugeMask & (1 << i)) != 0;
+            if (visible) shown++;
+            gaugeCards[i].Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            gaugeVisibility[i].IsChecked = visible;
+            gaugeVisibility[i].IsEnabled = !visible || layout.GaugeMask != (1 << i);
+            int position = Array.IndexOf(layout.GaugeOrder, i);
+            gaugeLeft[i].IsEnabled = position > 0;
+            gaugeRight[i].IsEnabled = position < GaugeCount - 1;
+        }
+        gaugeStrip.Columns = Math.Max(1, shown);
+    }
+
     private void Apply(double? width = null)
     {
         if (ownerClosed) return;
@@ -652,6 +731,7 @@ internal sealed class WorkspaceLayout
             chartBottom.Visibility = ratio == 1 ? Visibility.Collapsed : Visibility.Visible;
             for (int i = 0; i < chartItems.Length; i++) chartItems[i].IsChecked = ChartRatios[i] == ratio;
             foreach (var (item, value) in headerRatios) item.IsChecked = value == ratio;
+            ApplyGaugeLayout();
             status.Text = LayoutStatusText();
         }
         finally { applying = false; }
@@ -708,6 +788,20 @@ internal sealed class WorkspaceLayout
         }
         if (x.Attribute("mapSidesSwapped") is XAttribute mapAttr && !bool.TryParse(mapAttr.Value, out v.MapSidesSwapped)) return null;
         if (x.Attribute("logOptionsLeft") is XAttribute logAttr && !bool.TryParse(logAttr.Value, out v.LogOptionsLeft)) return null;
+        if (x.Attribute("gaugeOrder") is XAttribute orderAttr)
+        {
+            var tokens = orderAttr.Value.Split(',');
+            if (tokens.Length != GaugeCount) return null;
+            var order = new int[GaugeCount];
+            for (int i = 0; i < order.Length; i++)
+                if (!int.TryParse(tokens[i], NumberStyles.None, CultureInfo.InvariantCulture, out order[i]) ||
+                    order[i] < 0 || order[i] >= GaugeCount) return null;
+            if (order.Distinct().Count() != GaugeCount) return null;
+            v.GaugeOrder = order;
+        }
+        if (x.Attribute("gaugeMask") is XAttribute maskAttr &&
+            (!int.TryParse(maskAttr.Value, NumberStyles.None, CultureInfo.InvariantCulture, out v.GaugeMask) ||
+             v.GaugeMask < 1 || v.GaugeMask > AllGauges)) return null;
         return v;
     }
 
@@ -730,7 +824,7 @@ internal sealed class WorkspaceLayout
         foreach (var item in root.Elements())
         {
             string key = item.Name == "profile" ? "id" : "name";
-            if (!OnlyAttributes(item, key, "zoom", "chartRatio", "lastTab", "mapSidesSwapped", "logOptionsLeft") ||
+            if (!OnlyAttributes(item, key, "zoom", "chartRatio", "lastTab", "mapSidesSwapped", "logOptionsLeft", "gaugeOrder", "gaugeMask") ||
                 !LayoutChildrenOnly(item, "panel")) return false;
             foreach (var panel in item.Elements())
                 if (!OnlyAttributes(panel, "id", "show", "width") || !LayoutChildrenOnly(panel)) return false;
@@ -831,6 +925,7 @@ internal sealed class WorkspaceLayout
                 new XAttribute("zoom", x.TableZoom), new XAttribute("chartRatio", x.ChartRatio),
                 new XAttribute("lastTab", x.LastTab),
                 new XAttribute("mapSidesSwapped", x.MapSidesSwapped), new XAttribute("logOptionsLeft", x.LogOptionsLeft),
+                new XAttribute("gaugeOrder", string.Join(",", x.GaugeOrder)), new XAttribute("gaugeMask", x.GaugeMask),
                 x.Width.Select((v, i) => new XElement("panel", new XAttribute("id", i),
                     new XAttribute("show", x.Show[i]), new XAttribute("width", v)))));
         }

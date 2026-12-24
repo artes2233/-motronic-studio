@@ -208,6 +208,7 @@ internal static class Program
             VerifyLocalBackup(directory);
             VerifyFloatingOwnerClose(directory);
             VerifyPortableLayouts(directory);
+            VerifyGaugeLayouts(directory);
             VerifyHeaderActions(directory);
             VerifyReferenceCatalogPreviews();
             if (_layoutOnly)
@@ -481,6 +482,11 @@ internal static class Program
                 int i = j;
                 Find<Button>(w, NavNames[j]).Click += (_, _) => LastNavigation[w] = i;
             }
+            // Isolated XAML has no MainWindow.InitGauges. Populate neutral owned cards only;
+            // the production code uses its existing card/value instances and the same layout controller.
+            var strip = Find<UniformGrid>(w, "GaugeStrip");
+            for (int j = 0; j < WorkspaceLayout.GaugeLabels.Length; j++)
+                strip.Children.Add(new Border { Tag = j, Child = new TextBlock { Text = WorkspaceLayout.GaugeLabels[j] + " —" } });
             var layout = new WorkspaceLayout(w, preferences); // Exact production layout controller, isolated settings.
             Layouts.Add(w, layout);
             onLayout?.Invoke(layout);
@@ -854,6 +860,88 @@ internal static class Program
         finally { if (!ownerDidClose) Close(owner); }
     }
 
+    private static void VerifyGaugeLayouts(string directory)
+    {
+        string prefs = Path.Combine(directory, "gauge-layout.xml");
+        string portable = Path.Combine(directory, "gauge-portable.xml");
+        string imported = Path.Combine(directory, "gauge-imported.xml");
+        Window owner = Open(prefs);
+        try
+        {
+            var strip = Find<UniformGrid>(owner, "GaugeStrip");
+            var original = strip.Children.Cast<Border>().ToArray();
+            Check(original.Length == 9 && strip.Columns == 9, "nine existing gauge cards initially visible");
+            var status = Find<TextBlock>(owner, "GaugeOrigin").Text;
+            int source = Find<ComboBox>(owner, "SourceCombo").SelectedIndex;
+            InvokeMenu(owner, "Приборы", "ДТОЖ", "Переместить влево");
+            InvokeMenu(owner, "Приборы", "RPM", "Показывать");
+            Check(ReferenceEquals(strip.Children[5], original[6]) && ReferenceEquals(strip.Children[6], original[5]) &&
+                  original[0].Visibility == Visibility.Collapsed && strip.Columns == 8, "real gauge actions preserve original card objects and update columns");
+            Check((string?)SavedProfile(prefs, 0).Attribute("gaugeOrder") == "0,1,2,3,4,6,5,7,8" &&
+                  (int?)SavedProfile(prefs, 0).Attribute("gaugeMask") == 510, "gauge order and visibility persist in selected profile");
+            SelectPreset(owner, "Графики");
+            Check(original[0].Visibility == Visibility.Visible && strip.Columns == 9 && ReferenceEquals(strip.Children[6], original[6]),
+                "independent profile defaults remain intact");
+            SelectPreset(owner, "Карты");
+            Check(original[0].Visibility == Visibility.Collapsed && ReferenceEquals(strip.Children[5], original[6]),
+                "profile switch restores gauge order without reconstructing cards");
+            Check(Find<TextBlock>(owner, "GaugeOrigin").Text == status && Find<ComboBox>(owner, "SourceCombo").SelectedIndex == source,
+                "gauge layout never changes source or display evidence");
+            Check(Layouts[owner].ExportLayoutFile(portable), "portable gauge layout exported");
+        }
+        finally { Close(owner); }
+        owner = Open(prefs);
+        try
+        {
+            var strip = Find<UniformGrid>(owner, "GaugeStrip");
+            Check(((Border)strip.Children[5]).Tag is int orderId && orderId == 6 &&
+                  strip.Children.Cast<Border>().Single(b => (int)b.Tag == 0).Visibility == Visibility.Collapsed &&
+                  strip.Columns == 8, "reopen restores persisted gauge appearance");
+            foreach (string label in WorkspaceLayout.GaugeLabels.Skip(1).Take(7))
+                InvokeMenu(owner, "Приборы", label, "Показывать");
+            Check(strip.Columns == 1, "one remaining gauge permitted");
+            InvokeMenu(owner, "Приборы", "БОРТСЕТЬ", "Показывать");
+            Check(strip.Columns == 1 && strip.Children.Cast<Border>().Count(b => b.Visibility == Visibility.Visible) == 1,
+                "cannot hide final gauge even with routed action");
+            InvokeMenu(owner, "Приборы", "Исходные приборы");
+            Check(strip.Columns == 9 && strip.Children.Cast<Border>().Select(b => (int)b.Tag).SequenceEqual(Enumerable.Range(0, 9)) &&
+                  strip.Children.Cast<Border>().All(b => b.Visibility == Visibility.Visible), "reset restores original gauge order and visibility");
+        }
+        finally { Close(owner); }
+        owner = Open(imported);
+        try
+        {
+            var controller = Layouts[owner];
+            Check(controller.ImportLayoutFile(portable, () => true), "portable gauge layout accepted");
+            var strip = Find<UniformGrid>(owner, "GaugeStrip");
+            Check(strip.Columns == 8 && (int)((Border)strip.Children[5]).Tag == 6, "portable layout restores existing gauge order");
+            string stable = File.ReadAllText(imported);
+            foreach (var malformed in new[] { ("gaugeOrder", "0,0,2,3,4,5,6,7,8"), ("gaugeMask", "0"), ("gaugeMask", "512") })
+            {
+                string file = Path.Combine(directory, "invalid-gauge.xml");
+                var xml = XElement.Load(portable);
+                xml.Elements("profile").First().SetAttributeValue(malformed.Item1, malformed.Item2);
+                xml.Save(file);
+                bool asked = false;
+                Check(!controller.ImportLayoutFile(file, () => { asked = true; return true; }) &&
+                      !asked && File.ReadAllText(imported) == stable && strip.Columns == 8,
+                    "invalid gauge layout rejected before mutation or confirmation: " + malformed.Item2);
+            }
+        }
+        finally { Close(owner); }
+        // Old preferences omit gauge attributes. A missing field is not a malformed new field.
+        var legacy = XElement.Load(prefs);
+        foreach (var entry in legacy.Elements())
+        {
+            entry.Attribute("gaugeOrder")?.Remove();
+            entry.Attribute("gaugeMask")?.Remove();
+        }
+        legacy.Save(prefs);
+        owner = Open(prefs);
+        try { Check(Find<UniformGrid>(owner, "GaugeStrip").Columns == 9, "legacy layout defaults to all nine gauges"); }
+        finally { Close(owner); }
+    }
+
     private static void VerifyPortableLayouts(string directory)
     {
         string sourcePrefs = Path.Combine(directory, "portable-source.xml");
@@ -882,7 +970,7 @@ internal static class Program
                   ReferenceEquals(popup, layout.FloatingChartWindow), "export leaves local settings and existing floating graph intact");
             var root = XElement.Load(portable);
             var names = new[] { "schema", "version", "selected", "selectedNamed", "name", "id", "zoom", "chartRatio",
-                "lastTab", "mapSidesSwapped", "logOptionsLeft", "show", "width" };
+                "lastTab", "mapSidesSwapped", "logOptionsLeft", "gaugeOrder", "gaugeMask", "show", "width" };
             Check(root.Name == "workspaces" && (string?)root.Attribute("schema") == "motronic.studio.wpf-layout" &&
                   (string?)root.Attribute("version") == "1" && (string?)root.Attribute("selectedNamed") == "Переносимая раскладка" &&
                   root.Elements("named").Select(e => (string?)e.Attribute("name")).SequenceEqual(new[] { "Запасной вид", "Переносимая раскладка" }) &&

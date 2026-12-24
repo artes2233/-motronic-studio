@@ -6,7 +6,12 @@ using System.Linq;
 namespace MotronicStudio.Wpf.Models;
 
 internal sealed record NamedDiagnosticRow(string Name, string Label, string ValueText, string Detail, bool HasValue);
-internal sealed record NamedDiagnosticPresentation(string StatusText, IReadOnlyList<NamedDiagnosticRow> Rows, int DisplayedCount);
+// The existing owner token identifies the session generation by reference, not a reused label.
+internal sealed record NamedPresentationIdentity(NamedSessionOwner Owner, long Sequence, DateTimeOffset ObservedUtc);
+internal sealed record NamedDiagnosticPresentation(string StatusText, IReadOnlyList<NamedDiagnosticRow> Rows, int DisplayedCount)
+{
+    internal NamedPresentationIdentity? Identity { get; init; }
+}
 
 // Read-only projection of an already accepted immutable application frame.
 // It does not discover, acquire, qualify, decode, convert, or act on a source.
@@ -64,7 +69,10 @@ internal static class QualifiedNamedDiagnosticsPresentation
         string text = $"{frameStatus} · VIRTUAL · представление {count}/{Channels.Length}\n" +
             $"Метка владельца: {ownerLabel} · последовательность {frame.Sequence} · {stamp}\n" +
             "Только именованные числа; не подтверждает подключение двигателя, IDENT или память ошибок.";
-        return new NamedDiagnosticPresentation(text, rows.AsReadOnly(), count);
+        return new NamedDiagnosticPresentation(text, rows.AsReadOnly(), count)
+        {
+            Identity = new NamedPresentationIdentity(frame.Owner, frame.Sequence, frame.ObservedUtc)
+        };
     }
 
     private static NamedDiagnosticRow Missing(Channel channel, string reason) =>

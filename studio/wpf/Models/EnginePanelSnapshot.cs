@@ -76,6 +76,8 @@ internal readonly record struct EngineTrendPoint(double ModelTimeSeconds, double
     internal double? MetalC { get; init; }
     internal double? RadiatorC { get; init; }
     internal double? ThermostatOpenPct { get; init; }
+    // Optional same-step intake observation; no history is reconstructed from current state.
+    internal EngineManifoldObservation? Manifold { get; init; }
 }
 
 // Display vocabulary only. Selecting a mode is not evidence of a frame.
