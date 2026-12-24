@@ -513,18 +513,18 @@ public partial class MainWindow : Window
         _gaugeValues = new TextBlock[labels.Length];
         for (int i = 0; i < labels.Length; i++)
         {
-            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 2, 8, 2) };
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 3, 8, 3) };
             stack.Children.Add(new TextBlock { Text = labels[i], FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("MutedBrush") });
-            var val = new TextBlock { Text = "—", FontFamily = (FontFamily)FindResource("NumericFace"), FontSize = 19, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("AmberBrush") };
+            var val = new TextBlock { Text = "—", FontFamily = (FontFamily)FindResource("NumericFace"), FontSize = 18, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("AmberBrush") };
             _gaugeValues[i] = val;
             stack.Children.Add(val);
             GaugeStrip.Children.Add(new Border
             {
-                Background = (Brush)FindResource("PanelBrush"),
-                BorderBrush = (Brush)FindResource("BorderBrush"),
+                Background = (Brush)FindResource("Panel2Brush"),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(46, 59, 78)),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(4),
-                Margin = new Thickness(2, 0, 2, 0),
+                Margin = new Thickness(2, 1, 2, 1),
                 Child = stack
             });
         }
