@@ -2291,15 +2291,48 @@ public partial class MainWindow : Window
 
     private sealed record LiveJobGridRow(string Name, string Status, string Detail, string Label);
 
+    private static readonly string Worker34PathCacheFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "MotronicStudio",
+        "worker12_path.txt");
+
+    private static string? TryLoadCachedWorker34Path()
+    {
+        try
+        {
+            if (!File.Exists(Worker34PathCacheFile)) return null;
+            string saved = File.ReadAllText(Worker34PathCacheFile).Trim();
+            return (!string.IsNullOrEmpty(saved) && File.Exists(saved)) ? saved : null;
+        }
+        catch { return null; }
+    }
+
+    private static void SaveCachedWorker34Path(string exePath)
+    {
+        try
+        {
+            string? cacheDir = Path.GetDirectoryName(Worker34PathCacheFile);
+            if (!string.IsNullOrEmpty(cacheDir)) Directory.CreateDirectory(cacheDir);
+            File.WriteAllText(Worker34PathCacheFile, exePath);
+        }
+        catch { }
+    }
+
     private bool EnsureWorker34Started()
     {
         if (_worker34.IsRunning) return true;
-        var dlg = new OpenFileDialog { Title = "Выбери worker_12mhz_coupled_m50(.exe)", Filter = "Executable (*.*)|*.*" };
-        if (dlg.ShowDialog() != true) return false;
-        string dir = Path.GetDirectoryName(dlg.FileName) ?? "";
+        string? exePath = TryLoadCachedWorker34Path();
+        if (exePath is null)
+        {
+            var dlg = new OpenFileDialog { Title = "Выбери worker_12mhz_coupled_m50(.exe)", Filter = "Executable (*.*)|*.*" };
+            if (dlg.ShowDialog() != true) return false;
+            exePath = dlg.FileName;
+            SaveCachedWorker34Path(exePath);
+        }
+        string dir = Path.GetDirectoryName(exePath) ?? "";
         string rom = (_loadedBinPath is not null && File.Exists(_loadedBinPath)) ? _loadedBinPath : Path.Combine(dir, "7951.bin");
         string mask = Path.Combine(dir, "mask.bin");
-        _worker34.Start(dlg.FileName, rom, mask);
+        _worker34.Start(exePath, rom, mask);
         if (IsVirtualSource) StartVirtualLoop();
         return true;
     }

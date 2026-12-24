@@ -869,6 +869,32 @@ int main(int argc, char** argv) {
                         cout << "KW71_RAW tx=" << hexstr << " status=NO_REPLY\n";
                 }
             }
+        } else if (cmd == "POKE_ROM") {
+            string addr_s, val_s;
+            iss >> addr_s >> val_s;
+            unsigned long addr = 0, val = 0;
+            bool parsed = false;
+            try {
+                if (!addr_s.empty() && !val_s.empty()) {
+                    addr = stoul(addr_s, nullptr, 16);
+                    val = stoul(val_s, nullptr, 16);
+                    parsed = true;
+                }
+            } catch (...) {
+                parsed = false;
+            }
+            if (!parsed || addr < 0x6A00UL || addr > 0x799BUL || val > 0xFFUL) {
+                cout << "ERR poke_out_of_cal_range addr=" << addr_s << " val=" << val_s << " allowed=0x6A00..0x799B\n";
+            } else {
+                u16 cpu_addr = static_cast<u16>(0x8000UL + addr);
+                u8 old_v = owner.c.mem[cpu_addr];
+                owner.c.mem[cpu_addr] = static_cast<u8>(val);
+                cout << "POKE_OK addr=0x" << hex << uppercase << setw(4) << setfill('0') << addr
+                     << " cpu=0x" << setw(4) << cpu_addr
+                     << " old=0x" << setw(2) << static_cast<unsigned>(old_v)
+                     << " new=0x" << setw(2) << static_cast<unsigned>(val)
+                     << dec << nouppercase << "\n";
+            }
         } else if (cmd == "STOP_ENGINE") {
             owner.plant.rpm = 0.0;
             owner.plant.pedalPct = 0.0;

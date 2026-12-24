@@ -159,6 +159,13 @@ public sealed class Worker12All34JobsBridge : IDisposable
     public Task<string> SetPedalAsync(double pct, CancellationToken ct = default) => SendCommandAsync($"SET_PEDAL {pct.ToString("F2", CultureInfo.InvariantCulture)}", ct);
     public Task<string> SetLoadAsync(double nm, CancellationToken ct = default) => SendCommandAsync($"SET_LOAD {nm.ToString("F2", CultureInfo.InvariantCulture)}", ct);
 
+    public Task<string> PokeRomAsync(ushort calOffset, byte value, CancellationToken ct = default)
+    {
+        if (calOffset < 0x6A00 || calOffset > 0x799B)
+            throw new ArgumentOutOfRangeException(nameof(calOffset), $"CAL offset 0x{calOffset:X4} вне диапазона 0x6A00..0x799B.");
+        return SendCommandAsync($"POKE_ROM {calOffset:X4} {value:X2}", ct);
+    }
+
     public async Task<Virtual7951Frame?> RunSlotsFrameAsync(int slots = 5, CancellationToken ct = default)
     {
         var line = await RunSlotsAsync(slots, ct).ConfigureAwait(false);
