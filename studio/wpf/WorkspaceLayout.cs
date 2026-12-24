@@ -201,6 +201,18 @@ internal sealed class WorkspaceLayout
             Apply(); RestoreNavigation(); Save();
         };
         menu.Items.Add(bigMap);
+        var reference = new MenuItem { Header = "Широкая карта · график логгера справа",
+            ToolTip = "Только в текущей раскладке: каталог и параметры слева, компактные графики карты справа. Масштаб, приборы и источник не меняются." };
+        reference.Click += (_, _) =>
+        {
+            var p = pages[current];
+            p.Show[0] = p.Show[1] = p.Show[2] = true;
+            p.MapSidesSwapped = false;
+            p.LogOptionsLeft = true;
+            p.Width[0] = 224; p.Width[1] = 224; p.Width[2] = 320;
+            Apply(); Save();
+        };
+        menu.Items.Add(reference);
         var zoom = new MenuItem { Header = "Масштаб таблицы" };
         for (int j = 0; j < ZoomLevels.Length; j++)
         {

@@ -183,6 +183,8 @@
                                           ToolTip="Открытые локальные карты. Выбор и выделение сохраняются при переключении.">
                                 <StackPanel x:Name="OpenMapTabsPanel" Orientation="Horizontal" KeyboardNavigation.TabNavigation="Continue"/>
                             </ScrollViewer>
+                            <Expander Header="Правка карты · значения, выделение и история" IsExpanded="False" Margin="0,2"
+                                      Foreground="{StaticResource TextBrush}" AutomationProperties.Name="Развернуть инструменты редактора">
                             <WrapPanel x:Name="MapActionsToolbar">
                                 <Border Style="{StaticResource ToolGroupPanelStyle}" MaxWidth="232">
                                     <StackPanel>
@@ -221,6 +223,7 @@
                                     </StackPanel>
                                 </Border>
                             </WrapPanel>
+                            </Expander>
                         </StackPanel>
                     </Border>
 
@@ -233,7 +236,7 @@
 
                     <!-- Keep map identity and selection attached to the data, outside both scrollers. -->
                     <Border x:Name="MapIdentityBand" Grid.Row="1" Background="{StaticResource Panel2Brush}"
-                            BorderBrush="{StaticResource SkyBrush}" BorderThickness="3,0,0,0" Padding="8,4" Margin="8,2">
+                            BorderBrush="{StaticResource AmberBrush}" BorderThickness="3,0,0,0" Padding="8,4" Margin="8,2">
                         <Grid>
                             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                             <TextBlock x:Name="ActiveMapHeader" Text="Карта не выбрана" FontSize="14" FontWeight="SemiBold"
@@ -290,6 +293,15 @@
                                     <TextBlock Text="2D-срез (тяни точки)" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </Border>
+                            <Border DockPanel.Dock="Bottom" Margin="5" Padding="7,5" CornerRadius="3"
+                                    Background="{StaticResource InstrumentBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="ИНСПЕКТОР · ЛОКАЛЬНАЯ КАРТА" Style="{StaticResource ToolGroupCaptionStyle}"/>
+                                    <TextBlock Text="{Binding Text, ElementName=SelectionInfo}" Foreground="{StaticResource AmberBrush}"
+                                               FontFamily="{StaticResource NumericFace}" TextTrimming="CharacterEllipsis" FontSize="11"
+                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                </StackPanel>
+                            </Border>
                             <ctrl:Curve2DControl x:Name="Curve2D"/>
                         </DockPanel>
                     </Border>
@@ -327,6 +339,18 @@
                 <Border x:Name="LogOptionsPane" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0" Padding="12">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
+                        <Border Background="{StaticResource InstrumentBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                BorderThickness="1" CornerRadius="3" Padding="8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="КАРТА ПРОЕКТА · НЕ ДАННЫЕ ЛОГА" Style="{StaticResource ToolGroupCaptionStyle}"/>
+                                <TextBlock x:Name="LogProjectMapCaption" Text="{Binding Text, ElementName=ActiveMapHeader}"
+                                           Foreground="{StaticResource TextBrush}" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                <TextBlock Text="{Binding Text, ElementName=SelectionInfo}" FontSize="11"
+                                           Foreground="{StaticResource AmberBrush}" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            </StackPanel>
+                        </Border>
                         <DockPanel Margin="0,0,0,4">
                             <Button x:Name="LogOptionsPanelMenuBtn" Content="⋯" Style="{StaticResource CompactToolStyle}" Padding="5,2" FontSize="12" DockPanel.Dock="Right" Margin="4,0,0,0" AutomationProperties.Name="Параметры панелей логгера" ToolTip="Скрыть или переставить панель параметров"/>
                             <TextBlock Text="AutoTune · PLANT_ONLY" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -390,12 +414,14 @@
                     </DockPanel>
                 </Border>
 
-                <!-- Two-column BMW DIS workspace: Left control/status rail + Wide center DME31 matrix -->
+                <!-- Three-pane DIS: controls, qualified results, status key and event log. -->
                 <Grid Grid.Row="1">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="320" MinWidth="260" MaxWidth="380"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="2.4*" MinWidth="232" MaxWidth="320"/>
+                        <ColumnDefinition Width="9"/>
+                        <ColumnDefinition Width="6*"/>
+                        <ColumnDefinition Width="9"/>
+                        <ColumnDefinition Width="2*" MinWidth="175" MaxWidth="290"/>
                     </Grid.ColumnDefinitions>
 
                     <!-- LEFT DIS RAIL: BOOTWIN_ZERO_CAL + DTC + COM/KW71 -->
@@ -458,13 +484,6 @@
                                         <Button Content="Подключить" Style="{StaticResource DarkBtn}" Margin="0,0,6,6" Click="ConnectKw71Worker_Click"/>
                                         <Button Content="Отключить" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="DisconnectKw71_Click"/>
                                     </WrapPanel>
-                                    <Border Background="#05070A" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="9,7">
-                                        <StackPanel>
-                                            <TextBlock Text="TX/RX · KW71 WIRE LOG" FontFamily="{StaticResource NumericFace}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource EmeraldBrush}" Margin="0,0,0,4"/>
-                                            <TextBlock x:Name="Kw71IdText" Text="KW71: источник не подключён."
-                                                       FontFamily="{StaticResource NumericFace}" FontSize="11.5" LineHeight="17" TextWrapping="Wrap" Foreground="#E2E8F0"/>
-                                        </StackPanel>
-                                    </Border>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -474,6 +493,26 @@
                     <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
+                                <TextBlock Text="Именованные показания" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}" Margin="0,0,0,3"/>
+                                <TextBlock x:Name="NamedDiagnosticStatusText" Text="UNAVAILABLE · квалифицированный источник не передан приложению." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,0,0,8"/>
+                                <ItemsControl x:Name="NamedDiagnosticRows" AutomationProperties.Name="Только просмотр именованных диагностических показаний">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                                    CornerRadius="5" Padding="9,6" Margin="0,0,5,5" ToolTip="{Binding Detail}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Label}" FontSize="11.5" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                                                    <TextBlock Text="{Binding ValueText, TargetNullValue=—, FallbackValue=—}" TextWrapping="Wrap" FontFamily="{StaticResource NumericFace}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+                                                    <TextBlock Text="{Binding Detail}" FontSize="10" TextTrimming="CharacterEllipsis" Foreground="{StaticResource MutedBrush}"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Separator Background="{StaticResource BorderBrush}" Margin="0,4,0,9"/>
                                 <DockPanel Margin="0,0,0,6">
                                     <TextBlock DockPanel.Dock="Right" Text="7951.bin · λ-вариант · STEUERN/UPROG_AUS при rpm=0" FontSize="10.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                                     <TextBlock Text="DME31 — 34 функции KW71" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -517,7 +556,7 @@
                                                             <MultiDataTrigger.Conditions>
                                                                 <Condition Binding="{Binding Status}" Value="ACK"/>
                                                             </MultiDataTrigger.Conditions>
-                                                            <Setter Property="Foreground" Value="#14B8A6"/>
+                                                            <Setter Property="Foreground" Value="#F59E0B"/>
                                                         </MultiDataTrigger>
                                                         <MultiDataTrigger>
                                                             <MultiDataTrigger.Conditions>
@@ -529,7 +568,7 @@
                                                             <MultiDataTrigger.Conditions>
                                                                 <Condition Binding="{Binding Status}" Value="NAK_0x0A"/>
                                                             </MultiDataTrigger.Conditions>
-                                                            <Setter Property="Foreground" Value="#F59E0B"/>
+                                                            <Setter Property="Foreground" Value="#F87171"/>
                                                         </MultiDataTrigger>
                                                         <MultiDataTrigger>
                                                             <MultiDataTrigger.Conditions>
@@ -545,27 +584,33 @@
                                         <DataGridTextColumn Header="Описание" Binding="{Binding Label}" Width="260"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
-                                <Separator Background="{StaticResource BorderBrush}" Margin="0,12,0,10"/>
-                                <TextBlock Text="ИМЕНОВАННЫЕ ПОКАЗАНИЯ · VIRTUAL_7951_12MHZ" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                                <TextBlock x:Name="NamedDiagnosticStatusText" Text="UNAVAILABLE · квалифицированный источник не передан приложению." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,0,0,8"/>
-                                <ItemsControl x:Name="NamedDiagnosticRows" AutomationProperties.Name="Только просмотр именованных диагностических показаний">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,0,5" ToolTip="{Binding Detail}">
-                                                <DockPanel>
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ValueText}" FontFamily="{StaticResource NumericFace}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                                                    <StackPanel>
-                                                        <TextBlock Text="{Binding Label}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
-                                                        <TextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
+                    <ScrollViewer Grid.Column="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10">
+                                <StackPanel>
+                                    <TextBlock Text="Обозначения статусов" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}" Margin="0,0,0,7"/>
+                                    <WrapPanel AutomationProperties.Name="Легенда статусов, не состояние соединения">
+                                    <Border BorderBrush="#22C55E" BorderThickness="1" CornerRadius="5" Padding="5,3" Margin="0,0,4,4"><TextBlock Text="OK" Foreground="#22C55E" FontFamily="{StaticResource NumericFace}" FontSize="10.5"/></Border>
+                                    <Border BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="5" Padding="5,3" Margin="0,0,4,4"><TextBlock Text="READ" Foreground="#3B82F6" FontFamily="{StaticResource NumericFace}" FontSize="10.5"/></Border>
+                                    <Border BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="5" Padding="5,3" Margin="0,0,4,4"><TextBlock Text="ACK" Foreground="#F59E0B" FontFamily="{StaticResource NumericFace}" FontSize="10.5"/></Border>
+                                    <Border BorderBrush="#A855F7" BorderThickness="1" CornerRadius="5" Padding="5,3" Margin="0,0,4,4"><TextBlock Text="REPLY" Foreground="#A855F7" FontFamily="{StaticResource NumericFace}" FontSize="10.5"/></Border>
+                                    <Border BorderBrush="#F87171" BorderThickness="1" CornerRadius="5" Padding="5,3" Margin="0,0,4,4"><TextBlock Text="NAK_0x0A" Foreground="#F87171" FontFamily="{StaticResource NumericFace}" FontSize="10.5"/></Border>
+                                    <Border BorderBrush="#94A3B8" BorderThickness="1" CornerRadius="5" Padding="5,3" Margin="0,0,4,4"><TextBlock Text="UNAVAILABLE" Foreground="#94A3B8" FontFamily="{StaticResource NumericFace}" FontSize="10.5"/></Border>
+                                    </WrapPanel>
+                                    <TextBlock Text="Фактический ответ указан в строке задания." TextWrapping="Wrap" FontSize="10.5" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#05070A" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Журнал KW71 · TX/RX" FontFamily="{StaticResource NumericFace}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}" Margin="0,0,0,7"/>
+                                    <TextBlock x:Name="Kw71IdText" Text="KW71: источник не подключён." FontFamily="{StaticResource NumericFace}" FontSize="11.5" LineHeight="17" TextWrapping="Wrap" Foreground="#E2E8F0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Grid>
 
                 <!-- BMW DIS bottom softkey bar -->

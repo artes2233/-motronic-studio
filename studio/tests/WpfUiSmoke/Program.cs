@@ -1000,6 +1000,16 @@ internal static class Program
             Check(Find<FrameworkElement>(w, "CatalogPane").Visibility == Visibility.Visible &&
                   Find<FrameworkElement>(w, "ChartPane").Visibility == Visibility.Visible &&
                   Find<FrameworkElement>(w, "LogOptionsPane").Visibility == Visibility.Visible, "header settings restore through existing layout file");
+            Resize(w, 1500, 880);
+            InvokeMenu(w, "Широкая карта · график логгера справа");
+            CheckPlacement(w, false, true);
+            Check(Find<ColumnDefinition>(w, "ChartColumn").Width.Value == 224 &&
+                  Find<ScrollViewer>(w, "CalTableScroll").ActualWidth >= 850,
+                  "reference layout keeps a broad central editor and compact chart rail");
+            var caption = Find<TextBlock>(w, "LogProjectMapCaption");
+            var binding = caption.GetBindingExpression(TextBlock.TextProperty);
+            Check(binding?.ParentBinding.ElementName == "ActiveMapHeader" && binding.ParentBinding.Path.Path == "Text",
+                  "logger project caption follows the editor label, not a copied telemetry value");
         }
         finally { Close(w); }
     }
