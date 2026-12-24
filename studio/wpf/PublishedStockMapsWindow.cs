@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 using MotronicStudio.Wpf.Models;
 
 namespace MotronicStudio.Wpf;
@@ -15,7 +16,7 @@ internal sealed class PublishedStockMapsWindow : Window
     {
         public string Caption => Label.Id + " · " + Label.ReferenceName + " (" + Table.Shape + ")";
     }
-    private sealed record MatrixRow(string Axis, byte[] Values);
+    private sealed record MatrixRow(string Axis, byte[] Values, Brush[] Fills, Brush[] Inks);
 
     private readonly TextBox _search = new() { Margin = new Thickness(0, 4, 0, 6) };
     private readonly ListBox _list = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -23,6 +24,7 @@ internal sealed class PublishedStockMapsWindow : Window
     {
         IsReadOnly = true, AutoGenerateColumns = false, CanUserAddRows = false,
         CanUserDeleteRows = false, CanUserSortColumns = false, CanUserReorderColumns = false,
+        SelectionUnit = DataGridSelectionUnit.Cell, SelectionMode = DataGridSelectionMode.Single,
         HeadersVisibility = DataGridHeadersVisibility.Column,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto
@@ -30,6 +32,13 @@ internal sealed class PublishedStockMapsWindow : Window
     private readonly TextBlock _heading = new() { FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _note = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
     private readonly TextBlock _count = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0) };
+    private readonly Border _heatLegend = new() { Height = 12, Width = 260, CornerRadius = new CornerRadius(2),
+        HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 0, 4) };
+    private readonly TextBlock _legendText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _selectedCell = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 4) };
+    private readonly PublishedStockMapPlot _plot = new();
+    private PublishedStockMapTable? _activeTable;
+    private bool _rebuilding;
 
     internal PublishedStockMapsWindow(int initialOrdinal)
     {
@@ -94,7 +103,15 @@ internal sealed class PublishedStockMapsWindow : Window
         var right = new DockPanel { Margin = new Thickness(6, 0, 0, 0) };
         var selected = new StackPanel();
         selected.Children.Add(_heading); selected.Children.Add(_note);
+        AutomationProperties.SetName(_heatLegend, "Относительная цветовая шкала RAW");
+        AutomationProperties.SetName(_legendText, "Минимум и максимум выбранной карты RAW");
+        AutomationProperties.SetName(_selectedCell, "Выбранная ячейка справочника");
+        selected.Children.Add(_legendText); selected.Children.Add(_heatLegend); selected.Children.Add(_selectedCell);
         DockPanel.SetDock(selected, Dock.Top); right.Children.Add(selected);
+        var plotPane = new Expander { Header = "Статический график RAW (свернуть / раскрыть)",
+            Content = _plot, IsExpanded = true, Margin = new Thickness(0, 6, 0, 0) };
+        AutomationProperties.SetName(plotPane, "График справочной карты");
+        DockPanel.SetDock(plotPane, Dock.Bottom); right.Children.Add(plotPane);
         _matrix.SetResourceReference(BackgroundProperty, "PanelBrush");
         _matrix.SetResourceReference(ForegroundProperty, "TextBrush");
         _matrix.SetResourceReference(DataGrid.RowBackgroundProperty, "PanelBrush");
@@ -106,6 +123,7 @@ internal sealed class PublishedStockMapsWindow : Window
         border.SetResourceReference(Border.BackgroundProperty, "BgBrush");
         Content = border;
         _list.SelectionChanged += (_, _) => Present();
+        _matrix.SelectedCellsChanged += (_, _) => PresentSelectedCell();
         _search.TextChanged += (_, _) => Refresh((_list.SelectedItem as Choice)?.Table.Ordinal);
         Refresh(initialOrdinal);
     }
@@ -123,37 +141,102 @@ internal sealed class PublishedStockMapsWindow : Window
 
     private void Present()
     {
-        _matrix.ItemsSource = null;
-        _matrix.Columns.Clear();
-        if (_list.SelectedItem is not Choice choice)
+        _rebuilding = true;
+        try
         {
-            _heading.Text = "Нет совпадений";
-            _note.Text = "Измените запрос или нажмите «Сбросить поиск».";
-            return;
-        }
-        var table = choice.Table;
-        _heading.Text = choice.Caption;
-        _note.Text = $"Название: {choice.Label.NameBasisLabel}. Роль: {choice.Label.RoleLabel}. " +
-            "Ось 1 — строки; " + (table.IsCurve ? "" : "ось 2 — столбцы; ") + "значения и узлы показаны в RAW." +
-            (choice.Label.RpmCells is { } rpm ? $"\nОтдельная опубликованная серия XDF: {rpm.Values} об/мин ({rpm.Basis}). " +
-                "В таблице ниже исходные RAW, не пересчитанная серия." : "");
-        _matrix.Columns.Add(new DataGridTextColumn
-        {
-            Header = "Узел · ось 1 RAW", Binding = new Binding(nameof(MatrixRow.Axis)),
-            IsReadOnly = true, Width = new DataGridLength(145)
-        });
-        for (int col = 0; col < table.Columns; ++col)
-        {
+            _activeTable = null;
+            _matrix.SelectedCells.Clear();
+            _matrix.ItemsSource = null;
+            _matrix.Columns.Clear();
+            if (_list.SelectedItem is not Choice choice)
+            {
+                _heading.Text = "Нет совпадений";
+                _note.Text = "Измените запрос или нажмите «Сбросить поиск».";
+                _legendText.Text = ""; _heatLegend.Background = null;
+                _heatLegend.Visibility = Visibility.Collapsed;
+                _selectedCell.Text = ""; _plot.Present(null);
+                return;
+            }
+            var table = choice.Table;
+            var range = PublishedStockMapRange.Of(table);
+            _activeTable = table;
+            _heading.Text = choice.Caption;
+            _note.Text = $"Название: {choice.Label.NameBasisLabel}. Роль: {choice.Label.RoleLabel}. " +
+                "Ось 1 — строки; " + (table.IsCurve ? "" : "ось 2 — столбцы; ") + "значения и узлы показаны в RAW." +
+                (choice.Label.RpmCells is { } rpm ? $"\nОтдельная опубликованная серия XDF: {rpm.Values} об/мин ({rpm.Basis}). " +
+                    "В таблице ниже исходные RAW, не пересчитанная серия." : "");
+            _legendText.Text = range.HasSpread
+                ? $"RAW: min {range.Minimum} · max {range.Maximum} · цвет относительно этой таблицы"
+                : $"RAW: {range.Minimum} · постоянное значение — нейтральный цвет";
+            _heatLegend.Visibility = Visibility.Visible;
+            _heatLegend.Background = range.Legend();
             _matrix.Columns.Add(new DataGridTextColumn
             {
-                Header = table.IsCurve ? "Ячейка RAW" : $"{col + 1} · RAW {table.ColumnNodes[col]}",
-                Binding = new Binding($"Values[{col}]"), IsReadOnly = true,
-                Width = new DataGridLength(table.IsCurve ? 150 : 86)
+                Header = "Узел · ось 1 RAW", Binding = new Binding(nameof(MatrixRow.Axis)),
+                IsReadOnly = true, Width = new DataGridLength(145)
             });
+            for (int col = 0; col < table.Columns; ++col)
+                _matrix.Columns.Add(ValueColumn(table, col));
+            var rows = Enumerable.Range(0, table.Rows).Select(row =>
+            {
+                var values = Enumerable.Range(0, table.Columns).Select(col => table.Cell(row, col)).ToArray();
+                return new MatrixRow($"{row + 1} · RAW {table.RowNodes[row]}", values,
+                    values.Select(v => range.Fill(v)).ToArray(), values.Select(v => range.Ink(v)).ToArray());
+            }).ToArray();
+            _matrix.ItemsSource = rows;
+            var firstCell = new DataGridCellInfo(rows[0], _matrix.Columns[1]);
+            _matrix.CurrentCell = firstCell;
+            if (!_matrix.SelectedCells.Contains(firstCell)) _matrix.SelectedCells.Add(firstCell);
         }
-        var rows = Enumerable.Range(0, table.Rows).Select(row => new MatrixRow(
-            $"{row + 1} · RAW {table.RowNodes[row]}",
-            Enumerable.Range(0, table.Columns).Select(col => table.Cell(row, col)).ToArray())).ToArray();
-        _matrix.ItemsSource = rows;
+        finally { _rebuilding = false; }
+        PresentSelectedCell();
+    }
+
+    private DataGridTextColumn ValueColumn(PublishedStockMapTable table, int col)
+    {
+        var cellStyle = new Style(typeof(DataGridCell));
+        if (TryFindResource(typeof(DataGridCell)) is Style basis) cellStyle.BasedOn = basis;
+        cellStyle.Setters.Add(new Setter(DataGridCell.BackgroundProperty, new Binding($"Fills[{col}]")));
+        cellStyle.Setters.Add(new Setter(DataGridCell.ForegroundProperty, new Binding($"Inks[{col}]")));
+        cellStyle.Setters.Add(new Setter(DataGridCell.BorderBrushProperty, new SolidColorBrush(Color.FromRgb(30, 45, 57))));
+        cellStyle.Setters.Add(new Setter(DataGridCell.BorderThicknessProperty, new Thickness(1)));
+        // Keep the heat color and contrast even when selected; the outline
+        // and text weight distinguish selection from an ordinary value.
+        var selection = new Trigger { Property = DataGridCell.IsSelectedProperty, Value = true };
+        selection.Setters.Add(new Setter(DataGridCell.BackgroundProperty, new Binding($"Fills[{col}]")));
+        selection.Setters.Add(new Setter(DataGridCell.ForegroundProperty, new Binding($"Inks[{col}]")));
+        selection.Setters.Add(new Setter(DataGridCell.BorderBrushProperty, new SolidColorBrush(Color.FromRgb(255, 223, 82))));
+        selection.Setters.Add(new Setter(DataGridCell.BorderThicknessProperty, new Thickness(2)));
+        selection.Setters.Add(new Setter(DataGridCell.FontWeightProperty, FontWeights.Bold));
+        cellStyle.Triggers.Add(selection);
+        var textStyle = new Style(typeof(TextBlock));
+        textStyle.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Center));
+        textStyle.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
+        textStyle.Setters.Add(new Setter(TextBlock.ForegroundProperty, new Binding($"Inks[{col}]")));
+        return new DataGridTextColumn
+        {
+            Header = table.IsCurve ? "Ячейка RAW" : $"{col + 1} · RAW {table.ColumnNodes[col]}",
+            Binding = new Binding($"Values[{col}]"), IsReadOnly = true,
+            Width = new DataGridLength(table.IsCurve ? 150 : 86),
+            CellStyle = cellStyle, ElementStyle = textStyle
+        };
+    }
+
+    private void PresentSelectedCell()
+    {
+        if (_rebuilding) return;
+        var table = _activeTable;
+        var cell = _matrix.SelectedCells.FirstOrDefault();
+        int row = cell.IsValid ? _matrix.Items.IndexOf(cell.Item) : -1;
+        int col = cell.IsValid ? _matrix.Columns.IndexOf(cell.Column) - 1 : -1;
+        if (table is null || row < 0 || col < 0 || row >= table.Rows || col >= table.Columns)
+        {
+            _selectedCell.Text = table is null ? "" : "Выберите числовую ячейку (рамка — только выбор)";
+            _plot.Present(table);
+            return;
+        }
+        _selectedCell.Text = $"Выбор: {row + 1}, {col + 1} · узел RAW {table.RowNodes[row]}" +
+            (table.IsCurve ? "" : $" / {table.ColumnNodes[col]}") + $" · значение RAW {table.Cell(row, col)}";
+        _plot.Present(table, row, col);
     }
 }

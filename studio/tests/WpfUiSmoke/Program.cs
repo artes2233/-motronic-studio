@@ -442,8 +442,8 @@ internal static class Program
 
     private static void VerifyPublishedStockMapsPreview()
     {
-        // This production viewer accepts only the immutable published fixture,
-        // not a binary file, editable map, worker, model or external session.
+        // Only immutable published observations, never a binary, editable map,
+        // external session or model trace.
         var view = new PublishedStockMapsWindow(27) { Width = 1600, Height = 900 };
         try
         {
@@ -455,32 +455,110 @@ internal static class Program
             var search = left.Children.OfType<StackPanel>().Single().Children.OfType<TextBox>().Single();
             var list = left.Children.OfType<ListBox>().Single();
             var table = right.Children.OfType<DataGrid>().Single();
+            var header = right.Children.OfType<StackPanel>().Single();
+            var legend = header.Children.OfType<Border>().Single();
+            var legendText = header.Children.OfType<TextBlock>().Single(t =>
+                AutomationProperties.GetName(t) == "Минимум и максимум выбранной карты RAW");
+            var selected = header.Children.OfType<TextBlock>().Single(t =>
+                AutomationProperties.GetName(t) == "Выбранная ячейка справочника");
+            var expander = right.Children.OfType<Expander>().Single();
+            var plot = (PublishedStockMapPlot)expander.Content;
             Check(list.Items.Count == 99 && list.SelectedIndex == 26 &&
                 table.Items.Count == 16 && table.Columns.Count == 13,
                 "99 reference maps selectable; actual selected 16×12 table with both axes");
             Check(table.IsReadOnly && !table.CanUserAddRows && !table.CanUserDeleteRows &&
-                !table.CanUserSortColumns && table.Columns.All(c => c.IsReadOnly),
-                "published numeric table cannot modify or reorder observations");
+                !table.CanUserSortColumns && table.Columns.All(c => c.IsReadOnly) &&
+                table.SelectionUnit == DataGridSelectionUnit.Cell,
+                "published numeric table cannot modify or reorder observations; selection is cell-only");
+            var stock = PublishedStockMapCatalog.All.Single(x => x.Ordinal == 27);
+            var range = PublishedStockMapRange.Of(stock);
+            Check(range.Minimum == 128 && range.Maximum == 143 &&
+                legend.Background is LinearGradientBrush gradient && gradient.GradientStops.Count == 6 &&
+                gradient.GradientStops[0].Color == LocalMapHeat.Fill(0) &&
+                gradient.GradientStops[^1].Color == LocalMapHeat.Fill(1) &&
+                legendText.Text.Contains("min 128") && legendText.Text.Contains("max 143"),
+                "legend uses current published RAW range and actual local spectrum");
+
+            // Real DataGridTextColumn binding, realized cell color and readable ink.
+            // No generated image or alternative table implementation.
+            (DataGridCell Cell, TextBlock Text) Realize(int row, int col)
+            {
+                table.ApplyTemplate();
+                MeasureContent(view, "published stock colored RAW matrix");
+                table.ScrollIntoView(table.Items[row], table.Columns[col + 1]); table.UpdateLayout();
+                MeasureContent(view, "published stock RAW measured cell");
+                var text = table.Columns[col + 1].GetCellContent(table.Items[row]) as TextBlock
+                    ?? throw new InvalidOperationException("No realized published cell text");
+                DependencyObject? parent = text;
+                while (parent != null && parent is not DataGridCell) parent = VisualTreeHelper.GetParent(parent);
+                return (parent as DataGridCell ?? throw new InvalidOperationException("No realized cell"), text);
+            }
+            static double Luminance(Color x)
+            {
+                static double Lin(byte c) { double s = c / 255.0; return s <= .04045 ? s / 12.92 : Math.Pow((s + .055) / 1.055, 2.4); }
+                return .2126 * Lin(x.R) + .7152 * Lin(x.G) + .0722 * Lin(x.B);
+            }
+            void VerifyCell(PublishedStockMapTable map, int row, int col)
+            {
+                var (cell, text) = Realize(row, col);
+                var color = PublishedStockMapRange.Of(map).Paint(map.Cell(row, col));
+                if (cell.Background is not SolidColorBrush bg || text.Foreground is not SolidColorBrush ink)
+                    throw new InvalidOperationException("Missing RAW heat or ink brush");
+                double a = Luminance(bg.Color), b = Luminance(ink.Color);
+                Check(text.Text == map.Cell(row, col).ToString() && MeasuredVisible(text) &&
+                    bg.Color == color && (Math.Max(a,b) + .05) / (Math.Min(a,b) + .05) >= 4.5,
+                    "actual measured WPF numeric value, heat color and sufficient text contrast");
+            }
+            VerifyCell(stock, 0, 0);
+            int maxAt = stock.Cells.ToList().IndexOf(range.Maximum);
+            int mr = maxAt / stock.Columns, mc = maxAt % stock.Columns;
+            VerifyCell(stock, mr, mc);
+            var target = new DataGridCellInfo(table.Items[mr], table.Columns[mc + 1]);
+            table.SelectedCells.Clear(); table.CurrentCell = target;
+            if (!table.SelectedCells.Contains(target)) table.SelectedCells.Add(target);
+            VerifyCell(stock, mr, mc);
+            var selectedVisual = Realize(mr, mc).Cell;
+            Check(selectedVisual.IsSelected && selectedVisual.BorderThickness.Left >= 2 &&
+                selectedVisual.BorderBrush is SolidColorBrush outline && outline.Color == Color.FromRgb(255,223,82) &&
+                selected.Text.Contains($"значение RAW {range.Maximum}") && plot.SelectedRow == mr && plot.SelectedColumn == mc &&
+                ReferenceEquals(plot.Table, stock) && plot.PlotKind == "SURFACE_RAW",
+                "selected high cell keeps heat fill, receives explicit outline and same-node static surface cursor");
+            Check(MeasuredVisible(plot), "actual offscreen static 3D surface has a measured viewport");
+            expander.IsExpanded = false;
+            MeasureContent(view, "published map with collapsed static plot");
+            Check(MeasuredVisible(table) && table.Items.Count == 16, "collapse plot retains actual colored matrix");
+            expander.IsExpanded = true;
+            var first = new DataGridCellInfo(table.Items[0], table.Columns[1]);
+            table.SelectedCells.Clear(); table.CurrentCell = first;
+            if (!table.SelectedCells.Contains(first)) table.SelectedCells.Add(first);
+            VerifyCell(stock, 0, 0);
+            if (_previewDirectory != null) CapturePreview(view, "14-stock-B25-published-raw-table.png");
+
             search.Text = "#87";
-            Check(list.Items.Count == 1 && table.Items.Count == 4 && table.Columns.Count == 2,
-                "search selects exact published 4×1 curve");
+            var curve = PublishedStockMapCatalog.All.Single(x => x.Ordinal == 87);
+            Check(list.Items.Count == 1 && table.Items.Count == 4 && table.Columns.Count == 2 &&
+                ReferenceEquals(plot.Table, curve) && plot.PlotKind == "CURVE_RAW",
+                "search selects real 4×1 curve and the matching static plot");
+            VerifyCell(curve, 0, 0);
+            if (_previewDirectory != null) CapturePreview(view, "15-stock-B25-published-raw-curve.png");
+
+            search.Text = "#8";
+            var equal = PublishedStockMapCatalog.All.Single(x => x.Ordinal == 8);
+            var equalRange = PublishedStockMapRange.Of(equal);
+            VerifyCell(equal, 0, 0);
+            Check(!equalRange.HasSpread && legend.Background is SolidColorBrush neutral &&
+                neutral.Color == LocalMapHeat.Fill(double.NaN) &&
+                legendText.Text.Contains("нейтральный") && ReferenceEquals(plot.Table, equal),
+                "constant RAW table is neutral with explicit legend, not red/blue extreme");
             search.Text = "несуществующая карта";
-            Check(list.Items.Count == 0 && table.Items.Count == 0 && table.Columns.Count == 0,
-                "empty reference search clears old numeric cells");
+            Check(list.Items.Count == 0 && table.Items.Count == 0 && table.Columns.Count == 0 &&
+                legend.Background == null && selected.Text.Length == 0 && plot.Table == null,
+                "empty search clears old colors, numeric cells and plot");
             search.Clear();
             Check(list.Items.Count == 99, "clearing published table search restores all 99");
             search.Text = "#27";
-            Check(list.Items.Count == 1 && table.Items.Count == 16 && table.Columns.Count == 13,
-                "search returns exact 16×12 matrix again");
-            table.ApplyTemplate();
-            MeasureContent(view, "published stock RAW matrix");
-            table.ScrollIntoView(table.Items[0], table.Columns[1]); table.UpdateLayout();
-            MeasureContent(view, "published stock RAW measured cell");
-            var stock = PublishedStockMapCatalog.All.Single(x => x.Ordinal == 27);
-            Check(table.Columns[1].GetCellContent(table.Items[0]) is TextBlock displayed &&
-                displayed.Text == stock.Cell(0, 0).ToString() && MeasuredVisible(displayed),
-                "actual measured WPF cell binds the published RAW value");
-            if (_previewDirectory != null) CapturePreview(view, "14-stock-B25-published-raw-table.png");
+            Check(list.Items.Count == 1 && table.Items.Count == 16 && table.Columns.Count == 13 &&
+                ReferenceEquals(plot.Table, stock), "search returns exact 16×12 matrix and matching plot again");
         }
         finally { view.Close(); }
     }
