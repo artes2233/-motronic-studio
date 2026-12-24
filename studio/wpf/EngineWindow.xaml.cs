@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -12,12 +13,20 @@ namespace MotronicStudio.Wpf;
 public partial class EngineWindow : Window
 {
     private readonly EnginePanelActions _actions;
+    private readonly string? _trendPreferencesPath;
     private bool _ready, _applying, _modelAvailable, _hasTrendFrame, _starterHeld, _starterKeyHeld;
 
-    internal EngineWindow(EnginePanelActions actions)
+    // This file contains only two display selectors, never observations or owner state.
+    internal static string DefaultTrendPreferencesPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "MotronicStudio", "Wpf", "engine-trend-v1.txt");
+
+    internal EngineWindow(EnginePanelActions actions, string? trendPreferencesPath = null)
     {
         _actions = actions ?? throw new ArgumentNullException(nameof(actions));
+        _trendPreferencesPath = trendPreferencesPath;
         InitializeComponent();
+        RestoreTrendPreferences();
         StarterControl.LostMouseCapture += (_, _) => { if (!StarterControl.IsMouseCaptured) ReleaseStarter(); };
         StarterControl.LostKeyboardFocus += (_, _) => { if (_starterKeyHeld) ReleaseStarter(); };
         StarterControl.IsEnabledChanged += (_, _) => { if (!StarterControl.IsEnabled) ReleaseStarter(); };
@@ -161,7 +170,63 @@ public partial class EngineWindow : Window
     // or advance model time. Empty/unavailable history stays empty in every view.
     private void TrendOptions_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (_ready && !_applying) ApplyTrendOptions();
+        if (!_ready || _applying) return;
+        ApplyTrendOptions();
+        SaveTrendPreferences();
+    }
+
+    private static string? SelectedTag(ComboBox box) => (box.SelectedItem as ComboBoxItem)?.Tag as string;
+
+    private static int FindTag(ComboBox box, string tag)
+    {
+        for (int i = 0; i < box.Items.Count; i++)
+            if (box.Items[i] is ComboBoxItem item && item.Tag is string label && label == tag) return i;
+        return -1;
+    }
+
+    private void RestoreTrendPreferences()
+    {
+        if (_trendPreferencesPath is null || !File.Exists(_trendPreferencesPath)) return;
+        try
+        {
+            using var stream = new FileStream(_trendPreferencesPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length is < 1 or > 96) return;
+            using var reader = new StreamReader(stream);
+            var parts = reader.ReadToEnd().Split('|');
+            if (parts.Length != 3 || parts[0] != "trend-v1") return;
+            int channel = FindTag(TrendChannels, parts[1]), window = FindTag(TrendWindow, parts[2]);
+            if (channel < 0 || window < 0) return;
+            // Both selectors are validated before either changes. _ready is still false.
+            TrendChannels.SelectedIndex = channel;
+            TrendWindow.SelectedIndex = window;
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private void SaveTrendPreferences()
+    {
+        string? channel = SelectedTag(TrendChannels), window = SelectedTag(TrendWindow);
+        if (_trendPreferencesPath is null || channel is null || window is null) return;
+        string? temporary = null;
+        try
+        {
+            string destination = Path.GetFullPath(_trendPreferencesPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(temporary, $"trend-v1|{channel}|{window}");
+            File.Move(temporary, destination, overwrite: true);
+            TrendPreferencesText.Text = "Настройки вида сохранены · история не сохраняется";
+        }
+        catch (IOException) { TrendPreferencesText.Text = "Вид изменён · настройки не сохранены"; }
+        catch (UnauthorizedAccessException) { TrendPreferencesText.Text = "Вид изменён · настройки не сохранены"; }
+        finally
+        {
+            if (temporary is not null)
+                try { File.Delete(temporary); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+        }
     }
 
     private void ApplyTrendOptions()

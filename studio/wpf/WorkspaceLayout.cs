@@ -127,7 +127,13 @@ internal sealed class WorkspaceLayout
         {
             int i = j;
             navButtons[i].Click += (_, _) => RememberNavigation(i);
+            navButtons[i].ToolTip = $"Рабочая область: Ctrl+{i + 1} (вне полей ввода)";
         }
+        window.PreviewKeyDown += (_, e) =>
+        {
+            if (!e.Handled && TryNavigateShortcut(e.Key, Keyboard.Modifiers, e.OriginalSource as DependencyObject))
+                e.Handled = true;
+        };
         // Scale the scrollable table only: no change to gauge strip, toolbars or plot controls.
         Find<FrameworkElement>("CalTableGrid").LayoutTransform = tableScale;
         chartPane = Find<Grid>("ChartPane");
@@ -425,6 +431,32 @@ internal sealed class WorkspaceLayout
         Apply();
         RestoreNavigation();
         Save();
+    }
+
+    // No shortcuts inside controls with their own keyboard semantics. A valid
+    // origin must belong to this Window (no popup or foreign window navigation).
+    internal bool TryNavigateShortcut(Key key, ModifierKeys modifiers, DependencyObject? origin)
+    {
+        if (modifiers != ModifierKeys.Control || ownerClosed) return false;
+        int index = key switch
+        {
+            Key.D1 or Key.NumPad1 => 0, Key.D2 or Key.NumPad2 => 1,
+            Key.D3 or Key.NumPad3 => 2, Key.D4 or Key.NumPad4 => 3, _ => -1
+        };
+        if (index < 0 || !navButtons[index].IsEnabled || navButtons[index].Visibility != Visibility.Visible) return false;
+        bool owned = false;
+        for (var node = origin; node is not null;)
+        {
+            if (node is TextBoxBase or PasswordBox or ComboBox or Slider or DataGrid or ContextMenu or MenuItem)
+                return false;
+            if (ReferenceEquals(node, window)) { owned = true; break; }
+            node = LogicalTreeHelper.GetParent(node) ??
+                (node is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(node) : null);
+        }
+        if (!owned) return false;
+        var nav = navButtons[index];
+        nav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, nav));
+        return true;
     }
 
     private void RememberNavigation(int tab)

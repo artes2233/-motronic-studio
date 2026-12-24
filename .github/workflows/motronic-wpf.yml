@@ -99,7 +99,7 @@ jobs:
       - name: Publish WPF (net8, exact source)
         run: |
           if (Test-Path -LiteralPath publish) { throw "Publish directory already exists; expected a clean isolated CI checkout" }
-          dotnet publish MotronicStudio.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:InformationalVersion="2.0+$env:GITHUB_SHA" -p:IncludeSourceRevisionInInformationalVersion=false -o publish
+          dotnet publish MotronicStudio.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -p:InformationalVersion="2.0+$env:GITHUB_SHA" -p:IncludeSourceRevisionInInformationalVersion=false -o publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $exe = 'publish/MotronicStudio.exe'
           if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Publish did not produce MotronicStudio.exe" }
@@ -141,4 +141,26 @@ jobs:
         with:
           name: MotronicStudio-WPF-win-x64
           path: studio/wpf/publish/**
+          if-no-files-found: error
+
+      - name: Verify installer input contract (neutral fixtures)
+        timeout-minutes: 2
+        run: ./installer/Test-InstallerPayload.ps1
+
+      - name: Compile optional per-user Windows installer (preinstalled ISCC only)
+        id: windows_installer
+        timeout-minutes: 5
+        run: |
+          ./installer/Build-Installer.ps1 -ExpectedCommit $env:GITHUB_SHA -ExpectedRunId $env:GITHUB_RUN_ID -SkipIfCompilerMissing
+          $built = Test-Path -LiteralPath 'installer-output/MotronicStudio-2.0-win-x64-setup.exe' -PathType Leaf
+          "built=$($built.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - name: Upload optional Windows installer
+        if: success() && steps.windows_installer.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotronicStudio-WPF-installer-win-x64
+          path: |
+            studio/wpf/installer-output/MotronicStudio-2.0-win-x64-setup.exe
+            studio/wpf/installer-output/INSTALLER_BUILD_INFO.txt
           if-no-files-found: error

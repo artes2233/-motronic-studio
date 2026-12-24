@@ -209,6 +209,7 @@ internal static class Program
             VerifyFloatingOwnerClose(directory);
             VerifyPortableLayouts(directory);
             VerifyGaugeLayouts(directory);
+            VerifyNavigationShortcuts(directory);
             VerifyHeaderActions(directory);
             VerifyReferenceCatalogPreviews();
             CaptureAllWorkspacePreviews(directory);
@@ -632,6 +633,13 @@ internal static class Program
             }
             Check(MeasuredVisible(Find<FrameworkElement>(w, "GaugeStrip")), "gauges arranged and visible within view");
             Check(Find<TextBlock>(w, "DtcStatusText").Text.Contains("UNAVAILABLE"), "no diagnostic result is fabricated by isolated view");
+            Check(Find<TextBlock>(w, "ModeReadOnlyStatusText").Text == "Активный режим: UNKNOWN · UNAVAILABLE", "passive mode status cannot assert a connection");
+            var localCorrections = Find<DataGrid>(w, "AtRowsGrid");
+            Check(localCorrections.IsReadOnly && !localCorrections.CanUserAddRows && localCorrections.Items.Count == 0 && localCorrections.Columns.Count == 4,
+                  "isolated local corrections table remains empty and read only");
+            Check(!Find<Button>(w, "RollbackLocalDraftBtn").IsEnabled &&
+                  Find<TextBlock>(w, "DiffLocalEmptyText").Text.Contains("локальном черновике"),
+                  "local rollback is not enabled without actual draft differences");
             var rows = Find<ItemsControl>(w, "NamedDiagnosticRows");
             Check(rows.ItemsSource == null && rows.Items.Count == 0 &&
                 Find<TextBlock>(w, "NamedDiagnosticStatusText").Text.Contains("UNAVAILABLE"),
@@ -995,6 +1003,37 @@ internal static class Program
             Check(ownerDidClose && popupDidClose && layout.FloatingChartWindow == null, "closing owner disposes its one chart window and clears the reference");
         }
         finally { if (!ownerDidClose) Close(owner); }
+    }
+
+    private static void VerifyNavigationShortcuts(string directory)
+    {
+        string prefs = Path.Combine(directory, "keyboard-workspace.xml");
+        var owner = Open(prefs);
+        try
+        {
+            var controller = Layouts[owner];
+            var nav = Find<Button>(owner, "TabTuneBtn");
+            int clicks = 0;
+            Find<Button>(owner, "TabLogBtn").Click += (_, _) => clicks++;
+            Check(controller.TryNavigateShortcut(Key.D2, ModifierKeys.Control, nav) &&
+                  LastNavigation[owner] == 1 && clicks == 1 &&
+                  (int?)SavedProfile(prefs, 0).Attribute("lastTab") == 1,
+                "shortcut routes the single existing navigation event and persists selection");
+            Check(!controller.TryNavigateShortcut(Key.D2, ModifierKeys.Control, Find<TextBox>(owner, "SearchBox")) &&
+                  !controller.TryNavigateShortcut(Key.D3, ModifierKeys.Control, Find<ComboBox>(owner, "SourceCombo")) &&
+                  !controller.TryNavigateShortcut(Key.D2, ModifierKeys.Control, new Button()) &&
+                  !controller.TryNavigateShortcut(Key.D2, ModifierKeys.Control | ModifierKeys.Shift, nav) && clicks == 1,
+                "workspace shortcuts never intercept editing, unrelated focus or other modifiers");
+            Check(controller.TryNavigateShortcut(Key.NumPad4, ModifierKeys.Control, nav) &&
+                  LastNavigation[owner] == 3 &&
+                  (int?)SavedProfile(prefs, 0).Attribute("lastTab") == 3 &&
+                  (string?)Find<Button>(owner, "TabDiffBtn").ToolTip ==
+                      "Рабочая область: Ctrl+4 (вне полей ввода)", "numeric keypad and visible shortcut hint");
+        }
+        finally { Close(owner); }
+        owner = Open(prefs);
+        try { Check(LastNavigation[owner] == 3, "shortcut navigation restored from local profile"); }
+        finally { Close(owner); }
     }
 
     private static void VerifyGaugeLayouts(string directory)

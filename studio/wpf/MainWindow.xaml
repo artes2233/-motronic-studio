@@ -336,6 +336,22 @@
                         <Button x:Name="AtRollbackBtn" Content="Отменить пакет MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtRollback_Click" IsEnabled="False" ToolTip="Отмена последнего пакета только текущего локального сеанса. Смена источника или сброс модели закрывают эту историю." ToolTipService.ShowOnDisabled="True"/>
                         <Button x:Name="AtClearBtn" Content="Остановить и очистить сбор MODEL" Style="{StaticResource DarkBtn}" Click="AtClear_Click"/>
                         <TextBlock x:Name="AtStatsText" Text="PLANT_ONLY · попаданий текущего сеанса: 0" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,14"/>
+                        <Separator Background="{StaticResource BorderBrush}" Margin="0,0,0,8"/>
+                        <TextBlock Text="Поправки текущего MODEL-сеанса" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="Индексы ячеек и попадания. «До / после» — фактически применённый последний локальный пакет, а не прогноз изменения ЭБУ." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,6"/>
+                        <TextBlock x:Name="AtRowsStatusText" Text="Нет наблюдений или применённого локального пакета." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                        <DataGrid x:Name="AtRowsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
+                                  MaxHeight="210" Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}"
+                                  RowBackground="{StaticResource PanelBrush}" AlternatingRowBackground="{StaticResource Panel2Brush}"
+                                  BorderBrush="{StaticResource BorderBrush}" HeadersVisibility="Column" FontFamily="Consolas" FontSize="11"
+                                  AutomationProperties.Name="Локальные поправки модели, просмотр">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Яч." Binding="{Binding Cell}" Width="45"/>
+                                <DataGridTextColumn Header="N" Binding="{Binding Hits}" Width="37"/>
+                                <DataGridTextColumn Header="До" Binding="{Binding BeforeText}" Width="*"/>
+                                <DataGridTextColumn Header="После" Binding="{Binding AfterText}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
                     </StackPanel>
                     </ScrollViewer>
                 </Border>
@@ -347,6 +363,15 @@
                     <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14" Margin="0,0,8,0">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
+                                <TextBlock Text="BOOTWIN_ZERO_CAL · статус режима" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <TextBlock x:Name="ModeReadOnlyStatusText" Text="Активный режим: UNKNOWN · UNAVAILABLE" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource AmberBrush}"/>
+                                        <TextBlock Text="KW71 / MODE_1: нет подтверждённого снимка режима." TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        <TextBlock Text="Только представление статуса. Не определяет режим по выбранному источнику; не выполняет подключение, переключение или изменение памяти." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Separator Background="{StaticResource BorderBrush}" Margin="0,5,0,10"/>
                                 <TextBlock Text="Ошибки ЭБУ (studio-v2-engine-dtc/v1)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
                                 <TextBlock x:Name="DtcStatusText" Text="UNAVAILABLE · память неисправностей не прочитана." FontFamily="Consolas" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,6"/>
                                 <Separator Background="{StaticResource BorderBrush}" Margin="0,8,0,10"/>
@@ -396,12 +421,15 @@
             <DockPanel x:Name="ViewDiff" Visibility="Collapsed" Margin="14">
                 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                     <TextBlock x:Name="DiffSummaryText" Text="0 изменённых ячеек" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                    <TextBlock Text="Сравнение локального черновика с исходным · не состояние памяти ЭБУ" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                    <TextBlock x:Name="DiffLocalEmptyText" Text="Нет отличий в локальном черновике." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <WrapPanel HorizontalAlignment="Left">
                         <Button x:Name="SaveBinDiffBtn" Content="Сохранить .bin" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="SaveBin_Click" IsEnabled="False"/>
                         <Button x:Name="SaveDraftProjectRouteBtn" Content="Сохранить черновик (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="ExportJson_Click"/>
                         <Button x:Name="OpenDraftBtn" Content="Открыть черновик (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="OpenDraft_Click"
                                 ToolTip="Только текущий локальный каталог. Старые JSON без идентификатора не импортируются." ToolTipService.ShowOnDisabled="True"/>
-                        <Button Content="Сбросить все карты" Style="{StaticResource DarkBtn}" Click="ResetAll_Click"/>
+                        <Button x:Name="RollbackLocalDraftBtn" Content="Откатить локальные правки" Style="{StaticResource DarkBtn}" Click="ResetAll_Click" IsEnabled="False"
+                                ToolTip="Возврат всех изменённых карт к исходным локальным значениям; подтверждение и отмена Ctrl+Z. Не запись в ЭБУ." ToolTipService.ShowOnDisabled="True"/>
                     </WrapPanel>
                 </StackPanel>
                 <DataGrid x:Name="DiffGrid" AutoGenerateColumns="False" IsReadOnly="True"

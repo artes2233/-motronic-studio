@@ -105,6 +105,7 @@
                                     <ComboBoxItem Content="Последние 20 с" Tag="20"/>
                                 </ComboBox>
                             </WrapPanel>
+                            <TextBlock x:Name="TrendPreferencesText" Text="Каналы и интервал — настройки вида; история не сохраняется" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4"/>
                             <TextBlock x:Name="TrendLegendText" Text="Обороты (бирюзовый) · ОЖ (янтарный)" Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"/>
                             <ctrl:EngineTrendControl x:Name="Trend" Height="182" AutomationProperties.Name="График кадров локальной модели PLANT_ONLY"/>
                             <TextBlock x:Name="TrendStatusText" Text="Нет кадров MODEL" Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>

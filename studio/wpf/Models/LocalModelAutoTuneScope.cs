@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 
 namespace MotronicStudio.Wpf.Models;
 
@@ -66,5 +68,36 @@ internal sealed class LocalModelAutoTuneScope
         HasRollback = false;
         AppliedBatches = 0;
         RolledBackBatches = 0;
+    }
+}
+
+// Read-only projection of already observed local model samples and the last applied
+// local package. No correction algorithm, pending estimate, external inputs or commands.
+internal sealed record LocalModelAutoTuneRow(string Cell, int Hits, string BeforeText, string AfterText);
+
+internal static class LocalModelAutoTuneRows
+{
+    internal static IReadOnlyList<LocalModelAutoTuneRow> Build(bool available, int[,] hits,
+        double[,]? before, double[,] current)
+    {
+        var rows = new List<LocalModelAutoTuneRow>();
+        if (!available) return rows.AsReadOnly();
+        if (current.GetLength(0) != hits.GetLength(0) || current.GetLength(1) != hits.GetLength(1))
+            return rows.AsReadOnly();
+        bool package = before is not null && before.GetLength(0) == hits.GetLength(0) &&
+            before.GetLength(1) == hits.GetLength(1);
+        for (int r = 0; r < hits.GetLength(0); r++)
+            for (int c = 0; c < hits.GetLength(1); c++)
+            {
+                int n = Math.Max(0, hits[r, c]);
+                double oldValue = package ? before![r, c] : double.NaN;
+                double newValue = current[r, c];
+                bool changed = package && double.IsFinite(oldValue) && double.IsFinite(newValue) && oldValue != newValue;
+                if (n == 0 && !changed) continue;
+                rows.Add(new LocalModelAutoTuneRow($"{r + 1}:{c + 1}", n,
+                    changed ? oldValue.ToString("G", CultureInfo.InvariantCulture) : "—",
+                    changed ? newValue.ToString("G", CultureInfo.InvariantCulture) : "—"));
+            }
+        return rows.AsReadOnly();
     }
 }

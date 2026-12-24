@@ -52,4 +52,19 @@ Check(!scope.HasSamples && !scope.CanRollback(b) && scope.AppliedBatches == 0, "
 bool emptyRejected = false;
 try { scope.Begin(Guid.Empty); } catch (ArgumentException) { emptyRejected = true; }
 Check(emptyRejected, "missing run identity rejected");
-Console.WriteLine($"PASS WPF Local MODEL AutoTune lifecycle: {checks} neutral checks; no engine/device or adjustment calculations.");
+// Neutral presentation of local in-memory samples and an already applied package.
+int[,] hits = { { 2, 0 }, { 0, 1 } };
+double[,] before = { { 1, 5 }, { 3, 4 } };
+double[,] current = { { 1, 6 }, { double.NaN, 4 } };
+Check(LocalModelAutoTuneRows.Build(false, hits, before, current).Count == 0, "unavailable source clears table");
+var observed = LocalModelAutoTuneRows.Build(true, hits, null, current);
+Check(observed.Count == 2 && observed.All(x => x.BeforeText == "—" && x.AfterText == "—"), "observations never invent pending corrections");
+var applied = LocalModelAutoTuneRows.Build(true, hits, before, current);
+Check(applied.Count == 3 && applied.Single(x => x.Cell == "1:2") is { Hits: 0, BeforeText: "5", AfterText: "6" }, "only actual finite package difference displayed");
+Check(applied.All(x => x.Cell != "2:1"), "nonfinite package difference hidden");
+Check(LocalModelAutoTuneRows.Build(true, hits, new double[1,1], current).SequenceEqual(observed), "mismatched package cannot become values");
+Check(LocalModelAutoTuneRows.Build(true, hits, before, new double[1,1]).Count == 0, "mismatched local model dimensions clear");
+Check(LocalModelAutoTuneRows.Build(true, new int[2,2], before, current).Count == 1, "collection clear keeps factual last-package comparison");
+Check(LocalModelAutoTuneRows.Build(true, new int[2,2], null, before).Count == 0, "rollback/owner reset leaves no fabricated cells");
+Check(hits[0,0] == 2 && current[0,1] == 6 && before[0,1] == 5, "presentation is non-mutating");
+Console.WriteLine($"PASS WPF Local MODEL AutoTune lifecycle and table: {checks} neutral checks; no engine/device or adjustment calculations.");

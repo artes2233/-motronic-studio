@@ -113,7 +113,8 @@ internal static class Program
             ["SetResetAmbient"] = (Action<double>)(v => { ambientCalls++; ambient = v; }),
             ["ToggleAdvance"] = (Action)(() => advances++),
         });
-        var view = new EngineWindow(actions);
+        string trendPreferences = Path.Combine(Path.GetTempPath(), "MotronicNeutralTrend-" + Guid.NewGuid().ToString("N"), "prefs.txt");
+        var view = new EngineWindow(actions, trendPreferences);
         try
         {
             Show(view, "real engine view");
@@ -472,16 +473,44 @@ internal static class Program
             Check(ignition == 1 && advances == 1 && cold == 1 && pedalCalls == 1 && brakeCalls == 1 &&
                   coolantCalls == 1 && ambientCalls == 1 && starter == 0, "unavailable source rejects callbacks");
         }
-        finally { view.Close(); }
+        finally
+        {
+            Find<ComboBox>(view, "TrendChannels").SelectedIndex = 8;
+            Find<ComboBox>(view, "TrendWindow").SelectedIndex = 2;
+            view.Close();
+        }
 
-        var reopened = new EngineWindow(actions);
+        Check(File.ReadAllText(trendPreferences) == "trend-v1|airflow|20", "only two display selectors persisted");
+        var reopened = new EngineWindow(actions, trendPreferences);
         try
         {
             Show(reopened, "reopened real engine view");
             Check(!Find<FrameworkElement>(reopened, "ModelActionsPanel").IsEnabled, "reopen never inherits stale owner");
             Check(Find<TextBlock>(reopened, "RpmText").Text == "—", "reopen has no stale frame");
+            var restoredTrend = Find<EngineTrendControl>(reopened, "Trend");
+            Check(Find<ComboBox>(reopened, "TrendChannels").SelectedIndex == 8 &&
+                Find<ComboBox>(reopened, "TrendWindow").SelectedIndex == 2 &&
+                restoredTrend.ViewMode == EngineTrendMode.IntakeFlow &&
+                restoredTrend.VisibleDrawableCount == 0, "stored mode and horizon restored without old history");
         }
         finally { reopened.Close(); }
+        try
+        {
+            foreach (string invalid in new[] { "trend-v1|airflow|bogus", "trend-v1|bad|20", "trend-v1|rpm|10|extra", new string('x', 97) })
+            {
+                File.WriteAllText(trendPreferences, invalid);
+                var rejected = new EngineWindow(actions, trendPreferences);
+                try
+                {
+                    Check(Find<ComboBox>(rejected, "TrendChannels").SelectedIndex == 0 &&
+                          Find<ComboBox>(rejected, "TrendWindow").SelectedIndex == 0 &&
+                          File.ReadAllText(trendPreferences) == invalid,
+                          "invalid trend preferences rejected atomically without overwrite");
+                }
+                finally { rejected.Close(); }
+            }
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(trendPreferences)!, true); }
     }
 
     private static void VerifyLoggerControls()

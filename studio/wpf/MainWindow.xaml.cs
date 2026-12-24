@@ -128,6 +128,7 @@ public partial class MainWindow : Window
     private readonly LocalModelAutoTuneScope _atScope = new();
     private double[,]? _atPreviousModelValues;
     private string? _atNotice;
+    private long _lastAutoTuneRowsRefreshMs;
 
     private byte[]? _loadedBin;
     private string? _loadedBinPath;
@@ -559,7 +560,7 @@ public partial class MainWindow : Window
                 _atErrSum[r, c] += (_lastFrame.Afr - _lastFrame.TargetAfr) / _lastFrame.TargetAfr * 100.0;
             }
         }
-        RefreshAutoTunePresentation();
+        RefreshAutoTunePresentation(refreshRowsImmediately: false);
 
         bool combustionValuesValid = _lastFrame.ModelCombustionValuesValid;
         _gaugeValues[0].Text = $"{_lastFrame.Rpm:0}";
@@ -941,6 +942,7 @@ public partial class MainWindow : Window
         if (RamSyncBtn == null) return;
         int total = _maps.Sum(m => m.CountModified());
         RamSyncBtn.Content = _readOnlyMode ? "Только чтение" : $"Черновик: {total}Δ";
+        RefreshLocalDiffState(total);
         RefreshProjectPresentation();
     }
 
@@ -966,6 +968,16 @@ public partial class MainWindow : Window
         }
         DiffGrid.ItemsSource = rows;
         DiffSummaryText.Text = $"{rows.Count} изменённых ячеек";
+        RefreshLocalDiffState(rows.Count);
+    }
+
+    private void RefreshLocalDiffState(int count)
+    {
+        if (RollbackLocalDraftBtn == null || DiffLocalEmptyText == null) return;
+        RollbackLocalDraftBtn.IsEnabled = !_readOnlyMode && count > 0;
+        DiffLocalEmptyText.Text = count == 0 ? "Нет отличий в локальном черновике."
+            : _readOnlyMode ? "Локальные отличия есть; откат недоступен в режиме только чтения."
+            : "Откат относится только к локальному черновику.";
     }
 
     // This view is scoped to the running engine. A separate reader or the model is not its DTC receipt.
@@ -1001,7 +1013,7 @@ public partial class MainWindow : Window
         ViewLog.Visibility = tag == "1" ? Visibility.Visible : Visibility.Collapsed;
         ViewDiag.Visibility = tag == "2" ? Visibility.Visible : Visibility.Collapsed;
         ViewDiff.Visibility = tag == "3" ? Visibility.Visible : Visibility.Collapsed;
-        if (tag == "1") RefreshLogView();
+        if (tag == "1") { RefreshLogView(); RefreshLocalAutoTuneRows(); }
         if (tag == "3") RenderDiff();
     }
 
@@ -1310,7 +1322,7 @@ public partial class MainWindow : Window
     private bool HasCurrentAutoTuneFrame => IsModelSource && _hasModelFrame &&
         _lastFrame.ModelCombustionValuesValid;
 
-    private void RefreshAutoTunePresentation(string? notice = null)
+    private void RefreshAutoTunePresentation(string? notice = null, bool refreshRowsImmediately = true)
     {
         // Can be called from lifecycle cleanup; no controls before initialization.
         if (!_sourceUiReady) return;
@@ -1329,6 +1341,29 @@ public partial class MainWindow : Window
             : "UNAVAILABLE · нет текущего сбора MODEL";
         if (notice is not null) _atNotice = notice;
         if (model && !string.IsNullOrWhiteSpace(_atNotice)) AtStatsText.Text += "\n" + _atNotice;
+        RefreshLocalAutoTuneRows(refreshRowsImmediately);
+    }
+
+    private void RefreshLocalAutoTuneRows(bool immediate = true)
+    {
+        if (!_sourceUiReady) return;
+        bool available = IsModelSource && _atScope.RunId == _localModelRunId;
+        long now = Environment.TickCount64;
+        // Use the existing presentation tick only. Clear on source/run changes,
+        // and refresh immediately on UI actions; running samples update at most 4 Hz.
+        if (available && !immediate && (ViewLog.Visibility != Visibility.Visible ||
+            now - _lastAutoTuneRowsRefreshMs < 250)) return;
+        _lastAutoTuneRowsRefreshMs = now;
+        // Single bounded projection of the existing model snapshot, independent of editor maps.
+        // No attempt to estimate a pending package or query any external source.
+        var rows = LocalModelAutoTuneRows.Build(available, _atHits,
+            _atScope.CanRollback(_localModelRunId) ? _atPreviousModelValues : null,
+            _demoMapsForSim[0].Values);
+        if (!(AtRowsGrid.ItemsSource is IReadOnlyList<LocalModelAutoTuneRow> previous) ||
+            !previous.SequenceEqual(rows)) AtRowsGrid.ItemsSource = rows;
+        AtRowsStatusText.Text = !IsModelSource ? "UNAVAILABLE · выбран не локальный MODEL-источник."
+            : !available || rows.Count == 0 ? "Нет наблюдений или применённого локального пакета."
+            : $"{rows.Count} ячеек · PLANT_ONLY · только текущая локальная история.";
     }
 
     private void AtToggle_Click(object sender, RoutedEventArgs e)
@@ -1643,7 +1678,7 @@ public partial class MainWindow : Window
             brake => { if (IsModelSource) LoadSlider.Value = brake; },
             temp => { if (IsModelSource) { _pendingModelCoolantC = temp; RefreshEngineWindow(); } },
             temp => { if (IsModelSource) { _pendingModelAmbientC = temp; RefreshEngineWindow(); } },
-            ToggleModelAdvance))
+            ToggleModelAdvance), EngineWindow.DefaultTrendPreferencesPath)
         {
             Owner = this
         };
