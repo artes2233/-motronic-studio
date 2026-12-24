@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="../../wpf/Models/QualifiedSessionView.cs" Link="QualifiedSessionView.cs" />
     <Compile Include="../../wpf/Models/QualifiedNamedDiagnosticsPresentation.cs" Link="QualifiedNamedDiagnosticsPresentation.cs" />
+    <Compile Include="../../wpf/Models/QualifiedNamedWorkspace.cs" Link="QualifiedNamedWorkspace.cs" />
   </ItemGroup>
 </Project>

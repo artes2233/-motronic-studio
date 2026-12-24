@@ -5,7 +5,11 @@ using System.Linq;
 
 namespace MotronicStudio.Wpf.Models;
 
-internal sealed record NamedDiagnosticRow(string Name, string Label, string ValueText, string Detail, bool HasValue);
+internal sealed record NamedDiagnosticRow(string Name, string Label, string ValueText, string Detail, bool HasValue)
+{
+    // Present only after the same strict name/unit checks used for the formatted row.
+    internal NamedDisplayObservation? Observation { get; init; }
+}
 // UI-only rows. Reported UNAVAILABLE must remain distinct from no receipt.
 internal sealed record JobStatusDisplayRow(string Name, string Label, string Status, string Detail, bool Reported);
 internal sealed record JobStatusDisplay(string Header, IReadOnlyList<JobStatusDisplayRow> Rows, int ReportedCount);
@@ -135,7 +139,7 @@ internal static class QualifiedNamedDiagnosticsPresentation
             else
                 rows.Add(new NamedDiagnosticRow(channel.Name, channel.Label,
                     observation.Value.ToString("R", CultureInfo.InvariantCulture) + " " + channel.DisplayUnit,
-                    "Именованный результат · единица источника: " + channel.Unit, true));
+                    "Именованный результат · единица источника: " + channel.Unit, true) { Observation = observation });
         }
         int count = rows.Count(row => row.HasValue);
         if (count == 0)

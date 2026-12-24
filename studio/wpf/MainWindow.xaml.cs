@@ -172,7 +172,9 @@ public partial class MainWindow : Window
     private TelemetryFrame _lastFrame;
     private TextBlock[] _gaugeValues = Array.Empty<TextBlock>();
     private long? _lastLocalReceiptMs;
-    private readonly QualifiedReadOnlySessionView? _qualifiedNamedView;
+    private readonly QualifiedReadOnlySessionView? _qualifiedNamedView; // null at ordinary startup
+    private readonly QualifiedNamedWorkspace _namedWorkspace;
+    private IReadOnlyList<NamedHistorySample>? _namedPreviewHistory;
     private bool IsNamedVirtualPresentation => (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string == "VIRTUAL";
 
 
@@ -183,6 +185,7 @@ public partial class MainWindow : Window
     internal MainWindow(QualifiedReadOnlySessionView? qualifiedNamedView)
     {
         _qualifiedNamedView = qualifiedNamedView;
+        _namedWorkspace = new QualifiedNamedWorkspace(qualifiedNamedView);
         InitializeComponent();
         InitGauges();
         WorkspaceLayout.Attach(this);
@@ -243,7 +246,9 @@ public partial class MainWindow : Window
         _timer.Tick += (_, _) => TickSim();
         Closed += (_, _) =>
         {
-            _timer.Stop(); _qualifiedNamedView?.Close();
+            _timer.Stop(); _namedWorkspace.Close();
+            _namedPreviewHistory = null;
+            NamedHistoryList.ItemsSource = null;
             _hasModelFrame = false; _lastLocalReceiptMs = null;
         };
         _sourceUiReady = true;
@@ -581,13 +586,14 @@ public partial class MainWindow : Window
             else RefreshLogPresentation();
         }
 
-        if (_atScope.IsCollecting && LocalModelAutoTuneScope.TryParseFinite(AtMinEctBox.Text, out double minEct) && _lastFrame.EctC >= minEct)
+        if (_atScope.IsCollecting)
         {
+            double? minimumEct = LocalModelAutoTuneScope.TryParseFinite(AtMinEctBox.Text, out double parsedEct) ? parsedEct : null;
             int r = _lastFrame.TraceRow, c = _lastFrame.TraceCol;
-            // Off/invalid model samples have no usable combustion observation or trace.
-            if (_lastFrame.ModelCombustionValuesValid && r >= 0 && r < _atHits.GetLength(0) &&
-                c >= 0 && c < _atHits.GetLength(1) && _lastFrame.TargetAfr > 0 &&
-                _atScope.TryAcceptSample(_localModelRunId, IsModelSource && _hasModelFrame))
+            if (_atScope.Observe(_localModelRunId, _lastFrame.SourceTag, _lastFrame.ModelTimeSeconds,
+                    M50B25PlantSource.SamplePeriodMilliseconds / 1000.0, _lastFrame.ModelCombustionValuesValid,
+                    _lastFrame.EctC, minimumEct, r, c, _atHits.GetLength(0), _atHits.GetLength(1),
+                    _lastFrame.Afr, _lastFrame.TargetAfr) == LocalObservationStatus.Accepted)
             {
                 _atHits[r, c]++;
                 _atErrSum[r, c] += (_lastFrame.Afr - _lastFrame.TargetAfr) / _lastFrame.TargetAfr * 100.0;
@@ -1041,25 +1047,34 @@ public partial class MainWindow : Window
     {
         if (!_sourceUiReady) return;
         bool selected = IsNamedVirtualPresentation;
-        NamedSessionView? view = selected ? _qualifiedNamedView?.Read() : null;
-        var presentation = QualifiedNamedDiagnosticsPresentation.Build(selected, view);
+        var shot = _namedWorkspace.Refresh();
+        var presentation = shot.Diagnostics;
         NamedDiagnosticStatusText.Text = presentation.StatusText;
         NamedDiagnosticRows.ItemsSource = presentation.Rows;
         // Both projections consume exactly the same gate read; neither requests a job.
-        var jobStatuses = QualifiedNamedDiagnosticsPresentation.BuildJobStatuses(selected, view);
+        var jobStatuses = shot.Jobs;
         JobStatusHeader.Text = jobStatuses.Header;
         if (!ReferenceEquals(JobStatusGrid.ItemsSource, jobStatuses.Rows))
             JobStatusGrid.ItemsSource = jobStatuses.Rows;
         // One gate read and one immutable presentation per refresh, shared by both views.
         _engineWindow?.ApplyNamedReadOnlyPresentation(selected, presentation);
         string category = FrameEvidencePresentation.SelectedCategory((SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string);
-        var named = SourceStatusChips.Named(category, presentation.DisplayedCount, view?.Status, presentation.StatusText);
+        var named = SourceStatusChips.Named(category, presentation.DisplayedCount, shot.Status, presentation.StatusText);
         NamedSourceChipBorder.Visibility = named.Visible ? Visibility.Visible : Visibility.Collapsed;
         NamedSourceChip.Text = named.Text;
         NamedSourceChip.ToolTip = named.Detail;
         NamedSourceChip.Foreground = (Brush)FindResource(named.Fresh ? "SkyBrush" : "AmberBrush");
-        // Named numeric values do not establish an engine connection, IDENT or DTC,
-        // do not supply the logger or gauges, and never enter model or editor state.
+        // Isolated numeric history; not a MODEL log, a map position, or proof of DTC/IDENT.
+        NamedHistoryPanel.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+        NamedHistoryEmpty.Visibility = shot.History.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (!ReferenceEquals(_namedPreviewHistory, shot.History))
+        {
+            _namedPreviewHistory = shot.History;
+            NamedHistoryList.ItemsSource = shot.History.Reverse().Take(12).Select(sample =>
+                FormattableString.Invariant($"{sample.Identity.ObservedUtc:HH:mm:ss.fff} UTC · #{sample.Identity.Sequence}  ") +
+                string.Join("  |  ", sample.Values.Select(v => FormattableString.Invariant($"{v.Name} {v.Value:R} {v.Unit}")))
+            ).ToArray();
+        }
     }
 
     private void Tab_Click(object sender, RoutedEventArgs e)
@@ -1084,7 +1099,7 @@ public partial class MainWindow : Window
     private void ApplySourcePresentation()
     {
         string mode = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-        _qualifiedNamedView?.SetPresentationEnabled(mode == "VIRTUAL");
+        _namedWorkspace.Select(mode == "VIRTUAL");
         RefreshNamedDiagnostics();
         bool model = mode == "MODEL";
         // Preserve existing local-edit modes; an unavailable virtual source is read-only.
@@ -1403,6 +1418,10 @@ public partial class MainWindow : Window
         AtStatsText.Text = model
             ? $"PLANT_ONLY · попаданий текущего сеанса: {total}\nПакетов модели: {_atScope.AppliedBatches} · отменено: {_atScope.RolledBackBatches}"
             : "UNAVAILABLE · нет текущего сбора MODEL";
+        if (model && _atScope.RejectedCount != 0)
+            AtStatsText.Text += $"\nПропущено: {_atScope.RejectedCount} · без сгорания {_atScope.Count(LocalObservationStatus.NoCombustion)} · холод {_atScope.Count(LocalObservationStatus.Cold)}" +
+                $"\nНет данных {_atScope.Count(LocalObservationStatus.Missing)} · вне карты {_atScope.Count(LocalObservationStatus.NoCell)}" +
+                $" · разрыв {_atScope.Count(LocalObservationStatus.Gap)} · порядок {_atScope.Count(LocalObservationStatus.OutOfOrder)} · чужие {_atScope.Count(LocalObservationStatus.OtherSourceOrRun)}";
         if (notice is not null) _atNotice = notice;
         if (model && !string.IsNullOrWhiteSpace(_atNotice)) AtStatsText.Text += "\n" + _atNotice;
         if (model && _atScope.IsCollecting && !LocalModelAutoTuneScope.TryParseFinite(AtMinEctBox.Text, out _))
@@ -1422,9 +1441,10 @@ public partial class MainWindow : Window
         _lastAutoTuneRowsRefreshMs = now;
         // Single bounded projection of the existing model snapshot, independent of editor maps.
         // No attempt to estimate a pending package or query any external source.
+        int? minimumHits = int.TryParse(AtMinHitsBox.Text, out int hitLimit) && hitLimit > 0 ? hitLimit : null;
         var rows = LocalModelAutoTuneRows.Build(available, _atHits,
             _atScope.CanRollback(_localModelRunId) ? _atPreviousModelValues : null,
-            _demoMapsForSim[0].Values);
+            _demoMapsForSim[0].Values, _atScope, minimumHits);
         if (!(AtRowsGrid.ItemsSource is IReadOnlyList<LocalModelAutoTuneRow> previous) ||
             !previous.SequenceEqual(rows)) AtRowsGrid.ItemsSource = rows;
         AtRowsStatusText.Text = !IsModelSource ? "UNAVAILABLE · выбран не локальный MODEL-источник."

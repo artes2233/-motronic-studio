@@ -37,9 +37,11 @@ internal sealed class ReferenceCatalogWindow : Window
         ("Название: неизвестно", ReferenceConfidenceFilter.NameUnknown),
         ("Кандидаты XDF: есть", ReferenceConfidenceFilter.XdfCandidatePresent),
         ("Кандидаты XDF: нет", ReferenceConfidenceFilter.XdfCandidateAbsent),
-        ("Физические единицы: не подтверждены", ReferenceConfidenceFilter.UnitsUnresolved),
+        ("Без независимой проверки единиц", ReferenceConfidenceFilter.UnitsUnresolved),
         ("Название: из исследования", ReferenceConfidenceFilter.NameResearch),
-        ("Название: описание структуры", ReferenceConfidenceFilter.NameStructure)
+        ("Название: описание структуры", ReferenceConfidenceFilter.NameStructure),
+        ("Сток B25: ячейки в об/мин по XDF", ReferenceConfidenceFilter.PublishedRpmCells),
+        ("Сток B25: уточнён механизм поля", ReferenceConfidenceFilter.TechnicalFieldNote)
     };
 
     internal ReferenceCatalogWindow()
@@ -61,7 +63,7 @@ internal sealed class ReferenceCatalogWindow : Window
         heading.Children.Add(new TextBlock { Text = "B25 / 7951 · 100 карт и характеристик + 51 константа",
             FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         heading.Children.Add(new TextBlock {
-            Text = "99 структурных карт, отдельная характеристика ДМРВ и 51 поле. Только справочник: здесь нет фактических значений, связи с открытой картой редактора, правок, экспорта или данных ЭБУ. Форма карты или наличие поля, роль, основание названия и физическая шкала — разные доказательства. Ни одна строка здесь не утверждает заводское название. Выберите строку для источника и подробностей.",
+            Text = "Справочные данные штатного B25 / 7951: 99 карт, отдельная характеристика ДМРВ и 51 поле. Значения взяты из опубликованной сверки, а не из открытого BIN или сеанса ЭБУ. Выберите строку, чтобы увидеть источник, статус шкалы и ограничения.",
             Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
         root.Children.Add(heading);
 
@@ -89,13 +91,15 @@ internal sealed class ReferenceCatalogWindow : Window
             });
         }
         Column("№", nameof(ReferenceCatalogEntry.Id), 100);
-        Column("Название из источника", nameof(ReferenceCatalogEntry.Name), 230);
+        Column("Название / кандидат", nameof(ReferenceCatalogEntry.ReferenceName), 220);
+        Column("Сток B25 (справочно)", nameof(ReferenceCatalogEntry.StockDisplay), 205);
         Column("Форма", nameof(ReferenceCatalogEntry.Shape), 65);
         Column("Структура", nameof(ReferenceCatalogEntry.GeometryLabel), 100);
         Column("Роль", nameof(ReferenceCatalogEntry.RoleLabel), 132);
         Column("Основание названия", nameof(ReferenceCatalogEntry.NameBasisLabel), 135);
         Column("XDF?", nameof(ReferenceCatalogEntry.CandidateLabel), 60);
-        Column("Единицы значений", nameof(ReferenceCatalogEntry.Units), 115);
+
+        Column("Единицы ячеек", nameof(ReferenceCatalogEntry.Units), 130);
         Column("Единицы осей", nameof(ReferenceCatalogEntry.AxisUnitsLabel), 170);
         Column("Группы осей (кандидаты)", nameof(ReferenceCatalogEntry.AxisGroupsLabel), 235);
         Column("Источник", nameof(ReferenceCatalogEntry.Source), 180);
@@ -135,8 +139,8 @@ internal sealed class ReferenceCatalogWindow : Window
             $"формы карт / описание полей {stats.GeometryKnown}; роли: {stats.RolesLimited} ограниченно, {stats.RolesUnresolved} неизвестны; " +
             $"названия: {stats.ResearchNames} исследовательских, {stats.XdfOnlyNames} только XDF, " +
             $"{stats.StructureNames} структурных, {stats.UnknownNames} неизвестных; " +
-            $"кандидаты XDF есть у {stats.XdfCandidatePresent}; физические единицы не подтверждены у {stats.UnitsUnresolved}." +
-            $"\nВсего: 99 структурных карт + 1 ДМРВ + 51 константа; {total.RolesUnresolved} ролей и {total.UnitsUnresolved} физических единиц значений не подтверждены." +
+            $"кандидаты XDF есть у {stats.XdfCandidatePresent}; независимой проверки единиц нет у {stats.UnitsUnresolved}." +
+            $"\nВсего: 99 структурных карт + 1 ДМРВ + 51 константа; 4 ряда ячеек в об/мин по XDF, 51 значение RAW. Без детальной роли: {total.RolesUnresolved}." +
             "\nИсторическая сверка осей 99 структурных карт: 49 / 125 осей оборотов (306 / 699 узлов); " +
             "у остальных 76 осей физические единицы не подтверждены. Группы осей: кандидаты, без назначения X/Y. Это не текущий сеанс ЭБУ.";
     }
@@ -148,7 +152,8 @@ internal sealed class ReferenceCatalogWindow : Window
             _detail.Text = "Нет выбранной строки.";
             return;
         }
-        _detail.Text = $"{row.Id} · {row.Name} · {row.Category}\n" +
+        _detail.Text = $"{row.Id} · {row.ReferenceName} · {row.Category}\n" +
+            $"Сток B25: {row.StockDisplay}. {row.StockDetail}\n" +
             $"Источник: {row.Source}\nОграничения: {row.Evidence}\n" +
             $"Кандидаты XDF: {row.CandidateDisplay}" +
             (row.Kind == ReferenceKind.Constant ? $"\nКак читать: {row.ConstantReadingHint}" : "");

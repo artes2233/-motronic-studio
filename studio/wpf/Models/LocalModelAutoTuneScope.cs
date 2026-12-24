@@ -9,6 +9,48 @@ namespace MotronicStudio.Wpf.Models;
 internal sealed class LocalModelAutoTuneScope
 {
     internal Guid? RunId { get; private set; }
+    private double? _previousModelTime;
+    private bool _resume;
+    private readonly Dictionary<(int Row, int Col), LocalAfrSummary> _afr = new();
+    private readonly Dictionary<LocalObservationStatus, long> _counts = new();
+    internal long Count(LocalObservationStatus status) => _counts.GetValueOrDefault(status);
+    internal LocalAfrSummary? Cell(int row, int col) =>
+        _afr.TryGetValue((row, col), out var summary) ? summary : null;
+    internal long RejectedCount { get; private set; }
+
+    // Pure local observation gate. A gap discards its boundary frame; the next
+    // contiguous observation can qualify. Missing intervals never generate hits.
+    internal LocalObservationStatus Observe(Guid runId, string? source, double? clock,
+        double period, bool combustion, double ect, double? minimumEct,
+        int row, int col, int rows, int cols, double afr, double target)
+    {
+        if (!IsCollecting) return LocalObservationStatus.NotCollecting;
+        LocalObservationStatus Finish(LocalObservationStatus status)
+        {
+            _counts[status] = Count(status) + 1;
+            if (status != LocalObservationStatus.Accepted) RejectedCount++;
+            return status;
+        }
+        if (runId != RunId || source != "MODEL") return Finish(LocalObservationStatus.OtherSourceOrRun);
+        if (clock is not double t || !double.IsFinite(t) || t < 0 || !double.IsFinite(period) || period <= 0)
+            return Finish(LocalObservationStatus.Missing);
+        if (_previousModelTime is double prev && t <= prev) return Finish(LocalObservationStatus.OutOfOrder);
+        double? elapsed = t - _previousModelTime;
+        _previousModelTime = t;
+        bool resumed = _resume;
+        _resume = false;
+        if (!resumed && elapsed is double dt && dt > 1.5 * period) return Finish(LocalObservationStatus.Gap);
+        if (!combustion) return Finish(LocalObservationStatus.NoCombustion);
+        if (minimumEct is not double min || !double.IsFinite(min) || !double.IsFinite(ect))
+            return Finish(LocalObservationStatus.Missing);
+        if (ect < min) return Finish(LocalObservationStatus.Cold);
+        if (row < 0 || row >= rows || col < 0 || col >= cols) return Finish(LocalObservationStatus.NoCell);
+        if (!double.IsFinite(afr) || afr <= 0 || !double.IsFinite(target) || target <= 0 ||
+            !double.IsFinite((afr - target) / target * 100.0)) return Finish(LocalObservationStatus.Missing);
+        _afr[(row, col)] = Cell(row, col)?.Add(afr) ?? new LocalAfrSummary(1, afr, afr, afr);
+        HasSamples = true;
+        return Finish(LocalObservationStatus.Accepted);
+    }
     internal bool IsCollecting { get; private set; }
     internal bool HasSamples { get; private set; }
     internal bool HasRollback { get; private set; }
@@ -20,6 +62,7 @@ internal sealed class LocalModelAutoTuneScope
         if (runId == Guid.Empty) throw new ArgumentException("Model run must be identified.", nameof(runId));
         if (RunId != runId) EndRun();
         RunId = runId;
+        if (!IsCollecting) _resume = true; // intentional pause is not a missing sample
         IsCollecting = true;
     }
 
@@ -85,6 +128,10 @@ internal sealed class LocalModelAutoTuneScope
     {
         Stop();
         HasSamples = false;
+        _previousModelTime = null;
+        _afr.Clear();
+        _counts.Clear();
+        RejectedCount = 0;
     }
 
     internal void EndRun()
@@ -99,12 +146,24 @@ internal sealed class LocalModelAutoTuneScope
 
 // Read-only projection of already observed local model samples and the last applied
 // local package. No correction algorithm, pending estimate, external inputs or commands.
-internal sealed record LocalModelAutoTuneRow(string Cell, int Hits, string BeforeText, string AfterText);
+internal enum LocalObservationStatus { NotCollecting, Accepted, OtherSourceOrRun, Missing, OutOfOrder, Gap, NoCombustion, Cold, NoCell }
+
+internal sealed record LocalAfrSummary(long Count, double Min, double Mean, double Max)
+{
+    internal LocalAfrSummary Add(double afr) => new(Count + 1, Math.Min(Min, afr),
+        Mean + (afr - Mean) / (Count + 1), Math.Max(Max, afr));
+}
+
+internal sealed record LocalModelAutoTuneRow(string Cell, int Hits, string BeforeText, string AfterText)
+{
+    public string QualityText { get; init; } = "—";
+    public string AfrText { get; init; } = "—";
+}
 
 internal static class LocalModelAutoTuneRows
 {
     internal static IReadOnlyList<LocalModelAutoTuneRow> Build(bool available, int[,] hits,
-        double[,]? before, double[,] current)
+        double[,]? before, double[,] current, LocalModelAutoTuneScope? evidence = null, int? minimumHits = null)
     {
         var rows = new List<LocalModelAutoTuneRow>();
         if (!available) return rows.AsReadOnly();
@@ -120,9 +179,16 @@ internal static class LocalModelAutoTuneRows
                 double newValue = current[r, c];
                 bool changed = package && double.IsFinite(oldValue) && double.IsFinite(newValue) && oldValue != newValue;
                 if (n == 0 && !changed) continue;
-                rows.Add(new LocalModelAutoTuneRow($"{r + 1}:{c + 1}", n,
+                var cellRow = new LocalModelAutoTuneRow($"{r + 1}:{c + 1}", n,
                     changed ? oldValue.ToString("G", CultureInfo.InvariantCulture) : "—",
-                    changed ? newValue.ToString("G", CultureInfo.InvariantCulture) : "—"));
+                    changed ? newValue.ToString("G", CultureInfo.InvariantCulture) : "—");
+                var measured = evidence?.Cell(r, c);
+                if (measured != null && measured.Count == n)
+                    cellRow = cellRow with {
+                        QualityText = minimumHits is int limit && limit > 0 ? (n >= limit ? "Достаточно" : "Мало отсчётов") : "Нет порога",
+                        AfrText = FormattableString.Invariant($"{measured.Min:F2} / {measured.Mean:F2} / {measured.Max:F2}")
+                    };
+                rows.Add(cellRow);
             }
         return rows.AsReadOnly();
     }

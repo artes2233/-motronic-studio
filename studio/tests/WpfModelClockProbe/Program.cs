@@ -407,6 +407,25 @@ foreach (double brake in new[] { 15.0, 20.0 })
         Math.Abs(idle.IacvPct - beforeValve) < 0.5, $"MODEL load {brake} A/B/A idle recovery");
 }
 
+// After releasing a high pedal the P term alone can greatly exceed the
+// modeled valve travel. A PI integrator may hold, unwind or advance by at
+// most its requested increment, never jump to follow that P-term excursion.
+Check(Near(M50B25PlantSource.IntegrateIdleTrim(0, -135, -9), 0) &&
+    Near(M50B25PlantSource.IntegrateIdleTrim(0, 135, 9), 0),
+    "saturation alone does not create a trim opposite to the rpm error");
+Check(Near(M50B25PlantSource.IntegrateIdleTrim(2, 94, -0.5), 1.5) &&
+    Near(M50B25PlantSource.IntegrateIdleTrim(-2, 10, 0.5), -1.5),
+    "integrator can unwind a saturated command");
+Check(Near(M50B25PlantSource.IntegrateIdleTrim(0, 94, 3), 1) &&
+    Near(M50B25PlantSource.IntegrateIdleTrim(0, 11, -3), -1) &&
+    Near(M50B25PlantSource.IntegrateIdleTrim(0, 50, 2), 2),
+    "valve boundaries limit only the part of an increment that fits");
+Check(M50B25PlantSource.AirFactor(0, 10) < M50B25PlantSource.AirFactor(0, 20) &&
+    M50B25PlantSource.AirFactor(0, 20) < M50B25PlantSource.AirFactor(0, 28) &&
+    Near(M50B25PlantSource.AirFactor(0, 95), .266) &&
+    Near(M50B25PlantSource.AirFactor(100, 95), 1.146),
+    "closed throttle retains low valve authority without altering upper endpoints");
+
 // Standalone informational manifold component; no change to torque or maps.
 const double airDt = .11;
 void VerifyAirStep(ModelAirState before, ModelAirState after, double dt)
@@ -541,7 +560,8 @@ List<(TelemetryFrame Frame, double Torque, double Valve, bool Running, bool Fan,
                      plant.NetShaftTorqueNm }.All(double.IsFinite))
             throw new Exception("non-finite model signal at frame " + i);
         if (f.Rpm < 0 || f.Rpm > M50B25PlantSource.MaximumModelRpm || plant.IacvPct < 0 || plant.IacvPct > 100 ||
-            plant.ModelAirFactor < 0.08 || plant.ModelAirFactor > 1.15 ||
+            plant.ModelAirFactor < M50B25PlantSource.AirFactor(0, 10) ||
+            plant.ModelAirFactor > M50B25PlantSource.AirFactor(100, 95) ||
             plant.ThermostatOpenPct < 0 || plant.ThermostatOpenPct > 100 ||
             elapsed <= prior || f.TpsPct != plant.PedalPct)
             throw new Exception("model bounds/order at frame " + i);

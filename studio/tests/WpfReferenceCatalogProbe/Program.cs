@@ -19,7 +19,8 @@ Check(maps.Count(x => x.Status == ReferenceStatus.Candidate) == 93, "candidate l
 Check(maps.Count(x => x.Status == ReferenceStatus.Unknown) == 1, "missing matching definition retained");
 Check(fields.Count(x => x.Status == ReferenceStatus.LimitedRole) == 20, "twenty scalar roles only");
 Check(fields.Count(x => x.Status == ReferenceStatus.Unknown) == 31, "unconfirmed scalars retained");
-Check(all.All(x => x.Units == "Не подтверждены"), "no guessed physical units");
+Check(all.All(x => x.Units == (x.RpmCells != null ? "об/мин · по XDF" : "Не подтверждены")),
+    "only published body rows carry an explicitly XDF-sourced RPM label");
 Check(all.All(x => !string.IsNullOrWhiteSpace(x.Name) && !string.IsNullOrWhiteSpace(x.Source) && !string.IsNullOrWhiteSpace(x.Evidence)), "all names have provenance");
 Check(all.Where(x => x.Status == ReferenceStatus.Candidate).All(x => x.Candidates.Length > 0 && x.StatusLabel.Contains("кандидат")), "candidate status explicit");
 Check(maps.Single(x => x.Ordinal == 99).Status == ReferenceStatus.Unknown, "unknown map retained");
@@ -124,4 +125,33 @@ Check(ReferenceCatalog.Filter("не подтверждены", ReferenceKind.Con
       "unit label search");
 Check(ReferenceCatalog.Summarize(Array.Empty<ReferenceCatalogEntry>()) is { Total: 0, RolesUnresolved: 0, UnitsUnresolved: 0 },
       "no stale counts on empty result");
-Console.WriteLine($"PASS WPF reference catalog: {checks} descriptive metadata checks; no map values or device access.");
+var expectedBodies = new Dictionary<int, string> {
+    [3] = "920 / 800 / 640 / 640", [87] = "960 / 840 / 680 / 660",
+    [88] = "1040 / 820 / 820 / 680", [89] = "1040 / 840 / 840 / 720" };
+var bodies = ReferenceCatalog.Filter(null, confidence: ReferenceConfidenceFilter.PublishedRpmCells);
+Check(bodies.Select(x => x.Ordinal).SequenceEqual(expectedBodies.Keys), "four existing IDs, no duplicate definitions");
+foreach (var row in bodies)
+{
+    Check(row.RpmCells!.Values == expectedBodies[row.Ordinal] && !row.UnitsConfirmed &&
+          !row.RoleLimited && row.StockDetail.Contains("KB44-XDF-951.csv"), "stock cells with named source, no promotion");
+    Check((row.Ordinal == 3) == row.RpmCells.Basis.Contains("одного XDF"), "one XDF vs agreement of two");
+}
+Check(maps.Single(x => x.Ordinal == 88).StockDetail.Contains("Условие выбора не подтверждено") &&
+      !maps.Single(x => x.Ordinal == 88).ReferenceName.Contains("A/C"), "AC not presented as confirmed");
+Check(maps.Single(x => x.Ordinal == 89).StockDetail.Contains("Условие выбора не подтверждено") &&
+      !maps.Single(x => x.Ordinal == 89).ReferenceName.Contains("D"), "drive mode not presented as confirmed");
+Check(maf.Single().StockDisplay == "—" && maf.Single().RpmCells == null && maf.Single().StockRaw == null &&
+      maps.Where(x => x.RpmCells == null).All(x => x.StockDisplay == "—"), "unknown stock bodies show no estimate");
+Check(fields.All(x => x.StockRaw.HasValue && x.StockDisplay.EndsWith(" RAW") && !x.UnitsConfirmed),
+      "raw is published for all 51 fields, never a physical conversion");
+Check(ReferenceCatalog.Filter(null, confidence: ReferenceConfidenceFilter.TechnicalFieldNote)
+      .Select(x => x.Ordinal).SequenceEqual(new[] { 27, 29, 30, 31, 46, 50 }), "only six added static notes");
+Check(fields.Single(x => x.Ordinal == 46).TechnicalNote.Contains("при превышении") &&
+      fields.Single(x => x.Ordinal == 50).TechnicalNote.Contains("включительно"), "boundary directions differ");
+Check(fields.Single(x => x.Ordinal == 29).StockRaw == 33 && fields.Single(x => x.Ordinal == 30).StockRaw == 33 &&
+      fields.Single(x => x.Ordinal == 29).TechnicalNote != fields.Single(x => x.Ordinal == 30).TechnicalNote,
+      "separate calculation branches, equal stored RAW");
+Check((maps.Single(x => x.Ordinal == 87) with { Shape = "1×1" }).RpmCells == null &&
+      StockB25Reference.FieldRaw(0) == null && StockB25Reference.FieldRaw(52) == null,
+      "unexpected shape or field ID cannot silently map to a known value");
+Console.WriteLine($"PASS WPF reference catalog: {checks} checks; fixed stock reference only, no device or editor access.");

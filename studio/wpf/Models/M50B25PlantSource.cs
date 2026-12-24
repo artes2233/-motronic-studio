@@ -149,16 +149,15 @@ public sealed class M50B25PlantSource : ITelemetrySource
         bool running = Ignition && Rpm > 350;
         double tps = PedalPct;
 
-        // Closed-loop MODEL idle control. Project accumulated integral onto
-        // the actual valve limits instead of a separate arbitrary integral cap.
+        // Closed-loop MODEL idle control. Bound the increment, not the accumulated
+        // integral: a proportional excursion alone must never invent stored trim.
         double nextIntegral, nextIac;
         bool idleActive = running && tps < 2.5;
         if (idleActive)
         {
             double err = targetIdle - Rpm;
             double p = err * 0.035;
-            double candidate = _idleIntegral + err * dt * 0.015;
-            nextIntegral = Math.Clamp(candidate, MinValvePct - baseIac - p, MaxValvePct - baseIac - p);
+            nextIntegral = IntegrateIdleTrim(_idleIntegral, baseIac + p, err * dt * 0.015);
             nextIac = Math.Clamp(baseIac + p + nextIntegral, MinValvePct, MaxValvePct);
         }
         else
@@ -276,8 +275,21 @@ public sealed class M50B25PlantSource : ITelemetrySource
     private static double WarmFraction(double ect) => Math.Clamp((ect - 10.0) / 60.0, 0.0, 1.0);
     private static double IdleTarget(double warm) => 1150.0 * (1.0 - warm) + 780.0 * warm;
     private static double BaseValve(double warm) => 68.0 * (1.0 - warm) + 28.0 * warm;
-    private static double AirFactor(double pedal, double valve) =>
-        Math.Clamp(pedal / 100.0 * 0.88 + valve / 100.0 * 0.28, 0.08, 1.15);
+    internal static double IntegrateIdleTrim(double trim, double unconstrainedBase, double increment)
+    {
+        double demand = unconstrainedBase + trim;
+        // While saturated, allow recovery in the opposite direction; otherwise
+        // take only the part of this increment that fits the actuator's travel.
+        return trim + Math.Clamp(increment, Math.Min(0.0, MinValvePct - demand),
+            Math.Max(0.0, MaxValvePct - demand));
+    }
+
+    // Inputs have already been bounded: [0,100] pedal and [10,95] valve.
+    // The valve is never physically closed in this illustrative model. A second
+    // lower clamp previously erased its entire 10..28.57% control range at idle.
+    // This remains dimensionless model demand, not measured airflow.
+    internal static double AirFactor(double pedal, double valve) =>
+        pedal / 100.0 * 0.88 + valve / 100.0 * 0.28;
 
     private static void ValidateSyntheticTable(CalibrationMap map, string id, bool positiveValues)
     {

@@ -279,10 +279,11 @@ internal static class Program
                 AutomationProperties.GetName(c) == "Поиск в справочнике KB44");
             var footer = root.Children.OfType<TextBlock>().Single();
             var details = (TextBlock)root.Children.OfType<ScrollViewer>().Single().Content;
-            Check(table.Columns.Count == 11 && table.Columns.Cast<DataGridTextColumn>().Select(c => ((System.Windows.Data.Binding)c.Binding).Path.Path)
-                .SequenceEqual(new[] { "Id", "Name", "Shape", "GeometryLabel", "RoleLabel", "NameBasisLabel",
-                    "CandidateLabel", "Units", "AxisUnitsLabel", "AxisGroupsLabel", "Source" }), "all eleven independent catalog dimensions are bound");
-            Check(footer.Text.Contains("127 ролей") && footer.Text.Contains("151 физических единиц"),
+            Check(table.Columns.Count == 12 && table.Columns.Cast<DataGridTextColumn>().Select(c => ((System.Windows.Data.Binding)c.Binding).Path.Path)
+                .SequenceEqual(new[] { "Id", "ReferenceName", "StockDisplay", "Shape", "GeometryLabel", "RoleLabel", "NameBasisLabel",
+                    "CandidateLabel", "Units", "AxisUnitsLabel", "AxisGroupsLabel", "Source" }), "all catalog columns including stock values and confidence are bound");
+            Check(footer.Text.Contains("4 ряда ячеек в об/мин по XDF") && footer.Text.Contains("51 значение RAW") &&
+                  footer.Text.Contains("Без детальной роли: 127"),
                 "unresolved total visible");
             confidence.SelectedIndex = 2;
             Check(table.Items.Count == 24 && table.Items.Cast<ReferenceCatalogEntry>().All(x => x.RoleLimited),

@@ -364,6 +364,12 @@
                 <Border x:Name="LogOptionsPane" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0" Padding="12">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
+                        <StackPanel x:Name="NamedHistoryPanel" Visibility="Collapsed" Margin="0,0,0,8">
+                            <TextBlock Text="История именованных показаний · VIRTUAL" Style="{StaticResource ToolGroupCaptionStyle}" TextWrapping="Wrap"/>
+                            <TextBlock Text="До 12 последних числовых кадров текущего сеанса. Это не запись MODEL или A/B." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                            <TextBlock x:Name="NamedHistoryEmpty" Text="Нет подтверждённых кадров в этом сеансе." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                            <ListBox x:Name="NamedHistoryList" MaxHeight="124" FontFamily="{StaticResource NumericFace}" FontSize="11" AutomationProperties.Name="Пассивная история подтверждённых именованных показаний"/>
+                        </StackPanel>
                         <TextBlock Text="КАДР ПОД КУРСОРОМ" Style="{StaticResource ToolGroupCaptionStyle}"/>
                         <TextBlock x:Name="LogSampleOrigin" Text="Нет кадров · показания недоступны" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
                         <UniformGrid Columns="2" Margin="0,4,0,8" AutomationProperties.Name="Каналы выбранного кадра логгера">
@@ -455,7 +461,7 @@
                         <TextBlock x:Name="AtStatsText" Text="PLANT_ONLY · попаданий текущего сеанса: 0" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,14"/>
                         <Separator Background="{StaticResource BorderBrush}" Margin="0,0,0,8"/>
                         <TextBlock Text="Поправки текущего MODEL-сеанса" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        <TextBlock Text="Индексы ячеек и попадания. «До / после» — фактически применённый последний локальный пакет, а не прогноз изменения ЭБУ." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,6"/>
+                        <TextBlock Text="N и диапазон AFR только по принятым отсчётам модели. Порог N не подтверждает реальное измерение ШДК. «До / после» описывает только уже применённый локальный пакет." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,6"/>
                         <TextBlock x:Name="AtRowsStatusText" Text="Нет наблюдений или применённого локального пакета." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                         <DataGrid x:Name="AtRowsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
                                   MaxHeight="210" Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}"
@@ -465,6 +471,8 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Яч." Binding="{Binding Cell}" Width="45"/>
                                 <DataGridTextColumn Header="N" Binding="{Binding Hits}" Width="37"/>
+                                <DataGridTextColumn Header="Порог N" Binding="{Binding QualityText}" Width="104"/>
+                                <DataGridTextColumn Header="AFR модели: мин / сред / макс" Binding="{Binding AfrText}" Width="185"/>
                                 <DataGridTextColumn Header="До" Binding="{Binding BeforeText}" Width="*"/>
                                 <DataGridTextColumn Header="После" Binding="{Binding AfterText}" Width="*"/>
                             </DataGrid.Columns>

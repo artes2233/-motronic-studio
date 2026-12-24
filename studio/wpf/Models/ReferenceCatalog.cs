@@ -14,7 +14,7 @@ internal enum ReferenceNameBasis { ResearchDescription, XdfCandidate, StructureD
 internal enum ReferenceConfidenceFilter
 {
     All, GeometryKnown, RoleLimited, RoleUnresolved, NameXdfOnly, NameUnknown,
-    XdfCandidatePresent, XdfCandidateAbsent, UnitsUnresolved, NameResearch, NameStructure
+    XdfCandidatePresent, XdfCandidateAbsent, UnitsUnresolved, NameResearch, NameStructure, PublishedRpmCells, TechnicalFieldNote
 }
 
 internal sealed record ReferenceEvidenceSummary(
@@ -22,8 +22,8 @@ internal sealed record ReferenceEvidenceSummary(
     int ResearchNames, int XdfOnlyNames, int StructureNames, int UnknownNames,
     int XdfCandidatePresent, int XdfCandidateAbsent, int UnitsUnresolved);
 
-// Detached descriptive metadata. There are no values, addresses, mappings to
-// editable tables, physical conversion formulas, or access/acquisition methods.
+// Detached stock B25 reference. Published observations describe one stock image,
+// never the open file, a live session or the editable calibration.
 internal sealed record ReferenceCatalogEntry(
     int Ordinal, ReferenceKind Kind, string Name, string Shape, string Category,
     ReferenceStatus Status, string Evidence, string Source, string Candidates)
@@ -65,7 +65,21 @@ internal sealed record ReferenceCatalogEntry(
         _ => "Неизвестно"
     };
     public string CandidateLabel => HasXdfCandidate ? "Есть" : "Нет";
-    public string Units => "Не подтверждены";
+    // UnitsConfirmed refers to independent physical qualification, not XDF agreement.
+    public string Units => RpmCells == null ? "Не подтверждены" : "об/мин · по XDF";
+    public StockRpmCells? RpmCells => Kind == ReferenceKind.StructuralMap && Shape == "4×1"
+        ? StockB25Reference.RpmCells(Ordinal) : null;
+    public int? StockRaw => Kind == ReferenceKind.Constant ? StockB25Reference.FieldRaw(Ordinal) : null;
+    public string TechnicalNote => Kind == ReferenceKind.Constant ? StockB25Reference.FieldNote(Ordinal) : "";
+    public string ReferenceName => RpmCells?.Title ?? Name;
+    public string StockDisplay => RpmCells is { } rpm ? rpm.Values + " об/мин"
+        : StockRaw is int raw ? raw.ToString(CultureInfo.InvariantCulture) + " RAW" : "—";
+    public string StockDetail => RpmCells is { } cells ? cells.Basis + ". " + cells.Note +
+        " Источник: docs/verification/KB44-XDF-951.csv, карта №" + Ordinal + "."
+        : StockRaw.HasValue ? "Сохранённое значение стока; физическая шкала неизвестна. " +
+            (TechnicalNote.Length == 0 ? "" : TechnicalNote + " ") +
+            "Источник: docs/verification/b25_7951_constants.csv, поле №" + Ordinal + "."
+        : "Справочных значений ячеек в физических единицах нет.";
     // Axis groups are detached descriptive evidence, not physical map-cell units.
     public IReadOnlyList<ReferenceAxisGroup> AxisGroups => Kind == ReferenceKind.StructuralMap
         ? ReferenceAxisEvidence.For(Ordinal, Shape) : Array.Empty<ReferenceAxisGroup>();
@@ -92,7 +106,7 @@ internal sealed record ReferenceCatalogEntry(
     public string ConstantReadingHint => Kind != ReferenceKind.Constant ? "" :
         !RoleLimited ? (Ordinal == 45
             ? "Нет доказанного назначения: технически упакованная запись, не одна физическая константа. Раздельное назначение компонентов не установлено."
-            : "Нет доказанного назначения: численное значение и физическая единица неизвестны.") :
+            : "Нет доказанного назначения: значение RAW известно, физический смысл и единица не установлены.") :
         Ordinal switch
         {
             1 => "Коэффициент расчёта: численный масштаб и размерность не установлены.",
@@ -109,6 +123,46 @@ internal sealed record ReferenceCatalogEntry(
             47 or 48 or 49 => "Ограничение коррекции; физическая шкала не установлена.",
             _ => "Ограниченная роль известна, численная шкала не установлена."
         };
+}
+
+// Published values only: no conversion, memory access, address mapping or fallback.
+internal sealed record StockRpmCells(string Title, string Values, string Basis, string Note);
+
+internal static class StockB25Reference
+{
+    internal static StockRpmCells? RpmCells(int ordinal) => ordinal switch
+    {
+        3 => new("Порог оборотов (не цель ХХ)", "920 / 800 / 640 / 640", "Шкала одного XDF",
+            "Порог, а не целевые или измеренные обороты. Температура отдельных точек не установлена."),
+        87 => new("Обороты ХХ: таблица сравнения", "960 / 840 / 680 / 660", "Шкала совпадает в двух XDF",
+            "Участвует в сравнении; это не безусловная уставка и не текущие обороты. См. B25_WARM_IDLE_FINDINGS_RU.md."),
+        88 => new("Обороты ХХ: вариант №88", "1040 / 820 / 820 / 680", "Шкала совпадает в двух XDF",
+            "Условие выбора не подтверждено. Подпись A/C приведена только среди кандидатов XDF."),
+        89 => new("Обороты ХХ: вариант №89", "1040 / 840 / 840 / 720", "Шкала совпадает в двух XDF",
+            "Условие выбора не подтверждено. Подпись D приведена только среди кандидатов XDF."),
+        _ => null
+    };
+
+    // Published RAW column of docs/verification/b25_7951_constants.csv, in ID order.
+    private static readonly int[] Raw = {
+        43478, 26000, 500, 32768, 24000, 300, 8192, 54067, 120, 140,
+        120, 75, 100, 52, 12, 6, 30, 74, 16, 134,
+        121, 8, 92, 126, 70, 75, 10, 10, 33, 33,
+        6, 32, 2, 2, 22, 200, 168, 164, 144, 114,
+        0, 3000, 20, 11796, 15380, 6000, 45875, 24576, 40960, 200,
+        50
+    };
+    internal static int? FieldRaw(int id) => id > 0 && id <= Raw.Length ? Raw[id - 1] : null;
+    internal static string FieldNote(int id) => id switch
+    {
+        27 => "С начального значения 10 идёт обратный отсчёт по входам в подпрограмму. Не секунды.",
+        31 => "Обратный отсчёт по 6 подходящим входам; это не период времени.",
+        46 => "Порог счётчика: действие при превышении 6000 подходящих приращений, не при равенстве.",
+        50 => "Счётчик сохраняет до 200 подходящих приращений включительно; это не время.",
+        29 => "Коэффициент первой из двух расчётных ветвей. RAW 33 не означает 33 % или множитель ×33.",
+        30 => "Коэффициент второй из двух расчётных ветвей. RAW 33 не означает 33 % или множитель ×33.",
+        _ => ""
+    };
 }
 
 internal enum ReferenceAxisGroup
@@ -422,6 +476,9 @@ internal static class ReferenceCatalog
             (!status.HasValue || row.Status == status.Value) && MeetsConfidence(row, confidence) && words.All(word =>
                 row.Id.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Name.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.ReferenceName.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.StockDisplay.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.TechnicalNote.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.ConstantReadingHint.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Category.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.KindLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
@@ -441,6 +498,8 @@ internal static class ReferenceCatalog
         confidence switch
         {
             ReferenceConfidenceFilter.All => true,
+            ReferenceConfidenceFilter.PublishedRpmCells => row.RpmCells != null,
+            ReferenceConfidenceFilter.TechnicalFieldNote => row.TechnicalNote.Length != 0,
             ReferenceConfidenceFilter.GeometryKnown => row.GeometryKnown,
             ReferenceConfidenceFilter.RoleLimited => row.RoleLimited,
             ReferenceConfidenceFilter.RoleUnresolved => !row.RoleLimited,

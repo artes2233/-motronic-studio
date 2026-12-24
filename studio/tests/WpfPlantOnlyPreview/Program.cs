@@ -54,6 +54,7 @@ internal static class Program
         plant.SetColdStart(20,20);
         var run=Guid.NewGuid(); var log=new SessionLogger(); Check(log.Start(modelRunId:run),"log start");
         var scope=new LocalModelAutoTuneScope(); scope.Begin(run);
+        var warmOnly=new LocalModelAutoTuneScope(); warmOnly.Begin(run);
         var hits=new int[maps[0].Values.GetLength(0),maps[0].Values.GetLength(1)];
         var curve=new LocalModelPowerHistory(); var trend=new List<EngineTrendPoint>();
         var engine=new EngineWindow(new EnginePanelActions(()=>{}, _=>{}, ()=>{}, _=>{}, _=>{}, _=>{}, _=>{}, ()=>{}));
@@ -88,8 +89,13 @@ internal static class Program
             if(i==89) idleRpm=f.Rpm;
             if(i==139) pedalRpm=f.Rpm;
             if(i==160) loadedMoment=plant.BrakeTorqueNm;
-            bool hit=scope.TryAcceptSample(run,f.ModelCombustionValuesValid);
+            // An explicit model threshold below this warm-up scenario avoids the UI's default warm filter.
+            bool hit=scope.Observe(run,f.SourceTag,f.ModelTimeSeconds,M50B25PlantSource.SamplePeriodMilliseconds / 1000.0,
+                f.ModelCombustionValuesValid,f.EctC,-100,f.TraceRow,f.TraceCol,hits.GetLength(0),hits.GetLength(1),
+                f.Afr,f.TargetAfr)==LocalObservationStatus.Accepted;
             if(hit){hits[f.TraceRow,f.TraceCol]++;acceptedHits++;}
+            warmOnly.Observe(run,f.SourceTag,f.ModelTimeSeconds,M50B25PlantSource.SamplePeriodMilliseconds / 1000.0,
+                f.ModelCombustionValuesValid,f.EctC,72,f.TraceRow,f.TraceCol,hits.GetLength(0),hits.GetLength(1),f.Afr,f.TargetAfr);
             string val(double n)=>f.ModelCombustionValuesValid?Num(n):"";
             trace.AppendLine(string.Join(",",new[]{"PLANT_ONLY",run.ToString(),i.ToString(),Num(t),phase,Num(plant.PedalPct),
                 Num(plant.BrakeNm),Num(f.Rpm),Num(f.EctC),Num(f.TpsPct),Num(f.Vbat),val(f.LoadMs),val(f.Afr),val(f.TargetAfr),
@@ -114,19 +120,29 @@ internal static class Program
         }
         Check(phaseCounts.ContainsKey("Running") && phaseCounts.ContainsKey("Cranking") && phaseCounts.ContainsKey("Coasting") &&
             phaseCounts.ContainsKey("Stopped") && Math.Abs(pedalRpm-idleRpm)>1 && loadedMoment>0,"missing dynamic response");
-        log.Stop(); scope.Stop();
+        log.Stop(); scope.Stop(); warmOnly.Stop();
+        Check(warmOnly.Count(LocalObservationStatus.Accepted)+warmOnly.RejectedCount==count &&
+            warmOnly.Count(LocalObservationStatus.Accepted)+warmOnly.Count(LocalObservationStatus.Cold)==acceptedHits,
+            "default warm gate must explain all otherwise suitable samples without applying edits");
         var chart=new LogViewerControl(); chart.UpdateFrames(log.Recorded,165,null,LogViewOrigin.SavedModel);
         chart.SetSignalVisible(6,true); chart.Fit();
         Check(chart.AFrameCount==count && chart.AOrigin==LogViewOrigin.SavedModel,"logger failed to display recorded run");
         Capture(chart,"Логгер · запись пуска, педали, нагрузки и остановки",Path.Combine(dst.FullName,"03-model-logger.png"),1250,650);
-        var rows=LocalModelAutoTuneRows.Build(scope.HasSamples,hits,null,maps[0].Values);
+        var rows=LocalModelAutoTuneRows.Build(scope.HasSamples,hits,null,maps[0].Values,scope,4);
+        Check(acceptedHits==phaseCounts["Running"] && scope.RejectedCount==count-acceptedHits &&
+            scope.Count(LocalObservationStatus.NoCombustion)==scope.RejectedCount && rows.All(r=>r.AfrText!="—"),
+            "every local frame must be classified exactly once, without treating unavailable AFR as zero");
         Check(rows.Sum(r=>r.Hits)==acceptedHits && rows.Count>0 && rows.All(r=>r.BeforeText=="—" && r.AfterText=="—") &&
             scope.AppliedBatches==0 && !scope.HasRollback,"AutoTune MODEL presentation: unexpected edit or missing hits");
         File.WriteAllText(Path.Combine(dst.FullName,"model-frames.csv"),trace.ToString());
         File.WriteAllText(Path.Combine(dst.FullName,"result.json"),JsonSerializer.Serialize(new { source="PLANT_ONLY", run, model="M50B25PlantSource",
             maps="CalibrationMap.CreateDemoMaps; synthetic local tables", nativeEcu=false, stock7951Executed=false, windows="isolated WPF controls; main EXE not launched",
             count, endSeconds=plant.ModelTimeSeconds, phaseCounts,idleRpm,pedalRpm,loadedMoment,
-            autoTune=new { acceptedHits, cells=rows.Count, applied=scope.AppliedBatches, rows }, missing="unavailable combustion channels are blank when stopped",
+            autoTune=new { acceptedHits, cells=rows.Count, applied=scope.AppliedBatches, rows, minimumEctC=-100,
+                minimumHits=4, rejected=scope.RejectedCount, noCombustion=scope.Count(LocalObservationStatus.NoCombustion),
+                missing=scope.Count(LocalObservationStatus.Missing), gaps=scope.Count(LocalObservationStatus.Gap),
+                defaultUiThreshold=new { minimumEctC=72, accepted=warmOnly.Count(LocalObservationStatus.Accepted), tooCold=warmOnly.Count(LocalObservationStatus.Cold) },
+                realWideband=false }, missing="unavailable combustion channels are blank when stopped",
             commit=Environment.GetEnvironmentVariable("GITHUB_SHA")},new JsonSerializerOptions{WriteIndented=true}));
         power.Close(); engine.Close(); app.Shutdown();
         Console.WriteLine($"PASS PLANT_ONLY: {count} frames; {plant.ModelTimeSeconds:F2} model seconds; 3 real control PNGs; native ECU NOT RUN.");

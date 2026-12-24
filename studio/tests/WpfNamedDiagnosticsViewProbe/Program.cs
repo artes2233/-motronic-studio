@@ -144,6 +144,74 @@ RejectReceipts(Receipt(1, "OK", 4), Receipt(1, "READ", 4));
 RejectReceipts(Receipt(1, "OK\n", 4));
 statusGate.Close();
 Check(Statuses().ReportedCount == 0, "closing clears table");
+// Qualified workspace: one read, immutable fan-out and a bounded, single-owner history.
+// These are synthetic contract inputs; they do not qualify a source.
+var historySource = new NeutralPublication();
+var historyGate = new QualifiedReadOnlySessionView(owner, historySource, TimeSpan.FromSeconds(2), () => now);
+var workspace = new QualifiedNamedWorkspace(historyGate, capacity: 2);
+NamedObservationFrame HistFrame(long seq, double rpm) => new(owner, NamedSampleOrigin.Virtual, seq, now,
+    new[] { new NamedDisplayObservation("STATUS_MOTORDREHZAHL", rpm, "1/min"),
+        new NamedDisplayObservation("STATUS_LMM_VOLT", 12, "bad-unit") },
+    new[] { new NamedJobStatusObservation("IDENT", "NAK_0x0A", owner, seq, now) });
+void SetHist(NamedObservationFrame frame) => historySource.Publication = new(frame.Owner, frame);
+Check(workspace.Refresh().History.Count == 0 && historySource.Reads == 0, "inactive workspace never polls");
+workspace.Select(true);
+SetHist(HistFrame(1, 2));
+int readsBeforeFanout = historySource.Reads;
+var snapshotA = workspace.Refresh();
+var diagnosticConsumer = snapshotA.Diagnostics;
+var statusConsumer = snapshotA.Jobs;
+var chartConsumer = snapshotA.History;
+Check(historySource.Reads == readsBeforeFanout + 1 && diagnosticConsumer.DisplayedCount == 1 &&
+    statusConsumer.Rows.Single(r => r.Name == "IDENT").Status == "NAK_0x0A" && chartConsumer.Count == 1,
+    "three passive consumers see one publication after one read");
+Check(chartConsumer[0].Identity == diagnosticConsumer.Identity && ReferenceEquals(chartConsumer[0].Identity.Owner, owner) &&
+    chartConsumer[0].Values.Count == 1 && chartConsumer[0].Values[0] == new NamedDisplayObservation("STATUS_MOTORDREHZAHL", 2, "1/min"),
+    "stable identity/time, exact numeric value/unit; rejected unit not copied to history");
+var repeatA = workspace.Refresh();
+Check(repeatA.Status == NamedSessionViewStatus.CurrentUnchanged && ReferenceEquals(chartConsumer, repeatA.History),
+    "unchanged poll does not append or allocate a history copy");
+SetHist(HistFrame(2, 5));
+workspace.Refresh();
+SetHist(HistFrame(3, 0));
+var capped = workspace.Refresh();
+Check(capped.History.Select(x => x.Identity.Sequence).SequenceEqual(new long[] { 2, 3 }) &&
+    chartConsumer.Count == 1 && chartConsumer[0].Values[0].Value == 2, "bounded capture and stable old snapshot");
+SetHist(StatusFrame(4, Receipt(0, "READ", 4)));
+var statusOnly = workspace.Refresh();
+Check(statusOnly.Diagnostics.DisplayedCount == 0 && statusOnly.Jobs.ReportedCount == 1 && statusOnly.History.Count == 2,
+    "history is not a fallback for a missing current channel");
+historySource.Publication = new(other, HistFrame(5, 8));
+var foreign = workspace.Refresh();
+Check(foreign.Status == NamedSessionViewStatus.WrongOwner && foreign.History.Count == 0 &&
+    foreign.Diagnostics.DisplayedCount == 0 && foreign.Jobs.ReportedCount == 0, "mixed-owner publication invalidates all current views");
+SetHist(HistFrame(4, 9));
+Check(workspace.Refresh().Status == NamedSessionViewStatus.Replay, "loss does not allow old sequence to repopulate history");
+SetHist(HistFrame(5, 7));
+Check(workspace.Refresh().History.Count == 1, "new valid sequence starts a clean visible history");
+now = now.AddSeconds(3);
+var stale = workspace.Refresh();
+Check(stale.Status == NamedSessionViewStatus.Stale && stale.History.Count == 0 &&
+    stale.Diagnostics.DisplayedCount == 0 && stale.Jobs.ReportedCount == 0, "stale publication clears display and trails together");
+SetHist(HistFrame(6, 6));
+workspace.Refresh();
+int readsAtDisconnect = historySource.Reads;
+workspace.Select(false);
+var disconnected = workspace.Refresh();
+Check(disconnected.Status == NamedSessionViewStatus.Unavailable && disconnected.History.Count == 0 &&
+    disconnected.Diagnostics.DisplayedCount == 0 && disconnected.Jobs.ReportedCount == 0 &&
+    historySource.Reads == readsAtDisconnect, "source switch clears synchronously; no poll while disconnected");
+workspace.Select(true);
+Check(workspace.Refresh().Status == NamedSessionViewStatus.Replay, "reselecting source does not replay previous sequence");
+SetHist(HistFrame(7, 8));
+workspace.Refresh();
+workspace.Close();
+Check(workspace.Refresh() is { Status: NamedSessionViewStatus.Closed, History.Count: 0 }, "close invalidates every consumer");
+var startup = new QualifiedNamedWorkspace(null);
+startup.Select(true);
+Check(startup.Refresh() is { Status: NamedSessionViewStatus.Unavailable, History.Count: 0, Diagnostics.DisplayedCount: 0, Jobs.ReportedCount: 0 },
+    "ordinary startup has no source, no history and no implicit model");
+
 Console.WriteLine($"PASS WPF qualified named diagnostics presentation: {checks} neutral checks. NOT_RUN: provider qualification, native session, WPF visible interaction, IDENT/DTC.");
 
 sealed class NeutralPublication : IQualifiedNamedSnapshotProvider
