@@ -34,7 +34,11 @@ public sealed class Worker12All34JobsBridge : IDisposable
         double ResidualJ,
         long Resets,
         long WdResets,
-        string RawLine);
+        string RawLine,
+        double IgnDeg = double.NaN,
+        string EcuCmd = "0x00",
+        int EcuCyl = 0,
+        int EcuWordLe = 0);
 
     private readonly SemaphoreSlim _ioLock = new(1, 1);
     private Process? _proc;
@@ -183,7 +187,11 @@ public sealed class Worker12All34JobsBridge : IDisposable
             ResidualJ: ParseDouble(line, "res_j"),
             Resets: ParseLong(line, "resets"),
             WdResets: ParseLong(line, "wd_resets"),
-            RawLine: line);
+            RawLine: line,
+            IgnDeg: ParseDouble(line, "ign"),
+            EcuCmd: ParseField(line, "ecu_cmd") ?? "0x00",
+            EcuCyl: (int)ParseLong(line, "ecu_cyl"),
+            EcuWordLe: (int)ParseLong(line, "ecu_wle"));
     }
 
     private static string? ParseField(string line, string key)

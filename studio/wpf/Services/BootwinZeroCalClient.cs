@@ -24,6 +24,7 @@ public sealed class BootwinZeroCalClient : IDisposable
     public const int DefaultBaud = 14400;
     public const int FallbackBaud = 2400;
 
+    private readonly SemaphoreSlim _ioLock = new(1, 1);
     private SerialPort? _port;
 
     public bool IsOpen => _port is { IsOpen: true };
@@ -227,6 +228,34 @@ public sealed class BootwinZeroCalClient : IDisposable
             if (ByteDelayMs > 0 && i + 1 < bytes.Length)
                 Thread.Sleep(ByteDelayMs);
         }
+    }
+
+    public async Task<byte[]> ReadRamAsync(ushort addr, int length, CancellationToken ct = default)
+    {
+        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        try { return await Task.Run(() => ReadRam(addr, length), ct).ConfigureAwait(false); }
+        finally { _ioLock.Release(); }
+    }
+
+    public async Task WriteRamByteAsync(ushort addr, byte value, CancellationToken ct = default)
+    {
+        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        try { await Task.Run(() => WriteRamByte(addr, value), ct).ConfigureAwait(false); }
+        finally { _ioLock.Release(); }
+    }
+
+    public async Task<byte[]> BackupRamAsync(IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        try { return await Task.Run(() => BackupRam(progress, ct), ct).ConfigureAwait(false); }
+        finally { _ioLock.Release(); }
+    }
+
+    public async Task RestoreRamAsync(byte[] image, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        try { await Task.Run(() => RestoreRam(image, progress, ct), ct).ConfigureAwait(false); }
+        finally { _ioLock.Release(); }
     }
 
     private void EnsureOpen()

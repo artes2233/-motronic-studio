@@ -2361,8 +2361,9 @@ public partial class MainWindow : Window
             tr = NearestAxisIndex(_demoMapsForSim[0].YAxis, loadMs);
             tc = NearestAxisIndex(_demoMapsForSim[0].XAxis, vf.Rpm);
         }
+        double ignVal = (vf.Rpm > 50 && double.IsFinite(vf.IgnDeg)) ? vf.IgnDeg : double.NaN;
         var tf = new TelemetryFrame(
-            vf.Rpm, loadMs, double.NaN, vf.Afr, double.NaN, vf.EctC, vf.TpsPct, vf.Vbatt,
+            vf.Rpm, loadMs, ignVal, vf.Afr, double.NaN, vf.EctC, vf.TpsPct, vf.Vbatt,
             tr, tc, "VIRTUAL_7951_12MHZ", DateTime.UtcNow)
         {
             ModelTimeSeconds = vf.Cycles / 12_000_000.0,
@@ -2375,7 +2376,7 @@ public partial class MainWindow : Window
         {
             _gaugeValues[0].Text = $"{vf.Rpm:0}";
             _gaugeValues[1].Text = vf.Rpm > 50 ? $"{loadMs:F2} мс" : "—";
-            _gaugeValues[2].Text = "—";
+            _gaugeValues[2].Text = double.IsFinite(ignVal) ? $"{ignVal:F1}°" : "—";
             _gaugeValues[3].Text = double.IsFinite(vf.Afr) ? $"{vf.Afr:F2}" : "—";
             _gaugeValues[4].Text = "—";
             _gaugeValues[5].Text = "—";
@@ -2383,7 +2384,9 @@ public partial class MainWindow : Window
             _gaugeValues[7].Text = double.IsFinite(vf.TpsPct) ? $"{vf.TpsPct:0}%" : "—";
             _gaugeValues[8].Text = double.IsFinite(vf.Vbatt) ? $"{vf.Vbatt:F1} В" : "—";
         }
-        PlantStateText.Text = $"VIRTUAL_7951_12MHZ · idx={vf.SlotIndex} · {vf.Rpm:0} об/мин · {vf.AirGs:F2} г/с · {vf.TorqueNm:F1} Н·м · stream={vf.EcuStream} · resets={vf.Resets}";
+        PlantStateText.Text = $"VIRTUAL_7951_12MHZ · idx={vf.SlotIndex} · {vf.Rpm:0} об/мин · {vf.AirGs:F2} г/с · {vf.TorqueNm:F1} Н·м · 0x6040={vf.EcuCmd}/c{vf.EcuCyl}/{vf.EcuWordLe} · resets={vf.Resets}";
+        if (_hasVisibleMap && vf.Rpm > 50 && Surface3D is not null && _activeMap is not null)
+            Surface3D.UpdateState(_activeMap, _actR, _actC, tr, tc, "VIRTUAL_7951_12MHZ");
 
         // 3. Feed ViewLog (rolling buffer) from the exact same frame.
         _log.Add(tf);
@@ -2413,6 +2416,7 @@ public partial class MainWindow : Window
             new("STATUS_TORQUE", "Крутящий момент", $"{vf.TorqueNm:F1} Н·м", "VIRTUAL_7951_12MHZ", true),
             new("STATUS_MOTORTEMPERATUR", "Температура ОЖ", $"{vf.EctC:F1} °C", "VIRTUAL_7951_12MHZ", true),
             new("STATUS_UBATT", "Напряжение бортсети", $"{vf.Vbatt:F2} В", "VIRTUAL_7951_12MHZ", true),
+            new("ECU_0X6040_5B", "0x6040 (5 Б · ram44d8)", $"{vf.EcuCmd} · cyl {vf.EcuCyl} · {vf.EcuWordLe}", "VM59_Frame_Audit_09 (live)", true),
             new("ECU_STREAM", "Кадры / поток UART", $"{vf.EcuFrames} / {vf.EcuStream}", $"fuel_word={vf.EcuFuelWord} resets={vf.Resets} wd={vf.WdResets}", true)
         };
         NamedDiagnosticStatusText.Text = $"LIVE · VIRTUAL_7951_12MHZ · idx={vf.SlotIndex} · resets={vf.Resets} · wd_resets={vf.WdResets}";
@@ -2543,13 +2547,16 @@ public partial class MainWindow : Window
     {
         var dlg = new SaveFileDialog { Title = "Сохранить резервную копию RAM (3790 Б)", Filter = "Binary (*.bin)|*.bin", FileName = "ram_backup.bin" };
         if (dlg.ShowDialog() != true) return;
+        _bootwinCts?.Cancel();
+        _bootwinCts = new CancellationTokenSource();
         try
         {
-            ModeReadOnlyStatusText.Text = "BACKUP · чтение 0x5000..0x5ECD (3790 Б)...";
-            byte[] data = await Task.Run(() => _bootwin.BackupRam());
+            var prog = new Progress<double>(p => ModeReadOnlyStatusText.Text = $"BACKUP · чтение 0x5000..0x5ECD ({p * 100:0}%)...");
+            byte[] data = await _bootwin.BackupRamAsync(prog, _bootwinCts.Token);
             await File.WriteAllBytesAsync(dlg.FileName, data);
             ModeReadOnlyStatusText.Text = $"BACKUP · OK ({data.Length} Б) → {Path.GetFileName(dlg.FileName)}";
         }
+        catch (OperationCanceledException) { ModeReadOnlyStatusText.Text = "ОТМЕНЕНО · backup остановлен"; }
         catch (Exception ex) { ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message; }
     }
 
@@ -2557,13 +2564,24 @@ public partial class MainWindow : Window
     {
         var dlg = new OpenFileDialog { Title = "Выбери ram_backup.bin (3790 Б)", Filter = "Binary (*.bin)|*.bin" };
         if (dlg.ShowDialog() != true) return;
+        byte[] data = await File.ReadAllBytesAsync(dlg.FileName);
+        if (data.Length != MotronicStudio.Wpf.Services.BootwinZeroCalClient.RamBackupSize)
+        {
+            ModeReadOnlyStatusText.Text = $"ОШИБКА · размер {data.Length} Б ≠ {MotronicStudio.Wpf.Services.BootwinZeroCalClient.RamBackupSize} Б";
+            return;
+        }
+        if (MessageBox.Show($"Перезаписать 3790 байт RAM (0x5000..0x5ECD) из {Path.GetFileName(dlg.FileName)}?",
+                "Подтверждение Restore RAM", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+        _bootwinCts?.Cancel();
+        _bootwinCts = new CancellationTokenSource();
         try
         {
-            byte[] data = await File.ReadAllBytesAsync(dlg.FileName);
-            ModeReadOnlyStatusText.Text = "RESTORE · запись и проверка 0x5000..0x5ECD...";
-            await Task.Run(() => _bootwin.RestoreRam(data));
+            var prog = new Progress<double>(p => ModeReadOnlyStatusText.Text = $"RESTORE · запись 0x5000..0x5ECD ({p * 100:0}%)...");
+            await _bootwin.RestoreRamAsync(data, prog, _bootwinCts.Token);
             ModeReadOnlyStatusText.Text = $"RESTORE · OK ({data.Length} Б)";
         }
+        catch (OperationCanceledException) { ModeReadOnlyStatusText.Text = "ОТМЕНЕНО · restore остановлен"; }
         catch (Exception ex) { ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message; }
     }
 
@@ -2581,25 +2599,25 @@ public partial class MainWindow : Window
         return Convert.ToByte(s, 16);
     }
 
-    private void BootwinRead_Click(object sender, RoutedEventArgs e)
+    private async void BootwinRead_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             ushort addr = ParseHexU16(BootwinAddrBox.Text);
-            var b = _bootwin.ReadRam(addr, 1);
+            var b = await _bootwin.ReadRamAsync(addr, 1);
             BootwinValBox.Text = $"0x{b[0]:X2}";
             ModeReadOnlyStatusText.Text = $"READ · 0x{addr:X4} = 0x{b[0]:X2}";
         }
         catch (Exception ex) { ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message; }
     }
 
-    private void BootwinWrite_Click(object sender, RoutedEventArgs e)
+    private async void BootwinWrite_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             ushort addr = ParseHexU16(BootwinAddrBox.Text);
             byte val = ParseHexU8(BootwinValBox.Text);
-            _bootwin.WriteRamByte(addr, val);
+            await _bootwin.WriteRamByteAsync(addr, val);
             ModeReadOnlyStatusText.Text = $"WRITE · OK 0x{addr:X4} = 0x{val:X2} (verified)";
         }
         catch (Exception ex) { ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message; }
