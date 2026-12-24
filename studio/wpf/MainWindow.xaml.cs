@@ -2123,8 +2123,20 @@ public partial class MainWindow : Window
         }
     }
 
+    private CancellationTokenSource? _bootwinCts;
+
+    private int SelectedBootwinBaud()
+    {
+        var txt = (BootwinBaudCombo?.SelectedItem as ComboBoxItem)?.Content?.ToString();
+        return txt == "2400"
+            ? MotronicStudio.Wpf.Services.BootwinZeroCalClient.FallbackBaud
+            : MotronicStudio.Wpf.Services.BootwinZeroCalClient.DefaultBaud;
+    }
+
     private async void BootwinEnter_Click(object sender, RoutedEventArgs e)
     {
+        _bootwinCts?.Cancel();
+        _bootwinCts = new CancellationTokenSource();
         try
         {
             string? port = KlinePortCombo.SelectedItem?.ToString();
@@ -2133,17 +2145,102 @@ public partial class MainWindow : Window
                 ModeReadOnlyStatusText.Text = "UNAVAILABLE · выбери COM-порт K-line";
                 return;
             }
-            ModeReadOnlyStatusText.Text = $"BOOTWIN · отправка 0xA5 в {port} (14400)...";
-            _bootwin.Open(port, MotronicStudio.Wpf.Services.BootwinZeroCalClient.DefaultBaud);
-            bool entered = await _bootwin.EnterMode1Async(1500);
+            int baud = SelectedBootwinBaud();
+            ModeReadOnlyStatusText.Text = $"ОЖИДАНИЕ KL15 · шлю 0xA5 в {port} ({baud}), включи зажигание (30 с)...";
+            _bootwin.Open(port, baud);
+            bool entered = await _bootwin.EnterMode1Async(30000, _bootwinCts.Token);
             ModeReadOnlyStatusText.Text = entered
-                ? $"MODE_1 · OK ({port} @ 14400, AA 55 SUM8)"
-                : $"TIMEOUT · окно 0xA5 не поймано на {port} (перевключи KL15)";
+                ? $"MODE_1 · OK ({port} @ {baud}, AA 55 SUM8)"
+                : $"TIMEOUT · за 30 с окно 0xA5 не поймано на {port}";
+        }
+        catch (OperationCanceledException)
+        {
+            ModeReadOnlyStatusText.Text = "ОТМЕНЕНО · ожидание KL15 остановлено";
         }
         catch (Exception ex)
         {
             ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message;
         }
+    }
+
+    private void BootwinCancel_Click(object sender, RoutedEventArgs e) => _bootwinCts?.Cancel();
+
+    private void BootwinBank1_Click(object sender, RoutedEventArgs e)
+    {
+        try { _bootwin.SetMemoryBank(1); ModeReadOnlyStatusText.Text = "MODE_1 · активен банк 1 (RAM)"; }
+        catch (Exception ex) { ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message; }
+    }
+
+    private void BootwinBank2_Click(object sender, RoutedEventArgs e)
+    {
+        try { _bootwin.SetMemoryBank(2); ModeReadOnlyStatusText.Text = "MODE_1 · активен банк 2 (ROM)"; }
+        catch (Exception ex) { ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message; }
+    }
+
+    private async void BootwinBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog { Title = "Сохранить резервную копию RAM (3790 Б)", Filter = "Binary (*.bin)|*.bin", FileName = "ram_backup.bin" };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            ModeReadOnlyStatusText.Text = "BACKUP · чтение 0x5000..0x5ECD (3790 Б)...";
+            byte[] data = await Task.Run(() => _bootwin.BackupRam());
+            await File.WriteAllBytesAsync(dlg.FileName, data);
+            ModeReadOnlyStatusText.Text = $"BACKUP · OK ({data.Length} Б) → {Path.GetFileName(dlg.FileName)}";
+        }
+        catch (Exception ex) { ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message; }
+    }
+
+    private async void BootwinRestore_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Title = "Выбери ram_backup.bin (3790 Б)", Filter = "Binary (*.bin)|*.bin" };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            byte[] data = await File.ReadAllBytesAsync(dlg.FileName);
+            ModeReadOnlyStatusText.Text = "RESTORE · запись и проверка 0x5000..0x5ECD...";
+            await Task.Run(() => _bootwin.RestoreRam(data));
+            ModeReadOnlyStatusText.Text = $"RESTORE · OK ({data.Length} Б)";
+        }
+        catch (Exception ex) { ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message; }
+    }
+
+    private static ushort ParseHexU16(string text)
+    {
+        string s = text.Trim();
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s[2..];
+        return Convert.ToUInt16(s, 16);
+    }
+
+    private static byte ParseHexU8(string text)
+    {
+        string s = text.Trim();
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s[2..];
+        return Convert.ToByte(s, 16);
+    }
+
+    private void BootwinRead_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ushort addr = ParseHexU16(BootwinAddrBox.Text);
+            var b = _bootwin.ReadRam(addr, 1);
+            BootwinValBox.Text = $"0x{b[0]:X2}";
+            ModeReadOnlyStatusText.Text = $"READ · 0x{addr:X4} = 0x{b[0]:X2}";
+        }
+        catch (Exception ex) { ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message; }
+    }
+
+    private void BootwinWrite_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ushort addr = ParseHexU16(BootwinAddrBox.Text);
+            byte val = ParseHexU8(BootwinValBox.Text);
+            _bootwin.WriteRamByte(addr, val);
+            ModeReadOnlyStatusText.Text = $"WRITE · OK 0x{addr:X4} = 0x{val:X2} (verified)";
+        }
+        catch (Exception ex) { ModeReadOnlyStatusText.Text = "UNAVAILABLE · " + ex.Message; }
     }
 
     private void DisconnectKw71_Click(object sender, RoutedEventArgs e)

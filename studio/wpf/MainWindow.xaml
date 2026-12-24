@@ -400,8 +400,32 @@
                                     <TextBlock Text="1. BOOTWIN_ZERO_CAL (MODE_1)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" Margin="0,0,0,6"/>
                                     <TextBlock x:Name="ModeReadOnlyStatusText" Text="Активный режим: UNKNOWN · UNAVAILABLE" FontFamily="{StaticResource NumericFace}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
                                     <TextBlock Text="KW71 / MODE_1: нет подтверждённого снимка режима." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,0"/>
-                                    <TextBlock Text="Возврат из MODE_1 в заводской KW71: выкл/вкл KL15 без отправки 0xA5." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="10.5" Margin="0,4,0,6"/>
-                                    <Button Content="Вход 0xA5 (14400)" Style="{StaticResource DarkBtn}" HorizontalAlignment="Left" Click="BootwinEnter_Click"/>
+                                    <TextBlock Text="Сначала нажми «Ждать KL15», затем спокойно включи зажигание (30 с). Возврат в KW71: выкл/вкл KL15 без 0xA5." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="10.5" Margin="0,4,0,6"/>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="Скорость:" Foreground="{StaticResource MutedBrush}" Width="72" VerticalAlignment="Center" FontSize="11"/>
+                                        <ComboBox x:Name="BootwinBaudCombo" Height="25" SelectedIndex="0">
+                                            <ComboBoxItem Content="14400"/>
+                                            <ComboBoxItem Content="2400"/>
+                                        </ComboBox>
+                                    </DockPanel>
+                                    <WrapPanel Margin="0,0,0,6">
+                                        <Button Content="Ждать KL15 (0xA5, 30 с)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="BootwinEnter_Click"/>
+                                        <Button Content="Стоп" Style="{StaticResource DarkBtn}" Margin="0,0,0,4" Click="BootwinCancel_Click"/>
+                                    </WrapPanel>
+                                    <WrapPanel Margin="0,0,0,6">
+                                        <Button Content="Банк 1 (RAM)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="BootwinBank1_Click"/>
+                                        <Button Content="Банк 2 (ROM)" Style="{StaticResource DarkBtn}" Margin="0,0,0,4" Click="BootwinBank2_Click"/>
+                                    </WrapPanel>
+                                    <WrapPanel Margin="0,0,0,6">
+                                        <Button Content="Backup 3790 Б" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="BootwinBackup_Click"/>
+                                        <Button Content="Restore RAM" Style="{StaticResource DarkBtn}" Margin="0,0,0,4" Click="BootwinRestore_Click"/>
+                                    </WrapPanel>
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBox x:Name="BootwinAddrBox" Text="0x5ECD" Width="74" FontFamily="{StaticResource NumericFace}" Margin="0,0,6,0" ToolTip="Read 0x5000..0x5F9B / Write 0x5000..0x5ECD (≥0x5ECE LOCKED)"/>
+                                        <TextBox x:Name="BootwinValBox" Text="0x00" Width="54" FontFamily="{StaticResource NumericFace}" Margin="0,0,6,0" ToolTip="Байт hex для записи"/>
+                                        <Button Content="R" Style="{StaticResource DarkBtn}" Padding="8,2" Margin="0,0,4,0" Click="BootwinRead_Click"/>
+                                        <Button Content="W" Style="{StaticResource DarkBtn}" Padding="8,2" Click="BootwinWrite_Click"/>
+                                    </DockPanel>
                                 </StackPanel>
                             </Border>
 
