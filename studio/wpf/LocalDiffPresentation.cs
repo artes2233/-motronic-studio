@@ -20,9 +20,11 @@ internal sealed class LocalDiffPresentation
         Refresh();
     }
 
-    internal int Show(IEnumerable<CalibrationMap> maps)
+    internal int Show(IEnumerable<CalibrationMap> maps) => ShowRows(LocalDiffView.FromMaps(maps));
+
+    internal int ShowRows(IEnumerable<DiffRow> rows)
     {
-        _rows = LocalDiffView.FromMaps(maps);
+        _rows = new List<DiffRow>(rows);
         Refresh();
         return _rows.Count;
     }

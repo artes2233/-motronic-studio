@@ -118,6 +118,22 @@ internal static class LocalDraftDocument
             _source = source;
         }
 
+        // Read-only copies for comparing two saved local documents. Recheck the
+        // exact current catalog and object references; no values are applied and
+        // the one-shot apply token is neither consumed nor reset.
+        internal bool TryCopyForReview(IReadOnlyList<CalibrationMap> catalog, string kind, string? sourceSha,
+            out List<(CalibrationMap Map, double[,] Values)> copies)
+        {
+            copies = new();
+            if (_consumed || kind != _kind || NormalizeSource(kind, sourceSha) != _source ||
+                catalog.Count != _entries.Length || CatalogIdentity(catalog, kind, _source) != _identity)
+                return false;
+            for (int i = 0; i < _entries.Length; i++)
+                if (!ReferenceEquals(catalog[i], _entries[i].Map)) return false;
+            copies = _entries.Select(e => (Map: e.Map, Values: (double[,])e.Values.Clone())).ToList();
+            return true;
+        }
+
         // Recheck the whole current catalog, including object references, before
         // touching values. Allocate both replacement values and the saved baseline
         // before committing so an error cannot apply a partially validated draft.

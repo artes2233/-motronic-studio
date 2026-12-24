@@ -197,6 +197,8 @@ public partial class MainWindow : Window
         _namedWorkspace = new QualifiedNamedWorkspace(qualifiedNamedView);
         InitializeComponent();
         InitGauges();
+        _ = new GaugeDashboard(this, OpenGaugeDashboardBtn, WorkspaceLayout.GaugeLabels,
+            _gaugeValues, SelectedSourceChip, GaugeOrigin);
         WorkspaceLayout.Attach(this);
         _projectPresentation = new LocalProjectPresentation(this);
         _localDiff = new LocalDiffPresentation(DiffGrid, DiffFilterBox, DiffSummaryText);
@@ -1587,6 +1589,30 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this, ex.Message, "Локальный черновик не сохранён", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
+        }
+    }
+
+    private void OpenSavedDraftCompare_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var identity = CurrentDraftCatalog();
+            var dialog = new OpenFileDialog { Filter = "Локальный черновик (*.json)|*.json",
+                Title = "Выбери сохранённый черновик A" };
+            if (dialog.ShowDialog(this) != true) return;
+            string a = dialog.FileName;
+            dialog.Title = "Выбери сохранённый черновик B";
+            dialog.FileName = "";
+            if (dialog.ShowDialog(this) != true) return;
+            string b = dialog.FileName;
+            var left = LocalDraftDocument.Open(a, _maps, identity.Kind, identity.SourceSha);
+            var right = LocalDraftDocument.Open(b, _maps, identity.Kind, identity.SourceSha);
+            var rows = LocalSavedDraftCompare.Compare(left, right, _maps, identity.Kind, identity.SourceSha);
+            new LocalSavedDraftCompareWindow(Path.GetFileName(a), Path.GetFileName(b), rows) { Owner = this }.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Сравнение сохранённых черновиков не выполнено", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

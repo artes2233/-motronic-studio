@@ -11,6 +11,7 @@
     <Compile Include="../../wpf/Models/SurfacePlotLayout.cs" Link="SurfacePlotLayout.cs" />
     <Compile Include="../../wpf/Models/CalibrationMap.cs" Link="CalibrationMap.cs" />
     <Compile Include="../../wpf/Models/LocalDiffView.cs" Link="LocalDiffView.cs" />
+    <Compile Include="../../wpf/Models/LocalSavedDraftCompare.cs" Link="LocalSavedDraftCompare.cs" />
     <Compile Include="../../wpf/Models/LocalDraftHistory.cs" Link="LocalDraftHistory.cs" />
     <Compile Include="../../wpf/Models/LocalDraftDocument.cs" Link="LocalDraftDocument.cs" />
     <Compile Include="../../wpf/Models/ModelMapTrailPresentation.cs" Link="ModelMapTrailPresentation.cs" />

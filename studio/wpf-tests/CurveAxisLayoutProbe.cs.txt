@@ -219,6 +219,47 @@ internal static class Program
         catch (Exception ex) when (ex is InvalidDataException or JsonException) { return true; }
     }
 
+    private static void CheckSavedDraftPair()
+    {
+        var first = NeutralMap("pair-first");
+        var second = NeutralMap("pair-second");
+        var maps = new[] { first, second };
+        first.Values[0, 0] = 2;
+        second.Values[0, 0] = 0;
+        string aJson = LocalDraftDocument.Serialize(maps, LocalDraftDocument.DemoKind, null);
+        first.Values[0, 0] = 3;
+        second.Values[0, 0] = 5;
+        string bJson = LocalDraftDocument.Serialize(maps, LocalDraftDocument.DemoKind, null);
+        first.Values[0, 0] = 8;
+        second.Values[0, 0] = 9;
+        var a = ReadDraft(aJson, maps);
+        var b = ReadDraft(bJson, maps);
+        var changes = LocalSavedDraftCompare.Compare(a, b, maps, LocalDraftDocument.DemoKind, null);
+        Check(changes.Count == 2 && changes[0].Stock == 2 && changes[0].Current == 3 &&
+              changes[1].Stock == 0 && changes[1].Current == 5 && changes[1].PctDisplay == "—",
+            "saved A/B compares both saved values, not original or active project");
+        Check(first.Values[0, 0] == 8 && second.Values[0, 0] == 9 &&
+              first.Stock[0, 0] == 1 && second.Stock[0, 0] == 1,
+            "saved A/B does not replace active or original local values");
+        Check(LocalSavedDraftCompare.Compare(a, a, maps, LocalDraftDocument.DemoKind, null).Count == 0,
+            "identical saved documents have no differences");
+        var reversed = LocalSavedDraftCompare.Compare(b, a, maps, LocalDraftDocument.DemoKind, null);
+        Check(reversed[0].Delta == -1 && reversed[0].Stock == 3 && reversed[0].Current == 2,
+            "saved A/B direction is explicit");
+        var replacement = new[] { NeutralMap("pair-first"), NeutralMap("pair-second") };
+        bool rejected = false;
+        try { LocalSavedDraftCompare.Compare(a,b,replacement,LocalDraftDocument.DemoKind,null); }
+        catch (InvalidDataException) { rejected = true; }
+        Check(rejected && replacement.All(m => m.Values[0,0] == 1),
+            "replacement catalog does not reuse prepared comparison, even when labels match");
+        Check(a.TryApply(maps, LocalDraftDocument.DemoKind, null, out _) && first.Values[0,0] == 2,
+            "read-only compare does not consume separately prepared restore");
+        rejected = false;
+        try { LocalSavedDraftCompare.Compare(a,b,maps,LocalDraftDocument.DemoKind,null); }
+        catch (InvalidDataException) { rejected = true; }
+        Check(rejected && first.Values[0,0] == 2, "already consumed prepared document fails closed in comparison");
+    }
+
     private static void CheckLocalDraftDocument()
     {
         // Neutral, unrelated local display data. No profile, image or device is needed.
@@ -572,6 +613,7 @@ internal static class Program
         history.Clear();
         Check(!history.CanUndo && !history.CanRedo, "catalog replacement clears history");
         CheckLocalDraftDocument();
+        CheckSavedDraftPair();
         CheckModelMapTrail();
         CheckOpenMapTabs();
         CheckMapTableViewport();

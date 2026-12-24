@@ -45,6 +45,9 @@
                             IsEnabled="False" ToolTipService.ShowOnDisabled="True"
                             ToolTip="Количество локальных правок. Синхронизация с ЭБУ не подключена."
                             AutomationProperties.Name="Локальный черновик, синхронизация недоступна" Click="RamSyncBtn_Click"/>
+                    <Button x:Name="OpenGaugeDashboardBtn" Content="Приборы ↗" Style="{StaticResource DarkBtn}" Margin="0,0,6,4"
+                            ToolTip="Крупная панель тех же принятых показаний; без нового источника."
+                            AutomationProperties.Name="Открыть крупную панель приборов"/>
                     <Button x:Name="PlayPauseBtn" Content="⏸ Пауза" Style="{StaticResource DarkBtn}" Margin="0,0,0,4" Click="PlayPauseBtn_Click"/>
                     </WrapPanel>
                 </DockPanel>
@@ -852,6 +855,8 @@
                         <Button x:Name="SaveDraftProjectRouteBtn" Content="Сохранить черновик (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="ExportJson_Click"/>
                         <Button x:Name="OpenDraftBtn" Content="Открыть черновик (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="OpenDraft_Click"
                                 ToolTip="Только текущий локальный каталог. Старые JSON без идентификатора не импортируются." ToolTipService.ShowOnDisabled="True"/>
+                        <Button x:Name="OpenSavedDraftCompareBtn" Content="Сравнить JSON A/B…" Style="{StaticResource DarkBtn}" Margin="0,0,6,0"
+                                Click="OpenSavedDraftCompare_Click" ToolTip="Только два сохранённых локальных черновика текущего каталога; без применения."/>
                         <Button x:Name="RollbackLocalDraftBtn" Content="Откатить локальные правки" Style="{StaticResource DarkBtn}" Click="ResetAll_Click" IsEnabled="False"
                                 ToolTip="Возврат всех изменённых карт к исходным локальным значениям, независимо от фильтра; подтверждение и отмена Ctrl+Z. Не запись в ЭБУ." ToolTipService.ShowOnDisabled="True"/>
                     </WrapPanel>

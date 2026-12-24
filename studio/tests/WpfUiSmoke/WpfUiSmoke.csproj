@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../wpf/WorkspaceLayout.cs" Link="WorkspaceLayout.cs" />
+    <Compile Include="../../wpf/GaugeDashboard.cs" Link="GaugeDashboard.cs" />
     <Compile Include="../../wpf/WorkspaceGaugeOrder.cs" Link="WorkspaceGaugeOrder.cs" />
     <Compile Include="../../wpf/LocalDraftBackup.cs" Link="LocalDraftBackup.cs" />
     <Compile Include="../../wpf/Models/ReferenceCatalog.cs" Link="ReferenceCatalog.cs" />
@@ -18,6 +19,9 @@
     <!-- Exact local presentation classes only. No MainWindow, backend, serial port or data provider. -->
     <Compile Include="../../wpf/LocalMapValueEntry.cs" Link="LocalMapValueEntry.cs" />
     <Compile Include="../../wpf/LocalDiffPresentation.cs" Link="LocalDiffPresentation.cs" />
+    <Compile Include="../../wpf/LocalSavedDraftCompareWindow.cs" Link="LocalSavedDraftCompareWindow.cs" />
+    <Compile Include="../../wpf/Models/LocalDraftDocument.cs" Link="LocalDraftDocument.cs" />
+    <Compile Include="../../wpf/Models/LocalSavedDraftCompare.cs" Link="LocalSavedDraftCompare.cs" />
     <Compile Include="../../wpf/InlineMapOverview.cs" Link="InlineMapOverview.cs" />
     <Compile Include="../../wpf/Controls/Curve2DControl.cs" Link="Curve2DControl.cs" />
     <Compile Include="../../wpf/Controls/Surface3DControl.cs" Link="Surface3DControl.cs" />

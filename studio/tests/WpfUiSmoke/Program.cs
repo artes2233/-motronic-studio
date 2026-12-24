@@ -239,12 +239,14 @@ internal static class Program
             VerifyFloatingOwnerClose(directory);
             VerifyPortableLayouts(directory);
             VerifyGaugeLayouts(directory);
+            VerifyGaugeDashboard(directory);
             VerifySavedPanelAndVisibleGaugeOrder(directory);
             VerifyNavigationShortcuts(directory);
             VerifyDiagSectionPicker(directory);
             VerifyHeaderActions(directory);
             VerifyReferenceCatalogPreviews();
             VerifyLocalDiffWorkspace(directory);
+            VerifySavedDraftCompareWindow();
             if (_layoutOnly) VerifyStockLocalProject(directory);
             CaptureAllWorkspacePreviews(directory);
             if (_layoutOnly)
@@ -268,6 +270,35 @@ internal static class Program
         }
     }
 
+
+    private static void VerifySavedDraftCompareWindow()
+    {
+        var rows = new List<DiffRow>
+        {
+            new("a", "Локальная A", 0, 0, "#1", 2, 3, 1, 50, 2) { UnitCaption = "u (демо)" },
+            new("b", "Локальная B", 0, 0, "#1", 0, 5, 5, double.NaN, 2) { UnitCaption = "u (демо)" }
+        };
+        var w = new LocalSavedDraftCompareWindow("a.json", "b.json", rows);
+        try
+        {
+            var root = (DockPanel)w.Content;
+            var heading = root.Children.OfType<StackPanel>().Single();
+            var grid = root.Children.OfType<DataGrid>().Single();
+            var filter = heading.Children.OfType<TextBox>().Single();
+            var summary = heading.Children.OfType<TextBlock>().Single(t => AutomationProperties.GetName(t) == "Итог сравнения A/B");
+            Check(grid.IsReadOnly && !grid.CanUserAddRows && !grid.CanUserDeleteRows &&
+                grid.Items.Count == 2 && heading.Children.OfType<TextBlock>().Any(t => t.Text == "A: a.json\nB: b.json"),
+                "saved-draft A/B window explicitly names both sides and is read-only");
+            Check(grid.Columns[3].Header?.ToString() == "A" && grid.Columns[4].Header?.ToString() == "B",
+                "comparison headings distinguish saved A and B");
+            filter.Text = "Локальная B";
+            Check(grid.Items.Count == 1 && ((DiffRow)grid.Items[0]).PctDisplay == "—" && summary.Text.Contains("1 из 2"),
+                "actual A/B window filters saved rows without confusing zero baseline");
+            filter.Clear();
+            Check(grid.Items.Count == 2 && rows.Count == 2, "filter reset restores all A/B rows");
+        }
+        finally { w.Close(); }
+    }
 
     private static void VerifyLocalDiffWorkspace(string directory)
     {
@@ -1360,6 +1391,66 @@ internal static class Program
         owner = Open(prefs);
         try { Check(LastNavigation[owner] == 3, "shortcut navigation restored from local profile"); }
         finally { Close(owner); }
+    }
+
+    private static void VerifyGaugeDashboard(string directory)
+    {
+        var owner = Open(Path.Combine(directory, "gauge-dashboard.xml"));
+        GaugeDashboard? dashboard = null;
+        try
+        {
+            var opener = Find<Button>(owner, "OpenGaugeDashboardBtn");
+            Check(MeasuredVisible(opener) && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(opener)),
+                "dashboard route is visible and accessible from the main workspace");
+            var strip = Find<UniformGrid>(owner, "GaugeStrip");
+            var source = strip.Children.Cast<Border>().Select(e => (TextBlock)e.Child).ToArray();
+            foreach (var text in source) { text.Text = "—"; text.Foreground = Brushes.Goldenrod; }
+            var target = Find<TextBlock>(owner, "SelectedSourceChip");
+            var evidence = Find<TextBlock>(owner, "GaugeOrigin");
+            target.Text = "Цель · VIRTUAL_7951_12MHZ";
+            evidence.Text = "Приборы · UNAVAILABLE";
+            evidence.ToolTip = "Нет принятого кадра";
+            dashboard = new GaugeDashboard(owner, opener, WorkspaceLayout.GaugeLabels, source, target, evidence);
+            opener.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, opener));
+            var child = dashboard.Current ?? throw new InvalidOperationException("dashboard did not open");
+            Check(child.WindowState == WindowState.Maximized && child.Readouts.Count == 9 &&
+                child.Readouts.All(t => t.Text == "—") && child.TargetReadout.Text == target.Text &&
+                child.EvidenceReadout.Text == evidence.Text && Equals(child.EvidenceReadout.ToolTip,evidence.ToolTip),
+                "dashboard mirrors nine unavailable readings and distinct owner evidence");
+            opener.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, opener));
+            Check(ReferenceEquals(dashboard.Current,child), "repeated dashboard action creates no second window");
+            child.WindowState = WindowState.Normal;
+            child.Width = 1080; child.Height = 700;
+            MeasureContent(child,"dashboard neutral");
+            Check(child.Readouts.All(t => MeasuredVisible(t) && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(t))),
+                "all nine dashboard readouts arranged and accessible");
+            CapturePreview(child, "14-gauges-isolated-unavailable.png");
+            // Synthetic fixture is written only to the existing owner readouts.
+            // The dashboard cannot obtain or invent any own sample.
+            target.Text = "Цель · PLANT_ONLY";
+            evidence.Text = "Приборы · PLANT_ONLY · нейтральный тест";
+            source[0].Text = "640"; source[6].Text = "82°C";
+            Check(child.Readouts[0].Text == "640" && child.Readouts[6].Text == "82°C" &&
+                  child.Readouts[1].Text == "—" && child.EvidenceReadout.Text == evidence.Text,
+                "one-way dashboard bindings reflect fresh existing text and preserve missing channels");
+            InvokeMenu(owner, "Приборы", "RPM", "Показывать");
+            Check(strip.Children.Cast<Border>().Single(b => (int)b.Tag == 0).Visibility == Visibility.Collapsed &&
+                  child.Readouts[0].Text == "640" && MeasuredVisible(child.Readouts[0]),
+                "hiding a main-strip card does not hide or duplicate its dashboard reading");
+            foreach (var text in source) text.Text = "—";
+            evidence.Text = "Приборы · UNAVAILABLE";
+            Check(child.Readouts.All(t => t.Text == "—") && child.EvidenceReadout.Text == evidence.Text,
+                "unavailable owner clears every dashboard reading");
+            child.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, child.CloseButton));
+            Check(dashboard.Current is null && child.Readouts.All(t => !System.Windows.Data.BindingOperations.IsDataBound(t,TextBlock.TextProperty)),
+                "closing dashboard clears bindings and its window reference");
+            opener.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, opener));
+            Check(dashboard.Current is GaugeDashboardWindow reopened && !ReferenceEquals(child,reopened) &&
+                reopened.Readouts.All(t => t.Text == "—") && reopened.EvidenceReadout.Text == evidence.Text,
+                "reopening dashboard never retains historical sample");
+        }
+        finally { Close(owner); }
+        Check(dashboard?.Current is null, "closing owner closes its dashboard");
     }
 
     private static void VerifyGaugeLayouts(string directory)
