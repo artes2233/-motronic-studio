@@ -536,6 +536,77 @@ resetAirPlant.SetColdStart(110, -40);
 Check(resetAirPlant.ModelManifold.Equals(ModelManifoldAir.Prepare(-40)),
     "MODEL reset restores manifold equilibrium and clears mass totals");
 
+// Independently integrate the existing constant-torque shaft trajectory
+// for the completed tick. The numerical boundary is held for the remainder;
+// do not use the implementation helper as the expected-power/air-flow oracle.
+double IndependentMeanSpeed(M50B25PlantSource plant, double oldRpm)
+{
+    const double dt = M50B25PlantSource.SamplePeriodMilliseconds / 1000.0;
+    double acceleration = (plant.CombustionTorqueNm + plant.StarterTorqueNm -
+        plant.FrictionTorqueNm - plant.BrakeTorqueNm) /
+        M50B25PlantSource.EffectiveInertiaKgM2 * M50B25PlantSource.RpmPerRadPerSecond;
+    double travel = acceleration == 0 ? dt : Math.Min(dt, (plant.Rpm - oldRpm) / acceleration);
+    if (travel < 0) throw new Exception("nonphysical MODEL travel duration");
+    double integrated = oldRpm * travel + 0.5 * acceleration * travel * travel +
+        plant.Rpm * (dt - travel);
+    return integrated / dt;
+}
+
+// Actual standalone MODEL stopping event, not a fake directly injected RPM.
+var stopping = new M50B25PlantSource { Ignition = false, PedalPct = 0, BrakeNm = 30 };
+bool testedStop = false;
+for (int i = 0; i < 200 && stopping.Rpm > 0; i++)
+{
+    double oldRpm = stopping.Rpm, oldEct = stopping.EctC;
+    var oldManifold = stopping.ModelManifold;
+    Sample(stopping);
+    if (stopping.Rpm != 0 || stopping.ConstraintTorqueNm <= 0) continue;
+    double mean = IndependentMeanSpeed(stopping, oldRpm);
+    var expected = ModelManifoldAir.Advance(oldManifold, mean, stopping.PedalPct,
+        stopping.IacvPct, stopping.AmbientC, (oldEct + stopping.EctC) * .5, airDt);
+    var oldApproximation = ModelManifoldAir.Advance(oldManifold, oldRpm * .5, stopping.PedalPct,
+        stopping.IacvPct, stopping.AmbientC, (oldEct + stopping.EctC) * .5, airDt);
+    Console.WriteLine($"MODEL crossing zero: rpm={oldRpm:F6}→0; mean old={oldRpm * .5:F6}, corrected={mean:F6}; " +
+        $"cylinder old={oldApproximation.CylinderKgPerS * 1000:F9}, " +
+        $"expected={expected.CylinderKgPerS * 1000:F9}, actual={stopping.ModelManifold.CylinderKgPerS * 1000:F9} g/s");
+    Check(mean < oldRpm * .5 && expected.CylinderKgPerS < oldApproximation.CylinderKgPerS &&
+        Math.Abs(stopping.ModelManifold.CylinderKgPerS - expected.CylinderKgPerS) < 1e-12 &&
+        Math.Abs(stopping.ModelManifold.MassKg - expected.MassKg) < 1e-12,
+        "MODEL boundary stop uses integrated speed, not motion through the whole tick");
+    Sample(stopping);
+    Check(stopping.Rpm == 0 && stopping.ModelManifold.CylinderKgPerS == 0 &&
+        stopping.ModelCombustionPowerW == 0, "MODEL next stationary step has no cylinder pumping or shaft combustion power");
+    testedStop = true;
+}
+Check(testedStop, "MODEL reached a partially moving stopping tick");
+
+// Actual standalone MODEL crossing of the numerical speed ceiling.
+var ceiling = new M50B25PlantSource { PedalPct = 100 };
+bool testedCeiling = false;
+for (int i = 0; i < 600 && ceiling.Rpm < M50B25PlantSource.MaximumModelRpm; i++)
+{
+    double oldRpm = ceiling.Rpm;
+    Sample(ceiling);
+    if (ceiling.Rpm != M50B25PlantSource.MaximumModelRpm || ceiling.ConstraintTorqueNm >= 0) continue;
+    double mean = IndependentMeanSpeed(ceiling, oldRpm);
+    double oldMean = (oldRpm + ceiling.Rpm) * .5;
+    double expectedPower = ceiling.CombustionTorqueNm * mean / M50B25PlantSource.RpmPerRadPerSecond;
+    double oldPower = ceiling.CombustionTorqueNm * oldMean / M50B25PlantSource.RpmPerRadPerSecond;
+    Console.WriteLine($"MODEL crossing ceiling: rpm={oldRpm:F6}→{ceiling.Rpm:F6}; mean old={oldMean:F6}, corrected={mean:F6}; " +
+        $"old={oldPower:F6}, expected={expectedPower:F6}, actual={ceiling.ModelCombustionPowerW:F6} W");
+    Check(mean > oldMean && mean < ceiling.Rpm && expectedPower > oldPower &&
+        Math.Abs(ceiling.ModelCombustionPowerW - expectedPower) < 1e-8,
+        "MODEL boundary ceiling integrates dwell for combustion power");
+    double cappedRpm = ceiling.Rpm;
+    Sample(ceiling);
+    Check(ceiling.Rpm == cappedRpm &&
+        Math.Abs(ceiling.ModelCombustionPowerW - ceiling.CombustionTorqueNm * cappedRpm /
+            M50B25PlantSource.RpmPerRadPerSecond) < 1e-8,
+        "MODEL full capped step integrates constant speed");
+    testedCeiling = true;
+}
+Check(testedCeiling, "MODEL reached a partially moving capped tick");
+
 // 10-minute deterministic pure MODEL regression. Use existing, unmodified synthetic
 // demo inputs only. No wall time pacing, calibration changes, ECU or external sources.
 var count = (int)Math.Ceiling(600_000.0 / M50B25PlantSource.SamplePeriodMilliseconds);

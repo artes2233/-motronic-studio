@@ -112,6 +112,34 @@ internal sealed class LocalModelAutoTuneScope
             TryParseFinite(gainText, out gainPercent) && gainPercent >= 5 && gainPercent <= 100;
     }
 
+    // Read-only readiness shown before the existing local action. This is a
+    // count of qualified observations, never a predicted correction or a write.
+    internal LocalAutoTuneReadiness Readiness(Guid runId, bool modelSelected, bool readOnly,
+        bool validCurrentFrame, string? hitText, string? gainText, int[,] hits)
+    {
+        if (!modelSelected) return new(LocalAutoTuneReadyState.Unavailable, 0);
+        if (readOnly) return new(LocalAutoTuneReadyState.ReadOnly, 0);
+        if (!TryParseApplyInputs(hitText, gainText, out int minHits, out _))
+            return new(LocalAutoTuneReadyState.InvalidInputs, 0);
+        if (RunId != runId || !HasSamples) return new(LocalAutoTuneReadyState.Empty, 0);
+        int eligible = 0;
+        long total = 0;
+        for (int r = 0; r < hits.GetLength(0); r++)
+            for (int c = 0; c < hits.GetLength(1); c++)
+            {
+                int n = hits[r, c];
+                long accepted = Cell(r, c)?.Count ?? 0;
+                if (n < 0 || accepted != n)
+                    return new(LocalAutoTuneReadyState.Inconsistent, 0);
+                total += n;
+                if (n >= minHits) eligible++;
+            }
+        if (total != Count(LocalObservationStatus.Accepted))
+            return new(LocalAutoTuneReadyState.Inconsistent, 0);
+        if (!validCurrentFrame) return new(LocalAutoTuneReadyState.NoCurrentCombustion, eligible);
+        return new(eligible == 0 ? LocalAutoTuneReadyState.Insufficient : LocalAutoTuneReadyState.Ready, eligible);
+    }
+
     internal bool CanRollback(Guid runId) => RunId == runId && HasRollback;
 
     internal void NoteRollback(Guid runId)
@@ -142,6 +170,25 @@ internal sealed class LocalModelAutoTuneScope
         AppliedBatches = 0;
         RolledBackBatches = 0;
     }
+}
+
+internal enum LocalAutoTuneReadyState { Unavailable, ReadOnly, InvalidInputs, Empty, Inconsistent, NoCurrentCombustion, Insufficient, Ready }
+
+internal readonly record struct LocalAutoTuneReadiness(LocalAutoTuneReadyState State, int EligibleCells)
+{
+    internal bool CanApply => State == LocalAutoTuneReadyState.Ready;
+    internal string Label => State switch
+    {
+        LocalAutoTuneReadyState.Unavailable => "UNAVAILABLE · нет локального источника MODEL.",
+        LocalAutoTuneReadyState.ReadOnly => "Только просмотр: локальные поправки недоступны.",
+        LocalAutoTuneReadyState.InvalidInputs => "Нужны целое N ≥ 1 и шаг 5–100 %.",
+        LocalAutoTuneReadyState.Empty => "Нет принятых отсчётов текущего сеанса.",
+        LocalAutoTuneReadyState.Inconsistent => "Неполная статистика: очистите локальный сбор.",
+        LocalAutoTuneReadyState.NoCurrentCombustion => $"Ячеек по порогу N: {EligibleCells}. Нет текущего кадра сгорания MODEL.",
+        LocalAutoTuneReadyState.Insufficient => "Ячеек по порогу N: 0. Продолжите сбор или измените порог.",
+        LocalAutoTuneReadyState.Ready => $"Ячеек по порогу N: {EligibleCells}. Это не прогноз поправок.",
+        _ => "Нет данных."
+    };
 }
 
 // Read-only projection of already observed local model samples and the last applied

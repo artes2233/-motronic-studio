@@ -156,6 +156,7 @@ public partial class MainWindow : Window
     private readonly LocalDraftHistory _draftHistory = new();
     private List<(CalibrationMap Map, double[,] Values)> _savedDraft = new();
     private LocalProjectPresentation? _projectPresentation;
+    private LocalDiffPresentation? _localDiff;
     private readonly int[,] _atHits = new int[12, 12];
     private readonly double[,] _atErrSum = new double[12, 12];
     private readonly LocalModelAutoTuneScope _atScope = new();
@@ -198,6 +199,7 @@ public partial class MainWindow : Window
         InitGauges();
         WorkspaceLayout.Attach(this);
         _projectPresentation = new LocalProjectPresentation(this);
+        _localDiff = new LocalDiffPresentation(DiffGrid, DiffFilterBox, DiffSummaryText);
         _mapGroups = new MapGroupBar<CalibrationMap>(MapGroupTabs, GroupMapPicker, MapGroupNote, map =>
         {
             // Select the original item. The existing selection handler is the only route that opens it.
@@ -1010,27 +1012,9 @@ public partial class MainWindow : Window
 
     private void RenderDiff()
     {
-        var rows = new List<DiffRow>();
-        foreach (var m in _maps)
-        {
-            var xAxis = CurveAxisLayout.Create(m.XAxis, m.Cols, m.XAxisLabelsComplete);
-            var yAxis = CurveAxisLayout.Create(m.YAxis, m.Rows, m.YAxisLabelsComplete);
-            for (int r = 0; r < m.Rows; r++)
-                for (int c = 0; c < m.Cols; c++)
-                {
-                    double s = m.Stock[r, c], v = m.Values[r, c];
-                    if (m.IsCellModified(r, c))
-                    {
-                        double d = v - s;
-                        double pct = CalibrationMap.LocalRelativePercent(v, s);
-                        string point = m.Is1D ? xAxis.LabelAt(c) : $"{yAxis.LabelAt(r)}×{xAxis.LabelAt(c)}";
-                        rows.Add(new DiffRow(m.Id, m.Name, r, c, point, s, v, d, pct, m.Decimals));
-                    }
-                }
-        }
-        DiffGrid.ItemsSource = rows;
-        DiffSummaryText.Text = $"{rows.Count} изменённых ячеек";
-        RefreshLocalDiffState(rows.Count);
+        if (_localDiff == null) return;
+        // Keep the full changed-cell count for rollback even when the visible list is filtered.
+        RefreshLocalDiffState(_localDiff.Show(_maps));
     }
 
     private void RefreshLocalDiffState(int count)
@@ -1067,6 +1051,7 @@ public partial class MainWindow : Window
         NamedDiagnosticRows.ItemsSource = presentation.Rows;
         // Both projections consume exactly the same gate read; neither requests a job.
         var jobStatuses = shot.Jobs;
+        QualifiedReceiptSummaryText.Text = NamedJobReceiptSummary.Build(jobStatuses).Text;
         JobStatusHeader.Text = jobStatuses.Header;
         if (!ReferenceEquals(JobStatusGrid.ItemsSource, jobStatuses.Rows))
             JobStatusGrid.ItemsSource = jobStatuses.Rows;
@@ -1088,6 +1073,34 @@ public partial class MainWindow : Window
                 FormattableString.Invariant($"{sample.Identity.ObservedUtc:HH:mm:ss.fff} UTC · #{sample.Identity.Sequence}  ") +
                 string.Join("  |  ", sample.Values.Select(v => FormattableString.Invariant($"{v.Name} {v.Value:R} {v.Unit}")))
             ).ToArray();
+        }
+    }
+
+    private void SaveNamedReport_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Filter = "Отчёт именованного снимка (*.json)|*.json",
+            FileName = "Motronic_named_report.json",
+            AddExtension = true,
+            DefaultExt = ".json"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        // The file picker may have remained open past the freshness window.
+        // Read just the already-published immutable result once *after* confirmation,
+        // through the existing gate, independently of any separate jobs display.
+        var shot = _namedWorkspace.Refresh();
+        try
+        {
+            File.WriteAllText(dialog.FileName, NamedDiagnosticReport.Create(shot, DateTimeOffset.UtcNow));
+            NamedReportNoticeText.Text = shot.ReportIdentity is null
+                ? $"Сохранено: {Path.GetFileName(dialog.FileName)} · UNAVAILABLE (нет свежего снимка)"
+                : $"Сохранено: {Path.GetFileName(dialog.FileName)} · именованный снимок #{shot.ReportIdentity.Sequence}";
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
+        {
+            NamedReportNoticeText.Text = "Не удалось сохранить локальный отчёт: " + ex.Message;
         }
     }
 
@@ -1425,8 +1438,10 @@ public partial class MainWindow : Window
         bool model = IsModelSource;
         AtToggleBtn.IsEnabled = model;
         AtToggleBtn.Content = _atScope.IsCollecting ? "Стоп сбора MODEL" : "Старт сбора MODEL";
-        AtApplyBtn.IsEnabled = model && !_readOnlyMode &&
-            _atScope.CanApply(_localModelRunId, HasCurrentAutoTuneFrame);
+        var readiness = _atScope.Readiness(_localModelRunId, model, _readOnlyMode,
+            HasCurrentAutoTuneFrame, AtMinHitsBox.Text, AtGainBox.Text, _atHits);
+        AtApplyBtn.IsEnabled = readiness.CanApply;
+        AtReadinessText.Text = readiness.Label;
         AtRollbackBtn.IsEnabled = model && !_readOnlyMode && _atPreviousModelValues is not null &&
             _atScope.CanRollback(_localModelRunId);
         AtClearBtn.IsEnabled = model;
@@ -1440,10 +1455,18 @@ public partial class MainWindow : Window
                 $"\nНет данных {_atScope.Count(LocalObservationStatus.Missing)} · вне карты {_atScope.Count(LocalObservationStatus.NoCell)}" +
                 $" · разрыв {_atScope.Count(LocalObservationStatus.Gap)} · порядок {_atScope.Count(LocalObservationStatus.OutOfOrder)} · чужие {_atScope.Count(LocalObservationStatus.OtherSourceOrRun)}";
         if (notice is not null) _atNotice = notice;
-        if (model && !string.IsNullOrWhiteSpace(_atNotice)) AtStatsText.Text += "\n" + _atNotice;
-        if (model && _atScope.IsCollecting && !LocalModelAutoTuneScope.TryParseFinite(AtMinEctBox.Text, out _))
-            AtStatsText.Text += "\nВведите числовой порог ДТОЖ в °C; новые попадания пока не учитываются.";
+        if (model && !string.IsNullOrWhiteSpace(_atNotice)) AtStatsText.Text += "\nПоследнее действие: " + _atNotice;
+        if (model && !LocalModelAutoTuneScope.TryParseFinite(AtMinEctBox.Text, out _))
+            AtReadinessText.Text += "\nВведите числовой порог ДТОЖ; новые отсчёты не принимаются.";
         RefreshLocalAutoTuneRows(refreshRowsImmediately);
+    }
+
+    // Text edits must refresh both buttons and the evidence table even while
+    // the local simulation is paused. No tick, sample, or correction is produced.
+    private void AtInputs_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_sourceUiReady) return;
+        RefreshAutoTunePresentation();
     }
 
     private void RefreshLocalAutoTuneRows(bool immediate = true)

@@ -185,7 +185,18 @@ public sealed class CalibrationMap
 public sealed record UndoSnapshot(string MapId, double[,] Values);
 public sealed record DiffRow(string MapId, string MapName, int Row, int Col, string Point, double Stock, double Current, double Delta, double Pct, int Decimals)
 {
+    public string UnitCaption { get; init; } = "";
+    public string CellLabel => $"#{Row + 1} / #{Col + 1}";
+    private bool NeedsExactPair => double.IsFinite(Stock) && double.IsFinite(Current) &&
+        !Stock.Equals(Current) &&
+        CalibrationMap.FormatLocalValue(Stock, Decimals) == CalibrationMap.FormatLocalValue(Current, Decimals);
+    public string StockDisplay => NeedsExactPair ? Stock.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+        : CalibrationMap.FormatLocalValue(Stock, Decimals);
+    public string CurrentDisplay => NeedsExactPair ? Current.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+        : CalibrationMap.FormatLocalValue(Current, Decimals);
+    public string DeltaDisplay => CalibrationMap.FormatLocalDelta(Current, Stock, Decimals);
     public string PctDisplay => double.IsFinite(Pct)
-        ? Pct.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "%"
+        ? Pct.ToString(Pct != 0 && Math.Round(Pct, 1) == 0 ? "0.###E+0" : "F1",
+            System.Globalization.CultureInfo.InvariantCulture) + "%"
         : "—";
 }

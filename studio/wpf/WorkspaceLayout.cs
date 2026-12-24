@@ -189,8 +189,15 @@ internal sealed class WorkspaceLayout
         var compactMap = new MenuItem { Header = "Карта (профиль Карты)" };
         compactMap.Click += (_, _) => SelectProfile(0, 0);
         menu.Items.Add(compactMap);
-        var logger = new MenuItem { Header = "Логгер (профиль Графики)" };
-        logger.Click += (_, _) => SelectProfile(1, 1);
+        var logger = new MenuItem { Header = "Логгер (профиль Графики)",
+            ToolTip = "Открыть рабочую область логгера и явно показать панель его инструментов." };
+        logger.Click += (_, _) =>
+        {
+            // Unlike selection of the saved preset, this explicit route opens
+            // recording/export controls, even when hidden in the saved layout.
+            pages[1].Show[2] = true;
+            SelectProfile(1, 1);
+        };
         menu.Items.Add(logger);
         var bigMap = new MenuItem { Header = "Крупная карта (Своя)" };
         bigMap.Click += (_, _) =>
@@ -257,8 +264,10 @@ internal sealed class WorkspaceLayout
                 if (next == 0) { Apply(); return; }
                 pages[current].GaugeMask = next; Apply(); Save();
             };
-            gaugeLeft[i] = new MenuItem { Header = "Переместить влево", StaysOpenOnClick = true };
-            gaugeRight[i] = new MenuItem { Header = "Переместить вправо", StaysOpenOnClick = true };
+            gaugeLeft[i] = new MenuItem { Header = "Переместить влево", StaysOpenOnClick = true,
+                ToolTip = "Поменять местами с ближайшим видимым прибором слева." };
+            gaugeRight[i] = new MenuItem { Header = "Переместить вправо", StaysOpenOnClick = true,
+                ToolTip = "Поменять местами с ближайшим видимым прибором справа." };
             gaugeLeft[i].Click += (_, _) => MoveGauge(i, -1);
             gaugeRight[i].Click += (_, _) => MoveGauge(i, 1);
             item.Items.Add(gaugeVisibility[i]);
@@ -436,9 +445,8 @@ internal sealed class WorkspaceLayout
     private void SelectProfile(int i, int? tab = null)
     {
         current = i;
-        // The built-in logger profile must expose recording and export controls.
-        // This also repairs the old saved preset that hid its own action pane.
-        if (i == 1) pages[i].Show[2] = true;
+        // A normal profile choice restores its saved module visibility.
+        // The separate logger shortcut explicitly exposes its tools if needed.
         if (tab is int explicitTab) pages[i].LastTab = explicitTab;
         Apply();
         RestoreNavigation();
@@ -697,11 +705,8 @@ internal sealed class WorkspaceLayout
 
     private void MoveGauge(int id, int direction)
     {
-        var order = pages[current].GaugeOrder;
-        int index = Array.IndexOf(order, id);
-        int target = index + direction;
-        if (index < 0 || target < 0 || target >= order.Length) return;
-        (order[index], order[target]) = (order[target], order[index]);
+        var layout = pages[current];
+        if (!WorkspaceGaugeOrder.TryMove(layout.GaugeOrder, layout.GaugeMask, id, direction)) return;
         Apply(); Save();
     }
 
@@ -723,9 +728,8 @@ internal sealed class WorkspaceLayout
             gaugeCards[i].Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             gaugeVisibility[i].IsChecked = visible;
             gaugeVisibility[i].IsEnabled = !visible || layout.GaugeMask != (1 << i);
-            int position = Array.IndexOf(layout.GaugeOrder, i);
-            gaugeLeft[i].IsEnabled = position > 0;
-            gaugeRight[i].IsEnabled = position < GaugeCount - 1;
+            gaugeLeft[i].IsEnabled = WorkspaceGaugeOrder.CanMove(layout.GaugeOrder, layout.GaugeMask, i, -1);
+            gaugeRight[i].IsEnabled = WorkspaceGaugeOrder.CanMove(layout.GaugeOrder, layout.GaugeMask, i, 1);
         }
         gaugeStrip.Columns = Math.Max(1, shown);
     }

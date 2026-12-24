@@ -239,10 +239,12 @@ internal static class Program
             VerifyFloatingOwnerClose(directory);
             VerifyPortableLayouts(directory);
             VerifyGaugeLayouts(directory);
+            VerifySavedPanelAndVisibleGaugeOrder(directory);
             VerifyNavigationShortcuts(directory);
             VerifyDiagSectionPicker(directory);
             VerifyHeaderActions(directory);
             VerifyReferenceCatalogPreviews();
+            VerifyLocalDiffWorkspace(directory);
             if (_layoutOnly) VerifyStockLocalProject(directory);
             CaptureAllWorkspacePreviews(directory);
             if (_layoutOnly)
@@ -266,6 +268,44 @@ internal static class Program
         }
     }
 
+
+    private static void VerifyLocalDiffWorkspace(string directory)
+    {
+        var w = Open(Path.Combine(directory, "diff-layout.xml"));
+        try
+        {
+            var grid = Find<DataGrid>(w, "DiffGrid");
+            var filter = Find<TextBox>(w, "DiffFilterBox");
+            var summary = Find<TextBlock>(w, "DiffSummaryText");
+            var view = new LocalDiffPresentation(grid, filter, summary);
+            CalibrationMap Fixture(string id, string name, double initial, double current) => new()
+            {
+                Id = id, Group = "neutral", Name = name, Unit = "u", Step = 1,
+                Decimals = 2, Min = 0, Max = 10, Is1D = true, XLabel = "X", YLabel = "u",
+                XAxis = new[] { 0d }, YAxis = new[] { 0d },
+                Stock = new double[,] {{ initial }}, Values = new double[,] {{ current }}
+            };
+            var m1 = Fixture("m1", "Нейтральная A", 1d, 1.00000001);
+            var m2 = Fixture("m2", "Нейтральная B", 0d, 2d);
+            Check(view.Show(new[]{m1,m2}) == 2 && grid.Items.Count == 2, "comparison shows real local difference rows");
+            Check(grid.IsReadOnly && !grid.CanUserAddRows && !grid.CanUserDeleteRows &&
+                grid.Columns.OfType<DataGridTextColumn>().Select(c => ((System.Windows.Data.Binding)c.Binding).Path.Path)
+                    .SequenceEqual(new[] {"MapName","CellLabel","Point","StockDisplay","CurrentDisplay","DeltaDisplay","UnitCaption","PctDisplay"}),
+                "comparison binds eight actual read-only presentation columns");
+            filter.Text = "Нейтральная A";
+            Check(grid.Items.Count == 1 && ((DiffRow)grid.Items[0]).CurrentDisplay == "1.00000001" &&
+                summary.Text.Contains("1 из 2"), "real filter narrows rows but retains total");
+            filter.Text = "Нет совпадений";
+            Check(grid.Items.Count == 0 && summary.Text.Contains("Нет совпадений") &&
+                view.Show(new[]{m1,m2}) == 2, "filter cannot change full rollback count or hide its meaning");
+            filter.Clear();
+            Check(grid.Items.Count == 2 && summary.Text == "2 изменённых ячеек", "clearing restores all comparison rows");
+            m1.Values[0,0] = m1.Stock[0,0];
+            Check(view.Show(new[]{m1}) == 0 && grid.Items.Count == 0 && summary.Text == "0 изменённых ячеек",
+                "new local snapshot clears old comparison rows");
+        }
+        finally { Close(w); }
+    }
 
     private static void VerifyReferenceCatalogPreviews()
     {
@@ -1269,6 +1309,13 @@ internal static class Program
                       rows.Items.Cast<JobStatusDisplayRow>().All(r => !r.Reported && r.Status == "UNAVAILABLE"),
                       "local DIS navigation cannot fabricate or replace a job result");
             }
+            picker.SelectedIndex = 4;
+            w.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            Check(panes[4].Visibility == Visibility.Visible &&
+                Find<Button>(w, "SaveNamedReportBtn").Visibility == Visibility.Visible &&
+                Find<TextBlock>(w, "NamedReportNoticeText").Text.Contains("не отсутствие ошибок") &&
+                Find<TextBlock>(w, "QualifiedReceiptSummaryText").Text.Contains("нет ответа: 34"),
+                "DIS summary includes local qualified-only report action and an honest empty count");
             foreach (var pair in new[] {
                 ("DiagIdentitySessionMessage", "Kw71IdText"), ("DiagSummarySource", "NamedDiagnosticStatusText"),
                 ("DiagSummaryJobs", "JobStatusHeader"), ("DiagSummaryFaults", "DtcStatusText"),
@@ -1394,6 +1441,82 @@ internal static class Program
         legacy.Save(prefs);
         owner = Open(prefs);
         try { Check(Find<UniformGrid>(owner, "GaugeStrip").Columns == 9, "legacy layout defaults to all nine gauges"); }
+        finally { Close(owner); }
+    }
+
+    private static void VerifySavedPanelAndVisibleGaugeOrder(string directory)
+    {
+        string prefs = Path.Combine(directory, "visible-order-layout.xml");
+        Window owner = Open(prefs);
+        try
+        {
+            SelectPreset(owner, "Графики");
+            RaiseTabClick(owner, 1);
+            var menu = Find<Button>(owner, "LayoutButton").ContextMenu!;
+            var controls = menu.Items.OfType<MenuItem>().Single(i => i.Header?.ToString() == "Параметры логгера");
+            controls.IsChecked = false; // Routed Click does not perform the physical check toggle.
+            InvokeMenu(owner, "Параметры логгера");
+            Check(Find<FrameworkElement>(owner, "LogOptionsPane").Visibility == Visibility.Collapsed &&
+                (bool?)SavedProfile(prefs, 1).Elements("panel").Single(e => (int?)e.Attribute("id") == 2).Attribute("show") == false,
+                "plots profile explicitly hides logger options");
+            SelectPreset(owner, "Карты");
+            SelectPreset(owner, "Графики");
+            Check(Find<FrameworkElement>(owner, "LogOptionsPane").Visibility == Visibility.Collapsed &&
+                (bool?)SavedProfile(prefs, 1).Elements("panel").Single(e => (int?)e.Attribute("id") == 2).Attribute("show") == false,
+                "reselecting the saved plots profile does not rewrite hidden logger options");
+        }
+        finally { Close(owner); }
+        owner = Open(prefs);
+        try
+        {
+            Check(LastNavigation[owner] == 1 && Find<FrameworkElement>(owner, "LogOptionsPane").Visibility == Visibility.Collapsed,
+                "reopening preserves saved plots workspace and hidden controls");
+            SelectPreset(owner, "Карты");
+            // Unlike normal profile selection, this command intentionally opens its action panel.
+            InvokeMenu(owner, "Логгер (профиль Графики)");
+            Check(LastNavigation[owner] == 1 && Find<FrameworkElement>(owner, "LogOptionsPane").Visibility == Visibility.Visible &&
+                (bool?)SavedProfile(prefs, 1).Elements("panel").Single(e => (int?)e.Attribute("id") == 2).Attribute("show") == true,
+                "explicit logger shortcut still restores and saves the action panel");
+            SelectPreset(owner, "Карты");
+            var strip = Find<UniformGrid>(owner, "GaugeStrip");
+            var original = strip.Children.Cast<Border>().ToArray();
+            InvokeMenu(owner, "Приборы", "НАГРУЗКА", "Показывать");
+            InvokeMenu(owner, "Приборы", "УОЗ", "Показывать");
+            MenuItem Action(string gauge, string caption)
+            {
+                var gauges = Find<Button>(owner, "LayoutButton").ContextMenu!.Items.OfType<MenuItem>()
+                    .Single(m => m.Header?.ToString() == "Приборы");
+                var card = gauges.Items.OfType<MenuItem>().Single(m => m.Header?.ToString() == gauge);
+                return card.Items.OfType<MenuItem>().Single(m => m.Header?.ToString() == caption);
+            }
+            Check(!Action("НАГРУЗКА", "Переместить вправо").IsEnabled &&
+                  !Action("RPM", "Переместить влево").IsEnabled &&
+                   Action("AFR (MODEL)", "Переместить влево").IsEnabled,
+                "only a visible instrument with a visible neighbor can be moved");
+            string before = File.ReadAllText(prefs);
+            InvokeMenu(owner, "Приборы", "НАГРУЗКА", "Переместить вправо");
+            Check(File.ReadAllText(prefs) == before, "disabled hidden instrument action cannot rewrite order");
+            InvokeMenu(owner, "Приборы", "AFR (MODEL)", "Переместить влево");
+            Check(ReferenceEquals(strip.Children[0], original[3]) && ReferenceEquals(strip.Children[3], original[0]) &&
+                ReferenceEquals(strip.Children[1], original[1]) && ReferenceEquals(strip.Children[2], original[2]) &&
+                strip.Columns == 7 && (string?)SavedProfile(prefs, 0).Attribute("gaugeOrder") == "3,1,2,0,4,5,6,7,8",
+                "one visible move crosses two hidden instruments and preserves their slots");
+        }
+        finally { Close(owner); }
+        owner = Open(prefs);
+        try
+        {
+            var strip = Find<UniformGrid>(owner, "GaugeStrip");
+            Check(strip.Columns == 7 &&
+                strip.Children.Cast<Border>().Where(e => e.Visibility == Visibility.Visible).Select(e => (int)e.Tag)
+                    .SequenceEqual(new[] { 3, 0, 4, 5, 6, 7, 8 }),
+                "restart restores exact visible gauge order");
+            InvokeMenu(owner, "Приборы", "НАГРУЗКА", "Показывать");
+            Check(strip.Columns == 8 &&
+                strip.Children.Cast<Border>().Where(e => e.Visibility == Visibility.Visible).Select(e => (int)e.Tag)
+                    .SequenceEqual(new[] { 3, 1, 0, 4, 5, 6, 7, 8 }),
+                "showing a hidden instrument restores its original saved slot");
+        }
         finally { Close(owner); }
     }
 

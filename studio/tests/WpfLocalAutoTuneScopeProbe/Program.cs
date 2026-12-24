@@ -125,4 +125,47 @@ Check(quality.RejectedCount==0 && quality.Cell(0,0)==null && !quality.HasSamples
     "new run resets quality; late previous run remains excluded");
 quality.ClearSamples();
 Check(quality.Cell(0,0)==null && quality.Count(LocalObservationStatus.Accepted)==0 && !quality.IsCollecting, "clear discards prior evidence");
+// The exact readiness projection used by the real Apply button accepts
+// only already counted local observations. Changing N/gain does not generate a
+// new sample, even after Stop, and never claims a prediction of a correction.
+var readinessScope=new LocalModelAutoTuneScope();
+var readinessHits=new int[1,2];
+LocalAutoTuneReadiness Ready(string n="4",string g="35",bool model=true,bool readOnly=false,bool frame=true,Guid? run=null) =>
+    readinessScope.Readiness(run??a,model,readOnly,frame,n,g,readinessHits);
+void Add(double t,int col,bool active=true,double ect=80,double afr=14)
+{
+    var q=readinessScope.Observe(a,"MODEL",t,period,active,ect,72,0,col,1,2,afr,14.7);
+    if(q==LocalObservationStatus.Accepted)readinessHits[0,col]++;
+}
+Check(Ready().State==LocalAutoTuneReadyState.Empty&&!Ready().CanApply,"empty local readiness");
+readinessScope.Begin(a);
+Add(0,0,active:false);Add(.11,0,ect:30);Add(.22,0,afr:double.NaN);
+Check(Ready().State==LocalAutoTuneReadyState.Empty&&!Ready().CanApply,"rejected stopped/cold/missing observations never imply ready");
+Add(.33,0);Add(.44,0);Add(.55,1);
+readinessScope.Stop();
+Check(Ready().State==LocalAutoTuneReadyState.Insufficient&&!Ready().CanApply,"three hits split across cells cannot satisfy four per cell");
+Check(Ready("2") is { State:LocalAutoTuneReadyState.Ready, EligibleCells:1, CanApply:true } &&
+      Ready("1").EligibleCells==2,"changing N while stopped updates ready cells immediately");
+Check(Ready("2","NaN").State==LocalAutoTuneReadyState.InvalidInputs&&!Ready("2","NaN").CanApply &&
+      Ready("2","35,5").CanApply,"input validation matches action, localized decimal honored");
+Check(Ready("2",frame:false) is { State:LocalAutoTuneReadyState.NoCurrentCombustion, EligibleCells:1, CanApply:false },
+    "prior warm observations remain visible but stopped engine cannot apply");
+Check(Ready("2",model:false).State==LocalAutoTuneReadyState.Unavailable &&
+      Ready("2",readOnly:true).State==LocalAutoTuneReadyState.ReadOnly &&
+      Ready("2",run:b).State==LocalAutoTuneReadyState.Empty,"source, read-only, and run guard");
+readinessHits[0,0]++;
+Check(Ready("2").State==LocalAutoTuneReadyState.Inconsistent&&!Ready("2").CanApply,"mismatched counts never advertised");
+readinessHits[0,0]--;
+Check(readinessScope.Count(LocalObservationStatus.Accepted)==3 && readinessScope.AppliedBatches==0 &&
+    readinessScope.RolledBackBatches==0 && !readinessScope.HasRollback &&
+    !readinessScope.IsCollecting,"readiness projection neither counts, writes, applies nor resumes");
+readinessScope.NoteApplied(a);
+readinessScope.ClearSamples();Array.Clear(readinessHits);
+Check(Ready("1").State==LocalAutoTuneReadyState.Empty && readinessScope.CanRollback(a),
+    "collection cleared but existing local undo slot retained");
+readinessScope.NoteRollback(a);
+Check(Ready("1").State==LocalAutoTuneReadyState.Empty&&!readinessScope.HasRollback,"undo returns to empty readiness");
+readinessScope.Begin(b);
+Check(Ready("1",run:b).State==LocalAutoTuneReadyState.Empty && !Ready("1",run:a).CanApply,"new run has no old readiness");
+
 Console.WriteLine($"PASS WPF Local MODEL AutoTune lifecycle and table: {checks} neutral checks; no engine/device or adjustment calculations.");

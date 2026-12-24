@@ -11,7 +11,12 @@ internal sealed record NamedHistorySample(
 
 internal sealed record NamedWorkspaceSnapshot(
     NamedSessionViewStatus Status, NamedDiagnosticPresentation Diagnostics,
-    JobStatusDisplay Jobs, IReadOnlyList<NamedHistorySample> History);
+    JobStatusDisplay Jobs, IReadOnlyList<NamedHistorySample> History)
+{
+    // Identity of this accepted publication, including status-only frames.
+    // Never inferred from retained history or displayed text.
+    internal NamedPresentationIdentity? ReportIdentity { get; init; }
+}
 
 // A single UI-dispatcher owner reads the existing gate exactly once per selected refresh.
 // Give all consumers the same returned snapshot; do not poll separately for each window.
@@ -62,7 +67,15 @@ internal sealed class QualifiedNamedWorkspace
             _samples.Enqueue(new NamedHistorySample(identity, Array.AsReadOnly(values)));
             _history = Array.AsReadOnly(_samples.ToArray());
         }
-        return new(view?.Status ?? NamedSessionViewStatus.Unavailable, diagnostics, jobs, _history);
+        NamedPresentationIdentity? identityForReport = null;
+        if (view is { HasCurrentPresentation: true, Frame: { } frame } &&
+            frame.Origin == NamedSampleOrigin.Virtual && frame.Owner.Origin == NamedSampleOrigin.Virtual &&
+            (diagnostics.DisplayedCount > 0 || jobs.ReportedCount > 0))
+            identityForReport = new(frame.Owner, frame.Sequence, frame.ObservedUtc);
+        return new(view?.Status ?? NamedSessionViewStatus.Unavailable, diagnostics, jobs, _history)
+        {
+            ReportIdentity = identityForReport
+        };
     }
 
     internal void Close()
@@ -106,5 +119,83 @@ internal sealed record NamedStripReadout(string? Rpm, string? Coolant, string? B
             }
         }
         return new(rpm, coolant, battery);
+    }
+}
+
+
+// Qualified receipts are different from completion or success. Unknown literal
+// statuses remain visible, and an explicit UNAVAILABLE receipt is not a missing receipt.
+internal sealed record NamedJobReceiptSummary(int Total, int Reported, int Missing,
+    int ReportedUnavailable, int Negative, int Unknown)
+{
+    internal string Text => $"Квалифицированные ответы: {Reported}/{Total} · нет ответа: {Missing} · " +
+        $"явный UNAVAILABLE: {ReportedUnavailable} · NAK: {Negative} · неизвестно: {Unknown}";
+
+    internal static NamedJobReceiptSummary Build(JobStatusDisplay display)
+    {
+        int reported = 0, unavailable = 0, negative = 0, unknown = 0;
+        foreach (var row in display.Rows)
+        {
+            if (!row.Reported) continue;
+            reported++;
+            switch (row.Status)
+            {
+                case "UNAVAILABLE": unavailable++; break;
+                case "NAK_0x0A": negative++; break;
+                case "OK": case "READ": case "ACK": case "REPLY": break;
+                default: unknown++; break;
+            }
+        }
+        return new(display.Rows.Count, reported, display.Rows.Count - reported, unavailable, negative, unknown);
+    }
+}
+
+// Local audit document for one immutable, already-projected view. Never reads
+// an acquisition source, copies a live Grid, or carries values forward from history.
+internal static class NamedDiagnosticReport
+{
+    internal static string Create(NamedWorkspaceSnapshot shot, DateTimeOffset exportedUtc)
+    {
+        var identity = shot.ReportIdentity;
+        var summary = NamedJobReceiptSummary.Build(shot.Jobs);
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schema = "motronic-studio.named-observation-report/v1",
+            exportedUtc = exportedUtc.ToUniversalTime(),
+            source = identity is not null ? "VIRTUAL_NAMED" : "UNAVAILABLE",
+            viewStatus = shot.Status.ToString(),
+            ownerLabel = identity is null ? null : new string(identity.Owner.Label.Select(c => char.IsControl(c) ? ' ' : c).ToArray()),
+            sequence = identity?.Sequence,
+            observedUtc = identity?.ObservedUtc,
+            scope = "Qualified named presentation only; not native runtime qualification or engine connection.",
+            dtc = new { status = "UNAVAILABLE", reason = "No qualified fault-memory payload in named presentation. Not evidence of zero faults." },
+            measurements = shot.Diagnostics.Rows.Select(row => new
+            {
+                name = row.Name,
+                label = row.Label,
+                available = row.HasValue && row.Observation.HasValue,
+                value = row.Observation?.Value,
+                unit = row.Observation?.Unit,
+                detail = row.Detail
+            }).ToArray(),
+            jobs = new
+            {
+                total = summary.Total,
+                reported = summary.Reported,
+                missing = summary.Missing,
+                reportedUnavailable = summary.ReportedUnavailable,
+                negative = summary.Negative,
+                unknown = summary.Unknown,
+                rows = shot.Jobs.Rows.Select(row => new
+                {
+                    name = row.Name, status = row.Status, reported = row.Reported,
+                    detail = row.Detail
+                }).ToArray()
+            }
+        }, new System.Text.Json.JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All)
+        });
     }
 }

@@ -450,6 +450,26 @@ internal static class Program
         var relative = unavailable with { Stock = 2, Current = 3, Delta = 1, Pct = 50 };
         Check(unavailable.PctDisplay == "—" && unavailable.Delta == 2, "undefined percent preserves absolute delta");
         Check(relative.PctDisplay == "50.0%", "defined percent remains visible");
+        var importedDiff = NeutralMap("local-file", true, "u");
+        var demoDiff = NeutralMap("demo", false, "u", false);
+        importedDiff.Values[0,0] = 1.00000001;
+        demoDiff.Values[0,0] = double.NaN;
+        var changes = LocalDiffView.FromMaps(new[]{importedDiff, demoDiff, NeutralMap("untouched")});
+        Check(changes.Count == 2 && changes[0].UnitCaption == "u (XDF: не подтверждено)" &&
+            changes[1].UnitCaption == "u (демо)", "local comparison separates XDF declarations from demo units");
+        Check(changes[0].StockDisplay == "1" && changes[0].CurrentDisplay == "1.00000001" &&
+            changes[0].DeltaDisplay == "+1E-8" && changes[0].PctDisplay != "0.0%", "tiny exact local edit remains visible in all columns");
+        Check(changes[1].Point == "#1" && changes[1].CellLabel == "#1 / #1" &&
+            changes[1].CurrentDisplay == "—" && changes[1].DeltaDisplay == "—" && changes[1].PctDisplay == "—",
+            "missing value and absent physical axis use explicit empty/ordinal presentation");
+        Check(LocalDiffView.Filter(changes, "local-file XDF").Count == 1 &&
+            LocalDiffView.Filter(changes, "демо").Count == 1 && LocalDiffView.Filter(changes, "unknown").Count == 0 &&
+            LocalDiffView.Filter(changes, "").Count == 2, "filter composes terms and clears to full comparison");
+        importedDiff.Values[0,0] = 1;
+        Check(LocalDiffView.FromMaps(new[]{importedDiff,demoDiff}).Count == 1 &&
+            changes[0].Current == 1.00000001, "comparison is a snapshot; reopening rebuilds after local change");
+        Check(demoDiff.Stock[0,0] == 1d && double.IsNaN(demoDiff.Values[0,0]),
+            "comparison and filtering never mutate local maps");
         Check(SurfacePlotLayout.TryCreate(new[] { 0d, 1d, 10d }, 3, true,
             new[] { 10d, 1d, 0d }, 3, true, -2, 2, out var surface) && surface != null,
             "finite neutral 3D surface");

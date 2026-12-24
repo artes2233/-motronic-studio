@@ -207,7 +207,10 @@ public sealed class M50B25PlantSource : ITelemetrySource
         // Three independently stored nodes account for the heat; requested
         // brake is not an independent heat source and no combustion heat is
         // added with ignition off. Thermal exchange may continue during soak.
-        double meanRpm = (Rpm + nextRpm) * 0.5;
+        // Keep the explicit constant-torque speed step above. Integrate its
+        // piecewise-linear speed path, including time spent on either numerical
+        // boundary, rather than assuming the whole tick was spent accelerating.
+        double meanRpm = MeanSpeedWithinStep(Rpm, rawRpm, nextRpm);
         double combustionPower = combustion * (meanRpm / RpmPerRadPerSecond);
         double heatInput = running ? RunningBaseHeatW + CombustionPowerHeatRatio * combustionPower : 0;
         var thermal = ModelThermalNodes.Advance(_thermal, meanRpm, heatInput, dt);
@@ -270,6 +273,16 @@ public sealed class M50B25PlantSource : ITelemetrySource
         ConstraintTorqueNm = constraintMoment;
         NetShaftTorqueNm = net;
         return frame with { ModelTimeSeconds = ModelTimeSeconds };
+    }
+
+    // Mean angular speed for the already-bounded MODEL trajectory. A clipped
+    // step reaches the numerical speed boundary early and then stays on it.
+    // This changes neither the endpoint nor the illustrative engine controls.
+    internal static double MeanSpeedWithinStep(double startRpm, double rawEndRpm, double endRpm)
+    {
+        if (rawEndRpm == endRpm) return (startRpm + endRpm) * 0.5;
+        double travelingFraction = (endRpm - startRpm) / (rawEndRpm - startRpm);
+        return endRpm + 0.5 * travelingFraction * (startRpm - endRpm);
     }
 
     private static double WarmFraction(double ect) => Math.Clamp((ect - 10.0) / 60.0, 0.0, 1.0);

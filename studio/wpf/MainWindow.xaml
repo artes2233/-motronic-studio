@@ -466,24 +466,25 @@
                         <TextBlock Text="Расчётные данные отдельной локальной модели. Не AEM, не данные ЭБУ и не карта редактора. Поправки модели не экспортируются." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="Мин. ДТОЖ (°C)" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-                            <TextBox x:Name="AtMinEctBox" Width="64" DockPanel.Dock="Right" Text="72" Style="{StaticResource DarkBox}"/>
+                            <TextBox x:Name="AtMinEctBox" Width="64" DockPanel.Dock="Right" Text="72" TextChanged="AtInputs_TextChanged" Style="{StaticResource DarkBox}"/>
                         </DockPanel>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="Мин. попаданий" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-                            <TextBox x:Name="AtMinHitsBox" Width="64" DockPanel.Dock="Right" Text="4" Style="{StaticResource DarkBox}"/>
+                            <TextBox x:Name="AtMinHitsBox" Width="64" DockPanel.Dock="Right" Text="4" TextChanged="AtInputs_TextChanged" Style="{StaticResource DarkBox}"/>
                         </DockPanel>
                         <DockPanel Margin="0,0,0,12">
                             <TextBlock Text="Коэфф. шага (%)" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-                            <TextBox x:Name="AtGainBox" Width="64" DockPanel.Dock="Right" Text="35" Style="{StaticResource DarkBox}"/>
+                            <TextBox x:Name="AtGainBox" Width="64" DockPanel.Dock="Right" Text="35" TextChanged="AtInputs_TextChanged" Style="{StaticResource DarkBox}"/>
                         </DockPanel>
                         <Button x:Name="AtToggleBtn" Content="Старт сбора MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtToggle_Click"/>
+                        <TextBlock x:Name="AtReadinessText" Text="Нет принятых отсчётов текущего сеанса." FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6" AutomationProperties.Name="Готовность локальных поправок"/>
                         <Button x:Name="AtApplyBtn" Content="Применить поправки MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtApply_Click" IsEnabled="False" ToolTip="Только локальная модель; не запись в ЭБУ и не правка редактора" ToolTipService.ShowOnDisabled="True"/>
                         <Button x:Name="AtRollbackBtn" Content="Отменить пакет MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtRollback_Click" IsEnabled="False" ToolTip="Отмена последнего пакета только текущего локального сеанса. Смена источника или сброс модели закрывают эту историю." ToolTipService.ShowOnDisabled="True"/>
                         <Button x:Name="AtClearBtn" Content="Остановить и очистить сбор MODEL" Style="{StaticResource DarkBtn}" Click="AtClear_Click"/>
                         <TextBlock x:Name="AtStatsText" Text="PLANT_ONLY · попаданий текущего сеанса: 0" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,14"/>
                         <Separator Background="{StaticResource BorderBrush}" Margin="0,0,0,8"/>
                         <TextBlock Text="Поправки текущего MODEL-сеанса" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        <TextBlock Text="N и диапазон AFR только по принятым отсчётам модели. Порог N не подтверждает реальное измерение ШДК. «До / после» описывает только уже применённый локальный пакет." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,6"/>
+                        <TextBlock Text="N и диапазон AFR только по принятым отсчётам модели. Новый порог ДТОЖ действует на следующие отсчёты, старые не пересчитываются; для нового отбора очистите сбор. Порог N не подтверждает реальное измерение ШДК. «До / после» — только уже применённый локальный пакет." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,6"/>
                         <TextBlock x:Name="AtRowsStatusText" Text="Нет наблюдений или применённого локального пакета." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                         <DataGrid x:Name="AtRowsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
                                   MaxHeight="210" Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}"
@@ -785,6 +786,10 @@
                                     <TextBlock x:Name="DiagSummarySource" Text="{Binding Text, ElementName=NamedDiagnosticStatusText, Mode=OneWay}" TextWrapping="Wrap" FontFamily="{StaticResource NumericFace}" Margin="0,0,0,6"/>
                                     <TextBlock Text="Задания KW71" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}" Margin="0,0,0,8"/>
                                     <TextBlock x:Name="DiagSummaryJobs" Text="{Binding Text, ElementName=JobStatusHeader, Mode=OneWay}" TextWrapping="Wrap" FontFamily="{StaticResource NumericFace}" Margin="0,0,0,6"/>
+                                    <TextBlock x:Name="QualifiedReceiptSummaryText" Text="Квалифицированные ответы: 0/34 · нет ответа: 34 · явный UNAVAILABLE: 0 · NAK: 0 · неизвестно: 0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11.5" Margin="0,0,0,8"/>
+                                    <Button x:Name="SaveNamedReportBtn" Content="Сохранить отчёт именованного снимка (JSON)…" Style="{StaticResource DarkBtn}" HorizontalAlignment="Left" Margin="0,0,0,8"
+                                            ToolTip="Локальный отчёт только принятого именованного снимка. Отдельные результаты транспорта и история не включаются; опрос не запускается." Click="SaveNamedReport_Click"/>
+                                    <TextBlock x:Name="NamedReportNoticeText" Text="При отсутствии свежего снимка отчёт отмечает UNAVAILABLE, не отсутствие ошибок." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,0,0,9"/>
                                     <TextBlock Text="Память неисправностей" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}" Margin="0,0,0,8"/>
                                     <TextBlock x:Name="DiagSummaryFaults" Text="{Binding Text, ElementName=DtcStatusText, Mode=OneWay}" TextWrapping="Wrap" FontFamily="{StaticResource NumericFace}" Margin="0,0,0,6"/>
                                     <TextBlock Text="Режим сеанса" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}" Margin="0,0,0,8"/>
@@ -840,7 +845,7 @@
             <DockPanel x:Name="ViewDiff" Visibility="Collapsed" Margin="14">
                 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                     <TextBlock x:Name="DiffSummaryText" Text="0 изменённых ячеек" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
-                    <TextBlock Text="Сравнение локального черновика с исходным · не состояние памяти ЭБУ" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                    <TextBlock Text="Сравнение локального черновика с исходным · не состояние памяти ЭБУ. Проценты относятся только к локальным числам." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,5"/>
                     <TextBlock x:Name="DiffLocalEmptyText" Text="Нет отличий в локальном черновике." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <WrapPanel HorizontalAlignment="Left">
                         <Button x:Name="SaveBinDiffBtn" Content="Сохранить .bin" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="SaveBin_Click" IsEnabled="False"/>
@@ -848,20 +853,29 @@
                         <Button x:Name="OpenDraftBtn" Content="Открыть черновик (.json)" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="OpenDraft_Click"
                                 ToolTip="Только текущий локальный каталог. Старые JSON без идентификатора не импортируются." ToolTipService.ShowOnDisabled="True"/>
                         <Button x:Name="RollbackLocalDraftBtn" Content="Откатить локальные правки" Style="{StaticResource DarkBtn}" Click="ResetAll_Click" IsEnabled="False"
-                                ToolTip="Возврат всех изменённых карт к исходным локальным значениям; подтверждение и отмена Ctrl+Z. Не запись в ЭБУ." ToolTipService.ShowOnDisabled="True"/>
+                                ToolTip="Возврат всех изменённых карт к исходным локальным значениям, независимо от фильтра; подтверждение и отмена Ctrl+Z. Не запись в ЭБУ." ToolTipService.ShowOnDisabled="True"/>
+                    </WrapPanel>
+                    <WrapPanel Margin="0,7,0,0">
+                        <TextBlock Text="Фильтр отличий:" VerticalAlignment="Center" Margin="0,0,8,3"/>
+                        <TextBox x:Name="DiffFilterBox" Width="210" Margin="0,0,10,3"
+                                 AutomationProperties.Name="Фильтр локальных отличий" ToolTip="Название/ID карты, единицы или #номер ячейки. Очистите поле для всех отличий."/>
+                        <TextBlock Text="Откат применяется ко всему черновику." VerticalAlignment="Center"
+                                   Foreground="{StaticResource MutedBrush}" Margin="0,0,0,3"/>
                     </WrapPanel>
                 </StackPanel>
-                <DataGrid x:Name="DiffGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                <DataGrid x:Name="DiffGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
                           Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}"
                           RowBackground="{StaticResource PanelBrush}" AlternatingRowBackground="{StaticResource Panel2Brush}"
                           BorderBrush="{StaticResource BorderBrush}" GridLinesVisibility="Horizontal"
                           HeadersVisibility="Column" FontFamily="Consolas" FontSize="12">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Карта" Binding="{Binding MapName}" Width="240"/>
-                        <DataGridTextColumn Header="Точка" Binding="{Binding Point}" Width="120"/>
-                        <DataGridTextColumn Header="Исходное" Binding="{Binding Stock}" Width="90"/>
-                        <DataGridTextColumn Header="Текущее" Binding="{Binding Current}" Width="90"/>
-                        <DataGridTextColumn Header="Δ" Binding="{Binding Delta}" Width="90"/>
+                        <DataGridTextColumn Header="Карта" Binding="{Binding MapName}" Width="210"/>
+                        <DataGridTextColumn Header="Строка / столбец" Binding="{Binding CellLabel}" Width="128"/>
+                        <DataGridTextColumn Header="Метки осей" Binding="{Binding Point}" Width="100"/>
+                        <DataGridTextColumn Header="Исходное" Binding="{Binding StockDisplay}" Width="120"/>
+                        <DataGridTextColumn Header="Текущее" Binding="{Binding CurrentDisplay}" Width="120"/>
+                        <DataGridTextColumn Header="Δ" Binding="{Binding DeltaDisplay}" Width="90"/>
+                        <DataGridTextColumn Header="Единицы / основание" Binding="{Binding UnitCaption}" Width="230"/>
                         <DataGridTextColumn Header="Δ %" Binding="{Binding PctDisplay}" Width="90"/>
                     </DataGrid.Columns>
                 </DataGrid>

@@ -258,6 +258,88 @@ stripWorkspace.Select(false);
 Check(NamedStripReadout.Project(stripWorkspace.Refresh()).Count == 0 && NamedStripReadout.Project(startup.Refresh()).Count == 0,
     "unselected or absent provider cannot populate the strip");
 
+// Report consumes one fresh accepted snapshot; status-only receipts have their
+// own identity and are never mistaken for an empty fault-memory payload.
+var reportProvider = new NeutralPublication();
+var reportGate = new QualifiedReadOnlySessionView(owner, reportProvider, TimeSpan.FromSeconds(2), () => now);
+var reportWorkspace = new QualifiedNamedWorkspace(reportGate);
+reportWorkspace.Select(true);
+var reportReceipts = new[] { Receipt(4, "NAK_0x0A", 20), Receipt(6, "UNAVAILABLE", 20), Receipt(8, "NEW_STATUS", 20), Receipt(0, "OK", 20) };
+reportProvider.Publication = new(owner, new NamedObservationFrame(owner, NamedSampleOrigin.Virtual, 20, now,
+    new[] { new NamedDisplayObservation("STATUS_MOTORDREHZAHL", 0, "1/min"),
+        new NamedDisplayObservation("STATUS_LMM_VOLT", 1, "wrong"), new NamedDisplayObservation("STATUS_MOTORTEMPERATUR", -20, "Grad C") },
+    reportReceipts));
+var reportShot = reportWorkspace.Refresh();
+var receiptSummary = NamedJobReceiptSummary.Build(reportShot.Jobs);
+Check(receiptSummary is { Total: 34, Reported: 4, Missing: 30, ReportedUnavailable: 1, Negative: 1, Unknown: 1 },
+    "separate missing, explicit UNAVAILABLE, negative, unknown counts");
+int reportReads = reportProvider.Reads;
+using (var doc = System.Text.Json.JsonDocument.Parse(NamedDiagnosticReport.Create(reportShot, now)))
+{
+    var root = doc.RootElement;
+    var jobs = root.GetProperty("jobs");
+    var values = root.GetProperty("measurements").EnumerateArray().ToArray();
+    Check(root.GetProperty("source").GetString() == "VIRTUAL_NAMED" &&
+        root.GetProperty("sequence").GetInt64() == 20 && root.GetProperty("ownerLabel").GetString() == owner.Label &&
+        root.GetProperty("observedUtc").GetDateTimeOffset() == now &&
+        root.GetProperty("exportedUtc").GetDateTimeOffset() == now, "exact source, owner, sequence and dates reported");
+    Check(jobs.GetProperty("rows").GetArrayLength() == 34 && jobs.GetProperty("missing").GetInt32() == 30 &&
+        jobs.GetProperty("reportedUnavailable").GetInt32() == 1 && jobs.GetProperty("unknown").GetInt32() == 1,
+        "all 34 display rows retained in report without counting absent as an explicit status");
+    var rows = jobs.GetProperty("rows").EnumerateArray().ToArray();
+    Check(rows[4].GetProperty("status").GetString() == "NAK_0x0A" && rows[4].GetProperty("reported").GetBoolean() &&
+        rows[6].GetProperty("status").GetString() == "UNAVAILABLE" && rows[6].GetProperty("reported").GetBoolean() &&
+        rows[8].GetProperty("status").GetString() == "NEW_STATUS" && rows[8].GetProperty("reported").GetBoolean() &&
+        rows[1].GetProperty("status").GetString() == "UNAVAILABLE" && !rows[1].GetProperty("reported").GetBoolean(),
+        "literal status and receipt indication survive JSON serialization");
+    Check(values.Length == 8 && values.Single(r => r.GetProperty("name").GetString() == "STATUS_MOTORDREHZAHL").GetProperty("value").GetDouble() == 0 &&
+        values.Single(r => r.GetProperty("name").GetString() == "STATUS_MOTORTEMPERATUR").GetProperty("value").GetDouble() == -20 &&
+        values.Single(r => r.GetProperty("name").GetString() == "STATUS_LMM_VOLT").GetProperty("value").ValueKind == System.Text.Json.JsonValueKind.Null,
+        "report preserves valid zero and cold temperature; rejected unit represented as missing");
+    Check(root.GetProperty("dtc").GetProperty("status").GetString() == "UNAVAILABLE" &&
+        !root.GetProperty("dtc").TryGetProperty("faultCount", out _), "status receipt never proves an empty fault memory");
+    Check(reportProvider.Reads == reportReads && !root.TryGetProperty("history", out _),
+        "report does not poll a second time or substitute history");
+}
+now = now.AddMilliseconds(100);
+reportProvider.Publication = new(owner, StatusFrame(21, Receipt(6, "READ", 21)));
+var statusReportOnly = reportWorkspace.Refresh();
+Check(statusReportOnly.Diagnostics.Identity is null && statusReportOnly.ReportIdentity is { Sequence: 21 } &&
+    ReferenceEquals(statusReportOnly.ReportIdentity.Owner, owner) && statusReportOnly.History.Count == 1,
+    "status-only frame retains identity without creating or copying measurements");
+using (var doc = System.Text.Json.JsonDocument.Parse(NamedDiagnosticReport.Create(statusReportOnly, now)))
+{
+    var root = doc.RootElement;
+    Check(root.GetProperty("sequence").GetInt64() == 21 &&
+        root.GetProperty("measurements").EnumerateArray().All(r => !r.GetProperty("available").GetBoolean()) &&
+        root.GetProperty("jobs").GetProperty("reported").GetInt32() == 1 &&
+        root.GetProperty("dtc").GetProperty("status").GetString() == "UNAVAILABLE",
+        "status-only report excludes previous valid numeric readings, retains current receipt and unknown DTC");
+}
+// Model a user waiting in the local Save dialog: rebuild from the publication
+// after it expires rather than serializing the earlier reportShot.
+now = now.AddSeconds(3);
+void AssertEmptyReport(NamedWorkspaceSnapshot shot, string label)
+{
+    using var parsed = System.Text.Json.JsonDocument.Parse(NamedDiagnosticReport.Create(shot, now));
+    var root = parsed.RootElement;
+    Check(root.GetProperty("source").GetString() == "UNAVAILABLE" &&
+        root.GetProperty("sequence").ValueKind == System.Text.Json.JsonValueKind.Null &&
+        root.GetProperty("ownerLabel").ValueKind == System.Text.Json.JsonValueKind.Null &&
+        root.GetProperty("observedUtc").ValueKind == System.Text.Json.JsonValueKind.Null &&
+        root.GetProperty("jobs").GetProperty("missing").GetInt32() == 34 &&
+        root.GetProperty("measurements").EnumerateArray().All(r => r.GetProperty("value").ValueKind == System.Text.Json.JsonValueKind.Null) &&
+        root.GetProperty("dtc").GetProperty("status").GetString() == "UNAVAILABLE", label);
+}
+AssertEmptyReport(reportWorkspace.Refresh(), "stale during dialog cannot export old receipt or values");
+reportProvider.Publication = new(other, Frame(other, 22, observations));
+AssertEmptyReport(reportWorkspace.Refresh(), "foreign publication cannot appear in report");
+reportWorkspace.Select(false);
+AssertEmptyReport(reportWorkspace.Refresh(), "deselected session report unavailable without retained history");
+reportWorkspace.Close();
+AssertEmptyReport(reportWorkspace.Refresh(), "closed session report unavailable");
+AssertEmptyReport(startup.Refresh(), "ordinary startup report explicitly unavailable");
+
 Console.WriteLine($"PASS WPF qualified named diagnostics presentation: {checks} neutral checks. NOT_RUN: provider qualification, native session, WPF visible interaction, IDENT/DTC.");
 
 sealed class NeutralPublication : IQualifiedNamedSnapshotProvider
