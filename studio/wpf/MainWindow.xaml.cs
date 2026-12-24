@@ -2593,6 +2593,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ShowDisSymptomPlans_Click(object sender, RoutedEventArgs e)
+    {
+        Kw71IdText.Text = MotronicStudio.Wpf.Services.DisSymptomPlan.FormatAllPlans();
+        _faultJournal.Add("DIS_SYMPTOM_PLAN", "READ", $"{MotronicStudio.Wpf.Services.DisSymptomPlan.Plans.Count} plans");
+    }
+
     private void ShowEcuPassport_Click(object sender, RoutedEventArgs e)
     {
         string mode = (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string ?? "UNKNOWN";

@@ -714,7 +714,8 @@
                                     <Button Content="Очистить ошибки (0x05)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="ClearDtc34_Click"/>
                                     <Button Content="Стоп-кадр (FREEZE)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="FreezeFrameSnapshot_Click"/>
                                     <Button Content="Короткий тест DIS" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="RunDisShortTest_Click"/>
-                                    <Button Content="Паспорт ЭБУ" Style="{StaticResource DarkBtn}" Margin="0,0,10,4" Click="ShowEcuPassport_Click"/>
+                                    <Button Content="Паспорт ЭБУ" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="ShowEcuPassport_Click"/>
+                                    <Button Content="Планы DIS" Style="{StaticResource DarkBtn}" Margin="0,0,10,4" Click="ShowDisSymptomPlans_Click"/>
                                     <TextBlock x:Name="JobStatusHeader" Text="UNAVAILABLE · источник результатов не подключён." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center"/>
                                 </WrapPanel>
                                 <DataGrid x:Name="JobStatusGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="340"
