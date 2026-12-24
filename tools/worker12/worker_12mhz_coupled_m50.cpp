@@ -92,17 +92,29 @@ struct M50B25CoupledPlant {
     double ignDeg = 12.0;
     double residualJ = 0.0;
     u32 lastFramesSeen = 0;
+    u32 lastStreamSeen = 0;
     u16 lastFuelWord = 0;
+    u16 lastStreamWordLe = 0;
+    u8 lastStreamCmd = 0;
+    u8 lastStreamCyl = 0;
     int lastAngleRaw = 0;
     bool ecuCommandActive = false;
 
     void step(double dt, u32 framesNow, u32 streamNow, const u8* complete, unsigned compSize) {
-        // Observe real 0x6040 frames emitted by 7951.bin (if a new 9-byte 55 AA frame arrived)
+        // Observe real 5-byte 0x6040 stream frames (VM59_Frame_Audit_09: cmd=b[2], low3=b[2]&7, wle=b[3..4] LE == ram44d8)
+        if (streamNow != lastStreamSeen && compSize == 5) {
+            lastStreamSeen = streamNow;
+            lastStreamCmd = complete[2];
+            lastStreamCyl = static_cast<u8>(complete[2] & 0x07);
+            lastStreamWordLe = static_cast<u16>(complete[3] | (complete[4] << 8));
+            ecuCommandActive = (lastStreamWordLe > 0 || lastFuelWord > 0);
+        }
+        // Observe real 9-byte 55 AA frames emitted by 7951.bin
         if (framesNow != lastFramesSeen && compSize >= 9 && complete[0] == 0x55 && complete[1] == 0xAA) {
             lastFramesSeen = framesNow;
             lastFuelWord = static_cast<u16>((complete[2] << 8) | complete[3]);
             lastAngleRaw = complete[4];
-            ecuCommandActive = (lastFuelWord > 0);
+            ecuCommandActive = (lastFuelWord > 0 || lastStreamWordLe > 0);
         }
 
         // Throttle & simple closed-loop idle air controller
@@ -130,9 +142,12 @@ struct M50B25CoupledPlant {
         double targetAfr = 14.7;
         if (tpsPct > 20.0) targetAfr = 14.7 - min(2.3, (tpsPct - 20.0) * 0.035);
         double fuelBase = airGs / targetAfr;
-        double ecuTrim = (ecuCommandActive && lastFuelWord > 0)
-            ? clamp_d(0.94 + (static_cast<double>(lastFuelWord % 256) / 255.0) * 0.12, 0.92, 1.08)
-            : 1.0;
+        double ecuTrim = 1.0;
+        if (lastStreamWordLe > 0) {
+            ecuTrim = clamp_d(0.95 + (static_cast<double>(lastStreamWordLe) / 4096.0) * 0.10, 0.92, 1.12);
+        } else if (ecuCommandActive && lastFuelWord > 0) {
+            ecuTrim = clamp_d(0.94 + (static_cast<double>(lastFuelWord % 256) / 255.0) * 0.12, 0.92, 1.08);
+        }
         fuelGs = max(0.0, fuelBase * ecuTrim);
         afr = (fuelGs > 1e-4) ? clamp_d(airGs / fuelGs, 9.5, 22.0) : 0.0;
 
@@ -732,6 +747,9 @@ struct CoupledOwner {
              << " ecu_frames=" << c.board.frames
              << " ecu_stream=" << c.board.stream
              << " ecu_fuel_word=" << plant.lastFuelWord
+             << " ecu_cmd=0x" << hex << setw(2) << setfill('0') << static_cast<unsigned>(plant.lastStreamCmd) << dec << setfill(' ')
+             << " ecu_cyl=" << static_cast<unsigned>(plant.lastStreamCyl)
+             << " ecu_wle=" << plant.lastStreamWordLe
              << " res_j=" << setprecision(4) << plant.residualJ
              << " resets=" << c.resets
              << " wd_resets=" << c.wd_resets << "\n";
