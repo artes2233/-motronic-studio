@@ -108,6 +108,11 @@
                         <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Бортсеть" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="BatteryText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
                         <Border Style="{StaticResource EngineCard}"><StackPanel><TextBlock Text="Воздух · уставка" Style="{StaticResource EngineLabel}"/><TextBlock x:Name="AmbientText" Text="—" Style="{StaticResource EngineValue}"/></StackPanel></Border>
                                 </UniformGrid>
+                            <TextBlock Text="Впуск · оценка PLANT_ONLY" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock Text="Расчётное физическое состояние впуска. Не показания ДМРВ/ЭБУ, не подтверждение калибровки. Расходы усреднены за последний шаг модели; отрицательный отток направлен наружу." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                            <TextBlock x:Name="ManifoldPressureText" Text="Абс. давление: — · Температура: —" TextWrapping="Wrap" Margin="0,0,0,4" FontFamily="{StaticResource NumericFace}"/>
+                            <TextBlock x:Name="ManifoldFlowText" Text="Приток: — · В цилиндры: — · Отток: —" TextWrapping="Wrap" Margin="0,0,0,4" FontFamily="{StaticResource NumericFace}"/>
+                            <TextBlock x:Name="ManifoldMassText" Text="Масса воздуха: —" TextWrapping="Wrap" Margin="0,0,0,10" FontFamily="{StaticResource NumericFace}"/>
                             <TextBlock Text="Баланс момента PLANT_ONLY" FontSize="17" FontWeight="SemiBold"/>
                             <TextBlock Text="Компоненты последнего шага локального расчёта. Потери и тормоз — величины сопротивления; ограничение имеет свой знак." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,10"/>
                             <UniformGrid Columns="2" Margin="0,0,-8,0">

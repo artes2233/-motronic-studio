@@ -95,7 +95,8 @@ internal sealed class ReferenceCatalogWindow : Window
         Column("Роль", nameof(ReferenceCatalogEntry.RoleLabel), 132);
         Column("Основание названия", nameof(ReferenceCatalogEntry.NameBasisLabel), 135);
         Column("XDF?", nameof(ReferenceCatalogEntry.CandidateLabel), 60);
-        Column("Единицы", nameof(ReferenceCatalogEntry.Units), 100);
+        Column("Единицы значений", nameof(ReferenceCatalogEntry.Units), 115);
+        Column("Единицы осей", nameof(ReferenceCatalogEntry.AxisUnitsLabel), 170);
         Column("Источник", nameof(ReferenceCatalogEntry.Source), 180);
 
         System.Windows.Automation.AutomationProperties.SetName(_grid, "Справочник только для просмотра");
@@ -134,7 +135,9 @@ internal sealed class ReferenceCatalogWindow : Window
             $"названия: {stats.ResearchNames} исследовательских, {stats.XdfOnlyNames} только XDF, " +
             $"{stats.StructureNames} структурных, {stats.UnknownNames} неизвестных; " +
             $"кандидаты XDF есть у {stats.XdfCandidatePresent}; физические единицы не подтверждены у {stats.UnitsUnresolved}." +
-            $"\nВсего: 99 структурных карт + 1 ДМРВ + 51 константа; {total.RolesUnresolved} ролей и {total.UnitsUnresolved} физических единиц не подтверждены.";
+            $"\nВсего: 99 структурных карт + 1 ДМРВ + 51 константа; {total.RolesUnresolved} ролей и {total.UnitsUnresolved} физических единиц значений не подтверждены." +
+            "\nИсторическая сверка осей 99 структурных карт: 49 / 125 осей оборотов (306 / 699 узлов); " +
+            "у остальных 76 осей физические единицы не подтверждены. Это не текущий сеанс ЭБУ.";
     }
 
     private void RefreshDetail()
@@ -146,6 +149,7 @@ internal sealed class ReferenceCatalogWindow : Window
         }
         _detail.Text = $"{row.Id} · {row.Name} · {row.Category}\n" +
             $"Источник: {row.Source}\nОграничения: {row.Evidence}\n" +
-            $"Кандидаты XDF: {row.CandidateDisplay}";
+            $"Кандидаты XDF: {row.CandidateDisplay}" +
+            (row.Kind == ReferenceKind.Constant ? $"\nКак читать: {row.ConstantReadingHint}" : "");
     }
 }

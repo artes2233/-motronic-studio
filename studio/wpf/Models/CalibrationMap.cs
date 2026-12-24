@@ -24,9 +24,15 @@ public sealed class CalibrationMap
     public bool YAxisLabelsComplete { get; init; } = true;
     public string XAxisCaption => AxisCaption(XLabel, XAxisLabelsComplete);
     public string YAxisCaption => AxisCaption(YLabel, YAxisLabelsComplete);
-    public string ValueUnitCaption => IsBinaryBacked ? Unit + " (XDF)" : Unit;
+    // The imported description is not evidence of physical scaling. Even fully
+    // populated axis labels remain declarations until independently validated.
+    public string ValueUnitCaption => IsBinaryBacked
+        ? (string.IsNullOrWhiteSpace(Unit) ? "единицы не указаны" : Unit) + " (XDF: не подтверждено)"
+        : Unit + " (демо)";
     private string AxisCaption(string label, bool complete) => !IsBinaryBacked ? label :
-        complete ? label + " (XDF)" : label + " (индексы/неполный XDF)";
+        complete
+            ? (string.IsNullOrWhiteSpace(label) ? "ось" : label) + " (XDF: не подтверждено)"
+            : (string.IsNullOrWhiteSpace(label) ? "ось" : label) + " (индексы/неполный XDF)";
     public required double[,] Stock { get; init; }
     public required double[,] Values { get; set; }
 

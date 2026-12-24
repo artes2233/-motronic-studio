@@ -115,13 +115,32 @@ internal static class Program
         Check(a.Values[0, 0] == 1 && b.Values[0, 0] == 1, "tab state cannot edit map cells");
     }
 
-    private static CalibrationMap NeutralMap(string id) => new()
+    private static CalibrationMap NeutralMap(string id, bool imported = false,
+        string unit = "u", bool complete = true, string xLabel = "X") => new()
     {
-        Id = id, Group = "neutral", Name = "neutral", Unit = "u", Step = 1,
-        Decimals = 2, Min = 0, Max = 10, Is1D = true, XLabel = "X", YLabel = "u",
+        Id = id, Group = "neutral", Name = "neutral", Unit = unit, Step = 1,
+        Decimals = 2, Min = 0, Max = 10, Is1D = true, XLabel = xLabel, YLabel = "u",
         XAxis = new[] { 0d }, YAxis = new[] { 0d },
+        BinOffset = imported ? 0 : null, XAxisLabelsComplete = complete,
         Stock = new double[,] { { 1d } }, Values = new double[,] { { 1d } }
     };
+
+    private static void CheckUnitProvenance()
+    {
+        var demo = NeutralMap("local");
+        Check(demo.ValueUnitCaption == "u (демо)" && demo.XAxisCaption == "X", "local demo units explicitly marked");
+        var imported = NeutralMap("imported", true);
+        Check(imported.ValueUnitCaption == "u (XDF: не подтверждено)", "declared imported units not physical proof");
+        Check(imported.XAxisCaption == "X (XDF: не подтверждено)" && imported.YAxisCaption == "u (XDF: не подтверждено)",
+            "complete imported axes not physical proof");
+        var incomplete = NeutralMap("incomplete", true, " ", false, "");
+        Check(incomplete.ValueUnitCaption == "единицы не указаны (XDF: не подтверждено)",
+            "absent imported unit explicitly unavailable");
+        Check(incomplete.XAxisCaption == "ось (индексы/неполный XDF)", "incomplete axis remains indexed");
+        Check(imported.Stock[0, 0] == 1d && imported.Values[0, 0] == 1d &&
+            imported.XAxis[0] == 0d && imported.YAxis[0] == 0d && imported.CountModified() == 0,
+            "provenance captions do not change existing numeric data");
+    }
 
     private static LocalDraftDocument.Prepared ReadDraft(string json, CalibrationMap[] catalog,
         string kind = LocalDraftDocument.DemoKind, string? source = null)
@@ -280,6 +299,7 @@ internal static class Program
 
     public static void Main()
     {
+        CheckUnitProvenance();
         var ascending = CurveAxisLayout.Create(new[] { 0d, 1d, 10d }, 3, true);
         Check(ascending.UsesCatalogValues && ascending.FractionAt(0) == 0 &&
             Math.Abs(ascending.FractionAt(1) - .1) < 1e-9 && ascending.FractionAt(2) == 1,

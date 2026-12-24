@@ -1713,7 +1713,13 @@ public partial class MainWindow : Window
                 _plant.IdleTargetRpm, _plant.IdleControlActive, _plant.IacvLimited,
                 _plant.CombustionTorqueNm, _plant.StarterTorqueNm, _plant.FrictionTorqueNm,
                 _plant.BrakeTorqueNm, _plant.ConstraintTorqueNm, _plant.NetShaftTorqueNm,
-                _plant.ThermostatOpenPct) : null
+                _plant.ThermostatOpenPct)
+            {
+                Manifold = new EngineManifoldObservation(_plant.ModelManifold.PressurePa,
+                    _plant.ModelManifold.TemperatureK, _plant.ModelManifold.FreshInKgPerS,
+                    _plant.ModelManifold.CylinderKgPerS, _plant.ModelManifold.VentKgPerS,
+                    _plant.ModelManifold.MassKg)
+            } : null
         },
             model ? _engineTrendHistory.ToArray() : Array.Empty<EngineTrendPoint>());
     }

@@ -38,6 +38,14 @@ Check(summary.ResearchNames == 24 && summary.XdfOnlyNames == 93 && summary.Struc
       summary.UnknownNames == 32, "independent name basis counts");
 Check(summary.XdfCandidatePresent == 98 && summary.XdfCandidateAbsent == 53, "separate XDF availability counts");
 Check(summary.UnitsUnresolved == 151 && all.All(x => !x.UnitsConfirmed), "no physical unit proof implied");
+Check(fields.All(x => !string.IsNullOrWhiteSpace(x.ConstantReadingHint)), "all scalar hints explicit");
+Check(fields.Where(x => !x.RoleLimited).All(x => x.ConstantReadingHint.StartsWith("Нет доказанного назначения")),
+      "unresolved fields never receive plausible values");
+Check(fields.Single(x => x.Ordinal == 2).ConstantReadingHint.Contains("единица скорости"), "speed threshold interpretation");
+Check(fields.Single(x => x.Ordinal == 4).ConstantReadingHint.Contains("нельзя считать числом процентов"), "neutral correction is not percent");
+Check(fields.Single(x => x.Ordinal == 41).ConstantReadingHint.Contains("не означает обороты"), "idle substitution is not an rpm target");
+Check(fields.Single(x => x.Ordinal == 42).ConstantReadingHint.Contains("не означает напрямую"), "air check is not a measured air signal");
+Check(maps.Concat(maf).All(x => x.ConstantReadingHint == ""), "no scalar guide on other entries");
 Check(fields.All(x => x.GeometryLabel == "Поле описано") && maps.Concat(maf).All(x => x.GeometryLabel == "Форма известна"),
       "scalar structure distinguished from map geometry");
 Check(maps.Single(x => x.Ordinal == 13) is { GeometryKnown: true, RoleLimited: false,
@@ -55,6 +63,22 @@ Check(ReferenceCatalog.Filter(null, confidence: ReferenceConfidenceFilter.XdfCan
 Check(ReferenceCatalog.Filter(null, confidence: ReferenceConfidenceFilter.XdfCandidateAbsent).Count == 53, "no XDF candidate filter");
 Check(ReferenceCatalog.Filter(null, confidence: ReferenceConfidenceFilter.UnitsUnresolved).Count == 151, "units unresolved filter");
 Check(ReferenceCatalog.Filter(null, confidence: ReferenceConfidenceFilter.GeometryKnown).Count == 151, "known structure filter");
+Check(maps.Count(x => x.HasRpmAxisEvidence) == 49, "49 structural map ordinals have historical RPM axis evidence");
+Check(maps.Count(x => x.HasRpmAxisEvidence && x.Shape.EndsWith("×1", StringComparison.Ordinal)) == 26,
+      "26 one-axis maps have historical RPM axis evidence");
+Check(maps.Count(x => x.HasRpmAxisEvidence && !x.Shape.EndsWith("×1", StringComparison.Ordinal)) == 23,
+      "23 two-axis maps have historical RPM evidence for one axis only");
+Check(maps.Where(x => x.HasRpmAxisEvidence && !x.Shape.EndsWith("×1", StringComparison.Ordinal))
+      .All(x => x.AxisUnitsLabel.Contains("другая ось неизвестна")), "second axis remains unknown");
+Check(maps.Where(x => !x.HasRpmAxisEvidence).All(x => x.AxisUnitsLabel == "Физ. единицы осей неизвестны"),
+      "other structural axes remain unknown");
+Check(fields.All(x => !x.HasRpmAxisEvidence && x.AxisUnitsLabel == "—") &&
+      !maf.Single().HasRpmAxisEvidence && maf.Single().AxisUnitsLabel == "Отдельная характеристика",
+      "constant and MAF ordinals do not inherit RPM scale");
+Check(maps.Where(x => x.HasRpmAxisEvidence).All(x => !x.UnitsConfirmed),
+      "RPM axis evidence never qualifies map-cell units");
+Check(ReferenceCatalog.Filter("об/мин · истор. VM", ReferenceKind.StructuralMap).Count == 49,
+      "historical axis evidence searchable");
 Check(ReferenceCatalog.Filter("неизвестно", ReferenceKind.Constant, confidence: ReferenceConfidenceFilter.NameUnknown).Count == 31,
       "text searches name basis within kind and confidence");
 Check(ReferenceCatalog.Filter("поле описано", ReferenceKind.StructuralMap).Count == 0, "geometry text avoids scalar/map conflation");

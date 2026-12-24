@@ -40,7 +40,24 @@ internal sealed record EngineCockpitObservation(
     double? BrakeTorqueNm,
     double? ConstraintTorqueNm,
     double? NetShaftTorqueNm,
-    double? ThermostatOpenPct);
+    double? ThermostatOpenPct)
+{
+    internal EngineManifoldObservation? Manifold { get; init; }
+}
+
+// These are already calculated local-model quantities in SI units, not sensor values.
+internal sealed record EngineManifoldObservation(double PressurePa, double TemperatureK,
+    double FreshInKgPerS, double CylinderKgPerS, double VentKgPerS, double MassKg)
+{
+    internal bool IsValid => double.IsFinite(PressurePa) && PressurePa >= 0 &&
+        double.IsFinite(TemperatureK) && TemperatureK > 0 &&
+        double.IsFinite(FreshInKgPerS) && FreshInKgPerS >= 0 &&
+        double.IsFinite(CylinderKgPerS) && CylinderKgPerS >= 0 &&
+        double.IsFinite(VentKgPerS) && VentKgPerS <= 0 &&
+        double.IsFinite(MassKg) && MassKg > 0 &&
+        double.IsFinite(FreshInKgPerS * 1000) && double.IsFinite(CylinderKgPerS * 1000) &&
+        double.IsFinite(VentKgPerS * 1000) && double.IsFinite(MassKg * 1000);
+}
 
 internal sealed record EnginePanelActions(
     Action ToggleIgnition,

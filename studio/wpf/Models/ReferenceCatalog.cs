@@ -66,7 +66,42 @@ internal sealed record ReferenceCatalogEntry(
     };
     public string CandidateLabel => HasXdfCandidate ? "Есть" : "Нет";
     public string Units => "Не подтверждены";
+    // A separate descriptive dimension from map-cell units: the 49 ordinals are
+    // cross-checked against the 99 structural rows of docs/verification/b25_7951_maps.csv
+    // and the existing Alpha 6 catalog acceptance. Historical evidence only.
+    public bool HasRpmAxisEvidence => Kind == ReferenceKind.StructuralMap &&
+        (Ordinal is 8 or 10 or 11 or 12 or 17 or 18 or 25 or 26 or 27 or 30 or 33 or 34 or 36 or 38 or 39 or 42 or 44 or 45 or 46 or 47 or 54 or 55 or 56 or 57 or 58 or 60 or 61 or 62 or 63 or 64 or 65 or 70 or 71 or 72 or 73 or 74 or 75 or 76 or 77 or 78 or 79 or 80 or 82 or 84 or 93 or 94 or 95 or 96 or 97);
+    public string AxisUnitsLabel => Kind switch
+    {
+        ReferenceKind.Constant => "—",
+        ReferenceKind.MafCurve => "Отдельная характеристика",
+        _ when HasRpmAxisEvidence && Shape.EndsWith("×1", StringComparison.Ordinal)
+            => "об/мин · истор. VM",
+        _ when HasRpmAxisEvidence => "об/мин · истор. VM; другая ось неизвестна",
+        _ => "Физ. единицы осей неизвестны"
+    };
     public string CandidateDisplay => string.IsNullOrEmpty(Candidates) ? "—" : Candidates;
+
+    // Qualitative reading guide for the existing limited scalar roles.
+    // This never establishes a physical scale or supplies a calibration number.
+    public string ConstantReadingHint => Kind != ReferenceKind.Constant ? "" :
+        !RoleLimited ? "Нет доказанного назначения: численное значение и физическая единица неизвестны." :
+        Ordinal switch
+        {
+            1 => "Коэффициент расчёта: численный масштаб и размерность не установлены.",
+            2 => "Порог, связанный со скоростью: единица скорости и коэффициент пересчёта не подтверждены.",
+            3 => "Минимум внутреннего расчётного результата; физическая величина не доказана.",
+            4 => "Нейтральное значение коррекции; нельзя считать числом процентов без доказанной шкалы.",
+            7 or 8 => "Граница накопленной коррекции; нельзя считать числом процентов без доказанной шкалы.",
+            20 or 21 or 23 => "Условие краткой коррекции; величина порога и единица не установлены.",
+            22 => "Добавка коррекции при разрешении; величина и единица не установлены.",
+            24 or 25 => "Граница окна допуска; физическая шкала контролируемой величины неизвестна.",
+            37 or 38 => "Допуск долговременной коррекции; величина и единица не установлены.",
+            41 => "Подставляемое значение для холостого хода; само по себе не означает обороты.",
+            42 or 43 => "Порог внутреннего контроля воздуха; не означает напрямую В или г/с.",
+            47 or 48 or 49 => "Ограничение коррекции; физическая шкала не установлена.",
+            _ => "Ограниченная роль известна, численная шкала не установлена."
+        };
 }
 
 internal static class ReferenceCatalog
@@ -251,6 +286,7 @@ internal static class ReferenceCatalog
                 row.RoleLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.NameBasisLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Units.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                row.AxisUnitsLabel.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Source.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 row.Candidates.Contains(word, StringComparison.OrdinalIgnoreCase))).ToArray();
     }

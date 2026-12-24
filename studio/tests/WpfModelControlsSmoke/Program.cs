@@ -326,6 +326,32 @@ internal static class Program
                   Label("RpmText") == "—" && Label("TorqueText") == "—",
                 "return to local mode without a new frame remains unavailable");
             view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed }, trend);
+            var air = new EngineManifoldObservation(85260, 303.15, .012, .013, -.001, .0042);
+            var withAir = observed with { Manifold = air };
+            var airSnapshot = sample with { SelectedSourceMode = "MODEL", Observation = withAir };
+            view.ApplySnapshot(airSnapshot, trend);
+            Check(Label("ManifoldPressureText").Contains("85.3 кПа") && Label("ManifoldPressureText").Contains("30.0 °C"),
+                "local air display converts pressure and temperature; explicit absolute pressure");
+            Check(Label("ManifoldFlowText").Contains("12.0 г/с") && Label("ManifoldFlowText").Contains("13.0 г/с") &&
+                Label("ManifoldFlowText").Contains("-1.0 г/с") && Label("ManifoldMassText").Contains("4.20 г"),
+                "local air display converts rates and signed vent, not a MAF value");
+            view.ApplySnapshot(airSnapshot with { Advancing = false }, trend);
+            Check(Label("EngineStateText").Contains("Пауза") && Label("ManifoldPressureText").Contains("кПа"),
+                "intentional pause retains labelled last local air observation");
+            foreach (var invalid in new[] {
+                airSnapshot with { Observation = withAir with { ModelTimeSeconds = 1 } },
+                airSnapshot with { Observation = withAir with { Manifold = air with { VentKgPerS = 0.001 } } },
+                airSnapshot with { Observation = withAir with { Manifold = air with { PressurePa = double.NaN } } },
+                airSnapshot with { IsModelSource = false, SelectedSourceMode = "VIRTUAL" },
+                airSnapshot with { Frame = Frame(0, 800, source: "DEMO") },
+                airSnapshot with { Frame = null },
+                airSnapshot with { Observation = observed } })
+            {
+                view.ApplySnapshot(invalid, trend);
+                Check(!Label("ManifoldPressureText").Contains("кПа") && !Label("ManifoldFlowText").Contains("г/с") &&
+                    Label("ManifoldMassText").EndsWith("—"), "invalid or foreign air context clears all quantities");
+            }
+            view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed }, trend);
             Check(pedalCalls == 0 && brakeCalls == 0 && coolantCalls == 0 && ambientCalls == 0,
                 "phase and source presentation changes never issue local input callbacks");
 

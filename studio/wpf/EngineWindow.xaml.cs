@@ -80,6 +80,13 @@ public partial class EngineWindow : Window
             CoolantText.Text = Format(frame?.EctC, "0.0", " °C");
             FanText.Text = frame is null || s.FanOn is null ? "Вентилятор —" : s.FanOn.Value ? "Вентилятор ВКЛ" : "Вентилятор ВЫКЛ";
             ThermostatText.Text = "Термостат: " + Format(observed?.ThermostatOpenPct, "0.0", " %");
+            var air = observed?.Manifold is { IsValid: true } acceptedAir ? acceptedAir : null;
+            ManifoldPressureText.Text = "Абс. давление: " + Format(air?.PressurePa / 1000, "0.0", " кПа") +
+                " · Температура: " + Format(air?.TemperatureK - 273.15, "0.0", " °C");
+            ManifoldFlowText.Text = "Приток: " + Format(air?.FreshInKgPerS * 1000, "0.0", " г/с") +
+                " · В цилиндры: " + Format(air?.CylinderKgPerS * 1000, "0.0", " г/с") +
+                " · Отток: " + Format(air?.VentKgPerS * 1000, "0.0", " г/с");
+            ManifoldMassText.Text = "Масса воздуха: " + Format(air?.MassKg * 1000, "0.00", " г");
             TorqueText.Text = Format(observed?.NetShaftTorqueNm, "0.0", " Н·м");
             CombustionTorqueText.Text = Format(observed?.CombustionTorqueNm, "0.0", " Н·м");
             StarterTorqueText.Text = Format(observed?.StarterTorqueNm, "0.0", " Н·м");
