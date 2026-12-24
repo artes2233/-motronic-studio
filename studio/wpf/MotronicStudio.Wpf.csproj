@@ -9,8 +9,7 @@
     <RootNamespace>MotronicStudio.Wpf</RootNamespace>
     <LangVersion>12.0</LangVersion>
   </PropertyGroup>
-  <!-- UI-only application: service sources are retained in the repository, but are not part of this build. -->
   <ItemGroup>
-    <Compile Remove="Services/BootwinZeroCalClient.cs;Services/Worker12All34JobsBridge.cs" />
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
   </ItemGroup>
 </Project>
