@@ -117,7 +117,8 @@
                      keeps the editor usable even with wrapped controls at minimum size. -->
                 <Grid Grid.Column="2">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="2*" MaxHeight="240"/>
+                        <RowDefinition Height="*" MaxHeight="160"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="3*"/>
                         <RowDefinition Height="Auto" MaxHeight="40"/>
                     </Grid.RowDefinitions>
@@ -126,6 +127,21 @@
                                   HorizontalScrollBarVisibility="Disabled" Focusable="True" IsTabStop="True"
                                   AutomationProperties.Name="Команды, вкладки и сведения карты (прокрутка)">
                         <StackPanel>
+                    <!-- Project landing stays in the header: it never overlays the table or its keyboard target. -->
+                    <Border x:Name="ProjectLandingPane" Margin="8,4,8,2" Padding="9,7" CornerRadius="5"
+                            Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock x:Name="ProjectLandingTitle" Text="Проект не открыт" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="ProjectLandingDetail" Text="Выберите локальные файлы проекта. Это не данные ЭБУ." FontSize="11"
+                                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,4"/>
+                            <WrapPanel>
+                                <Button x:Name="ProjectLandingFilesBtn" Content="Файлы проекта ▾" Style="{StaticResource CompactToolStyle}"
+                                        AutomationProperties.Name="Открыть меню локального проекта"/>
+                                <Button x:Name="ProjectClearSearchBtn" Content="Очистить поиск" Style="{StaticResource CompactToolStyle}" Visibility="Collapsed"
+                                        AutomationProperties.Name="Очистить фильтр карт"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                     <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
                         <StackPanel>
                             <Grid Margin="0,0,0,5">
@@ -203,39 +219,31 @@
                         </StackPanel>
                     </Border>
 
-                    <Grid Margin="9,6,9,5">
-                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <TextBlock x:Name="ActiveMapHeader" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                        <TextBlock x:Name="SelectionInfo" Grid.Row="1" FontFamily="{StaticResource NumericFace}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                        <TextBlock x:Name="MapValueOverview" Grid.Row="2" Margin="0,4,0,0" FontSize="11"
-                                   Text="Нет выбранной локальной карты." TextWrapping="Wrap"
-                                   Foreground="{StaticResource MutedBrush}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                                   AutomationProperties.Name="Диапазоны локальных значений и осей; происхождение шкалы"/>
-                        <!-- Project landing stays in the header: it never overlays the table or its keyboard target. -->
-                        <Border x:Name="ProjectLandingPane" Grid.Row="3" Margin="0,5,0,2" Padding="9,7" CornerRadius="5"
-                                Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-                            <StackPanel>
-                                <TextBlock x:Name="ProjectLandingTitle" Text="Проект не открыт" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="ProjectLandingDetail" Text="Выберите локальные файлы проекта. Это не данные ЭБУ." FontSize="11"
-                                           Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,4"/>
-                                <WrapPanel>
-                                    <Button x:Name="ProjectLandingFilesBtn" Content="Файлы проекта ▾" Style="{StaticResource CompactToolStyle}"
-                                            AutomationProperties.Name="Открыть меню локального проекта"/>
-                                    <Button x:Name="ProjectClearSearchBtn" Content="Очистить поиск" Style="{StaticResource CompactToolStyle}" Visibility="Collapsed"
-                                            AutomationProperties.Name="Очистить фильтр карт"/>
-                                </WrapPanel>
-                            </StackPanel>
-                        </Border>
-                    </Grid>
+                    <TextBlock x:Name="MapValueOverview" Margin="9,4,9,5" FontSize="11"
+                               Text="Нет выбранной локальной карты." TextWrapping="Wrap"
+                               Foreground="{StaticResource MutedBrush}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                               AutomationProperties.Name="Диапазоны локальных значений и осей; происхождение шкалы"/>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <ScrollViewer x:Name="CalTableScroll" Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="8,2" CanContentScroll="False" ScrollChanged="CalTableScroll_ScrollChanged"
+                    <!-- Keep map identity and selection attached to the data, outside both scrollers. -->
+                    <Border x:Name="MapIdentityBand" Grid.Row="1" Background="{StaticResource Panel2Brush}"
+                            BorderBrush="{StaticResource SkyBrush}" BorderThickness="3,0,0,0" Padding="8,4" Margin="8,2">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <TextBlock x:Name="ActiveMapHeader" Text="Карта не выбрана" FontSize="14" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            <TextBlock x:Name="SelectionInfo" Grid.Row="1" FontFamily="{StaticResource NumericFace}" FontSize="11"
+                                       Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </Grid>
+                    </Border>
+
+                    <ScrollViewer x:Name="CalTableScroll" Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="8,2" CanContentScroll="False" ScrollChanged="CalTableScroll_ScrollChanged"
                                   Focusable="True" IsTabStop="True" AutomationProperties.Name="Таблица карты: навигация стрелками" FocusVisualStyle="{StaticResource KeyboardCue}">
                         <Grid x:Name="CalTableGrid" Background="{StaticResource PanelBrush}" PreviewMouseLeftButtonDown="MapTable_PreviewMouseDown"/>
                     </ScrollViewer>
 
-                    <Border Grid.Row="2" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,4">
+                    <Border Grid.Row="3" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                       AutomationProperties.Name="Подсказки клавиатуры и графиков">
                             <TextBlock Text="Клавиши: +/- шаг · Shift+стрелки выделение · H/V интерполяция · S сгладить · Ctrl+Z/Y отмена · 3D: тяни мышью · 2D: тяни точки"

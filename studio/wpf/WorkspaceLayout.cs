@@ -672,7 +672,10 @@ internal sealed class WorkspaceLayout
         var visible = DesiredDockPanels();
         if (!double.IsFinite(width) || width <= 0) return visible;
         double available = Math.Max(0, width - 16);
-        double TuneWidth() => 320 + (visible[0] ? pages[current].Width[0] + 6 : 0)
+        // Prioritize the editable cells over secondary plots at laptop widths.
+        // This is a temporary presentation decision, not a change to the saved profile.
+        const double editorBudget = 520;
+        double TuneWidth() => editorBudget + (visible[0] ? pages[current].Width[0] + 6 : 0)
                                   + (visible[1] ? pages[current].Width[1] + 6 : 0);
         if (TuneWidth() > available) visible[1] = false;
         if (TuneWidth() > available) visible[0] = false;

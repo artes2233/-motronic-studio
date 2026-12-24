@@ -71,7 +71,13 @@ internal static class Program
             VerifyDefault(window);
             Check(LastNavigation[window] == 0 && !File.Exists(preferences), "first startup routes to maps without rewriting preferences");
             Resize(window, 1024, 640);
+            Check(Find<FrameworkElement>(window, "CatalogPane").Visibility == Visibility.Visible &&
+                  Find<FrameworkElement>(window, "ChartPane").Visibility == Visibility.Collapsed &&
+                  Find<ScrollViewer>(window, "CalTableScroll").ActualWidth >= 520,
+                  "compact default reserves a readable primary map before optional plots");
             Resize(window, 1500, 880);
+            Check(Find<FrameworkElement>(window, "ChartPane").Visibility == Visibility.Visible &&
+                  !File.Exists(preferences), "widening restores default plots without changing the saved layout");
             CaptureMainPreview(window, "01-maps-default-isolated-no-data.png");
             VerifyFocus(window);
             var mapScroll = Find<ScrollViewer>(window, "CalTableScroll");
@@ -1258,6 +1264,10 @@ internal static class Program
         var commands = Find<ScrollViewer>(w, "MapHeaderScroll");
         Check(table.ActualHeight >= 90 && table.ActualHeight >= commands.ActualHeight,
             $"usable editor viewport after resize: table={table.ActualHeight:F1}, commands={commands.ActualHeight:F1}");
+        var identity = Find<Border>(w, "MapIdentityBand");
+        Check(MeasuredVisible(identity) && ReferenceEquals(identity.Parent, table.Parent) &&
+              Grid.GetRow(identity) + 1 == Grid.GetRow(table) && table.ActualHeight >= 2.5 * commands.ActualHeight,
+              "map identity stays outside both scrollers, just above the dominant cell viewport");
         Check(commands.VerticalScrollBarVisibility == ScrollBarVisibility.Auto &&
               commands.ActualHeight > 0 && commands.Focusable,
             "bounded command/landing region remains reachable by scroll and focus");
