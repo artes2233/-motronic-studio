@@ -48,7 +48,7 @@ void receive9(u8 v,bool ninth,bool framing_error=false){
 }
 void receive(u8 v){receive9(v,false);}
 u16 t2cap=0; bool cap_level=false; void capture_t2(bool level){if(level&&!cap_level){t2cap=external_t2?t2count:u16((cycles-timer2_base)/t2div);pending1|=8;check_irq();}cap_level=level;} u8 ioc2=0; bool t2down=false; unsigned t2div=16; bool external_t2=true; u16 t2count=0; bool t2clk_level=false; u64 timer2_base=0, adc_deadline=0; u16 adc_result=0; std::array<u16,8> analog{};
-struct Cam {u8 cmd; u16 time; u64 at; unsigned slot=0;}; std::vector<Cam> cam; bool holding_valid=false; Cam holding{}; u8 hcmd=0, ios0=0, ios1=0, ios2=0, ioc0=0,ioc1=0, hsi=0, adcmd=0; u64 last_tick=0; unsigned watchdog_writes=0; bool wd_armed=false,wd_first=false; u64 wd_deadline=0,timer1_base=0; unsigned wd_resets=0; u8 pwm=0,hsi_mode=0;
+struct Cam {u8 cmd; u16 time; u64 at; unsigned slot=0; bool scanned=false;}; std::vector<Cam> cam; bool holding_valid=false; Cam holding{}; u8 hcmd=0, ios0=0, ios1=0, ios2=0, ioc0=0,ioc1=0, hsi=0, adcmd=0; u64 last_tick=0; unsigned watchdog_writes=0; bool wd_armed=false,wd_first=false; u64 wd_deadline=0,timer1_base=0; unsigned wd_resets=0; u8 pwm=0,hsi_mode=0;
 struct Capture {u16 time; u8 tags;}; std::vector<Capture> captures; unsigned capture_drops=0; bool hsi_valid=false; Capture hsi_hold{}; u64 hsi_due=0; bool hsi_threshold=false,hsi_four=false;
 void hsi_irq(){bool threshold=captures.size()>=6;if(threshold&&!hsi_threshold){pending1|=64;if(ioc1&128)pending_irq|=4;}bool four=captures.size()>=4;if(four&&!hsi_four)pending1|=4;hsi_four=four;hsi_threshold=threshold;check_irq();}
 void hsi_service(){if(!hsi_valid&&!captures.empty()&&cycles>=hsi_due){hsi_hold=captures.front();captures.erase(captures.begin());hsi_valid=true;
@@ -89,17 +89,24 @@ void promote(unsigned slot){
 void scan(){
  unsigned slot=scan_slot;scan_slot=(slot+1)&7;
  for(auto &e:cam)if(e.slot==slot){
+  // Same rule for an entry written while Timer 2 already shows its value: Timer 2 stands still for a whole tooth.
+  // 7951 reads Timer 2, then writes the command about 3 us later, so on a real ECU this must work.
+  // Inference from the factory code, not a measurement of the chip. Locked entries keep the edge-only rule.
+  if((e.cmd&64)&&!(e.cmd&128)&&!e.scanned&&e.time==t2count){fire(true,t2count,true);return;}
   u16 next=(e.cmd&64)?u16(t2count+(((ioc2&2)&&t2down)?-1:1)):u16(t1+1);
-  e.at=(e.time==next);return;
+  e.at=(e.time==next);e.scanned=true;return;
  }
  promote(slot);
 }
-void fire(bool second,u16 value){
+void fire(bool second,u16 value,bool late=false){
  unsigned set=0,clear=0;
  for(size_t i=0;i<cam.size();){
   auto &e=cam[i];
   if(bool(e.cmd&64)!=second){++i;continue;}
-  bool hit=e.at&&e.time==value;e.at=0;
+  // Timer 2 holds each value for at least one full CAM scan (8 states, Intel technote 2382), so an entry
+  // written just before the edge is compared with the new value during that scan. The look-ahead alone lost it:
+  // stock 7951 then missed an ignition edge and restarted itself (BD9E) a few times per minute.
+  bool hit=((e.at&&!late)||(second&&!e.scanned))&&e.time==value;if(!late)e.at=0;
   if(!hit){++i;continue;}
   u8 cmd=e.cmd;unsigned a=cmd&15;
   if((ioc2&64)&&(cmd&128))++i;else cam.erase(cam.begin()+i);
@@ -121,6 +128,7 @@ void t2edge(){
  if(((old^t2count)&0x8000)&&((ioc2&32)?(old==0x7fff||t2count==0x7fff):(old==0xffff||t2count==0xffff))){
   ios1|=16;pending1|=16;if(ioc1&8)pending_irq|=1;
  }
+ if(holding_valid&&(holding.cmd&64)&&cam.size()<8)promote(scan_slot);
  fire(true,t2count);check_irq();
 }
 void t2clk(bool state){if(state!=t2clk_level&&!(ioc0&128))t2edge();t2clk_level=state;}

@@ -176,7 +176,7 @@ function apply(s){
   document.querySelectorAll('.g b').forEach((b,i)=>{const v=f?G[i][2](f):null;b.textContent=typeof v==='number'&&Number.isFinite(v)?v.toFixed(G[i][3]):'—'})
   $('engineOff').hidden=on;$('engineOn').hidden=!on
   const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.error?'остановился':!on?'выключен':!f?'включается':f.cranking?'крутит стартер':f.rpm<1?'заглох':f.start?'пуск':f.cut?'сброс газа, топливо выключено':'работает'
-  $('ecuNote').textContent=!on||!f?'':[f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets} (особенность эмуляции).`:''].filter(Boolean).join(' ')
+  $('ecuNote').textContent=!on||!f?'':[f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}.`:''].filter(Boolean).join(' ')
   $('crank').disabled=!on||!f||f.rpm>400||f.cranking
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on
   $('open').title=on?'Сначала выключите двигатель':''
