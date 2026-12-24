@@ -10,9 +10,9 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="68"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="68"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
@@ -64,8 +64,13 @@
             </Grid>
         </Border>
 
+        <!-- TOP GAUGE STRIP (Haltech NSP-style dark amber readout tiles) -->
+        <Border Grid.Row="1" Background="{StaticResource InstrumentBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="4,4">
+            <UniformGrid x:Name="GaugeStrip" Columns="9" Rows="1"/>
+        </Border>
+
         <!-- MAIN VIEWS -->
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="2">
             <!-- VIEW 0: TUNE -->
             <Grid x:Name="ViewTune" Visibility="Visible">
                 <Grid.ColumnDefinitions>
@@ -482,7 +487,55 @@
                                           BorderBrush="{StaticResource BorderBrush}" AutomationProperties.Name="Фактические статусы 34 заданий, только просмотр">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Задание" Binding="{Binding Name}" Width="SizeToCells"/>
-                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="105"/>
+                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="105">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="FontFamily" Value="{StaticResource NumericFace}"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                                    <Setter Property="Margin" Value="6,0,6,0"/>
+                                                    <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding Status}" Value="OK"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Foreground" Value="#22C55E"/>
+                                                        </MultiDataTrigger>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding Status}" Value="READ"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Foreground" Value="#3B82F6"/>
+                                                        </MultiDataTrigger>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding Status}" Value="ACK"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Foreground" Value="#14B8A6"/>
+                                                        </MultiDataTrigger>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding Status}" Value="REPLY"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Foreground" Value="#A855F7"/>
+                                                        </MultiDataTrigger>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding Status}" Value="NAK_0x0A"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Foreground" Value="#F59E0B"/>
+                                                        </MultiDataTrigger>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding Status}" Value="UNAVAILABLE"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Foreground" Value="#94A3B8"/>
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
                                         <DataGridTextColumn Header="Результат" Binding="{Binding Detail}" Width="210"/>
                                         <DataGridTextColumn Header="Описание" Binding="{Binding Label}" Width="260"/>
                                     </DataGrid.Columns>
@@ -544,7 +597,7 @@
         </Grid>
 
         <!-- ENGINE PLANT CONTROL BAR -->
-        <Border Grid.Row="2" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,0">
+        <Border Grid.Row="3" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,0">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" LastChildFill="True" Margin="0,3,0,0">
@@ -576,10 +629,6 @@
             </Grid>
         </Border>
 
-        <!-- BOTTOM GAUGE STRIP (Haltech NSP-style dark amber readout tiles) -->
-        <Border Grid.Row="3" Background="{StaticResource InstrumentBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="4,4">
-            <UniformGrid x:Name="GaugeStrip" Columns="9" Rows="1"/>
-        </Border>
         <!-- Always reachable, including when all optional panels are hidden. -->
         <Border Grid.Row="4" Background="{StaticResource PanelBrush}" Padding="8,3" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
             <DockPanel LastChildFill="True">
