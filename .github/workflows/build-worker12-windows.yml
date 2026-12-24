@@ -1,0 +1,26 @@
+name: Build worker_12mhz_coupled_m50 (Windows)
+
+on:
+  push:
+    branches: [feat/wpf-shell]
+    paths:
+      - 'tools/worker12/**'
+      - '.github/workflows/build-worker12-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  build-worker12:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile worker_12mhz_coupled_m50.exe with MinGW g++
+        shell: pwsh
+        run: |
+          g++ -O2 -std=c++17 -static -o tools/worker12/worker_12mhz_coupled_m50.exe tools/worker12/worker_12mhz_coupled_m50.cpp
+          Get-Item tools/worker12/worker_12mhz_coupled_m50.exe | Format-Table Name, Length
+      - name: Upload worker_12mhz_coupled_m50.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: worker_12mhz_coupled_m50-windows-x64
+          path: tools/worker12/worker_12mhz_coupled_m50.exe
+          if-no-files-found: error

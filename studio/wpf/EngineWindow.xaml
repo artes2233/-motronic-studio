@@ -10,7 +10,7 @@
             <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="CornerRadius" Value="6"/>
             <Setter Property="Padding" Value="12"/>
             <Setter Property="Margin" Value="0,0,8,8"/>
         </Style>
@@ -22,22 +22,22 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style x:Key="EngineValue" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontSize" Value="23"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontFamily" Value="{StaticResource NumericFace}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource AmberBrush}"/>
         </Style>
     </Window.Resources>
     <DockPanel Margin="14">
-        <Border DockPanel.Dock="Top" Style="{StaticResource EngineCard}" Margin="0,0,0,8">
+        <Border DockPanel.Dock="Top" Background="{StaticResource TitleBandBrush}" BorderBrush="{StaticResource AccentDeepBrush}" BorderThickness="0,3,0,1" CornerRadius="5" Padding="14,10" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="ЛОКАЛЬНАЯ МОДЕЛЬ · ИСТОЧНИК И СОСТОЯНИЕ" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
-                    <TextBlock Text="M50B25" FontSize="26" FontWeight="Bold" Margin="0,2,0,2"/>
+                    <TextBlock Text="M50B25 · 24V Inline-6 · Coupled Bench" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextBrush}" Margin="0,2,0,2"/>
                     <TextBlock Text="Один общий локальный сеанс · данные ЭБУ не подставляются." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
                 </StackPanel>
-                <Border Grid.Column="1" CornerRadius="8" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="8" VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="320">
+                <Border Grid.Column="1" CornerRadius="5" Background="{StaticResource InstrumentBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="8" VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="320">
                     <StackPanel>
                         <TextBlock x:Name="OriginText" Text="Выбран UNKNOWN · кадр UNAVAILABLE" FontWeight="Bold" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="EngineStateText" Text="Нет кадра" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
