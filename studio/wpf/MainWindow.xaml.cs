@@ -2471,6 +2471,63 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ExportCurrentLogCsv_Click(object sender, RoutedEventArgs e)
+    {
+        var frames = DisplayedLog;
+        if (frames.Count == 0)
+        {
+            RefreshLogPresentation("Нет кадров для экспорта CSV.");
+            return;
+        }
+        var dlg = new SaveFileDialog
+        {
+            Title = "Экспорт лога в CSV (Excel / MegaLogViewer)",
+            Filter = "CSV (*.csv)|*.csv",
+            FileName = $"motronic_log_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("timestamp_utc,source,rpm,load_ms,ign_deg,afr,target_afr,ect_c,tps_pct,vbat,trace_row,trace_col");
+            static string F(double v) => double.IsFinite(v) ? v.ToString("F3", CultureInfo.InvariantCulture) : "";
+            foreach (var f in frames)
+            {
+                sb.AppendLine(string.Join(",",
+                    f.TimestampUtc.ToString("O", CultureInfo.InvariantCulture),
+                    f.SourceTag, F(f.Rpm), F(f.LoadMs), F(f.IgnDeg), F(f.Afr),
+                    F(f.TargetAfr), F(f.EctC), F(f.TpsPct), F(f.Vbat), f.TraceRow, f.TraceCol));
+            }
+            File.WriteAllText(dlg.FileName, sb.ToString(), System.Text.Encoding.UTF8);
+            RefreshLogPresentation($"CSV сохранён: {frames.Count} кадров → {Path.GetFileName(dlg.FileName)}");
+        }
+        catch (Exception ex)
+        {
+            RefreshLogPresentation($"Ошибка экспорта CSV: {ex.Message}");
+        }
+    }
+
+    private void FreezeFrameSnapshot_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastVirtualFrame is { } vf)
+        {
+            DtcStatusText.Text =
+                $"FREEZE VIRTUAL_7951_12MHZ · {DateTime.Now:HH:mm:ss}\n" +
+                $"rpm={vf.Rpm:0} · tps={vf.TpsPct:F1}% · air={vf.AirGs:F2} г/с · fuel={vf.FuelGs:F3} г/с\n" +
+                $"afr={vf.Afr:F2} · ign={vf.IgnDeg:F1}° · nm={vf.TorqueNm:F1} · ect={vf.EctC:F1}°C · vbat={vf.Vbatt:F2} В\n" +
+                $"0x6040={vf.EcuCmd} cyl={vf.EcuCyl} wle={vf.EcuWordLe} · resets={vf.Resets} wd={vf.WdResets}";
+            return;
+        }
+        if (_hasModelFrame)
+        {
+            DtcStatusText.Text =
+                $"FREEZE PLANT_ONLY · {DateTime.Now:HH:mm:ss}\n" +
+                $"rpm={_lastFrame.Rpm:0} · load={_lastFrame.LoadMs:F2} мс · ign={_lastFrame.IgnDeg:F1}° · afr={_lastFrame.Afr:F2} · ect={_lastFrame.EctC:0}°C · tps={_lastFrame.TpsPct:0}%";
+            return;
+        }
+        DtcStatusText.Text = "UNAVAILABLE · нет активного кадра для стоп-кадра.";
+    }
+
     private async void ClearDtc34_Click(object sender, RoutedEventArgs e)
     {
         try

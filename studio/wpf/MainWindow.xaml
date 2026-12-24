@@ -375,6 +375,7 @@
                             <WrapPanel Margin="0,3,0,0">
                                 <Button x:Name="RecLogBtn" Content="● Начать запись MODEL" Style="{StaticResource CompactToolStyle}" Click="RecLog_Click"/>
                                 <Button x:Name="LogViewModeBtn" Content="Показать запись MODEL" IsEnabled="False" Style="{StaticResource CompactToolStyle}" Click="LogViewMode_Click"/>
+                                <Button Content="Экспорт CSV (лог)" Style="{StaticResource CompactToolStyle}" Click="ExportCurrentLogCsv_Click"/>
                             </WrapPanel>
                             <TextBlock x:Name="LogRecText" Text="Запись MODEL остановлена" FontFamily="Consolas" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
                             <TextBlock x:Name="LogCursorText" FontFamily="Consolas" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
@@ -708,7 +709,8 @@
                                 <WrapPanel Margin="0,0,0,6">
                                     <Button Content="Опрос всех 34 (12 MHz)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="RunAll34Jobs_Click"/>
                                     <Button Content="Стоп (rpm=0)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="StopVirtualEngine_Click"/>
-                                    <Button Content="Очистить ошибки (0x05)" Style="{StaticResource DarkBtn}" Margin="0,0,10,4" Click="ClearDtc34_Click"/>
+                                    <Button Content="Очистить ошибки (0x05)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="ClearDtc34_Click"/>
+                                    <Button Content="Стоп-кадр (FREEZE)" Style="{StaticResource DarkBtn}" Margin="0,0,10,4" Click="FreezeFrameSnapshot_Click"/>
                                     <TextBlock x:Name="JobStatusHeader" Text="UNAVAILABLE · источник результатов не подключён." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center"/>
                                 </WrapPanel>
                                 <DataGrid x:Name="JobStatusGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="340"
