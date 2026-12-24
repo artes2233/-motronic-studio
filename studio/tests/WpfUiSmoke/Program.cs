@@ -400,6 +400,9 @@ internal static class Program
                   Find<TextBlock>(w, "NamedDiagnosticStatusText").Text.StartsWith("UNAVAILABLE") &&
                   Find<TextBlock>(w, "DtcStatusText").Text.StartsWith("UNAVAILABLE"),
                 "diagnostic preview contains no simulated results");
+            Check(Find<DataGrid>(w, "JobStatusGrid").Items.Count == 34 &&
+                  Find<TextBlock>(w, "JobStatusHeader").Text.StartsWith("UNAVAILABLE"),
+                  "diagnostic tab preview contains 34 unavailable catalog rows, not execution evidence");
             CapturePreview(w, "08-diagnostics-isolated-unavailable.png");
             SelectVisual(3);
             Check(Find<DataGrid>(w, "DiffGrid").Items.Count == 0 &&
@@ -646,6 +649,18 @@ internal static class Program
             Check(!Find<Button>(w, "RollbackLocalDraftBtn").IsEnabled &&
                   Find<TextBlock>(w, "DiffLocalEmptyText").Text.Contains("локальном черновике"),
                   "local rollback is not enabled without actual draft differences");
+            // Mark the catalog as an unconnected presentation, even in preview images.
+            // Bind the real null-source projection, never a list of simulated successes.
+            var jobs = Find<DataGrid>(w, "JobStatusGrid");
+            var absent = QualifiedNamedDiagnosticsPresentation.BuildJobStatuses(true, null);
+            jobs.ItemsSource = absent.Rows;
+            Find<TextBlock>(w, "JobStatusHeader").Text = absent.Header;
+            Check(jobs.IsReadOnly && !jobs.CanUserAddRows && !jobs.CanUserDeleteRows &&
+                  jobs.Items.Count == 34 && absent.ReportedCount == 0 &&
+                  jobs.Items.Cast<JobStatusDisplayRow>().All(row => !row.Reported && row.Status == "UNAVAILABLE") &&
+                  jobs.Columns.Cast<DataGridTextColumn>().Select(c => ((System.Windows.Data.Binding)c.Binding).Path.Path)
+                      .SequenceEqual(new[] { "Name", "Status", "Detail", "Label" }),
+                  "real WPF 34-job table binds exact read-only catalog rows without a source");
             var rows = Find<ItemsControl>(w, "NamedDiagnosticRows");
             Check(rows.ItemsSource == null && rows.Items.Count == 0 &&
                 Find<TextBlock>(w, "NamedDiagnosticStatusText").Text.Contains("UNAVAILABLE"),
