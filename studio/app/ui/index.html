@@ -10,7 +10,7 @@
 <header>
   <b class="brand">Motronic Studio</b>
   <nav aria-label="Разделы">
-    <button data-page="tune" aria-current="page">Настройка</button><button data-page="engine">Двигатель</button><button data-page="auto">Автонастройка</button><button data-page="log">Журнал</button><button data-page="diag">Диагностика</button><button data-page="ref">Справочник</button>
+    <button data-page="tune" aria-current="page">Настройка</button><button data-page="engine">Двигатель</button><button data-page="auto">Автонастройка</button><button data-page="log">Журнал</button><button data-page="diag">Диагностика</button><button data-page="file">Прошивка</button><button data-page="ref">Справочник</button>
   </nav>
   <div class="file"><span id="fileName"></span><span id="fileEdits"></span></div>
   <button id="open">Открыть прошивку</button><input id="openFile" type="file" accept=".bin,.BIN" hidden>
@@ -74,6 +74,13 @@
   <div class="refWrap"><table><thead><tr><th>Что это</th><th>Оси</th><th>Значения сейчас</th><th>Проверка и адрес</th></tr></thead><tbody id="refBody"></tbody></table></div>
 </main>
 
+<main id="file" class="page" hidden>
+  <section><h2>Паспорт</h2><table id="passport"></table></section>
+  <section><h2>Что отличается</h2>
+    <div class="tools"><label>Сравнить с <select id="cmpWith"><option value="orig">файлом, каким он был открыт</option><option value="stock">стоком 7951</option></select></label><button id="cmpOpen">Другой файл…</button><input id="cmpFile" type="file" accept=".bin,.BIN" hidden></div>
+    <p id="cmpSum"></p><table id="cmpTable"></table></section>
+</main>
+
 <main id="diag" class="page" hidden>
   <div class="dgHead"><span id="dgLink" class="badge"></span><span id="dgEngine"></span><button id="dgIgn" class="primary" hidden></button><button id="dgCrank" hidden>Завести</button><button id="dgKill" hidden>Заглушить мотор</button><span id="diagInfo" class="muted"></span><p id="dgWhy" class="muted"></p></div>
   <nav id="diagMenu" aria-label="Функции диагностики"><button id="dgEnd">Завершить связь</button></nav>
@@ -117,5 +124,5 @@
 
 <footer id="gauges" aria-label="Приборы"></footer>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script>
 </body></html>

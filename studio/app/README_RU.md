@@ -56,6 +56,11 @@ Zero Cal подключается тем же интерфейсом `IEcu`. Н�
 Строки таблиц: обороты, столбцы: нагрузка, как в файле и TunerPro. Кнопка «Поменять оси» разворачивает.
 Точка оси = 256 − сумма шагов от неё до конца оси. Правило сошлось на всех 99 таблицах.
 
+## Прошивка (`ui/file.js`)
+Паспорт файла: номера Bosch и BMW, VIN, CO, AM-код, контрольная сумма, отличия кода от стока. Адреса и способ чтения те же, что в DME Analyzer.
+Сравнение с открытым файлом, стоком или другим файлом: по картам, а не по байтам. Карту можно взять из другого файла вместе с её осями.
+Оси читаются из открытого файла. Файл с испорченной осью или другим размером таблицы не открывается.
+
 ## Диагностика (`ui/diag.js`)
 Меню по образцу DIS, все 34 функции DME31, ответы даёт код 7951 через KW71. Проверка каждой: `tests/diag.cjs`.
 - Коды проверки узлов (04 xx): форсунки 1–6 = 03 05 04 21 1F 20, вентиляция бака 24, клапан ХХ 1D, подогрев зонда 25. Они совпадают в файле DME31 и в таблице самой прошивки 80B5–80BF. Раньше стенд посылал 1–9, и ничего не переключалось.
@@ -77,7 +82,7 @@ Zero Cal подключается тем же интерфейсом `IEcu`. Н�
 ## Сборка и проверка
 ```
 g++ -O2 -std=c++17 -o tools/worker12/worker.bin tools/worker12/worker_12mhz_coupled_m50.cpp
-dotnet build studio/app/Headless -c Release && for t in ui tracker diag; do node studio/app/tests/$t.cjs; done
+dotnet build studio/app/Headless -c Release && for t in ui file tracker diag; do node studio/app/tests/$t.cjs; done
 node studio/app/tests/activity.cjs tools/worker12/worker.bin 2400
 python3 tools/worker12/test_zero_cal.py tools/worker12/worker.bin
 ```

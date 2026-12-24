@@ -14,8 +14,9 @@ public sealed class AutoTune
     private const int Settle = 14;   // frames (80 ms) that must be steady
 
     private sealed record Table(int Id, int Addr, int Rows, int Cols, int[] R, int[] C) { public int Cells => Rows * Cols; }
-    private static readonly Table[] Tables = Load();
-    public static readonly int Start = Tables.Min(t => t.Addr), Length = Tables.Max(t => t.Addr + t.Cells) - Tables.Min(t => t.Addr);
+    private static readonly Table[] Stock = Load();
+    private readonly Table[] Tables; // same places, breakpoints of the opened file
+    public static readonly int Start = Stock.Min(t => t.Addr), Length = Stock.Max(t => t.Addr + t.Cells) - Stock.Min(t => t.Addr);
 
     private readonly Queue<Frame> _recent = new();
     private readonly double[] _w = new double[Length], _s = new double[Length], _need = new double[Length]; // _need: last full estimate relative to Base
@@ -31,8 +32,9 @@ public sealed class AutoTune
     public int Accepted { get; private set; }
     public int Skipped { get; private set; }
 
-    public AutoTune(byte[] region, Options o)
+    public AutoTune(byte[] region, Options o, byte[] cal)
     {
+        Tables = Stock.Select(t => { var a = Firmware.Axes(cal, t.Addr, t.C.Length > 1 ? new[] { t.R.Length, t.C.Length } : new[] { t.R.Length }); return t with { R = a[0], C = a.Length > 1 ? a[1] : t.C }; }).ToArray();
         Base = (byte[])region.Clone(); _seen = (byte[])region.Clone(); Opt = Check(o);
         foreach (var t in Tables) for (int i = 0; i < t.Cells; i++) _is[t.Addr - Start + i] = true;
     }

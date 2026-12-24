@@ -41,6 +41,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/sound.js", () => Results.Bytes(Res.Bytes("ui/sound.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/activity.js", () => Results.Bytes(Res.Bytes("ui/activity.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/diag.js", () => Results.Bytes(Res.Bytes("ui/diag.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/file.js", () => Results.Bytes(Res.Bytes("ui/file.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/engine.js", () => Results.Bytes(Res.Bytes("ui/engine.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/style.css", () => Results.Bytes(Res.Bytes("ui/style.css"), "text/css; charset=utf-8"));
         _app.MapGet("/api/catalog", () => Results.Bytes(Res.Bytes("maps.json"), "application/json"));
@@ -67,15 +68,22 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/diag/start", () => Ok(_session.DiagStart()));
         _app.MapPost("/api/open", async (HttpRequest r, string name) =>
         {
-            using var m = new MemoryStream();
-            var chunk = new byte[16384];
-            for (int n; (n = await r.Body.ReadAsync(chunk)) > 0;)
-            {
-                m.Write(chunk, 0, n);
-                if (m.Length > 2 * Firmware.Size) throw new InvalidOperationException("Файл слишком большой для прошивки 7951.");
-            }
-            return Ok(_session.Open(m.ToArray(), name));
+            return Ok(_session.Open(await File(r), name));
         });
+        _app.MapPost("/api/other", async (HttpRequest r, string name) => Ok(Session.Other(await File(r), name)));
+        _app.MapGet("/api/passport", () => Ok(_session.Passport()));
+    }
+
+    private static async Task<byte[]> File(HttpRequest r)
+    {
+        using var m = new MemoryStream();
+        var chunk = new byte[16384];
+        for (int n; (n = await r.Body.ReadAsync(chunk)) > 0;)
+        {
+            m.Write(chunk, 0, n);
+            if (m.Length > 2 * Firmware.Size) throw new InvalidOperationException("Файл слишком большой для прошивки 7951.");
+        }
+        return m.ToArray();
     }
 
     private static IResult Ok(object o) => Results.Json(o, Json);

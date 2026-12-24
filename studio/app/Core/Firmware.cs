@@ -59,7 +59,7 @@ public sealed class Firmware
     private void Put(Edit e) { e.After.CopyTo(_data, e.Addr); Revision++; }
 
     /// <summary>Accept only a 7951-family image whose map directory is byte-identical to stock.</summary>
-    public void Load(byte[] file, string name)
+    public static byte[] Check(byte[] file)
     {
         if (file.Length == 2 * Size)
         {
@@ -72,6 +72,13 @@ public sealed class Firmware
         if (file.Length != Size) throw new InvalidOperationException("Нужен файл прошивки 32 КБ (или 64 КБ для 27C512).");
         if (!file.AsSpan(0x78B8, 0x7980 - 0x78B8).SequenceEqual(Stock.AsSpan(0x78B8, 0x7980 - 0x78B8)))
             throw new InvalidOperationException("Это не прошивка 7951: расположение карт другое. Такой файл открывать здесь опасно.");
+        CheckHeaders(file);
+        return file;
+    }
+
+    public void Load(byte[] file, string name)
+    {
+        file = Check(file);
         _data = (byte[])file.Clone();
         _original = (byte[])file.Clone();
         CodeIsStock = file.AsSpan(0, CalStart).SequenceEqual(Stock.AsSpan(0, CalStart));
@@ -96,6 +103,64 @@ public sealed class Firmware
         for (int i = CalStart; i < CalEnd; i++) sum += o[i];
         o[CalEnd] = (byte)(sum >> 8); o[CalEnd + 1] = (byte)sum;
         return o;
+    }
+
+    /// <summary>Breakpoints stored in front of a table: input register, count, steps. A point is 256 minus the steps from it to the end.</summary>
+    public static int[][] Axes(byte[] cal, int addr, params int[] counts)
+    {
+        int at = addr - CalStart - counts.Sum(n => n + 2);
+        return counts.Select(n =>
+        {
+            at += 2;
+            var x = new int[n];
+            for (int i = n - 1, sum = 0; i >= 0; i--) { sum += cal[at + i]; x[i] = (256 - sum) & 255; }
+            at += n;
+            return x;
+        }).ToArray();
+    }
+    // Where every table must have the same input registers and sizes as the stock one; the breakpoints themselves may differ.
+    private static readonly (int Id, int Addr, int[] Counts)[] Headers = LoadHeaders();
+    private static (int, int, int[])[] LoadHeaders()
+    {
+        using var d = System.Text.Json.JsonDocument.Parse(Res.Bytes("maps.json"));
+        return d.RootElement.EnumerateArray().Where(m => m.GetProperty("id").GetInt32() is >= 1 and <= 99 && !m.TryGetProperty("const", out var c))
+            .Select(m => (m.GetProperty("id").GetInt32(), m.GetProperty("addr").GetInt32(), m.GetProperty("axes").EnumerateArray().Select(a => a.GetProperty("raw").GetArrayLength()).ToArray())).ToArray();
+    }
+    private static void CheckHeaders(byte[] d)
+    {
+        foreach (var (id, addr, counts) in Headers)
+        {
+            int at = addr - counts.Sum(n => n + 2);
+            foreach (int n in counts)
+            {
+                if (d[at] != Stock[at] || d[at + 1] != n) throw new InvalidOperationException($"В таблице №{id} другой размер или другая ось. Программа показала бы её неверно, поэтому файл не открыт.");
+                int sum = 0; for (int i = 0; i < n; i++) { if (i > 0 && d[at + 2 + i - 1] == 0) sum = 999; sum += d[at + 2 + i]; }
+                if (sum > 256) throw new InvalidOperationException($"В таблице №{id} испорчена ось: точки идут не по порядку. Файл не открыт.");
+                at += n + 2;
+            }
+        }
+    }
+
+    public object Passport() => Passport(_data);
+    /// <summary>Identification fields the way DME Analyzer reads them; layout of the 0261200405 family.</summary>
+    public static object Passport(byte[] d)
+    {
+        string Back(int a, int n) => new(d[a..(a + n)].Reverse().Select(b => b is > 32 and < 127 ? (char)b : '?').ToArray());
+        string Num(int a) { int v = d[a] << 16 | d[a + 1] << 8 | d[a + 2]; return v is >= 1_000_000 and <= 1_999_999 ? v.ToString() : ""; }
+        // 17 characters, 6 bits each, after two leading zero bits
+        var bits = string.Concat(d[0x7EBA..0x7EC7].Select(b => Convert.ToString(b, 2).PadLeft(8, '0')))[2..];
+        string vin = string.Concat(Enumerable.Range(0, 17).Select(i => Convert.ToInt32(bits.Substring(i * 6, 6), 2)).Select(v => v < 36 ? "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[v] : '?'));
+        int co = 0x7EB9; while (co > 0x7E88 && d[co] == 0xFF) co--; // the firmware also takes the last programmed cell
+        int sum = 0; for (int i = CalStart; i < CalEnd; i++) sum += d[i];
+        int stored = d[CalEnd] << 8 | d[CalEnd + 1];
+        return new
+        {
+            hw = Back(0x7DF6, 10), sw = Back(0x7E00, 10), bmw = Back(0x7E0A, 7), zb = Num(0x7ED5), typ = Num(0x7ED1), swNr = Num(0x7ECB),
+            vin = vin.Contains('?') ? "" : vin, co = d[co] == 0xFF ? (int?)null : d[co] - 128, dealer = d[0x7DE2] << 8 | d[0x7DE3],
+            am = d.AsSpan(0x7996, 5).IndexOfAnyExcept((byte)0xFF) < 0 ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
+            sumStored = stored.ToString("X4"), sumReal = (sum & 0xFFFF).ToString("X4"),
+            code = Enumerable.Range(0, CalStart).Count(i => d[i] != Stock[i]) + Enumerable.Range(CalEnd + 2, Size - CalEnd - 2).Count(i => d[i] != Stock[i] && (i < 0x7DD6 || i >= 0x7EE0))
+        };
     }
 
     public string Sha => Convert.ToHexString(SHA256.HashData(_data)).ToLowerInvariant();

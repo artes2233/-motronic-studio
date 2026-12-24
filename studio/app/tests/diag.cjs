@@ -20,9 +20,9 @@ const ok=t=>console.log('PASS',t),shots=process.env.SHOTS
   const outs={};for(let n=9;n<=17;n++){const was=(await frame()).out;const a=await run(n);assert(!a.includes('отказал')&&!a.includes('Нет ответа'),n+': '+a);const seen=[];for(let i=0;i<14;i++){await wait(110);seen.push((await frame()).out)}outs[n]={was,seen}}
   const mask={9:254,10:239,11:251,12:223,13:253,14:247};for(const n in mask){const o=outs[n];assert.equal(o.seen.at(-1)[3],o.was[3]+1);assert.equal(o.seen.at(-1)[4],mask[n],'injector '+(n-8))}ok('six injector tests: exactly one pulse each, each on its own output')
   const set=(n,i)=>[...new Set(outs[n].seen.map(o=>o[i]))].sort((a,b)=>a-b);assert.deepEqual(set(15,1),[0,255]);assert.deepEqual(set(16,0),[10,90]);assert.deepEqual(set(17,2),[0,1]);ok('purge valve, idle valve (10/90 %) and lambda heater really switch')
-  await shot('dg_all');assert.equal(await p.evaluate(()=>state.diag),true);await wait(4000);assert.equal(await p.evaluate(()=>state.diag),true);ok('session stays open like with DIS')
+  await shot('dg_all');await p.waitForFunction(()=>state.diag,null,{timeout:5000});await wait(4000);assert.equal(await p.evaluate(()=>state.diag),true);ok('session stays open like with DIS')
   done[30]=await run(30);assert(done[30].includes('вариант с лямбда-зондом'));ok('CO is refused by the stock lambda version, with the reason')
-  await run(33);assert(!(await p.evaluate(()=>state.diag)));ok('session closed by function 33')
+  await run(33);await p.waitForFunction(()=>!state.diag,null,{timeout:5000});ok('session closed by function 33')
   await panel('parts');await press(p.locator('#actuators [data-job="16"]'));await wait(700);await shot('dg_parts')
   // memory
   await panel('memory');await p.selectOption('#memKind','4');await p.fill('#memAddr','F0FC');await p.fill('#memLen','16');await press(p.locator('#diagPanel button.primary'));assert((await p.locator('#memOut').textContent()).includes('CD 10 05 08 0A 0C'));await p.selectOption('#memKind','3');await p.fill('#memAddr','4642');await p.fill('#memLen','2');await press(p.locator('#diagPanel button.primary'));assert((await p.locator('#memOut').textContent()).startsWith('Адрес 4642:'));ok('memory read, external RAM by its real address')

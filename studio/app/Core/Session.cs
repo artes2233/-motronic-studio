@@ -50,6 +50,14 @@ public sealed class Session : IDisposable
             };
     }
 
+    public object Passport() { lock (_gate) return _fw.Passport(); }
+    /// <summary>Another file, only to look at: nothing in the project changes.</summary>
+    public static object Other(byte[] file, string name)
+    {
+        var d = Firmware.Check(file);
+        return new { name, data = Convert.ToHexString(d[Firmware.CalStart..Firmware.CalEnd]), passport = Firmware.Passport(d) };
+    }
+
     /// <param name="baud">0: stock 7951, the tracker reads the emulator directly. 2400 or 14400: Zero Cal R3, everything over the K-line.</param>
     public void StartVirtual(double coolant, int baud = 0, bool crank = true)
     {
@@ -187,7 +195,7 @@ public sealed class Session : IDisposable
         catch (IOException x) { _tune.On = false; _tune.Status = "Запись не подтверждена, настройка остановлена: " + x.Message; }
     }
     public object TuneState() { lock (_gate) return _tune == null ? new { on = false } : _tune.View(Region(), _tuneScale.Any(Moved)); }
-    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); _tune = new AutoTune(Region(), o); _tuneScale = new[] { Injectors, MafCurve }.Select(x => new Firmware.Edit(x.Addr, Array.Empty<byte>(), _fw.Read(x.Addr, x.Len))).ToArray(); _seq++; return TuneState(); } }
+    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); _tune = new AutoTune(Region(), o, _fw.Cal()); _tuneScale = new[] { Injectors, MafCurve }.Select(x => new Firmware.Edit(x.Addr, Array.Empty<byte>(), _fw.Read(x.Addr, x.Len))).ToArray(); _seq++; return TuneState(); } }
     public object TuneStop() { lock (_gate) { if (_tune != null) { _tune.On = false; _tune.Status = "Остановлено"; } _seq++; return TuneState(); } }
     private bool Moved(Firmware.Edit was) => !_fw.Read(was.Addr, was.After.Length).AsSpan().SequenceEqual(was.After);
     private AutoTune Tuned() => _tune ?? throw new InvalidOperationException("Сначала запустите автонастройку.");

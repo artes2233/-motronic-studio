@@ -15,7 +15,7 @@ const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
 
 // ---- firmware model
 const ORDER=[27,26,25,9,102,101,58,57,55,91,88,15,22,28,100]
-let maps=[],map,cal,orig,calStart,state={},rawMode=false
+let maps=[],map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
 const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?src[o]|src[o+1]<<8:src[o]}
@@ -43,7 +43,10 @@ function view(m){
 let V,sel={r0:0,c0:0,r1:0,c1:0}
 const range=()=>({a:Math.min(sel.r0,sel.r1),b:Math.max(sel.r0,sel.r1),c:Math.min(sel.c0,sel.c1),d:Math.max(sel.c0,sel.c1)})
 const changed=m=>{let n=0;for(let i=0;i<cells(m);i++)if(rd(cal,m,i)!==rd(orig,m,i))n++;return n}
-function takeCal(c){calStart=c.start;cal=bytes(c.data);orig=bytes(c.original);$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';if(map){list();table();surface()}}
+// Breakpoints live in the file in front of each table as steps: a point is 256 minus the steps from it to the end of the axis.
+const headLen=m=>m.id<100&&!m.const?m.axes.reduce((s,a)=>s+a.raw.length+2,0):0
+function readAxes(){for(const m of maps){if(!headLen(m))continue;let at=m.addr-calStart-headLen(m);for(const a of m.axes){let sum=0;for(let i=a.raw.length-1;i>=0;i--){sum+=cal[at+2+i];a.raw[i]=256-sum&255}at+=a.raw.length+2}}}
+function takeCal(c){calStart=c.start;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
 
 // ---- list
 const openGroups=new Set
@@ -314,7 +317,7 @@ $('chart').onpointermove=e=>{cursor=e.offsetX};$('chart').onpointerleave=()=>cur
 $('rec').onclick=act(async()=>apply(await api('record?on='+!state.recording,{})))
 
 // ---- diagnostics live in diag.js
-let diagTick=()=>{},diagShown=()=>{}
+let diagTick=()=>{},diagShown=()=>{},fileShown=()=>{}
 
 // ---- reference: every table and constant in plain words
 function reference(){
@@ -333,8 +336,8 @@ $('refSearch').oninput=$('refProof').onchange=reference
 
 // ---- shell
 const go=page=>document.querySelector(`[data-page=${page}]`).click()
-document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==b.dataset.page);if(b.dataset.page==='ref')reference();if(b.dataset.page==='engine')engineView.update();if(b.dataset.page==='diag')diagShown();document.querySelectorAll('[data-only]').forEach(p=>p.hidden=p.dataset.only!==b.dataset.page);document.querySelectorAll('[data-page]').forEach(x=>x===b?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));if(b.dataset.page==='tune'){table();surface()}})
-function theme(t){document.documentElement.dataset.theme=t;$('theme').textContent=t==='dark'?'Светлая тема':'Тёмная тема';store.set('theme',t);if(map){table();surface()}}
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==b.dataset.page);if(b.dataset.page==='ref')reference();if(b.dataset.page==='engine')engineView.update();if(b.dataset.page==='diag')diagShown();if(b.dataset.page==='file')fileShown();document.querySelectorAll('[data-only]').forEach(p=>p.hidden=p.dataset.only!==b.dataset.page);document.querySelectorAll('[data-page]').forEach(x=>x===b?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));if(b.dataset.page==='tune'){table();surface()}})
+function theme(t){document.documentElement.dataset.theme=t;$('theme').textContent=$('theme').title=t==='dark'?'Светлая тема':'Тёмная тема';store.set('theme',t);if(map){table();surface()}}
 $('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark')
 $('search').oninput=list
 $('open').onclick=()=>$('openFile').click()
