@@ -12,6 +12,10 @@
     <Compile Include="../../wpf/WorkspaceLayout.cs" Link="WorkspaceLayout.cs" />
     <Compile Include="../../wpf/LocalDraftBackup.cs" Link="LocalDraftBackup.cs" />
     <Compile Include="../../wpf/Models/ReferenceCatalog.cs" Link="ReferenceCatalog.cs" />
+    <Compile Include="../../wpf/Models/CalibrationMap.cs" Link="CalibrationMap.cs" />
+    <Compile Include="../../wpf/Models/XdfBinaryLoader.cs" Link="XdfBinaryLoader.cs" />
+    <None Include="../../../firmware/7951/7951.bin" Link="offline-stock/7951.bin" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../calibration/xdf/7951_B25_MAF_IDLE_INSPECT.xdf" Link="offline-stock/7951_B25_MAF_IDLE_INSPECT.xdf" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../wpf/Models/QualifiedSessionView.cs" Link="QualifiedSessionView.cs" />
     <Compile Include="../../wpf/Models/QualifiedNamedDiagnosticsPresentation.cs" Link="QualifiedNamedDiagnosticsPresentation.cs" />
     <Compile Include="../../wpf/ReferenceCatalogWindow.cs" Link="ReferenceCatalogWindow.cs" />

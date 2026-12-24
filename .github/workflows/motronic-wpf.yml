@@ -141,6 +141,17 @@ jobs:
           path: studio/wpf/wpf-preview/*.png
           if-no-files-found: error
 
+      - name: Fresh isolated WPF M50B25 PLANT_ONLY acceptance and screenshots
+        timeout-minutes: 4
+        run: dotnet run -c Release --project ../tests/WpfPlantOnlyPreview/WpfPlantOnlyPreview.csproj -- plant-only-preview
+
+      - name: Upload PLANT_ONLY screenshots, trace and acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotronicStudio-WPF-plant-only-preview
+          path: studio/wpf/plant-only-preview/
+          if-no-files-found: error
+
       - name: Upload MotronicStudio.exe artifact
         uses: actions/upload-artifact@v4
         with:

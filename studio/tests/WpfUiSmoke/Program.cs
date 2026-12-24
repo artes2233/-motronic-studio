@@ -227,6 +227,7 @@ internal static class Program
             VerifyNavigationShortcuts(directory);
             VerifyHeaderActions(directory);
             VerifyReferenceCatalogPreviews();
+            if (_layoutOnly) VerifyStockLocalProject(directory);
             CaptureAllWorkspacePreviews(directory);
             if (_layoutOnly)
             {
@@ -331,6 +332,78 @@ internal static class Program
             CaptureSection(3, ReferenceKind.Constant, 51, "05-kb44-constant-reference.png");
         }
         finally { catalog.Close(); }
+    }
+
+    // Local, read-only file acceptance using the same importers as MainWindow. No engine or transport.
+    private static void VerifyStockLocalProject(string directory)
+    {
+        const string referenceSha = "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822";
+        string dir = Path.Combine(AppContext.BaseDirectory, "offline-stock");
+        string xdf = Path.Combine(dir, "7951_B25_MAF_IDLE_INSPECT.xdf");
+        var bytes = XdfBinaryLoader.LoadBinary(Path.Combine(dir, "7951.bin"), out string sha, out bool stock);
+        if (!stock || bytes.Length != 32768 || !referenceSha.Equals(sha, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Offline preview rejected: stock 7951 SHA or length mismatch.");
+        var project = XdfBinaryLoader.LoadXdf(xdf, bytes);
+        Check(project.Maps.Count == 2 && project.SkippedCount == 0, "stock 7951 / inspection XDF: exactly two local tables");
+        var idle = project.Maps.Single(m => m.Name.StartsWith("Idle-speed comparison", StringComparison.Ordinal));
+        var maf = project.Maps.Single(m => m.Name.StartsWith("MAF transfer lookup", StringComparison.Ordinal));
+        Check(idle.Rows == 1 && idle.Cols == 4 && idle.Values.Cast<double>().SequenceEqual(new double[] {960,840,680,660}),
+            "stock 7951: four idle comparison values in XDF units, not live RPM");
+        Check(maf.Rows == 1 && maf.Cols == 256 && maf.Values.Cast<double>().All(double.IsFinite),
+            "stock 7951: all 256 MAF lookup cells, not a kg/h measurement");
+        Check(project.Maps.All(m => m.IsBinaryBacked && m.CountModified() == 0), "both local tables untouched");
+        if (_previewDirectory == null) return;
+        var w = Open(Path.Combine(directory, "stock-offline-layout.xml"));
+        try
+        {
+            Resize(w, 1500, 880);
+            foreach (string view in new[] { "ViewLog", "ViewDiag", "ViewDiff" })
+                Find<FrameworkElement>(w, view).Visibility = Visibility.Collapsed;
+            Find<FrameworkElement>(w, "ViewTune").Visibility = Visibility.Visible;
+            Find<FrameworkElement>(w, "ProjectLandingPane").Visibility = Visibility.Collapsed;
+            Find<FrameworkElement>(w, "MapActionsToolbar").IsEnabled = false;
+            Find<TextBlock>(w, "PlantStateText").Text = "ОФЛАЙН · ЭБУ и двигатель не запущены";
+            Find<TextBlock>(w, "BinStatusText").Text = "7951.bin · SHA-256 " + sha.Substring(0, 12) + "…";
+            Find<TextBlock>(w, "ProjectStatusText").Text = "Локальный проект · B25 MAF / idle XDF · 2 таблицы";
+            var list = Find<ListBox>(w, "MapListBox");
+            var table = Find<Grid>(w, "CalTableGrid");
+            foreach (var m in project.Maps) list.Items.Add(m.Name);
+            foreach (var m in new[] { idle, maf })
+            {
+                list.SelectedItem = m.Name;
+                Find<TextBlock>(w, "ActiveMapHeader").Text = m.Name + " · " + m.DimensionLabel;
+                Find<TextBlock>(w, "SelectionInfo").Text = "Офлайн-значения из файла · не телеметрия";
+                Find<TextBlock>(w, "MapValueOverview").Text = m.LocalNumericSummary(true, true);
+                table.Children.Clear(); table.RowDefinitions.Clear(); table.ColumnDefinitions.Clear();
+                table.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
+                table.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
+                bool xKnown = m.XAxisLabelsComplete && m.XAxis.Length == m.Cols && m.XAxis.All(double.IsFinite);
+                void Column(string axis, string cell)
+                {
+                    int col = table.ColumnDefinitions.Count;
+                    table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(col == 0 ? 105 : 64) });
+                    for (int r = 0; r < 2; r++)
+                    {
+                        var label = new TextBlock { Text = r == 0 ? axis : cell, FontSize = 15,
+                            Foreground = (Brush)w.FindResource("TextBrush"), HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center };
+                        var box = new Border { Child = label, BorderThickness = new Thickness(1),
+                            BorderBrush = (Brush)w.FindResource("BorderBrush"),
+                            Background = (Brush)w.FindResource(r == 0 ? "Panel2Brush" : "InstrumentBrush") };
+                        Grid.SetRow(box, r); Grid.SetColumn(box, col); table.Children.Add(box);
+                    }
+                }
+                Column(xKnown ? "Ось X (XDF)" : "Индекс", ReferenceEquals(m, idle) ? "RPM (XDF)" : "RAW");
+                for (int c = 0; c < m.Cols; c++)
+                    Column(xKnown ? m.XAxis[c].ToString("G", System.Globalization.CultureInfo.InvariantCulture) : "#" + c,
+                        CalibrationMap.FormatLocalValue(m.Values[0, c], m.Decimals));
+                MeasureContent(w, "local stock " + m.Name);
+                Check(table.Children.Count == 2*(m.Cols+1) && MeasuredVisible((FrameworkElement)table.Children[3]),
+                    "all file cells present and first numeric cell arranged for " + m.Name);
+                CapturePreview(w, ReferenceEquals(m, idle) ? "12-stock-7951-idle-xdf-offline.png" : "13-stock-7951-maf-xdf-offline.png");
+            }
+        }
+        finally { w.Close(); }
     }
 
     // Optional isolated visual exercise, not MainWindow code-behind. The only populated

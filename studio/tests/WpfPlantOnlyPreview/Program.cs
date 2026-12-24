@@ -1,0 +1,132 @@
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using MotronicStudio.Wpf;
+using MotronicStudio.Wpf.Models;
+using MotronicStudio.Wpf.Controls;
+
+internal static class Program
+{
+    private const string Origin = "PLANT_ONLY · локальная модель M50B25 · модельные карты, не 7951 · ЭБУ не подключён";
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+    private static void Capture(FrameworkElement content, string title, string dest, int w, int h)
+    {
+        Check(PresentationSource.FromVisual(content) == null, "capture must be offscreen");
+        content.Measure(new Size(w,h)); content.Arrange(new Rect(0,0,w,h)); content.UpdateLayout();
+        var view = new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+        view.Render(content);
+        byte[] pixels = new byte[checked(w*h*4)];
+        view.CopyPixels(pixels,w*4,0);
+        var colors = new HashSet<int>();
+        for(int i=0; i<pixels.Length && colors.Count<50; i+=4)
+            if(pixels[i+3]>100) colors.Add(pixels[i]|pixels[i+1]<<8|pixels[i+2]<<16);
+        Check(colors.Count>=30,"blank or uniform native view: "+title);
+        var composite = new DrawingVisual();
+        using(var g = composite.RenderOpen())
+        {
+            g.DrawRectangle(new SolidColorBrush(Color.FromRgb(24,27,32)),null,new Rect(0,0,w,h+42));
+            g.DrawImage(view,new Rect(0,42,w,h));
+            g.DrawText(new FormattedText(title+"   |   "+Origin,CultureInfo.GetCultureInfo("ru-RU"),
+                FlowDirection.LeftToRight,new Typeface("Segoe UI"),16,Brushes.Wheat,1),new Point(12,8));
+        }
+        var bitmap = new RenderTargetBitmap(w,h+42,96,96,PixelFormats.Pbgra32);
+        bitmap.Render(composite);
+        var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));
+        using var fs = new FileStream(dest,FileMode.CreateNew); png.Save(fs);
+    }
+    [STAThread] private static int Main(string[] args)
+    {
+        if(args.Length != 1) throw new ArgumentException("Supply a fresh output directory.");
+        DirectoryInfo dst=Directory.CreateDirectory(args[0]);
+        Check(!dst.EnumerateFileSystemInfos().Any(),"output must be empty");
+        var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary {
+            Source=new Uri("/WpfPlantOnlyPreview;component/Themes/InstrumentPaper.xaml",UriKind.Relative) });
+        var plant=new M50B25PlantSource(); var maps=CalibrationMap.CreateDemoMaps();
+        plant.SetColdStart(20,20);
+        var run=Guid.NewGuid(); var log=new SessionLogger(); Check(log.Start(modelRunId:run),"log start");
+        var scope=new LocalModelAutoTuneScope(); scope.Begin(run);
+        var hits=new int[maps[0].Values.GetLength(0),maps[0].Values.GetLength(1)];
+        var curve=new LocalModelPowerHistory(); var trend=new List<EngineTrendPoint>();
+        var engine=new EngineWindow(new EnginePanelActions(()=>{}, _=>{}, ()=>{}, _=>{}, _=>{}, _=>{}, _=>{}, ()=>{}));
+        var power=new ModelPowerWindow(curve,()=>false);
+        var phaseCounts=new Dictionary<string,int>();
+        var trace=new StringBuilder("source,run,step,model_s,phase,pedal_pct,brake_nm,rpm,ect_C,tps_pct,vbatt,load_ms,afr,target_afr,ign_deg,net_moment_Nm,net_power_kW\n");
+        double idleRpm=double.NaN, pedalRpm=double.NaN, loadedMoment=double.NaN;
+        int acceptedHits=0; const int count=570;
+        static string Num(double n)=>n.ToString("G17",CultureInfo.InvariantCulture);
+        for(int i=0;i<count;i++)
+        {
+            plant.Starter=i>0 && i<=27; plant.Ignition=i<270;
+            plant.PedalPct=i>=90 && i<220?35:0; plant.BrakeNm=i>=140 && i<200?25:0;
+            var f=plant.Sample(maps[0],maps[1],maps[2]); double t=plant.ModelTimeSeconds;
+            bool accepted=f.SourceTag=="MODEL" && f.ModelTimeSeconds==t && Math.Abs(t-.11*(i+1))<1e-8;
+            Check(accepted,"nonlocal or nonmonotone frame");
+            Check(log.Record(f,run),"invalid sample rejected by production logger");
+            Check(curve.TryObserve(run,true,t,f.Rpm,plant.NetShaftTorqueNm),"net power rejected");
+            Check(plant.Running==f.ModelCombustionValuesValid,"combustion validity mismatch");
+            var m=plant.ModelManifold;
+            var manifold=new EngineManifoldObservation(m.PressurePa,m.TemperatureK,m.FreshInKgPerS,m.CylinderKgPerS,m.VentKgPerS,m.MassKg);
+            Check(manifold.IsValid,"invalid intake state");
+            trend.Add(new EngineTrendPoint(t,f.Rpm,f.EctC){MetalC=plant.ModelMetalC,RadiatorC=plant.ModelRadiatorC,
+                ThermostatOpenPct=plant.ThermostatOpenPct,Manifold=manifold});
+            string phase=plant.MotionState.ToString(); phaseCounts[phase]=phaseCounts.GetValueOrDefault(phase)+1;
+            Check(Enum.TryParse<EngineCockpitPhase>(phase,out var enginePhase),"unknown phase");
+            var obs=new EngineCockpitObservation(t,enginePhase,plant.IdleTargetRpm,plant.IdleControlActive,plant.IacvLimited,
+                plant.CombustionTorqueNm,plant.StarterTorqueNm,plant.FrictionTorqueNm,plant.BrakeTorqueNm,
+                plant.ConstraintTorqueNm,plant.NetShaftTorqueNm,plant.ThermostatOpenPct){Manifold=manifold};
+            var s=new EnginePanelSnapshot(true,true,plant.Ignition,plant.Starter,plant.Running,plant.PedalPct,plant.BrakeNm,
+                plant.AmbientC,20,20,f,plant.IacvPct,plant.TorqueNm,plant.FanOn){SelectedSourceMode="MODEL",Observation=obs};
+            if(i==89) idleRpm=f.Rpm;
+            if(i==139) pedalRpm=f.Rpm;
+            if(i==160) loadedMoment=plant.BrakeTorqueNm;
+            bool hit=scope.TryAcceptSample(run,f.ModelCombustionValuesValid);
+            if(hit){hits[f.TraceRow,f.TraceCol]++;acceptedHits++;}
+            string val(double n)=>f.ModelCombustionValuesValid?Num(n):"";
+            trace.AppendLine(string.Join(",",new[]{"PLANT_ONLY",run.ToString(),i.ToString(),Num(t),phase,Num(plant.PedalPct),
+                Num(plant.BrakeNm),Num(f.Rpm),Num(f.EctC),Num(f.TpsPct),Num(f.Vbat),val(f.LoadMs),val(f.Afr),val(f.TargetAfr),
+                val(f.IgnDeg),Num(plant.NetShaftTorqueNm),Num(curve.Latest!.Value.PowerKw)}));
+            if(i==165 || i==count-1)
+            {
+                engine.ApplySnapshot(s,trend);
+                string Label(string name)=>((TextBlock)engine.FindName(name)).Text;
+                Check(Label("OriginText").Contains("PLANT_ONLY") && Label("RpmText")!="—","engine did not present accepted model");
+                if(i==165)
+                {
+                    Check(plant.Running && Label("SparkText")!="—","ignition must be measured by active model on this step");
+                    Capture((FrameworkElement)engine.Content,"Двигатель · педаль 35% / нагрузка 25 Н·м",Path.Combine(dst.FullName,"01-engine-loaded.png"),1240,780);
+                    power.Present(true,"");
+                    Capture((FrameworkElement)power.Content,"Мощность · по результирующему моменту модели",Path.Combine(dst.FullName,"02-model-power.png"),1000,650);
+                }
+                else Check(!plant.Running && plant.Rpm==0 && Label("SparkText")=="—","stopped model should not display ignition");
+            }
+        }
+        Check(phaseCounts.ContainsKey("Running") && phaseCounts.ContainsKey("Cranking") && phaseCounts.ContainsKey("Coasting") &&
+            phaseCounts.ContainsKey("Stopped") && Math.Abs(pedalRpm-idleRpm)>1 && loadedMoment>0,"missing dynamic response");
+        log.Stop(); scope.Stop();
+        var chart=new LogViewerControl(); chart.UpdateFrames(log.Recorded,165,null,LogViewOrigin.SavedModel);
+        chart.SetSignalVisible(6,true); chart.Fit();
+        Check(chart.AFrameCount==count && chart.AOrigin==LogViewOrigin.SavedModel,"logger failed to display recorded run");
+        Capture(chart,"Логгер · запись пуска, педали, нагрузки и остановки",Path.Combine(dst.FullName,"03-model-logger.png"),1250,650);
+        var rows=LocalModelAutoTuneRows.Build(scope.HasSamples,hits,null,maps[0].Values);
+        Check(rows.Sum(r=>r.Hits)==acceptedHits && rows.Count>0 && rows.All(r=>r.BeforeText=="—" && r.AfterText=="—") &&
+            scope.AppliedBatches==0 && !scope.HasRollback,"AutoTune MODEL presentation: unexpected edit or missing hits");
+        File.WriteAllText(Path.Combine(dst.FullName,"model-frames.csv"),trace.ToString());
+        File.WriteAllText(Path.Combine(dst.FullName,"result.json"),JsonSerializer.Serialize(new { source="PLANT_ONLY", run, model="M50B25PlantSource",
+            maps="CalibrationMap.CreateDemoMaps; synthetic local tables", nativeEcu=false, stock7951Executed=false, windows="isolated WPF controls; main EXE not launched",
+            count, endSeconds=plant.ModelTimeSeconds, phaseCounts,idleRpm,pedalRpm,loadedMoment,
+            autoTune=new { acceptedHits, cells=rows.Count, applied=scope.AppliedBatches, rows }, missing="unavailable combustion channels are blank when stopped",
+            commit=Environment.GetEnvironmentVariable("GITHUB_SHA")},new JsonSerializerOptions{WriteIndented=true}));
+        power.Close(); engine.Close(); app.Shutdown();
+        Console.WriteLine($"PASS PLANT_ONLY: {count} frames; {plant.ModelTimeSeconds:F2} model seconds; 3 real control PNGs; native ECU NOT RUN.");
+        return 0;
+    }
+}
