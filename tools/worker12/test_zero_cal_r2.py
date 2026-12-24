@@ -41,7 +41,7 @@ for baud in (2400, 14400):
     e.c('SET_FAULT lambda 1'); e.c('START_ENGINE'); e.run(300); e.c('SET_PEDAL 15'); e.c('SET_LOAD 50'); a = float(e.run(200)['ign'])
     assert e.table(0x7445, 192, lambda v: v + 4); d = float(e.run(80)['ign']) - a; assert abs(d - 3) < 1.6, d; ok(f'spark table +3.0 moves the running engine by {d:.2f}')
     assert e.table(0x7445, 192, lambda v: v); a = float(e.run(80)['lambda_afr']); assert e.table(0x711C, 192, lambda v: v * 1.1); b = float(e.run(80)['lambda_afr']); assert 1.05 < a / b < 1.15; ok(f'fuel table +10 %: AFR {a:.1f} -> {b:.1f}')
-    e.table(0x711C, 192, lambda v: v); r = random.Random(1); n = 0
+    e.table(0x711C, 192, lambda v: v); r = random.Random(1); n = e.retries = 0
     for _ in range(40):
         p = r.choice([0, 5, 12, 20, 40, 70, 100]); e.c(f'SET_PEDAL {p}'); e.c(f'SET_LOAD {0 if p == 0 else 40 if p < 20 else r.choice([60, 120, 180])}')
         for _ in range(4): n += 1; assert e.read(0x5000 + r.randrange(3700), 32) is not None
