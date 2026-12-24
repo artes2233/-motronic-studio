@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MotronicApp</RootNamespace>
+    <!-- worker built by tools/worker12; CI passes the Windows exe -->
+    <WorkerPath Condition="'$(WorkerPath)'==''">../../../tools/worker12/worker.bin</WorkerPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="../ui/*" LogicalName="ui/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../data/maps.json" LogicalName="maps.json" />
+    <EmbeddedResource Include="../../../firmware/7951/7951.bin" LogicalName="7951.bin" />
+    <EmbeddedResource Include="../../../firmware/7951/mask.bin" LogicalName="mask.bin" />
+    <EmbeddedResource Include="$(WorkerPath)" LogicalName="worker" Condition="Exists('$(WorkerPath)')" />
+    <InternalsVisibleTo Include="MotronicApp.Tests" />
+  </ItemGroup>
+</Project>

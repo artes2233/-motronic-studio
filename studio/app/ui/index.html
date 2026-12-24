@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8"><title>Motronic Studio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="studio-key" content="%KEY%">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <b class="brand">Motronic Studio</b>
+  <nav aria-label="Разделы">
+    <button data-page="tune" aria-current="page">Настройка</button><button data-page="log">Журнал</button><button data-page="diag">Диагностика</button>
+  </nav>
+  <div class="file"><span id="fileName"></span><span id="fileEdits"></span></div>
+  <button id="open">Открыть прошивку</button><input id="openFile" type="file" accept=".bin,.BIN" hidden>
+  <button id="save">Сохранить для чипа</button>
+  <button id="theme" aria-label="Сменить тему"></button>
+</header>
+
+<main id="tune" class="page">
+  <aside class="maps" aria-label="Список карт">
+    <input id="search" type="search" placeholder="Найти карту" aria-label="Найти карту">
+    <div id="mapList"></div>
+  </aside>
+  <section class="editor">
+    <div class="mapHead"><h1 id="mapTitle"></h1><span id="proof" class="proof"></span></div>
+    <p id="mapNote"></p>
+    <div class="tools" role="toolbar" aria-label="Правка выделенных ячеек">
+      <button id="undo" title="Ctrl+Z">Отменить</button><button id="redo" title="Ctrl+Y">Повторить</button><span class="sep"></span>
+      <button data-op="dec" title="Клавиша −">−</button><button data-op="inc" title="Клавиша +">+</button>
+      <input id="setValue" inputmode="decimal" aria-label="Новое значение" placeholder="значение"><button data-op="set" title="Enter">Задать</button>
+      <button data-op="pct-" title="Уменьшить на 2%">−2%</button><button data-op="pct+" title="Увеличить на 2%">+2%</button>
+      <button data-op="smooth" title="Клавиша S">Сгладить</button><button data-op="lerp" title="Клавиша I. Провести ровно между краями выделения">Выровнять</button>
+      <button data-op="revert" title="Вернуть выделенные ячейки к значениям открытого файла">Вернуть</button>
+    </div>
+    <div class="axisRow"><span id="axisX"></span><label class="unit"><input type="checkbox" id="raw"> сырые числа</label></div>
+    <div class="gridWrap" id="gridWrap" tabindex="0" aria-label="Таблица карты. Стрелки двигают выделение, плюс и минус меняют значение"><table id="grid"></table><canvas id="trace" aria-hidden="true"></canvas></div>
+    <p class="hint" id="hint"></p>
+  </section>
+  <aside class="side">
+    <section class="engine" aria-label="Виртуальный двигатель">
+      <div class="row"><h2>Двигатель</h2><span id="ecuState"></span></div>
+      <div id="engineOff">
+        <p>Настоящая прошивка 7951 на виртуальном процессоре крутит модель M50B25. Правки карт сразу попадают в неё.</p>
+        <label>Температура двигателя <select id="coolant"><option value="-10">−10 °C, мороз</option><option value="20">20 °C, холодный</option><option value="82" selected>82 °C, прогретый</option></select></label>
+        <button id="start" class="primary">Запустить двигатель</button>
+      </div>
+      <div id="engineOn" hidden>
+        <label>Педаль газа <output id="pedalOut">0%</output><input id="pedal" type="range" min="0" max="100" value="0"></label>
+        <label>Нагрузка на колёса <output id="loadOut">0 Н·м</output><input id="load" type="range" min="0" max="180" value="0"></label>
+        <div class="row"><button id="crank">Завести</button><button id="stop">Выключить</button></div>
+        <p id="ecuNote" class="muted"></p>
+      </div>
+    </section>
+    <section><div class="row"><h2>Форма карты</h2><span class="muted">крутите мышью</span></div><canvas id="surface" height="190" role="img" aria-label="Трёхмерный вид карты"></canvas></section>
+    <section id="cellInfo" class="cellInfo" aria-live="polite"></section>
+  </aside>
+</main>
+
+<main id="log" class="page" hidden>
+  <div class="tools"><button id="rec" class="primary">Начать запись</button><a id="csv" class="btn" download>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
+  <canvas id="chart" role="img" aria-label="Графики журнала"></canvas>
+</main>
+
+<main id="diag" class="page" hidden>
+  <div class="tools"><button id="check" class="primary">Проверить ЭБУ</button><button id="clearDtc">Стереть ошибки</button><span id="diagInfo" class="muted"></span></div>
+  <div class="diagGrid"><section><h2>Ошибки</h2><div id="dtc"></div></section><section><h2>Показания из ЭБУ</h2><table id="live"></table></section></div>
+  <details><summary>Все 34 функции DME31</summary><table id="jobs"></table></details>
+</main>
+
+<footer id="gauges" aria-label="Приборы"></footer>
+<div id="toast" role="status"></div>
+<script src="/app.js"></script>
+</body></html>

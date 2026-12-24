@@ -1,0 +1,45 @@
+// End-to-end: the real UI, the real server and the real 7951 on the emulated CPU. No mocks.
+const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('child_process'),assert=require('assert'),path=require('path'),fs=require('fs')
+const shots=process.env.SHOTS
+;(async()=>{
+ const dll=path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll')
+ const srv=spawn('dotnet',[dll]);const url=await new Promise((ok,no)=>{srv.stdout.once('data',d=>ok(String(d).trim()));srv.stderr.once('data',d=>no(Error(d)))})
+ const b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[]
+ p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>m.type()==='error'&&errors.push(m.text()))
+ const ok=n=>console.log('PASS',n),wait=ms=>p.waitForTimeout(ms),shot=n=>shots&&p.screenshot({path:path.join(shots,n+'.png')})
+ const gauge=i=>p.locator('.g b').nth(i).textContent().then(Number)
+ const slide=(id,v)=>p.evaluate(([i,v])=>{const e=document.getElementById(i);e.value=v;e.dispatchEvent(new Event('input'))},[id,v])
+ const cell=(r,c)=>p.locator(`#grid td[data-r="${r}"][data-c="${c}"]`)
+ try{
+  await p.goto(url);await p.waitForSelector('#grid td')
+  // security: no key, foreign origin
+  assert.equal((await fetch(url+'/api/state')).status,403);ok('API refuses calls without the key')
+  // offline edit, undo, redo
+  const t0=await cell(3,4).textContent();await cell(3,4).click();await p.keyboard.press('+');await p.keyboard.press('+');await p.keyboard.press('+');await wait(250)
+  const t1=await cell(3,4).textContent();assert.notEqual(t0,t1);await p.keyboard.press('Control+z');await p.keyboard.press('Control+z');await p.keyboard.press('Control+z');await wait(250);assert.equal(await cell(3,4).textContent(),t0);ok('edit and undo without an engine')
+  // every table opens and matches its size
+  const n=await p.evaluate(()=>{let n=0;for(const m of maps){pick(m);if(document.querySelectorAll('#grid td').length!==m.rows*m.cols)throw Error('size '+m.id);if([...document.querySelectorAll('#grid td')].some(t=>!t.textContent||t.textContent.includes('NaN')))throw Error('text '+m.id);n++}return n});assert.equal(n,102);ok('all 102 tables open')
+  // engine
+  await p.evaluate(()=>pick(maps.find(m=>m.id===58)));await p.click('#start');await p.waitForFunction(()=>state.frame&&state.frame.rpm>600&&!state.frame.start,null,{timeout:15000});ok('7951 starts the engine')
+  await wait(3000);const idle=await gauge(0);assert(idle>650&&idle<1000,'idle '+idle);ok('idle '+idle+' rpm')
+  await slide('pedal',15);await slide('load',50);await wait(9000);const ign0=await gauge(3),rpm0=await gauge(0);await shot('ignition')
+  assert.equal(await p.evaluate(()=>state.frame.ecuRpm>0&&Math.abs(state.frame.ecuRpm-state.frame.rpm)<80),true);ok('ECU and engine agree on speed')
+  // edit whole spark table by 4 units = 3 degrees, on the running ECU
+  await p.focus('#gridWrap');await p.keyboard.press('Control+a');for(let i=0;i<4;i++)await p.keyboard.press('+');await wait(5000)
+  const d=await gauge(3)-ign0;assert(Math.abs(d-3)<1.6,'spark moved '+d);ok(`spark table +3.0° moved the engine by ${d.toFixed(2)}° (${rpm0} -> ${await gauge(0)} rpm)`)
+  await shot('edited');for(let i=0;i<4;i++)await p.click('#undo');await wait(600);assert.equal(await p.locator('#fileEdits').textContent(),'');ok('undo restores the ECU')
+  // log
+  await p.click('[data-page=log]');await p.click('#rec');await wait(2500);await slide('pedal',60);await wait(2500);await slide('pedal',0);await slide('load',0);await wait(5000);await p.click('#rec');await wait(500);await shot('log')
+  const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#csv')]);const csv=fs.readFileSync(await dl.path(),'utf8').trim().split('\n');assert(csv.length>100);assert(csv[0].includes('VIRTUAL_7951'));ok('CSV with '+(csv.length-2)+' frames')
+  // diagnostics on the same running ECU
+  await p.waitForFunction(()=>state.frame.rpm<1500);await p.click('[data-page=diag]');await p.click('#check');await p.waitForFunction(()=>diagInfo.textContent!=='Опрашиваю ЭБУ…'&&diagInfo.textContent!=='',null,{timeout:90000});assert.equal(await p.locator('#diagInfo').textContent(),'Готово.')
+  const rows=await p.locator('#live tr').allTextContents();assert.equal(rows.length,9);assert(rows.every(r=>!r.includes('нет ответа')),rows.join('|'));ok('diagnostics: '+rows.slice(0,4).join(', '));await shot('diag')
+  // save: checksum
+  const [bin]=await Promise.all([p.waitForEvent('download'),p.click('#save')]);const f=fs.readFileSync(await bin.path());let sum=0;for(let i=0x6A00;i<0x799C;i++)sum+=f[i];assert.equal(f.length,32768);assert.equal(f.readUInt16BE(0x799C),sum&0xffff);assert(f.equals(fs.readFileSync(path.join(__dirname,'../../../firmware/7951/7951.bin'))));ok('unchanged project saves the exact stock image')
+  await p.click('[data-page=tune]');await p.click('#stop');await p.waitForFunction(()=>state.source==='none');assert.equal(await p.locator('.g b').first().textContent(),'—');ok('stop clears every reading')
+  await p.setInputFiles('#openFile',{name:'bad.bin',mimeType:'application/octet-stream',buffer:Buffer.alloc(32768)});await wait(300);assert((await p.locator('#toast').textContent()).includes('не прошивка 7951'));ok('foreign image is refused')
+  await p.click('#theme');await wait(200);await shot('light');await p.setViewportSize({width:1100,height:680});await wait(300);await shot('small')
+  assert.deepEqual(errors.filter(e=>!e.includes('400')),[]);ok('no page errors')
+ }finally{await b.close();srv.kill()}
+process.exit(0)
+})().catch(e=>{console.error('FAIL',e);process.exit(1)})

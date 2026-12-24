@@ -1,0 +1,54 @@
+name: Motronic Studio (app)
+on:
+  push:
+    branches: [feat/studio-app]
+    paths: ['studio/app/**', 'tools/worker12/**', 'firmware/7951/**', '.github/workflows/motronic-app.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Build the virtual ECU and run its self-test on the stock 7951
+        run: |
+          g++ -O2 -std=c++17 -static -o tools/worker12/worker.exe tools/worker12/worker_12mhz_coupled_m50.cpp
+          if ($LASTEXITCODE) { exit 1 }
+          $out = & tools/worker12/worker.exe --selftest --rom firmware/7951/7951.bin --mask firmware/7951/mask.bin
+          $out | Select-Object -Last 3
+          if ($out[-1] -ne 'COUPLED_SELFTEST_PASS') { exit 1 }
+      - name: End-to-end UI test on the real firmware (Edge)
+        run: |
+          $worker = (Resolve-Path tools/worker12/worker.exe).Path
+          dotnet build studio/app/Headless -c Release -p:WorkerPath=$worker
+          if ($LASTEXITCODE) { exit 1 }
+          npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
+          $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
+          $env:BROWSER_CHANNEL = 'msedge'
+          node studio/app/tests/ui.cjs
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Publish one EXE
+        run: |
+          $worker = (Resolve-Path tools/worker12/worker.exe).Path
+          dotnet publish studio/app/Desktop -c Release -r win-x64 --self-contained true -p:WorkerPath=$worker -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem out | Format-Table Name, Length
+      - name: Run that EXE - window, engine, edit, screenshot
+        run: |
+          $p = Start-Process out/MotronicStudio.exe -ArgumentList "--smoke=$env:RUNNER_TEMP\smoke" -PassThru
+          if (-not $p.WaitForExit(150000)) { $p.Kill($true); Write-Host 'timeout' }
+          Get-ChildItem $env:RUNNER_TEMP/smoke -ErrorAction SilentlyContinue | Format-Table Name, Length
+          if (Test-Path $env:RUNNER_TEMP/smoke/error.txt) { Get-Content $env:RUNNER_TEMP/smoke/error.txt }
+          if (-not (Test-Path $env:RUNNER_TEMP/smoke/ok.txt)) { exit 1 }
+          Get-Content $env:RUNNER_TEMP/smoke/ok.txt
+          "commit=$env:GITHUB_SHA`nsha256=$((Get-FileHash out/MotronicStudio.exe).Hash.ToLower())" | Set-Content out/BUILD_INFO.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: MotronicStudio-smoke, path: '${{ runner.temp }}/smoke', if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: MotronicStudio-win-x64, path: out, if-no-files-found: error }

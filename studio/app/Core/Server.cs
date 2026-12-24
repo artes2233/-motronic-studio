@@ -1,0 +1,98 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace MotronicApp;
+
+/// <summary>Loopback-only server for the window. Every API call needs the per-run key and our own origin.</summary>
+public sealed class Server : IAsyncDisposable
+{
+    public sealed record WriteBody(int Addr, string Expected, string Next);
+    public sealed record ControlBody(string What, double Value);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
+    private readonly WebApplication _app;
+    private readonly Session _session = new();
+    private readonly string _key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+    public string Url { get; private set; } = "";
+
+    public Server(int port = 0)
+    {
+        var b = WebApplication.CreateSlimBuilder();
+        b.Logging.ClearProviders();
+        b.WebHost.UseUrls("http://127.0.0.1:" + port);
+        _app = b.Build();
+        _app.Use(Guard);
+        _app.MapGet("/", (HttpContext c) =>
+        {
+            c.Response.Headers.CacheControl = "no-store";
+            c.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
+            return Results.Content(Encoding.UTF8.GetString(Res.Bytes("ui/index.html")).Replace("%KEY%", _key), "text/html; charset=utf-8");
+        });
+        _app.MapGet("/app.js", () => Results.Bytes(Res.Bytes("ui/app.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/style.css", () => Results.Bytes(Res.Bytes("ui/style.css"), "text/css; charset=utf-8"));
+        _app.MapGet("/api/catalog", () => Results.Bytes(Res.Bytes("maps.json"), "application/json"));
+        _app.MapGet("/api/cal", () => Ok(_session.Cal()));
+        _app.MapGet("/api/state", () => Ok(_session.State()));
+        _app.MapGet("/api/log", () => Ok(_session.Log()));
+        _app.MapGet("/api/log.csv", () => Results.File(Encoding.UTF8.GetBytes(_session.Csv()), "text/csv", $"motronic_{DateTime.Now:yyyyMMdd_HHmm}.csv"));
+        _app.MapGet("/api/save", () => { var (d, n) = _session.Export(); return Results.File(d, "application/octet-stream", n + "_edit.bin"); });
+        _app.MapPost("/api/ecu/start", (double coolant) => { _session.StartVirtual(coolant); return Ok(_session.State()); });
+        _app.MapPost("/api/ecu/stop", () => { _session.StopVirtual(); return Ok(_session.State()); });
+        _app.MapPost("/api/control", (ControlBody x) => { _session.Control(x.What, x.Value); return Ok(_session.State()); });
+        _app.MapPost("/api/write", (WriteBody x) => Ok(_session.Write(x.Addr, Convert.FromHexString(x.Expected), Convert.FromHexString(x.Next))));
+        _app.MapPost("/api/undo", () => Ok(_session.Undo()));
+        _app.MapPost("/api/redo", () => Ok(_session.Redo()));
+        _app.MapPost("/api/record", (bool on) => { _session.Record(on); return Ok(_session.State()); });
+        _app.MapPost("/api/job/{id:int}", (int id) => Ok(_session.Job(id)));
+        _app.MapPost("/api/open", async (HttpRequest r, string name) =>
+        {
+            using var m = new MemoryStream();
+            var chunk = new byte[16384];
+            for (int n; (n = await r.Body.ReadAsync(chunk)) > 0;)
+            {
+                m.Write(chunk, 0, n);
+                if (m.Length > 2 * Firmware.Size) throw new InvalidOperationException("Файл слишком большой для прошивки 7951.");
+            }
+            return Ok(_session.Open(m.ToArray(), name));
+        });
+    }
+
+    private static IResult Ok(object o) => Results.Json(o, Json);
+
+    private async Task Guard(HttpContext c, RequestDelegate next)
+    {
+        string host = c.Request.Host.Value ?? "";
+        bool ok = Url.Length > 0 && "http://" + host == Url;
+        if (ok && c.Request.Path.StartsWithSegments("/api"))
+        {
+            string key = c.Request.Headers["X-Key"].FirstOrDefault() ?? c.Request.Query["k"].FirstOrDefault() ?? "";
+            ok = CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(key), Encoding.ASCII.GetBytes(_key));
+            string? origin = c.Request.Headers.Origin.FirstOrDefault();
+            if (origin != null && origin != Url) ok = false;
+        }
+        if (!ok) { c.Response.StatusCode = 403; return; }
+        try { await next(c); }
+        catch (Exception e) when (!c.Response.HasStarted)
+        {
+            c.Response.StatusCode = 400;
+            await c.Response.WriteAsJsonAsync(new { error = e is InvalidOperationException or IOException ? e.Message : "Ошибка: " + e.Message });
+        }
+    }
+
+    public async Task StartAsync()
+    {
+        await _app.StartAsync();
+        Url = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+    }
+
+    public async ValueTask DisposeAsync() { _session.Dispose(); await _app.StopAsync(); await _app.DisposeAsync(); }
+}
