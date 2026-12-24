@@ -303,6 +303,19 @@ internal static class Program
                 pedalCalls == 0 && brakeCalls == 0 && coolantCalls == 0 && ambientCalls == 0,
                 "graph controls do not acquire or advance the local model");
             Check(Find<TextBlock>(view, "RpmText").Text == "800", "current MODEL RPM");
+            var rpmNeedle = Find<System.Windows.Shapes.Line>(view, "ModelRpmNeedle");
+            var ectNeedle = Find<System.Windows.Shapes.Line>(view, "ModelCoolantNeedle");
+            Check(rpmNeedle.Visibility == Visibility.Visible && Eq(rpmNeedle.X2, 46 + 30 * Math.Sin(-108 * Math.PI / 180)) &&
+                Eq(rpmNeedle.Y2, 46 - 30 * Math.Cos(-108 * Math.PI / 180)) &&
+                ectNeedle.Visibility == Visibility.Visible, "needles follow the accepted MODEL sample");
+            view.ApplySnapshot(sample with { Frame = Frame(0, 9000) with { EctC = double.NaN } }, trend);
+            Check(rpmNeedle.Visibility == Visibility.Collapsed && ectNeedle.Visibility == Visibility.Collapsed &&
+                Find<TextBlock>(view, "RpmText").Text == "9000" && Find<TextBlock>(view, "CoolantText").Text == "—",
+                "out-of-scale and unknown inputs do not peg either gauge or clamp numeric values");
+            view.ApplySnapshot(sample with { Frame = Frame(0, 0) }, trend);
+            Check(rpmNeedle.Visibility == Visibility.Visible && rpmNeedle.X2 < 46 && rpmNeedle.Y2 > 46,
+                "a true zero RPM has a needle distinct from an absent sample");
+            view.ApplySnapshot(sample, trend);
             var activeNames = new[] { "LoadText", "AfrText", "TargetAfrText", "SparkText" };
             Check(activeNames.All(n => Find<TextBlock>(view, n).Text != "—"), "valid local combustion values displayed");
             // Same finite nominal payload, unavailable observation; preserve RPM/coolant.
@@ -457,6 +470,7 @@ internal static class Program
             view.ApplySnapshot(sample with { IsModelSource = false }, trend);
             Check(!panel.IsEnabled && Find<TextBlock>(view, "RpmText").Text == "—", "unavailable source clears MODEL display");
             Check(Find<TextBlock>(view, "CoolantText").Text == "—", "unavailable coolant cleared");
+            Check(rpmNeedle.Visibility == Visibility.Collapsed && ectNeedle.Visibility == Visibility.Collapsed, "source loss clears both needles");
             Check(Find<TextBlock>(view, "ResetCoolantValueText").Text == "—" &&
                   Find<TextBlock>(view, "ResetAmbientValueText").Text == "—" &&
                   !resetCoolant.IsEnabled && !resetAmbient.IsEnabled && !starterButton.IsEnabled,
@@ -554,6 +568,26 @@ internal static class Program
             var stoppedForLog=Frame(.2, 320) with { ModelCombustionValuesValid=false, LoadMs=77, Afr=40, TargetAfr=55, IgnDeg=88 };
             var phaseLog=new[]{Frame(0, 800),stoppedForLog,Frame(.4, 900)};
             chart.UpdateFrames(phaseLog,1,Array.Empty<TelemetryFrame>(),LogViewOrigin.CurrentModel);
+            // Render the real control offscreen; outlined dots are exact cursor
+            // samples, distinct from the filled line-start dots. No hardware.
+            int RenderCursorDots(IReadOnlyList<TelemetryFrame> samples,int cursor)
+            {
+                // Use a separate unparented control so its dimensions do not
+                // depend on the UI-test window/monitor.
+                var probe = new LogViewerControl();
+                probe.UpdateFrames(samples, cursor, Array.Empty<TelemetryFrame>(), LogViewOrigin.CurrentModel);
+                probe.Measure(new Size(720,320)); probe.Arrange(new Rect(0,0,720,320));
+                var visual=new DrawingVisual();
+                using(var draw=visual.RenderOpen())
+                    typeof(LogViewerControl).GetMethod("OnRender",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(probe,new object[]{draw});
+                int Count(Drawing node) => node is DrawingGroup group ? group.Children.Sum(Count) :
+                    node is GeometryDrawing gd && gd.Pen!=null && gd.Geometry is EllipseGeometry eg &&
+                    eg.RadiusX==3&&eg.RadiusY==3 ? 1 : 0;
+                return Count(visual.Drawing);
+            }
+            Check(RenderCursorDots(Array.Empty<TelemetryFrame>(),-1)==0,"empty chart has no invented cursor dots");
+            Check(RenderCursorDots(phaseLog,1)==1,"stopped frame: only confirmed RPM cursor dot");
+            Check(RenderCursorDots(phaseLog,0)==5,"five real observations produce five cursor dots");
             var byPhase=chart.AnalyzeModelA();
             Check(byPhase.SampleCount==3 && Enumerable.Range(1,4).All(j=>byPhase.Channels[j].ValidCount==2)
                 && byPhase.Channels[0].ValidCount==3 && Enumerable.Range(5,3).All(j=>byPhase.Channels[j].ValidCount==3)

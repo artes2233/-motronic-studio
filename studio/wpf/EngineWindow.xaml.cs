@@ -41,6 +41,20 @@ public partial class EngineWindow : Window
     private static string Format(double? value, string format, string unit = "") =>
         value is double n && double.IsFinite(n) ? n.ToString(format, CultureInfo.CurrentCulture) + unit : "—";
 
+    // These are display limits, not ECU limits. Missing / outside-scale is never shown as zero.
+    private static void SetModelNeedle(System.Windows.Shapes.Line needle, double? value, double min, double max)
+    {
+        if (value is not double n || !double.IsFinite(n) || n < min || n > max)
+        {
+            needle.Visibility = Visibility.Collapsed;
+            return;
+        }
+        double radians = (-135 + 270 * (n - min) / (max - min)) * Math.PI / 180;
+        needle.X2 = 46 + 30 * Math.Sin(radians);
+        needle.Y2 = 46 - 30 * Math.Cos(radians);
+        needle.Visibility = Visibility.Visible;
+    }
+
     private static string PhaseCaption(EngineCockpitObservation? observation) => observation?.Phase switch
     {
         EngineCockpitPhase.Stopped => "двигатель остановлен",
@@ -85,6 +99,8 @@ public partial class EngineWindow : Window
             EngineStateText.ToolTip = "Фаза последнего завершённого шага MODEL; переключатели показывают текущие команды.";
             FrameTimeText.Text = frame is TelemetryFrame t ? "Время модели: " + Format(t.ModelTimeSeconds, "0.000", " с") : "";
             RpmText.Text = Format(frame?.Rpm, "0");
+            SetModelNeedle(ModelRpmNeedle, frame?.Rpm, 0, 8000);
+            SetModelNeedle(ModelCoolantNeedle, frame?.EctC, -40, 140);
             IdleTargetText.Text = "Цель ХХ PLANT_ONLY: " + Format(observed?.IdleTargetRpm, "0", " об/мин");
             IdleControlText.Text = observed is null ? "Регулятор ХХ: —" :
                 "Регулятор ХХ: " + (observed.IdleControlActive ? "активен" : "неактивен") +

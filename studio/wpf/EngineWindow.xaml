@@ -27,6 +27,12 @@
             <Setter Property="FontFamily" Value="{StaticResource NumericFace}"/>
             <Setter Property="Foreground" Value="{StaticResource AmberBrush}"/>
         </Style>
+        <!-- Printed dial face only. Each needle is hidden until an accepted MODEL frame exists. -->
+        <Style x:Key="EngineDialFace" TargetType="Path">
+            <Setter Property="Stroke" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="StrokeThickness" Value="2"/>
+            <Setter Property="Data" Value="M20,72 A36.8,36.8 0 1 1 72,72 M20,72 L25,67 M9,46 L16,46 M20,20 L25,25 M46,9 L46,16 M72,20 L67,25 M83,46 L76,46 M72,72 L67,67"/>
+        </Style>
     </Window.Resources>
     <DockPanel Margin="14">
         <Border DockPanel.Dock="Top" Background="{StaticResource TitleBandBrush}" BorderBrush="{StaticResource AccentDeepBrush}" BorderThickness="0,3,0,1" CornerRadius="5" Padding="14,10" Margin="0,0,0,10">
@@ -44,6 +50,8 @@
                         <TextBlock x:Name="FrameTimeText" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,0"/>
                     </StackPanel>
                 </Border>
+            </Grid>
+        </Border>
         <Border DockPanel.Dock="Top" Background="#05070A" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -78,8 +86,6 @@
                 </Border>
             </Grid>
         </Border>
-            </Grid>
-        </Border>
         <ScrollViewer x:Name="EngineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="278"/></Grid.ColumnDefinitions>
@@ -97,14 +103,36 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="ОБОРОТЫ · PLANT_ONLY" Foreground="{StaticResource InstrumentMutedBrush}" FontWeight="SemiBold" FontSize="12"/>
-                                <TextBlock x:Name="RpmText" Text="—" FontFamily="{StaticResource NumericFace}" FontSize="52" FontWeight="Bold" Foreground="White"/>
+                                <DockPanel LastChildFill="True" ToolTip="Диапазон индикатора: 0–8000 об/мин; за границами шкалы стрелка скрыта, число не ограничивается.">
+                                    <Grid DockPanel.Dock="Left" Width="92" Height="92" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <Canvas Width="92" Height="92" Background="Transparent" IsHitTestVisible="False">
+                                            <Ellipse Width="90" Height="90" Canvas.Left="1" Canvas.Top="1" Fill="{StaticResource PanelBrush}" Stroke="{StaticResource BorderBrush}"/>
+                                            <Path Style="{StaticResource EngineDialFace}"/>
+                                            <Line x:Name="ModelRpmNeedle" X1="46" Y1="46" X2="46" Y2="16" Stroke="{StaticResource AmberBrush}" StrokeThickness="3.5" StrokeEndLineCap="Round" Visibility="Collapsed"/>
+                                            <Ellipse Canvas.Left="43" Canvas.Top="43" Width="6" Height="6" Fill="{StaticResource MutedBrush}"/>
+                                            <TextBlock Canvas.Top="67" Width="92" TextAlignment="Center" Text="0–8000" FontSize="9" Foreground="{StaticResource TextBrush}"/>
+                                        </Canvas>
+                                    </Grid>
+                                    <TextBlock x:Name="RpmText" Text="—" FontFamily="{StaticResource NumericFace}" FontSize="36" VerticalAlignment="Center" FontWeight="Bold" Foreground="White"/>
+                                </DockPanel>
                                 <TextBlock Text="об/мин · текущий расчёт" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="12" TextWrapping="Wrap"/>
                                 <TextBlock x:Name="IdleTargetText" Text="Цель ХХ PLANT_ONLY: —" Foreground="White" FontFamily="{StaticResource NumericFace}" FontSize="13" TextWrapping="Wrap" Margin="0,5,0,0"/>
                                 <TextBlock x:Name="IdleControlText" Text="Регулятор ХХ: —" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="11" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,0,4,0">
                                 <TextBlock Text="ОХЛАЖДЕНИЕ" Foreground="{StaticResource InstrumentMutedBrush}" FontWeight="SemiBold" FontSize="12"/>
-                                <TextBlock x:Name="CoolantText" Text="—" Foreground="White" FontFamily="{StaticResource NumericFace}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,2"/>
+                                <DockPanel LastChildFill="True" ToolTip="Диапазон индикатора: −40…140 °C; за границами шкалы стрелка скрыта, число не ограничивается.">
+                                    <Grid DockPanel.Dock="Left" Width="92" Height="92" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <Canvas Width="92" Height="92" Background="Transparent" IsHitTestVisible="False">
+                                            <Ellipse Width="90" Height="90" Canvas.Left="1" Canvas.Top="1" Fill="{StaticResource PanelBrush}" Stroke="{StaticResource BorderBrush}"/>
+                                            <Path Style="{StaticResource EngineDialFace}"/>
+                                            <Line x:Name="ModelCoolantNeedle" X1="46" Y1="46" X2="46" Y2="16" Stroke="{StaticResource AmberBrush}" StrokeThickness="3.5" StrokeEndLineCap="Round" Visibility="Collapsed"/>
+                                            <Ellipse Canvas.Left="43" Canvas.Top="43" Width="6" Height="6" Fill="{StaticResource MutedBrush}"/>
+                                            <TextBlock Canvas.Top="67" Width="92" TextAlignment="Center" Text="−40…140" FontSize="9" Foreground="{StaticResource TextBrush}"/>
+                                        </Canvas>
+                                    </Grid>
+                                    <TextBlock x:Name="CoolantText" Text="—" Foreground="White" FontFamily="{StaticResource NumericFace}" FontSize="23" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,4,0,2"/>
+                                </DockPanel>
                                 <TextBlock x:Name="FanText" Text="Вентилятор —" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="12"/>
                                 <TextBlock x:Name="ThermostatText" Text="Термостат —" Foreground="{StaticResource InstrumentMutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
                             </StackPanel>

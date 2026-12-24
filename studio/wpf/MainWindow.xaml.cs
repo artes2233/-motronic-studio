@@ -694,9 +694,11 @@ public partial class MainWindow : Window
 
     private string DisplayMapCellText(double value, double stock)
     {
+        if (!double.IsFinite(value)) return "—";
         if (_displayMode != "delta")
             return value.ToString($"F{_activeMap.Decimals}", CultureInfo.InvariantCulture);
-        return CalibrationMap.FormatLocalDelta(value, stock, _activeMap.Decimals);
+        return double.IsFinite(stock) && double.IsFinite(value - stock)
+            ? CalibrationMap.FormatLocalDelta(value, stock, _activeMap.Decimals) : "—";
     }
 
     private void RenderTable(bool revealActiveCell = false)
@@ -760,14 +762,21 @@ public partial class MainWindow : Window
             CalTableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
         }
 
-        double min = double.MaxValue, max = double.MinValue;
-        for (int r = 0; r < rows; r++)
-            for (int c = 0; c < cols; c++)
-            {
-                min = Math.Min(min, _activeMap.Values[r, c]);
-                max = Math.Max(max, _activeMap.Values[r, c]);
-            }
-        double span = Math.Max(0.001, max - min);
+        // Heat scale belongs to this local table only. A gap must not poison
+        // its neighbours, and a constant table has no hot/cold extrema.
+        double min = double.PositiveInfinity, max = double.NegativeInfinity;
+        foreach (double value in _activeMap.Values)
+        {
+            if (!double.IsFinite(value)) continue;
+            min = Math.Min(min, value);
+            max = Math.Max(max, value);
+        }
+        string legend = _displayMode == "delta"
+            ? "Δ: серый = без изменений, янтарный = рост, синий = снижение, — = нет данных"
+            : !double.IsFinite(min) ? "Нет конечных значений; — = нет данных"
+            : min == max ? "Все доступные значения равны; цвет нейтральный"
+            : $"Синий: {min.ToString("G6", CultureInfo.InvariantCulture)} (мин.) · красный: {max.ToString("G6", CultureInfo.InvariantCulture)} (макс.)";
+        MapValueOverview.Text += $" · {legend}";
 
         AddHeaderCell(0, 0, _activeMap.Is1D ? _activeMap.XLabel : "Y/X");
         for (int c = 0; c < cols; c++) AddHeaderCell(0, c + 1, xAxis.LabelAt(c));
@@ -784,11 +793,20 @@ public partial class MainWindow : Window
                 double val = _activeMap.Values[r, c];
                 double d = val - _activeMap.Stock[r, c];
                 string text = DisplayMapCellText(val, _activeMap.Stock[r, c]);
-                Color bg = Surface3DControl.HeatColor((val - min) / span);
-
-                if (_displayMode == "delta")
-                {
+                Color bg = Color.FromRgb(39, 45, 53); // missing, never a low value
+                if (text != "—" && _displayMode == "delta")
                     bg = !_activeMap.IsCellModified(r, c) ? Color.FromRgb(21, 28, 37) : d > 0 ? Color.FromRgb(145, 92, 18) : Color.FromRgb(28, 98, 138);
+                else if (double.IsFinite(val) && _displayMode != "delta")
+                {
+                    if (max == min)
+                        bg = Color.FromRgb(52, 65, 78); // no range: deliberately neutral
+                    else
+                    {
+                        double span = max - min;
+                        double t = double.IsFinite(span) ? (val - min) / span
+                            : (val * 0.5 - min * 0.5) / (max * 0.5 - min * 0.5);
+                        bg = Surface3DControl.HeatColor(t);
+                    }
                 }
 
                 bool sel = r >= r0 && r <= r1 && c >= c0 && c <= c1;
@@ -797,7 +815,8 @@ public partial class MainWindow : Window
 
                 var border = new Border
                 {
-                    ToolTip = text,
+                    ToolTip = _activeMap.Is1D ? $"{xCaption}: {xAxis.LabelAt(c)} · {text}"
+                        : $"{xCaption}: {xAxis.LabelAt(c)} · {yCaption}: {yAxis.LabelAt(r)} · {text}",
                     Background = new SolidColorBrush(bg),
                     BorderBrush = act ? Brushes.White : sel ? (Brush)FindResource("AmberBrush") : new SolidColorBrush(Color.FromRgb(15, 20, 28)),
                     BorderThickness = act || sel ? new Thickness(2) : new Thickness(0.5),

@@ -414,7 +414,8 @@ public sealed class LogViewerControl : FrameworkElement
         if(w<PadL+PadR+20||h<80)return;
         var selected=Enumerable.Range(0,Signals.Length).Where(i=>_visible[i]).ToArray();
         void Text(string value,double x,double y,Brush brush,double size=10){var f=new FormattedText(value,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface("Consolas"),size,brush,VisualTreeHelper.GetDpi(this).PixelsPerDip);dc.DrawText(f,new Point(x,y));}
-        if(Primary.Count==0||selected.Length==0){Text("Нет кадров или каналов",10,10,Brushes.SlateGray);return;}
+        if(selected.Length==0){Text("Каналы скрыты. Выберите дорожку в списке сигналов.",10,10,Brushes.SlateGray);return;}
+        bool hasFrames=Primary.Count!=0;
         var view=Viewport();double pw=w-PadL-PadR,ph=h-PadT-PadB,laneH=ph/selected.Length;
         double X(double t)=>PadL+(t-view.From)/(view.To-view.From)*pw;
         var range=SelectedElapsed();
@@ -434,7 +435,7 @@ public sealed class LogViewerControl : FrameworkElement
             Scan(_frames,aSpan);Scan(_compareFrames,bSpan);
             dc.DrawLine(gridPen,new Point(PadL,top),new Point(w-PadR,top));dc.DrawLine(gridPen,new Point(PadL,bottom),new Point(w-PadR,bottom));
             if(laneH>=11)Text(s.Label,4,top+1,new SolidColorBrush(s.Color),9);
-            if(!double.IsFinite(min)){if(laneH>=24)Text("—",4,top+12,Brushes.SlateGray);continue;}
+            if(!double.IsFinite(min)){if(laneH>=18)Text(hasFrames?"Нет значения":"Нет кадров",PadL+8,top+2,Brushes.SlateGray,9);continue;}
             if(laneH>=24)Text($"{min:G4} … {max:G4}",4,top+12,Brushes.SlateGray,9);
             double scale=Math.Max(1,Math.Max(Math.Abs(min),Math.Abs(max))),span=max/scale-min/scale;
             double Y(double v)=>top+Math.Max(0,laneH-4)*(span==0?0.5:1-(v/scale-min/scale)/span)+Math.Min(2,laneH/2);
@@ -474,7 +475,22 @@ public sealed class LogViewerControl : FrameworkElement
             // cursor, analysis range or imported/recorded frame collections.
             var laneClip=new RectangleGeometry(new Rect(PadL,top,pw,laneH));
             dc.PushClip(laneClip);
-            try{Draw(_frames,false,aSpan);Draw(_compareFrames,true,bSpan);}
+            try
+            {
+                Draw(_frames,false,aSpan);Draw(_compareFrames,true,bSpan);
+                // Only a finite observation from the leading series' actual cursor frame.
+                // Never guess a mixture value from a missing observation or another series.
+                int i=ActiveCursorIndex;
+                if(i>=0)
+                {
+                    double t=CursorElapsed,v=s.Select(Primary[i]);
+                    if(t>=view.From&&t<=view.To&&double.IsFinite(v))
+                    {
+                        var ink=new SolidColorBrush(PrimaryIsB?Color.FromRgb(251,113,133):s.Color);
+                        dc.DrawEllipse(Brushes.Black,new Pen(ink,1.5),new Point(X(t),Y(v)),3,3);
+                    }
+                }
+            }
             finally{dc.Pop();}
         }
         // Mark only the leading actual series, matching event navigation.
@@ -498,6 +514,8 @@ public sealed class LogViewerControl : FrameworkElement
                 dc.DrawLine(dropPen,new Point(px,PadT),new Point(px,PadT+Math.Min(14,ph)));
             }
         }
+        Text("λ: нет канала",4,h-PadB+3,Brushes.SlateGray,9);
+        if(!hasFrames)return; // no invented time scale for an empty session
         for(int i=0;i<=4;i++){double t=view.From+(view.To-view.From)*i/4,x=X(t);Text($"{t:F1}с",Math.Clamp(x-15,0,Math.Max(0,w-50)),h-PadB+3,Brushes.SlateGray);}
         if(ActiveCursorIndex>=0&&CursorElapsed>=view.From&&CursorElapsed<=view.To){double cx=X(CursorElapsed);dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(145,255,255,255)),1),new Point(cx,PadT),new Point(cx,h-PadB));}
     }
