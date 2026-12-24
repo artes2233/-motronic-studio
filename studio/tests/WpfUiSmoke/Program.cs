@@ -822,8 +822,11 @@ internal static class Program
             Check(Find<TextBlock>(w, "DtcStatusText").Text.Contains("UNAVAILABLE"), "no diagnostic result is fabricated by isolated view");
             Check(Find<TextBlock>(w, "ModeReadOnlyStatusText").Text == "Активный режим: UNKNOWN · UNAVAILABLE", "passive mode status cannot assert a connection");
             var localCorrections = Find<DataGrid>(w, "AtRowsGrid");
-            Check(localCorrections.IsReadOnly && !localCorrections.CanUserAddRows && localCorrections.Items.Count == 0 && localCorrections.Columns.Count == 4,
-                  "isolated local corrections table remains empty and read only");
+            Check(localCorrections.IsReadOnly && !localCorrections.CanUserAddRows && !localCorrections.CanUserDeleteRows &&
+                  localCorrections.Items.Count == 0 && localCorrections.Columns.Count == 6 &&
+                  localCorrections.Columns.Cast<DataGridTextColumn>().Select(c => ((System.Windows.Data.Binding)c.Binding).Path.Path)
+                      .SequenceEqual(new[] { "Cell", "Hits", "QualityText", "AfrText", "BeforeText", "AfterText" }),
+                  "isolated local corrections table remains empty and read only with the six evidence columns");
             Check(!Find<Button>(w, "RollbackLocalDraftBtn").IsEnabled &&
                   Find<TextBlock>(w, "DiffLocalEmptyText").Text.Contains("локальном черновике"),
                   "local rollback is not enabled without actual draft differences");
