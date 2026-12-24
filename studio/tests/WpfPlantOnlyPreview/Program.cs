@@ -102,6 +102,9 @@ internal static class Program
                 if(i==165)
                 {
                     Check(plant.Running && Label("SparkText")!="—","ignition must be measured by active model on this step");
+                    Check(Label("TorqueText") != "—" && Label("AfrText") != "—" &&
+                          ((System.Windows.Shapes.Line)engine.FindName("ModelAfrNeedle")).Visibility == Visibility.Visible,
+                          "cockpit needles must be backed by the active plant sample");
                     Capture((FrameworkElement)engine.Content,"Двигатель · педаль 35% / нагрузка 25 Н·м",Path.Combine(dst.FullName,"01-engine-loaded.png"),1240,780);
                     power.Present(true,"");
                     Capture((FrameworkElement)power.Content,"Мощность · по результирующему моменту модели",Path.Combine(dst.FullName,"02-model-power.png"),1000,650);

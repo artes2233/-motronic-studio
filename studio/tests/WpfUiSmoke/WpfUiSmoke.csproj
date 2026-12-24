@@ -13,6 +13,13 @@
     <Compile Include="../../wpf/LocalDraftBackup.cs" Link="LocalDraftBackup.cs" />
     <Compile Include="../../wpf/Models/ReferenceCatalog.cs" Link="ReferenceCatalog.cs" />
     <Compile Include="../../wpf/Models/CalibrationMap.cs" Link="CalibrationMap.cs" />
+    <!-- Exact local presentation classes only. No MainWindow, backend, serial port or data provider. -->
+    <Compile Include="../../wpf/InlineMapOverview.cs" Link="InlineMapOverview.cs" />
+    <Compile Include="../../wpf/Controls/Curve2DControl.cs" Link="Curve2DControl.cs" />
+    <Compile Include="../../wpf/Controls/Surface3DControl.cs" Link="Surface3DControl.cs" />
+    <Compile Include="../../wpf/Models/CurveAxisLayout.cs" Link="CurveAxisLayout.cs" />
+    <Compile Include="../../wpf/Models/SurfacePlotLayout.cs" Link="SurfacePlotLayout.cs" />
+    <Compile Include="../../wpf/Models/ModelMapTrailPresentation.cs" Link="ModelMapTrailPresentation.cs" />
     <Compile Include="../../wpf/Models/XdfBinaryLoader.cs" Link="XdfBinaryLoader.cs" />
     <None Include="../../../firmware/7951/7951.bin" Link="offline-stock/7951.bin" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../calibration/xdf/7951_B25_MAF_IDLE_INSPECT.xdf" Link="offline-stock/7951_B25_MAF_IDLE_INSPECT.xdf" CopyToOutputDirectory="PreserveNewest" />

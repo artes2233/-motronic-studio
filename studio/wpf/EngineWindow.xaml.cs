@@ -115,6 +115,7 @@ public partial class EngineWindow : Window
                 " · В цилиндры: " + Format(air?.CylinderKgPerS * 1000, "0.0", " г/с") +
                 " · Отток: " + Format(air?.VentKgPerS * 1000, "0.0", " г/с");
             ManifoldMassText.Text = "Масса воздуха: " + Format(air?.MassKg * 1000, "0.00", " г");
+            SetModelNeedle(ModelTorqueNeedle, observed?.NetShaftTorqueNm, -200, 320);
             TorqueText.Text = Format(observed?.NetShaftTorqueNm, "0.0", " Н·м");
             CombustionTorqueText.Text = Format(observed?.CombustionTorqueNm, "0.0", " Н·м");
             StarterTorqueText.Text = Format(observed?.StarterTorqueNm, "0.0", " Н·м");
@@ -124,6 +125,7 @@ public partial class EngineWindow : Window
             bool combustionValuesAvailable = frame is TelemetryFrame active && active.ModelCombustionValuesValid;
             LoadText.Text = Format(combustionValuesAvailable ? frame?.LoadMs : null, "0.00", " мс");
             IacText.Text = Format(frame is null ? null : s.IacvPct, "0.0", " %");
+            SetModelNeedle(ModelAfrNeedle, combustionValuesAvailable ? frame?.Afr : null, 7, 24);
             AfrText.Text = Format(combustionValuesAvailable ? frame?.Afr : null, "0.00");
             TargetAfrText.Text = Format(combustionValuesAvailable ? frame?.TargetAfr : null, "0.00");
             SparkText.Text = Format(combustionValuesAvailable ? frame?.IgnDeg : null, "0.0", " °");

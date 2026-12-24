@@ -223,6 +223,60 @@ public sealed class LogViewerControl : FrameworkElement
     internal string BClockLabel=>ClockOf(_compareFrames);
     internal bool TryGetCursor(out TelemetryFrame frame)
     {if(ActiveCursorIndex>=0){frame=Primary[ActiveCursorIndex];return true;}frame=default;return false;}
+    // Use the exact plot selectors so unavailable combustion fields stay unavailable.
+    internal string CursorReadout(int signal, string format)
+    {
+        if (signal < 0 || signal >= Signals.Length || !TryGetCursor(out var frame)) return "—";
+        double value = Signals[signal].Select(frame);
+        return double.IsFinite(value) ? value.ToString(format, CultureInfo.CurrentCulture) : "—";
+    }
+
+    // Read-only local map overview. Wide maps retain their endpoints; omitted cells
+    // are explicitly marked as sampled. No model tick, cursor inference or ECU I/O.
+    internal static DrawingBrush? MakeProjectPreview(double[,]? values, Func<double,Color> heatColor, out string caption)
+    {
+        int sourceRows = values?.GetLength(0) ?? 0, sourceCols = values?.GetLength(1) ?? 0;
+        if (values == null || sourceRows == 0 || sourceCols == 0)
+        { caption = "Нет выбранной карты"; return null; }
+        int rows = Math.Min(sourceRows, 16), cols = Math.Min(sourceCols, 48);
+        static int Index(int i, int count, int full) => count <= 1 ? 0 : (int)((long)i * (full - 1) / (count - 1));
+        double At(int r, int c) => values[Index(r, rows, sourceRows), Index(c, cols, sourceCols)];
+        double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
+        for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++)
+        {
+            double v = At(r, c);
+            if (double.IsFinite(v)) { lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+        }
+        bool sparse = rows != sourceRows || cols != sourceCols;
+        caption = $"{sourceCols}×{sourceRows} · " + (sparse ? $"выборка {cols}×{rows}" : "все ячейки");
+        if (!double.IsFinite(lo)) { caption += " · нет чисел в показанных узлах"; return null; }
+        caption += lo == hi ? $" · все показанные: {lo:G5}" : $" · {lo:G5} … {hi:G5}";
+        var group = new DrawingGroup();
+        using (var dc = group.Open())
+        {
+            dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, cols, rows));
+            for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++)
+            {
+                double v = At(r, c);
+                Color color = Color.FromRgb(45, 49, 55);
+                if (double.IsFinite(v))
+                {
+                    if (lo == hi) color = Color.FromRgb(86, 100, 110);
+                    else
+                    {
+                        double span = hi - lo;
+                        double t = double.IsFinite(span) ? (v - lo) / span
+                            : (0.5 * v - 0.5 * lo) / (0.5 * hi - 0.5 * lo);
+                        color = heatColor(Math.Clamp(t, 0, 1));
+                    }
+                }
+                dc.DrawRectangle(new SolidColorBrush(color), null, new Rect(c, r, 0.97, 0.96));
+            }
+        }
+        var brush = new DrawingBrush(group) { Stretch = Stretch.Fill };
+        brush.Freeze(); return brush;
+    }
+
     private bool TryGetAligned(IReadOnlyList<TelemetryFrame> data,out TelemetryFrame frame,out double elapsed)
     {
         frame=default;elapsed=0;if(data.Count==0||ActiveCursorIndex<0)return false;

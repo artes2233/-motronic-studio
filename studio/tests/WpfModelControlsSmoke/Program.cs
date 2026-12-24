@@ -304,6 +304,8 @@ internal static class Program
                 "graph controls do not acquire or advance the local model");
             Check(Find<TextBlock>(view, "RpmText").Text == "800", "current MODEL RPM");
             var rpmNeedle = Find<System.Windows.Shapes.Line>(view, "ModelRpmNeedle");
+            var torqueNeedle = Find<System.Windows.Shapes.Line>(view, "ModelTorqueNeedle");
+            var afrNeedle = Find<System.Windows.Shapes.Line>(view, "ModelAfrNeedle");
             var ectNeedle = Find<System.Windows.Shapes.Line>(view, "ModelCoolantNeedle");
             Check(rpmNeedle.Visibility == Visibility.Visible && Eq(rpmNeedle.X2, 46 + 30 * Math.Sin(-108 * Math.PI / 180)) &&
                 Eq(rpmNeedle.Y2, 46 - 30 * Math.Cos(-108 * Math.PI / 180)) &&
@@ -316,12 +318,19 @@ internal static class Program
             Check(rpmNeedle.Visibility == Visibility.Visible && rpmNeedle.X2 < 46 && rpmNeedle.Y2 > 46,
                 "a true zero RPM has a needle distinct from an absent sample");
             view.ApplySnapshot(sample, trend);
+            Check(afrNeedle.Visibility == Visibility.Visible &&
+                  Eq(afrNeedle.X2, 46 + 30 * Math.Sin((-135 + 270 * (14.7 - 7) / 17) * Math.PI / 180)),
+                  "AFR reads the accepted local combustion value");
+            view.ApplySnapshot(sample with { Frame = Frame(0, 800, 31) }, trend);
+            Check(afrNeedle.Visibility == Visibility.Collapsed && Find<TextBlock>(view, "AfrText").Text != "—",
+                  "off-scale model AFR is not pinned to the dial maximum");
+            view.ApplySnapshot(sample, trend);
             var activeNames = new[] { "LoadText", "AfrText", "TargetAfrText", "SparkText" };
             Check(activeNames.All(n => Find<TextBlock>(view, n).Text != "—"), "valid local combustion values displayed");
             // Same finite nominal payload, unavailable observation; preserve RPM/coolant.
             var stoppedFrame = Frame(0, 0) with { TraceRow = -1, TraceCol = -1, ModelCombustionValuesValid = false };
             view.ApplySnapshot(sample with { Frame = stoppedFrame }, trend);
-            Check(activeNames.All(n => Find<TextBlock>(view, n).Text == "—") &&
+            Check(afrNeedle.Visibility == Visibility.Collapsed && activeNames.All(n => Find<TextBlock>(view, n).Text == "—") &&
                 Find<TextBlock>(view, "RpmText").Text == "0" && Find<TextBlock>(view, "CoolantText").Text != "—",
                 "stopped nominal combustion values hidden, other MODEL observations retained");
             view.ApplySnapshot(sample, trend);
@@ -353,6 +362,9 @@ internal static class Program
             string Number(double value, string unit) => value.ToString("0.0", CultureInfo.CurrentCulture) + unit;
             Check(Label("RpmText") == "800" && Label("IdleTargetText").Contains("780") &&
                   Label("IdleControlText").Contains("РХХ на ограничении"), "idle target differs from current MODEL RPM and preserves control state");
+            Check(torqueNeedle.Visibility == Visibility.Visible &&
+                  Eq(torqueNeedle.X2, 46 + 30 * Math.Sin((-135 + 270.0 * (16 + 200) / 520) * Math.PI / 180)),
+                  "shaft moment uses a signed scale and the same-time typed observation");
             Check(Label("TorqueText") == Number(16, " Н·м") &&
                   Label("CombustionTorqueText") == Number(20, " Н·м") &&
                   Label("StarterTorqueText") == Number(5, " Н·м") &&
@@ -366,7 +378,7 @@ internal static class Program
             Check(Label("EngineStateText").Contains("Пауза") && Label("EngineStateText").Contains("выбег") &&
                   Label("TorqueText") == Number(16, " Н·м"), "paused display keeps explicitly labelled last observation");
             view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed with { ModelTimeSeconds = 1 } }, trend);
-            Check(Label("RpmText") == "800" && Label("TorqueText") == "—" &&
+            Check(torqueNeedle.Visibility == Visibility.Collapsed && Label("RpmText") == "800" && Label("TorqueText") == "—" &&
                   Label("IdleTargetText").EndsWith("—") && Label("EngineStateText").Contains("фаза расчёта недоступна"),
                   "observation from another model time is never attached to the frame");
             view.ApplySnapshot(sample with { SelectedSourceMode = "MODEL", Observation = observed with { ConstraintTorqueNm = double.NaN } }, trend);
@@ -470,7 +482,9 @@ internal static class Program
             view.ApplySnapshot(sample with { IsModelSource = false }, trend);
             Check(!panel.IsEnabled && Find<TextBlock>(view, "RpmText").Text == "—", "unavailable source clears MODEL display");
             Check(Find<TextBlock>(view, "CoolantText").Text == "—", "unavailable coolant cleared");
-            Check(rpmNeedle.Visibility == Visibility.Collapsed && ectNeedle.Visibility == Visibility.Collapsed, "source loss clears both needles");
+            Check(rpmNeedle.Visibility == Visibility.Collapsed && ectNeedle.Visibility == Visibility.Collapsed &&
+                  torqueNeedle.Visibility == Visibility.Collapsed && afrNeedle.Visibility == Visibility.Collapsed,
+                  "source loss clears all four needles");
             Check(Find<TextBlock>(view, "ResetCoolantValueText").Text == "—" &&
                   Find<TextBlock>(view, "ResetAmbientValueText").Text == "—" &&
                   !resetCoolant.IsEnabled && !resetAmbient.IsEnabled && !starterButton.IsEnabled,
@@ -568,6 +582,9 @@ internal static class Program
             var stoppedForLog=Frame(.2, 320) with { ModelCombustionValuesValid=false, LoadMs=77, Afr=40, TargetAfr=55, IgnDeg=88 };
             var phaseLog=new[]{Frame(0, 800),stoppedForLog,Frame(.4, 900)};
             chart.UpdateFrames(phaseLog,1,Array.Empty<TelemetryFrame>(),LogViewOrigin.CurrentModel);
+            Check(chart.CursorReadout(0,"F0") == "320" && chart.CursorReadout(1,"F2") == "—" &&
+                  chart.CursorReadout(2,"F2") == "—" && chart.CursorReadout(4,"F1") == "—",
+                  "logger inspector uses actual cursor RPM and masks stopped-engine placeholders");
             // Render the real control offscreen; outlined dots are exact cursor
             // samples, distinct from the filled line-start dots. No hardware.
             int RenderCursorDots(IReadOnlyList<TelemetryFrame> samples,int cursor)
@@ -675,6 +692,20 @@ internal static class Program
             Click(all);
             chart.UpdateFrames(Array.Empty<TelemetryFrame>(), -1, Array.Empty<TelemetryFrame>());
             Check(chart.AnalyzeModelA().SampleCount == 0 && !all.IsEnabled, "cleared source resets visible analysis and actions");
+            Check(chart.CursorReadout(0,"F0") == "—" && chart.CursorReadout(7,"F2") == "—",
+                  "empty logger clears numeric cards, not zero measurements");
+            var thumbnailMap = new double[,]{{4, double.NaN}, {8, 12}};
+            static Color PreviewColor(double t) => Color.FromRgb((byte)(t * 255), 0, 0);
+            var thumbnail = LogViewerControl.MakeProjectPreview(thumbnailMap, PreviewColor, out var mapCaption);
+            Check(thumbnail?.IsFrozen == true && mapCaption.StartsWith("2×2 · все ячейки") &&
+                  thumbnailMap[0,0] == 4 && double.IsNaN(thumbnailMap[0,1]) &&
+                  LogViewerControl.MakeProjectPreview(null, PreviewColor, out _) == null &&
+                  LogViewerControl.MakeProjectPreview(new double[,]{{double.NaN}}, PreviewColor, out _) == null,
+                  "actual local values yield a frozen read-only thumbnail; empty/missing values yield no brush");
+            var wideMap = new double[1,256]; wideMap[0,255] = 37;
+            Check(LogViewerControl.MakeProjectPreview(wideMap, PreviewColor, out var wideCaption) != null &&
+                  wideCaption.Contains("выборка 48×1") && wideCaption.Contains("37"),
+                  "256-column preview labels decimation, retaining last column");
 
             // Integrate actual local file import with the actual WPF chart. Pure
             // format/invalid-write tests belong to WpfLoggerFileProbe.
@@ -706,6 +737,8 @@ internal static class Program
                 "B-only import cannot export absent A; pair and explicit close remain available");
             Check(chart.FrameCount == 1 && chart.PrimaryIsB && chart.ActiveCursorIndex == 0 &&
                   chart.TryGetCursor(out var onlyBFrame) && Eq(onlyBFrame.Rpm, 1234), "single B frame is a valid primary cursor");
+            Check(chart.CursorReadout(0,"F0") == "1234" && chart.EventLeadingSeries.StartsWith("B · IMPORTED_LOG"),
+                  "reference inspector follows B-only imported cursor rather than the absent A");
             Check(!chart.TryGetACursor(out _) && chart.TryGetCompareCursor(out var compare) && Eq(compare.Rpm, 1234),
                 "B-only cursor never fabricated as A");
             Check(chart.AnalyzeModelA().SampleCount == 0 && chart.AnalyzeB().SampleCount == 1 && prev.IsEnabled,

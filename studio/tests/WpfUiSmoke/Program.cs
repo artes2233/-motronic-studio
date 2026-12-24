@@ -225,6 +225,7 @@ internal static class Program
             VerifyPortableLayouts(directory);
             VerifyGaugeLayouts(directory);
             VerifyNavigationShortcuts(directory);
+            VerifyDiagSectionPicker(directory);
             VerifyHeaderActions(directory);
             VerifyReferenceCatalogPreviews();
             if (_layoutOnly) VerifyStockLocalProject(directory);
@@ -352,7 +353,6 @@ internal static class Program
         Check(maf.Rows == 1 && maf.Cols == 256 && maf.Values.Cast<double>().All(double.IsFinite),
             "stock 7951: all 256 MAF lookup cells, not a kg/h measurement");
         Check(project.Maps.All(m => m.IsBinaryBacked && m.CountModified() == 0), "both local tables untouched");
-        if (_previewDirectory == null) return;
         var w = Open(Path.Combine(directory, "stock-offline-layout.xml"));
         try
         {
@@ -368,9 +368,23 @@ internal static class Program
             var list = Find<ListBox>(w, "MapListBox");
             var table = Find<Grid>(w, "CalTableGrid");
             foreach (var m in project.Maps) list.Items.Add(m.Name);
+            var band = Find<Border>(w, "MapOverviewBand");
+            var host = Find<Border>(w, "MapOverviewHost");
+            var caption = Find<TextBlock>(w, "MapOverviewCaption");
+            Check(band.Visibility == Visibility.Collapsed && host.Child == null, "no local map means no plot");
+            var matrix = new CalibrationMap { Id="overview-fixture", Group="layout", Name="Нейтральная матрица",
+                Unit="", Step=1, Decimals=0, Min=0, Max=20, Is1D=false, XLabel="X", YLabel="Y",
+                XAxis=new double[] {1,2,3}, YAxis=new double[] {1,2}, Values=new double[,] {{2,3,1},{6,5,4}},
+                Stock=new double[,] {{2,3,1},{6,5,4}} };
+            InlineMapOverview.Show(band, host, caption, matrix, 1, 1);
+            Check(host.Child is MotronicStudio.Wpf.Controls.Surface3DControl && caption.Text.Contains("2×3"),
+                "2D matrix selects the existing surface with its true dimensions");
             foreach (var m in new[] { idle, maf })
             {
                 list.SelectedItem = m.Name;
+                InlineMapOverview.Show(band, host, caption, m, 0, m.Cols - 1);
+                Check(host.Child is MotronicStudio.Wpf.Controls.Curve2DControl && !host.IsHitTestVisible &&
+                    caption.Text.Contains(m.DimensionLabel), "stock vector uses a read-only curve, not a flat surface");
                 Find<TextBlock>(w, "ActiveMapHeader").Text = m.Name + " · " + m.DimensionLabel;
                 Find<TextBlock>(w, "SelectionInfo").Text = "Офлайн-значения из файла · не телеметрия";
                 Find<TextBlock>(w, "MapValueOverview").Text = m.LocalNumericSummary(true, true);
@@ -378,6 +392,7 @@ internal static class Program
                 table.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
                 table.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
                 bool xKnown = m.XAxisLabelsComplete && m.XAxis.Length == m.Cols && m.XAxis.All(double.IsFinite);
+                double lo = m.Values.Cast<double>().Min(), hi = m.Values.Cast<double>().Max();
                 void Column(string axis, string cell)
                 {
                     int col = table.ColumnDefinitions.Count;
@@ -387,9 +402,13 @@ internal static class Program
                         var label = new TextBlock { Text = r == 0 ? axis : cell, FontSize = 15,
                             Foreground = (Brush)w.FindResource("TextBrush"), HorizontalAlignment = HorizontalAlignment.Center,
                             VerticalAlignment = VerticalAlignment.Center };
+                        Color? fill = col > 0 && r == 1 && hi > lo
+                            ? LocalMapHeat.Fill((m.Values[0, col-1] - lo) / (hi - lo)) : null;
+                        if (fill.HasValue) label.Foreground = LocalMapHeat.Ink(fill.Value);
                         var box = new Border { Child = label, BorderThickness = new Thickness(1),
                             BorderBrush = (Brush)w.FindResource("BorderBrush"),
-                            Background = (Brush)w.FindResource(r == 0 ? "Panel2Brush" : "InstrumentBrush") };
+                            Background = fill.HasValue ? new SolidColorBrush(fill.Value) :
+                                (Brush)w.FindResource(r == 0 ? "Panel2Brush" : "InstrumentBrush") };
                         Grid.SetRow(box, r); Grid.SetColumn(box, col); table.Children.Add(box);
                     }
                 }
@@ -400,8 +419,18 @@ internal static class Program
                 MeasureContent(w, "local stock " + m.Name);
                 Check(table.Children.Count == 2*(m.Cols+1) && MeasuredVisible((FrameworkElement)table.Children[3]),
                     "all file cells present and first numeric cell arranged for " + m.Name);
-                CapturePreview(w, ReferenceEquals(m, idle) ? "12-stock-7951-idle-xdf-offline.png" : "13-stock-7951-maf-xdf-offline.png");
+                Check(MeasuredVisible(host) && host.ActualHeight >= 80 && host.ActualWidth >= 100,
+                    "the overview reaches the actual plot renderer's minimum extent");
+                if (_previewDirectory != null)
+                    CapturePreview(w, ReferenceEquals(m, idle) ? "12-stock-7951-idle-xdf-offline.png" : "13-stock-7951-maf-xdf-offline.png");
             }
+            Resize(w, 1024, 640);
+            Check(Find<FrameworkElement>(w, "ChartPane").Visibility == Visibility.Collapsed &&
+                MeasuredVisible(host) && host.ActualHeight >= 80 &&
+                Find<ScrollViewer>(w, "CalTableScroll").ActualHeight >= 90,
+                "compact map keeps both the real table and inline plot even with side graphs hidden");
+            InlineMapOverview.Show(band, host, caption, null, 0, 0);
+            Check(host.Child == null && band.Visibility == Visibility.Collapsed, "clearing map drops the last plot");
         }
         finally { w.Close(); }
     }
@@ -463,6 +492,21 @@ internal static class Program
                     Grid.SetColumn(cell, col);
                     table.Children.Add(cell);
                 }
+            var fixture = new CalibrationMap { Id="layout-grid", Group="layout", Name="Нейтральная матрица",
+                Unit="", Step=1, Decimals=0, Min=1, Max=12, Is1D=false, XLabel="X", YLabel="Y",
+                XAxis=new double[] {1,2,3,4}, YAxis=new double[] {1,2,3},
+                Stock=new double[,] {{1,2,3,4},{5,6,7,8},{9,10,11,12}},
+                Values=new double[,] {{1,2,3,4},{5,6,7,8},{9,10,11,12}} };
+            InlineMapOverview.Show(Find<Border>(w,"MapOverviewBand"), Find<Border>(w,"MapOverviewHost"),
+                Find<TextBlock>(w,"MapOverviewCaption"), fixture, 1, 1);
+            foreach (Border tile in table.Children)
+            {
+                int r = Grid.GetRow(tile)-1, c = Grid.GetColumn(tile)-1;
+                if (r < 0 || c < 0) continue;
+                var fill = LocalMapHeat.Fill((fixture.Values[r,c] - 1) / 11);
+                tile.Background = new SolidColorBrush(fill);
+                ((TextBlock)tile.Child).Foreground = LocalMapHeat.Ink(fill);
+            }
             MeasureContent(w, "neutral numeric table fixture");
             Check(table.Children.Count == 20 && table.Children.Cast<Border>().All(MeasuredVisible) &&
                 table.Children.Cast<Border>().Select(c => ((TextBlock)c.Child).Text).Contains("12"),
@@ -702,7 +746,12 @@ internal static class Program
             bool namedTemplate = el.Name == P + "DataTemplate" && el.Parent?.Name == P + "ItemsControl.ItemTemplate" &&
                 el.Parent.Parent?.Name == P + "ItemsControl" && (string?)el.Parent.Parent.Attribute(X + "Name") == "NamedDiagnosticRows" &&
                 !el.HasAttributes && el.Elements().Select(x => x.Name).SequenceEqual(new[] { P + "Border" });
-            bool engineDetails = el.Name == P + "Expander" &&
+            bool engineDrawing = file == "EngineWindow.source.xaml" && stripMainWindow && el.Name == P + "Viewbox" &&
+                (string?)el.Attribute(X + "Name") == "EngineDrawing" && (string?)el.Attribute("Stretch") == "Uniform" &&
+                el.Elements().Select(c => c.Name).SequenceEqual(new[] { P + "Canvas" }) &&
+                el.Attributes().All(a => a.Name == X + "Name" || (a.Name.Namespace == XNamespace.None &&
+                    (a.Name.LocalName is "Stretch" or "MaxHeight" or "AutomationProperties.Name")));
+            bool engineDetails = engineDrawing || el.Name == P + "Expander" &&
                 ((string?)el.Attribute(X + "Name") is "EngineDetailExpander" or "ResetConditionsExpander" or "EngineHelpExpander") &&
                 el.Attribute("DataContext") == null && el.Elements().Count() == 1;
             bool mapTools = file == "MainWindow.source.xaml" && stripMainWindow && el.Name == P + "Expander" &&
@@ -1162,6 +1211,44 @@ internal static class Program
             Check(ownerDidClose && popupDidClose && layout.FloatingChartWindow == null, "closing owner disposes its one chart window and clears the reference");
         }
         finally { if (!ownerDidClose) Close(owner); }
+    }
+
+    // Exercise the production XAML selector; there are no command handlers attached to its items.
+    private static void VerifyDiagSectionPicker(string directory)
+    {
+        var w = Open(Path.Combine(directory, "diag-section-picker.xml"));
+        try
+        {
+            var picker = Find<ListBox>(w, "DiagSectionPicker");
+            var panes = new[] { "Identity", "Faults", "Readouts", "Jobs", "Summary" }
+                .Select(s => Find<StackPanel>(w, "DiagSection" + s)).ToArray();
+            var rows = Find<DataGrid>(w, "JobStatusGrid");
+            var snapshot = rows.ItemsSource;
+            Check(picker.Items.Count == panes.Length && picker.SelectedIndex == 2,
+                  "DIS opens on named readings, with five local destinations");
+            foreach (int n in new[] { 2, 0, 3, 4, 1, 2 })
+            {
+                picker.SelectedIndex = n;
+                w.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+                Check(panes.Select((p, i) => p.Visibility == (i == n ? Visibility.Visible : Visibility.Collapsed)).All(v => v),
+                      "DIS navigation shows only selected section " + n);
+                Check(ReferenceEquals(snapshot, rows.ItemsSource) && rows.Items.Count == 34 &&
+                      rows.Items.Cast<JobStatusDisplayRow>().All(r => !r.Reported && r.Status == "UNAVAILABLE"),
+                      "local DIS navigation cannot fabricate or replace a job result");
+            }
+            foreach (var pair in new[] {
+                ("DiagIdentitySessionMessage", "Kw71IdText"), ("DiagSummarySource", "NamedDiagnosticStatusText"),
+                ("DiagSummaryJobs", "JobStatusHeader"), ("DiagSummaryFaults", "DtcStatusText"),
+                ("DiagSummaryMode", "ModeReadOnlyStatusText") })
+            {
+                var text = Find<TextBlock>(w, pair.Item1);
+                var binding = text.GetBindingExpression(TextBlock.TextProperty);
+                Check(binding != null && binding.ParentBinding.ElementName == pair.Item2 &&
+                      text.Text == Find<TextBlock>(w, pair.Item2).Text,
+                      "DIS summary mirrors the existing display exactly: " + pair.Item1);
+            }
+        }
+        finally { Close(w); }
     }
 
     private static void VerifyNavigationShortcuts(string directory)

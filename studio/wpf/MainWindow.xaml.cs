@@ -109,6 +109,31 @@ public partial class MainWindow : Window
             !sameMap ? "источник не совпадает с картой" : !_lastFrame.ModelCombustionValuesValid ? "нет активной фазы сгорания MODEL" : "нет точки");
     }
 
+    // This inspector reads the same leading A/B sample as the plotted cursor.
+    // The project thumbnail is independent: it never claims an ECU hit at that location.
+    private void RefreshLogInspector()
+    {
+        if (!ViewLog.IsVisible) return;
+        LogSampleOrigin.Text = LogViewer.TryGetCursor(out _)
+            ? $"{LogViewer.EventLeadingSeries} · {LogViewer.CursorElapsed:F2} с"
+            : "Нет кадров · показания недоступны";
+        LogSampleRpm.Text = LogViewer.CursorReadout(0, "F0");
+        LogSampleLoad.Text = LogViewer.CursorReadout(1, "F2");
+        LogSampleAfr.Text = LogViewer.CursorReadout(2, "F2");
+        LogSampleTarget.Text = LogViewer.CursorReadout(3, "F2");
+        LogSampleIgn.Text = LogViewer.CursorReadout(4, "F1");
+        LogSampleEct.Text = LogViewer.CursorReadout(5, "F1");
+        LogSampleTps.Text = LogViewer.CursorReadout(6, "F1");
+        LogSampleVolt.Text = LogViewer.CursorReadout(7, "F2");
+    }
+
+    private void RefreshLogProjectMap()
+    {
+        if (ViewLog?.IsVisible != true || LogProjectHeatmap == null || LogProjectPreviewInfo == null) return;
+        LogProjectHeatmap.Fill = LogViewerControl.MakeProjectPreview(_hasVisibleMap ? _activeMap.Values : null, Surface3DControl.HeatColor, out string caption);
+        LogProjectPreviewInfo.Text = caption;
+    }
+
     private void RefreshLogView(bool resetCursor = false)
     {
         if (resetCursor)
@@ -191,6 +216,9 @@ public partial class MainWindow : Window
             UpdateRamBadge();
         };
 
+        LogViewer.AnalysisChanged += RefreshLogInspector;
+        LogViewer.CursorChanged += _ => RefreshLogInspector();
+        ViewLog.IsVisibleChanged += (_, _) => { RefreshLogInspector(); RefreshLogProjectMap(); };
         LogViewer.CursorChanged += idx =>
         {
             var frames = DisplayedLog;
@@ -633,7 +661,8 @@ public partial class MainWindow : Window
             {
                 Content = MapListCaption(m),
                 Tag = m,
-                Padding = new Thickness(8, 6, 8, 6)
+                Padding = new Thickness(7, 3, 7, 3),
+                ToolTip = m.Name
             };
             MapListBox.Items.Add(item);
             if (m == _activeMap) MapListBox.SelectedItem = item;
@@ -701,11 +730,15 @@ public partial class MainWindow : Window
 
     private void RenderTable(bool revealActiveCell = false)
     {
+        RefreshLogProjectMap();
         RefreshLocalMapTrackingAvailability();
         CalTableGrid.Children.Clear();
         CalTableGrid.RowDefinitions.Clear();
         CalTableGrid.ColumnDefinitions.Clear();
         MapActionsToolbar.IsEnabled = _hasVisibleMap;
+        if (MapOverviewBand != null && MapOverviewHost != null && MapOverviewCaption != null)
+            InlineMapOverview.Show(MapOverviewBand, MapOverviewHost, MapOverviewCaption,
+                _hasVisibleMap ? _activeMap : null, _actR, _actC);
         if (!_hasVisibleMap)
         {
             ActiveMapHeader.Text = "Поиск: карт не найдено.";
@@ -754,7 +787,7 @@ public partial class MainWindow : Window
         CalTableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(leftWidth) });
         for (int c = 0; c < cols; c++)
         {
-            double width = Math.Max(56, WidthFor(xAxis.LabelAt(c), 10.5));
+            double width = Math.Max(44, WidthFor(xAxis.LabelAt(c), 10.5));
             for (int r = 0; r < rows; r++)
                 width = Math.Max(width, WidthFor(DisplayMapCellText(_activeMap.Values[r, c], _activeMap.Stock[r, c]), 11.5));
             CalTableGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
@@ -803,7 +836,7 @@ public partial class MainWindow : Window
                         double span = max - min;
                         double t = double.IsFinite(span) ? (val - min) / span
                             : (val * 0.5 - min * 0.5) / (max * 0.5 - min * 0.5);
-                        bg = Surface3DControl.HeatColor(t);
+                        bg = LocalMapHeat.Fill(t);
                     }
                 }
 
@@ -824,7 +857,7 @@ public partial class MainWindow : Window
                         Text = text,
                         FontFamily = new FontFamily("Consolas"),
                         FontSize = 11.5,
-                        Foreground = Brushes.White,
+                        Foreground = LocalMapHeat.Ink(bg),
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Center
                     }
