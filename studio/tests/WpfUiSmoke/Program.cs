@@ -211,6 +211,7 @@ internal static class Program
             VerifyGaugeLayouts(directory);
             VerifyHeaderActions(directory);
             VerifyReferenceCatalogPreviews();
+            CaptureAllWorkspacePreviews(directory);
             if (_layoutOnly)
             {
                 Console.WriteLine("PASS: ISOLATED_WPF_MEASURE_AND_HANDLERS (layout-only, not displayed-window acceptance)");
@@ -260,9 +261,9 @@ internal static class Program
                 AutomationProperties.GetName(c) == "Поиск в справочнике KB44");
             var footer = root.Children.OfType<TextBlock>().Single();
             var details = (TextBlock)root.Children.OfType<ScrollViewer>().Single().Content;
-            Check(table.Columns.Count == 9 && table.Columns.Cast<DataGridTextColumn>().Select(c => ((System.Windows.Data.Binding)c.Binding).Path.Path)
+            Check(table.Columns.Count == 11 && table.Columns.Cast<DataGridTextColumn>().Select(c => ((System.Windows.Data.Binding)c.Binding).Path.Path)
                 .SequenceEqual(new[] { "Id", "Name", "Shape", "GeometryLabel", "RoleLabel", "NameBasisLabel",
-                    "CandidateLabel", "Units", "Source" }), "separate catalog dimensions are bound");
+                    "CandidateLabel", "Units", "AxisUnitsLabel", "AxisGroupsLabel", "Source" }), "all eleven independent catalog dimensions are bound");
             Check(footer.Text.Contains("127 ролей") && footer.Text.Contains("151 физических единиц"),
                 "unresolved total visible");
             confidence.SelectedIndex = 2;
@@ -316,6 +317,124 @@ internal static class Program
         finally { catalog.Close(); }
     }
 
+    // Optional isolated visual exercise, not MainWindow code-behind. The only populated
+    // numeric controls are a unitless neutral fixture in the existing table Grid. None of
+    // these values are calibrations, measurements, or a source publication.
+    private static void CaptureAllWorkspacePreviews(string directory)
+    {
+        if (_previewDirectory == null) return;
+        var w = Open(Path.Combine(directory, "preview-layout.xml"));
+        try
+        {
+            Resize(w, 1500, 880);
+            var views = new[] { "ViewTune", "ViewLog", "ViewDiag", "ViewDiff" }
+                .Select(name => Find<FrameworkElement>(w, name)).ToArray();
+            void SelectVisual(int tab)
+            {
+                for (int i = 0; i < views.Length; i++)
+                    views[i].Visibility = i == tab ? Visibility.Visible : Visibility.Collapsed;
+                MeasureContent(w, "isolated workspace " + tab);
+                Check(views.Count(v => v.Visibility == Visibility.Visible) == 1 && MeasuredVisible(views[tab]),
+                    "exactly one actual XAML workspace measured " + tab);
+            }
+
+            var banner = Find<TextBlock>(w, "PlantStateText");
+            banner.Text = "Изолированный WPF-просмотр · ЭБУ, модель и измерения отсутствуют";
+            Find<TextBlock>(w, "ProjectStatusText").Text = "Проект не открыт · только просмотр компоновки";
+            Find<TextBlock>(w, "BinStatusText").Text = "BIN/XDF не загружены · нейтральная матрица";
+
+            SelectVisual(0);
+            var table = Find<Grid>(w, "CalTableGrid");
+            var list = Find<ListBox>(w, "MapListBox");
+            Check(table.Children.Count == 0 && list.Items.Count == 0 && table.RowDefinitions.Count == 0 &&
+                  table.ColumnDefinitions.Count == 0, "isolated source is empty before neutral table preview");
+            Find<FrameworkElement>(w, "MapActionsToolbar").IsEnabled = false;
+            Find<FrameworkElement>(w, "ProjectLandingPane").Visibility = Visibility.Collapsed;
+            Find<TextBlock>(w, "ActiveMapHeader").Text = "ТЕСТОВАЯ МАТРИЦА 3×4 · не данные ЭБУ";
+            Find<TextBlock>(w, "SelectionInfo").Text = "Нейтральные числа для проверки компоновки";
+            Find<TextBlock>(w, "MapValueOverview").Text = "Ячейки: 1 … 12 · без единиц · оси: индексы";
+            list.Items.Add("Тестовая матрица (без единиц)");
+            list.SelectedIndex = 0;
+            for (int row = 0; row < 4; row++) table.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
+            for (int col = 0; col < 5; col++) table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
+            for (int row = 0; row < 4; row++)
+                for (int col = 0; col < 5; col++)
+                {
+                    bool header = row == 0 || col == 0;
+                    string label = row == 0 && col == 0 ? "Y / X" : row == 0 ? "#" + col : col == 0 ? "#" + row :
+                        ((row - 1) * 4 + col).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    var value = new TextBlock { Text = label, FontSize = 13,
+                        FontFamily = new FontFamily("Consolas"), HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center };
+                    var cell = new Border { Child = value, BorderThickness = new Thickness(1),
+                        Background = (Brush)w.FindResource(header ? "Panel2Brush" : "InstrumentBrush"),
+                        BorderBrush = (Brush)w.FindResource("BorderBrush") };
+                    value.Foreground = header ? (Brush)w.FindResource("TextBrush") : Brushes.White;
+                    Grid.SetRow(cell, row);
+                    Grid.SetColumn(cell, col);
+                    table.Children.Add(cell);
+                }
+            MeasureContent(w, "neutral numeric table fixture");
+            Check(table.Children.Count == 20 && table.Children.Cast<Border>().All(MeasuredVisible) &&
+                table.Children.Cast<Border>().Select(c => ((TextBlock)c.Child).Text).Contains("12"),
+                "all 20 neutral cells and numeric fixture arranged");
+            Check(Find<TextBlock>(w, "ActiveMapHeader").Text.Contains("не данные ЭБУ"),
+                "numeric fixture visibly labelled not ECU values");
+            CapturePreview(w, "06-maps-neutral-test-matrix.png");
+
+            SelectVisual(1);
+            Check(MeasuredVisible(Find<FrameworkElement>(w, "LogOptionsPane")) &&
+                  Find<TextBlock>(w, "AtStatsText").Text.EndsWith(": 0") &&
+                  Find<TextBlock>(w, "LogRecText").Text.Contains("остановлена"),
+                "logger and AutoTune remain empty, original WPF panels");
+            CapturePreview(w, "07-logger-autotune-isolated-empty.png");
+            SelectVisual(2);
+            Check(Find<ItemsControl>(w, "NamedDiagnosticRows").Items.Count == 0 &&
+                  Find<TextBlock>(w, "NamedDiagnosticStatusText").Text.StartsWith("UNAVAILABLE") &&
+                  Find<TextBlock>(w, "DtcStatusText").Text.StartsWith("UNAVAILABLE"),
+                "diagnostic preview contains no simulated results");
+            CapturePreview(w, "08-diagnostics-isolated-unavailable.png");
+            SelectVisual(3);
+            Check(Find<DataGrid>(w, "DiffGrid").Items.Count == 0 &&
+                Find<TextBlock>(w, "DiffSummaryText").Text == "0 изменённых ячеек",
+                "comparison is an empty original table");
+            CapturePreview(w, "09-compare-isolated-empty.png");
+
+            // The real layout ContextMenu is built by the linked production controller.
+            // Never open a native popup here; keep the other previews even if a detached
+            // ContextMenu cannot be measured/rendered on this runner.
+            CaptureDetachedMenuPreview(w);
+        }
+        finally { Close(w); }
+    }
+
+    private static void CaptureDetachedMenuPreview(Window w)
+    {
+        var menu = Find<Button>(w, "LayoutButton").ContextMenu ?? throw new InvalidOperationException("missing actual layout menu");
+        Check(!menu.IsOpen && menu.Items.OfType<MenuItem>().Any(i => i.Header?.ToString() == "Приборы"),
+            "real layout menu exists, no native popup");
+        const string name = "10-layout-menu-isolated-no-popup.png";
+        try
+        {
+            Check(PresentationSource.FromVisual(menu) == null, "menu is offscreen");
+            menu.ApplyTemplate();
+            menu.Measure(new Size(520, 850));
+            double width = Math.Ceiling(menu.DesiredSize.Width), height = Math.Ceiling(menu.DesiredSize.Height);
+            Check(width > 0 && height > 0 && width <= 520 && height <= 850, "actual detached menu measured");
+            menu.Arrange(new Rect(0, 0, width, height));
+            menu.UpdateLayout();
+            Check(!menu.IsOpen && menu.Items.OfType<MenuItem>().Any(MeasuredVisible),
+                "actual menu item arranged without opening popup");
+            CapturePreviewElement(menu, name);
+        }
+        catch (Exception e)
+        {
+            string path = Path.Combine(_previewDirectory!, name);
+            if (File.Exists(path)) File.Delete(path);
+            Console.WriteLine("PREVIEW NOT_RUN: detached layout menu render unavailable; native popup not opened (" + e.GetType().Name + " " + e.Message + ")");
+        }
+    }
+
     private static void CaptureMainPreview(Window w, string name)
     {
         if (_previewDirectory == null) return;
@@ -344,7 +463,13 @@ internal static class Program
         Check(_layoutOnly && !w.IsVisible && PresentationSource.FromVisual(w) == null,
             "preview must use an unshown WPF view without a presentation source");
         MeasureContent(w, "capture " + name);
-        var content = (FrameworkElement)w.Content;
+        CapturePreviewElement((FrameworkElement)w.Content, name);
+    }
+
+    private static void CapturePreviewElement(FrameworkElement content, string name)
+    {
+        Check(_previewDirectory != null && _layoutOnly && PresentationSource.FromVisual(content) == null,
+            "preview element cannot be a native visible view");
         int width = checked((int)Math.Ceiling(content.ActualWidth));
         int height = checked((int)Math.Ceiling(content.ActualHeight));
         Check(width > 0 && height > 0 && width <= 4096 && height <= 4096, "bounded preview dimensions");
@@ -537,6 +662,18 @@ internal static class Program
             Check(!Find<FrameworkElement>(preview, "ModelActionsPanel").IsEnabled, "standalone preview has no model owner");
             Check(MeasuredVisible(Find<FrameworkElement>(preview, "Trend")), "placeholder trend area measured");
             CapturePreview(preview, "03-engine-isolated-no-data.png");
+            if (_previewDirectory != null)
+            {
+                preview.Height = 1200;
+                Find<Expander>(preview, "EngineDetailExpander").IsExpanded = true;
+                Find<FrameworkElement>(preview, "NamedEnginePanel").Visibility = Visibility.Visible;
+                MeasureContent(preview, "engine detail empty preview");
+                Check(Find<TextBlock>(preview, "NamedEngineStatusText").Text.StartsWith("UNAVAILABLE") &&
+                    Find<TextBlock>(preview, "NamedEngineValuesText").Text == "" &&
+                    Find<TextBlock>(preview, "RpmText").Text == "—",
+                    "named and model engine detail remain unavailable");
+                CapturePreview(preview, "11-engine-details-isolated-unavailable.png");
+            }
         }
         finally
         {
