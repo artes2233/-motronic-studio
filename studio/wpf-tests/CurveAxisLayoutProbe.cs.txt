@@ -279,6 +279,27 @@ internal static class Program
 
     private static void CheckModelMapTrail()
     {
+        var expected = NeutralMap("same-map");
+        var editorCopy = NeutralMap("same-map");
+        var imported = NeutralMap("same-map", imported: true);
+        Check(ModelMapOwner.Matches(expected, expected), "exact local MODEL map owner admitted");
+        Check(!ModelMapOwner.Matches(expected, editorCopy) && expected.Id == editorCopy.Id &&
+            expected.Rows == editorCopy.Rows && expected.Cols == editorCopy.Cols,
+            "identical editor-map ID and dimensions cannot admit a MODEL trace");
+        Check(!ModelMapOwner.Matches(expected, imported) && !ModelMapOwner.Matches(imported, imported) &&
+            !ModelMapOwner.Matches(null, expected) && !ModelMapOwner.Matches(expected, null),
+            "imported map and missing owner rejected");
+        var exactTrail = new ModelMapTrailPresentation();
+        Guid expectedRun = Guid.NewGuid();
+        Check(exactTrail.ObserveOwnedMap(expected, expected, expectedRun, true, "MODEL", 0, 0, 0) ==
+            ModelMapObservation.NewSegment && exactTrail.View(3, true).Head is not null,
+            "owned local sample creates current cell");
+        Check(exactTrail.ObserveOwnedMap(expected, editorCopy, expectedRun, true, "MODEL", 0, 0, .1) ==
+            ModelMapObservation.Rejected && exactTrail.View(3, true).Head is null,
+            "object mismatch clears old trace even for identical map data");
+        Check(exactTrail.ObserveOwnedMap(imported, imported, expectedRun, true, "MODEL", 0, 0, .2) ==
+            ModelMapObservation.Rejected && exactTrail.View(3, true).Head is null,
+            "import cannot start an owned MODEL trail");
         var trail = new ModelMapTrailPresentation();
         var map = new object();
         var other = new object();

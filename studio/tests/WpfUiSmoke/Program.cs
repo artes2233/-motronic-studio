@@ -69,6 +69,11 @@ internal static class Program
             app.Resources.MergedDictionaries.Add((ResourceDictionary)LoadPresentation("InstrumentPaper.source.xaml", false));
             window = Open(preferences);
             VerifyDefault(window);
+            Check(Find<DockPanel>(window, "ViewModelMap").Visibility == Visibility.Collapsed &&
+                Find<Border>(window, "ModelMapInlineHost").Child == null,
+                "MODEL workspace starts absent, without fake data or replacement editor");
+            Check(Find<Button>(window, "OpenModelMapTrackingBtn").Content?.ToString() == "Карта MODEL",
+                "explicit MODEL route outside the project catalog");
             var toolbar = Find<WrapPanel>(window, "MapActionsToolbar");
             var editPanel = LogicalTreeHelper.GetParent(toolbar) as Expander
                 ?? throw new InvalidOperationException("map tools expander missing");

@@ -11,6 +11,15 @@ internal sealed record ModelMapTrailView(ModelMapPoint? Head, IReadOnlyList<Mode
     IReadOnlyList<ModelMapVisit> Visits);
 internal enum ModelMapObservation { Rejected, NewSegment, Continued, Unchanged }
 
+// MODEL samples have only one valid map owner. Matching IDs, dimensions,
+// axes or values is never proof of ownership; an imported XDF is excluded.
+internal static class ModelMapOwner
+{
+    internal static bool Matches(CalibrationMap? expected, CalibrationMap? actual) =>
+        expected is not null && actual is not null &&
+        ReferenceEquals(expected, actual) && !actual.IsBinaryBacked;
+}
+
 // Presentation-only history of already accepted standalone MODEL cells. No
 // source discovery, model execution, numeric map inference or device data.
 internal sealed class ModelMapTrailPresentation
@@ -29,6 +38,17 @@ internal sealed class ModelMapTrailPresentation
         _owner = null;
         _run = Guid.Empty;
         _rows = _cols = 0;
+    }
+
+    internal ModelMapObservation ObserveOwnedMap(CalibrationMap? expected, CalibrationMap map, Guid run,
+        bool accepted, string? sourceTag, int row, int col, double? modelSeconds)
+    {
+        if (!ModelMapOwner.Matches(expected, map))
+        {
+            Clear();
+            return ModelMapObservation.Rejected;
+        }
+        return Observe(map, run, map.Rows, map.Cols, accepted, sourceTag, row, col, modelSeconds);
     }
 
     internal ModelMapObservation Observe(object owner, Guid run, int rows, int cols,

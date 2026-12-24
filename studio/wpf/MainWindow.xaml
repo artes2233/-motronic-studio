@@ -333,6 +333,26 @@
                 </Grid>
             </Grid>
 
+            <!-- Explicit read-only MODEL view; separate from the local-project editor.
+                 Switching views does not select a different map in the project. -->
+            <DockPanel x:Name="ViewModelMap" Visibility="Collapsed" Margin="8">
+                <Border DockPanel.Dock="Top" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}"
+                        BorderThickness="1" CornerRadius="5" Padding="8,4">
+                    <DockPanel>
+                        <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
+                            <Button x:Name="ModelMapBackBtn" Content="Вернуться к проекту" Style="{StaticResource DarkBtn}"
+                                    Click="ShowLocalProjectWorkspace_Click" AutomationProperties.Name="Вернуться к локальному BIN XDF проекту"/>
+                            <Button x:Name="ModelMapWindowBtn" Content="Отдельное окно ↗" Style="{StaticResource DarkBtn}" Margin="5,0,0,0"
+                                    Click="OpenModelMapTracking_Click" AutomationProperties.Name="Открыть отдельное окно модели"/>
+                        </WrapPanel>
+                        <TextBlock Text="MODEL · просмотр рабочей карты (не редактор)" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </Border>
+                <Border x:Name="ModelMapInlineHost" Background="{StaticResource BgBrush}" Focusable="False"
+                        AutomationProperties.Name="Карта локальной модели, текущий кадр"/>
+            </DockPanel>
+
             <!-- VIEW 1: LOGGER & AUTOTUNE -->
             <Grid x:Name="ViewLog" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
@@ -854,9 +874,9 @@
                 <Button x:Name="OpenEngineWindowBtn" Content="Двигатель ↗" Style="{StaticResource DarkBtn}" DockPanel.Dock="Left"
                         Margin="0,0,9,0" Padding="8,2" FontSize="11" AutomationProperties.Name="Открыть отдельное окно двигателя"
                         Click="OpenEngineWindow_Click"/>
-                <Button x:Name="OpenModelMapTrackingBtn" Content="Карта модели ↗" Style="{StaticResource DarkBtn}" DockPanel.Dock="Left"
-                        Margin="0,0,9,0" Padding="8,2" FontSize="11" AutomationProperties.Name="Открыть карту локальной модели только для просмотра"
-                        ToolTip="PLANT_ONLY · отдельная локальная карта, не редактор и не данные ЭБУ" Click="OpenModelMapTracking_Click"/>
+                <Button x:Name="OpenModelMapTrackingBtn" Content="Карта MODEL" Style="{StaticResource DarkBtn}" DockPanel.Dock="Left"
+                        Margin="0,0,9,0" Padding="8,2" FontSize="11" AutomationProperties.Name="Открыть карту локальной модели в основном окне"
+                        ToolTip="PLANT_ONLY · рабочая карта локальной модели, не редактор и не данные ЭБУ" Click="ShowModelMapWorkspace_Click"/>
                 <Button x:Name="OpenModelPowerBtn" Content="Мощность ↗" Style="{StaticResource DarkBtn}" DockPanel.Dock="Left"
                         Margin="0,0,9,0" Padding="8,2" FontSize="11" AutomationProperties.Name="Открыть расчётную мощность локальной модели"
                         ToolTip="PLANT_ONLY · результирующая модельная мощность, не стендовая и не показания ЭБУ" Click="OpenModelPower_Click"/>

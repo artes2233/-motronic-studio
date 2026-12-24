@@ -34,6 +34,8 @@ public partial class MainWindow : Window
     private bool _hasVisibleMap = true;
     private EngineWindow? _engineWindow;
     private ModelMapTrackingWindow? _modelMapTrackingWindow;
+    private ModelMapTrackingPanel? _inlineModelMap;
+    private bool _showInlineModelMap;
     private ModelPowerWindow? _modelPowerWindow;
     private readonly LocalModelPowerHistory _modelPowerHistory = new();
     private double _pendingModelCoolantC = 10, _pendingModelAmbientC = 20;
@@ -68,31 +70,37 @@ public partial class MainWindow : Window
     }
 
     private bool CurrentLocalMapTrackingAvailable => IsModelSource && _running && _plant.Ignition &&
-        _hasModelFrame && LogViewPresentation.IsCurrentSample(_lastFrame) && _lastFrame.ModelCombustionValuesValid;
+        _hasModelFrame && SourceStatusChips.IsRecentLocalReceipt(_lastLocalReceiptMs, Environment.TickCount64) &&
+        LogViewPresentation.IsCurrentSample(_lastFrame) && _lastFrame.ModelCombustionValuesValid;
 
     private void RefreshLocalMapTrackingAvailability()
     {
-        if (_modelMapTrackingWindow is not { } window) return;
+        if (_modelMapTrackingWindow is null && _inlineModelMap is null) return;
         if (!CurrentLocalMapTrackingAvailable)
         {
-            window.PresentUnavailable(!IsModelSource ? "выбран не локальный источник" :
-                !_running ? "локальная модель на паузе" : "нет принятой активной клетки модели");
+            string reason = !IsModelSource ? "выбран не локальный источник" :
+                !_running ? "локальная модель на паузе" : "нет принятой свежей активной клетки модели";
+            _modelMapTrackingWindow?.PresentUnavailable(reason);
+            _inlineModelMap?.PresentUnavailable(reason);
             return;
         }
-        // Context checks can clear stale history (including local map revisions);
-        // they never present a cached frame as a fresh observation.
-        window.CheckContext(_demoMapsForSim[0], _localModelRunId);
+        // Context checks clear stale history (including local map revisions).
+        // Neither view may append a cached frame as a fresh observation.
+        _modelMapTrackingWindow?.CheckContext(_demoMapsForSim[0], _localModelRunId);
+        _inlineModelMap?.CheckContext(_demoMapsForSim[0], _localModelRunId);
     }
 
     private void PresentAcceptedLocalMapFrame(TelemetryFrame frame)
     {
-        if (_modelMapTrackingWindow is not { } window) return;
         if (!CurrentLocalMapTrackingAvailable)
         {
             RefreshLocalMapTrackingAvailability();
             return;
         }
-        window.AcceptFrame(_demoMapsForSim[0], _localModelRunId, frame);
+        // Same owner, run and the single accepted frame from TickModelPresentation.
+        // Two read-only views do not create a second local model.
+        _modelMapTrackingWindow?.AcceptFrame(_demoMapsForSim[0], _localModelRunId, frame);
+        _inlineModelMap?.AcceptFrame(_demoMapsForSim[0], _localModelRunId, frame);
     }
 
     private void RefreshSurfaceTrace()
@@ -101,12 +109,12 @@ public partial class MainWindow : Window
         // TraceRow/TraceCol belong to the first argument of the existing model Sample call.
         // A different editor map, even with equal dimensions/labels, is not that source.
         if (!_hasVisibleMap) { Surface3D.ClearState(); return; }
-        bool sameMap = ReferenceEquals(_activeMap, _demoMapsForSim[0]);
-        bool valid = IsModelSource && _hasModelFrame && sameMap && _lastFrame.ModelCombustionValuesValid;
+        bool sameMap = ModelMapOwner.Matches(_demoMapsForSim[0], _activeMap);
+        bool valid = CurrentLocalMapTrackingAvailable && sameMap;
         Surface3D.UpdateState(_activeMap, _actR, _actC,
             valid ? _lastFrame.TraceRow : -1, valid ? _lastFrame.TraceCol : -1,
             !IsModelSource || !_hasModelFrame ? "нет кадра" :
-            !sameMap ? "источник не совпадает с картой" : !_lastFrame.ModelCombustionValuesValid ? "нет активной фазы сгорания MODEL" : "нет точки");
+            !sameMap ? "источник не совпадает с картой" : !CurrentLocalMapTrackingAvailable ? "нет свежей активной клетки MODEL" : "нет точки");
     }
 
     // This inspector reads the same leading A/B sample as the plotted cursor.
@@ -1080,7 +1088,9 @@ public partial class MainWindow : Window
     private void Tab_Click(object sender, RoutedEventArgs e)
     {
         string tag = ((Button)sender).Tag?.ToString() ?? "0";
-        ViewTune.Visibility = tag == "0" ? Visibility.Visible : Visibility.Collapsed;
+        ViewTune.Visibility = tag == "0" && !_showInlineModelMap ? Visibility.Visible : Visibility.Collapsed;
+        ViewModelMap.Visibility = tag == "0" && _showInlineModelMap ? Visibility.Visible : Visibility.Collapsed;
+        if (ViewModelMap.Visibility == Visibility.Visible) RefreshLocalMapTrackingAvailability();
         ViewLog.Visibility = tag == "1" ? Visibility.Visible : Visibility.Collapsed;
         ViewDiag.Visibility = tag == "2" ? Visibility.Visible : Visibility.Collapsed;
         ViewDiff.Visibility = tag == "3" ? Visibility.Visible : Visibility.Collapsed;
@@ -1490,6 +1500,7 @@ public partial class MainWindow : Window
                 }
         bool changed = _atScope.TryNoteChangedBatch(_localModelRunId, before, fuel.Values);
         if (changed) _atPreviousModelValues = before;
+        if (changed) RefreshLocalMapTrackingAvailability(); // wait for a frame after any local map revision
         RefreshAutoTunePresentation(before is null ? "Недостаточно попаданий для пакета." :
             changed ? "Пакет применён только к локальной модели." :
             "Значения ячеек не изменились. Новый пакет не создан; состояние отката сохранено.");
@@ -1506,6 +1517,7 @@ public partial class MainWindow : Window
         _atScope.NoteRollback(_localModelRunId);
         Array.Clear(_atHits);
         Array.Clear(_atErrSum);
+        RefreshLocalMapTrackingAvailability(); // do not show prior cells on the restored local revision
         RefreshAutoTunePresentation("Последний пакет локальной модели отменён; статистика очищена.");
     }
 
@@ -1676,6 +1688,33 @@ public partial class MainWindow : Window
         RefreshEngineWindow();
     }
 
+    private void ShowModelMapWorkspace_Click(object sender, RoutedEventArgs e)
+    {
+        if (_inlineModelMap is null)
+        {
+            _inlineModelMap = new ModelMapTrackingPanel();
+            _inlineModelMap.BindOwner(_demoMapsForSim[0]);
+            ModelMapInlineHost.Child = _inlineModelMap;
+        }
+        _showInlineModelMap = true;
+        // Use the existing tab route, preserving workspace navigation and preferences.
+        TabTuneBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        RefreshLocalMapTrackingAvailability();
+        ModelMapBackBtn.Focus();
+    }
+
+    private void ShowLocalProjectWorkspace_Click(object sender, RoutedEventArgs e)
+    {
+        _showInlineModelMap = false;
+        // A hidden read-only presentation is discarded. Re-entry waits for a new
+        // accepted frame; the existing editor map, selection, history and XDF stay intact.
+        _inlineModelMap?.PresentUnavailable("просмотр закрыт");
+        ModelMapInlineHost.Child = null;
+        _inlineModelMap = null;
+        TabTuneBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        OpenModelMapTrackingBtn.Focus();
+    }
+
     private void OpenModelMapTracking_Click(object sender, RoutedEventArgs e)
     {
         if (_modelMapTrackingWindow is { } existing)
@@ -1686,6 +1725,7 @@ public partial class MainWindow : Window
             return;
         }
         var window = new ModelMapTrackingWindow { Owner = this };
+        window.BindOwner(_demoMapsForSim[0]);
         _modelMapTrackingWindow = window;
         window.Closed += (_, _) =>
         {
