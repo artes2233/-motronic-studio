@@ -38,7 +38,7 @@ internal static class Program
         "ScrollViewer", "Separator", "UniformGrid", "DataGrid", "DataGridTextColumn", "Slider", "Color",
         "ResourceDictionary", "SolidColorBrush", "FontFamily", "Rectangle", "MultiDataTrigger", "Condition",
         "Path", "Canvas", "TextBlock", "Run", "Line", "Polygon", "Polyline", "Label", "ToolTip",
-        "GradientStop", "LinearGradientBrush", "DropShadowEffect", "PathGeometry", "GeometryGroup", "PathFigure", "LineSegment"
+        "GradientStop", "LinearGradientBrush", "DropShadowEffect", "PathGeometry", "GeometryGroup", "PathFigure", "LineSegment", "ToggleButton", "Popup", "Thumb", "Track"
     };
 
     private static bool _layoutOnly;
