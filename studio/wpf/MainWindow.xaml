@@ -366,52 +366,111 @@
             </Grid>
 
             <!-- VIEW 2: DIAGNOSTICS -->
-            <Grid x:Name="ViewDiag" Visibility="Collapsed" Margin="16">
-                <UniformGrid Columns="2" Rows="1">
-                    <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14" Margin="0,0,8,0">
+            <Grid x:Name="ViewDiag" Visibility="Collapsed" Margin="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Modern dark BMW DIS module banner -->
+                <Border Grid.Row="0" Background="{StaticResource AccentDeepBrush}" CornerRadius="5,5,0,0" Padding="14,9" Margin="0,0,0,10">
+                    <DockPanel LastChildFill="True">
+                        <TextBlock DockPanel.Dock="Right" Text="0 261 200 405 · KW71 @ 12 MHz · E34 M50B25"
+                                   FontFamily="{StaticResource NumericFace}" FontSize="11.5" Foreground="{StaticResource OnAccentBrush}"
+                                   VerticalAlignment="Center" Opacity="0.9"/>
+                        <TextBlock Text="DME M3.1 — Диагностический модуль · SW 1267357951"
+                                   FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource OnAccentBrush}"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Border>
+
+                <!-- Two-column BMW DIS workspace: Left control/status rail + Wide center DME31 matrix -->
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="320" MinWidth="260" MaxWidth="380"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- LEFT DIS RAIL: BOOTWIN_ZERO_CAL + DTC + COM/KW71 -->
+                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="1. BOOTWIN_ZERO_CAL (MODE_1)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" Margin="0,0,0,6"/>
+                                    <TextBlock x:Name="ModeReadOnlyStatusText" Text="Активный режим: UNKNOWN · UNAVAILABLE" FontFamily="{StaticResource NumericFace}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+                                    <TextBlock Text="KW71 / MODE_1: нет подтверждённого снимка режима." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,0"/>
+                                    <TextBlock Text="Только отображение статуса. Возврат из MODE_1 в заводской KW71 выполняется выкл/вкл KL15." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="10.5" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="2. ПАМЯТЬ НЕИСПРАВНОСТЕЙ (FS_LESEN)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}" Margin="0,0,0,6"/>
+                                    <TextBlock x:Name="DtcStatusText" Text="UNAVAILABLE · память неисправностей не прочитана." FontFamily="{StaticResource NumericFace}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12">
+                                <StackPanel>
+                                    <TextBlock Text="3. ШИНА K-LINE / KW71 (900 мс)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource EmeraldBrush}" Margin="0,0,0,8"/>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="K-line порт:" Foreground="{StaticResource MutedBrush}" Width="96" VerticalAlignment="Center" FontSize="11.5"/>
+                                        <ComboBox x:Name="KlinePortCombo" Height="26"/>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Text="AEM 30-0300:" Foreground="{StaticResource MutedBrush}" Width="96" VerticalAlignment="Center" FontSize="11.5"/>
+                                        <ComboBox x:Name="AemPortCombo" Height="26"/>
+                                    </DockPanel>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <Button Content="Обновить порты" Style="{StaticResource DarkBtn}" Margin="0,0,6,6" Click="RefreshPorts_Click"/>
+                                        <Button Content="Подключить" Style="{StaticResource DarkBtn}" Margin="0,0,6,6" Click="ConnectKw71Worker_Click"/>
+                                        <Button Content="Отключить" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="DisconnectKw71_Click"/>
+                                    </WrapPanel>
+                                    <Border Background="{StaticResource InstrumentBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8">
+                                        <TextBlock x:Name="Kw71IdText" Text="KW71: источник не подключён."
+                                                   FontFamily="{StaticResource NumericFace}" FontSize="11.5" LineHeight="18" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- CENTER/RIGHT DIS WORKSPACE: 34 DME31 jobs + Named Readouts -->
+                    <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
-                                <TextBlock Text="BOOTWIN_ZERO_CAL · статус режима" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,6">
-                                    <StackPanel>
-                                        <TextBlock x:Name="ModeReadOnlyStatusText" Text="Активный режим: UNKNOWN · UNAVAILABLE" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource AmberBrush}"/>
-                                        <TextBlock Text="KW71 / MODE_1: нет подтверждённого снимка режима." TextWrapping="Wrap" Margin="0,4,0,0"/>
-                                        <TextBlock Text="Только представление статуса. Не определяет режим по выбранному источнику; не выполняет подключение, переключение или изменение памяти." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
-                                    </StackPanel>
-                                </Border>
-                                <Separator Background="{StaticResource BorderBrush}" Margin="0,5,0,10"/>
-                                <TextBlock Text="Ошибки ЭБУ (studio-v2-engine-dtc/v1)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                                <TextBlock x:Name="DtcStatusText" Text="UNAVAILABLE · память неисправностей не прочитана." FontFamily="Consolas" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                <Separator Background="{StaticResource BorderBrush}" Margin="0,8,0,10"/>
-                                <TextBlock Text="DME31 · статусы 34 заданий" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                <TextBlock Text="Просмотр уже полученных результатов. Список заданий не означает, что они выполнены; отсутствие ответа не означает отсутствие ошибок."
-                                           TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,4"/>
-                                <TextBlock x:Name="JobStatusHeader" Text="UNAVAILABLE · источник результатов не подключён." TextWrapping="Wrap" FontSize="11.5" Margin="0,0,0,6"/>
-                                <DataGrid x:Name="JobStatusGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="235"
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock DockPanel.Dock="Right" Text="7951.bin · λ-вариант · STEUERN/UPROG_AUS при rpm=0" FontSize="10.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="DME31 — 34 функции KW71" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                </DockPanel>
+                                <TextBlock x:Name="JobStatusHeader" Text="UNAVAILABLE · источник результатов не подключён." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource AmberBrush}" Margin="0,0,0,6"/>
+                                <DataGrid x:Name="JobStatusGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="340"
                                           CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
-                                          Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}"
+                                          Background="{StaticResource InstrumentBrush}" Foreground="{StaticResource TextBrush}"
                                           AlternatingRowBackground="{StaticResource Panel2Brush}" RowBackground="{StaticResource PanelBrush}"
                                           BorderBrush="{StaticResource BorderBrush}" AutomationProperties.Name="Фактические статусы 34 заданий, только просмотр">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Задание" Binding="{Binding Name}" Width="SizeToCells"/>
-                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="95"/>
-                                        <DataGridTextColumn Header="Результат" Binding="{Binding Detail}" Width="190"/>
-                                        <DataGridTextColumn Header="Описание" Binding="{Binding Label}" Width="245"/>
+                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="105"/>
+                                        <DataGridTextColumn Header="Результат" Binding="{Binding Detail}" Width="210"/>
+                                        <DataGridTextColumn Header="Описание" Binding="{Binding Label}" Width="260"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
-                                <Separator Background="{StaticResource BorderBrush}" Margin="0,8,0,10"/>
-                                <TextBlock Text="ИМЕНОВАННЫЕ ПОКАЗАНИЯ · VIRTUAL" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,5"/>
-                                <TextBlock Text="Только уже опубликованные числовые результаты одного квалифицированного владельца. Это не запуск ЭБУ, не IDENT и не подтверждение DTC." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                <TextBlock x:Name="NamedDiagnosticStatusText" Text="UNAVAILABLE · квалифицированный источник не передан приложению." TextWrapping="Wrap" FontSize="11.5" Margin="0,0,0,8"/>
+                                <Separator Background="{StaticResource BorderBrush}" Margin="0,12,0,10"/>
+                                <TextBlock Text="ИМЕНОВАННЫЕ ПОКАЗАНИЯ · VIRTUAL_7951_12MHZ" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource SkyBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="NamedDiagnosticStatusText" Text="UNAVAILABLE · квалифицированный источник не передан приложению." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,0,0,8"/>
                                 <ItemsControl x:Name="NamedDiagnosticRows" AutomationProperties.Name="Только просмотр именованных диагностических показаний">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,5" ToolTip="{Binding Detail}">
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
-                                                    <TextBlock Text="{Binding ValueText}" FontFamily="Consolas" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                                    <TextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-                                                </StackPanel>
+                                            <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,0,5" ToolTip="{Binding Detail}">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ValueText}" FontFamily="{StaticResource NumericFace}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Label}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+                                                        <TextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                                                    </StackPanel>
+                                                </DockPanel>
                                             </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -419,27 +478,7 @@
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
-                    <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14" Margin="8,0,0,0">
-                        <StackPanel>
-                            <TextBlock Text="COM-порты и KW71 Keepalive (900 мс)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock Text="K-line порт:" Foreground="{StaticResource MutedBrush}" Width="110" VerticalAlignment="Center"/>
-                                <ComboBox x:Name="KlinePortCombo" Height="26"/>
-                            </DockPanel>
-                            <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="AEM 30-0300:" Foreground="{StaticResource MutedBrush}" Width="110" VerticalAlignment="Center"/>
-                                <ComboBox x:Name="AemPortCombo" Height="26"/>
-                            </DockPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                <Button Content="Обновить порты" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="RefreshPorts_Click"/>
-                                <Button Content="Подключить worker" Style="{StaticResource DarkBtn}" Margin="0,0,6,0" Click="ConnectKw71Worker_Click"/>
-                                <Button Content="Отключить" Style="{StaticResource DarkBtn}" Click="DisconnectKw71_Click"/>
-                            </StackPanel>
-                            <TextBlock x:Name="Kw71IdText" Text="KW71: источник не подключён."
-                                       FontFamily="Consolas" FontSize="11.5" LineHeight="20" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
-                        </StackPanel>
-                    </Border>
-                </UniformGrid>
+                </Grid>
             </Grid>
 
             <!-- VIEW 3: COMPARE -->
