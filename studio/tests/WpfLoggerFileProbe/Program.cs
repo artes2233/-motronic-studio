@@ -200,18 +200,18 @@ try
     {
         SessionLogger.SavePair(gapFile,new[]{Frame(0,0),Frame(.2,.2),Frame(.9,.9),Frame(1.2,1.2)},
             new[]{Frame(0,0),Frame(.1,.1),Frame(1,1),Frame(1.2,1.2)});
-        var imported=SessionLogger.LoadPair(gapFile);
-        Check(imported.B.All(LogViewPresentation.IsImported),"comparison uses actual imported frames");
-        Check(LogTimeline.ComparableIndex(imported.B,LogTimeline.Elapsed(imported.A,1))<0&&
-            LogTimeline.ComparableIndex(imported.B,LogTimeline.Elapsed(imported.A,2))<0,
+        var importedGap=SessionLogger.LoadPair(gapFile);
+        Check(importedGap.B.All(LogViewPresentation.IsImported),"comparison uses actual imported frames");
+        Check(LogTimeline.ComparableIndex(importedGap.B,LogTimeline.Elapsed(importedGap.A,1))<0&&
+            LogTimeline.ComparableIndex(importedGap.B,LogTimeline.Elapsed(importedGap.A,2))<0,
             "comparison never borrows either gap edge even within half a second");
-        Check(LogTimeline.ComparableIndex(imported.B,.1)==1&&LogTimeline.ComparableIndex(imported.B,1)==2,
+        Check(LogTimeline.ComparableIndex(importedGap.B,.1)==1&&LogTimeline.ComparableIndex(importedGap.B,1)==2,
             "both exact observations bordering the gap remain available");
-        Check(LogTimeline.ComparableIndex(imported.B,.04)==0&&LogTimeline.ComparableIndex(imported.B,.08)==1,
+        Check(LogTimeline.ComparableIndex(importedGap.B,.04)==0&&LogTimeline.ComparableIndex(importedGap.B,.08)==1,
             "continuous spans select nearest original observation without interpolation");
-        Check(LogTimeline.ComparableIndex(imported.B,.05)==0,"equal-distance tie selects earlier observation");
-        Check(LogTimeline.ComparableIndex(imported.B,-.01)<0&&LogTimeline.ComparableIndex(imported.B,1.21)<0&&
-            LogTimeline.ComparableIndex(imported.B,double.NaN)<0&&LogTimeline.ComparableIndex(Array.Empty<TelemetryFrame>(),0)<0,
+        Check(LogTimeline.ComparableIndex(importedGap.B,.05)==0,"equal-distance tie selects earlier observation");
+        Check(LogTimeline.ComparableIndex(importedGap.B,-.01)<0&&LogTimeline.ComparableIndex(importedGap.B,1.21)<0&&
+            LogTimeline.ComparableIndex(importedGap.B,double.NaN)<0&&LogTimeline.ComparableIndex(Array.Empty<TelemetryFrame>(),0)<0,
             "out-of-range, missing and invalid cursor times remain unavailable");
     }
     finally{if(File.Exists(gapFile))File.Delete(gapFile);}
