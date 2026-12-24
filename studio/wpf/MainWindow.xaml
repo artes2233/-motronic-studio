@@ -485,6 +485,7 @@
                         <Button x:Name="AtApplyBtn" Content="Применить поправки MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtApply_Click" IsEnabled="False" ToolTip="Только локальная модель; не запись в ЭБУ и не правка редактора" ToolTipService.ShowOnDisabled="True"/>
                         <Button x:Name="AtRollbackBtn" Content="Отменить пакет MODEL" Style="{StaticResource DarkBtn}" Margin="0,0,0,6" Click="AtRollback_Click" IsEnabled="False" ToolTip="Отмена последнего пакета только текущего локального сеанса. Смена источника или сброс модели закрывают эту историю." ToolTipService.ShowOnDisabled="True"/>
                         <Button x:Name="AtClearBtn" Content="Остановить и очистить сбор MODEL" Style="{StaticResource DarkBtn}" Click="AtClear_Click"/>
+                        <Button Content="Отчёт AutoTune (HTML)" Style="{StaticResource DarkBtn}" Margin="0,6,0,0" Click="ExportAutoTuneReport_Click"/>
                         <TextBlock x:Name="AtStatsText" Text="PLANT_ONLY · попаданий текущего сеанса: 0" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,14"/>
                         <Separator Background="{StaticResource BorderBrush}" Margin="0,0,0,8"/>
                         <TextBlock Text="Поправки текущего MODEL-сеанса" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -712,7 +713,8 @@
                                     <Button Content="Стоп (rpm=0)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="StopVirtualEngine_Click"/>
                                     <Button Content="Очистить ошибки (0x05)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="ClearDtc34_Click"/>
                                     <Button Content="Стоп-кадр (FREEZE)" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="FreezeFrameSnapshot_Click"/>
-                                    <Button Content="Короткий тест DIS" Style="{StaticResource DarkBtn}" Margin="0,0,10,4" Click="RunDisShortTest_Click"/>
+                                    <Button Content="Короткий тест DIS" Style="{StaticResource DarkBtn}" Margin="0,0,6,4" Click="RunDisShortTest_Click"/>
+                                    <Button Content="Паспорт ЭБУ" Style="{StaticResource DarkBtn}" Margin="0,0,10,4" Click="ShowEcuPassport_Click"/>
                                     <TextBlock x:Name="JobStatusHeader" Text="UNAVAILABLE · источник результатов не подключён." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center"/>
                                 </WrapPanel>
                                 <DataGrid x:Name="JobStatusGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="340"

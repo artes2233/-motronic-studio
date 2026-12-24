@@ -2593,6 +2593,38 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ShowEcuPassport_Click(object sender, RoutedEventArgs e)
+    {
+        string mode = (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string ?? "UNKNOWN";
+        string text = MotronicStudio.Wpf.Services.EcuExplorerSnapshot.BuildPassportText(_maps.Count, _loadedBinPath, mode);
+        Kw71IdText.Text = text;
+        _faultJournal.Add("ECU_PASSPORT", "READ", $"maps={_maps.Count} mode={mode}");
+    }
+
+    private void ExportAutoTuneReport_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Сохранить отчёт AutoTune (HTML)",
+            Filter = "HTML (*.html)|*.html",
+            FileName = $"autotune_report_{DateTime.Now:yyyyMMdd_HHmmss}.html"
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            int minHits = int.TryParse(AtMinHitsBox.Text, out var mh) ? Math.Max(1, mh) : 4;
+            double gain = double.TryParse(AtGainBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var g) ? g : 35.0;
+            string mode = (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string ?? "PLANT_ONLY";
+            string html = MotronicStudio.Wpf.Services.AutoTuneQualityReport.BuildHtml(_atHits, _atErrSum, minHits, gain, mode);
+            File.WriteAllText(dlg.FileName, html, System.Text.Encoding.UTF8);
+            AtStatsText.Text = $"Отчёт AutoTune сохранён → {Path.GetFileName(dlg.FileName)}";
+        }
+        catch (Exception ex)
+        {
+            AtStatsText.Text = $"Ошибка отчёта AutoTune: {ex.Message}";
+        }
+    }
+
     private async void ClearDtc34_Click(object sender, RoutedEventArgs e)
     {
         try
