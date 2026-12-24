@@ -89,6 +89,7 @@ struct M50B25CoupledPlant {
     double torqueNm = 0.0;
     double tpsPct = 12.0;
     double iacPct = 28.0;
+    double ignDeg = 12.0;
     double residualJ = 0.0;
     u32 lastFramesSeen = 0;
     u16 lastFuelWord = 0;
@@ -109,24 +110,36 @@ struct M50B25CoupledPlant {
         iacPct += (targetIac - iacPct) * min(1.0, dt * 6.0);
         tpsPct += (pedalPct - tpsPct) * min(1.0, dt * 14.0);
 
+        // Stopped engine: clean zero flow/fuel/torque (no phantom fuel when rpm == 0)
+        if (rpm < 20.0 && starterNm < 1.0) {
+            airGs = 0.0;
+            fuelGs = 0.0;
+            afr = 0.0;
+            torqueNm = 0.0;
+            ignDeg = 0.0;
+            residualJ = 0.0;
+            return;
+        }
+
         // Air mass flow (g/s) scaled for M50B25 (~2.5L 6-cyl)
         double effOpen = clamp_d(tpsPct * 0.85 + iacPct * 0.22, 2.0, 100.0);
         double airflowTarget = (0.12 + 0.0042 * rpm) * (0.28 + 0.025 * effOpen);
         airGs += (airflowTarget - airGs) * min(1.0, dt * 10.0);
 
-        // Fuel delivery coupled to ECU frame activity (bounded to safe physical range)
-        double fuelBase = airGs / 14.7;
+        // Fuel delivery coupled to ECU frame activity + smooth load enrichment (idle ~14.7, cruise ~14.5, load ~13.0, WOT ~12.4)
+        double targetAfr = 14.7;
+        if (tpsPct > 20.0) targetAfr = 14.7 - min(2.3, (tpsPct - 20.0) * 0.035);
+        double fuelBase = airGs / targetAfr;
         double ecuTrim = (ecuCommandActive && lastFuelWord > 0)
-            ? clamp_d(0.88 + (static_cast<double>(lastFuelWord % 256) / 255.0) * 0.24, 0.85, 1.15)
+            ? clamp_d(0.94 + (static_cast<double>(lastFuelWord % 256) / 255.0) * 0.12, 0.92, 1.08)
             : 1.0;
-        // Mild enrichment on high load
-        if (tpsPct > 60.0) ecuTrim *= 1.12;
-        fuelGs = max(0.05, fuelBase * ecuTrim);
-        afr = clamp_d(airGs / fuelGs, 9.5, 22.0);
+        fuelGs = max(0.0, fuelBase * ecuTrim);
+        afr = (fuelGs > 1e-4) ? clamp_d(airGs / fuelGs, 9.5, 22.0) : 0.0;
 
         // Torque & rotational dynamics matching EngineCoupling.Integrate
         double w = max(0.0, rpm * RadPerRpm);
         double angleDeg = clamp_d(12.0 + 0.0025 * rpm - 0.14 * tpsPct, -5.0, 42.0);
+        ignDeg = angleDeg;
         double sparkEff = exp(-0.5 * pow((angleDeg - 20.0) / 35.0, 2.0));
         double burnedGs = (w > 1.0) ? min(fuelGs, airGs / 14.7) : 0.0;
         double powerW = burnedGs * LhvJg * Eta * sparkEff;
@@ -712,6 +725,7 @@ struct CoupledOwner {
              << " air_gs=" << plant.airGs
              << " fuel_gs=" << plant.fuelGs
              << " afr=" << plant.afr
+             << " ign=" << plant.ignDeg
              << " nm=" << plant.torqueNm
              << " ect=" << plant.ectC
              << " vbatt=" << plant.vbatt
@@ -840,6 +854,13 @@ int main(int argc, char** argv) {
         } else if (cmd == "STOP_ENGINE") {
             owner.plant.rpm = 0.0;
             owner.plant.pedalPct = 0.0;
+            owner.plant.tpsPct = 0.0;
+            owner.plant.airGs = 0.0;
+            owner.plant.fuelGs = 0.0;
+            owner.plant.afr = 0.0;
+            owner.plant.torqueNm = 0.0;
+            owner.plant.ignDeg = 0.0;
+            owner.plant.residualJ = 0.0;
             owner.plant.brakeNm = 180.0;
             owner.plant.starterNm = 0.0;
             cout << "SET_OK engine=STOPPED\n";
