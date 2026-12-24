@@ -12,7 +12,8 @@ public sealed class Firmware
 
     private byte[] _data = (byte[])Stock.Clone();
     private byte[] _original = (byte[])Stock.Clone();
-    private readonly Stack<Edit> _undo = new(), _redo = new();
+    private readonly Stack<Edit[]> _undo = new(), _redo = new(); // one step may touch several tables
+    private object? _merge;
 
     public string Name { get; private set; } = "Сток 7951";
     public int Revision { get; private set; }
@@ -40,12 +41,21 @@ public sealed class Firmware
         return new Edit(addr, expected, next);
     }
 
-    public Edit PeekUndo() => _undo.TryPeek(out var e) ? new Edit(e.Addr, e.After, e.Before) : throw new InvalidOperationException("Отменять нечего.");
-    public Edit PeekRedo() => _redo.TryPeek(out var e) ? e : throw new InvalidOperationException("Повторять нечего.");
+    private static Edit Back(Edit e) => new(e.Addr, e.After, e.Before);
+    public Edit[] PeekUndo() => _undo.TryPeek(out var e) ? e.Reverse().Select(Back).ToArray() : throw new InvalidOperationException("Отменять нечего.");
+    public Edit[] PeekRedo() => _redo.TryPeek(out var e) ? e : throw new InvalidOperationException("Повторять нечего.");
 
-    public void Commit(Edit e) { Put(e); _undo.Push(e); _redo.Clear(); }
-    public void CommitUndo() { var e = _undo.Pop(); Put(new Edit(e.Addr, e.After, e.Before)); _redo.Push(e); }
-    public void CommitRedo() { var e = _redo.Pop(); Put(e); _undo.Push(e); }
+    /// <summary>Consecutive steps with the same merge key and range become one undo step (an AutoTune run).</summary>
+    public void Commit(Edit[] e, object? merge = null)
+    {
+        foreach (var x in e) Put(x);
+        if (merge != null && ReferenceEquals(merge, _merge) && e.Length == 1 && _undo.TryPeek(out var top) && top.Length == 1 && top[0].Addr == e[0].Addr && top[0].After.Length == e[0].After.Length)
+        { _undo.Pop(); _undo.Push(new[] { new Edit(e[0].Addr, top[0].Before, e[0].After) }); }
+        else _undo.Push(e);
+        _merge = merge; _redo.Clear();
+    }
+    public void CommitUndo() { var e = _undo.Pop(); foreach (var x in e.Reverse()) Put(Back(x)); _redo.Push(e); _merge = null; }
+    public void CommitRedo() { var e = _redo.Pop(); foreach (var x in e) Put(x); _undo.Push(e); _merge = null; }
     private void Put(Edit e) { e.After.CopyTo(_data, e.Addr); Revision++; }
 
     /// <summary>Accept only a 7951-family image whose map directory is byte-identical to stock.</summary>
@@ -66,7 +76,7 @@ public sealed class Firmware
         _original = (byte[])file.Clone();
         CodeIsStock = file.AsSpan(0, CalStart).SequenceEqual(Stock.AsSpan(0, CalStart));
         Name = name;
-        _undo.Clear(); _redo.Clear(); Revision++;
+        _undo.Clear(); _redo.Clear(); _merge = null; Revision++;
     }
 
     /// <summary>Image for the chip: calibration checksum recalculated (sum of bytes, big-endian at 0x799C).</summary>

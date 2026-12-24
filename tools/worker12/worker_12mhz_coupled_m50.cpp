@@ -76,26 +76,28 @@ static int ntc_temp_to_raw10(double tempC) {
 // These are the ECU's own digital values. They are NOT a measured injector pulse or spark edge.
 struct EcuCommand {
     u32 frames = 0;      // new fuel frames in this slot
+    u32 liveFrames = 0;  // of them, for cylinders with a working injector
     u16 fuelWord = 0;
     u32 deliveredCounts = 0; // sum over the slot: 0 for cut frames, start frames scaled
     u8 cmd = 0;
     bool startMode() const { return (cmd & 0x80) != 0; } // set in every frame of start state B6.2
     bool fuelCut() const { return (cmd & 0x40) != 0; }   // KB44 findings 147/181: cut while the word stays nonzero
-    u8 angleRaw = 0, loadRaw = 0, rpmRaw = 0;
+    u8 angleRaw = 0, loadRaw = 0, rpmRaw = 0, idleTargetRaw = 0;
+    double idleOpenShare = 0.35; // HSO2 high time / slot
 };
 
 // Bench model of the M50B25. Fuel and spark come ONLY from EcuCommand: no host mixture or
 // ignition formula. Air, friction and heat are illustrative bench parameters, not a dyno calibration.
 struct M50B25CoupledPlant {
     static constexpr double Inertia = 0.22;     // kg*m^2
-    static constexpr double Eta = 0.38;         // indicated efficiency at best spark
+    static constexpr double Eta = 0.4063;       // indicated efficiency, full load, best spark
     static constexpr double RadPerRpm = 3.14159265358979323846 / 30.0;
     static constexpr double LhvJg = 43000.0;    // J/g
     static constexpr double Stoich = 14.7;
 
     // Two fixed bench scales. They never adapt at run time, so a changed map changes the mixture.
     // Digital full-load value W44CE=8000 (8 ms on the DME31 scale) := 0.463 g air per cylinder.
-    static constexpr double AirGPerLoadCount = 0.463 / 8000.0;
+    static constexpr double AirGPerLoadCount = 0.5065 / 8000.0;
     // Fuel word 1.016 x load on the stock 7951 at warm part load := lambda 1.
     static constexpr double FuelGPerWord = AirGPerLoadCount / Stoich / 1.016;
     // Start-state frames carry small words (about 1300 at 82 C) and a separate mode bit. How the output
@@ -119,14 +121,18 @@ struct M50B25CoupledPlant {
     double torqueNm = 0.0;
     double tpsPct = 0.0;
     double iacPct = 30.0;
-    double iacIntegral = 0.0;
-    double lastRpm = 0.0;
     double runSeconds = 0.0;
     double ignDeg = NAN;
     double residualJ = 0.0;
     double secondsSinceFuel = 0.0;
     double countsPerCylinder = 0.0;
     EcuCommand ecu;
+    double netNm = 0.0;        // crankshaft torque after friction and pumping
+    // Hardware fitted to the bench engine. The firmware is never told about it.
+    double injectorScale = 1.0; // real injector flow / stock
+    double mafScale = 1.0;      // reading of the fitted sensor / stock sensor at the same air flow
+    bool noMaf = false, noTps = false, noEct = false, noIat = false, noLambda = false, noCam = false, noCrank = false;
+    unsigned deadInjectors = 0; // bit per command index 0..5
     vector<double> mafCurve;   // stock sensor transfer (256 points), captured once from the ROM
 
     // The physical sensor does not change when the user edits the ECU's own MAF table.
@@ -137,7 +143,7 @@ struct M50B25CoupledPlant {
 
     double maf_adc() const {
         // g/s -> firmware MAF counts: airPerCyl = airGs*20/rpm, load = airPerCyl/AirGPerLoadCount.
-        double want = airGs * 20.0 / AirGPerLoadCount / LoadRpmPerMaf;
+        double want = airGs * mafScale * 20.0 / AirGPerLoadCount / LoadRpmPerMaf;
         if (mafCurve.empty() || want <= mafCurve.front()) return 0.0;
         for (int i = 1; i < 256; ++i)
             if (want <= mafCurve[i]) {
@@ -145,6 +151,16 @@ struct M50B25CoupledPlant {
                 return 4.0 * (i - 1 + (span > 0 ? (want - mafCurve[i - 1]) / span : 1.0));
             }
         return 1020.0;
+    }
+
+    // Filling curve fitted on this bench so that full-throttle net torque passes BMW's two published points
+    // for the non-VANOS M50B25: 245 Nm at 4700 rpm and 141 kW at 5900 rpm. Everything between is interpolation.
+    static double volumetric(double rpmNow) {
+        static const double R[] = {0, 1000, 2000, 3000, 4000, 4700, 5300, 5900, 6500, 7000};
+        static const double V[] = {0.766, 0.820, 0.875, 0.941, 1.028, 1.083, 1.078, 1.050, 0.963, 0.875};
+        for (int i = 1; i < 10; ++i)
+            if (rpmNow <= R[i]) return V[i - 1] + (V[i] - V[i - 1]) * (rpmNow - R[i - 1]) / (R[i] - R[i - 1]);
+        return V[9];
     }
 
     static double best_spark(double rpmNow, double fill) {
@@ -162,19 +178,14 @@ struct M50B25CoupledPlant {
         }
         bool cranking = crankSeconds > 0.0;
         tpsPct += (pedalPct - tpsPct) * min(1.0, dt * 14.0);
-        // Idle valve is still a bench regulator, not the ECU's HSO2/HSO3 output.
-        if (pedalPct < 2.0 && rpm > 300.0) {
-            double err = clamp_d(780.0 - rpm, -150.0, 400.0);
-            // No wind-up on overrun; a falling engine is caught early (dashpot), not after it is starved.
-            if (rpm < 1000.0) iacIntegral = clamp_d(iacIntegral + err * 0.010 * dt, -10.0, 40.0);
-            double falling = clamp_d((lastRpm - rpm) / dt, 0.0, 900.0);
-            double dashpot = rpm < 1500.0 ? 0.022 * falling : 0.0;
-            iacPct += (clamp_d(24.0 + iacIntegral + err * 0.035 + dashpot, 12.0, 90.0) - iacPct) * min(1.0, dt * 8.0);
-        } else iacPct += (30.0 - iacPct) * min(1.0, dt * 3.0);
-        lastRpm = rpm;
+        // Idle valve: driven only by the firmware. HSO2/HSO3 are complementary; the HSO2 share rises when
+        // speed is below the target in RAM AB and when the engine is cold, so it is the opening winding.
+        // The share->opening line and lag are bench parameters.
+        double valve = clamp_d(6.0 + 0.9 * (now.idleOpenShare * 100.0 - 20.0), 2.0, 95.0);
+        iacPct += (valve - iacPct) * min(1.0, dt * 8.0);
 
         if (rpm < 20.0 && starterNm < 1.0 && !cranking) {
-            rpm = airGs = fuelGs = afr = torqueNm = residualJ = 0.0;
+            rpm = airGs = fuelGs = afr = torqueNm = netNm = residualJ = 0.0;
             ignDeg = NAN;
             vbatt = 12.15;
             return;
@@ -182,7 +193,7 @@ struct M50B25CoupledPlant {
 
         // Air: throttle + idle valve restriction in series with the engine's own pumping capacity.
         double strokesPerS = rpm / 20.0; // six cylinders, four-stroke
-        double ve = clamp_d(0.78 + 0.22 * exp(-pow((rpm - 4300.0) / 2600.0, 2.0)), 0.5, 1.0);
+        double ve = volumetric(rpm);
         double capacity = 0.49 * ve * strokesPerS;
         double opening = 0.6 + 0.11 * iacPct + 420.0 * pow(tpsPct / 100.0, 1.7);
         double airflowTarget = capacity * opening / sqrt(capacity * capacity + opening * opening + 1e-9);
@@ -191,20 +202,24 @@ struct M50B25CoupledPlant {
 
         // Fuel: accepted 0x6040 word, once per cylinder event. No recent frame means no injection.
         secondsSinceFuel = now.frames > 0 ? 0.0 : secondsSinceFuel + dt;
-        if (now.frames > 0) countsPerCylinder = static_cast<double>(now.deliveredCounts) / now.frames;
+        if (now.liveFrames > 0) countsPerCylinder = static_cast<double>(now.deliveredCounts) / now.liveFrames;
+        else if (now.frames > 0) countsPerCylinder = 0.0;
+        int dead = 0;
+        for (int i = 0; i < 6; ++i) dead += deadInjectors >> i & 1;
+        double firing = (6 - dead) / 6.0;
         bool injecting = countsPerCylinder > 0.0 && secondsSinceFuel < 0.30;
-        fuelGs = injecting ? countsPerCylinder * FuelGPerWord * strokesPerS : 0.0;
+        fuelGs = injecting ? countsPerCylinder * FuelGPerWord * injectorScale * strokesPerS : 0.0;
 
         // Cold fuel does not all evaporate. Illustrative fraction, 1.0 for a warm engine.
         double cold = clamp_d(80.0 - ectC, 0.0, 110.0);
-        double vapCrank = exp(-cold / 46.0), vapRun = 1.0 - 0.0018 * cold;
+        double vapCrank = exp(-cold / 46.0), vapRun = 1.0 - 0.0016 * cold;
         // Cold intake walls hold fuel back for the first half-minute; the stock after-start maps expect it.
         runSeconds = rpm > 300.0 ? runSeconds + dt : 0.0;
-        vapRun -= 0.5 * pow(cold / 90.0, 3.0) * exp(-runSeconds / 25.0);
+        vapRun -= 0.45 * pow(cold / 90.0, 3.0) * exp(-runSeconds / 25.0);
         double runShare = now.startMode() ? 0.15 * clamp_d((rpm - 350.0) / 450.0, 0.0, 1.0) : 1.0;
         double vapourGs = fuelGs * (vapCrank + (vapRun - vapCrank) * runShare);
         afr = vapourGs > 1e-4 ? airGs / vapourGs : 0.0;
-        double seen = afr > 0 ? clamp_d(afr, 8.0, 30.0) : 30.0;
+        double seen = afr > 0 ? clamp_d(afr / max(0.01, firing), 8.0, 30.0) : 30.0;
         lambdaAfr += (seen - lambdaAfr) * min(1.0, dt * (1.5 + rpm / 900.0));
 
         // Spark: ECU's own diagnostic angle byte.
@@ -220,7 +235,7 @@ struct M50B25CoupledPlant {
 
         double w = max(0.0, rpm * RadPerRpm);
         double burnedGs = w > 1.0 ? min(vapourGs, airGs / Stoich) : 0.0;
-        double powerW = burnedGs * LhvJg * Eta * sparkEff * mixEff;
+        double powerW = burnedGs * LhvJg * Eta * (1.0 - 0.30 * (1.0 - fill)) * sparkEff * mixEff * firing;
         double frictionNm = 17.0 + 0.0036 * rpm;
         if (rpm < 1.0) frictionNm = min(frictionNm, starterNm); // static, cannot drive the shaft
         double pumpingNm = 14.0 * (1.0 - fill);
@@ -234,11 +249,12 @@ struct M50B25CoupledPlant {
         double mid = (powerW <= 0.0) ? max(0.0, a) : (a >= 0.0 ? (a + root) / 2.0 : 2.0 * k * powerW / (root - a));
         torqueNm = (powerW > 0.0 && mid > 0.0) ? min(320.0, powerW / mid) : 0.0;
 
-        double netNm = extNm + torqueNm;
-        double w1 = clamp_d(w + netNm * dt / Inertia, 0.0, 6800.0 * RadPerRpm);
+        netNm = torqueNm - frictionNm - pumpingNm;
+        double accelNm = extNm + torqueNm;
+        double w1 = clamp_d(w + accelNm * dt / Inertia, 0.0, 6800.0 * RadPerRpm);
         double theta = 0.5 * (w + w1) * dt;
         double shaftDeltaJ = 0.5 * Inertia * (w1 * w1 - w * w);
-        residualJ = netNm * theta - shaftDeltaJ;
+        residualJ = accelNm * theta - shaftDeltaJ;
         rpm = w1 / RadPerRpm;
 
         // Thermal & electrical state
@@ -250,13 +266,13 @@ struct M50B25CoupledPlant {
 
     // Map physical M50B25 state -> exact 10-bit ADC channels matching stock 7951.bin + Kw71Scales.cs
     void apply_adc(mcs96_device& dev) const {
-        dev.analog[0] = static_cast<u16>(clamp_d(maf_adc(), 20.0, 1020.0));    // ch 0: MAF
-        dev.analog[2] = static_cast<u16>(clamp_d(100.0 + tpsPct * 8.0, 60.0, 960.0));     // ch 2: TPS
+        dev.analog[0] = static_cast<u16>(noMaf ? 0.0 : clamp_d(maf_adc(), 20.0, 1020.0));    // ch 0: MAF
+        dev.analog[2] = static_cast<u16>(noTps ? 0.0 : clamp_d(100.0 + tpsPct * 8.0, 60.0, 960.0));     // ch 2: TPS
         dev.analog[3] = static_cast<u16>(clamp_d(vbatt / 0.017025, 300.0, 950.0));        // ch 3: VBATT
         double nbV = 0.45 + 0.37 * tanh((14.7 - lambdaAfr) * 5.0);
-        dev.analog[6] = static_cast<u16>(clamp_d(nbV / 0.00125, 20.0, 980.0));            // ch 6: Narrowband O2
-        int iatRaw = ntc_temp_to_raw10(iatC);
-        int ectRaw = ntc_temp_to_raw10(ectC);
+        dev.analog[6] = static_cast<u16>(noLambda ? 360.0 : clamp_d(nbV / 0.00125, 20.0, 980.0)); // unplugged: 0.45 V bias            // ch 6: Narrowband O2
+        int iatRaw = noIat ? 1023 : ntc_temp_to_raw10(iatC); // open circuit reads full scale
+        int ectRaw = noEct ? 1023 : ntc_temp_to_raw10(ectC);
         dev.analog[7] = static_cast<u16>(iatRaw);                                         // ch 7: IAT NTC
         dev.mux_analog[0] = static_cast<u16>(iatRaw);
         dev.mux_analog[1] = static_cast<u16>(ectRaw);                                     // ch 8: ECT NTC
@@ -275,6 +291,9 @@ struct CoupledOwner {
     size_t tx_idx = 0;
     u8 kw71_seq = 0;
     bool kw71_open_ok = false;
+    // Input port 6040 at rest. Bits found by toggling them one at a time and reading STATUS_DIGITAL:
+    // 0 K-line, 3 ZWE, 4 S_FS (automatic in D), 6 S_AC (air conditioning, active high), 7 S_KO (active low).
+    u8 inputs = 0xBF;
 
     void init(const string& rom_path, const string& mask_path) {
         auto rom = load_file(rom_path, 32768);
@@ -287,7 +306,7 @@ struct CoupledOwner {
         c.mux_enabled = true;
         c.board.configure(32);
         c.external_p23 = 1;
-        c.board.in0 = 0xFF;
+        c.board.in0 = inputs;
         plant.apply_adc(c);
         c.serial_observer = uart_tx_wire_tap;
 
@@ -297,11 +316,11 @@ struct CoupledOwner {
             double now = static_cast<double>(dev.cycles);
             while (ne <= now || (pd && pr <= now)) {
                 if (pd && pr <= ne) { dev.external_p23 = 1; pd = false; continue; }
-                if (hs <= 116) dev.hsi_pin(1, (hs % 2) != 0);
-                if (hs == 3 && (ri % 2) == 1) {
+                if (hs <= 116 && !plant.noCrank) dev.hsi_pin(1, (hs % 2) != 0);
+                if (hs == 43 && (ri % 2) == 1 && !plant.noCam) {
                     dev.external_p23 = 0;
                     pd = true;
-                    pr = ne + 11250.0;
+                    pr = ne + halfTooth * 10.0 / 3.0; // the only tested position without fault 0x10
                 }
                 if (++hs > 120) { hs = 1; ri++; }
                 ne += halfTooth;
@@ -338,6 +357,8 @@ struct CoupledOwner {
         plant.apply_adc(c);
         EcuCommand now = plant.ecu;
         now.frames = 0;
+        now.liveFrames = 0;
+        u64 hso2High = 0, lastCycles = c.cycles;
         now.deliveredCounts = 0;
         u32 seen = c.board.stream;
         u64 begin = c.cycles, target = begin + slot_cycles;
@@ -351,19 +372,24 @@ struct CoupledOwner {
                 set_crank_speed(crankRpm + (plant.rpm - crankRpm) * sweep / Sweeps);
             }
             step(c);
+            if (c.ios0 & 4) hso2High += c.cycles - lastCycles;
+            lastCycles = c.cycles;
             c.board.advance(c.cycles);
             if (c.board.stream == seen) continue;
             seen = c.board.stream;
             now.frames++;
             now.cmd = c.board.complete[2];
             now.fuelWord = static_cast<u16>(c.board.complete[3] | (c.board.complete[4] << 8));
+            if (!(plant.deadInjectors >> (now.cmd & 7) & 1)) now.liveFrames++;
             if (!now.fuelCut())
-                now.deliveredCounts += now.fuelWord * (now.startMode() ? M50B25CoupledPlant::StartWordGain : 1u);
+                now.deliveredCounts += (plant.deadInjectors >> (now.cmd & 7) & 1 ? 0u : now.fuelWord) * (now.startMode() ? M50B25CoupledPlant::StartWordGain : 1u);
         }
         crankRpm = plant.rpm;
         now.angleRaw = c.mem[0x00AE];
         now.loadRaw = c.mem[0x00D2];
         now.rpmRaw = c.mem[0x00CD];
+        now.idleTargetRaw = c.mem[0x00AB];
+        now.idleOpenShare = static_cast<double>(hso2High) / static_cast<double>(slot_cycles);
         plant.step(0.04, now);
         slot_index++;
     }
@@ -425,10 +451,10 @@ struct CoupledOwner {
         for (int i = 0; i < 8; ++i) frame[i + 1] = (addr >> i) & 1;
         frame[9] = 1;
         for (int i = 0; i < 10; ++i) {
-            c.board.in0 = frame[i] ? 0x01 : 0x00;
+            c.board.in0 = static_cast<u8>((inputs & 0xFE) | (frame[i] ? 1 : 0)); // move only the K-line
             run_cycles(2400000ULL); // 200 ms per bit = 5 baud at 12 MHz
         }
-        c.board.in0 = 0xFF;
+        c.board.in0 = inputs;
         vector<u8> initb;
         for (int i = 0; i < 3; ++i) {
             if (!wait_tx(3000000ULL)) {
@@ -467,6 +493,15 @@ struct CoupledOwner {
             return;
         }
         vector<u8> payload(blk.begin() + 3, blk.end() - 1);
+        // Further records follow, one block per tester acknowledge, until the ECU answers with its own 09.
+        for (int i = 0; i < 24 && blk[2] == 0xFC; ++i) {
+            if (!send_cmd(0x09) || !rx_block(blk) || blk.size() < 4) {
+                cout << "KW71_FS status=UNAVAILABLE reason=INCOMPLETE payload_so_far=" << to_hex(payload) << "\n";
+                kw71_open_ok = false;
+                return;
+            }
+            if (blk[2] == 0xFC) payload.insert(payload.end(), blk.begin() + 3, blk.end() - 1);
+        }
         cout << "KW71_FS status=READ frame_len=" << blk.size()
              << " raw=" << to_hex(blk) << " payload=" << to_hex(payload) << "\n";
     }
@@ -865,6 +900,9 @@ struct CoupledOwner {
              << " pedal=" << plant.pedalPct
              << " brake=" << plant.brakeNm
              << " vars=" << to_hex(vector<u8>(c.mem.begin() + 0xB0, c.mem.begin() + 0xE0))
+             << " net=" << plant.netNm
+             << " idle_target=" << plant.ecu.idleTargetRaw * 10
+             << " idle_share=" << plant.ecu.idleOpenShare * 100.0
              << " res_j=" << setprecision(4) << plant.residualJ
              << " resets=" << c.resets
              << " wd_resets=" << c.wd_resets << "\n";
@@ -942,13 +980,36 @@ int main(int argc, char** argv) {
         } else if (cmd == "SET_LOAD") {
             double v = owner.plant.brakeNm;
             iss >> v;
-            owner.plant.brakeNm = clamp_d(v, 0.0, 180.0);
+            owner.plant.brakeNm = clamp_d(v, 0.0, 400.0);
             cout << "SET_OK brake_nm=" << owner.plant.brakeNm << "\n";
         } else if (cmd == "SET_COOLANT") {
             double v = owner.plant.ectC;
             iss >> v;
             owner.plant.ectC = clamp_d(v, -30.0, 110.0);
             cout << "SET_OK coolant=" << owner.plant.ectC << "\n";
+        } else if (cmd == "SET_HARDWARE") {
+            // SET_HARDWARE <injector flow ratio> <MAF reading ratio>
+            double inj = 1.0, maf = 1.0;
+            iss >> inj >> maf;
+            owner.plant.injectorScale = clamp_d(inj, 0.5, 2.0);
+            owner.plant.mafScale = clamp_d(maf, 0.5, 2.0);
+            cout << "SET_OK injectors=" << owner.plant.injectorScale << " maf=" << owner.plant.mafScale << "\n";
+        } else if (cmd == "SET_FAULT") {
+            string what; int on = 0;
+            iss >> what >> on;
+            auto& e = owner.plant;
+            bool known = true;
+            if (what == "maf") e.noMaf = on; else if (what == "tps") e.noTps = on;
+            else if (what == "ect") e.noEct = on; else if (what == "iat") e.noIat = on;
+            else if (what == "lambda") e.noLambda = on; else if (what == "cam") e.noCam = on;
+            else if (what == "crank") e.noCrank = on;
+            else if (what == "injector") e.deadInjectors = on ? 1u : 0u;
+            else if (what == "ac") { // not a fault: air conditioning request
+                owner.inputs = static_cast<u8>(on ? owner.inputs | 0x40 : owner.inputs & ~0x40);
+                owner.c.board.in0 = owner.inputs;
+            }
+            else known = false;
+            cout << (known ? "SET_OK fault=" : "ERR unknown_fault=") << what << "\n";
         } else if (cmd == "START_ENGINE") {
             owner.plant.start_engine();
             cout << "SET_OK engine=CRANKING\n";
@@ -1057,7 +1118,6 @@ int main(int argc, char** argv) {
             owner.plant.ignDeg = NAN;
             owner.plant.residualJ = 0.0;
             owner.plant.brakeNm = 0.0;
-            owner.plant.iacIntegral = 0.0;
             owner.plant.starterNm = 0.0;
             cout << "SET_OK engine=STOPPED\n";
         } else if (cmd == "BYE" || cmd == "OFF") {

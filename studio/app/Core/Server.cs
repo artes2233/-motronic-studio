@@ -49,6 +49,13 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/ecu/start", (double coolant) => { _session.StartVirtual(coolant); return Ok(_session.State()); });
         _app.MapPost("/api/ecu/stop", () => { _session.StopVirtual(); return Ok(_session.State()); });
         _app.MapPost("/api/control", (ControlBody x) => { _session.Control(x.What, x.Value); return Ok(_session.State()); });
+        _app.MapPost("/api/bench", (ControlBody x) => { _session.Bench(x.What, x.Value); return Ok(_session.State()); });
+        _app.MapGet("/api/tune", () => Ok(_session.TuneState()));
+        _app.MapPost("/api/tune/start", (AutoTune.Options x) => Ok(_session.TuneStart(x)));
+        _app.MapPost("/api/tune/stop", () => Ok(_session.TuneStop()));
+        _app.MapPost("/api/tune/apply", () => Ok(_session.TuneApply()));
+        _app.MapPost("/api/tune/revert", () => Ok(_session.TuneRevert()));
+        _app.MapPost("/api/tune/common", (string where) => Ok(_session.TuneCommon(where)));
         _app.MapPost("/api/write", (WriteBody x) => Ok(_session.Write(x.Addr, Convert.FromHexString(x.Expected), Convert.FromHexString(x.Next))));
         _app.MapPost("/api/undo", () => Ok(_session.Undo()));
         _app.MapPost("/api/redo", () => Ok(_session.Redo()));

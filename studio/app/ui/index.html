@@ -10,7 +10,7 @@
 <header>
   <b class="brand">Motronic Studio</b>
   <nav aria-label="Разделы">
-    <button data-page="tune" aria-current="page">Настройка</button><button data-page="log">Журнал</button><button data-page="diag">Диагностика</button>
+    <button data-page="tune" aria-current="page">Настройка</button><button data-page="auto">Автонастройка</button><button data-page="log">Журнал</button><button data-page="diag">Диагностика</button><button data-page="ref">Справочник</button>
   </nav>
   <div class="file"><span id="fileName"></span><span id="fileEdits"></span></div>
   <button id="open">Открыть прошивку</button><input id="openFile" type="file" accept=".bin,.BIN" hidden>
@@ -18,6 +18,7 @@
   <button id="theme" aria-label="Сменить тему"></button>
 </header>
 
+<div class="work"><div class="pages">
 <main id="tune" class="page">
   <aside class="maps" aria-label="Список карт">
     <input id="search" type="search" placeholder="Найти карту" aria-label="Найти карту">
@@ -38,7 +39,43 @@
     <div class="gridWrap" id="gridWrap" tabindex="0" aria-label="Таблица карты. Стрелки двигают выделение, плюс и минус меняют значение"><table id="grid"></table><canvas id="trace" aria-hidden="true"></canvas></div>
     <p class="hint" id="hint"></p>
   </section>
-  <aside class="side">
+</main>
+
+<main id="auto" class="page" hidden>
+  <div class="autoTop">
+    <fieldset id="autoMode"><legend>Кто правит карту</legend>
+      <label><input type="radio" name="mode" value="0" checked> Программа предлагает, я применяю</label>
+      <label><input type="radio" name="mode" value="1"> Программа правит сама</label>
+      <span id="autoLimits" hidden>не больше <input id="aStep" value="5" inputmode="decimal" aria-label="Шаг, процентов">% за раз и <input id="aLimit" value="25" inputmode="decimal" aria-label="Предел, процентов">% всего</span></fieldset>
+    <fieldset id="autoTarget"><legend>Нужная смесь, AFR</legend>
+      <label>холостой ход <input id="aIdle" value="14.7" inputmode="decimal"></label><label>обычная езда <input id="aPart" value="14.7" inputmode="decimal"></label><label>полный газ <input id="aWot" value="12.8" inputmode="decimal"></label></fieldset>
+  </div>
+  <div class="tools"><button id="aGo" class="primary">Начать</button><button id="aApply">Применить</button><button id="aRevert">Вернуть как было</button><span id="aStatus" role="status"></span></div>
+  <p id="aAlarm" class="alarm" role="alert" hidden></p>
+  <div id="aCommon" class="common" hidden><p></p><button data-where="injectors">Менял форсунки: поправить константу форсунок</button><button data-where="maf">Менял ДМРВ: поправить его характеристику</button></div>
+  <div class="autoTabs" role="tablist"><button data-t="25" role="tab">Холостой ход</button><button data-t="27" role="tab">Обычная езда</button><button data-t="26" role="tab">Полный газ</button><span id="aLegend" class="muted"></span></div>
+  <div id="autoWrap"><table id="aGrid"></table></div>
+</main>
+
+<main id="log" class="page" hidden>
+  <div class="tools"><button id="rec" class="primary">Начать запись</button><a id="csv" class="btn" download>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
+  <canvas id="chart" role="img" aria-label="Графики журнала"></canvas>
+</main>
+
+<main id="ref" class="page" hidden>
+  <div class="tools"><input id="refSearch" type="search" placeholder="Найти: пуск, лямбда, F0FC…" aria-label="Найти в справочнике"><select id="refProof" aria-label="Насколько проверено"><option value="">Всё</option><option value="bench">Проверено на стенде</option><option value="sister">По родственной прошивке</option><option value="xdf">По описанию XDF</option><option value="code">Выведено из кода</option></select><span id="refCount" class="muted"></span></div>
+  <div class="refWrap"><table><thead><tr><th>Что это</th><th>Оси</th><th>Значения сейчас</th><th>Проверка и адрес</th></tr></thead><tbody id="refBody"></tbody></table></div>
+</main>
+
+<main id="diag" class="page" hidden>
+  <div class="tools"><button id="check" class="primary">Проверить ЭБУ</button><button id="clearDtc">Стереть ошибки</button><span id="diagInfo" class="muted"></span></div>
+  <div class="diagGrid"><section><h2>Ошибки</h2><div id="dtc" class="muted">Нажмите «Проверить ЭБУ» при работающем двигателе.</div></section><section><h2>Показания из ЭБУ</h2><table id="live"></table></section></div>
+  <section class="breaks"><h2>Сломать датчик на стенде</h2><p class="muted">Отключите датчик, поездите полминуты и нажмите «Проверить ЭБУ». Реакцию и код выдаёт сама прошивка 7951, программа их не рисует.</p><div id="breaks"></div></section>
+  <details><summary>Все 34 функции DME31</summary><table id="jobs"></table></details>
+</main>
+
+</div>
+<aside class="side">
     <section class="engine" aria-label="Виртуальный двигатель">
       <div class="row"><h2>Двигатель</h2><span id="ecuState"></span></div>
       <div id="engineOff">
@@ -48,27 +85,25 @@
       </div>
       <div id="engineOn" hidden>
         <label>Педаль газа <output id="pedalOut">0%</output><input id="pedal" type="range" min="0" max="100" value="0"></label>
-        <label>Нагрузка на колёса <output id="loadOut">0 Н·м</output><input id="load" type="range" min="0" max="180" value="0"></label>
+        <label>Нагрузка на колёса <output id="loadOut">0 Н·м</output><input id="load" type="range" min="0" max="390" value="0"></label>
         <label>Громкость звука <output id="volOut"></output><input id="vol" type="range" min="0" max="100" value="35"></label>
+        <button id="drive" title="Программа сама держит разные обороты и нагрузку, как на стенде">Проехать по всем режимам</button>
         <div class="row"><button id="crank">Завести</button><button id="stop">Выключить</button></div>
         <p id="ecuNote" class="muted"></p>
       </div>
     </section>
-    <section><div class="row"><h2>Форма карты</h2><span class="muted">крутите мышью</span></div><canvas id="surface" height="190" role="img" aria-label="Трёхмерный вид карты"></canvas></section>
-    <section id="cellInfo" class="cellInfo" aria-live="polite"></section>
-  </aside>
-</main>
-
-<main id="log" class="page" hidden>
-  <div class="tools"><button id="rec" class="primary">Начать запись</button><a id="csv" class="btn" download>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
-  <canvas id="chart" role="img" aria-label="Графики журнала"></canvas>
-</main>
-
-<main id="diag" class="page" hidden>
-  <div class="tools"><button id="check" class="primary">Проверить ЭБУ</button><button id="clearDtc">Стереть ошибки</button><span id="diagInfo" class="muted"></span></div>
-  <div class="diagGrid"><section><h2>Ошибки</h2><div id="dtc"></div></section><section><h2>Показания из ЭБУ</h2><table id="live"></table></section></div>
-  <details><summary>Все 34 функции DME31</summary><table id="jobs"></table></details>
-</main>
+    <section>
+      <details id="hw"><summary><h2>Железо на стенде</h2><span id="hwNote" class="muted"></span></summary>
+        <label>Форсунки льют <output id="injectorsOut"></output><input id="injectors" type="range" min="70" max="160" value="100"></label>
+        <label>ДМРВ показывает <output id="mafOut"></output><input id="maf" type="range" min="70" max="130" value="100"></label>
+        <label class="check"><input id="lambda" type="checkbox" checked> Лямбда-зонд подключён</label>
+        <button id="hwStock">Вернуть заводское</button>
+        <p class="muted">Прошивка об этом не знает, как и в машине. Процент сравнивается с родной деталью. У ДМРВ от другой машины отличается ещё и форма кривой, здесь только масштаб.</p>
+      </details>
+    </section>
+    <section data-only="tune"><div class="row"><h2>Форма карты</h2><span class="muted">крутите мышью</span></div><canvas id="surface" height="190" role="img" aria-label="Трёхмерный вид карты"></canvas></section>
+    <section data-only="tune" id="cellInfo" class="cellInfo" aria-live="polite"></section>
+</aside></div>
 
 <footer id="gauges" aria-label="Приборы"></footer>
 <div id="toast" role="status"></div>

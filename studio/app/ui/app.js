@@ -14,18 +14,21 @@ function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clea
 const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
 
 // ---- firmware model
-const ORDER=[27,26,25,9,102,101,58,57,55,87,88,15,22,28,100]
+const ORDER=[27,26,25,9,102,101,58,57,55,91,88,15,22,28,100]
 let maps=[],map,cal,orig,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
 const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?src[o]|src[o+1]<<8:src[o]}
-const scaleOf=m=>rawMode||!m.scale?{k:1,b:0,unit:m.scale?'сырое число':'число ЭБУ',dec:0}:m.scale
-const show=(m,v)=>{const s=scaleOf(m);return(v*s.k+s.b).toFixed(s.dec)}
+// scale.per: the unit depends on the row axis (coil charge time is stored as a crank angle)
+const scaleOf=(m,i=0)=>rawMode||!m.scale?{k:1,b:0,unit:m.scale?'сырое число':'число ЭБУ',dec:0}:m.scale.per?{...m.scale,k:m.scale.k/m.axes[0].raw[Math.floor(i/m.cols)]}:m.scale
+const show=(m,v,i)=>{const s=scaleOf(m,i);return(v*s.k+s.b).toFixed(s.dec)}
 const num=t=>Number(String(t).trim().replace(',','.').replace('−','-'))
 const AX={ // axis variable -> label, conversion, live value from the ECU's own register file
   CD:{t:'Обороты, об/мин',f:x=>x*40},D2:{t:'Нагрузка, мс',f:x=>(x*.05).toFixed(1)},D0:{t:'Температура воздуха, °C',f:x=>Math.round(x*.75-48)},
   D4:{t:'Температура двигателя, °C',f:x=>Math.round(x*.75-48)},CB:{t:'Дроссель, %',f:x=>Math.round((x+3)/2)},D5:{t:'Напряжение, В',f:x=>(x*.0681).toFixed(1)},
-  MAF:{t:'Номер точки',f:x=>x},'+':{t:'сдвиг',f:x=>'+'+x},'-':{t:'',f:()=>''}}
+  D3:{t:'Нагрузка без сглаживания, мс',f:x=>(x*.05).toFixed(1)},C9:{t:'Расход воздуха, кг/ч',f:x=>x*4},CF:{t:'Как быстро падают обороты, об/мин за секунду',f:x=>x*10},
+  D6:{t:'Циклов после первой вспышки',f:x=>x},D1:{t:'Время после горячего пуска, шагов',f:x=>x},CA:{t:'Потенциометр CO, шаг от середины',f:x=>x-128},'1C':{t:'Разница с целью, об/мин',f:x=>x*10},27:{t:'Напряжение датчика, В',f:x=>(x*5/255).toFixed(2)},
+  MAF:{t:'Напряжение ДМРВ, В',f:x=>(x*5/256).toFixed(2)},'+':{t:'прибавить, В',f:x=>'+'+(x*5/256).toFixed(2)},'-':{t:'',f:()=>''}}
 const ax=a=>AX[a.var]||{t:'Переменная ЭБУ '+a.var,f:x=>x}
 // Speed always runs left to right and load bottom to top, as people read an engine map.
 function view(m){
@@ -47,26 +50,27 @@ function list(){
   if(q){const f=maps.filter(m=>(m.title+' '+m.group+' №'+m.id+' '+(m.addr+32768).toString(16)+' '+m.note).toLowerCase().includes(q));kids.push(...f.map(item));if(!f.length)kids.push(el('p',{className:'muted',textContent:'Ничего не нашлось.'}))}
   else{
     let g='';for(const m of maps.filter(m=>m.main)){if(m.group!==g)kids.push(el('h3',{textContent:g=m.group}));kids.push(item(m))}
-    kids.push(el('h3',{textContent:'Остальные таблицы'}))
-    for(const g of[...new Set(maps.map(m=>m.group))]){const f=maps.filter(m=>!m.main&&m.group===g);if(!f.length)continue
-      const d=el('details',{open:openGroups.has(g)},el('summary',{textContent:`${g} (${f.length})`}),...f.map(item));d.ontoggle=()=>d.open?openGroups.add(g):openGroups.delete(g);kids.push(d)}
+    for(const[head,isConst]of[['Остальные таблицы',false],['Константы',true]]){kids.push(el('h3',{textContent:head}))
+    for(const g of[...new Set(maps.map(m=>m.group))]){const f=maps.filter(m=>!m.main&&!!m.const===isConst&&m.group===g),key=head+g;if(!f.length)continue
+      const d=el('details',{open:openGroups.has(key)},el('summary',{textContent:`${g} (${f.length})`}),...f.map(item));d.ontoggle=()=>d.open?openGroups.add(key):openGroups.delete(key);kids.push(d)}}
   }
   box.replaceChildren(...kids);box.scrollTop=top
 }
-function pick(m){map=m;V=view(m);sel={r0:0,c0:0,r1:0,c1:0};trail=[];if(!m.main)openGroups.add(m.group);store.set('map',m.id);list();table();surface();$('gridWrap').focus({preventScroll:true})}
+function pick(m){map=m;V=view(m);sel={r0:0,c0:0,r1:0,c1:0};trail=[];if(!m.main)openGroups.add((m.const?'Константы':'Остальные таблицы')+m.group);store.set('map',m.id);list();table();surface();$('gridWrap').focus({preventScroll:true})}
 
 // ---- table
 const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t))
 function heat(t){const p=document.documentElement.dataset.theme==='light'?[[170,208,242],[240,240,234],[246,172,150]]:[[27,82,128],[66,74,84],[150,56,34]];return`rgb(${t<.5?mix(p[0],p[1],t*2):mix(p[1],p[2],t*2-1)})`}
-const PROOF={bench:['проверено на стенде','Правка этой таблицы меняла работу двигателя на виртуальном стенде.'],xdf:['по описанию XDF','Название и шкала взяты из двух описаний XDF, на стенде пока не проверены.'],code:['назначение примерное','Роль восстановлена только по коду прошивки. Меняйте с осторожностью.']}
+const PROOF={bench:['проверено на стенде','Значение проверено на работающей прошивке 7951 на виртуальном стенде.'],sister:['по родственной прошивке','Название и формула взяты из описания Motronic M3.3.1 (M50 с VANOS), где та же таблица имеет такой же размер и оси. На нашем стенде не проверено.'],xdf:['по описанию XDF','Название и шкала взяты из описаний XDF, на стенде пока не проверены.'],code:['выведено из кода','Роль и единицы восстановлены по коду прошивки, на стенде не проверены. Меняйте с осторожностью.']}
+const UNIT={'×':'множитель, 1.00 = без изменений','°':'градусы, больше = искра раньше','° позже':'на сколько градусов позже искра','%':'проценты','% топлива':'сколько топлива добавить, %','мс':'миллисекунды','об/мин':'обороты в минуту','с':'секунды','° цикла':'градусы рабочего цикла, 720° = полный'}
 function table(){
   $('mapTitle').textContent=map.title;$('mapNote').textContent=map.note||'Точное назначение и единицы не подтверждены.'
   const p=PROOF[map.proof];$('proof').textContent=p[0];$('proof').title=p[1];$('proof').className='proof '+map.proof
-  const s=scaleOf(map);$('axisX').textContent=[ax(V.col).t+(V.row&&ax(V.col).t?' →':''),V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,'в ячейках: '+(s.unit==='×'?'множитель топлива':s.unit==='°'?'градусы до ВМТ':s.unit)].filter(Boolean).join('   ·   ')
+  const s=scaleOf(map);$('axisX').textContent=[ax(V.col).t+(V.row&&ax(V.col).t?' →':''),V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,'в ячейках: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
   let lo=1/0,hi=-1/0;for(let i=0;i<cells(map);i++){const v=rd(cal,map,i);lo=Math.min(lo,v);hi=Math.max(hi,v)}
   const head=el('tr',{},el('th')),body=el('tbody'),q=range();for(let c=0;c<V.C;c++)head.append(el('th',{scope:'col',textContent:ax(V.col).f(V.col.raw[c])}))
   for(let r=0;r<V.R;r++){const tr=el('tr',{},el('th',{scope:'row',textContent:V.row?ax(V.row).f(V.rowRaw(r)):''}))
-    for(let c=0;c<V.C;c++){const i=V.idx(r,c),v=rd(cal,map,i),td=el('td',{textContent:show(map,v)});td.dataset.r=r;td.dataset.c=c
+    for(let c=0;c<V.C;c++){const i=V.idx(r,c),v=rd(cal,map,i),td=el('td',{textContent:show(map,v,i)});td.dataset.r=r;td.dataset.c=c
       td.style.background=heat(hi>lo?(v-lo)/(hi-lo):.5);if(v!==rd(orig,map,i))td.classList.add('mod');edge(td,q);tr.append(td)}
     body.append(tr)}
   $('grid').replaceChildren(el('thead',{},head),body);$('grid').style.maxWidth=V.C<8?V.C*110+64+'px':''
@@ -79,10 +83,10 @@ function edge(td,q){const r=+td.dataset.r,c=+td.dataset.c,on=r>=q.a&&r<=q.b&&c>=
   td.style.boxShadow=on?[r===q.a&&'inset 0 2px',r===q.b&&'inset 0 -2px',c===q.c&&'inset 2px 0',c===q.d&&'inset -2px 0'].filter(Boolean).map(x=>x+' var(--sel)').concat('inset 0 0 0 99px var(--veil)').join(','):''}
 function paintSel(){const q=range();for(const td of $('grid').querySelectorAll('td'))edge(td,q);info()}
 function info(){
-  const q=range(),n=(q.b-q.a+1)*(q.d-q.c+1),i=V.idx(sel.r1,sel.c1),v=rd(cal,map,i),o=rd(orig,map,i),s=scaleOf(map)
+  const q=range(),n=(q.b-q.a+1)*(q.d-q.c+1),i=V.idx(sel.r1,sel.c1),v=rd(cal,map,i),o=rd(orig,map,i),s=scaleOf(map,i)
   const where=[V.row&&`${ax(V.row).t}: ${ax(V.row).f(V.rowRaw(sel.r1))}`,ax(V.col).t&&`${ax(V.col).t}: ${ax(V.col).f(V.col.raw[sel.c1])}`].filter(Boolean)
-  $('cellInfo').replaceChildren(el('div',{className:'row'},el('h2',{textContent:n>1?`Выделено ячеек: ${n}`:'Ячейка'}),el('b',{textContent:`${show(map,v)} ${s.dec||s.unit!=='число ЭБУ'?s.unit:''}`})),
-    el('div',{className:'muted'},...where.flatMap(w=>[w,el('br')]),v!==o?`Было в файле: ${show(map,o)}`:'Как в файле'))
+  $('cellInfo').replaceChildren(el('div',{className:'row'},el('h2',{textContent:n>1?`Выделено ячеек: ${n}`:'Ячейка'}),el('b',{textContent:`${show(map,v,i)} ${s.dec||s.unit!=='число ЭБУ'?s.unit:''}`})),
+    el('div',{className:'muted'},...where.flatMap(w=>[w,el('br')]),v!==o?`Было в файле: ${show(map,o,i)}`:'Как в файле',el('br'),`Адрес ${(map.addr+32768+i*step(map)).toString(16).toUpperCase()}, в файле хранится ${v}`))
 }
 
 // ---- edit
@@ -101,7 +105,7 @@ const OPS={
   inc:()=>write(v=>v+1),dec:()=>write(v=>v-1),
   // A signed-offset scale has no meaningful percent, so percent always acts on the stored number.
   'pct+':()=>write(v=>Math.max(v+1,v*1.02)),'pct-':()=>write(v=>Math.min(v-1,v*.98)),
-  set:()=>{const x=num($('setValue').value),s=scaleOf(map);if($('setValue').value.trim()===''||!Number.isFinite(x))return toast('Введите число.');write(()=>(x-s.b)/s.k)},
+  set:()=>{const x=num($('setValue').value),m=map;if($('setValue').value.trim()===''||!Number.isFinite(x))return toast('Введите число.');write((v,r,c,i)=>{const s=scaleOf(m,i);return(x-s.b)/s.k})},
   revert:()=>write((v,r,c,i)=>rd(orig,map,i)),
   smooth:()=>{const q=range();if(q.a===q.b&&q.c===q.d)return toast('Выделите несколько ячеек.');write((v,r,c)=>{let s=v*2,w=2;for(const[y,x]of[[r-1,c],[r+1,c],[r,c-1],[r,c+1]])if(y>=q.a&&y<=q.b&&x>=q.c&&x<=q.d){s+=at(y,x);w++}return s/w})},
   lerp:()=>{const q=range();if(q.a===q.b&&q.c===q.d)return toast('Выделите несколько ячеек: края останутся, середина выровняется.')
@@ -117,7 +121,7 @@ const cellOf=e=>e.target.closest('td')
 $('grid').onpointerdown=e=>{const t=cellOf(e);if(!t)return;drag=true;sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;if(!e.shiftKey){sel.r0=sel.r1;sel.c0=sel.c1}paintSel();$('gridWrap').focus({preventScroll:true});e.preventDefault()}
 $('grid').onpointerover=e=>{const t=cellOf(e);if(drag&&t){sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;paintSel()}}
 addEventListener('pointerup',()=>drag=false)
-$('grid').ondblclick=e=>{if(cellOf(e)){$('setValue').value=show(map,at(sel.r1,sel.c1));$('setValue').select()}}
+$('grid').ondblclick=e=>{if(cellOf(e)){$('setValue').value=show(map,at(sel.r1,sel.c1),V.idx(sel.r1,sel.c1));$('setValue').select()}}
 $('gridWrap').onkeydown=e=>{
   const mv={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key]
   if(mv){sel.r1=Math.max(0,Math.min(V.R-1,sel.r1+mv[0]));sel.c1=Math.max(0,Math.min(V.C-1,sel.c1+mv[1]));if(!e.shiftKey){sel.r0=sel.r1;sel.c0=sel.c1}paintSel();$('grid').querySelector(`td[data-r="${sel.r1}"][data-c="${sel.c1}"]`).scrollIntoView({block:'nearest',inline:'nearest'})}
@@ -163,7 +167,7 @@ $('surface').onpointerdown=e=>e.target.setPointerCapture(e.pointerId)
 $('surface').onpointermove=e=>{if(e.buttons&1){yaw+=e.movementX*.01;tilt=Math.max(.25,Math.min(1.4,tilt+e.movementY*.008));surface()}}
 
 // ---- live state, gauges, engine
-const G=[['Обороты','об/мин',f=>f.rpm,0],['Нагрузка','мс',f=>f.loadMs,2],['Смесь','AFR',f=>f.afr>0?f.afr:null,1],['Угол зажигания','°',f=>f.rpm>0?f.ign:null,1],['Дроссель','%',f=>f.tps,0],['Двигатель','°C',f=>f.ect,0],['Момент','Н·м',f=>f.nm,0],['Напряжение','В',f=>f.vbat,1]]
+const G=[['Обороты','об/мин',f=>f.rpm,0],['Нагрузка','мс',f=>f.loadMs,2],['Смесь','AFR',f=>f.rpm>300&&f.wide<25?f.wide:null,1],['Угол зажигания','°',f=>f.rpm>0?f.ign:null,1],['Дроссель','%',f=>f.tps,0],['Двигатель','°C',f=>f.ect,0],['Момент','Н·м',f=>f.net,0],['Напряжение','В',f=>f.vbat,1]]
 $('gauges').replaceChildren(...G.map(([n,u])=>el('div',{className:'g'},el('span',{textContent:n}),el('b',{textContent:'—'}),el('small',{textContent:u}))))
 const roll=[]
 let seen=-1,prevSource='none'
@@ -172,11 +176,13 @@ function apply(s){
   document.querySelectorAll('.g b').forEach((b,i)=>{const v=f?G[i][2](f):null;b.textContent=typeof v==='number'&&Number.isFinite(v)?v.toFixed(G[i][3]):'—'})
   $('engineOff').hidden=on;$('engineOn').hidden=!on
   const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.error?'остановился':!on?'выключен':!f?'включается':f.cranking?'крутит стартер':f.rpm<1?'заглох':f.start?'пуск':f.cut?'сброс газа, топливо выключено':'работает'
-  $('ecuNote').textContent=on&&f?.resets?`ЭБУ перезапускался: ${f.resets} (особенность эмуляции)`:''
+  $('ecuNote').textContent=!on||!f?'':[f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets} (особенность эмуляции).`:''].filter(Boolean).join(' ')
   $('crank').disabled=!on||!f||f.rpm>400||f.cranking
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on
   $('open').title=on?'Сначала выключите двигатель':''
-  if(on!==(prevSource!=='none')){trail=[];roll.length=0;if(on){$('pedal').value=$('load').value=0;$('pedalOut').textContent='0%';$('loadOut').textContent='0 Н·м'}hint()}prevSource=s.source
+  if(on!==(prevSource!=='none')){trail=[];roll.length=0;if(on)knobs(0,0);hint()}prevSource=s.source
+  const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:'Проехать по всем режимам';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
+  hardware(s.bench)
   if(s.error&&fresh)toast(s.error)
   if(f&&fresh){roll.push(f);if(roll.length>900)roll.shift();if(map){const p=livePoint();if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[]}}
   $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on;$('check').disabled=$('clearDtc').disabled=!on||busy
@@ -184,25 +190,80 @@ function apply(s){
   $('csv').hidden=!s.logCount
 }
 function hint(){$('hint').textContent=state.source==='virtual'?'Двигатель работает: каждая правка сразу записывается в ЭБУ и проверяется чтением. Кольцо показывает, где он сейчас на карте.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
-let frames=0,sound=null
+let frames=0,sound=null,wasDrive=false
+function knobs(p,l){$('pedal').value=p;$('load').value=l;$('pedalOut').textContent=Math.round(p)+'%';$('loadOut').textContent=Math.round(l)+' Н·м'}
 const volume=()=>+$('vol').value/100
 function volLabel(){$('volOut').textContent=+$('vol').value?$('vol').value+'%':'выключен';store.set('volume',$('vol').value)}
 $('vol').value=store.get('volume','35');$('vol').oninput=()=>{volLabel();hear()};volLabel()
 // Browsers allow audio only after a click, so the engine is built on the first "start" or volume change.
 function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext());sound.ctx.resume()}catch{sound=null}}
-async function loop(){try{apply(await api('state'));sound?.update(state.paused?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface()}else if(!$('log').hidden)await chart()}catch(e){sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
+async function loop(){try{apply(await api('state'));sound?.update(state.paused?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface()}else if(!$('log').hidden)await chart();else if(!$('auto').hidden)await auto()}catch(e){sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
 $('crank').onclick=act(()=>{hear();return api('control',{what:'start',value:1})})
 const slider=(id,out,unit)=>{let busy=false,want=null;const send=async()=>{if(busy||want===null)return;busy=true;const v=want;want=null;try{await api('control',{what:id,value:v})}catch(e){toast(e.message)}busy=false;send()};$(id).oninput=e=>{$(out).textContent=e.target.value+unit;want=+e.target.value;send()}}
 slider('pedal','pedalOut','%');slider('load','loadOut',' Н·м')
 
+$('drive').onclick=act(async()=>apply(await api('control',{what:'drive',value:state.bench?.drive?0:1})))
+
+// ---- parts on the bench engine: injectors, MAF, unplugged sensors
+const BREAK={maf:'ДМРВ',tps:'Датчик дросселя',ect:'Датчик температуры двигателя',iat:'Датчик температуры воздуха',lambda:'Лямбда-зонд',cam:'Датчик распредвала',injector:'Форсунка одного цилиндра',crank:'Датчик коленвала (двигатель заглохнет)'}
+const bench=(what,value)=>api('bench',{what,value}).then(apply)
+$('breaks').replaceChildren(...Object.entries(BREAK).map(([k,t])=>{const i=el('input',{type:'checkbox',id:'brk-'+k});i.onchange=act(()=>bench(k,i.checked?1:0));return el('label',{},i,t)}))
+$('lambda').onchange=act(()=>bench('lambda',$('lambda').checked?0:1))
+let sliding=0
+for(const[id,what]of[['injectors','injectors'],['maf','maf-scale']]){$(id).oninput=()=>{sliding=Date.now();$(id+'Out').textContent=$(id).value+'%'};$(id).onchange=act(async()=>{await bench(what,+$(id).value/100);sliding=0})}
+$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('lambda',0)})
+function hardware(b){
+  for(const k in BREAK)$('brk-'+k).checked=b.broken.includes(k)
+  const off=b.broken.includes('lambda');$('lambda').checked=!off
+  if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['maf',b.maf]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
+  const n=[b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.join(', ')||'заводское'
+}
+
+// ---- AutoTune
+let tab=27,tuneState={on:false}
+const autoOn=()=>document.querySelector('[name=mode]:checked').value==='1'
+document.querySelectorAll('[name=mode]').forEach(r=>r.onchange=()=>{$('autoLimits').hidden=!autoOn()})
+document.querySelectorAll('.autoTabs [data-t]').forEach(b=>b.onclick=act(()=>{tab=+b.dataset.t;return auto()}))
+$('aGo').onclick=act(async()=>{
+  if(tuneState.on)await api('tune/stop',{})
+  else{const o={auto:autoOn()};for(const[k,id,n]of[['idle','aIdle','Цель на холостом ходу'],['part','aPart','Цель на обычной езде'],['wot','aWot','Цель на полном газе'],['step','aStep','Шаг'],['limit','aLimit','Предел']]){o[k]=num($(id).value);if(!Number.isFinite(o[k])||!$(id).value.trim())throw Error(n+': введите число.')}await api('tune/start',o)}
+  await auto()})
+$('aApply').onclick=act(async()=>{takeCal(await api('tune/apply',{}));toast('Правки записаны в карты. Отменить можно одной кнопкой «Вернуть как было».');await auto()})
+$('aRevert').onclick=act(async()=>{takeCal(await api('tune/revert',{}));await auto()})
+document.querySelectorAll('[data-where]').forEach(b=>b.onclick=act(async()=>{takeCal(await api('tune/common?where='+b.dataset.where,{}));toast('Общая поправка записана, топливные карты возвращены к началу. Проедьте режимы ещё раз.');await auto()}))
+async function auto(){
+  const t=tuneState=await api('tune'),lock=!!t.on,m=maps.find(x=>x.id===tab),v=view(m),T=t.tables?.find(x=>x.id===tab),sg=x=>(x>0?'+':'')+x.toFixed(0).replace('-','−')
+  if(t.changed!==undefined&&t.options.auto&&t.on&&frames++%6===0)takeCal(await api('cal'))
+  $('aGo').textContent=lock?'Остановить':'Начать';$('aGo').disabled=!lock&&!(state.frame?.rpm>300);$('aGo').classList.toggle('primary',!lock)
+  for(const i of document.querySelectorAll('#auto fieldset'))i.disabled=lock
+  $('aApply').hidden=lock?t.options.auto:autoOn();$('aApply').disabled=!t.ready;$('aApply').textContent=t.ready?`Применить (ячеек: ${t.ready})`:'Применить'
+  $('aRevert').disabled=!t.changed&&!t.scaleChanged
+  $('aStatus').textContent=t.status??(state.source==='none'?'Запустите двигатель справа.':'Нажмите «Начать» и поездите на разных оборотах и нагрузке.');$('aStatus').style.color=t.collecting&&t.on?'var(--ok)':''
+  $('aAlarm').hidden=!t.alarm||!t.on;$('aAlarm').textContent=t.alarm||''
+  $('aCommon').hidden=!t.common;if(t.common){const p=(t.common.factor-1)*100;$('aCommon').firstChild.textContent=`Все проверенные ячейки (${t.common.cells}) просят почти одинаковую поправку: ${sg(p)}% топлива от начального. Обычно это значит, что стоят другие форсунки или другой ДМРВ. Лучше поправить их один раз, чем искажать всю карту.`}
+  document.querySelectorAll('.autoTabs [data-t]').forEach(b=>{const q=t.tables?.find(x=>x.id==b.dataset.t);b.setAttribute('aria-selected',+b.dataset.t===tab);b.textContent={25:'Холостой ход',27:'Обычная езда',26:'Полный газ'}[b.dataset.t]+(q?` (${q.data.filter(x=>x>=1).length} из ${q.data.length})`:'')})
+  $('aLegend').textContent=`${ax(v.col).t} →${v.row?', '+(v.up?'↑ ':'↓ ')+ax(v.row).t.toLowerCase():''}. Проценты: сколько топлива добавить или убрать`
+  const f=state.frame,b6=liveVar('B6')||0,cur=f?.rpm>300&&(b6&2?25:b6&1?26:27)===tab,pc=cur?pos(v.col):null,pr=cur?(v.row?pos(v.row):0):null,nr=pr===null?-1:Math.round(v.up?v.R-1-pr:pr),nc=pc===null?-1:Math.round(pc)
+  const head=el('tr',{},el('th')),body=el('tbody');for(let c=0;c<v.C;c++)head.append(el('th',{textContent:ax(v.col).f(v.col.raw[c])}))
+  for(let r=0;r<v.R;r++){const tr=el('tr',{},el('th',{textContent:v.row?ax(v.row).f(v.rowRaw(r)):''}))
+    for(let c=0;c<v.C;c++){const i=v.idx(r,c),x=T?.error[i],q=T?.data[i]||0,val=rd(cal,m,i),td=el('td');td.append(show(m,val,i))
+      if(T){const done=T.was[i]!==val,p=q>=1?(t.options.auto?null:x):null;if(q>=1){td.classList.add('has');td.style.background=tint(x,1)}else if(q>0)td.style.background=`linear-gradient(to right,var(--btnH) ${q*100}%,transparent 0)`
+        const tot=(val/T.was[i]-1)*100;td.append(el('small',{textContent:p!==null&&p!==undefined&&Math.abs(p)>=1.2?sg(p)+'%':done?'было '+show(m,T.was[i]):q>=1?'верно':''}));td.title=done?`Было ${show(m,T.was[i])}, изменено на ${sg(tot)}%`:''}
+      if(r===nr&&c===nc)td.classList.add('now');tr.append(td)}
+    body.append(tr)}
+  $('aGrid').replaceChildren(el('thead',{},head),body);$('aGrid').style.maxWidth=v.C<8?v.C*110+64+'px':''
+}
+// Correct cells are green; the further from the target, the stronger the colour: blue takes fuel away, red adds.
+function tint(x){const l=document.documentElement.dataset.theme==='light',g=l?[190,228,200]:[38,92,62],far=x<0?(l?[150,196,240]:[27,82,150]):(l?[246,172,150]:[150,56,34]);return`rgb(${mix(g,far,Math.min(1,Math.max(0,Math.abs(x)-1.2)/12))})`}
+
 // ---- log
 let cursor=null
 const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0]]
 let saved=null,savedCount=-1
 async function chart(){
-  let d;if(state.logCount&&!state.recording){if(savedCount!==state.logCount){saved=await api('log');savedCount=state.logCount}d=saved}else{savedCount=-1;d=roll.map(f=>[f.t,f.rpm,f.loadMs,f.afr,f.ign,f.tps,f.ect,f.nm])}
+  let d;if(state.logCount&&!state.recording){if(savedCount!==state.logCount){saved=await api('log');savedCount=state.logCount}d=saved}else{savedCount=-1;d=roll.map(f=>[f.t,f.rpm,f.loadMs,f.afr,f.ign,f.tps,f.ect,f.net])}
   const cv=$('chart'),w=cv.parentElement.clientWidth-32,h=cv.parentElement.clientHeight-70,g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n)
   g.font='13px "Segoe UI",sans-serif';if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных.',8,24);return}
   const L=190,t0=d[0][0],t1=d[d.length-1][0],X=t=>L+(t-t0)/(t1-t0||1)*(w-L-12),H=(h-22)/CH.length
@@ -229,7 +290,7 @@ const job=n=>api('job/'+n,{})
 const diag=fn=>act(async()=>{if(busy)return;busy=true;$('diagInfo').textContent='Опрашиваю ЭБУ…';try{await fn();$('diagInfo').textContent='Готово.'}catch(e){$('diagInfo').textContent='';throw e}finally{busy=false}})
 async function readFaults(){
   const r=await job(7),box=$('dtc'),p=r.status==='READ'?field(r.raw,'payload'):null
-  if(r.status!=='READ'){box.replaceChildren(el('p',{textContent:'ЭБУ не ответил. Это не значит, что ошибок нет.'}));return}
+  box.className='';if(r.status!=='READ'){box.replaceChildren(el('p',{textContent:'ЭБУ не ответил. Это не значит, что ошибок нет.'}));return}
   const rec=(p||'').match(/.{10}/g)||[]
   box.replaceChildren(...(rec.length?rec.map(x=>{const c=parseInt(x.slice(0,2),16);return el('div',{className:'fault'},el('b',{textContent:DTC[c]||'Неизвестная ошибка'}),el('div',{className:'muted',textContent:`Код ${c} (0x${x.slice(0,2).toUpperCase()}), данные ${x.slice(2)}`}),...(c===26&&state.source==='virtual'?[el('div',{className:'muted',textContent:'На виртуальном ЭБУ эта запись появляется при каждом включении.'})]:[]))}):[el('p',{className:'good',textContent:'Ошибок нет: ЭБУ ответил, память пуста.'})]))
 }
@@ -238,8 +299,24 @@ let armed=0
 $('clearDtc').onclick=()=>{if(Date.now()-armed>4000){armed=Date.now();$('clearDtc').textContent='Точно стереть?';setTimeout(()=>$('clearDtc').textContent='Стереть ошибки',4000);return}armed=0;$('clearDtc').textContent='Стереть ошибки';diag(async()=>{const r=await job(8);if(r.status!=='OK')throw Error('ЭБУ не подтвердил стирание.');await readFaults()})()}
 $('jobs').replaceChildren(...JOBS.slice(1).map((n,i)=>{const out=el('td'),b=el('button',{textContent:'Выполнить'});b.onclick=diag(async()=>{const r=await job(i+1);out.textContent=(ST[r.status]||r.status)+(field(r.raw,'scaled')?': '+field(r.raw,'scaled'):'');out.title=r.raw});return el('tr',{},el('td',{textContent:String(i+1).padStart(2,'0')}),el('td',{textContent:n}),el('td',{},b),out)}))
 
+// ---- reference: every table and constant in plain words
+function reference(){
+  const q=$('refSearch').value.trim().toLowerCase(),only=$('refProof').value,rows=[];let g=''
+  const span=a=>{const x=ax(a);return x.t?`${x.t}: ${x.f(a.raw[0])} … ${x.f(a.raw[a.raw.length-1])}`:''}
+  for(const kind of[false,true])for(const group of[...new Set(maps.map(m=>m.group))])for(const m of maps){
+    if(!!m.const!==kind||m.group!==group||only&&m.proof!==only)continue
+    if(q&&!(m.title+' '+m.note+' '+m.group+' №'+m.id+' '+(m.addr+32768).toString(16)).toLowerCase().includes(q))continue
+    const head=(kind?'Константы: ':'')+group;if(head!==g)rows.push(el('tr',{className:'group'},el('th',{colSpan:4,textContent:g=head})))
+    const V=[...Array(cells(m)).keys()].map(i=>+show(m,rd(cal,m,i),i)),lo=Math.min(...V),hi=Math.max(...V),s=scaleOf(m),b=el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}})
+    rows.push(el('tr',{},el('td',{},b,el('div',{className:'muted',textContent:m.note})),el('td',{},...m.axes.map(span).filter(Boolean).flatMap(t=>[t,el('br')])),el('td',{textContent:`${lo===hi?lo.toFixed(s.dec):lo.toFixed(s.dec)+' … '+hi.toFixed(s.dec)} ${s.unit}`}),el('td',{},el('span',{className:'proof '+m.proof,textContent:PROOF[m.proof][0],title:PROOF[m.proof][1]}),el('div',{className:'muted',textContent:`${m.const?'':'№'+m.id+', '}${(m.addr+32768).toString(16).toUpperCase()}`}))))
+  }
+  $('refBody').replaceChildren(...rows);$('refCount').textContent=`Показано: ${rows.filter(r=>r.className!=='group').length} из ${maps.length}`
+}
+$('refSearch').oninput=$('refProof').onchange=reference
+
 // ---- shell
-document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==b.dataset.page);document.querySelectorAll('[data-page]').forEach(x=>x===b?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));if(b.dataset.page==='tune'){table();surface()}})
+const go=page=>document.querySelector(`[data-page=${page}]`).click()
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==b.dataset.page);if(b.dataset.page==='ref')reference();document.querySelectorAll('[data-only]').forEach(p=>p.hidden=p.dataset.only!==b.dataset.page);document.querySelectorAll('[data-page]').forEach(x=>x===b?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));if(b.dataset.page==='tune'){table();surface()}})
 function theme(t){document.documentElement.dataset.theme=t;$('theme').textContent=t==='dark'?'Светлая тема':'Тёмная тема';store.set('theme',t);if(map){table();surface()}}
 $('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark')
 $('search').oninput=list
