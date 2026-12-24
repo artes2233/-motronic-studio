@@ -4,6 +4,7 @@
 //   - ECU -> Engine: 0x6040 SPI/latch frames counted in board.frames / board.stream / board.complete[]
 //   - Engine -> ECU: 60-2 crank teeth (hsi_pin(1) + external_p23) + ADC channels (c.analog[], c.mux_analog[])
 //   - Diagnostics:   pure UART KW71 (5-baud 0x10 init, ID blocks, FS_LESEN 0x07, ACK 0x09)
+#include <deque>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -280,6 +281,7 @@ struct M50B25CoupledPlant {
 };
 
 struct CoupledOwner {
+    deque<pair<u64, u8>> lineIn; // bytes on the K-line: arrival time, value
     mcs96_device c;
     M50B25CoupledPlant plant;
     u64 slot_cycles = 480000ULL; // 40 ms @ 12 MHz
@@ -372,6 +374,7 @@ struct CoupledOwner {
                 set_crank_speed(crankRpm + (plant.rpm - crankRpm) * sweep / Sweeps);
             }
             step(c);
+            if (!lineIn.empty() && c.cycles >= lineIn.front().first) { c.receive(lineIn.front().second); lineIn.pop_front(); }
             if (c.ios0 & 4) hso2High += c.cycles - lastCycles;
             lastCycles = c.cycles;
             c.board.advance(c.cycles);
@@ -1084,6 +1087,24 @@ int main(int argc, char** argv) {
                     for (size_t i = 0; i < len; ++i) at[i] = static_cast<u8>(stoul(now.substr(2 * i, 2), nullptr, 16));
                     cout << "WROTE " << to_hex(vector<u8>(at, at + len)) << "\n";
                 }
+            }
+        } else if (cmd == "KLINE") {
+            // KLINE <hex or -> <byte time> <gap> <slots>: raw bytes on the single wire (times in CPU clocks), engine
+            // keeps running; prints what the ECU sent. The ECU hears its own bytes, as on the real wire.
+            string h; u64 byteTime = 0, gap = 0; int slots = 0;
+            iss >> h >> byteTime >> gap >> slots;
+            bool good = slots >= 1 && slots <= 5000 && (h == "-" || (h.size() % 2 == 0 && h.find_first_not_of("0123456789abcdef") == string::npos));
+            if (!good) cout << "ERR kline_format\n";
+            else {
+                owner.c.echo = true;
+                u64 at = owner.c.cycles;
+                for (size_t i = 0; h != "-" && i < h.size(); i += 2) { at += byteTime; owner.lineIn.push_back({at, static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16))}); at += gap; }
+                size_t from = g_tx_wire.size();
+                for (int i = 0; i < slots; ++i) owner.run_slot();
+                vector<u8> out;
+                for (size_t i = from; i < g_tx_wire.size(); ++i) out.push_back(g_tx_wire[i].byte);
+                owner.tx_idx = g_tx_wire.size();
+                cout << "KLINE " << to_hex(out) << "\n";
             }
         } else if (cmd == "POKE_ROM") {
             string addr_s, val_s;
