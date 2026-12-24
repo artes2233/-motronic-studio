@@ -155,6 +155,24 @@ Check(!LogViewPresentation.MatchesA(LogViewOrigin.CurrentModel,new[]{imported})&
     !LogViewPresentation.MatchesA(LogViewOrigin.ImportedA,a)&&
     !LogViewPresentation.MatchesB(a)&&LogViewPresentation.MatchesB(new[]{imported}),
     "A/B provenance cannot be promoted by view selection");
+var foreignVirtual=a[1] with{SourceTag="VIRTUAL_7951_12MHZ"};
+var contaminated=new[]{a[0],foreignVirtual,a[2]};
+var archive=new[]{imported};
+Check(LogViewPresentation.SelectFrames(LogViewOrigin.CurrentModel,contaminated,b,archive).Count==0,
+    "foreign frame invalidates selected live MODEL buffer; no cherry-picking across sources");
+Check(LogViewPresentation.SelectFrames(LogViewOrigin.Unavailable,a,b,archive).Count==0&&
+    LogViewPresentation.VirtualUnavailable.Contains("UNAVAILABLE"),
+    "unavailable live selection never falls through to model or either archive");
+Check(ReferenceEquals(LogViewPresentation.SelectFrames(LogViewOrigin.CurrentModel,a,b,archive),a)&&
+    ReferenceEquals(LogViewPresentation.SelectFrames(LogViewOrigin.SavedModel,contaminated,b,archive),b)&&
+    ReferenceEquals(LogViewPresentation.SelectFrames(LogViewOrigin.RecordingModel,contaminated,b,archive),b)&&
+    ReferenceEquals(LogViewPresentation.SelectFrames(LogViewOrigin.ImportedA,contaminated,b,archive),archive),
+    "selected evidence remains independent even when a different buffer is contaminated");
+Check(LogViewPresentation.SelectFrames(LogViewOrigin.ImportedA,a,b,new[]{foreignVirtual}).Count==0&&
+    LogViewPresentation.SelectFrames(LogViewOrigin.SavedModel,a,contaminated,archive).Count==0,
+    "foreign observations cannot be promoted into an archive or recorded model");
+Check(LogViewPresentation.SelectFrames(LogViewOrigin.ImportedA,a,b,null).Count==0,
+    "missing selected import does not fall back to model");
 
 string root=Path.Combine(Path.GetTempPath(),"motronic-logger-probe-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -166,7 +184,14 @@ try
     logger.SaveCsv(csv);logger.SaveMsl(msl);SessionLogger.SavePair(pair,logger.Recorded,Array.Empty<TelemetryFrame>());
     Check(SessionLogger.LoadCsvOrMsl(csv).Count==1&&SessionLogger.LoadCsvOrMsl(msl).Count==1&&
         SessionLogger.LoadPair(pair).A.Count==1,"last valid capture remains exportable after reject");
-    SessionLogger.SaveCsv(csv,a);
+    // Mirrors both WPF export routes: capture the exact selected A and pass it
+    // through the shared strict exporter; no hidden/raw source or model fallback.
+    var selectedA=LogViewPresentation.SelectFrames(LogViewOrigin.CurrentModel,a,b,archive).ToArray();
+    SessionLogger.SaveCsv(csv,selectedA);
+    var csvBeforeUnavailable=File.ReadAllText(csv);
+    Fails(()=>SessionLogger.SaveCsv(csv,LogViewPresentation.SelectFrames(LogViewOrigin.Unavailable,contaminated,b,archive)),
+        "unavailable live selection creates no CSV");
+    Check(File.ReadAllText(csv)==csvBeforeUnavailable,"failed unavailable export leaves existing file untouched");
     SessionLogger.SaveMsl(msl,a);
     SessionLogger.SavePair(pair,a,b);
     var csvA=SessionLogger.LoadCsvOrMsl(csv);

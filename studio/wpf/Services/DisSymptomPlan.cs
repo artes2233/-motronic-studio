@@ -40,7 +40,8 @@ public static class DisSymptomPlan
     public static string FormatAllPlans()
     {
         var sb = new StringBuilder();
-        sb.AppendLine("BMW DIS · ПЛАНЫ ПРОВЕРКИ ПО СИМПТОМАМ (M50B25 / 405)");
+        sb.AppendLine("BMW DIS · СПРАВОЧНЫЕ ПЛАНЫ ПО СИМПТОМАМ (M50B25 / 405)");
+        sb.AppendLine("Статические рекомендации. Задания не запускались; результаты диагностики отсутствуют.");
         sb.AppendLine("------------------------------------------------------------");
         foreach (var p in Plans)
         {

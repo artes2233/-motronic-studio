@@ -435,6 +435,15 @@ internal static class Program
             var namedPanel = Find<FrameworkElement>(view, "NamedEnginePanel");
             Check(namedPanel.Visibility == Visibility.Visible && Label("NamedEngineStatusText").StartsWith("UNAVAILABLE") &&
                 Label("NamedEngineValuesText") == "", "virtual named card starts unavailable");
+            var unverifiedText = Find<TextBlock>(view, "UnverifiedVirtualText");
+            view.ApplyUnverifiedVirtualPreview(true, "UNVERIFIED · нейтральная сводка сообщения");
+            Check(unverifiedText.Visibility == Visibility.Visible && unverifiedText.Text.StartsWith("UNVERIFIED") &&
+                !panel.IsEnabled && Label("RpmText") == "—" && Label("NamedEngineValuesText") == "",
+                "isolated message preview never becomes a MODEL gauge, diagnostic value or enabled action");
+            view.ApplyUnverifiedVirtualPreview(true, null);
+            Check(unverifiedText.Visibility == Visibility.Collapsed && unverifiedText.Text == "",
+                "expired preview is cleared without a replacement");
+            view.ApplyUnverifiedVirtualPreview(true, "UNVERIFIED · нейтральная сводка сообщения");
             // Neutral, already-projected values only; no real source or engine exists in this fixture.
             var namedOwner = new NamedSessionOwner("neutral-cockpit", NamedSampleOrigin.Virtual);
             var namedFrame = new NamedObservationFrame(namedOwner, NamedSampleOrigin.Virtual, 1, new DateTimeOffset(Epoch),
@@ -459,6 +468,8 @@ internal static class Program
             view.ApplySnapshot(sample with { IsModelSource = false, SelectedSourceMode = "KW71", Observation = observed }, trend);
             Check(namedPanel.Visibility == Visibility.Collapsed && Label("NamedEngineValuesText") == "",
                 "source change hides and clears named values");
+            Check(unverifiedText.Visibility == Visibility.Collapsed && unverifiedText.Text == "",
+                "source change clears the separate unverified preview");
             Check(!panel.IsEnabled && Label("OriginText").Contains("Выбран HW_KW71 · кадр UNAVAILABLE") &&
                   Label("RpmText") == "—" && Label("TorqueText") == "—" && Label("IdleTargetText").EndsWith("—"),
                 "hardware selection cannot relabel a stale local sample as hardware evidence");

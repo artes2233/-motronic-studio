@@ -13,10 +13,12 @@ public static class EcuExplorerSnapshot
     public static string BuildPassportText(int loadedMapsCount, string? loadedBinPath, string activeMode)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("ECU PASSPORT · Bosch Motronic M3.1");
-        sb.AppendLine("HW: 0 261 200 405 · SW: 1267357951 (7951.bin, E34 M50B25 non-VANOS)");
-        sb.AppendLine($"Режим: {activeMode} · Загружено карт: {loadedMapsCount}");
-        sb.AppendLine($"BIN: {(string.IsNullOrWhiteSpace(loadedBinPath) ? "не выбран" : System.IO.Path.GetFileName(loadedBinPath))}");
+        sb.AppendLine("ECU PASSPORT · справочный профиль Bosch Motronic M3.1");
+        sb.AppendLine("Справочная модель: HW 0 261 200 405 · SW 1267357951 (E34 M50B25 non-VANOS)");
+        sb.AppendLine("Фактическая идентичность ЭБУ/прошивки: UNAVAILABLE (не проверена этим окном).");
+        sb.AppendLine($"Выбранный режим: {activeMode} · Загружено карт: {loadedMapsCount}");
+        sb.AppendLine($"Выбранный BIN: {(string.IsNullOrWhiteSpace(loadedBinPath) ? "не выбран" : System.IO.Path.GetFileName(loadedBinPath))}");
+        sb.AppendLine("Ниже — справочные сведения профиля, не текущие параметры сеанса.");
         sb.AppendLine("------------------------------------------------------------");
         sb.AppendLine("CAL ROM (банк 2):        0x6A00..0x799B (4000 Б)");
         sb.AppendLine("MODE_1 RAM (запись):     0x5000..0x5ECD (3790 Б, Backup/Restore)");

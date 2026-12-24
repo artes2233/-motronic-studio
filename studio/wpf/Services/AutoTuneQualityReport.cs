@@ -1,62 +1,75 @@
 using System;
-using System.Globalization;
 using System.Text;
+using MotronicStudio.Wpf.Models;
 
 namespace MotronicStudio.Wpf.Services;
 
-/// <summary>
-/// Read-only AutoTune quality gates and standalone dark HTML report generator
-/// (ported concept from dot/roadmap-autotune).
-/// Never modifies ECU memory; proposes bounded corrections only for cells meeting minHits.
-/// </summary>
-public static class AutoTuneQualityReport
+/// <summary>Read-only quality report of accepted samples from one local MODEL run.</summary>
+internal static class AutoTuneQualityReport
 {
-    public static string BuildHtml(
-        int[,] hits,
-        double[,] errSumPct,
-        int minHits,
-        double gainPct,
-        string sourceLabel)
+    internal static string BuildHtml(
+        LocalModelAutoTuneScope evidence, Guid runId, bool modelSelected,
+        int[,] hits, double[,] errSumPct, double[,] currentModelValues,
+        string? hitText, string? gainText)
     {
+        if (!modelSelected || runId == Guid.Empty || evidence.RunId != runId || !evidence.HasSamples)
+            throw new InvalidOperationException("Нет принятых отсчётов текущего сеанса PLANT_ONLY.");
+        if (!LocalModelAutoTuneScope.TryParseApplyInputs(hitText, gainText, out int minHits, out double gainPct))
+            throw new ArgumentException("Нужны целое N ≥ 1 и шаг 5–100 %.");
         int rows = hits.GetLength(0);
         int cols = hits.GetLength(1);
-        double gain = Math.Clamp(gainPct, 5.0, 100.0) / 100.0;
-        int accepted = 0;
-        int totalHits = 0;
+        if (rows == 0 || cols == 0 ||
+            errSumPct.GetLength(0) != rows || errSumPct.GetLength(1) != cols ||
+            currentModelValues.GetLength(0) != rows || currentModelValues.GetLength(1) != cols)
+            throw new ArgumentException("Размеры локальной статистики не совпадают с модельной картой.");
 
+        // A report may describe a paused model run, but never unaccepted samples.
+        var readiness = evidence.Readiness(runId, true, false, false, hitText, gainText, hits);
+        if (readiness.State != LocalAutoTuneReadyState.NoCurrentCombustion)
+            throw new InvalidOperationException("Неполная статистика текущего сеанса; отчёт не создан.");
+
+        long totalHits = 0;
+        int eligible = 0;
         var sb = new StringBuilder();
         sb.AppendLine("<!DOCTYPE html><html lang='ru'><head><meta charset='utf-8'>");
         sb.AppendLine("<title>Motronic Studio — AutoTune Report</title>");
-        sb.AppendLine("<style>body{background:#0B0D11;color:#E2E8F0;font-family:Consolas,monospace;padding:20px;}table{border-collapse:collapse;font-size:12px;}td,th{border:1px solid #282F3A;padding:5px 7px;text-align:center;}th{background:#14181F;color:#F59E0B;}.ok{background:#14532D;color:#DCFCE7;}.rich{background:#1E3A8A;color:#DBEAFE;}.lean{background:#7C2D12;color:#FFEDD5;}.skip{color:#64748B;}</style>");
+        sb.AppendLine("<style>body{background:#0B0D11;color:#E2E8F0;font-family:Consolas,monospace;padding:20px;}table{border-collapse:collapse;font-size:12px;}td,th{border:1px solid #282F3A;padding:5px 7px;text-align:center;}th{background:#14181F;color:#F59E0B;}.ok{background:#14532D;color:#DCFCE7;}.skip{color:#94A3B8;}</style>");
         sb.AppendLine("</head><body>");
-        sb.AppendLine($"<h2>AutoTune Quality Report · {System.Net.WebUtility.HtmlEncode(sourceLabel)}</h2>");
-        sb.AppendLine($"<p>Создано: {DateTime.Now:yyyy-MM-dd HH:mm:ss} · Мин. попаданий: {minHits} · Коэфф. шага: {gainPct:0}%</p>");
+        sb.AppendLine("<h2>AutoTune Quality Report · PLANT_ONLY · локальная модель</h2>");
+        sb.AppendLine(FormattableString.Invariant($"<p>Сеанс: {runId:D} · Создано UTC: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} · Мин. попаданий: {minHits} · Настройка шага: {gainPct:G}%</p>"));
+        sb.AppendLine("<p>Только фактически принятые наблюдения локальной модели. AFR: минимум / среднее / максимум. Не измерения ЭБУ или ШДК; не прогноз поправок.</p>");
         sb.AppendLine("<table><tr><th>R/C</th>");
-        for (int c = 0; c < cols; c++) sb.Append($"<th>C{c}</th>");
+        for (int c = 0; c < cols; c++) sb.Append($"<th>C{c + 1}</th>");
         sb.AppendLine("</tr>");
 
         for (int r = 0; r < rows; r++)
         {
-            sb.Append($"<tr><th>R{r}</th>");
+            sb.Append($"<tr><th>R{r + 1}</th>");
             for (int c = 0; c < cols; c++)
             {
                 int n = hits[r, c];
+                var observed = evidence.Cell(r, c);
+                if (n < 0 || !double.IsFinite(errSumPct[r, c]) ||
+                    (observed?.Count ?? 0) != n ||
+                    (observed is not null && (!double.IsFinite(observed.Min) ||
+                        !double.IsFinite(observed.Mean) || !double.IsFinite(observed.Max) ||
+                        observed.Min <= 0 || observed.Mean < observed.Min || observed.Mean > observed.Max)))
+                    throw new InvalidOperationException("Некорректные наблюдения локальной модели; отчёт не создан.");
                 totalHits += n;
-                if (n < minHits || n <= 0)
+                if (observed is null)
                 {
-                    sb.Append($"<td class='skip'>· ({n})</td>");
+                    sb.Append("<td class='skip'>— (n=0)</td>");
                     continue;
                 }
-                double avgErr = errSumPct[r, c] / n;
-                double corr = Math.Clamp(avgErr * gain, -15.0, 15.0);
-                accepted++;
-                string cls = Math.Abs(corr) < 1.5 ? "ok" : (corr > 0 ? "lean" : "rich");
-                sb.Append($"<td class='{cls}'>{(corr >= 0 ? "+" : "")}{corr.ToString("F1", CultureInfo.InvariantCulture)}%<br><small>n={n}</small></td>");
+                bool adequate = n >= minHits;
+                if (adequate) eligible++;
+                string css = adequate ? "ok" : "skip";
+                sb.Append(FormattableString.Invariant($"<td class='{css}'>{observed.Min:F2} / {observed.Mean:F2} / {observed.Max:F2}<br><small>n={n}</small></td>"));
             }
             sb.AppendLine("</tr>");
         }
         sb.AppendLine("</table>");
-        sb.AppendLine($"<p>Всего попаданий: <b>{totalHits}</b> · Принято ячеек: <b>{accepted}</b> / {rows * cols}</p>");
+        sb.AppendLine($"<p>Всего принятых отсчётов: <b>{totalHits}</b> · Ячеек по порогу N: <b>{eligible}</b> / {rows * cols}</p>");
         sb.AppendLine("</body></html>");
         return sb.ToString();
     }

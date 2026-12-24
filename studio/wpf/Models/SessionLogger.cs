@@ -121,6 +121,23 @@ internal static class LogViewPresentation
         importedSelected?LogViewOrigin.ImportedA:
         showRecording?(isRecording&&modelSelected?LogViewOrigin.RecordingModel:LogViewOrigin.SavedModel):
         modelSelected?LogViewOrigin.CurrentModel:LogViewOrigin.Unavailable;
+    internal const string VirtualUnavailable="VIRTUAL_7951_12MHZ · текущий лог UNAVAILABLE: нет квалифицированного полного потока кадров";
+    // Choose exactly the user-selected archive or model list. Never use the
+    // current raw source as a fallback. Entire mismatched lists are rejected
+    // rather than joining selected rows from unrelated evidence.
+    internal static IReadOnlyList<TelemetryFrame> SelectFrames(LogViewOrigin origin,
+        IReadOnlyList<TelemetryFrame> current,IReadOnlyList<TelemetryFrame> recorded,
+        IReadOnlyList<TelemetryFrame>? imported)
+    {
+        var candidate=origin switch
+        {
+            LogViewOrigin.CurrentModel=>current,
+            LogViewOrigin.RecordingModel or LogViewOrigin.SavedModel=>recorded,
+            LogViewOrigin.ImportedA=>imported??Array.Empty<TelemetryFrame>(),
+            _=>Array.Empty<TelemetryFrame>()
+        };
+        return MatchesA(origin,candidate)?candidate:Array.Empty<TelemetryFrame>();
+    }
     internal static bool IsImported(TelemetryFrame frame)=>(frame.SourceTag=="IMPORTED_MODEL"||frame.SourceTag=="IMPORTED")&&!frame.ModelTimeSeconds.HasValue;
     internal static bool IsCurrentSample(TelemetryFrame frame)=>frame.SourceTag=="MODEL"&&LogTimeline.HasModelClock(frame);
     internal static bool MatchesA(LogViewOrigin origin,IReadOnlyList<TelemetryFrame> data)=>origin switch

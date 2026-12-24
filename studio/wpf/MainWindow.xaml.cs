@@ -40,8 +40,8 @@ public partial class MainWindow : Window
     private readonly LocalModelPowerHistory _modelPowerHistory = new();
     private double _pendingModelCoolantC = 10, _pendingModelAmbientC = 20;
     private bool IsModelSource => (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string == "MODEL";
-    private IReadOnlyList<TelemetryFrame> DisplayedLog => _importedA is not null ? _importedA
-        : _showRecordedSession ? _logger.Recorded : IsModelSource ? _log : Array.Empty<TelemetryFrame>();
+    private IReadOnlyList<TelemetryFrame> DisplayedLog => LogViewPresentation.SelectFrames(CurrentLogOrigin,
+        _log,_logger.Recorded,_importedA);
     private LogViewOrigin CurrentLogOrigin=>LogViewPresentation.Select(IsModelSource,_importedA is not null,_showRecordedSession,_logger.IsRecording);
 
     private void EndLocalLogHistory()
@@ -65,6 +65,7 @@ public partial class MainWindow : Window
         if(_logger.Count>0&&_logger.RecordedModelRunId.HasValue&&_logger.RecordedModelRunId!=_localModelRunId)
             capture+=" (предыдущая локальная история)";
         if(IsModelSource&&!_running)capture+=" · модель на паузе";
+        if(IsNamedVirtualPresentation)capture+=" · "+LogViewPresentation.VirtualUnavailable;
         LogRecText.Text=capture;
         if(!string.IsNullOrWhiteSpace(notice))LogRecText.Text+=" · "+notice;
     }
@@ -109,12 +110,10 @@ public partial class MainWindow : Window
         // TraceRow/TraceCol belong to the first argument of the existing model Sample call.
         // A different editor map, even with equal dimensions/labels, is not that source.
         if (!_hasVisibleMap) { Surface3D.ClearState(); return; }
-        bool sameMap = ModelMapOwner.Matches(_demoMapsForSim[0], _activeMap);
-        bool valid = CurrentLocalMapTrackingAvailable && sameMap;
-        Surface3D.UpdateState(_activeMap, _actR, _actC,
-            valid ? _lastFrame.TraceRow : -1, valid ? _lastFrame.TraceCol : -1,
-            !IsModelSource || !_hasModelFrame ? "нет кадра" :
-            !sameMap ? "источник не совпадает с картой" : !CurrentLocalMapTrackingAvailable ? "нет свежей активной клетки MODEL" : "нет точки");
+        var point = LocalEditorMapPoint.Project((SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string,
+            CurrentLocalMapTrackingAvailable, _demoMapsForSim[0], _activeMap,
+            _lastFrame.TraceRow, _lastFrame.TraceCol);
+        Surface3D.UpdateState(_activeMap, _actR, _actC, point.Row, point.Column, point.Reason);
     }
 
     // This inspector reads the same leading A/B sample as the plotted cursor.
@@ -125,6 +124,7 @@ public partial class MainWindow : Window
         LogSampleOrigin.Text = LogViewer.TryGetCursor(out _)
             ? $"{LogViewer.EventLeadingSeries} · {LogViewer.CursorElapsed:F2} с"
             : "Нет кадров · показания недоступны";
+        if(IsNamedVirtualPresentation)LogSampleOrigin.Text+="\n"+LogViewPresentation.VirtualUnavailable;
         LogSampleRpm.Text = LogViewer.CursorReadout(0, "F0");
         LogSampleLoad.Text = LogViewer.CursorReadout(1, "F2");
         LogSampleAfr.Text = LogViewer.CursorReadout(2, "F2");
@@ -184,6 +184,7 @@ public partial class MainWindow : Window
     private readonly QualifiedReadOnlySessionView? _qualifiedNamedView; // null at ordinary startup
     private readonly QualifiedNamedWorkspace _namedWorkspace;
     private IReadOnlyList<NamedHistorySample>? _namedPreviewHistory;
+    private UnverifiedVirtualPreview? _unverifiedVirtualPreview;
     private bool IsNamedVirtualPresentation => (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string == "VIRTUAL";
 
 
@@ -651,7 +652,8 @@ public partial class MainWindow : Window
     {
         // Presentation reads only a previously published immutable named result.
         // Local model pause does not prevent freshness expiry for that separate view.
-        if (_qualifiedNamedView is not null && IsNamedVirtualPresentation && !_hasVirtualFrame) RefreshNamedDiagnostics();
+        if (_qualifiedNamedView is not null && IsNamedVirtualPresentation) RefreshNamedDiagnostics();
+        RefreshUnverifiedVirtualPreview();
         if (IsModelSource && _running && _hasModelFrame &&
             !SourceStatusChips.IsRecentLocalReceipt(_lastLocalReceiptMs, Environment.TickCount64))
         {
@@ -1106,7 +1108,7 @@ public partial class MainWindow : Window
         {
             var strip = NamedStripReadout.Project(shot);
             for (int i = 0; i < _gaugeValues.Length; i++) _gaugeValues[i].Text = strip.ValueAt(i);
-            GaugeOrigin.Text = strip.Count > 0 ? $"Приборы · VIRTUAL · {strip.Count}/9" : "Приборы · UNAVAILABLE";
+            GaugeOrigin.Text = strip.Count > 0 ? $"Приборы · VIRTUAL_NAMED · {strip.Count}/9" : "Приборы · UNAVAILABLE";
             GaugeOrigin.ToolTip = "Только обороты, ОЖ и питание из текущего именованного снимка. " +
                 "Остальные приборы не получают значений из модели или истории.\n" + presentation.StatusText;
             GaugeOrigin.Foreground = (Brush)FindResource(strip.Count > 0 ? "SkyBrush" : "AmberBrush");
@@ -1199,6 +1201,8 @@ public partial class MainWindow : Window
     private void ApplySourcePresentation()
     {
         string mode = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+        _unverifiedVirtualPreview = null;
+        FreezeFrameStatusText.Text = ObservationFreezePresentation.Unavailable;
         _namedWorkspace.Select(mode == "VIRTUAL");
         if (mode == "VIRTUAL" && _worker34.IsRunning) StartVirtualLoop();
         else if (mode != "VIRTUAL") StopVirtualLoop();
@@ -2044,6 +2048,23 @@ public partial class MainWindow : Window
             } : null
         },
             model ? _engineTrendHistory.ToArray() : Array.Empty<EngineTrendPoint>());
+        RefreshUnverifiedVirtualPreview();
+    }
+
+    // Only an isolated UI message preview, not a qualified current engine receipt.
+    private void RefreshUnverifiedVirtualPreview()
+    {
+        bool selected = IsNamedVirtualPresentation;
+        string? text = selected && _hasVirtualFrame
+            ? _unverifiedVirtualPreview?.Describe(Environment.TickCount64) : null;
+        if (text is not null)
+            PlantStateText.Text = text;
+        else if (_unverifiedVirtualPreview is not null)
+        {
+            _unverifiedVirtualPreview = null;
+            if (selected) PlantStateText.Text = "UNAVAILABLE · нет недавней неподтверждённой сводки; ЭБУ не подтверждён";
+        }
+        _engineWindow?.ApplyUnverifiedVirtualPreview(selected, text);
     }
 
     // Model-only momentary control: a lost pointer or inactive window must release it.
@@ -2192,36 +2213,43 @@ public partial class MainWindow : Window
 
     private void SaveCsv_Click(object sender, RoutedEventArgs e)
     {
-        var frames=DisplayedLog;
-        if(frames.Count==0){MessageBox.Show("В A нет кадров.","Пустой лог");return;}
+        // The dialog pumps messages; export the selected immutable copy, not a
+        // rolling list that may advance or clear while the dialog is open.
+        IReadOnlyList<TelemetryFrame> frames=DisplayedLog.ToArray();
+        if(frames.Count==0)
+        {
+            string reason=IsNamedVirtualPresentation?LogViewPresentation.VirtualUnavailable:"В A нет кадров.";
+            RefreshLogPresentation("Нет кадров для экспорта CSV.");
+            MessageBox.Show(reason,"Пустой лог");return;
+        }
         var dlg = new SaveFileDialog { FileName = "motronic_log_A.csv", Filter = "CSV (*.csv)|*.csv" };
         if (dlg.ShowDialog() != true) return;
         try
         {
             SessionLogger.SaveCsv(dlg.FileName,frames);
-            LogRecText.Text = $"A · CSV сохранён: {frames.Count} кадров";
+            RefreshLogPresentation($"A · CSV сохранён: {frames.Count} кадров");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
         {
-            LogRecText.Text = "CSV не сохранён.";
+            RefreshLogPresentation("CSV не сохранён.");
             MessageBox.Show(ex.Message, "Ошибка сохранения CSV", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
     private void SaveMsl_Click(object sender, RoutedEventArgs e)
     {
-        var frames=DisplayedLog;
+        IReadOnlyList<TelemetryFrame> frames=DisplayedLog.ToArray();
         if(frames.Count==0){MessageBox.Show("В A нет кадров.","Пустой лог");return;}
         var dlg = new SaveFileDialog { FileName = "motronic_log_A.msl", Filter = "MegaLogViewer MSL (*.msl)|*.msl" };
         if (dlg.ShowDialog() != true) return;
         try
         {
             SessionLogger.SaveMsl(dlg.FileName,frames);
-            LogRecText.Text = $"A · MSL сохранён: {frames.Count} кадров";
+            RefreshLogPresentation($"A · MSL сохранён: {frames.Count} кадров");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
         {
-            LogRecText.Text = "MSL не сохранён.";
+            RefreshLogPresentation("MSL не сохранён.");
             MessageBox.Show(ex.Message, "Ошибка сохранения MSL", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -2255,7 +2283,7 @@ public partial class MainWindow : Window
     {
         if(DisplayedLog.Count==0&&_logB.Count==0){MessageBox.Show("В A/B нет кадров.","Пустой лог");return;}
         var dlg=new SaveFileDialog{FileName="motronic_log_AB.json",Filter="Motronic A/B JSON (*.json)|*.json"};if(dlg.ShowDialog()!=true)return;
-        try{RefreshLogView();SessionLogger.SavePair(dlg.FileName,DisplayedLog,_logB,LogViewer.CapturePairView());LogRecText.Text=$"A/B сохранён: {DisplayedLog.Count}/{_logB.Count} кадров и состояние анализа";}
+        try{RefreshLogView();SessionLogger.SavePair(dlg.FileName,DisplayedLog,_logB,LogViewer.CapturePairView());RefreshLogPresentation($"A/B сохранён: {DisplayedLog.Count}/{_logB.Count} кадров и состояние анализа");}
         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or FormatException or System.Text.Json.JsonException or ArgumentException){MessageBox.Show(ex.Message,"A/B не сохранён",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
 
@@ -2268,7 +2296,7 @@ public partial class MainWindow : Window
             var candidate = SessionLogger.LoadCsvOrMsl(dlg.FileName);
             if (candidate.Count == 0)
             {
-                LogRecText.Text = "Лог B не загружен: нет корректных кадров.";
+                RefreshLogPresentation("Лог B не загружен: нет корректных кадров.");
                 return;
             }
             _logB = candidate;
@@ -2277,7 +2305,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {
-            LogRecText.Text = "Лог B не загружен.";
+            RefreshLogPresentation("Лог B не загружен.");
             MessageBox.Show(ex.Message, "Ошибка чтения лога", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -2441,85 +2469,33 @@ public partial class MainWindow : Window
         double loadMs = vf.Rpm > 50 && double.IsFinite(vf.AirGs)
             ? Math.Clamp((vf.AirGs / Math.Max(vf.Rpm, 1.0)) * 420.0, 0.5, 12.0)
             : 0.0;
-        int tr = 0, tc = 0;
-        if (_demoMapsForSim.Count > 0)
-        {
-            tr = NearestAxisIndex(_demoMapsForSim[0].YAxis, loadMs);
-            tc = NearestAxisIndex(_demoMapsForSim[0].XAxis, vf.Rpm);
-        }
+        // The current virtual presentation has no qualified map identity or cell.
+        // Named telemetry and approximate load must never become a map coordinate.
         double ignVal = (vf.Rpm > 50 && double.IsFinite(vf.IgnDeg)) ? vf.IgnDeg : double.NaN;
         var tf = new TelemetryFrame(
             vf.Rpm, loadMs, ignVal, vf.Afr, double.NaN, vf.EctC, vf.TpsPct, vf.Vbatt,
-            tr, tc, "VIRTUAL_7951_12MHZ", DateTime.UtcNow)
+            -1, -1, "VIRTUAL_7951_12MHZ", DateTime.UtcNow)
         {
             ModelTimeSeconds = vf.Cycles / 12_000_000.0,
             ModelCombustionValuesValid = vf.Rpm > 50
         };
         _lastFrame = tf;
 
-        // 2. Feed GaugeStrip directly from the single shared frame.
-        if (_gaugeValues.Length >= 9)
-        {
-            _gaugeValues[0].Text = $"{vf.Rpm:0}";
-            _gaugeValues[1].Text = vf.Rpm > 50 ? $"{loadMs:F2} мс" : "—";
-            _gaugeValues[2].Text = double.IsFinite(ignVal) ? $"{ignVal:F1}°" : "—";
-            _gaugeValues[3].Text = (_aem.IsOpen && _aem.LastAfr is double aemAfr) ? $"{aemAfr:F2}" : (double.IsFinite(vf.Afr) ? $"{vf.Afr:F2}" : "—");
-            _gaugeValues[4].Text = "—";
-            _gaugeValues[5].Text = "—";
-            _gaugeValues[6].Text = double.IsFinite(vf.EctC) ? $"{vf.EctC:0}°C" : "—";
-            _gaugeValues[7].Text = double.IsFinite(vf.TpsPct) ? $"{vf.TpsPct:0}%" : "—";
-            _gaugeValues[8].Text = double.IsFinite(vf.Vbatt) ? $"{vf.Vbatt:F1} В" : "—";
-        }
-        PlantStateText.Text = $"VIRTUAL_7951_12MHZ · idx={vf.SlotIndex} · {vf.Rpm:0} об/мин · {vf.AirGs:F2} г/с · {vf.TorqueNm:F1} Н·м · 0x6040={vf.EcuCmd}/c{vf.EcuCyl}/{vf.EcuWordLe} · resets={vf.Resets}";
-        if (_hasVisibleMap && vf.Rpm > 50 && Surface3D is not null && _activeMap is not null)
-            Surface3D.UpdateState(_activeMap, _actR, _actC, tr, tc, "VIRTUAL_7951_12MHZ");
+        // Unqualified message values are display-only, never an accepted diagnostic or
+        // engine frame. Time below is UI arrival, not time of native observation.
+        _unverifiedVirtualPreview = new UnverifiedVirtualPreview(
+            vf.Rpm, vf.EctC, vf.TpsPct, vf.Vbatt, vf.TorqueNm, vf.Afr,
+            DateTimeOffset.UtcNow, Environment.TickCount64);
+        RefreshUnverifiedVirtualPreview();
+        RefreshSurfaceTrace();
 
-        // 3. Feed ViewLog (rolling buffer) from the exact same frame.
-        _log.Add(tf);
-        if (_log.Count > 240) _log.RemoveAt(0);
-        if (ViewLog.Visibility == Visibility.Visible) RefreshLogView();
+        // 3. This is not an admitted local MODEL/imported A sample.
+        // Keep the independently qualified named snapshot/history separate:
+        // the ordinary local logger never accepts this frame.
 
-        // 4. Feed EngineWindow from the exact same frame.
-        if (_engineWindow is { } panel)
-        {
-            panel.ApplySnapshot(new EnginePanelSnapshot(
-                true, true, true, false, vf.Rpm > 50,
-                vf.TpsPct, null, null, null, null,
-                tf, null, vf.TorqueNm, null)
-            {
-                SelectedSourceMode = "VIRTUAL"
-            }, _engineTrendHistory.ToArray());
-        }
-
-        // 5. Feed NamedDiagnosticRows from the exact same frame.
-        var rows = new List<NamedDiagnosticRow>
-        {
-            new("STATUS_MOTORDREHZAHL", "Обороты двигателя", $"{vf.Rpm:0} об/мин", vf.RawLine, true),
-            new("STATUS_DKP_VOLT", "Дроссель (TPS)", $"{vf.TpsPct:F1} %", "VIRTUAL_7951_12MHZ", true),
-            new("STATUS_LMM_AIR", "Расход воздуха (ДМРВ)", $"{vf.AirGs:F2} г/с", "VIRTUAL_7951_12MHZ", true),
-            new("STATUS_FUEL_RATE", "Подача топлива", $"{vf.FuelGs:F3} г/с", "VIRTUAL_7951_12MHZ", true),
-            new("STATUS_L_SONDE", "Смесь (AFR)", double.IsFinite(vf.Afr) ? $"{vf.Afr:F2}" : "—", "VIRTUAL_7951_12MHZ", double.IsFinite(vf.Afr)),
-            new("STATUS_TORQUE", "Крутящий момент", $"{vf.TorqueNm:F1} Н·м", "VIRTUAL_7951_12MHZ", true),
-            new("STATUS_MOTORTEMPERATUR", "Температура ОЖ", $"{vf.EctC:F1} °C", "VIRTUAL_7951_12MHZ", true),
-            new("STATUS_UBATT", "Напряжение бортсети", $"{vf.Vbatt:F2} В", "VIRTUAL_7951_12MHZ", true),
-            new("ECU_0X6040_5B", "0x6040 (5 Б · ram44d8)", $"{vf.EcuCmd} · cyl {vf.EcuCyl} · {vf.EcuWordLe}", "VM59_Frame_Audit_09 (live)", true),
-            new("ECU_STREAM", "Кадры / поток UART", $"{vf.EcuFrames} / {vf.EcuStream}", $"fuel_word={vf.EcuFuelWord} resets={vf.Resets} wd={vf.WdResets}", true)
-        };
-        NamedDiagnosticStatusText.Text = $"LIVE · VIRTUAL_7951_12MHZ · idx={vf.SlotIndex} · resets={vf.Resets} · wd_resets={vf.WdResets}";
-        NamedDiagnosticRows.ItemsSource = rows;
-    }
-
-    private static int NearestAxisIndex(double[] axis, double value)
-    {
-        if (axis.Length == 0 || !double.IsFinite(value)) return 0;
-        int best = 0;
-        double bestDist = Math.Abs(axis[0] - value);
-        for (int i = 1; i < axis.Length; i++)
-        {
-            double d = Math.Abs(axis[i] - value);
-            if (d < bestDist) { bestDist = d; best = i; }
-        }
-        return best;
+        // Engine's MODEL and named panes keep their existing presentation contracts.
+        // Do not pass this message as MODEL or replace the named diagnostic projection.
+        RefreshEngineWindow();
     }
 
     private async void RunAll34Jobs_Click(object sender, RoutedEventArgs e)
@@ -2560,59 +2536,29 @@ public partial class MainWindow : Window
 
     private void ExportCurrentLogCsv_Click(object sender, RoutedEventArgs e)
     {
-        var frames = DisplayedLog;
-        if (frames.Count == 0)
-        {
-            RefreshLogPresentation("Нет кадров для экспорта CSV.");
-            return;
-        }
-        var dlg = new SaveFileDialog
-        {
-            Title = "Экспорт лога в CSV (Excel / MegaLogViewer)",
-            Filter = "CSV (*.csv)|*.csv",
-            FileName = $"motronic_log_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
-        };
-        if (dlg.ShowDialog() != true) return;
-        try
-        {
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine("timestamp_utc,source,rpm,load_ms,ign_deg,afr,target_afr,ect_c,tps_pct,vbat,trace_row,trace_col");
-            static string F(double v) => double.IsFinite(v) ? v.ToString("F3", CultureInfo.InvariantCulture) : "";
-            foreach (var f in frames)
-            {
-                sb.AppendLine(string.Join(",",
-                    f.TimestampUtc.ToString("O", CultureInfo.InvariantCulture),
-                    f.SourceTag, F(f.Rpm), F(f.LoadMs), F(f.IgnDeg), F(f.Afr),
-                    F(f.TargetAfr), F(f.EctC), F(f.TpsPct), F(f.Vbat), f.TraceRow, f.TraceCol));
-            }
-            File.WriteAllText(dlg.FileName, sb.ToString(), System.Text.Encoding.UTF8);
-            RefreshLogPresentation($"CSV сохранён: {frames.Count} кадров → {Path.GetFileName(dlg.FileName)}");
-        }
-        catch (Exception ex)
-        {
-            RefreshLogPresentation($"Ошибка экспорта CSV: {ex.Message}");
-        }
+        // Both UI routes use the same validated, atomic, reopenable local CSV
+        // exporter. No second ad-hoc schema exposing unqualified frame fields.
+        SaveCsv_Click(sender,e);
     }
 
     private void FreezeFrameSnapshot_Click(object sender, RoutedEventArgs e)
     {
-        if (_lastVirtualFrame is { } vf)
+        if (IsNamedVirtualPresentation)
         {
-            DtcStatusText.Text =
-                $"FREEZE VIRTUAL_7951_12MHZ · {DateTime.Now:HH:mm:ss}\n" +
-                $"rpm={vf.Rpm:0} · tps={vf.TpsPct:F1}% · air={vf.AirGs:F2} г/с · fuel={vf.FuelGs:F3} г/с\n" +
-                $"afr={vf.Afr:F2} · ign={vf.IgnDeg:F1}° · nm={vf.TorqueNm:F1} · ect={vf.EctC:F1}°C · vbat={vf.Vbatt:F2} В\n" +
-                $"0x6040={vf.EcuCmd} cyl={vf.EcuCyl} wle={vf.EcuWordLe} · resets={vf.Resets} wd={vf.WdResets}";
+            var shot = RefreshNamedDiagnostics(preserveSeparateJobResults: true);
+            // One actual gate read after the click; the captured copy is not a new receipt.
+            FreezeFrameStatusText.Text = ObservationFreezePresentation.Named(shot, DateTimeOffset.UtcNow);
             return;
         }
-        if (_hasModelFrame)
-        {
-            DtcStatusText.Text =
-                $"FREEZE PLANT_ONLY · {DateTime.Now:HH:mm:ss}\n" +
-                $"rpm={_lastFrame.Rpm:0} · load={_lastFrame.LoadMs:F2} мс · ign={_lastFrame.IgnDeg:F1}° · afr={_lastFrame.Afr:F2} · ect={_lastFrame.EctC:0}°C · tps={_lastFrame.TpsPct:0}%";
-            return;
-        }
-        DtcStatusText.Text = "UNAVAILABLE · нет активного кадра для стоп-кадра.";
+        long now = Environment.TickCount64;
+        bool currentModel = IsModelSource && _running && _hasModelFrame &&
+            LogViewPresentation.IsCurrentSample(_lastFrame) &&
+            SourceStatusChips.IsRecentLocalReceipt(_lastLocalReceiptMs, now);
+        FreezeFrameStatusText.Text = ObservationFreezePresentation.Model(currentModel,
+            _lastFrame.ModelTimeSeconds, _lastFrame.TimestampUtc, _lastLocalReceiptMs, now,
+            _lastFrame.Rpm, _lastFrame.EctC, _lastFrame.TpsPct, _lastFrame.Vbat,
+            _lastFrame.ModelCombustionValuesValid ? _lastFrame.Afr : null,
+            DateTimeOffset.UtcNow);
     }
 
     private void ToggleAemWideband_Click(object sender, RoutedEventArgs e)
@@ -2637,27 +2583,14 @@ public partial class MainWindow : Window
                 _aemWired = true;
                 _aem.SampleReceived += (afr, _ts) => _ = Dispatcher.BeginInvoke(() =>
                 {
-                    if (_gaugeValues.Length >= 4) _gaugeValues[3].Text = $"{afr:F2}";
-                    string atNote = "";
-                    if (double.IsFinite(afr) && afr >= 9.0 && afr <= 22.0 && (_hasVirtualFrame || _hasModelFrame))
-                    {
-                        double rpm = _hasVirtualFrame ? _lastVirtualFrame!.Rpm : _lastFrame.Rpm;
-                        if (rpm > 50.0)
-                        {
-                            int rows = _atHits.GetLength(0);
-                            int cols = _atHits.GetLength(1);
-                            int tr = Math.Clamp(_lastFrame.TraceRow, 0, rows - 1);
-                            int tc = Math.Clamp(_lastFrame.TraceCol, 0, cols - 1);
-                            double target = double.IsFinite(_lastFrame.TargetAfr) && _lastFrame.TargetAfr > 8.0
-                                ? _lastFrame.TargetAfr
-                                : 14.7;
-                            _atHits[tr, tc]++;
-                            _atErrSum[tr, tc] += (afr - target) / target * 100.0;
-                            atNote = $" · AutoTune [{tr},{tc}] n={_atHits[tr, tc]} (цель {target:F1})";
-                            RefreshAutoTunePresentation(notice: $"AEM 30-0300 LIVE → [{tr},{tc}] AFR={afr:F2}", refreshRowsImmediately: false);
-                        }
-                    }
-                    Kw71IdText.Text = $"AEM 30-0300 LIVE ({_aem.PortName}): {afr:F2} AFR (λ {afr / 14.7:F3}){atNote}";
+                    // A separate instrument is not a MODEL observation and has no
+                    // qualified association with the current map/run. Display it
+                    // separately, never mutate the model strip or AutoTune statistics.
+                    if (!_aem.IsOpen) return;
+                    string observed = double.IsFinite(afr) && afr > 0
+                        ? FormattableString.Invariant($"{afr:F2} AFR") : "UNAVAILABLE";
+                    Kw71IdText.Text = $"AEM 30-0300 · отдельный источник ({_aem.PortName}) · {observed}\n" +
+                        $"Получено UTC: {_ts.UtcDateTime:O} · связь с кадром/сеансом не подтверждена; вне AutoTune.";
                 });
             }
             _aem.Open(port, 9600);
@@ -2698,7 +2631,7 @@ public partial class MainWindow : Window
     private void ShowDisSymptomPlans_Click(object sender, RoutedEventArgs e)
     {
         Kw71IdText.Text = MotronicStudio.Wpf.Services.DisSymptomPlan.FormatAllPlans();
-        _faultJournal.Add("DIS_SYMPTOM_PLAN", "READ", $"{MotronicStudio.Wpf.Services.DisSymptomPlan.Plans.Count} plans");
+        _faultJournal.Add("DIS_SYMPTOM_PLAN", "REFERENCE", "Справочник; задания не запускались.");
     }
 
     private void ShowEcuPassport_Click(object sender, RoutedEventArgs e)
@@ -2706,30 +2639,31 @@ public partial class MainWindow : Window
         string mode = (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string ?? "UNKNOWN";
         string text = MotronicStudio.Wpf.Services.EcuExplorerSnapshot.BuildPassportText(_maps.Count, _loadedBinPath, mode);
         Kw71IdText.Text = text;
-        _faultJournal.Add("ECU_PASSPORT", "READ", $"maps={_maps.Count} mode={mode}");
+        _faultJournal.Add("ECU_PASSPORT", "REFERENCE", $"maps={_maps.Count} selected={mode}; идентичность не проверена");
     }
 
     private void ExportAutoTuneReport_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new SaveFileDialog
-        {
-            Title = "Сохранить отчёт AutoTune (HTML)",
-            Filter = "HTML (*.html)|*.html",
-            FileName = $"autotune_report_{DateTime.Now:yyyyMMdd_HHmmss}.html"
-        };
-        if (dlg.ShowDialog() != true) return;
         try
         {
-            int minHits = int.TryParse(AtMinHitsBox.Text, out var mh) ? Math.Max(1, mh) : 4;
-            double gain = double.TryParse(AtGainBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var g) ? g : 35.0;
-            string mode = (SourceCombo?.SelectedItem as ComboBoxItem)?.Tag as string ?? "PLANT_ONLY";
-            string html = MotronicStudio.Wpf.Services.AutoTuneQualityReport.BuildHtml(_atHits, _atErrSum, minHits, gain, mode);
+            // Build the report before showing the save dialog. Only the current
+            // local run's accepted observations count; selection is not provenance.
+            string html = MotronicStudio.Wpf.Services.AutoTuneQualityReport.BuildHtml(
+                _atScope, _localModelRunId, IsModelSource, _atHits, _atErrSum,
+                _demoMapsForSim[0].Values, AtMinHitsBox.Text, AtGainBox.Text);
+            var dlg = new SaveFileDialog
+            {
+                Title = "Сохранить отчёт AutoTune (HTML · PLANT_ONLY)",
+                Filter = "HTML (*.html)|*.html",
+                FileName = $"autotune_report_{DateTime.Now:yyyyMMdd_HHmmss}.html"
+            };
+            if (dlg.ShowDialog() != true) return;
             File.WriteAllText(dlg.FileName, html, System.Text.Encoding.UTF8);
             AtStatsText.Text = $"Отчёт AutoTune сохранён → {Path.GetFileName(dlg.FileName)}";
         }
         catch (Exception ex)
         {
-            AtStatsText.Text = $"Ошибка отчёта AutoTune: {ex.Message}";
+            AtStatsText.Text = $"Отчёт AutoTune недоступен: {ex.Message}";
         }
     }
 

@@ -87,7 +87,11 @@ public partial class EngineWindow : Window
                 observation.ModelTimeSeconds == frameClock ? observation : null;
             // The selected source and the accepted frame are separate pieces of evidence.
             var selectedMode = s.SelectedSourceMode ?? (_modelAvailable ? "MODEL" : null);
-            if (selectedMode != "VIRTUAL") ApplyNamedReadOnlyPresentation(false, null);
+            if (selectedMode != "VIRTUAL")
+            {
+                ApplyNamedReadOnlyPresentation(false, null);
+                ApplyUnverifiedVirtualPreview(false, null);
+            }
             else if (NamedEnginePanel.Visibility != Visibility.Visible)
                 ApplyNamedReadOnlyPresentation(true, null);
             OriginText.Text = FrameEvidencePresentation.Describe(selectedMode, frame is not null, s.Advancing);
@@ -158,6 +162,14 @@ public partial class EngineWindow : Window
             RefreshTrendStatus();
         }
         finally { _applying = false; }
+    }
+
+    // Separate passive preview: never adjusts model needles or enables model actions.
+    internal void ApplyUnverifiedVirtualPreview(bool selectedVirtual, string? text)
+    {
+        if (!_ready) return;
+        UnverifiedVirtualText.Visibility = selectedVirtual && text is not null ? Visibility.Visible : Visibility.Collapsed;
+        UnverifiedVirtualText.Text = selectedVirtual ? text ?? "" : "";
     }
 
     // The controller supplies the same immutable, already-validated projection to both windows.

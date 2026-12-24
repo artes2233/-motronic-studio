@@ -48,6 +48,7 @@
                         <TextBlock x:Name="OriginText" Text="Выбран UNKNOWN · кадр UNAVAILABLE" FontWeight="Bold" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="EngineStateText" Text="Нет кадра" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                         <TextBlock x:Name="FrameTimeText" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,0"/>
+                        <TextBlock x:Name="UnverifiedVirtualText" Visibility="Collapsed" Foreground="{StaticResource AmberBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0" AutomationProperties.Name="Неподтверждённая сводка полученного сообщения"/>
                     </StackPanel>
                 </Border>
             </Grid>

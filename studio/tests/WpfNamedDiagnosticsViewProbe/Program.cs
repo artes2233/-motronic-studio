@@ -168,6 +168,30 @@ Check(historySource.Reads == readsBeforeFanout + 1 && diagnosticConsumer.Display
 Check(chartConsumer[0].Identity == diagnosticConsumer.Identity && ReferenceEquals(chartConsumer[0].Identity.Owner, owner) &&
     chartConsumer[0].Values.Count == 1 && chartConsumer[0].Values[0] == new NamedDisplayObservation("STATUS_MOTORDREHZAHL", 2, "1/min"),
     "stable identity/time, exact numeric value/unit; rejected unit not copied to history");
+// Passive preview time is UI receipt only; never a named publication or a freeze-frame source.
+var preview = new UnverifiedVirtualPreview(0, -20, 0, 0, -5, double.NaN, now, 1000);
+string previewText = preview.Describe(1100)!;
+Check(previewText.Contains("UNVERIFIED") && previewText.Contains("не показания ЭБУ") &&
+    previewText.Contains("Получено UI:") && previewText.Contains("не подтверждены") && previewText.Contains("0 об/мин") &&
+    previewText.Contains("-20.0 °C") && previewText.Contains("AFR —"), "passive unverified preview has explicit receipt scope and finite values");
+Check(preview.Describe(999) is null && preview.Describe(2001) is null, "invalid or expired UI preview is cleared");
+Check(ObservationFreezePresentation.Named(null, now) == ObservationFreezePresentation.Unavailable,
+    "missing qualified snapshot cannot create freeze");
+string frozen = ObservationFreezePresentation.Named(snapshotA, now);
+Check(frozen.Contains("VIRTUAL_NAMED") && frozen.Contains("снимка #1") && frozen.Contains("не новый ответ") &&
+    frozen.Contains("Наблюдение:") && frozen.Contains("время отдельно не передано") && frozen.Contains("копия:"),
+    "qualified freeze preserves observation identity and separates capture time");
+Check(ObservationFreezePresentation.Named(snapshotA with { Status = NamedSessionViewStatus.Stale }, now) ==
+    ObservationFreezePresentation.Unavailable && ObservationFreezePresentation.Named(snapshotA, now.AddSeconds(-1)) ==
+    ObservationFreezePresentation.Unavailable, "stale and future named freeze rejected");
+string ModelFreeze(bool current, long receipt, long at) => ObservationFreezePresentation.Model(current, 1,
+    now.UtcDateTime, receipt, at, 0, -20, 0, 12, null, now);
+Check(ModelFreeze(true, 1000, 1100).Contains("PLANT_ONLY") && ModelFreeze(true, 1000, 1100).Contains("не показания ЭБУ") &&
+    ModelFreeze(true, 1000, 1100).Contains("100 мс") && ModelFreeze(true, 1000, 1100).Contains("AFR —"),
+    "model freeze identifies local source and retains actual receipt age, unavailable combustion");
+Check(ModelFreeze(false, 1000, 1100) == ObservationFreezePresentation.Unavailable &&
+    ModelFreeze(true, 1000, 2100) == ObservationFreezePresentation.Unavailable,
+    "unavailable and stale local model cannot freeze");
 var repeatA = workspace.Refresh();
 Check(repeatA.Status == NamedSessionViewStatus.CurrentUnchanged && ReferenceEquals(chartConsumer, repeatA.History),
     "unchanged poll does not append or allocate a history copy");

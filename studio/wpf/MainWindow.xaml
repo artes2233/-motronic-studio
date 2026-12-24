@@ -718,6 +718,7 @@
                                     <Button Content="Планы DIS" Style="{StaticResource DarkBtn}" Margin="0,0,10,4" Click="ShowDisSymptomPlans_Click"/>
                                     <TextBlock x:Name="JobStatusHeader" Text="UNAVAILABLE · источник результатов не подключён." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource AmberBrush}" VerticalAlignment="Center"/>
                                 </WrapPanel>
+                                <TextBlock x:Name="FreezeFrameStatusText" Text="UNAVAILABLE · стоп-кадр не снят" FontSize="11" Margin="0,0,0,6" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" AutomationProperties.Name="Локальная копия наблюдения; не память неисправностей"/>
                                 <DataGrid x:Name="JobStatusGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="340"
                                           RowHeight="25" ColumnHeaderHeight="28"
                                           CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"

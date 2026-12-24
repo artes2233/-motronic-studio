@@ -20,6 +20,26 @@ internal static class ModelMapOwner
         ReferenceEquals(expected, actual) && !actual.IsBinaryBacked;
 }
 
+// This editor projection has no evidence contract for VIRTUAL map observations.
+// Even fresh named telemetry is not evidence of a cell in the selected map.
+internal readonly record struct LocalEditorMapPoint(int Row, int Column, string Reason)
+{
+    internal static LocalEditorMapPoint Project(string? selectedSource, bool currentLocalFrame,
+        CalibrationMap? expectedModelMap, CalibrationMap? selectedMap, int row, int column)
+    {
+        if (selectedSource == "VIRTUAL")
+            return new(-1, -1, "VIRTUAL: нет подтверждённой текущей точки выбранной карты");
+        if (selectedSource != "MODEL")
+            return new(-1, -1, "выбран не локальный источник");
+        if (!ModelMapOwner.Matches(expectedModelMap, selectedMap))
+            return new(-1, -1, "источник не совпадает с картой");
+        if (!currentLocalFrame || selectedMap is null || row < 0 || row >= selectedMap.Rows ||
+            column < 0 || column >= selectedMap.Cols)
+            return new(-1, -1, "нет свежей активной клетки MODEL");
+        return new(row, column, "нет точки");
+    }
+}
+
 // Presentation-only history of already accepted standalone MODEL cells. No
 // source discovery, model execution, numeric map inference or device data.
 internal sealed class ModelMapTrailPresentation

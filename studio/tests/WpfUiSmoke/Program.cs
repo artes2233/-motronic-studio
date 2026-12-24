@@ -246,6 +246,7 @@ internal static class Program
             VerifyHeaderActions(directory);
             VerifyReferenceCatalogPreviews();
             VerifyPublishedStockMapsPreview();
+            VerifyEditorMapTrackingSourceSwitch();
             VerifyLocalDiffWorkspace(directory);
             VerifySavedDraftCompareWindow();
             if (_layoutOnly) VerifyStockLocalProject(directory);
@@ -438,6 +439,44 @@ internal static class Program
             CaptureSection(3, ReferenceKind.Constant, 51, "05-kb44-constant-reference.png");
         }
         finally { catalog.Close(); }
+    }
+
+    private static void VerifyEditorMapTrackingSourceSwitch()
+    {
+        // Actual editor surface and the same projection called by MainWindow.
+        // Inputs are neutral UI fixtures, not a virtual runtime or live samples.
+        var owner = CalibrationMap.CreateDemoMaps()[0];
+        var another = CalibrationMap.CreateDemoMaps()[0];
+        var surface = new MotronicStudio.Wpf.Controls.Surface3DControl();
+        LocalEditorMapPoint Apply(string source, bool current, CalibrationMap map, int row, int column)
+        {
+            var point = LocalEditorMapPoint.Project(source, current, owner, map, row, column);
+            surface.UpdateState(map, 0, 0, point.Row, point.Column, point.Reason);
+            return point;
+        }
+        bool Unavailable(LocalEditorMapPoint point) => point.Row == -1 && point.Column == -1 &&
+            surface.ToolTip?.ToString()?.Contains("Трекинг: UNAVAILABLE") == true;
+        var first = Apply("MODEL", true, owner, 0, 1);
+        Check(first.Row == 0 && first.Column == 1 &&
+            surface.ToolTip?.ToString()?.Contains("PLANT_ONLY") == true,
+            "only exact current model-map owner admits model cell");
+        var foreign = Apply("MODEL", true, another, 0, 1);
+        Check(Unavailable(foreign), "equal shape and ID do not prove a model map owner");
+        Apply("MODEL", true, owner, 0, 1);
+        var virtualPoint = Apply("VIRTUAL", true, owner, 0, 1);
+        Check(Unavailable(virtualPoint) && virtualPoint.Reason.Contains("VIRTUAL") &&
+            surface.ToolTip?.ToString()?.Contains("PLANT_ONLY") == false,
+            "virtual source clears preceding model trace even with apparent current model coordinates");
+        Check(Unavailable(Apply("VIRTUAL", true, another, 0, 1)),
+            "virtual source never lights an arbitrary selected map");
+        Check(Unavailable(Apply("MODEL", false, owner, 0, 1)),
+            "return to model awaits a fresh observation, not a cached point");
+        Check(Unavailable(Apply("MODEL", true, owner, -1, 0)) &&
+            Unavailable(Apply("MODEL", true, owner, owner.Rows, owner.Cols)),
+            "invalid model cell is absent, never clamped");
+        Check(Apply("MODEL", true, owner, 1, 2).Column == 2 &&
+            surface.ToolTip?.ToString()?.Contains("PLANT_ONLY") == true,
+            "new exact local observation restores local tracking only");
     }
 
     private static void VerifyPublishedStockMapsPreview()

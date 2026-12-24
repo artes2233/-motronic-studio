@@ -1,4 +1,5 @@
 using MotronicStudio.Wpf.Models;
+using MotronicStudio.Wpf.Services;
 
 var scope = new LocalModelAutoTuneScope();
 var a = Guid.NewGuid();
@@ -167,5 +168,53 @@ readinessScope.NoteRollback(a);
 Check(Ready("1").State==LocalAutoTuneReadyState.Empty&&!readinessScope.HasRollback,"undo returns to empty readiness");
 readinessScope.Begin(b);
 Check(Ready("1",run:b).State==LocalAutoTuneReadyState.Empty && !Ready("1",run:a).CanApply,"new run has no old readiness");
+
+// Read-only UI reports are based on qualified MODEL evidence, not a source
+// combo box, raw measurements, generated corrections or a current device.
+var reportScope = new LocalModelAutoTuneScope();
+var reportHits = new int[1, 1];
+var reportSum = new double[1, 1];
+var reportShape = new double[1, 1];
+string Report(Guid id, bool local = true, string n = "2", string g = "35,5", double[,]? shape = null, double[,]? sum = null) =>
+    AutoTuneQualityReport.BuildHtml(reportScope, id, local, reportHits, sum ?? reportSum, shape ?? reportShape, n, g);
+void RejectReport(Action action, string description)
+{
+    bool rejected = false;
+    try { action(); } catch (ArgumentException) { rejected = true; } catch (InvalidOperationException) { rejected = true; }
+    Check(rejected, description);
+}
+RejectReport(() => Report(a), "empty report rejected before save");
+reportScope.Begin(a);
+Check(reportScope.Observe(a, "MODEL", 0, period, true, 80, 72, 0, 0, 1, 1, 12, 14.7) == LocalObservationStatus.Accepted, "report observation 1");
+reportHits[0, 0]++;
+Check(reportScope.Observe(a, "MODEL", period, period, true, 80, 72, 0, 0, 1, 1, 16, 14.7) == LocalObservationStatus.Accepted, "report observation 2");
+reportHits[0, 0]++;
+reportScope.Stop();
+string html = Report(a);
+Check(html.Contains("PLANT_ONLY") && html.Contains(a.ToString("D")) &&
+    html.Contains("12.00 / 14.00 / 16.00") && html.Contains("n=2") && html.Contains("Ячеек по порогу N: <b>1</b>"),
+    "paused current local run report presents exact observations and scope");
+Check(Report(a,n:"3").Contains("Ячеек по порогу N: <b>0</b>"), "actual threshold reflected without fabricating corrections");
+RejectReport(() => Report(b), "foreign run report refused");
+RejectReport(() => Report(a,local:false), "another selected source cannot label model observations");
+RejectReport(() => Report(a,n:"0"), "invalid hit threshold refused");
+RejectReport(() => Report(a,g:"NaN"), "nonfinite gain refused");
+RejectReport(() => Report(a,g:"101"), "out-of-range gain refused");
+RejectReport(() => Report(a,shape:new double[2,2]), "mismatched map shape refused");
+RejectReport(() => Report(a,sum:new double[2,2]), "mismatched summary shape refused");
+reportSum[0,0] = double.PositiveInfinity;
+RejectReport(() => Report(a), "nonfinite statistic refused");
+reportSum[0,0] = 0;
+reportHits[0,0]++;
+RejectReport(() => Report(a), "unqualified extra sample refused");
+reportHits[0,0]--;
+Check(reportScope.Count(LocalObservationStatus.Accepted)==2 && !reportScope.IsCollecting &&
+    reportScope.AppliedBatches==0 && reportScope.RolledBackBatches==0, "report is non-mutating");
+string passport = EcuExplorerSnapshot.BuildPassportText(0, "unknown.bin", "VIRTUAL");
+Check(passport.Contains("Справочная модель:") && passport.Contains("Фактическая идентичность ЭБУ/прошивки: UNAVAILABLE") &&
+    passport.Contains("Выбранный режим: VIRTUAL") && passport.Contains("Выбранный BIN: unknown.bin"),
+    "passport separates reference, chosen file and unknown identity");
+Check(DisSymptomPlan.FormatAllPlans().Contains("Задания не запускались; результаты диагностики отсутствуют"),
+    "static DIS guidance never claims diagnostics performed");
 
 Console.WriteLine($"PASS WPF Local MODEL AutoTune lifecycle and table: {checks} neutral checks; no engine/device or adjustment calculations.");
