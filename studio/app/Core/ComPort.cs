@@ -133,3 +133,46 @@ public static class ComPort
         [DllImport("libc")] private static extern int close(int fd);
     }
 }
+
+/// <summary>
+/// The cable alone, no ECU: on the single wire of the K-Line the adapter hears every byte it sends. What comes back whole at 187500 baud went through the
+/// whole electronics of the cable twice. It needs only 12 V and ground. The bytes 06 and 53 are left out: they begin a question and a command of the fast mode.
+/// </summary>
+public static class CableTest
+{
+    public sealed record Run(int Sent, int Back, int Wrong);
+    public static object Check(string port)
+    {
+        double delay; Run slow, fast;
+        using (var w = ComPort.Open(port, 9600, true)) { slow = Echo(w, 8); delay = slow.Back > 0 ? Delay(w) : 0; }
+        using (var w = ComPort.Open(port, FastLink.LineBaud, true)) fast = Echo(w, 40);
+        bool good = slow.Wrong == 0 && fast.Wrong == 0;
+        string text = slow.Back + fast.Back == 0 ? "Кабель не слышит сам себя. Проверьте +12 В (в переходнике 14 → 16), массу (19 → 4 и 5) и переключатель кабеля: он должен стоять на 7. Редкие кабели сами убирают эхо: тогда просто попробуйте подключиться."
+            : slow.Wrong > 0 ? $"Ошибки уже на 9600: {slow.Wrong} из {slow.Sent} байт. Проверяйте при выключенном зажигании. Если и так, виноваты контакт, масса или драйвер."
+            : fast.Wrong > 0 ? $"На 9600 кабель работает, на 187500 ошибается: {fast.Wrong} из {fast.Sent} байт. Проверяйте при выключенном зажигании. Если и так, быстрый режим с этим кабелем вряд ли заработает: выбирайте «заводская», для неё нужна линия L."
+            : $"Кабель успевает: на 187500 вернулись все {fast.Sent} байт. Быстрый режим можно пробовать.";
+        if (slow.Back > 0 && delay > .009) text += $" Задержка адаптера {delay * 1000:0} мс: в свойствах COM-порта поставьте Latency Timer 1, и карты прочитаются быстрее.";
+        return new { good, text, slow, fast, delay = Math.Round(delay * 1000, 1) };
+    }
+    private static Run Echo(IWire w, int blocks)
+    {
+        var r = new Random(1); int sent = 0, back = 0, wrong = 0; w.Take();
+        for (int k = 0; k < blocks; k++)
+        {
+            var f = Enumerable.Range(0, 16).Select(_ => (byte)r.Next(256)).Select(b => b is 6 or 0x53 ? (byte)0xA5 : b).ToArray(); var got = new List<byte>();
+            w.Send(f); sent += f.Length; var t = System.Diagnostics.Stopwatch.StartNew();
+            while (got.Count < f.Length && t.ElapsedMilliseconds < 200) got.AddRange(w.Wait(50));
+            if (got.Count != f.Length) { Thread.Sleep(60); got.AddRange(w.Take()); }
+            back += got.Count; wrong += got.Count == f.Length ? f.Zip(got, (a, b) => a == b ? 0 : 1).Sum() : f.Length;
+            if (k == 2 && back == 0) return new(sent, 0, sent);
+        }
+        return new(sent, back, wrong);
+    }
+    /// <summary>How long one byte takes to come back, less its own time on the wire.</summary>
+    private static double Delay(IWire w)
+    {
+        var l = new List<double>();
+        for (int i = 0; i < 9; i++) { var t = System.Diagnostics.Stopwatch.StartNew(); w.Send(new byte[] { 0xA5 }); if (w.Wait(200).Length > 0) l.Add(t.Elapsed.TotalSeconds - 11.0 / 9600); Thread.Sleep(3 + i * 2); }
+        l.Sort(); return l.Count == 0 ? 0 : l[l.Count / 2];
+    }
+}

@@ -9,9 +9,15 @@ const trackRam=trackMaker(TRACK_BLOCKS),trackFrame=trackMaker(TRACK_FRAME),track
 // Returns null until all the needed cells are known, otherwise a Set of table ids.
 // at: a byte of the calibration by its ECU address; the switching points differ between calibrations.
 const STOCK_AT=a=>({0xEA49:75,0xEA4A:100,0xEA4B:52,0xEA62:6})[a]
+/** The fast mode of the factory program brings eight cells, not the whole picture. Its flags are enough for the main tables; `only` names the ones that can be judged, about the others nothing is said. */
+function fewMaps(ram){
+  const b=ram(0xB6);if(b===null||ram(0xCD)===null||ram(0xD2)===null)return null
+  const wot=b&1,idle=b>>1&1,on=new Set([1,100,wot?61:60]);if(!(b>>2&1))[69,idle?25:wot?26:27,wot?65:64,idle?55:wot?57:58].forEach(i=>on.add(i))
+  on.only=new Set([1,100,60,61,69,25,26,27,64,65,55,57,58]);return on
+}
 function activeMaps(ram,at=STOCK_AT){
   const f=(a,b)=>ram(a)>>b&1,w=a=>ram(a)|ram(a+1)<<8
-  for(const a of[0xB6,0xB7,0xBB,0xBC,0xBF,0xC5,0xCD,0xD2,0xD4,0x9E,0xA7,0xAB,0x4006,0x448F,0x4498,0x4499,0x449A,0x449B,0x4642,0x465A])if(ram(a)===null)return null
+  for(const a of[0xB6,0xB7,0xBB,0xBC,0xBF,0xC5,0xCD,0xD2,0xD4,0x9E,0xA7,0xAB,0x4006,0x448F,0x4498,0x4499,0x449A,0x449B,0x4642,0x465A])if(ram(a)===null)return fewMaps(ram)
   const on=new Set([1,100]),add=(...x)=>x.forEach(i=>on.add(i))
   if(f(0xB7,5))return on                                                    // the engine is not turning
   const idle=f(0xB6,1),wot=f(0xB6,0),start=f(0xB6,2),overrun=f(0xC5,1),hot=f(0xBF,0),inD=f(0x9E,4),noTps=f(0x4006,0)
@@ -74,10 +80,13 @@ function activeSiemens(ram,rules,late){
   const s={start:b>>7&1,wot:b>>2&1,idle:b>>3&1,vanos:c>>2&1};return new Set(Object.keys(rules).map(Number).filter(i=>rules[i](s)))
 }
 function activeFrame(ram,rules){
-  const a=ram(0xB6),b=ram(0xB7),e=ram(0xE2),c=ram(0xC7);if(a===null||b===null||c===null||e===null)return null
-  const s={wot:a&1,idle:a>>1&1,start:a>>2&1,over:a>>3&1,coast:c>>1&1,side:a>>1&1||b>>3&1,vanos:(e>>2&1)===(e>>3&1)}
-  return new Set(Object.keys(rules).map(Number).filter(i=>rules[i](s)))
+  const a=ram(0xB6),b=ram(0xB7),e=ram(0xE2),c=ram(0xC7);if(a===null)return null
+  const state=(b,c,e)=>({wot:a&1,idle:a>>1&1,start:a>>2&1,over:a>>3&1,coast:c>>1&1,side:a>>1&1||b>>3&1,vanos:(e>>2&1)===(e>>3&1)}),ids=Object.keys(rules).map(Number),on=s=>new Set(ids.filter(i=>rules[i](s)))
+  if(b!==null&&c!==null&&e!==null)return on(state(b,c,e))
+  // the fast mode brings only B6 and, with VANOS, E2: a table is judged when the unknown flags would not change the answer
+  const all=[];for(const x of b===null?[0,8]:[b])for(const y of c===null?[0,2]:[c])for(const z of e===null?[0,4]:[e])all.push(on(state(x,y,z)))
+  const sure=new Set(all[0]);for(const i of all[0])if(!all.every(q=>q.has(i)))sure.delete(i);sure.only=new Set(ids.filter(i=>all.every(q=>q.has(i)===all[0].has(i))));return sure
 }
 // Not decidable from RAM: 86 depends on a value that exists only inside one calculation; 5, 6, 67, 68 are read once at power-up.
 const NOT_TRACKED={86:'По данным K-Line не видно, работает ли эта карта сейчас.',5:'Читается один раз при включении зажигания.',6:'Читается один раз при включении зажигания.',67:'Читается один раз при первом обороте стартера.',68:'Читается один раз при включении зажигания.',7:'Работает только с потенциометром CO, в штатной настройке не используется.'}
-if(typeof module!=='undefined')module.exports={frameShift,siemensRules,activeSiemens,trackMs40,frameRules,activeFrame,trackFrame,TRACK_FRAME,activeMaps,trackRam,TRACK_BLOCKS,NOT_TRACKED}
+if(typeof module!=='undefined')module.exports={fewMaps,frameShift,siemensRules,activeSiemens,trackMs40,frameRules,activeFrame,trackFrame,TRACK_FRAME,activeMaps,trackRam,TRACK_BLOCKS,NOT_TRACKED}

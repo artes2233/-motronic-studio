@@ -1,14 +1,14 @@
 'use strict';(()=>{
 // The log page: live, saved with the project, or a CSV file; a second log over the first; zoom, a selection with figures, and the log laid out on a map.
-// Rows: time, rpm, load, AFR, spark, throttle, coolant, torque, battery, mark.
+// Rows: time, rpm, load, AFR, spark, throttle, coolant, torque, battery, mark, air kg/h.
 const LIVE='live',HEAD='Time_s,RPM,Load_m[sg],AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V'
-let A={id:LIVE,name:'Сейчас',d:[]},B=null,shift=0,win=null,sel=null,cur=null,lay='time',on=new Set([0,1,2,3,4,5]),files=[],names=[],busy='',drag=null
+let A={id:LIVE,name:'Сейчас',d:[]},B=null,shift=0,win=null,sel=null,cur=null,lay='time',on=new Set([0,1,2,3,4,5,8]),files=[],names=[],busy='',drag=null
 try{const l=JSON.parse(store.get('logCh','null'));if(Array.isArray(l)&&l.length)on=new Set(l.filter(i=>CH[i]))}catch{}
 const label=n=>{const m=n.match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/);return m?`${+m[3]}.${m[2]}, ${m[4]}:${m[5]}:${m[6]}`:n}
 /** A log written by this program. Anything else is refused with a reason. */
 function parse(text,name){
   const l=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/),src=l[0]?.match(/^source=(.+)$/)?.[1];if(!src||!RegExp('^'+HEAD).test(l[1]))throw Error('Это не журнал Motronic Studio.')
-  const mark=l[1].split(',').indexOf('Mark'),d=l.slice(2).map(r=>{const c=r.split(','),x=c.slice(0,9).map(v=>v===''||!Number.isFinite(+v)?null:+v);if(x[3]!==null&&x[3]>=25)x[3]=null;x.push(mark>0&&c[mark]?+c[mark]:0);return x}).filter(r=>r[0]!==null)
+  const cols=l[1].split(','),mark=cols.indexOf('Mark'),air=cols.indexOf('Air_kgh'),d=l.slice(2).map(r=>{const c=r.split(','),x=c.slice(0,9).map(v=>v===''||!Number.isFinite(+v)?null:+v);if(x[3]!==null&&x[3]>=25)x[3]=null;x.push(mark>0&&c[mark]?+c[mark]:0,air>0&&c[air]?+c[air]:null);return x}).filter(r=>r[0]!==null)
   if(d.length<2)throw Error('В журнале нет записей.');const t0=d[0][0];for(const r of d)r[0]-=t0;return{name,d,text,car:src.startsWith('CAR'),block:src.replace(/^(CAR_ZERO_CAL_KLINE|CAR_FACTORY_KLINE|VIRTUAL_12MHZ)_/,'').replace(/ .*/,'')}}
 async function load(id){if(!id)return null;if(id===LIVE)return{id,name:'Сейчас',d:[]};const f=files.find(f=>f.id===id);if(f)return f;const r=await fetch('/api/logs/get?name='+encodeURIComponent(id),{headers:{'X-Key':KEY}});if(!r.ok)throw Error('Лог не читается.');return{id,...parse(await r.text(),label(id))}}
 async function lists(){
@@ -22,14 +22,29 @@ $('logTune').onclick=act(async()=>{if(A.id===LIVE)throw Error('Сначала в
 $('logFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>40<<20)throw Error('Файл слишком большой.');const x={id:'file:'+f.name,...parse(await f.text(),f.name)};files=files.filter(y=>y.id!==x.id);files.push(x);logNew&&='keep';if(A.id===LIVE){A=x;reset()}else{B=x;shift=0;align(true)}await lists();if(x.block!==block.id)toast(`Журнал от другого блока: ${x.block}.`)})
 /** Put two runs together by the moment the pedal goes down. */
 function align(quiet){const t=d=>d.find((r,i)=>i>3&&r[5]>70&&d[i-1][5]<=70)?.[0],a=t(A.d),b=B&&t(B.d);if(a===undefined||b===undefined||b===null){if(!quiet)toast('В одном из журналов нет полного газа.');return}shift=a-b;busy=''}
-const data=()=>A.id===LIVE?rollRows().map((r,i,l)=>[r[0]-l[0][0],...r.slice(1),0]):A.d
+const data=()=>A.id===LIVE?rollRows().map((r,i,l)=>[r[0]-l[0][0],...r.slice(1),0,typeof roll[i].airGs==='number'?roll[i].airGs*3.6:null]):A.d
+/** Channels that were switched on and have anything to show: a car sends no torque, and without a wideband there is no mixture. */
+const filled=q=>q.has??=new Set(CH.map((c,i)=>q.d.some(r=>typeof r[c[2]]==='number')?i:-1))
+function shownCh(d){const h=A.id===LIVE?filled({d}):filled(A),b=B?filled(B):h,l=[...on].filter(i=>h.has(i)||b.has(i)).sort((x,y)=>x-y);[...$('logCh').children].forEach((x,i)=>{const no=d.length>1&&!h.has(i)&&!b.has(i);x.classList.toggle('none',no);x.title=no?'В этой записи таких данных нет':''});return(l.length?l:[...on]).map(i=>CH[i])}
+// ---- acceleration: every stretch of full throttle with rising speed, and how long it took between two speeds
+const PULL=[3000,6000].map((v,i)=>+store.get('pull'+i,v)||v)
+function pulls(q){if(q.pulls)return q.pulls;const d=q.d,o=[]
+  for(let i=0;i<d.length;i++){if(!(d[i][5]>75&&d[i][1]>800))continue;let j=i,top=i;while(j+1<d.length&&d[j+1][5]>75&&d[j+1][0]-d[j][0]<1.5){j++;if(d[j][1]>d[top][1]+30)top=j}if(d[top][1]-d[i][1]>=700)o.push({a:i,b:top});i=j}
+  return q.pulls=o}
+function took(d,p,lo,hi){const when=v=>{for(let i=p.a+1;i<=p.b;i++)if(d[i-1][1]<v&&d[i][1]>=v)return d[i-1][0]+(v-d[i-1][1])/(d[i][1]-d[i-1][1])*(d[i][0]-d[i-1][0]);return null},a=when(lo),b=when(hi);return a===null||b===null?null:b-a}
+const pullBox=el('div',{id:'pulls'})
+function drawPulls(){const list=[A,B].filter(q=>q&&q.d.length);if(A.id===LIVE||!list.some(q=>pulls(q).length)){pullBox.replaceChildren();return pullBox}
+  const step=q=>(q.d.at(-1)[0]-q.d[0][0])/q.d.length,put=i=>el('input',{type:'number',min:1000,max:8000,step:100,value:PULL[i],ariaLabel:i?'до, об/мин':'от, об/мин',onchange:e=>{PULL[i]=+e.target.value||PULL[i];store.set('pull'+i,PULL[i]);busy=''}})
+  pullBox.replaceChildren(el('h2',{textContent:'Разгон на полном газу'}),el('p',{className:'pullRange'},'от ',put(0),' до ',put(1),' об/мин'),el('table',{},...list.flatMap((q,k)=>pulls(q).slice(0,12).map((p,n)=>{const t=took(q.d,p,...PULL),o=k?shift:0,f=step(q)<.05?2:1
+    return el('tr',{},el('td',{},el('button',{className:'link',textContent:(k?'второй, ':'')+`${n+1}-й, на ${(q.d[p.a][0]+o).toFixed(0)} с`,title:'Показать этот участок',onclick:()=>{const a=q.d[p.a][0]+o,b=q.d[p.b][0]+o;win=[Math.max(0,a-.5),b+.5];clamp();sel=null;busy=''}})),el('td',{textContent:t===null?`${Math.round(q.d[p.a][1]/100)*100}–${Math.round(q.d[p.b][1]/100)*100}`:t.toFixed(f)+' с',className:t===null?'muted':'',title:t===null?'Разгон не захватил весь этот промежуток, показаны его обороты':''}))}))),
+    ...list.some(q=>step(q)>.2)?[el('p',{className:'muted',textContent:'Запись редкая, время примерное. Точнее всего быстрый режим, 100 раз в секунду.'})]:[]);return pullBox}
 const at=(d,t)=>{let a=0,b=d.length-1;if(t<d[0][0]-.3||t>d[b][0]+.3)return null;while(a<b){const m=a+b>>1;if(d[m][0]<t)a=m+1;else b=m}return a&&Math.abs(d[a-1][0]-t)<Math.abs(d[a][0]-t)?d[a-1]:d[a]}
 const num1=(v,d)=>typeof v==='number'?v.toFixed(d).replace(/^-(?=[0.]*$)/,''):'—'
 let X=null,T=null
 function draw(){$('chart').dataset.id=A.id;
   const cv=$('chart'),w=$('logTime').clientWidth-284,h=$('logTime').clientHeight,d=data();if(w<100||h<60)return;const live=A.id===LIVE,key=[w,h,A.id,B?.id,shift,win,sel,cur,[...on],document.documentElement.dataset.theme,live?d.length+':'+(d.at(-1)?.[0]||0)+state.seq:''].join('|');if(key===busy)return;busy=key
   const g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n);g.font='13px "Segoe UI",sans-serif';side(d);if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных. Запустите двигатель на стенде, подключитесь к машине или откройте записанный журнал.',8,24);X=null;return}
-  const end=d[d.length-1][0],[a,b]=win||[0,end],L=150,list=CH.filter((_,i)=>on.has(i)),H=(h-24)/list.length;X=t=>L+(t-a)/(b-a||1)*(w-L-10);T=x=>a+(x-L)/(w-L-10)*(b-a)
+  const end=d[d.length-1][0],[a,b]=win||[0,end],L=150,list=shownCh(d),H=(h-24)/list.length;X=t=>L+(t-a)/(b-a||1)*(w-L-10);T=x=>a+(x-L)/(w-L-10)*(b-a)
   const cut=q=>q.filter((r,i)=>r[0]>=a-.5&&r[0]<=b+.5),da=cut(d),db=B?cut(B.d.map(r=>[r[0]+shift,...r.slice(1)])):[]
   if(sel){g.fillStyle=C('--veil');g.fillRect(X(sel[0]),0,X(sel[1])-X(sel[0]),h-22)}
   list.forEach(([n,u,k,dec],j)=>{const y=j*H,vs=[...da,...db].map(r=>r[k]).filter(v=>typeof v==='number');g.strokeStyle=C('--line');g.lineWidth=1;g.beginPath();g.moveTo(0,y+H);g.lineTo(w,y+H);g.stroke();g.textAlign='left';g.fillStyle=C('--soft');g.fillText(n,4,y+17);g.fillText(u,4,y+33);if(!vs.length){g.fillText('нет данных',L+8,y+17);return}
@@ -43,12 +58,13 @@ function draw(){$('chart').dataset.id=A.id;
 }
 /** Figures on the right: under the cursor, or min, mean and max of the selection. */
 function side(d){
-  const s=$('logSide'),two=!!B,list=CH.filter((_,i)=>on.has(i)),row=(...c)=>el('tr',{},...c.map((x,i)=>el(i?'td':'td',{textContent:x}))),kids=[]
+  const s=$('logSide'),two=!!B,list=shownCh(d),row=(...c)=>el('tr',{},...c.map((x,i)=>el(i?'td':'td',{textContent:x}))),kids=[]
   const range=(q,k,o=0)=>{const v=q.filter(r=>r[0]+o>=sel[0]&&r[0]+o<=sel[1]).map(r=>r[k]).filter(v=>typeof v==='number');return v.length?[v.reduce((a,b)=>Math.min(a,b)),v.reduce((a,b)=>a+b)/v.length,v.reduce((a,b)=>Math.max(a,b))]:[null,null,null]}
   if(sel&&d.length){kids.push(el('h2',{textContent:`Выделено ${(sel[1]-sel[0]).toFixed(1)} с`}),el('table',{},el('tr',{},...['','мин','среднее','макс'].map(t=>el('th',{textContent:t}))),...list.flatMap(([n,,k,dec])=>{const a=range(d,k);return[row(n,...a.map(v=>num1(v,dec))),...two?[row('второй',...range(B.d,k,shift).map(v=>num1(v,dec)))]:[]]})),el('button',{textContent:'Приблизить',onclick:()=>{win=[...sel];sel=null}}))}
   const r=cur!==null&&d.length?at(d,cur):null,q=cur!==null&&two?at(B.d,cur-shift):null
   if(r)kids.push(el('h2',{textContent:`На ${cur.toFixed(1)} с`}),el('table',{},...two?[el('tr',{},...['',A.name,'второй','разница'].map(t=>el('th',{textContent:t})))]:[],...list.map(([n,,k,dec])=>row(n,num1(r[k],dec),...two?[num1(q?.[k],dec),typeof r[k]==='number'&&typeof q?.[k]==='number'?(r[k]-q[k]>0?'+':'')+num1(r[k]-q[k],dec):'—']:[]))),el('button',{textContent:'Показать на карте',title:'Ячейка топлива, где мотор был в этот момент',onclick:()=>toMap(r)}))
   if(two)kids.push(el('div',{className:'tools'},el('button',{textContent:'Совместить по разгону',title:'По моменту, когда нажали полный газ',onclick:()=>align(false)}),el('button',{textContent:'◂',title:'Второй раньше, Ctrl+←',onclick:()=>{shift-=.1}}),el('button',{textContent:'▸',title:'Второй позже, Ctrl+→',onclick:()=>{shift+=.1}})),el('p',{className:'muted',textContent:`Оранжевая линия: ${B.name}, сдвиг ${shift.toFixed(1)} с.`}))
+  kids.push(drawPulls())
   if(win)kids.push(el('button',{textContent:'Показать целиком',onclick:()=>{win=null}}))
   kids.push(el('p',{className:'muted',textContent:'Колесо приближает. Протяните мышью, чтобы сдвинуть, с Shift: чтобы выделить участок. Щелчок закрепляет точку.'}));s.replaceChildren(...kids)
 }

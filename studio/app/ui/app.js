@@ -34,7 +34,7 @@ const AX={ // axis variable -> label, conversion, live value from the ECU's own 
   MAF5:{t:'Сигнал ДМРВ, В примерно',f:x=>(x*5/256).toFixed(2)},'+5':{t:'прибавить, В',f:x=>'+'+(x*5/256).toFixed(2)},M32:{t:'Обороты, об/мин',f:x=>x*32},M8:{t:'Обороты, об/мин',f:x=>x*8},
   L54:{t:'Нагрузка, мг воздуха на ход',f:x=>Math.round(x*5.4257)},L27:{t:'Нагрузка, мг воздуха на ход',f:x=>Math.round(x*2.71285)},ECT:{t:'Температура двигателя, °C',f:x=>ntc(x)},IAT:{t:'Температура воздуха, °C',f:x=>ntc(x)},VB:{t:'Напряжение, В',f:x=>(x*.1).toFixed(1)},
   TP:{t:'Дроссель сверх закрытого, В',f:x=>(x*5/256).toFixed(2)},TI:{t:'Время впрыска, мс',f:x=>(x*.004).toFixed(1)},AIR:{t:'Расход воздуха, кг/ч',f:x=>Math.round(x*.25)},AIRV:{t:'Нужно воздуха через клапан, кг/ч',f:x=>Math.round(x*.2754)},
-  D6:{t:'Циклов после первой вспышки',f:x=>x},D1:{t:'Время после горячего пуска, шагов',f:x=>x},CA:{t:'Потенциометр CO, шаг от середины',f:x=>x-128},'1C':{t:'Разница с целью, об/мин',f:x=>x*10},27:{t:'Напряжение датчика, В',f:x=>(x*5/255).toFixed(2)},
+  D6:{t:'Циклов после первой вспышки',f:x=>x},D1:{t:'Время после горячего пуска, шагов',f:x=>x},CA:{t:'Потенциометр CO, шаг от середины',f:x=>x-128},'1C':{t:'Разница с целью, об/мин',f:x=>x*10},R10:{t:'Обороты, об/мин',f:x=>x*10},KMH:{t:'Скорость, км/ч',f:x=>Math.round(x*1.156)},27:{t:'Напряжение датчика, В',f:x=>(x*5/255).toFixed(2)},
   // BMW's own DME31 scale for this input: the ECU board subtracts 1.9 V from the sensor before the ADC.
   MAF:{t:'Напряжение на датчике ДМРВ, В',f:x=>mafVolt(x).toFixed(2)},'+':{t:'прибавить, В',f:x=>'+'+(x*4*(mafDirect()?5/1023:.003175)).toFixed(2)},'-':{t:'',f:()=>''}}
 // Siemens: the usual 2.5 kOhm sensor on a 1 kOhm pull-up, 0-255. The program's own density table has exactly these temperatures at its codes.
@@ -71,7 +71,7 @@ const axisBytes=m=>m.axes.filter(a=>a.at!==undefined).map(a=>a.enc?[a.at,a.raw.l
 function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefined)continue;const o=a.at-calStart,n=a.raw.length
   if(a.enc==='word')for(let i=0;i<n;i++)a.raw[i]=cal[o+2*i]|cal[o+2*i+1]<<8
   else if(a.enc)for(let i=0;i<n;i++)a.raw[i]=cal[o+i]
-  else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
+  else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');if(c!=='1C'||!['R10','KMH'].includes(a.var))a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
 /** Another ECU program: its own list of maps. */
 async function useBlock(id,layout){if(block.id===id&&(layout===undefined||block.dir===layout))return;const b=await api('catalog');block=b;maps=b.maps;toPane(0);map=null;for(const p of panes.slice(1))p.map=null;past.length=next.length=0;openGroups.clear();try{fav=new Set(JSON.parse(store.get('fav-'+id,'[]')))}catch{fav=new Set};store.set('block',id);document.body.dataset.block=id
   const f=b.proto.kind==='frame'&&b.proto.tele!=='ms40',sh=frameShift(b.id);rules=f?frameRules(b.proto.tele,sh):b.proto.kind==='frame'?siemensRules(id==='ms40_1'):null
@@ -116,7 +116,7 @@ function pick(m){toPane(0);const kept=tabPick(m,map,sel);if(map&&map!==m){past.p
 // ---- table
 const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t))
 function heat(t){const p=document.documentElement.dataset.theme!=='dark'?[[170,208,242],[240,240,234],[246,172,150]]:[[27,82,128],[66,74,84],[150,56,34]];return`rgb(${t<.5?mix(p[0],p[1],t*2):mix(p[1],p[2],t*2-1)})`}
-const PROOF={bench:['проверено на стенде','Значение проверено на работающей прошивке 7951 на виртуальном стенде.'],sister:['по описанию M3.3.1','Название и формула взяты из опубликованных описаний Motronic M3.3.1. На стенде не проверено.'],twin:['по аналогии с 7951','В списке этого блока на том же месте стоит таблица с теми же осями, что в 7951, часто с теми же числами. Название и единицы взяты оттуда, на этом блоке отдельно не проверялись.'],vm:['проверено на виртуальном ЭБУ блока','Таблицу изменили на виртуальном ЭБУ этого самого блока, и изменилось именно то, что говорит название.'],none:['назначение неизвестно','Известны только адрес, размер и оси. Числа показаны как есть.'],xdf:['по описанию XDF','Название и шкала взяты из описаний XDF, на стенде пока не проверены.'],code:['выведено из кода','Роль и единицы восстановлены по коду прошивки, на стенде не проверены. Меняйте с осторожностью.']}
+const PROOF={bench:['проверено на стенде','Значение проверено на работающей прошивке 7951 на виртуальном стенде.'],sister:['по описанию M3.3.1','Название и формула взяты из опубликованных описаний Motronic M3.3.1. На стенде не проверено.'],twin:['по аналогии с 7951','В списке этого блока на том же месте стоит таблица с теми же осями, что в 7951, часто с теми же числами. Название и единицы взяты оттуда, на этом блоке отдельно не проверялись.'],vm:['проверено на виртуальном ЭБУ блока','Таблицу изменили на виртуальном ЭБУ этого самого блока, и изменилось именно то, что говорит название.'],none:['назначение неизвестно','Известны только адрес, размер и оси. Числа показаны как есть.'],xdf:['по чужому описанию','Название и шкала взяты из описаний и разборов прошивки, которые сделали другие люди. На стенде пока не проверены.'],code:['выведено из кода','Роль и единицы восстановлены по коду прошивки, на стенде не проверены. Меняйте с осторожностью.']}
 const UNIT={'×':'множитель, 1.00 = как есть','°':'градусы, больше = искра раньше','° позже':'на сколько градусов позже искра','%':'проценты','% топлива':'сколько топлива добавить, %','мс':'миллисекунды','об/мин':'обороты в минуту','с':'секунды','° цикла':'градусы рабочего цикла, 720° = полный'}
 function table(){inPane(0,drawMain);deskCal();info()}
 function drawMain(){
@@ -251,9 +251,9 @@ function track(s){
   const key=live?[...live].sort((a,b)=>a-b).join():'';if(key!==liveKey){liveKey=key;list()}
   const map=mainMap();if(!map)return
   if(live&&$('follow').checked&&!pane&&!using(map)&&page==='tune'){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
-  const bar=[key,map.id,s.source,page].join('|');if(bar===barKey)return;barKey=bar
+  const bar=[key,!!live,map.id,s.source,page].join('|');if(bar===barKey)return;barKey=bar
   $('liveBar').hidden=s.source==='none';if(s.source==='none')return
-  const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id],n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
+  const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
   n.replaceChildren(...(!live?[s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
   const main=live?MAINS.map(r=>maps.find(m=>r.includes(m.id)&&using(m))).filter(m=>m&&m!==map&&m!==alt):[]
@@ -460,7 +460,7 @@ function curve(d){
 function tint(x){const l=document.documentElement.dataset.theme!=='dark',g=l?[190,228,200]:[38,92,62],far=x<0?(l?[150,196,240]:[27,82,150]):(l?[246,172,150]:[150,56,34]);return`rgb(${mix(g,far,Math.min(1,Math.max(0,Math.abs(x)-1.2)/12))})`}
 
 // ---- log
-const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0],['Двигатель','°C',6,0],['Напряжение','В',8,1]]
+const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0],['Двигатель','°C',6,0],['Напряжение','В',8,1],['Воздух','кг/ч',10,0]]
 const rollRows=()=>roll.map(f=>[f.t,f.rpm,f.loadMs,f.wide<25?f.wide:null,f.ign,f.tps,f.ect,f.net,f.vbat])
 /** The small chart on the desk: the last 70 seconds. */
 function chart(cv,w,h,list){
@@ -486,7 +486,7 @@ function reference(){
     if(q&&!(m.title+' '+m.note+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()).toLowerCase().includes(q))continue
     const head=(kind?'Константы: ':'')+group;if(head!==g)rows.push(el('tr',{className:'group'},el('th',{colSpan:4,textContent:g=head})))
     const V=[...Array(cells(m)).keys()].map(i=>+show(m,rd(cal,m,i),i)),lo=Math.min(...V),hi=Math.max(...V),s=scaleOf(m),b=el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}})
-    rows.push(el('tr',{},el('td',{},b,el('div',{className:'muted',textContent:m.note})),el('td',{},...m.axes.map(span).filter(Boolean).flatMap(t=>[t,el('br')])),el('td',{textContent:`${lo===hi?lo.toFixed(s.dec):lo.toFixed(s.dec)+' … '+hi.toFixed(s.dec)} ${s.unit}`}),el('td',{},el('span',{className:'proof '+m.proof,textContent:PROOF[m.proof][0],title:PROOF[m.proof][1]}),el('div',{className:'muted',textContent:`${m.const?'':'№'+noOf(m)+', '}${addrOf(m)}`}))))
+    rows.push(el('tr',{},el('td',{},b,el('div',{className:'muted',textContent:m.note})),el('td',{},...m.axes.map(span).filter(Boolean).flatMap(t=>[t,el('br')])),el('td',{textContent:`${lo===hi?lo.toFixed(s.dec):lo.toFixed(s.dec)+' … '+hi.toFixed(s.dec)} ${s.unit}`}),el('td',{},el('span',{className:'proof '+m.proof,textContent:PROOF[m.proof][0],title:PROOF[m.proof][1]}),el('div',{className:'muted',textContent:`${m.const||!noOf(m)?'':'№'+noOf(m)+', '}${addrOf(m)}`}))))
   }
   $('refBody').replaceChildren(...rows);$('refCount').textContent=`Показано: ${rows.filter(r=>r.className!=='group').length} из ${maps.length}`
 }
@@ -502,10 +502,10 @@ function gate(){
   if(b.family==='404'&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор V8. Работают карты, стенд, журнал, приборы и чтение из машины.`]
   if(!b.full&&b.bench&&page!=='engine')return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, ${b.family==='404'?'':'рисунок двигателя, '}журнал и чтение из машины.`]
   if(!b.bench)return['Для этого блока пока нет стенда',what+` Для ${b.title} этот раздел ещё не сделан. Работают карты, файл, журнал и чтение из машины.`]
-  if(page==='diag'&&source==='car')return state.car?.stock?null:state.car?['Подключение идёт через Zero Cal','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Вверху выберите адаптер, прошивку «заводская» и нажмите «Подключиться». Или переключитесь на стенд.']
+  if(page==='diag'&&source==='car')return state.car?.stock||state.car?.fast?null:state.car?['Подключение идёт через Zero Cal','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Вверху выберите адаптер, прошивку «заводская» и нажмите «Подключиться». Или переключитесь на стенд.']
   if(page==='auto'&&(tuneFrom||state.source!=='virtual'&&tuneState.log))return null
   if(page==='auto'&&state.source!=='virtual')return['Нужен работающий двигатель или готовая запись',what+' Запустите свою прошивку на стенде: в машину ничего не идёт. Или возьмите запись поездки, сделанную в «Журнале».','Запустить на стенде',async()=>{if(state.source==='car')throw Error('Сначала отключитесь от машины.');await choose('bench');$('start').click()},'Взять запись',()=>{tuneFrom='?';return tuneLists()}]
-  if(state.source==='car')return['Пока только на стенде',what+' С машиной программа сейчас только читает данные, поэтому раздел работает на виртуальном моторе.']
+  if(state.source==='car')return page==='engine'?null:['Пока только на стенде',what+' С машиной программа сейчас только читает данные, поэтому раздел работает на виртуальном моторе.']
   if(source!=='bench'&&page!=='diag')return['Нужен работающий двигатель',what+' Запустите свою прошивку на стенде, это безопасно: в машину ничего не идёт.','Запустить на стенде',async()=>{await choose('bench');$('start').click()}]
   return null}
 function pageGate(){

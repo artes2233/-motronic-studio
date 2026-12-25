@@ -5,8 +5,8 @@ using System.Text;
 namespace MotronicApp;
 
 /// <summary>
-/// A real ECU on a K-Line adapter, with Zero Cal or with its factory program (baud 0). READ ONLY: the wire refuses everything except the
-/// online request A5 and the questions of the three protocols (R; ID, READ and telemetry; RAM, ROM, ADC of the factory diagnostics), so no
+/// A real ECU on a K-Line adapter, with Zero Cal or with its factory program (baud 0, or 187500 for its fast mode). READ ONLY: the wire refuses everything except the
+/// online request A5 and the questions of the four protocols (R; ID, READ and telemetry; RAM, ROM, ADC of the factory diagnostics; the list of cells of the fast mode), so no
 /// edit can reach the ECU from here. Owns the port and its own thread.
 /// </summary>
 public sealed class CarEcu : IDisposable
@@ -20,6 +20,7 @@ public sealed class CarEcu : IDisposable
     private readonly Action<Frame> _onFrame;
     private readonly Block _block;
     private readonly StockLink? _stock;
+    private readonly FastLink? _fast;
     private byte _permit; private int _orders; // used by the K-Line thread only
     private readonly System.Collections.Concurrent.ConcurrentQueue<(int Id, int A, int N, TaskCompletionSource<string> Done)> _jobs = new();
     private double _cleanFrom, _faultsRead = double.NegativeInfinity, _clicked = double.NegativeInfinity; private int _cleanFrames;
@@ -35,17 +36,19 @@ public sealed class CarEcu : IDisposable
     private Frame? _last;
     public string Port { get; }
     public bool Factory => _stock != null;
-    public string[] Ident => _stock?.Ident ?? Array.Empty<string>();
+    /// <summary>A hundred frames a second.</summary>
+    public bool Fast => _fast != null;
+    public string[] Ident => _stock?.Ident ?? _fast?.Ident ?? Array.Empty<string>();
     public int Baud { get; }
 
     public CarEcu(string port, Block block, int baud, Action<Frame> onFrame, string trustFile)
     {
         _trustFile = trustFile;
-        bool stock = baud == 0;
-        if (stock ? !block.StockCar : !block.CarBauds.Contains(baud)) throw new InvalidOperationException(stock ? "Заводскую диагностику этого блока программа ещё не читает." : "Скорость K-Line для этого блока: " + string.Join(", ", block.CarBauds) + ".");
+        bool stock = baud == 0, fast = baud == FastLink.LineBaud;
+        if (fast ? !FastLink.Fits(block) : stock ? !block.StockCar : !block.CarBauds.Contains(baud)) throw new InvalidOperationException(stock ? "Заводскую диагностику этого блока программа ещё не читает." : "Скорость K-Line для этого блока: " + string.Join(", ", block.CarBauds) + ".");
         Port = port; Baud = stock ? StockLink.LineBaud : baud; _onFrame = onFrame; _block = block;
-        _wire = ComPort.Open(port, Baud, stock);
-        _link = stock ? _stock = new StockLink(_wire, Approve, () => _stop) : block.Proto == null ? new ZeroCalLink(block, baud, Send) : new FrameLink(block, baud, Send);
+        _wire = ComPort.Open(port, Baud, stock || fast);
+        _link = fast ? _fast = new FastLink(_wire, block, ApproveFast, () => _stop) : stock ? _stock = new StockLink(_wire, Approve, () => _stop) : block.Proto == null ? new ZeroCalLink(block, baud, Send) : new FrameLink(block, baud, Send);
         _thread = new Thread(Work) { IsBackground = true, Name = "K-Line" };
         _thread.Start();
     }
@@ -59,6 +62,12 @@ public sealed class CarEcu : IDisposable
         bool allowed = f.Length >= 4 && f[0] == f.Length - 1 && f[^1] == 3 && (f[2] is 1 or 3 && f.Length == 7 || f[2] == 8 && f.Length == 5 || f[2] == 0x21 && f.Length == 5 && f[3] == 1 || f[2] is 6 or 7 or 9 && f.Length == 4);
         if (!allowed && _permit != 0 && f.Length >= 4 && f[2] == _permit && f[^1] == 3 && f.Length == f[0] + 1) { allowed = true; _permit = 0; _orders++; }
         if (!allowed) throw new InvalidOperationException("Запись в ЭБУ машины выключена.");
+        _sent += f.Length;
+    }
+    /// <summary>The same for the fast mode: the stop byte and the question "send these cells", nothing else. Its other commands write to the ECU.</summary>
+    private void ApproveFast(byte[] f)
+    {
+        if (!(f.Length == 1 && f[0] == 0 || f.Length == 7 && f[0] == 6 && f[1] == 0 && f[2] == 1 && f[6] == 3 && (f[3] & 15) is > 0 and var n && (f[3] >> 4) + n <= 8)) throw new InvalidOperationException("Запись в ЭБУ машины выключена.");
         _sent += f.Length;
     }
     /// <summary>The only way out to the adapter for Zero Cal.</summary>
@@ -85,6 +94,7 @@ public sealed class CarEcu : IDisposable
         try
         {
             if (_stock != null) { Diagnose(_stock); return; }
+            if (_fast != null) { Stream(_fast); return; }
             Enter("Включаю онлайн. Зажигание должно быть включено.");
             _onlineAt = _clock.Elapsed.TotalSeconds;
             var w = _link.ReadCal(Wait, x => Say("read", "Читаю карты из ЭБУ", x));
@@ -99,8 +109,7 @@ public sealed class CarEcu : IDisposable
                 if (_link.Updates != seen)
                 {
                     seen = _link.Updates; var f = _block.Proto is { } pr ? DecodeFrame(_block.Siemens ? _block.Id : pr.Tele, _link.Snapshot(now), now) : Decode(_link.Snapshot(now), now);
-                    lock (_gate) { _frames++; _longestGap = Math.Max(_longestGap, now - _lastFrame); _lastFrame = now; _last = f; if (f.Rpm > 0) { _rpmMin = Math.Min(_rpmMin, f.EcuRpm); _rpmMax = Math.Max(_rpmMax, f.EcuRpm); } }
-                    _onFrame(f);
+                    Show(f);
                 }
                 else if (now - _lastFrame > 5)
                 {
@@ -113,7 +122,63 @@ public sealed class CarEcu : IDisposable
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { lock (_gate) { _error = e.Message; _stage = "error"; _text = e.Message; _last = null; } }
-        finally { while (_jobs.TryDequeue(out var j)) j.Done.TrySetException(new InvalidOperationException("Связь закрыта.")); _stock?.Bye(); _wire.Dispose(); }
+        finally { while (_jobs.TryDequeue(out var j)) j.Done.TrySetException(new InvalidOperationException("Связь закрыта.")); _stock?.Bye(); _fast?.Bye(); _wire.Dispose(); }
+    }
+    /// <summary>The fast mode of the factory program: the frames come by themselves, a hundred a second.</summary>
+    private void Stream(FastLink k)
+    {
+        Say("enter", "Включаю быстрый режим заводской программы. Зажигание должно быть включено.");
+        for (int fails = 0, seen = 0; !_stop;)
+        {
+            try
+            {
+                k.Enter(); fails = 0; seen = k.Updates; if (_onlineAt == 0) _onlineAt = _clock.Elapsed.TotalSeconds; else lock (_gate) _breaks++;
+                Say("live", "На связи, быстрый режим, только чтение", 1); _lastFrame = _clock.Elapsed.TotalSeconds;
+                while (!_stop)
+                {
+                    if (_wantCal && _window == null)
+                    {
+                        double t = _clock.Elapsed.TotalSeconds; var w = k.ReadCal(x => Say("read", "Читаю карты из ЭБУ, живых данных пока нет", x)); lock (_gate) { _window = w; _readSeconds += _clock.Elapsed.TotalSeconds - t; }
+                        _wantCal = false; seen = k.Updates; _lastFrame = _clock.Elapsed.TotalSeconds; Say("live", "На связи, быстрый режим, только чтение", 1);
+                    }
+                    if (_jobs.TryDequeue(out var j)) { Tell(k, j); seen = k.Updates; _lastFrame = _clock.Elapsed.TotalSeconds; }
+                    if (!k.Next()) throw new IOException("Кадры прекратились.");
+                    if (k.Updates != seen) { seen = k.Updates; Show(k.Read(_block)); }
+                    k.Refresh();
+                }
+            }
+            catch (IOException e) when (!_stop && !k.Refused)
+            {
+                k.Fail(); fails++; while (_jobs.TryDequeue(out var j)) j.Done.TrySetException(new InvalidOperationException("Связь оборвалась, повторите."));
+                if (_onlineAt == 0 && fails >= 5) throw new IOException(!k.Heard
+                    ? "На линии тишина, даже своих байтов адаптер не слышит. Проверьте порт, питание адаптера 12 В, массу и провод K-Line."
+                    : "Адаптер работает, но в быстром режиме ЭБУ не ответил. Проверьте: зажигание включено, в ЭБУ заводская программа, переключатель кабеля стоит на линии 7. Если всё верно, этот кабель не успевает за скоростью 187500: подключитесь обычным способом. " + e.Message);
+                if (_onlineAt > 0 && fails >= 3) { lock (_gate) _last = null; Say("enter", "ЭБУ замолчал. Жду его: проверьте зажигание и разъём."); }
+                Until(fails < 3 ? .1 : 1);
+            }
+        }
+    }
+    /// <summary>What of the workshop functions can be had by reading memory alone, in the words of the usual link.</summary>
+    private static void Tell(FastLink k, (int Id, int A, int N, TaskCompletionSource<string> Done) j)
+    {
+        static string Hex(byte[] b) => Convert.ToHexString(b).ToLowerInvariant();
+        try
+        {
+            int a = j.Id == 3 && j.A >= 0x200 ? j.A + 0x3E00 : j.A; // the workshop protocol counts RAM from 0200
+            j.Done.SetResult(j.Id switch
+            {
+                1 or 6 or 33 => "status=OK", 2 => "status=STATIC_INFO", 7 => "status=READ payload=" + Hex(k.Faults()), 3 or 4 => $"status=READ addr=0x{j.A:x4} data={Hex(k.Peek(a, j.N))}",
+                _ => throw new InvalidOperationException("Для этого нужно обычное подключение, «заводская», с линией L. В быстром режиме память можно только читать.")
+            });
+        }
+        catch (InvalidOperationException e) { j.Done.TrySetException(e); }
+        catch (IOException) { j.Done.TrySetException(new InvalidOperationException("Связь оборвалась, повторите.")); throw; }
+    }
+    private void Show(Frame f)
+    {
+        double now = _clock.Elapsed.TotalSeconds;
+        lock (_gate) { _frames++; _longestGap = Math.Max(_longestGap, now - _lastFrame); _lastFrame = now; _last = f; if (f.Rpm > 0) { _rpmMin = Math.Min(_rpmMin, f.EcuRpm); _rpmMax = Math.Max(_rpmMax, f.EcuRpm); } }
+        _onFrame(f);
     }
     /// <summary>The factory program: wake it, then ask for one working point after another. It wakes only below 2000 rpm.</summary>
     private void Diagnose(StockLink k)
@@ -151,8 +216,7 @@ public sealed class CarEcu : IDisposable
                 }
                 int seen = k.Updates; k.Tick(0, Array.Empty<byte>()); if (k.Updates == seen) continue;
                 double now = _clock.Elapsed.TotalSeconds; var f = Decode(k.Snapshot(now), now) with { Adc = new[] { k.Maf } };
-                lock (_gate) { _frames++; _longestGap = Math.Max(_longestGap, now - _lastFrame); _lastFrame = now; _last = f; if (f.Rpm > 0) { _rpmMin = Math.Min(_rpmMin, f.EcuRpm); _rpmMax = Math.Max(_rpmMax, f.EcuRpm); } }
-                _onFrame(f);
+                Show(f);
                 if (!_trusted && ++_cleanFrames >= 30 && now - _cleanFrom >= CleanSeconds) Trust();
             }
             while (_jobs.TryDequeue(out var j)) j.Done.TrySetException(new InvalidOperationException("Связь оборвалась, бужу ЭБУ снова."));
@@ -163,7 +227,7 @@ public sealed class CarEcu : IDisposable
     /// <summary>One function of the factory diagnostics, between two working points. The caller waits; the answer comes in the words of the bench.</summary>
     public string Job(int id, int a, int n)
     {
-        if (_stock == null) throw new InvalidOperationException("Подключение идёт через Zero Cal, заводская диагностика при этом молчит. Подключитесь с прошивкой «заводская».");
+        if (_stock == null && _fast == null) throw new InvalidOperationException("Подключение идёт через Zero Cal, заводская диагностика при этом молчит. Подключитесь с прошивкой «заводская».");
         lock (_gate) if (_stage != "live") throw new InvalidOperationException("Подождите, пока связь установится.");
         var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously); _jobs.Enqueue((id, a, n, done));
         if (!done.Task.Wait(12000)) throw new InvalidOperationException("ЭБУ не ответил."); // the queue is emptied by the line thread, also when the link breaks
@@ -203,7 +267,7 @@ public sealed class CarEcu : IDisposable
     }
 
     /// <summary>The factory link reads the maps only when asked: it takes a minute and a half.</summary>
-    public void ReadMaps() { if (_stock == null || _window != null) throw new InvalidOperationException("Карты уже прочитаны."); _wantCal = true; }
+    public void ReadMaps() { if (_stock == null && _fast == null || _window != null) throw new InvalidOperationException("Карты уже прочитаны."); _wantCal = true; }
 
     private void Enter(string text)
     {
@@ -275,7 +339,7 @@ public sealed class CarEcu : IDisposable
         lock (_gate)
         {
             double now = _clock.Elapsed.TotalSeconds, trim = _last is { } l ? AutoTune.LoopPercent(l, project) : double.NaN;
-            return new { trim = double.IsFinite(trim) ? Math.Round(trim, 1) : (double?)null, port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, stock = _stock != null, trusted = _trusted, clean = _stage == "live" && !_trusted ? Math.Round(Math.Max(0, CleanSeconds - (now - _cleanFrom))) : 0, ident = _stock?.Ident, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,
+            return new { trim = double.IsFinite(trim) ? Math.Round(trim, 1) : (double?)null, port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, stock = _stock != null, fast = _fast != null, trusted = _trusted, clean = _stage == "live" && !_trusted ? Math.Round(Math.Max(0, CleanSeconds - (now - _cleanFrom))) : 0, ident = _stock?.Ident ?? _fast?.Ident, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,
                 differs = _window == null ? (int?)null : _window.Where((b, i) => b != project[i]).Count() };
         }
     }
@@ -291,8 +355,8 @@ public sealed class CarEcu : IDisposable
             var b = new StringBuilder(); var c = CultureInfo.InvariantCulture; double live = _onlineAt > 0 ? _clock.Elapsed.TotalSeconds - _onlineAt - _readSeconds : 0;
             void L(string k, object v) => b.Append(k).Append(": ").Append(Convert.ToString(v, c)).Append("\r\n");
             L("Проверка на чтение, Motronic Studio", DateTime.Now.ToString("yyyy-MM-dd HH:mm", c));
-            L("Источник", "ЭБУ на адаптере K-Line, не стенд"); L("Порт", Port + ", " + (_stock != null ? "заводская диагностика" : Baud + " бод")); L("Состояние", _text);
-            L("Блок проекта", _block.Title); L(_stock != null ? "ЭБУ назвал себя" : "Отметка прошивки в ЭБУ", _stock is { Ident.Length: > 0 } ? string.Join(", ", _stock.Ident) : _link.Mark != "" ? _link.Mark : "не прочитана");
+            L("Источник", "ЭБУ на адаптере K-Line, не стенд"); L("Порт", Port + ", " + (_stock != null ? "заводская диагностика" : _fast != null ? "быстрый режим заводской программы, 187500 бод" : Baud + " бод")); L("Состояние", _text);
+            L("Блок проекта", _block.Title); L(Factory || Fast ? "ЭБУ назвал себя" : "Отметка прошивки в ЭБУ", Ident.Length > 0 ? string.Join(", ", Ident) : _link.Mark != "" ? _link.Mark : "не прочитана");
             L("Карты прочитаны полностью", _window == null ? "нет" : $"да, {_window.Length} байт за {_readSeconds.ToString("0.0", c)} с");
             if (_window != null)
             {

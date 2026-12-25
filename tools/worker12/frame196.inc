@@ -187,6 +187,11 @@ int run(const string& rom, unsigned meter, unsigned calFrom, unsigned calTo) {
     while (getline(cin, text)) {
         istringstream s(text); string cmd; if (!(s >> cmd)) continue;
         if (cmd == "SLOT" || cmd == "RUN_SLOTS") { int n = 1; s >> n; for (int i = max(1, min(n, 500)); i--;) o.run_slot(); o.frame(); }
+        else if (cmd == "RUN_US") { // fine steps for a serial line in real time
+            unsigned n = 1000; s >> n; u64 end = o.c.cycles + 12ULL * max(50u, min(n, 200000u));
+            try { while (o.c.cycles < end) o.tick(); } catch (exception&) { ++o.traps; o.c.device_reset(); }
+            cout << "RUN rpm=" << p.rpm << " line=" << o.line() << "\n";
+        }
         else if (plant_command(cmd, s, p, [&](double litres) { if (FRAME_V8) o.v8(clamp_d(litres, 2.5, 5.0)); else p.displacement = clamp_d(litres / 2.5, 0.6, 1.4); })) {}
         else if (cmd == "SET_MAF_CURVE") {
             string h; s >> h;

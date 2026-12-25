@@ -32,6 +32,8 @@ public sealed class Block
     /// <summary>The factory diagnostics of this block can be read on a car: the protocol was checked on its own code.</summary>
     public bool StockCar => Proto == null && Id is "7951" or "403" or "400";
     public int[] CarBauds => Proto == null ? new[] { 2400, 14400, 31250 } : Id == "413_0800" ? new[] { 2400, 10400, 18750, 31250 } : ZeroCal.Bauds(this);
+    /// <summary>What the window offers for a real ECU: 0 the factory diagnostics, 187500 the fast mode of the factory program, the rest Zero Cal.</summary>
+    public int[] CarWays => (StockCar ? new[] { 0 } : Array.Empty<int>()).Concat(FastLink.Fits(this) ? new[] { FastLink.LineBaud } : Array.Empty<int>()).Concat(CarBauds).ToArray();
     /// <summary>Directory of tables in the image: the word at DirAt + number is the address of the table.</summary>
     public int DirAt { get; private init; }
     public IEnumerable<(int At, int Len)> Fixed => _same;
@@ -127,7 +129,7 @@ public sealed class Block
     private Block Current(byte[] f)
     {
         if (Record == 0) return this;
-        int at = Record; for (int i = 0; i < 9 && f.AsSpan(at - 16, 16).IndexOfAnyExcept((byte)0xFF) >= 0; i++) at -= 16;
+        int at = Record; for (int i = 0; i < 9 && f.Skip(at - 16).Take(16).Any(b => b != 0xFF); i++) at -= 16;
         if (at == Record) return this;
         int[] Words(byte[] d, int a) => Enumerable.Range(0, 5).Select(i => d[a + 2 * i] << 8 | d[a + 2 * i + 1]).ToArray();
         int L(byte[] d, int a) => d[a] | d[a + 1] << 8;

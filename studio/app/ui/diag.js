@@ -142,14 +142,16 @@ function openPanel(id){
   for(const b of $('diagMenu').children)if(b.dataset.panel)b.toggleAttribute('aria-current',b.dataset.panel===id)
   $('diagPanel').replaceChildren(el('h2',{textContent:PANELS[id][0]}));PANELS[id][1]($('diagPanel'));diagState()
 }
+const FAST=['ident','faults','memory'] // what plain reading of memory can answer
 function diagState(){
-  const s=state,car=onCar(),off=s.source==='none'||car&&s.car.stage!=='live',zc=!car&&!!s.link,rot=running(),shut=car&&!s.car.trusted;$('diag').classList.toggle('shut',shut)
+  const s=state,car=onCar(),off=s.source==='none'||car&&s.car.stage!=='live',zc=!car&&!!s.link,rot=running(),fast=car&&!!s.car.fast,shut=car&&!s.car.trusted;$('diag').classList.toggle('shut',shut)
   $('dgLink').textContent=car?off?'Жду ЭБУ':'Машина на связи':off?'Зажигание выключено':zc?'Линию держит Zero Cal':s.diag?'Связь с ЭБУ есть':'Связь откроется сама';$('dgLink').className='badge '+(s.diag?'on':'')
   $('dgEngine').textContent=off?'':rot?`Мотор работает, ${Math.round(s.frame.rpm)} об/мин`:'Зажигание включено, мотор заглушен'
   $('dgIgn').hidden=car||!(off||zc);$('dgIgn').textContent=zc?'Перейти к диагностике':'Включить зажигание';$('dgCrank').hidden=car||off||zc||rot;$('dgKill').hidden=car||off||zc||!rot
-  $('dgWhy').textContent=car?s.car.stage!=='live'?s.car.text:shut?`Идёт прогон только на чтение, осталось ${s.car.clean} с. Читать можно всё, стирание ошибок и проверка узлов откроются после него.`:'Прогон на чтение пройден. Стирание ошибок и проверка узлов открыты, программирование ПЗУ закрыто.':zc?'Zero Cal и диагностика не работают одновременно: после входа в онлайн ЭБУ не отвечает тестеру до выключения зажигания. Кнопка выключит и включит зажигание на стоковой программе, правки карт останутся.':off?'Здесь диагностика виртуального ЭБУ. Для машины выберите вверху «Машина».':''
-  $('diagPanel').inert=off||zc;for(const b of $('diagPanel').querySelectorAll('[data-job]')){const n=+b.dataset.job,never=car&&[28,29,32].includes(n);b.disabled=never||shut&&(n===8||n>=9&&n<=17||n===31);b.title=never?'На машине закрыто: обычный адаптер не даёт напряжения программирования, а ячейки ПЗУ не стереть':b.disabled?'Откроется после прогона только на чтение':''}
-  for(const b of $('diagMenu').children)if(b.dataset.panel==='breaks')b.hidden=car;if(car&&panel==='breaks')openPanel('ident')
+  $('dgWhy').textContent=car?s.car.stage!=='live'?s.car.text:fast?'Быстрый режим: линия L не нужна, номера, ошибки и память читаются прямо из ЭБУ. Стирание ошибок и проверка узлов работают только при обычном подключении, «заводская», с линией L.':shut?`Идёт прогон только на чтение, осталось ${s.car.clean} с. Читать можно всё, стирание ошибок и проверка узлов откроются после него.`:'Прогон на чтение пройден. Стирание ошибок и проверка узлов открыты, программирование ПЗУ закрыто.':zc?'Zero Cal и диагностика не работают одновременно: после входа в онлайн ЭБУ не отвечает тестеру до выключения зажигания. Кнопка выключит и включит зажигание на стоковой программе, правки карт останутся.':off?'Здесь диагностика виртуального ЭБУ. Для машины выберите вверху «Машина».':''
+  $('diagPanel').inert=off||zc;for(const b of $('diagPanel').querySelectorAll('[data-job]')){const n=+b.dataset.job,never=car&&([28,29,32].includes(n)||fast&&n>7);b.disabled=never||shut&&(n===8||n>=9&&n<=17||n===31);b.title=never&&fast?'Нужно обычное подключение, «заводская», с линией L':never?'На машине закрыто: обычный адаптер не даёт напряжения программирования, а ячейки ПЗУ не стереть':b.disabled?'Откроется после прогона только на чтение':''}
+  for(const b of $('diagMenu').children)if(b.dataset.panel)b.hidden=car&&(b.dataset.panel==='breaks'||fast&&!FAST.includes(b.dataset.panel));if(car&&(panel==='breaks'||fast&&!FAST.includes(panel)))openPanel('ident')
+  let no=0;for(const b of $('diagMenu').children)if(b.dataset.panel&&!b.hidden)b.firstChild.textContent=++no
   $('dgEnd').disabled=!s.diag;PANELS[panel][2]?.()
 }
 $('diagMenu').prepend(...Object.entries(PANELS).map(([id,x],i)=>{const b=btn('',()=>openPanel(id));b.dataset.panel=id;b.append(el('i',{textContent:i+1}),x[0]);return b}))

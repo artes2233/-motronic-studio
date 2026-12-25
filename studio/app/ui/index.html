@@ -39,12 +39,28 @@
     <label>Адаптер <select id="carPort"></select></label><button id="carScan">Обновить список</button>
     <label>Прошивка в ЭБУ <select id="carBaud"></select></label>
     <label title="AEM 30-0300 и такие же: 9600, одна цифра в строке. Синий провод прибора через отдельный адаптер USB–RS-232">Широкополосный зонд <select id="carWide"></select></label>
-    <button id="carGo" class="primary">Подключиться</button>
+    <button id="carGo" class="primary">Подключиться</button><button id="carTest" title="Шлёт байты и сверяет, вернулись ли они. ЭБУ не нужен, хватит 12 В и массы. Зажигание выключите">Проверить кабель</button>
+    <details id="carHelp" class="pop"><summary>Как подключиться</summary><div>
+      <ol>
+        <li>Дома: поставьте драйвер кабеля и откройте файл своего блока.</li>
+        <li>У машины, зажигание выключено: кабель в круглый разъём через переходник, переключатель на 7. Нажмите «Проверить кабель».</li>
+        <li>Включите зажигание, мотор не заводите. Нажмите «Подключиться»: программа покажет номера блока.</li>
+        <li>Прочитайте ошибки в «Диагностике» и карты, сохраните отчёт.</li>
+        <li>Заведите мотор, сверьте обороты и температуру с приборкой. Потом можно ехать с записью, за ноутбуком второй человек.</li>
+      </ol>
+      <table>
+        <tr><th>Переходник</th><th>круглый 20 → OBD</th></tr>
+        <tr><td>K, данные</td><td>20 → 7</td></tr><tr><td>L, нужна для «заводская»</td><td>15 → 15</td></tr><tr><td>+12 В</td><td>14 → 16</td></tr><tr><td>масса</td><td>19 → 4 и 5</td></tr>
+      </table>
+      <p><b>ЭБУ молчит в быстром режиме.</b> Кабель может не успевать за 187500. Выберите «заводская».</p>
+      <p><b>«Заводская» не будит ЭБУ.</b> Чаще всего в переходнике нет L. Помогает перемычка между 7 и 15 в штекере OBD.</p>
+      <p><b>Связь рвётся на ходу.</b> Питайте ноутбук от батареи, не от зарядки, и уберите провод подальше от катушек.</p>
+    </div></details>
     <p id="carHint" class="muted"></p>
     <p id="carErr" class="warnText" role="alert"></p>
   </div>
   <div id="carOn" class="srcRow" hidden>
-    <span id="carText"></span><progress id="carBar" max="1"></progress><span id="carInfo" class="muted"></span>
+    <div id="carSay"><span id="carText"></span><progress id="carBar" max="1"></progress><span id="carInfo" class="muted"></span></div>
     <button id="carMaps" title="Полторы минуты, живых данных в это время нет">Прочитать карты</button><button id="carCmp">Сравнить карты</button><a id="carReport" class="btn" download>Сохранить отчёт</a><button id="carRoad">Экран для поездки</button><button id="carStop">Отключиться</button>
   </div>
   <div id="benchMore" hidden>
@@ -105,7 +121,7 @@
 
 <main id="engine" class="page" hidden>
   <div class="engineWrap"><svg id="m50" viewBox="0 0 1100 650" role="group" aria-label="Двигатель M50, вид со стороны впуска"></svg></div>
-  <p class="hint">Нажмите на датчик, чтобы увидеть сигнал и отключить его. Рисунок схематичный: вид со стороны впуска, перед двигателя слева. <span id="slowNote"></span> <span id="ecuNote"></span></p>
+  <p class="hint">Нажмите на датчик, чтобы увидеть сигнал<span id="mayBreak"> и отключить его</span>. Рисунок схематичный: вид со стороны впуска, перед двигателя слева. <span id="slowNote"></span> <span id="ecuNote"></span></p>
   <section id="part" aria-live="polite"></section>
 </main>
 

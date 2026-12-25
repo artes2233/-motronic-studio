@@ -7,7 +7,7 @@ namespace MotronicApp;
 /// <summary>The only owner of the ECU, the firmware image and the log. Every screen reads this one session.</summary>
 public sealed class Session : IDisposable
 {
-    public const int SlotMs = 40, SlotsPerFrame = 2, MaxLog = 45000; // one hour at 12.5 Hz
+    public const int SlotMs = 40, SlotsPerFrame = 2, MaxLog = 45000, MaxFastLog = 120000; // one hour at 12.5 Hz, twenty minutes at 100
     private readonly object _gate = new();
     private readonly Firmware _fw = new();
     private readonly List<Frame> _log = new();
@@ -39,9 +39,9 @@ public sealed class Session : IDisposable
             {
                 seq = _seq, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, sensor = _sensorName, litres = _litres, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
-                diag = _diagOpen || _car is { Factory: true }, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
+                diag = _diagOpen || _car is { Factory: true } or { Fast: true }, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
-                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.StockCar ? _fw.Block.CarBauds.Prepend(0) : _fw.Block.CarBauds } }
+                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.CarWays } }
             };
     }
 
@@ -67,7 +67,7 @@ public sealed class Session : IDisposable
     }
     public byte[] Catalog() { lock (_gate) return _fw.Block.Json; }
 
-    private void NeedCar() { if (_fw.Block.CarBauds.Length == 0) throw new InvalidOperationException($"Для {_fw.Block.Title} связи с машиной ещё нет."); }
+    private void NeedCar() { if (_fw.Block.CarWays.Length == 0) throw new InvalidOperationException($"Для {_fw.Block.Title} связи с машиной ещё нет."); }
     private void NeedBench() { if (!_fw.Block.Bench) throw new InvalidOperationException($"Для {_fw.Block.Title} стенда ещё нет."); }
     /// <param name="baud">0: factory program, the tracker reads the emulator directly. Otherwise Zero Cal R4, everything over the K-line.</param>
     public void StartVirtual(double coolant, int baud = 0, bool crank = true)
@@ -121,6 +121,8 @@ public sealed class Session : IDisposable
         }
         return State();
     }
+    /// <summary>The adapter on its own, before the car: does it hear itself, at 9600 and at 187500 baud.</summary>
+    public object CarCable(string port) { lock (_gate) if (_car != null) throw new InvalidOperationException("Сначала отключитесь от машины."); return CableTest.Check(port); }
     /// <summary>The factory link tells only the air meter code; the project's curve turns it into air, as the ECU does (4 to a kg/h).</summary>
     private Frame Weigh(Frame f)
     {
@@ -130,7 +132,7 @@ public sealed class Session : IDisposable
         return f with { AirGs = (c[at] | c[at + 1] << 8) / 14.4 };
     }
     public object CarMaps() { lock (_gate) { (_car ?? throw new InvalidOperationException("Подключения к машине нет.")).ReadMaps(); return State(); } }
-    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; f = Weigh(f); _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= MaxLog) StopLog(); } } }
+    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; f = Weigh(f); _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= (_car.Fast ? MaxFastLog : MaxLog)) StopLog(); } } }
     public object CarStop()
     {
         CarEcu? c; Wideband? w; lock (_gate) { c = _car; _car = null; w = _wide; _wide = null; _last = null; Idle(); _seq++; }
@@ -422,7 +424,7 @@ public sealed class Session : IDisposable
         }
     }
 
-    public void Record(bool on) { lock (_gate) { if (on) { if (_car == null) Ecu(); _log.Clear(); _marks.Clear(); _logCar = _car != null; _logStock = _car?.Factory ?? false; _recording = true; } else StopLog(); _seq++; } }
+    public void Record(bool on) { lock (_gate) { if (on) { if (_car == null) Ecu(); _log.Clear(); _marks.Clear(); _logCar = _car != null; _logStock = _car is { Factory: true } or { Fast: true }; _recording = true; } else StopLog(); _seq++; } }
     /// <summary>The end of a recording: the log goes into the project by itself.</summary>
     private void StopLog() { if (!_recording) return; _recording = false; if (_log.Count > 3) _projects.SaveLog(_fw, Csv()); }
     public object Logs() { lock (_gate) return _projects.Logs(); }

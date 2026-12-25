@@ -151,8 +151,9 @@ public sealed class StockLink : ILiveLink
     }
     private static readonly (int, int)[] Rest = { (0xB6, 20), (0x4114, 2), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x9E, 16), (0xB6, 20), (0x4006, 2), (0xB6, 20), (0x465A, 2), (0xB6, 20), (0x448F, 13), (0xB6, 20), (0x8C, 2), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x44DE, 14) }; // the flags most often
 
+    // The learned correction comes round once in 18 slow turns: 25 s with a quick adapter, 45 s with one that waits 16 ms. It changes over minutes.
     public string Snapshot(double now) => string.Concat(ZeroCalLink.Blocks.Select(b => string.Concat(Enumerable.Range(b.Addr, b.Len).Select(a =>
-        _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCA and <= 0xD5 or 0xAE ? 2 : 30) ? v.B.ToString("X2") : "--"))));
+        _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCA and <= 0xD5 or 0xAE ? 2 : a is 0x4114 or 0x4115 ? 150 : 30) ? v.B.ToString("X2") : "--"))));
     public object View(double now) => new { baud = Baud, mark = Mark, rate = Math.Round(_good.Count / 5.0, 1), age = double.IsFinite(_pointAt) ? Math.Round(Now - _pointAt, 2) : (double?)null, lost = Lost };
 
     /// <summary>The maps of the chip, 24 bytes at a time: about a minute and a half. Live data wait meanwhile.</summary>

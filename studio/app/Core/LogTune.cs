@@ -63,6 +63,7 @@ public static class LogTune
     {
         double mult = t.Multiplier(cal), first = x.Rows[0].T, used = 0, total = 0; var why = new Dictionary<string, double>();
         var rows = x.Rows.Where(r => r.T - first >= from && r.T - first <= to).ToList(); if (rows.Count < 5) throw new InvalidOperationException("В выделенном участке слишком мало точек.");
+        rows = Thin(rows);
         var steps = rows.Zip(rows.Skip(1), (a, b) => b.T - a.T).Where(d => d > 0).OrderBy(d => d).ToArray(); double usual = steps.Length > 0 ? steps[steps.Length / 2] : 1;
         for (int i = 0; i + 1 < rows.Count; i++)
         {
@@ -76,6 +77,13 @@ public static class LogTune
             }
         }
         return new Result(name, Math.Round(total), Math.Round(used), Math.Round(1 / usual, 1), why.OrderByDescending(p => p.Value).Where(p => p.Value >= 1).Take(5).Select(p => (object)new { text = p.Key, seconds = Math.Round(p.Value) }).ToArray(), x.Wide, x.Narrow, note);
+    }
+    /// <summary>The fast mode writes a hundred points a second, AutoTune counts in frames of 80 ms: of a bunch that short the first point stays, and a fuel cut anywhere in it counts.</summary>
+    private static List<Row> Thin(List<Row> rows)
+    {
+        var o = new List<Row>();
+        foreach (var r in rows) if (o.Count == 0 || r.T < o[^1].T || r.T - o[^1].T > Frame - .005) o.Add(r); else if (r.Cut && !o[^1].Cut) o[^1] = o[^1] with { Cut = true };
+        return o;
     }
     private static string Short(string s) =>
         s.StartsWith("Жду прогрева", StringComparison.Ordinal) ? "мотор холоднее 70 °C" :
