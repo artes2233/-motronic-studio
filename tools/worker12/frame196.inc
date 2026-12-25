@@ -44,10 +44,10 @@ struct Owner {
     void v8(double litres) {
         auto& b = plant.build; bool big = litres > 3.5;
         b.cylinders = 8; b.airPerCylinder = 1.176 * litres / 8.0; b.inertia = big ? 0.34 : 0.30; b.friction = big ? 27.0 : 22.0; b.frictionPerRpm = big ? 0.0056 : 0.0046; b.pumping = 5.6 * litres; b.starterNm = 105.0;
-        b.breathing = litres / 2.5; b.injectors = InjectorsV8; b.sparkZero = 54.0; b.sparkLater = 0.0; b.maxNm = 520.0; b.manifold = 2.5; // fitted: with it the load smoothing maps of 404 and 484 keep the mixture when the throttle opens
+        b.breathing = litres / 2.5; b.injectors = InjectorsV8; b.sparkZero = 54.0; b.sparkLater = big ? -8.0 : 0.0; b.maxNm = 520.0; b.manifold = 2.5; // fitted: with it the load smoothing maps of 404 and 484 keep the mixture when the throttle opens
        
         if (big) plant.ownFilling = {{0, 0.75}, {1000, 0.82}, {2000, 0.90}, {3000, 0.96}, {4500, 1.04}, {5200, 1.01}, {5800, 0.955}, {6500, 0.85}, {7000, 0.77}};
-        else plant.ownFilling = {{0, 0.75}, {1000, 0.82}, {2000, 0.90}, {3000, 0.96}, {4500, 1.05}, {5200, 1.06}, {5800, 1.04}, {6500, 0.93}, {7000, 0.85}};
+        else plant.ownFilling = {{0, 0.75}, {1000, 0.82}, {2000, 0.90}, {3000, 0.96}, {4500, 1.02}, {5200, 1.02}, {5800, 0.99}, {6500, 0.88}, {7000, 0.80}};
         plant.displacement = 1.0;
     }
     // Load of these blocks counts more air per step: load = 12277 x meter word / rpm against 21737, and 60 / 4 against 60 / 3 firings a minute. The injectors are larger by the same factor.
@@ -57,7 +57,7 @@ struct Owner {
         auto rom = load_file(path, 65536);
         copy(rom.begin() + 0x2000, rom.end(), c.mem.begin() + 0x2000);
         plant.build.topRpm = 7400.0;
-        if (FRAME_V8) v8(litres = 4.0); else { plant.vanosFitted = true; plant.build.sparkLater = 6.0; }
+        if (FRAME_V8) v8(litres = 4.0); else { plant.vanosFitted = true; plant.build.sparkLater = 6.0; plant.build.fillHigh = 0.94; }
         plant.mafCurve.resize(256);
         for (int i = 0; i < 256; ++i) plant.mafCurve[i] = rom[meter + 2 * i] | rom[meter + 1 + 2 * i] << 8;
         // The program refuses the full-load maps until this counter runs out, 240 s after the ignition is switched on: CMP 0,[counter]; JNE; CMPB coolant.
@@ -104,6 +104,14 @@ struct Owner {
         double nb = 0.45 + 0.37 * tanh((14.7 - p.lambdaAfr) * 20.0);
         c.analog[6] = static_cast<u16>(p.noLambda ? 360.0 : clamp_d(nb / 0.00125, 20.0, 980.0));
     }
+    /// The knock chip on ADC 7. The program sets it through 08FF: bits 4-6 the gain, one step = twice as much; every 995th time bit 0 = a test pulse, then bit 7 = nothing to listen to.
+    /// At rest it gives 24h. Only the even hum of the engine here, never a knock. A chip that always gave the same number was taken for a broken one and cost 8 to 20 degrees of spark.
+    u8 knockMode = 0;
+    u16 knock(u8 mode) const {
+        static const int Step[8] = {1, 2, 3, 3, 4, 5, 6, 7}; // 00 10 20 - 40 50 60 70
+        double hum = mode & 1 ? 200.0 : mode & 0x80 ? 0.0 : (2.0 + plant.rpm / 1000.0) * (1 << Step[mode >> 4 & 7]);
+        return static_cast<u16>(4.0 * min(255.0, 0x24 + hum));
+    }
     void speed(double rpm) {
         if (rpm < 60.0) { half = 0; hs = 1; ri = 0; c.external_p23 = 1; return; } // an inductive sensor gives nothing usable below that; with slower teeth the program restarts itself
         double u = 6e6 / rpm, now = static_cast<double>(c.cycles);
@@ -122,6 +130,7 @@ struct Owner {
         if (FRAME_V8 && c.cycles >= ews) { ews = c.cycles + 60000; c.mem[0xE3] = (c.mem[0xE3] & ~1) | 16; } // the immobiliser is not modelled: taken as answered, as in the owner's vm404
         if (!lineIn.empty() && c.cycles >= lineIn.front().first) { c.receive9(lineIn.front().second, false); lineIn.pop_front(); }
         if (c.ios0 & 4) hso2High += c.cycles - last;
+        if (u8 now = c.mem[0x08FF]; now != knockMode) { knockMode = now; c.analog[7] = knock(now); }
         last = c.cycles;
         if (u8 now = c.mem[0x0441], ch = now ^ coils; ch) {
             for (int i = 0; i < Cylinders; ++i) if (ch >> i & 1) { if (now >> i & 1) coilOn[i] = c.cycles; else dwellMs = static_cast<double>(c.cycles - coilOn[i]) / 12000.0; }
