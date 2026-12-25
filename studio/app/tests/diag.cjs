@@ -12,7 +12,7 @@ const ok=t=>console.log('PASS',t),shots=process.env.SHOTS
  try{
   await p.goto(url);await p.waitForSelector('#grid td');await p.click('[data-page=diag]');await shot('dg_off')
   // Zero Cal owns the line: the page says so and offers the way out
-  await p.selectOption('#fwMode','14400');await p.click('#start');await p.waitForFunction(()=>state.link&&state.frame?.rpm>500,null,{timeout:30000});assert((await p.locator('#dgWhy').textContent()).includes('Zero Cal'));await shot('dg_zc')
+  await p.click('[data-src=bench]');await p.selectOption('#fwMode','14400');await p.click('#start');await p.waitForFunction(()=>state.link&&state.frame?.rpm>500,null,{timeout:30000});assert((await p.locator('#dgWhy').textContent()).includes('Zero Cal'));await shot('dg_zc')
   await p.click('#dgIgn');await p.waitForFunction(()=>state.source==='virtual'&&!state.link&&state.frame&&state.frame.rpm<1);ok('Zero Cal hands the line over: ignition off and on, stock program')
   await p.locator('#diagPanel button.primary').click();await idle();const id=await p.locator('#identTable').innerText();assert(id.includes('0261200405')&&id.includes('1267357951')&&id.includes('1740352'),id);await shot('dg_ident');ok('ident '+id.replace(/\s+/g,' '))
   // engine off: everything a workshop does with the ignition on
@@ -34,7 +34,7 @@ const ok=t=>console.log('PASS',t),shots=process.env.SHOTS
   await panel('co');await p.click('#coWhy button');await p.waitForFunction(()=>!coTools.hidden);await press(p.locator('#coTools button.primary'));assert((await p.locator('#coRes').textContent()).includes('Поправка 0, свободно ячеек 49'))
   await p.click('#hw summary');await p.click('#lambda');await wait(6000);const afr=(await frame()).wide;await p.evaluate(()=>{coVal.value=144;coVal.dispatchEvent(new Event('input'))});await press(p.locator('#coTools button',{hasText:'Применить'}));done[31]=await p.locator('#coRes').textContent();assert(done[31].includes('принята'),done[31]);await wait(6000);const rich=(await frame()).wide;assert(rich<afr-.3,`${afr} -> ${rich}`);await shot('dg_co');ok(`CO +16: idle mixture ${afr.toFixed(1)} -> ${rich.toFixed(1)}`)
   await p.click('#dgKill');await wait(2500);await p.click('#coBurn');await p.click('#coBurn');await idle();done[32]=await p.locator('#coRes').textContent();assert(done[32].includes('напряжение программирования'),done[32]);ok('CO programming attempted by the ECU, cell not burnt without programming voltage')
-  await p.click('#coWhy button');await wait(300);assert.equal(await p.locator('#fileEdits').textContent(),'');await p.click('#lambda')
+  await p.click('#coWhy button');await wait(300);assert.equal(await p.locator('#fileEdits').textContent(),'');await p.click('#hw summary');await p.click('#lambda');await p.keyboard.press('Escape')
   // faults: unplugged and plugged back
   await panel('breaks');await p.check('#brk-tps');await p.click('#dgCrank');await p.waitForFunction(()=>state.frame.rpm>600,null,{timeout:30000});await wait(9000);await panel('faults');await press('#check');let f=await p.locator('#dtc').innerText();assert(f.includes('Датчик положения дросселя')&&f.includes('есть сейчас')&&f.includes('об/мин'),f);await shot('dg_faults')
   await panel('breaks');await p.uncheck('#brk-tps');await wait(7000);await panel('faults');await press('#check');f=await p.locator('#dtc').innerText();assert(f.includes('была раньше'),f)

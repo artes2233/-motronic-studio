@@ -11,7 +11,7 @@ const image=id=>fs.readFileSync(path.join(root,id==='7951'?'firmware/7951/7951.b
   await p.goto(url);await p.waitForSelector('#grid td')
   for(const id of['403','400','7951'])for(const baud of id==='403'?[31250,2400]:[31250]){
    await p.setInputFiles('#openFile',bin(id+'.bin',image(id)));await p.waitForFunction(id=>document.body.dataset.block===id&&fileName.textContent===id+'.bin',id)
-   await p.evaluate(b=>{fwMode.value=b},String(baud));await p.click('#start');await p.waitForFunction(()=>state.frame?.t>14&&state.frame.rpm>600,null,{timeout:60000})
+   await p.evaluate(b=>{fwMode.value=b},String(baud));await p.click('[data-src=bench]');await p.click('#start');await p.waitForFunction(()=>state.frame?.t>14&&state.frame.rpm>600,null,{timeout:60000})
    const s=await p.evaluate(()=>state);assert.equal(s.link.mark,{403:'Z403-R4',400:'Z400-R4',7951:'ZCAL-R4'}[id]);assert(Math.abs(s.frame.rpm-s.frame.idleTarget)<120,JSON.stringify([s.frame.rpm,s.frame.idleTarget]));assert.equal(s.frame.resets,0)
    await p.evaluate(()=>pick(maps.find(m=>m.id===25)));await p.waitForFunction(()=>!!livePoint(),null,{timeout:20000}) // the dot sits on the idle fuel table
    if(baud===31250){ // every table of the block: write, read back inside the program, undo
@@ -28,7 +28,7 @@ const image=id=>fs.readFileSync(path.join(root,id==='7951'?'firmware/7951/7951.b
   // AutoTune on the 400, whose tables lie 4 bytes lower
   // its own mixture differs from the target by 3-7 % from point to point, which is also why the named cause is not checked here (tests/tune.cjs does that on 7951): the same run with stock injectors comes first
   await p.setInputFiles('#openFile',bin('400.bin',image('400')));await p.waitForFunction(()=>document.body.dataset.block==='400')
-  const find=async flow=>{await p.evaluate(()=>{fwMode.value='31250'});await p.evaluate(v=>api('bench',{what:'injectors',value:v}),flow);await p.click('#start');await p.waitForFunction(()=>state.frame?.t>60,null,{timeout:60000})
+  const find=async flow=>{await p.evaluate(()=>{fwMode.value='31250'});await p.evaluate(v=>api('bench',{what:'injectors',value:v}),flow);await p.click('[data-src=bench]');await p.click('#start');await p.waitForFunction(()=>state.frame?.t>60,null,{timeout:60000})
    await p.evaluate(()=>api('tune/start',{idle:14.7,part:14.7,wot:12.8,auto:false,step:5,limit:25,sensor:'wide',goal:'injectors'}));await p.evaluate(()=>api('control',{what:'drive',value:1}));let c;for(let i=0;i<200;i++){await p.waitForTimeout(500);c=await p.evaluate(()=>api('tune'));if(c.cause&&!(await p.evaluate(()=>state.bench.drive)))break}
    await p.evaluate(()=>api('ecu/stop',{}));await p.waitForFunction(()=>state.source==='none');return c}
   const c0=await find(1),c=await find(1.2);const share=c.overall.factor/c0.overall.factor*1.2;assert(Math.abs(share-1)<.08,JSON.stringify([c0.overall,c.overall]));ok(`400 AutoTune: stock injectors ×${c0.overall.factor.toFixed(3)}, +20% ×${c.overall.factor.toFixed(3)}`);await p.evaluate(()=>api('bench',{what:'injectors',value:1}))

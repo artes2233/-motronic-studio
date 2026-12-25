@@ -7,7 +7,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('
  try{
   await p.goto(url);await p.waitForSelector('#grid td')
   for(const baud of['2400','14400']){const ok=t=>console.log('PASS',baud,t)
-   await p.selectOption('#fwMode',baud);await p.click('#start');await p.waitForFunction(()=>state.frame?.rpm>600&&!state.frame.start,null,{timeout:30000});await p.waitForTimeout(3000)
+   await p.click('[data-src=bench]');await p.selectOption('#fwMode',baud);await p.click('#start');await p.waitForFunction(()=>state.frame?.rpm>600&&!state.frame.start,null,{timeout:30000});await p.waitForTimeout(3000)
    await open(27);await p.waitForTimeout(500);assert(!(await dot()));assert((await p.locator('#liveNow').textContent()).includes('не читает'));if(shots)await p.screenshot({path:`${shots}/tr_idle_${baud}.png`})
    await open(25);await p.waitForTimeout(500);assert(await dot());ok('idle: dot on the idle table, none on the cruise table')
    await slide('pedal',15);await slide('load',50);await p.waitForFunction(()=>!livePoint(),null,{timeout:8000});await open(27);await p.waitForTimeout(500);assert(await dot());ok('cruise: the dot moved to the cruise table')

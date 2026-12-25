@@ -10,34 +10,76 @@
 <header>
   <b class="brand">Motronic Studio</b>
   <nav aria-label="Разделы">
-    <button data-page="tune" aria-current="page">Настройка</button><button data-page="engine">Двигатель</button><button data-page="auto">Автонастройка</button><button data-page="log">Журнал</button><button data-page="diag">Диагностика</button><button data-page="file">Прошивка</button><button data-page="ref">Справочник</button>
+    <button data-page="tune" aria-current="page">Карты</button><button data-page="engine">Двигатель</button><button data-page="diag">Диагностика</button><button data-page="log">Журнал</button><button data-page="file">Прошивка</button><button data-page="auto" class="wizard">Автонастройка</button>
   </nav>
   <div class="file"><span id="fileName"></span><span id="fileEdits"></span></div>
-  <button id="open">Открыть прошивку</button><input id="openFile" type="file" accept=".bin,.BIN" hidden>
-  <button id="save">Сохранить для чипа</button>
+  <button id="open" title="Ctrl+O">Открыть</button><input id="openFile" type="file" accept=".bin,.BIN" hidden>
+  <button id="save" title="Ctrl+S. Файл для чипа с пересчитанной контрольной суммой">Сохранить</button>
   <button id="theme" aria-label="Сменить тему"></button>
 </header>
+
+<section id="source" aria-label="Источник данных">
+  <div class="seg" role="group" aria-label="С чем работаем"><button data-src="file">Файл</button><button data-src="bench">Стенд</button><button data-src="car">Машина</button></div>
+  <div id="status"><b id="ecuState" role="status"></b><small id="linkInfo"></small></div>
+  <p id="fileOn" class="muted"></p>
+  <div id="benchOff" class="srcRow" hidden>
+    <label>Мотор <select id="coolant"><option value="-10">−10 °C, мороз</option><option value="20">20 °C, холодный</option><option value="82" selected>82 °C, прогретый</option></select></label>
+    <label title="С Zero Cal данные идут по виртуальной K-Line, как в машине">Прошивка <select id="fwMode"><option value="31250">Zero Cal, 31250 бод</option><option value="14400">Zero Cal, 14400 бод</option><option value="2400">Zero Cal, 2400 бод</option><option value="0">заводская</option></select></label>
+    <button id="start" class="primary" title="Ваш файл работает на виртуальном процессоре и крутит модель мотора. В машину ничего не идёт">Запустить двигатель</button>
+  </div>
+  <div id="engineOn" class="srcRow" hidden>
+    <label class="knob"><span>Газ <output id="pedalOut">0%</output></span><input id="pedal" type="range" min="0" max="100" value="0" aria-label="Педаль газа"></label>
+    <label class="knob"><span>Нагрузка <output id="loadOut">0 Н·м</output></span><input id="load" type="range" min="0" max="390" value="0" aria-label="Нагрузка на колёса"></label>
+    <button id="drive" title="Программа сама держит разные обороты и нагрузку, как на стенде"></button>
+    <button id="crank">Завести</button><button id="stop">Выключить</button>
+  </div>
+  <div id="carOff" class="srcRow" hidden>
+    <label>Адаптер <select id="carPort"></select></label><button id="carScan">Обновить список</button>
+    <label>Скорость Zero Cal <select id="carBaud"></select></label>
+    <button id="carGo" class="primary">Подключиться</button>
+    <p class="muted">Только чтение, в ЭБУ ничего не записывается. Нужно: Zero Cal в ЭБУ, адаптер на K-Line, зажигание включено, мотор не запущен.</p>
+    <p id="carErr" class="warnText" role="alert"></p>
+  </div>
+  <div id="carOn" class="srcRow" hidden>
+    <span id="carText"></span><progress id="carBar" max="1"></progress><span id="carInfo" class="muted"></span>
+    <button id="carCmp">Сравнить карты</button><a id="carReport" class="btn" download>Сохранить отчёт</a><button id="carStop">Отключиться</button>
+  </div>
+  <div id="benchMore" hidden>
+    <details id="hw" class="pop"><summary>Железо<span id="hwNote"></span></summary><div>
+      <label>Форсунки льют <output id="injectorsOut"></output><input id="injectors" type="range" min="70" max="160" value="100"></label>
+      <label>ДМРВ показывает <output id="mafOut"></output><input id="maf" type="range" min="70" max="130" value="100"></label>
+      <label>Форма кривой ДМРВ <output id="shapeOut"></output><input id="shape" type="range" min="-20" max="20" value="0"></label>
+      <label class="check"><input id="lambda" type="checkbox" checked> Лямбда-зонд подключён</label>
+      <button id="hwStock">Вернуть заводское</button>
+      <p class="muted">Прошивка об этом не знает, как и в машине. Процент сравнивается с родной деталью. Форма: на сколько чужой ДМРВ завышает на большом расходе и занижает на малом.</p>
+    </div></details>
+    <details id="timeBox" class="pop"><summary>Время <span id="speedOut"></span></summary><div>
+      <label title="Прошивка и мотор живут в своём времени, результат тот же, только быстрее">Скорость времени на стенде<select id="speed"><option value="1">обычная</option><option value="2">в 2 раза быстрее</option><option value="5">в 5 раз быстрее</option><option value="0">максимальная</option></select></label>
+      <label>Громкость звука <output id="volOut"></output><input id="vol" type="range" min="0" max="100" value="35"></label>
+    </div></details>
+  </div>
+</section>
 
 <div class="work"><div class="pages">
 <main id="tune" class="page">
   <aside class="maps" aria-label="Список карт">
     <input id="search" type="search" placeholder="Найти карту" aria-label="Найти карту">
-    <label id="onlyLiveBox" class="onlyLive" hidden><input id="onlyLive" type="checkbox"> Только те, что ЭБУ читает сейчас</label>
+    <div class="seg" id="listMode" role="group" aria-label="Какие карты показать"><button data-list="all">Все</button><button data-list="fav">Избранные</button><button data-list="live" title="Карты, которые ЭБУ читает в эту секунду">В работе</button></div>
     <div id="mapList"></div>
+    <button data-page="ref" id="refGo">Справочник: все карты с пояснениями</button>
   </aside>
   <section class="editor">
-    <div class="mapHead"><h1 id="mapTitle"></h1><span id="proof" class="proof"></span></div>
+    <div class="mapHead"><button id="star" aria-label="В избранные"></button><h1 id="mapTitle"></h1><span id="proof" class="proof"></span></div>
     <p id="mapNote"></p>
-    <div id="liveBar" hidden><span id="liveNow"></span><span id="liveUse"></span><label><input id="follow" type="checkbox"> Переходить за ЭБУ</label></div>
     <div class="tools" role="toolbar" aria-label="Правка выделенных ячеек">
-      <button id="undo" title="Ctrl+Z">Отменить</button><button id="redo" title="Ctrl+Y">Повторить</button><span class="sep"></span>
+      <button id="undo" title="Отменить, Ctrl+Z" aria-label="Отменить">↶</button><button id="redo" title="Повторить, Ctrl+Y" aria-label="Повторить">↷</button><span class="sep"></span>
       <button data-op="dec" title="Клавиша −">−</button><button data-op="inc" title="Клавиша +">+</button>
       <input id="setValue" inputmode="decimal" aria-label="Новое значение" placeholder="значение"><button data-op="set" title="Enter">Задать</button>
       <button data-op="pct-" title="Уменьшить на 2%">−2%</button><button data-op="pct+" title="Увеличить на 2%">+2%</button>
       <button data-op="smooth" title="Клавиша S">Сгладить</button><button data-op="lerp" title="Клавиша I. Провести ровно между краями выделения">Выровнять</button>
       <button data-op="revert" title="Вернуть выделенные ячейки к значениям открытого файла">Вернуть</button>
     </div>
-    <div class="axisRow"><span id="axisX"></span><button id="swap" title="Обороты по строкам или по столбцам">Поменять оси</button><label class="unit"><input type="checkbox" id="raw"> сырые числа</label></div>
+    <div class="axisRow"><span id="axisX"></span><label class="unit"><input type="checkbox" id="raw"> сырые числа</label><button id="swap" title="Обороты по строкам или по столбцам">Поменять оси</button></div>
     <div class="gridWrap" id="gridWrap" tabindex="0" aria-label="Таблица карты. Стрелки двигают выделение, плюс и минус меняют значение"><table id="grid"></table><canvas id="trace" aria-hidden="true"></canvas></div>
     <p class="hint" id="hint"></p>
   </section>
@@ -45,7 +87,7 @@
 
 <main id="engine" class="page" hidden>
   <div class="engineWrap"><svg id="m50" viewBox="0 0 1100 650" role="group" aria-label="Двигатель M50, вид со стороны впуска"></svg></div>
-  <p class="hint">Нажмите на датчик, чтобы увидеть сигнал и отключить его. Рисунок схематичный: вид со стороны впуска, перед двигателя слева. <span id="slowNote"></span></p>
+  <p class="hint">Нажмите на датчик, чтобы увидеть сигнал и отключить его. Рисунок схематичный: вид со стороны впуска, перед двигателя слева. <span id="slowNote"></span> <span id="ecuNote"></span></p>
 </main>
 
 <main id="auto" class="page" hidden>
@@ -101,59 +143,16 @@
   <div id="breaksHome" hidden><div id="breaks"></div></div>
 </main>
 
+<section id="noPage" class="page" hidden><h1></h1><p></p><button class="primary"></button></section>
 </div>
 <aside class="side">
-    <section class="engine" aria-label="Виртуальный двигатель">
-      <div class="row"><h2>Двигатель</h2><span id="ecuState"></span></div>
-      <div id="noBench" hidden><p><b></b>: стенда, автонастройки и диагностики для этого блока ещё нет. Работают карты, файлы и подключение к машине.</p></div>
-      <div id="engineOff">
-        <div class="seg" role="group" aria-label="Источник"><button data-src="bench" aria-pressed="true">Стенд</button><button data-src="car" aria-pressed="false">Машина</button></div>
-        <div id="carOff" hidden>
-          <p>Только чтение: в ЭБУ ничего не записывается.</p>
-          <ol><li>В ЭБУ стоит Zero Cal для этого блока.</li><li>Адаптер подключён к K-Line.</li><li>Зажигание включено, мотор не запущен.</li></ol>
-          <label>Адаптер <select id="carPort"></select></label><button id="carScan">Обновить список</button>
-          <label>Скорость Zero Cal <select id="carBaud"></select></label>
-          <button id="carGo" class="primary">Подключиться</button>
-          <p id="carErr" class="warnText"></p>
-        </div>
-        <div id="benchOff"><p>Настоящая прошивка вашего файла на виртуальном процессоре крутит модель M50, <b id="litres"></b>. Правки карт сразу попадают в неё.</p>
-        <label>Температура двигателя <select id="coolant"><option value="-10">−10 °C, мороз</option><option value="20">20 °C, холодный</option><option value="82" selected>82 °C, прогретый</option></select></label>
-        <label>Прошивка на стенде <select id="fwMode"><option value="31250">Zero Cal R4, K-Line 31250</option><option value="14400">Zero Cal R4, K-Line 14400</option><option value="2400">Zero Cal R4, K-Line 2400</option><option value="0">Заводская, данные напрямую</option></select></label>
-        <button id="start" class="primary">Запустить двигатель</button></div>
-      </div>
-      <label id="speedBox" title="Прошивка и мотор живут в своём времени, результат тот же, только быстрее">Скорость времени на стенде <output id="speedOut"></output><select id="speed"><option value="1">обычная</option><option value="2">в 2 раза быстрее</option><option value="5">в 5 раз быстрее</option><option value="0">максимальная</option></select></label>
-      <div id="carOn" hidden>
-        <p id="carText"></p><progress id="carBar" max="1"></progress>
-        <table id="carInfo"></table>
-        <button id="carCmp">Сравнить карты ЭБУ с проектом</button><a id="carReport" class="btn" download>Сохранить отчёт проверки</a>
-        <button id="carStop">Отключиться</button>
-        <p class="muted">Правки карт остаются в проекте, в ЭБУ они не отправляются.</p>
-      </div>
-      <div id="engineOn" hidden>
-        <label>Педаль газа <output id="pedalOut">0%</output><input id="pedal" type="range" min="0" max="100" value="0"></label>
-        <label>Нагрузка на колёса <output id="loadOut">0 Н·м</output><input id="load" type="range" min="0" max="390" value="0"></label>
-        <label>Громкость звука <output id="volOut"></output><input id="vol" type="range" min="0" max="100" value="35"></label>
-        <button id="drive" title="Программа сама держит разные обороты и нагрузку, как на стенде">Проехать по всем режимам</button>
-        <div class="row"><button id="crank">Завести</button><button id="stop">Выключить</button></div>
-        <p id="ecuNote" class="muted"></p>
-      </div>
-    </section>
-    <section id="part" data-only="engine" aria-live="polite" hidden></section>
-    <section>
-      <details id="hw"><summary><h2>Железо на стенде</h2><span id="hwNote" class="muted"></span></summary>
-        <label>Форсунки льют <output id="injectorsOut"></output><input id="injectors" type="range" min="70" max="160" value="100"></label>
-        <label>ДМРВ показывает <output id="mafOut"></output><input id="maf" type="range" min="70" max="130" value="100"></label>
-        <label>Форма кривой ДМРВ <output id="shapeOut"></output><input id="shape" type="range" min="-20" max="20" value="0"></label>
-        <label class="check"><input id="lambda" type="checkbox" checked> Лямбда-зонд подключён</label>
-        <button id="hwStock">Вернуть заводское</button>
-        <p class="muted">Прошивка об этом не знает, как и в машине. Процент сравнивается с родной деталью. Форма: на сколько чужой ДМРВ завышает на большом расходе и занижает на малом.</p>
-      </details>
-    </section>
-    <section data-only="tune"><div class="row"><h2>Форма карты</h2><span class="muted">крутите мышью</span></div><canvas id="surface" height="190" role="img" aria-label="Трёхмерный вид карты"></canvas></section>
+    <section data-only="tune" id="liveBar" hidden><h2>Рабочая точка</h2><p id="liveNow"></p><div id="liveUse"></div><label class="check"><input id="follow" type="checkbox"> Открывать карту, которую читает ЭБУ</label></section>
     <section data-only="tune" id="cellInfo" class="cellInfo" aria-live="polite"></section>
+    <section data-only="tune"><div class="row"><h2>Форма карты</h2><span class="muted">крутите мышью</span></div><canvas id="surface" height="190" role="img" aria-label="Трёхмерный вид карты"></canvas></section>
+    <section id="part" data-only="engine" aria-live="polite" hidden></section>
 </aside></div>
 
-<footer id="gauges" aria-label="Приборы"></footer>
+<footer id="gauges" aria-label="Приборы" hidden></footer>
 <div id="toast" role="status"></div>
 <script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script>
 </body></html>

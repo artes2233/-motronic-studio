@@ -8,6 +8,14 @@
 - `data/build_catalog.py` — каталог карт 7951: названия, шкалы, степень проверки. `data/build_blocks.py` — то же для остальных блоков, запускается после него.
 - `../../tools/worker12` — виртуальный ЭБУ: настоящий код 7951 на 12 МГц и модель M50B25.
 
+## Окно
+- Верхняя строка: разделы «Карты», «Двигатель», «Диагностика», «Журнал», «Прошивка» и «Автонастройка»; справа файл, «Открыть» (Ctrl+O), «Сохранить» (Ctrl+S), тема.
+- Вторая строка отвечает на вопрос «с чем работаем»: **Файл**, **Стенд** или **Машина**. Рядом только то, что нужно выбранному источнику. Переключение выключает двигатель на стенде или отключает адаптер, правки остаются.
+- Приборы внизу видны, только когда есть живые данные. У машины нет «Смеси» и «Момента»: ЭБУ их не знает.
+- Список карт: «Все», «Избранные» (звёздочка у названия, свои для каждого блока), «В работе» (что ЭБУ читает сейчас). Внизу списка справочник.
+- Если разделу нужен стенд, а его нет или он выключен, раздел сам объясняет причину.
+Проверка окна: `tests/layout.cjs`.
+
 Правка карты: ЭБУ сверяет старые байты, пишет новые, перечитывает; только потом меняется проект. Отказ не меняет ничего.
 Настоящий ЭБУ подключается только на чтение (`Core/CarEcu.cs`), все блоки. На живом блоке ещё не проверено.
 
@@ -129,7 +137,7 @@ Zero Cal владельца хранится как список изменён�
 ## Сборка и проверка
 ```
 g++ -O2 -std=c++17 -o tools/worker12/worker.bin tools/worker12/worker_12mhz_coupled_m50.cpp
-dotnet build studio/app/Headless -c Release && for t in ui file blocks tracker tune diag m31; do node studio/app/tests/$t.cjs; done
+dotnet build studio/app/Headless -c Release && for t in layout ui file blocks tracker tune diag m31; do node studio/app/tests/$t.cjs; done
 node studio/app/tests/car.cjs tools/worker12/worker.bin       # только Linux
 node studio/app/tests/car_frame.cjs tools/vm_frame            # только Linux, сборка описана в tools/vm_frame/README_RU.md
 node studio/app/tests/activity.cjs tools/worker12/worker.bin 31250 403
