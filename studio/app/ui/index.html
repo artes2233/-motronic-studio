@@ -15,6 +15,7 @@
   <div class="file"><span id="fileName"></span><span id="fileEdits"></span></div>
   <button id="open" title="Ctrl+O">Открыть</button><input id="openFile" type="file" accept=".bin,.BIN" hidden>
   <button id="save" title="Ctrl+S. Файл для чипа с пересчитанной контрольной суммой">Сохранить</button>
+  <details id="viewBox" class="pop"><summary title="Раскладка, модули и приборы">Вид<span id="viewName"></span></summary><div id="viewMenu"></div></details>
   <button id="theme" aria-label="Сменить тему"></button>
 </header>
 
@@ -62,19 +63,22 @@
 
 <div class="work"><div class="pages">
 <main id="tune" class="page">
-  <aside class="maps" aria-label="Список карт">
+<div id="editBar"><span>Тяните модули за заголовок, границы между ними за край. Вид сохраняется сам.</span><button id="editDone" class="primary">Готово</button></div>
+<div id="desk"></div>
+<div id="shelf" hidden>
+  <section class="mod" data-mod="maps" data-title="Список карт"><div class="maps modBody">
     <input id="search" type="search" placeholder="Найти карту" aria-label="Найти карту">
     <div class="seg" id="listMode" role="group" aria-label="Какие карты показать"><button data-list="all">Все</button><button data-list="fav">Избранные</button><button data-list="live" title="Карты, которые ЭБУ читает в эту секунду">В работе</button></div>
     <div id="mapList"></div>
     <button data-page="ref" id="refGo">Справочник: все карты с пояснениями</button>
-  </aside>
-  <section class="editor">
-    <div class="mapHead"><button id="star" aria-label="В избранные"></button><h1 id="mapTitle"></h1><span id="proof" class="proof"></span></div>
+  </div></section>
+  <section class="mod" data-mod="editor" data-title="Карта"><div class="editor modBody">
+    <div class="mapHead"><button id="star" aria-label="В избранные"></button><h1 id="mapTitle"></h1><span id="proof" class="proof"></span><span class="hist"><button id="back" title="Предыдущая карта, Alt+←" aria-label="Предыдущая карта">‹</button><button id="forth" title="Следующая карта, Alt+→" aria-label="Следующая карта">›</button></span></div>
     <p id="mapNote"></p>
     <div class="tools" role="toolbar" aria-label="Правка выделенных ячеек">
       <button id="undo" title="Отменить, Ctrl+Z" aria-label="Отменить">↶</button><button id="redo" title="Повторить, Ctrl+Y" aria-label="Повторить">↷</button><span class="sep"></span>
       <button data-op="dec" title="Клавиша −">−</button><button data-op="inc" title="Клавиша +">+</button>
-      <input id="setValue" inputmode="decimal" aria-label="Новое значение" placeholder="значение"><button data-op="set" title="Enter">Задать</button>
+      <input id="setValue" inputmode="decimal" aria-label="Новое значение" placeholder="значение" title="Число задаёт значение. 5% или -5%: изменить в процентах. 2+ или 2-: прибавить или убавить. 1.05*: умножить"><button data-op="set" title="Enter">Задать</button>
       <button data-op="pct-" title="Уменьшить на 2%">−2%</button><button data-op="pct+" title="Увеличить на 2%">+2%</button>
       <button data-op="smooth" title="Клавиша S">Сгладить</button><button data-op="lerp" title="Клавиша I. Провести ровно между краями выделения">Выровнять</button>
       <button data-op="revert" title="Вернуть выделенные ячейки к значениям открытого файла">Вернуть</button>
@@ -82,12 +86,21 @@
     <div class="axisRow"><span id="axisX"></span><label class="unit"><input type="checkbox" id="raw"> сырые числа</label><button id="swap" title="Обороты по строкам или по столбцам">Поменять оси</button></div>
     <div class="gridWrap" id="gridWrap" tabindex="0" aria-label="Таблица карты. Стрелки двигают выделение, плюс и минус меняют значение"><table id="grid"></table><canvas id="trace" aria-hidden="true"></canvas></div>
     <p class="hint" id="hint"></p>
-  </section>
+  </div></section>
+  <section class="mod" data-mod="live" data-title="Рабочая точка" id="liveBar" hidden><div class="modBody pad"><h2>Рабочая точка</h2><p id="liveNow"></p><div id="liveUse"></div><label class="check"><input id="follow" type="checkbox"> Открывать карту, которую читает ЭБУ</label></div></section>
+  <section class="mod" data-mod="cell" data-title="Ячейка"><div id="cellInfo" class="cellInfo modBody pad" aria-live="polite"></div></section>
+  <section class="mod" data-mod="surface" data-title="Форма карты"><div class="modBody pad"><div class="row"><h2>Форма карты</h2><span class="muted">крутите мышью</span></div><div class="draw"><canvas id="surface" role="img" aria-label="Трёхмерный вид карты"></canvas></div></div></section>
+  <section class="mod" data-mod="second" data-title="Вторая карта"><div class="modBody pad"><div class="tools"><select id="secondMap" aria-label="Вторая карта"></select><button id="secondOpen" title="Открыть её для правки, а эту показать здесь">Поменять местами</button><span id="secondUse"></span></div><div class="secondWrap"><table id="secondGrid"></table></div></div></section>
+  <section class="mod" data-mod="chart" data-title="График"><div class="modBody pad"><div class="draw"><canvas id="miniChart" role="img" aria-label="График за последние 70 секунд"></canvas></div></div></section>
+  <section class="mod" data-mod="dials" data-title="Стрелочные приборы"><div class="modBody pad"><div class="draw"><canvas id="dials" role="img" aria-label="Приборы"></canvas></div></div></section>
+</div>
+<div id="dropMark" hidden></div>
 </main>
 
 <main id="engine" class="page" hidden>
   <div class="engineWrap"><svg id="m50" viewBox="0 0 1100 650" role="group" aria-label="Двигатель M50, вид со стороны впуска"></svg></div>
   <p class="hint">Нажмите на датчик, чтобы увидеть сигнал и отключить его. Рисунок схематичный: вид со стороны впуска, перед двигателя слева. <span id="slowNote"></span> <span id="ecuNote"></span></p>
+  <section id="part" aria-live="polite"></section>
 </main>
 
 <main id="auto" class="page" hidden>
@@ -144,15 +157,9 @@
 </main>
 
 <section id="noPage" class="page" hidden><h1></h1><p></p><button class="primary"></button></section>
-</div>
-<aside class="side">
-    <section data-only="tune" id="liveBar" hidden><h2>Рабочая точка</h2><p id="liveNow"></p><div id="liveUse"></div><label class="check"><input id="follow" type="checkbox"> Открывать карту, которую читает ЭБУ</label></section>
-    <section data-only="tune" id="cellInfo" class="cellInfo" aria-live="polite"></section>
-    <section data-only="tune"><div class="row"><h2>Форма карты</h2><span class="muted">крутите мышью</span></div><canvas id="surface" height="190" role="img" aria-label="Трёхмерный вид карты"></canvas></section>
-    <section id="part" data-only="engine" aria-live="polite" hidden></section>
-</aside></div>
+</div></div>
 
 <footer id="gauges" aria-label="Приборы" hidden></footer>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/layout.js"></script>
 </body></html>

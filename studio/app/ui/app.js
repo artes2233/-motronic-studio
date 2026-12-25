@@ -14,6 +14,7 @@ function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clea
 const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
 
 // ---- firmware model
+let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false // the desk of modules, layout.js
 let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
@@ -53,13 +54,13 @@ function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefin
   else if(a.enc)for(let i=0;i<n;i++)a.raw[i]=cal[o+i]
   else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
 /** Another ECU program: its own list of maps. */
-async function useBlock(id){if(block.id===id)return;const b=await api('catalog');block=b;maps=b.maps;map=null;openGroups.clear();try{fav=new Set(JSON.parse(store.get('fav-'+id,'[]')))}catch{fav=new Set};store.set('block',id);document.body.dataset.block=id
+async function useBlock(id){if(block.id===id)return;const b=await api('catalog');block=b;maps=b.maps;map=null;past.length=next.length=0;openGroups.clear();try{fav=new Set(JSON.parse(store.get('fav-'+id,'[]')))}catch{fav=new Set};store.set('block',id);document.body.dataset.block=id
   const f=b.proto.kind==='frame'&&b.proto.tele!=='ms40',sh=b.id==='413'?i=>i:i=>i<134?i:i+2;rules=f?frameRules(b.proto.tele,sh):null
   TURNS=!f?b.proto.kind==='r'?TURNS7:[]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
   MAINS=!f?b.proto.kind==='r'?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]:[]:TURNS.slice(0,2);$('cmpStock').textContent='образцом: '+b.ref
   $('refProof').replaceChildren($('refProof').options[0],...Object.keys(PROOF).filter(p=>maps.some(m=>m.proof===p)).map(p=>el('option',{value:p,textContent:PROOF[p][0][0].toUpperCase()+PROOF[p][0].slice(1)})));$('refProof').value=''}
 async function openCal(c){await useBlock(c.block);takeCal(c);if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
-function takeCal(c){calStart=c.start;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
+function takeCal(c){calStart=c.start;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;if(map){list();table();surface();deskCal()}if(!$('file').hidden)fileShown()}
 
 // ---- list
 const openGroups=new Set
@@ -84,7 +85,11 @@ function list(){
   }
   box.replaceChildren(...kids);box.scrollTop=top
 }
-function pick(m){map=m;V=view(m);sel={r0:0,c0:0,r1:0,c1:0};trail=[];if(!m.main)openGroups.add((m.const?'Константы':'Остальные таблицы')+m.group);store.set('map-'+block.id,m.id);list();table();surface();$('gridWrap').focus({preventScroll:true})}
+const past=[],next=[]
+function walk(from,to){const id=from.pop(),m=maps.find(x=>x.id===id);if(!m)return;to.push(map.id);const keep=[past.slice(),next.slice()];pick(m);past.splice(0,99,...keep[0]);next.splice(0,99,...keep[1]);histShow()}
+const histShow=()=>{$('back').disabled=!past.length;$('forth').disabled=!next.length}
+$('back').onclick=()=>walk(past,next);$('forth').onclick=()=>walk(next,past)
+function pick(m){if(map&&map!==m){past.push(map.id);if(past.length>50)past.shift();next.length=0}histShow();map=m;V=view(m);sel={r0:0,c0:0,r1:0,c1:0};trail=[];if(!m.main)openGroups.add((m.const?'Константы':'Остальные таблицы')+m.group);store.set('map-'+block.id,m.id);list();table();surface();$('gridWrap').focus({preventScroll:true})}
 
 // ---- table
 const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t))
@@ -134,9 +139,13 @@ const OPS={
   inc:()=>write(v=>v+1),dec:()=>write(v=>v-1),
   // A signed-offset scale has no meaningful percent, so percent always acts on the stored number.
   'pct+':()=>write(v=>Math.max(v+1,v*1.02)),'pct-':()=>write(v=>Math.min(v-1,v*.98)),
-  set:()=>{const x=num($('setValue').value),m=map;if($('setValue').value.trim()===''||!Number.isFinite(x))return toast('Введите число.');write((v,r,c,i)=>{const s=scaleOf(m,i);return(x-s.b)/s.k})},
+  // As in ECUMaster: "5%" and "-5%" change by a percentage, "2+" and "2-" add and subtract, "1.05*" multiplies; a plain number sets the value.
+  set:()=>{const t=$('setValue').value.replace(/\s/g,''),op=/[%*+-]$/.test(t)?t.slice(-1):'',x=num(op?t.slice(0,-1):t),m=map;if(!t||t===op||!Number.isFinite(x))return toast('Введите число. Можно 5%, 2+, 2- или 1.05*.')
+    write((v,r,c,i)=>{const s=scaleOf(m,i);return op==='%'?v*(1+x/100):op==='*'?v*x:op?v+(op==='+'?x:-x)/s.k:(x-s.b)/s.k})},
   revert:()=>write((v,r,c,i)=>rd(orig,map,i)),
   smooth:()=>{const q=range();if(q.a===q.b&&q.c===q.d)return toast('Выделите несколько ячеек.');write((v,r,c)=>{let s=v*2,w=2;for(const[y,x]of[[r-1,c],[r+1,c],[r,c-1],[r,c+1]])if(y>=q.a&&y<=q.b&&x>=q.c&&x<=q.d){s+=at(y,x);w++}return s/w})},
+  // Rows or columns only, for the keys H and V.
+  lineH:()=>{const q=range();if(q.c===q.d)return;write((v,r,c)=>at(r,q.c)+(at(r,q.d)-at(r,q.c))*(c-q.c)/(q.d-q.c))},lineV:()=>{const q=range();if(q.a===q.b)return;write((v,r,c)=>at(q.a,c)+(at(q.b,c)-at(q.a,c))*(r-q.a)/(q.b-q.a))},
   lerp:()=>{const q=range();if(q.a===q.b&&q.c===q.d)return toast('Выделите несколько ячеек: края останутся, середина выровняется.')
     const h=q.d-q.c,w=q.b-q.a;write((v,r,c)=>{const x=h?(c-q.c)/h:0,y=w?(r-q.a)/w:0;return(at(q.a,q.c)*(1-x)+at(q.a,q.d)*x)*(1-y)+(at(q.b,q.c)*(1-x)+at(q.b,q.d)*x)*y})}
 }
@@ -146,6 +155,14 @@ $('redo').onclick=()=>{chain=chain.then(act(async()=>takeCal(await api('redo',{}
 $('setValue').onkeydown=e=>{if(e.key==='Enter'){OPS.set();$('gridWrap').focus()}}
 $('swap').onclick=()=>{swapped=!swapped;store.set('swap',swapped?'1':'');V=view(map);sel={r0:0,c0:0,r1:0,c1:0};trail=[];table();surface()}
 $('raw').onchange=e=>{rawMode=e.target.checked;table()}
+/** Space, as in MaxxECU: jump to the cell the engine is in, hold to stay with it. */
+function toLive(){const p=livePoint();if(!p)return toast('Рабочей точки на этой карте сейчас нет.');sel.r0=sel.r1=Math.round(p.r);sel.c0=sel.c1=Math.round(p.c);paintSel();$('grid').querySelector(`td[data-r="${sel.r1}"][data-c="${sel.c1}"]`).scrollIntoView({block:'nearest',inline:'nearest'})}
+// Copy and paste through the clipboard, tab separated: works with Excel and TunerPro.
+$('gridWrap').addEventListener('copy',e=>{const q=range(),t=[];for(let r=q.a;r<=q.b;r++){const l=[];for(let c=q.c;c<=q.d;c++){const i=V.idx(r,c);l.push(show(map,rd(cal,map,i),i))}t.push(l.join('\t'))}e.clipboardData.setData('text/plain',t.join('\n'));e.preventDefault();toast(`Скопировано ячеек: ${(q.b-q.a+1)*(q.d-q.c+1)}`)})
+$('gridWrap').addEventListener('paste',e=>{e.preventDefault();const rows=e.clipboardData.getData('text/plain').replace(/\r/g,'').replace(/\n+$/,'').split('\n').map(l=>l.split('\t').map(num)),q=range(),one=rows.length===1&&rows[0].length===1,m=map
+  if(!rows[0].length||rows.some(l=>l.length!==rows[0].length||l.some(x=>!Number.isFinite(x))))return toast('В буфере не таблица чисел.')
+  if(!one){if(q.a+rows.length>V.R||q.c+rows[0].length>V.C)return toast(`Не помещается: в буфере ${rows.length}×${rows[0].length}. Выделите левую верхнюю ячейку.`);sel={r0:q.a,c0:q.c,r1:q.a+rows.length-1,c1:q.c+rows[0].length-1};paintSel()}
+  write((v,r,c,i)=>{const s=scaleOf(m,i);return((one?rows[0][0]:rows[r-q.a][c-q.c])-s.b)/s.k})})
 let drag=false
 const cellOf=e=>e.target.closest('td')
 $('grid').onpointerdown=e=>{const t=cellOf(e);if(!t)return;drag=true;sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;if(!e.shiftKey){sel.r0=sel.r1;sel.c0=sel.c1}paintSel();$('gridWrap').focus({preventScroll:true});e.preventDefault()}
@@ -157,11 +174,13 @@ $('gridWrap').onkeydown=e=>{
   if(mv){sel.r1=Math.max(0,Math.min(V.R-1,sel.r1+mv[0]));sel.c1=Math.max(0,Math.min(V.C-1,sel.c1+mv[1]));if(!e.shiftKey){sel.r0=sel.r1;sel.c0=sel.c1}paintSel();$('grid').querySelector(`td[data-r="${sel.r1}"][data-c="${sel.c1}"]`).scrollIntoView({block:'nearest',inline:'nearest'})}
   else if(e.ctrlKey&&e.code==='KeyA'){sel={r0:0,c0:0,r1:V.R-1,c1:V.C-1};paintSel()}
   else if(e.ctrlKey||e.altKey||e.metaKey)return
-  else if(e.key==='+'||e.key==='=')OPS.inc();else if(e.key==='-')OPS.dec();else if(e.code==='KeyS')OPS.smooth();else if(e.code==='KeyI')OPS.lerp()
+  else if(e.key==='+'||e.key==='=')OPS.inc();else if(e.key==='-')OPS.dec();else if(e.code==='KeyS')OPS.smooth();else if(e.code==='KeyI')OPS.lerp();else if(e.code==='KeyH')OPS.lineH();else if(e.code==='KeyV')OPS.lineV()
+  else if(e.code==='Space')toLive();else if(e.code==='KeyF')$('follow').click()
   else if(/^[0-9]$/.test(e.key)){$('setValue').value=e.key;$('setValue').focus()}
   else return
   e.preventDefault()
 }
+addEventListener('keydown',e=>{if(e.altKey&&!e.ctrlKey&&page==='tune'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();$(e.key==='ArrowLeft'?'back':'forth').click()}})
 addEventListener('keydown',e=>{if(e.ctrlKey&&!e.altKey&&e.target!==$('setValue')&&e.target!==$('search')){if(e.code==='KeyZ'&&!e.shiftKey){$('undo').click();e.preventDefault()}else if(e.code==='KeyY'||e.code==='KeyZ'){$('redo').click();e.preventDefault()}}})
 
 // ---- live point: interpolate each axis variable read from the running firmware
@@ -191,7 +210,7 @@ function track(s){
   if(!map)return
   if(live&&$('follow').checked&&!using(map)&&page==='tune'){const n=instead(map);if(n){pick(n);return}}
   const bar=[key,map.id,s.source,page].join('|');if(bar===barKey)return;barKey=bar
-  $('liveBar').hidden=s.source==='none'||page!=='tune';if(s.source==='none')return
+  $('liveBar').hidden=s.source==='none';if(s.source==='none')return
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||block.proto.tele==='ms40'&&!map.main,n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
   n.replaceChildren(...(!live?[s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
@@ -217,7 +236,7 @@ function trace(){
 // ---- surface
 let yaw=-.65,tilt=.95
 function surface(){
-  const cv=$('surface'),w=cv.parentElement.clientWidth-24,h=190,g=fit(cv,w,h);if(!map||w<50)return
+  const cv=$('surface'),w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(!map||w<50||h<50)return;const g=fit(cv,w,h)
   let lo=1/0,hi=-1/0;for(let i=0;i<cells(map);i++){const v=rd(cal,map,i);lo=Math.min(lo,v);hi=Math.max(hi,v)}
   const R=V.R,C=V.C,z=(r,c)=>hi>lo?(at(r,c)-lo)/(hi-lo):.5,css=getComputedStyle(document.documentElement),line=css.getPropertyValue('--ink')
   if(C<2)return
@@ -232,15 +251,19 @@ $('surface').onpointerdown=e=>e.target.setPointerCapture(e.pointerId)
 $('surface').onpointermove=e=>{if(e.buttons&1){yaw+=e.movementX*.01;tilt=Math.max(.25,Math.min(1.4,tilt+e.movementY*.008));surface()}}
 
 // ---- live state, gauges, engine
-const G=[['Обороты','об/мин',f=>f.rpm,0],['Нагрузка','мс',f=>f.loadMs,2],['Смесь','AFR',f=>f.rpm>300&&f.wide<25?f.wide:null,1],['Угол зажигания','°',f=>f.rpm>0?f.ign:null,1],['Дроссель','%',f=>f.tps,0],['Двигатель','°C',f=>f.ect,0],['Момент','Н·м',f=>f.net,0],['Напряжение','В',f=>f.vbat,1]]
+// name, unit, value, decimals, scale of the dial, start of the red zone
+const G=[['Обороты','об/мин',f=>f.rpm,0,[0,7000],6400],['Нагрузка','мс',f=>f.loadMs,2,[0,10]],['Смесь','AFR',f=>f.rpm>300&&f.wide<25?f.wide:null,1,[10,20]],['Угол зажигания','°',f=>f.rpm>0?f.ign:null,1,[-10,50]],['Дроссель','%',f=>f.tps,0,[0,100]],['Двигатель','°C',f=>f.ect,0,[-20,130],105],['Момент','Н·м',f=>f.net,0,[-50,260]],['Напряжение','В',f=>f.vbat,1,[8,16]],
+  ['Воздух на впуске','°C',f=>f.iat,0,[-20,80]],['Расход воздуха','кг/ч',f=>f.airGs*3.6,0,[0,700]],['Лямбда-зонд','В',f=>f.lambdaVolt,2,[0,1]],['Клапан ХХ','%',f=>f.idleValve,0,[0,100]]]
+let gaugeOn=new Set([0,1,2,3,4,5,6,7]);try{const l=JSON.parse(store.get('gauges','null'));if(Array.isArray(l)&&l.length)gaugeOn=new Set(l.filter(i=>G[i]))}catch{}
 const BENCH_ONLY=[2,6] // mixture and torque: the ECU does not know them, only the bench does
 $('gauges').replaceChildren(...G.map(([n,u])=>el('div',{className:'g'},el('span',{textContent:n}),el('b',{textContent:'—'}),el('small',{textContent:u}))))
+function gaugeShow(){document.querySelectorAll('.g').forEach((g,i)=>g.hidden=!gaugeOn.has(i)||state.source==='car'&&BENCH_ONLY.includes(i))}
 const roll=[]
 let seen=-1,prevSource='none'
 function apply(s){
   const fresh=s.seq!==seen;seen=s.seq;state=s;track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
   document.querySelectorAll('.g b').forEach((b,i)=>{const v=f?G[i][2](f):null;b.textContent=typeof v==='number'&&Number.isFinite(v)?v.toFixed(G[i][3]).replace(/^-(?=[0.]*$)/,''):'—'})
-  $('gauges').hidden=!on;document.querySelectorAll('.g').forEach((g,i)=>g.hidden=car&&BENCH_ONLY.includes(i))
+  $('gauges').hidden=!on||page==='tune'&&deskHas('dials');gaugeShow()
   const files=!s.file.block.bench,ran=prevSource!=='none',mode=s.source==='virtual'?'bench':car?'car':''
   if(mode&&!ran&&mode!==source&&Date.now()-switched>600)setSource(mode);if(files&&source==='bench')setSource('file')
   $('benchOff').hidden=source!=='bench'||on;$('engineOn').hidden=source!=='bench'||!on;$('benchMore').hidden=source!=='bench';$('carOff').hidden=source!=='car'||on;$('fileOn').hidden=source!=='file'
@@ -271,7 +294,7 @@ function volLabel(){$('volOut').textContent=+$('vol').value?$('vol').value+'%':'
 $('vol').value=store.get('volume','35');$('vol').oninput=()=>{volLabel();hear()};volLabel()
 // Browsers allow audio only after a click, so the engine is built on the first "start" or volume change.
 function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext());sound.ctx.resume()}catch{sound=null}}
-async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface()}else if(!$('log').hidden)await chart();else if(!$('auto').hidden)await auto();else if(!$('engine').hidden)engineView.update()}catch(e){sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
+async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface();deskTick()}else if(!$('log').hidden)await chart();else if(!$('auto').hidden)await auto();else if(!$('engine').hidden)engineView.update()}catch(e){sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
 $('fwMode').value=store.get('fwMode','31250');$('fwMode').onchange=()=>store.set('fwMode',$('fwMode').value)
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value+'&baud='+$('fwMode').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
@@ -361,24 +384,24 @@ function curve(d){
 function tint(x){const l=document.documentElement.dataset.theme==='light',g=l?[190,228,200]:[38,92,62],far=x<0?(l?[150,196,240]:[27,82,150]):(l?[246,172,150]:[150,56,34]);return`rgb(${mix(g,far,Math.min(1,Math.max(0,Math.abs(x)-1.2)/12))})`}
 
 // ---- log
-let cursor=null
+let chartAt=null
 const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0]]
 let saved=null,savedCount=-1
-async function chart(){
-  let d;if(state.logCount&&!state.recording){if(savedCount!==state.logCount){saved=await api('log');savedCount=state.logCount}d=saved}else{savedCount=-1;d=roll.map(f=>[f.t,f.rpm,f.loadMs,f.afr,f.ign,f.tps,f.ect,f.net])}
-  const cv=$('chart'),w=cv.parentElement.clientWidth-32,h=cv.parentElement.clientHeight-70,g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n)
+async function chart(cv=$('chart'),w=cv.parentElement.clientWidth-32,h=cv.parentElement.clientHeight-70,list=CH,whole=true){
+  let d;if(whole&&state.logCount&&!state.recording){if(savedCount!==state.logCount){saved=await api('log');savedCount=state.logCount}d=saved}else{if(whole)savedCount=-1;d=roll.map(f=>[f.t,f.rpm,f.loadMs,f.afr,f.ign,f.tps,f.ect,f.net])}
+  const cursor=whole?chartAt:null,g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n)
   g.font='13px "Segoe UI",sans-serif';if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных.',8,24);return}
-  const L=190,t0=d[0][0],t1=d[d.length-1][0],X=t=>L+(t-t0)/(t1-t0||1)*(w-L-12),H=(h-22)/CH.length
+  const L=whole?190:180,t0=d[0][0],t1=d[d.length-1][0],X=t=>L+(t-t0)/(t1-t0||1)*(w-L-12),H=(h-(whole?22:4))/list.length
   let i=d.length-1;if(cursor!==null&&cursor>L){const t=t0+(cursor-L)/(w-L-12)*(t1-t0);i=0;while(i<d.length-1&&d[i][0]<t)i++}
-  CH.forEach(([n,u,k,dec],j)=>{const y=j*H;const vs=d.map(r=>r[k]).filter(v=>typeof v==='number'&&(k!==3||v>0&&v<30));let lo=Math.min(...vs),hi=Math.max(...vs);if(!vs.length)return;if(k===3){lo=Math.min(lo,12);hi=Math.max(hi,16)}if(hi-lo<1){lo-=.5;hi+=.5}
+  list.forEach(([n,u,k,dec],j)=>{const y=j*H;const vs=d.map(r=>r[k]).filter(v=>typeof v==='number'&&(k!==3||v>0&&v<30));let lo=Math.min(...vs),hi=Math.max(...vs);if(!vs.length)return;if(k===3){lo=Math.min(lo,12);hi=Math.max(hi,16)}if(hi-lo<1){lo-=.5;hi+=.5}
     g.strokeStyle=C('--line');g.lineWidth=1;g.beginPath();g.moveTo(0,y+H);g.lineTo(w,y+H);g.stroke()
     g.fillStyle=C('--soft');g.fillText(n+', '+u,4,y+18);g.fillStyle=C('--ink');g.font='600 20px "Segoe UI",sans-serif';const v=d[i][k];g.fillText(typeof v==='number'?v.toFixed(dec):'—',4,y+42);g.font='13px "Segoe UI",sans-serif'
     g.fillStyle=C('--soft');g.textAlign='right';g.fillText(hi.toFixed(dec),L-8,y+16);g.fillText(lo.toFixed(dec),L-8,y+H-6);g.textAlign='left'
     g.strokeStyle=C('--acc');g.lineWidth=1.8;g.beginPath();let pen=false;const st=Math.max(1,Math.floor(d.length/3000));for(let a=0;a<d.length;a+=st){const v=d[a][k];if(typeof v!=='number'||k===3&&!(v>0&&v<30)){pen=false;continue}g[pen?'lineTo':'moveTo'](X(d[a][0]),y+H-6-(v-lo)/(hi-lo)*(H-14));pen=true}g.stroke()})
   if(cursor!==null&&cursor>L){g.strokeStyle=C('--ink');g.lineWidth=1;g.beginPath();g.moveTo(X(d[i][0]),0);g.lineTo(X(d[i][0]),h-20);g.stroke()}
-  g.fillStyle=C('--soft');g.fillText(`${(d[i][0]-t0).toFixed(1)} с от начала`,L,h-5)
+  if(whole){g.fillStyle=C('--soft');g.fillText(`${(d[i][0]-t0).toFixed(1)} с от начала`,L,h-5)}
 }
-$('chart').onpointermove=e=>{cursor=e.offsetX};$('chart').onpointerleave=()=>cursor=null
+$('chart').onpointermove=e=>{chartAt=e.offsetX};$('chart').onpointerleave=()=>chartAt=null
 $('rec').onclick=act(async()=>apply(await api('record?on='+!state.recording,{})))
 
 // ---- diagnostics live in diag.js
@@ -414,7 +437,7 @@ function pageGate(){
   const g=gate(),k=page+'|'+(g?g[0]+g[1]:'');if(k===gateKey)return;gateKey=k
   document.querySelectorAll('.page').forEach(p=>p.hidden=g?p.id!=='noPage':p.id!==page)
   if(g){const[h,p,b]=$('noPage').children;h.textContent=g[0];p.textContent=g[1];b.hidden=!g[2];b.textContent=g[2]||'';b.onclick=g[3]?act(g[3]):null}
-  document.querySelectorAll('[data-only]').forEach(p=>p.hidden=p.dataset.only!==page||!!g);barKey='';if(state.source)$('liveBar').hidden=page!=='tune'||state.source==='none';document.querySelector('.side').hidden=!!g||page!=='tune'&&page!=='engine'
+  barKey='';if(state.source)$('liveBar').hidden=state.source==='none'
   document.querySelectorAll('[data-page]').forEach(x=>x.dataset.page===(page==='ref'?'tune':page)?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'))
   if(g)return;if(page==='ref')reference();if(page==='engine')engineView.update();if(page==='diag')diagShown();if(page==='file')fileShown();if(page==='tune'&&map){table();surface()}}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page))

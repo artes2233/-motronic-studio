@@ -134,7 +134,7 @@ public sealed class Firmware
             block = k.Title, engine = k.Engine, program = k.Code, hw, sw, bmw, vin, full = m31,
             zb = m31 ? Num(0x7ED5) : "", typ = m31 ? Num(0x7ED1) : "", swNr = m31 ? Num(0x7ECB) : "",
             co = !m31 || d[co] == 0xFF ? (int?)null : d[co] - 128, dealer = m31 ? d[0x7DE2] << 8 | d[0x7DE3] : 0,
-            am = k.Id != "7951" || d.AsSpan(0x7996, 5).IndexOfAnyExcept((byte)0xFF) < 0 ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
+            am = k.Id != "7951" || d.Skip(0x7996).Take(5).All(x => x == 0xFF) ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
             sums = k.Sums.Length, sumsBad = bad.Length, sumStored = Block.Stored(d, one).ToString("X4"), sumReal = Block.Total(d, one).ToString("X4"),
             zc = ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
             code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : (int?)null // Zero Cal itself is named above, not counted as a foreign change
