@@ -38,7 +38,7 @@ public sealed class Block
     private (int At, int Len)[] _same = Array.Empty<(int, int)>();
     private (string Name, int At, int Len)[] _axes = Array.Empty<(string, int, int)>(); // step-coded axes
     /// <summary>The virtual ECU with an engine exists for these programs.</summary>
-    public bool Bench => Full || Proto is { Tele: "413" };
+    public bool Bench => Full || Proto is { Tele: "413" or "404" };
     /// <summary>And for these also AutoTune, the workshop functions and Zero Cal on the bench.</summary>
     public bool Full => Id is "7951" or "400" or "403";
     /// <summary>The air meter curve: 256 words, 4 to a kg/h on every block.</summary>

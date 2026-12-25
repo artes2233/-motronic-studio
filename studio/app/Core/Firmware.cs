@@ -81,7 +81,7 @@ public sealed class Firmware
     /// <summary>Displacement by the injector constant of the opened file: the 2.0 programs carry 46176 or 46296, the 2.5 ones 43478.</summary>
     public (double Litres, double Injectors) Engine()
     {
-        if (!Block.Full) return (Block.Id == "413m3" ? 3.0 : 2.5, 1);
+        if (!Block.Full) return (Block.Id switch { "413m3" or "404ews" or "484" => 3.0, "404" => 4.0, _ => 2.5 }, 1);
         int k = _original[0x6A16] | _original[0x6A17] << 8;
         return k is > 45500 and < 47000 ? (2.0, 43478.0 / k) : (2.5, 1);
     }

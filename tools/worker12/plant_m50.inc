@@ -35,7 +35,6 @@ struct EcuCommand {
 // Bench model of the M50B25. Fuel and spark come ONLY from EcuCommand: no host mixture or
 // ignition formula. Air, friction and heat are illustrative bench parameters, not a dyno calibration.
 struct M50B25CoupledPlant {
-    static constexpr double Inertia = 0.22;     // kg*m^2
     static constexpr double Eta = 0.4063;       // indicated efficiency, full load, best spark
     static constexpr double RadPerRpm = 3.14159265358979323846 / 30.0;
     static constexpr double LhvJg = 43000.0;    // J/g
@@ -46,6 +45,11 @@ struct M50B25CoupledPlant {
     static constexpr double AirGPerLoadCount = 0.5065 / 8000.0;
     // Fuel word 1.016 x load on the stock 7951 at warm part load := lambda 1.
     static constexpr double FuelGPerWord = AirGPerLoadCount / Stoich / 1.016;
+    /// What makes one engine another. The defaults are the M50.
+    struct Build { double cylinders = 6, airPerCylinder = 0.49, inertia = 0.22, friction = 17.0, frictionPerRpm = 0.0036, pumping = 14.0, starterNm = 65.0, breathing = 1.0, injectors = 1.0, sparkLater = 0.0, sparkZero = 78.0, maxNm = 320.0, topRpm = 6800.0;
+        double manifold = 0.0; }; // its volume in engine displacements: the cylinders get the air later than the meter sees it, and the ECU smooths the load for that. 0 = at once, as the M50 was fitted
+    double chargeGs = 0.0;     // air into the cylinders
+    Build build;
     // Start-state frames carry small words (about 1300 at 82 C) and a separate mode bit. How the output
     // ASIC times them is unknown, so this gain is a bench ASSUMPTION giving a near-stoichiometric warm crank.
     static constexpr unsigned StartWordGain = 4;
@@ -91,7 +95,7 @@ struct M50B25CoupledPlant {
 
     double maf_adc() const {
         // g/s -> firmware MAF counts: airPerCyl = airGs*20/rpm, load = airPerCyl/AirGPerLoadCount.
-        double want = airGs * mafScale * (1.0 + mafShape * (2.0 * sqrt(clamp_d(airGs / 140.0, 0.0, 1.0)) - 1.0)) * 20.0 / AirGPerLoadCount / LoadRpmPerMaf;
+        double want = airGs * mafScale * (1.0 + mafShape * (2.0 * sqrt(clamp_d(airGs / 140.0, 0.0, 1.0)) - 1.0)) * 20.0 / AirGPerLoadCount / LoadRpmPerMaf; // the same as 4 x kg/h, on every engine
         if (mafCurve.empty() || want <= mafCurve.front()) return 0.0;
         for (int i = 1; i < 256; ++i)
             if (want <= mafCurve[i]) {
@@ -117,7 +121,11 @@ struct M50B25CoupledPlant {
 
     // The same engine with VANOS, fitted on this bench with the factory maps to BMW's two published points of the M50B25TU: 245 Nm at 4200 rpm and 141 kW at 5900.
     // Compression is 10.5 instead of 10, so it wants its spark later: 6 degrees, an assumption. The rest between the points is an illustration.
+    vector<pair<double, double>> ownFilling; // another engine: rpm, filling
     double filling(double rpmNow) const {
+        for (size_t i = 1; i < ownFilling.size(); ++i)
+            if (auto [a, x] = ownFilling[i - 1]; rpmNow <= ownFilling[i].first) return x + (ownFilling[i].second - x) * (rpmNow - a) / (ownFilling[i].first - a);
+        if (!ownFilling.empty()) return ownFilling.back().second;
         if (!vanosFitted) return volumetric(rpmNow);
         static const double R[] = {0, 1000, 2000, 3000, 4200, 4700, 5300, 5900, 6500, 7000};
         static const double Early[] = {0.766, 0.825, 0.905, 0.970, 1.026, 1.022, 1.000, 0.940, 0.855, 0.770};
@@ -134,7 +142,7 @@ struct M50B25CoupledPlant {
         return clamp_d(12.0 + 0.0030 * rpmNow + 14.0 * (1.0 - fill), 8.0, 45.0);
     }
 
-    static constexpr double StarterStallNm = 65.0, StarterFreeRpm = 330.0;
+    static constexpr double StarterFreeRpm = 330.0;
     void start_engine(double seconds = 6.0) { crankSeconds = seconds; stalled = false; }
     bool stalled = false; // combustion off with the ignition on: the shaft coasts down by friction
 
@@ -142,7 +150,7 @@ struct M50B25CoupledPlant {
         ecu = now;
         if (crankSeconds > 0.0) {
             crankSeconds = rpm > 480.0 ? 0.0 : crankSeconds - dt;
-            starterNm = crankSeconds > 0.0 ? max(0.0, StarterStallNm * (1.0 - rpm / StarterFreeRpm)) : 0.0;
+            starterNm = crankSeconds > 0.0 ? max(0.0, build.starterNm * (1.0 - rpm / StarterFreeRpm)) : 0.0;
         }
         bool cranking = crankSeconds > 0.0;
         tpsPct += (pedalPct - tpsPct) * min(1.0, dt * 14.0);
@@ -153,31 +161,32 @@ struct M50B25CoupledPlant {
         iacPct += (valve - iacPct) * min(1.0, dt * 8.0);
 
         if (rpm < 20.0 && starterNm < 1.0 && !cranking) {
-            rpm = airGs = fuelGs = afr = torqueNm = netNm = residualJ = 0.0;
+            rpm = airGs = chargeGs = fuelGs = afr = torqueNm = netNm = residualJ = 0.0;
             ignDeg = NAN;
             vbatt = 12.15;
             return;
         }
 
         // Air: throttle + idle valve restriction in series with the engine's own pumping capacity.
-        double strokesPerS = rpm / 20.0; // six cylinders, four-stroke
+        double strokesPerS = rpm * build.cylinders / 120.0; // four-stroke
         camAdvance += ((vanosOpen ? 1.0 : 0.0) - camAdvance) * min(1.0, dt * 8.0);
         double ve = filling(rpm);
-        double capacity = 0.49 * displacement * ve * strokesPerS;
-        double opening = 0.6 + 0.11 * iacPct + 420.0 * pow(tpsPct / 100.0, 1.7);
+        double capacity = build.airPerCylinder * displacement * ve * strokesPerS;
+        double opening = build.breathing * (0.6 + 0.11 * iacPct + 420.0 * pow(tpsPct / 100.0, 1.7));
         double airflowTarget = capacity * opening / sqrt(capacity * capacity + opening * opening + 1e-9);
         airGs += (airflowTarget - airGs) * min(1.0, dt * 10.0);
-        double fill = capacity > 0 ? clamp_d(airGs / capacity, 0.0, 1.0) : 0.0;
+        chargeGs += (airGs - chargeGs) * (build.manifold > 0.0 ? min(1.0, dt * rpm * ve / 120.0 / build.manifold) : 1.0);
+        double fill = capacity > 0 ? clamp_d(chargeGs / capacity, 0.0, 1.0) : 0.0;
 
         // Fuel: accepted 0x6040 word, once per cylinder event. No recent frame means no injection.
         secondsSinceFuel = now.frames > 0 ? 0.0 : secondsSinceFuel + dt;
         if (now.liveFrames > 0) countsPerCylinder = static_cast<double>(now.deliveredCounts) / now.liveFrames;
         else if (now.frames > 0) countsPerCylinder = 0.0;
         int dead = 0;
-        for (int i = 0; i < 6; ++i) dead += deadInjectors >> i & 1;
-        double firing = (6 - dead) / 6.0;
+        for (int i = 0; i < 8; ++i) dead += deadInjectors >> i & 1;
+        double firing = 1.0 - dead / build.cylinders;
         bool injecting = countsPerCylinder > 0.0 && secondsSinceFuel < 0.30;
-        fuelGs = injecting ? countsPerCylinder * FuelGPerWord * injectorScale * strokesPerS : 0.0;
+        fuelGs = injecting ? countsPerCylinder * FuelGPerWord * build.injectors * injectorScale * strokesPerS : 0.0;
 
         // Cold fuel does not all evaporate. Illustrative fraction, 1.0 for a warm engine.
         double cold = clamp_d(80.0 - ectC, 0.0, 110.0);
@@ -187,14 +196,14 @@ struct M50B25CoupledPlant {
         vapRun -= 0.45 * pow(cold / 90.0, 3.0) * exp(-runSeconds / 25.0);
         double runShare = now.startMode() ? 0.15 * clamp_d((rpm - 350.0) / 450.0, 0.0, 1.0) : 1.0;
         double vapourGs = fuelGs * (vapCrank + (vapRun - vapCrank) * runShare);
-        afr = vapourGs > 1e-4 ? airGs / vapourGs : 0.0;
+        afr = vapourGs > 1e-4 ? chargeGs / vapourGs : 0.0;
         double seen = afr > 0 ? clamp_d(afr / max(0.01, firing), 8.0, 30.0) : 30.0;
         lambdaAfr += (seen - lambdaAfr) * min(1.0, dt * (1.5 + rpm / 900.0));
 
         // Spark: ECU's own diagnostic angle byte.
-        ignDeg = 78.0 - 0.75 * now.angleRaw;
+        ignDeg = build.sparkZero - 0.75 * now.angleRaw;
         bool sparkUsable = ignDeg >= -25.0 && ignDeg <= 55.0;
-        double miss = (ignDeg - best_spark(rpm, fill) + (vanosFitted ? 6.0 : 0.0)) / 58.0;
+        double miss = (ignDeg - best_spark(rpm, fill) + build.sparkLater) / 58.0;
         double sparkEff = sparkUsable ? clamp_d(1.0 - miss * miss, 0.0, 1.0) : 0.0;
         // Combustible window; torque peaks slightly rich, falls quickly when lean.
         double lambda = afr / Stoich;
@@ -203,26 +212,26 @@ struct M50B25CoupledPlant {
             : clamp_d(1.0 - 1.6 * pow(lambda - 1.0, 1.5), 0.0, 1.0);
 
         double w = max(0.0, rpm * RadPerRpm);
-        double burnedGs = w > 1.0 ? min(vapourGs, airGs / Stoich) : 0.0;
+        double burnedGs = w > 1.0 ? min(vapourGs, chargeGs / Stoich) : 0.0;
         double powerW = burnedGs * LhvJg * Eta * (1.0 - 0.30 * (1.0 - fill)) * sparkEff * mixEff * firing * (stalled ? 0.0 : 1.0);
-        double frictionNm = 17.0 + 0.0036 * rpm;
+        double frictionNm = build.friction + build.frictionPerRpm * rpm;
         if (rpm < 1.0) frictionNm = min(frictionNm, starterNm); // static, cannot drive the shaft
-        double pumpingNm = 14.0 * (1.0 - fill);
+        double pumpingNm = build.pumping * (1.0 - fill);
         // Water brake: cannot hold the shaft at idle, reaches the requested torque by 1500 rpm.
         double brakeNow = brakeNm * clamp_d((rpm - 600.0) / 900.0, 0.0, 1.0);
         double extNm = starterNm - brakeNow - frictionNm - pumpingNm;
 
-        double k = dt / (2.0 * Inertia);
+        double k = dt / (2.0 * build.inertia);
         double a = w + k * extNm;
         double root = sqrt(max(0.0, a * a + 4.0 * k * powerW));
         double mid = (powerW <= 0.0) ? max(0.0, a) : (a >= 0.0 ? (a + root) / 2.0 : 2.0 * k * powerW / (root - a));
-        torqueNm = (powerW > 0.0 && mid > 0.0) ? min(320.0, powerW / mid) : 0.0;
+        torqueNm = (powerW > 0.0 && mid > 0.0) ? min(build.maxNm, powerW / mid) : 0.0;
 
         netNm = torqueNm - frictionNm - pumpingNm;
         double accelNm = extNm + torqueNm;
-        double w1 = clamp_d(w + accelNm * dt / Inertia, 0.0, 6800.0 * RadPerRpm);
+        double w1 = clamp_d(w + accelNm * dt / build.inertia, 0.0, build.topRpm * RadPerRpm);
         double theta = 0.5 * (w + w1) * dt;
-        double shaftDeltaJ = 0.5 * Inertia * (w1 * w1 - w * w);
+        double shaftDeltaJ = 0.5 * build.inertia * (w1 * w1 - w * w);
         residualJ = accelNm * theta - shaftDeltaJ;
         rpm = w1 / RadPerRpm;
 

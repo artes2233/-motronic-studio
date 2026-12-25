@@ -1,9 +1,17 @@
-// The bench for the 0 261 200 413 family: the owner's virtual ECU (tools/vm_frame, untouched) with the engine model of plant_m50.inc on its pins.
+// The bench for the 80C196KB programs: the owner's virtual ECU (tools/vm_frame, untouched) with the engine model of plant_m50.inc on its pins.
+// Included twice: FRAME_V8 0 for the six-cylinder 413 family, 1 for the V8 blocks 404 and 484.
 // The factory program decides fuel, spark, idle valve and VANOS; the model gives back teeth, air, throttle, temperatures and the exhaust sensor.
 // Found on the running program: fuel goes to the output chip at 0440 in packets of ten bytes, one per cylinder (byte 6: 80 = start, 40 = cut; bytes 8-9 the word);
 // inputs 0 air meter, 1 air temperature, 2 throttle, 3 battery, 5 coolant, 6 oxygen sensor; VANOS is bit 3 of 0421, low = open.
+#if FRAME_V8
+namespace f404 {
+#include "../vm_frame/core404.inc"
+static constexpr unsigned CalBase = 0xC000;
+#else
 namespace f413 {
 #include "../vm_frame/core413.inc"
+static constexpr unsigned CalBase = 0xD000;
+#endif
 
 /// Sensor volts for a temperature, from the program's own table (006 in the list): RAM D7 for every input code.
 static int ntc(double tempC) {
@@ -21,20 +29,35 @@ struct Owner {
     mcs96_device c;
     M50B25CoupledPlant plant;
     static constexpr u64 Slot = 480000; // 40 ms
-    static constexpr int Sweeps = 20;
-    u64 slots = 0, slotBegin = 0, hso2High = 0, last = 0;
+    static constexpr int Sweeps = 20, Cylinders = FRAME_V8 ? 8 : 6;
+    u64 ews = 0, slots = 0, slotBegin = 0, hso2High = 0, last = 0;
     double ne = 0, half = 0, crankRpm = 0;
     unsigned hs = 1, ri = 0, seen = 0, stream = 0, traps = 0, sweep = 0, fullLoadTimer = 0, learned[2] = {0, 0};
+    vector<unsigned> speedSince;
     bool open = false;
     u8 coils = 0; u64 coilOn[8]{}; double dwellMs = 0; // coil outputs are the bits of 0441
     size_t lineSeen = 0;
     deque<pair<u64, u8>> lineIn;
     function<void(mcs96_device&)> crank;
 
+    /// A V8 of 4.0 or 3.0 litres. Filling fitted on this bench with the factory maps to BMW's published 400 Nm at 4500 and 210 kW at 5800 (M60B40), 290 Nm at 4500 and 160 kW at 5800 (M60B30).
+    void v8(double litres) {
+        auto& b = plant.build; bool big = litres > 3.5;
+        b.cylinders = 8; b.airPerCylinder = 1.176 * litres / 8.0; b.inertia = big ? 0.34 : 0.30; b.friction = big ? 27.0 : 22.0; b.frictionPerRpm = big ? 0.0056 : 0.0046; b.pumping = 5.6 * litres; b.starterNm = 105.0;
+        b.breathing = litres / 2.5; b.injectors = InjectorsV8; b.sparkZero = 54.0; b.sparkLater = 0.0; b.maxNm = 520.0; b.manifold = 2.5; // fitted: with it the load smoothing maps of 404 and 484 keep the mixture when the throttle opens
+       
+        if (big) plant.ownFilling = {{0, 0.75}, {1000, 0.82}, {2000, 0.90}, {3000, 0.96}, {4500, 1.04}, {5200, 1.01}, {5800, 0.955}, {6500, 0.85}, {7000, 0.77}};
+        else plant.ownFilling = {{0, 0.75}, {1000, 0.82}, {2000, 0.90}, {3000, 0.96}, {4500, 1.05}, {5200, 1.06}, {5800, 1.04}, {6500, 0.93}, {7000, 0.85}};
+        plant.displacement = 1.0;
+    }
+    // Load of these blocks counts more air per step: load = 12277 x meter word / rpm against 21737, and 60 / 4 against 60 / 3 firings a minute. The injectors are larger by the same factor.
+    static constexpr double InjectorsV8 = 21737.0 / 12277.0 * 3.0 / 4.0;
+    double litres = 0;
     void init(const string& path, unsigned meter) {
         auto rom = load_file(path, 65536);
         copy(rom.begin() + 0x2000, rom.end(), c.mem.begin() + 0x2000);
-        plant.vanosFitted = true;
+        plant.build.topRpm = 7400.0;
+        if (FRAME_V8) v8(litres = 4.0); else { plant.vanosFitted = true; plant.build.sparkLater = 6.0; }
         plant.mafCurve.resize(256);
         for (int i = 0; i < 256; ++i) plant.mafCurve[i] = rom[meter + 2 * i] | rom[meter + 1 + 2 * i] << 8;
         // The program refuses the full-load maps until this counter runs out, 240 s after the ignition is switched on: CMP 0,[counter]; JNE; CMPB coolant.
@@ -43,8 +66,14 @@ struct Owner {
         // The learned closed position of the throttle lives in battery-backed RAM: at the first power-up it would be 0 and the program would never see the pedal
         // released. LDB r26,[learned]; ADDB r26,#3, and 15 bytes earlier the copy it is compared with.
         for (unsigned i = 0x2010; i + 8 < rom.size(); ++i)
-            if (rom[i] == 0xB3 && rom[i + 1] == 0x01 && rom[i + 4] == 0x26 && rom[i + 5] == 0x75 && rom[i + 6] == 0x03 && rom[i + 7] == 0x26 && rom[i - 15] == 0xB3)
-                learned[0] = rom[i + 2] | rom[i + 3] << 8, learned[1] = rom[i - 13] | rom[i - 12] << 8;
+            if (rom[i] == 0xB3 && rom[i + 1] == 0x01 && rom[i + 4] == 0x26 && rom[i + 5] == 0x75 && rom[i + 6] == 0x03 && rom[i + 7] == 0x26 ){
+                learned[0] = learned[1] = rom[i + 2] | rom[i + 3] << 8;
+                if (rom[i - 15] == 0xB3) learned[1] = rom[i - 13] | rom[i - 12] << 8;
+            }
+        // No road speed under load for three seconds means a broken speed sensor to these programs: 5000 rpm at most and a wide idle valve. The bench has no wheels, so the
+        // sensor is taken as good: its waiting time never runs. SUBB r1C,r7A,[since]; CMPB r1C,[limit].
+        for (unsigned i = 0x2000; i + 10 < rom.size(); ++i)
+            if (rom[i] == 0x5B && rom[i + 1] == 0x01 && rom[i + 4] == 0x7A && rom[i + 5] == 0x1C && rom[i + 6] == 0x9B && rom[i + 7] == 0x6B && rom[i + 10] == 0x1C) speedSince.push_back(rom[i + 2] | rom[i + 3] << 8);
         c.device_reset();
         c.echo = false;
         c.external_p23 = 1;
@@ -90,11 +119,12 @@ struct Owner {
         }
         if (sweep < static_cast<unsigned>(Sweeps) && c.cycles >= slotBegin + Slot * sweep / Sweeps) { ++sweep; speed(crankRpm + (plant.rpm - crankRpm) * sweep / Sweeps); }
         step(c);
+        if (FRAME_V8 && c.cycles >= ews) { ews = c.cycles + 60000; c.mem[0xE3] = (c.mem[0xE3] & ~1) | 16; } // the immobiliser is not modelled: taken as answered, as in the owner's vm404
         if (!lineIn.empty() && c.cycles >= lineIn.front().first) { c.receive9(lineIn.front().second, false); lineIn.pop_front(); }
         if (c.ios0 & 4) hso2High += c.cycles - last;
         last = c.cycles;
         if (u8 now = c.mem[0x0441], ch = now ^ coils; ch) {
-            for (int i = 0; i < 6; ++i) if (ch >> i & 1) { if (now >> i & 1) coilOn[i] = c.cycles; else dwellMs = static_cast<double>(c.cycles - coilOn[i]) / 12000.0; }
+            for (int i = 0; i < Cylinders; ++i) if (ch >> i & 1) { if (now >> i & 1) coilOn[i] = c.cycles; else dwellMs = static_cast<double>(c.cycles - coilOn[i]) / 12000.0; }
             coils = now;
         }
         c.board.advance(c.cycles);
@@ -104,9 +134,9 @@ struct Owner {
             if (b.size() == 10) {
                 ++stream; ++e.frames;
                 e.cmd = b[6]; e.fuelWord = static_cast<u16>(b[8] | b[9] << 8);
-                bool dead = plant.deadInjectors >> (stream % 6) & 1;
+                bool dead = plant.deadInjectors >> (stream % Cylinders) & 1;
                 if (!dead) ++e.liveFrames;
-                if (!e.fuelCut()) e.deliveredCounts += (dead ? 0u : e.fuelWord) * (e.startMode() ? M50B25CoupledPlant::StartWordGain : 1u);
+                if (!e.fuelCut()) e.deliveredCounts += (dead ? 0u : e.fuelWord) * (e.startMode() ? (FRAME_V8 ? 5u : M50B25CoupledPlant::StartWordGain) : 1u);
             }
         }
         if (c.cycles < slotBegin + Slot) return;
@@ -114,11 +144,12 @@ struct Owner {
         crankRpm = plant.rpm;
         e.angleRaw = c.mem[0xAE]; e.loadRaw = c.mem[0xD5]; e.rpmRaw = c.mem[0xD0];
         e.idleOpenShare = static_cast<double>(hso2High) / Slot;
-        plant.vanosOpen = !(c.mem[0x0421] & 8);
+        plant.vanosOpen = plant.vanosFitted && !(c.mem[0x0421] & 8);
         plant.step(0.04, e);
         // The bench engine starts warm, so its ECU is taken as switched on long ago. A cold one waits its four minutes.
         if (fullLoadTimer && plant.ectC > 60.0 && plant.runSeconds > 3.0) c.mem[fullLoadTimer] = c.mem[fullLoadTimer + 1] = 0;
         if (learned[0] && plant.rpm < 1.0) c.mem[learned[0]] = c.mem[learned[1]] = 25;
+        for (unsigned a : speedSince) c.mem[a] = c.mem[0x7A];
         ++slots;
     }
     void run_slot() {
@@ -136,7 +167,7 @@ struct Owner {
              << " ecu_load_ms=" << p.ecu.loadRaw * 0.05 << " ecu_rpm=" << p.ecu.rpmRaw * 40 << " ecu_cut=" << int(p.ecu.fuelCut()) << " ecu_start=" << int(p.ecu.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << p.iacPct << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm
              << " adc=" << c.analog[0] << "," << c.analog[2] << "," << c.analog[6] << "," << c.analog[1] << "," << c.analog[5] << " iat=" << p.iatC
-             << " idle_share=" << p.ecu.idleOpenShare * 100.0 << " idle_target=" << c.mem[0xAB] * 10 << " purge_raw=" << int(c.mem[0x18A2]) << " dwell_raw=" << static_cast<int>(dwellMs * p.rpm / 125.0 + 0.5) << " vanos=" << int(p.vanosOpen) << " trk=" << hexOf({{0xAE, 64}, {0x14CC, 2}, {0x8A, 2}}) << " line=" << line()
+             << " idle_share=" << p.ecu.idleOpenShare * 100.0 << " idle_target=" << c.mem[0xAB] * 10 << " purge_raw=" << (FRAME_V8 ? 0 : int(c.mem[0x18A2])) << " dwell_raw=" << static_cast<int>(dwellMs * p.rpm / 125.0 + 0.5) << " vanos=" << int(p.vanosOpen) << " trk=" << hexOf({{0xAE, 64}, {0x14CC, 2}, {0x8A, 2}}) << " line=" << line()
              << " kw=0 out=" << int(p.ecu.idleOpenShare * 100.0 + 0.5) << ",0,1,0,0,0 cmd=" << to_hex({p.ecu.cmd}) << " resets=" << c.resets + traps << " wd_resets=" << c.wd_resets << "\n";
     }
 };
@@ -149,13 +180,13 @@ int run(const string& rom, unsigned meter, unsigned calFrom, unsigned calTo) {
         double v = 0;
         if (cmd == "SLOT" || cmd == "RUN_SLOTS") { int n = 1; s >> n; for (int i = max(1, min(n, 500)); i--;) o.run_slot(); o.frame(); }
         else if (cmd == "SET_PEDAL") { s >> v; p.pedalPct = clamp_d(v, 0, 100); cout << "SET_OK pedal=" << p.pedalPct << "\n"; }
-        else if (cmd == "SET_LOAD") { s >> v; p.brakeNm = clamp_d(v, 0, 400); cout << "SET_OK brake_nm=" << p.brakeNm << "\n"; }
+        else if (cmd == "SET_LOAD") { s >> v; p.brakeNm = clamp_d(v, 0, 600); cout << "SET_OK brake_nm=" << p.brakeNm << "\n"; }
         else if (cmd == "SET_COOLANT") { s >> v; p.ectC = clamp_d(v, -30, 110); cout << "SET_OK coolant=" << p.ectC << "\n"; }
         else if (cmd == "START_ENGINE") { p.start_engine(); cout << "SET_OK engine=CRANKING\n"; }
         else if (cmd == "STOP_ENGINE") { p.stalled = true; p.crankSeconds = p.starterNm = p.pedalPct = p.brakeNm = 0; cout << "SET_OK engine=STOPPED\n"; }
         else if (cmd == "SET_HARDWARE") {
             double inj = 1, maf = 1, shape = 0, litres = 0; s >> inj >> maf >> shape >> litres;
-            p.mafShape = clamp_d(shape, -0.3, 0.3); if (litres > 1) p.displacement = clamp_d(litres / 2.5, 0.6, 1.4);
+            p.mafShape = clamp_d(shape, -0.3, 0.3); if (litres > 1) { if (FRAME_V8) o.v8(clamp_d(litres, 2.5, 5.0)); else p.displacement = clamp_d(litres / 2.5, 0.6, 1.4); }
             p.injectorScale = clamp_d(inj, 0.5, 2); p.mafScale = clamp_d(maf, 0.5, 2); cout << "SET_OK injectors=" << p.injectorScale << " maf=" << p.mafScale << "\n";
         }
         else if (cmd == "SET_MAF_CURVE") {
@@ -184,7 +215,7 @@ int run(const string& rom, unsigned meter, unsigned calFrom, unsigned calTo) {
         }
         else if (cmd == "PEEK") { string a; unsigned n = 1; s >> a >> n; unsigned at = static_cast<unsigned>(strtoul(a.c_str(), nullptr, 16)); cout << "RAM " << (n < 1 || at + n > 0x2000 ? string("range") : to_hex(vector<u8>(o.c.mem.begin() + at, o.c.mem.begin() + at + n))) << "\n"; } // tests only
         else if (cmd == "ROM_READS") { // test ground truth: calibration bytes read since the last call, hex ranges
-            cout << "ROM_READS" << hex; for (unsigned i = 0; i < o.c.rom.size();) { if (!o.c.rom[i]) { ++i; continue; } unsigned a = i; while (i < o.c.rom.size() && o.c.rom[i]) ++i; cout << " " << a + 0xD000 << "-" << i + 0xD000; } cout << dec << "\n"; o.c.rom.fill(0);
+            cout << "ROM_READS" << hex; for (unsigned i = 0; i < o.c.rom.size();) { if (!o.c.rom[i]) { ++i; continue; } unsigned a = i; while (i < o.c.rom.size() && o.c.rom[i]) ++i; cout << " " << a + CalBase << "-" << i + CalBase; } cout << dec << "\n"; o.c.rom.fill(0);
         }
         else if (cmd == "KSEND") {
             string h; u64 each = 0, gap = 0; s >> h >> each >> gap; o.c.echo = true; u64 at = max<u64>(o.c.cycles, o.lineIn.empty() ? 0 : o.lineIn.back().first + gap);
@@ -196,4 +227,4 @@ int run(const string& rom, unsigned meter, unsigned calFrom, unsigned calTo) {
     }
     return 0;
 }
-} // namespace f413
+} // namespace

@@ -1,4 +1,4 @@
-// The 413 bench in the window: start, live maps with VANOS, the engine page, an edit under load, what is not made yet says so.
+// The 413 and 484 benches in the window: start, live maps with VANOS, the engine page, an edit under load, what is not made yet says so.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('assert/strict'),path=require('path'),fs=require('fs'),shots=process.env.SHOTS,ok=t=>console.log('PASS',t)
 ;(async()=>{
  const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
@@ -13,6 +13,8 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
   await p.click('#undo');await until(()=>fileEdits.textContent==='')
   await p.click('[data-page=engine]');await until(()=>document.querySelectorAll('.chip').length>10);await p.evaluate(()=>engineView.select('coils'));await wait(600);const t=await p.locator('#part').innerText();assert(/Время заряда\s+[1-9][.,]?\d* ?/.test(t)&&t.includes('Угол зажигания: обычная езда, VANOS'),t);await shot('tu_engine');ok('the engine page: '+t.replace(/\s+/g,' ').slice(100,230))
   await p.click('[data-page=auto]');assert((await p.locator('#noPage').innerText()).includes('ещё не сделана'));await p.click('[data-page=diag]');assert((await p.locator('#noPage').innerText()).includes('ещё не сделана'));assert.match(await p.evaluate(()=>api('job/7',{}).catch(e=>e.message)),/ещё не сделана/);ok('AutoTune and the workshop page say that they are not made for it')
-  await p.click('[data-page=tune]');await p.click('#stop');await p.waitForFunction(()=>state.source==='none');assert.deepEqual(errors,[])
+  await p.click('[data-page=tune]');await p.click('#stop');await p.waitForFunction(()=>state.source==='none')
+  await p.setInputFiles('#openFile',path.join(__dirname,'../../../firmware/blocks/484.bin'));await until(()=>document.body.dataset.block==='484');await p.click('[data-src=bench]');assert((await p.locator('#linkInfo').textContent()).includes('M60 V8, 3,0 л'));await p.click('#start');await until(()=>state.source==='virtual'&&state.frame?.rpm>600&&!state.frame.start&&!state.frame.cranking);await wait(6000)
+  const v=await p.evaluate(()=>[state.frame.rpm,state.frame.idleTarget,ecuNote.textContent,maps.filter(using).length]);assert(Math.abs(v[0]-v[1])<120&&!v[2].includes('VANOS')&&v[3]>30,v.join());await p.click('[data-page=engine]');assert((await p.locator('#noPage').innerText()).includes('рядной шестёрки'));ok(`the factory 484 program idles the V8 at ${Math.round(v[0])} rpm`);await p.click('[data-page=tune]');await p.click('#stop');await p.waitForFunction(()=>state.source==='none');assert.deepEqual(errors,[])
  }finally{await b.close();srv.kill()}
 })().catch(e=>{console.error('FAIL',e);process.exit(1)})

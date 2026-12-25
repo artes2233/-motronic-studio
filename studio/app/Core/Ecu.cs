@@ -31,7 +31,7 @@ public sealed record Frame(double T, double Rpm, double Tps, double AirGs, doubl
     }
 }
 
-/// <summary>Factory code of 405, 403, 400 or the 413 family on an emulated CPU, driving the M50 model.</summary>
+/// <summary>Factory code of 405, 403, 400, the 413 family or the V8 blocks on an emulated CPU, driving the engine model.</summary>
 public sealed class VirtualEcu : IEcu
 {
     private readonly Process _p;
@@ -48,6 +48,7 @@ public sealed class VirtualEcu : IEcu
         File.WriteAllBytes(rom, image);
         var i = new ProcessStartInfo(worker) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true };
         foreach (var a in new[] { "--rom", rom, "--mask", mask, "--meter", block.Meter.ToString("X4") }) i.ArgumentList.Add(a);
+        if (block.Proto is { Tele: "404" }) i.ArgumentList.Add("--v8");
         _p = Process.Start(i) ?? throw new InvalidOperationException("Виртуальный ЭБУ не запустился.");
     }
 

@@ -146,9 +146,12 @@ def m33(name, dirat, curves, own, twin, extra, order, consts, shift=lambda i: i,
     for n, (addr, bits, title, group, main, scale, note) in enumerate(consts):
         res.append(entry(1001 + n, addr, 1, 1, bits, ONE(), title, group, main, 'sister', scale, note, no='', **({} if main else dict(const=True))))
     if twin is T413:
-        # Changed one at a time on the running engine of the bench (tools/worker12/frame413.inc), on all three programs: exactly this moved, and by as much.
+        # Changed one at a time on the running engine of the bench (tools/worker12/frame196.inc), on all three programs: exactly this moved, and by as much.
         for m in res:
             if m['title'] in SEEN: m['proof'] = 'vm'; m['note'] = (m['note'].replace('единицы не подтверждены', 'единицы оси не подтверждены') + ' ' + SEEN[m['title']]).strip()
+    elif twin is T404:
+        for m in res:
+            if m['title'] == 'Отсечка по оборотам': m['proof'] = 'vm'; m['note'] += ' Стенд с мотором: V8 упирается в это число.'
     rank = {1000: 99, 1001: 50, 1002: 51, **{(i if not m3 else back[i]): j for j, i in enumerate(order)}}
     return sorted(res, key=lambda m: (rank.get(m['id'], 999), m['id']))
 

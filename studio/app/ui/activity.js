@@ -48,7 +48,7 @@ function frameRules(tele,shift){ // table id -> condition
     put([4,14,16,68,104,106,124,174,176,184,190,254],s=>s.start)
     put([58],s=>run(s)&&s.idle);put([62],s=>run(s)&&!s.idle&&!s.wot);put([60,10,134],s=>s.wot);put([130],s=>!s.wot);put([6],s=>run(s)&&!s.wot)
     put([112,108,114],s=>run(s)&&s.side);put([126,118],s=>run(s)&&!s.side&&!s.wot);put([116],s=>run(s)&&!s.side&&s.wot)
-    put([24,138],s=>!s.idle);put([26],s=>s.idle);put([166],s=>run(s)&&!s.over);put([168],s=>s.over);put([252],s=>!s.over)
+    put([24,138],s=>!s.idle);put([26],s=>s.idle);put([166],s=>run(s)&&!s.coast);put([168],s=>s.coast);put([252],s=>!s.coast)
   }else{
     const p=(ids,c)=>put(ids.map(shift),c)
     p([6,16,18,38,40,48,50,52,118,120,122,124,126,128,130,132,134,136,138,174,180,182,184,188,190,192,194,196,202,204,206,208,210,234,236,254],()=>true)

@@ -26,7 +26,7 @@ const total=(d,s)=>d.subarray(s.a,s.b).reduce((x,y)=>x+y,0)&65535,stored=(d,s)=>
     await p.waitForFunction(t=>document.getElementById('passport').innerText.includes(t),k.title);if(shots&&k.id==='413')await p.screenshot({path:shots+'/block_file.png'})
     await p.click('[data-page=tune]');await p.click('#undo');await p.waitForFunction(()=>!fileEdits.textContent)
     // a block without a bench: the switch is off and the pages that need it say why
-    await p.waitForFunction(id=>state.file.block.id===id,k.id);await p.click('[data-page=engine]');const files=await p.evaluate(()=>[document.querySelector('[data-src=bench]').disabled,noPage.hidden,/пока нет стенда/.test(noPage.innerText),engine.hidden]);assert.deepEqual(files,['7951','400','403','413','413_0800','413m3'].includes(k.id)?[false,false,false,true]:[true,false,true,true],k.id);await p.click('[data-page=tune]')
+    await p.waitForFunction(id=>state.file.block.id===id,k.id);await p.click('[data-page=engine]');const files=await p.evaluate(()=>[document.querySelector('[data-src=bench]').disabled,noPage.hidden,/пока нет стенда/.test(noPage.innerText),engine.hidden]);assert.deepEqual(files,['7951','400','403','413','413_0800','413m3','404','404ews','484'].includes(k.id)?[false,false,false,true]:[true,false,true,true],k.id);await p.click('[data-page=tune]')
     console.log('PASS',k.id.padEnd(9),k.title,'-',k.maps.length,'maps, edit, checksum, comparison')
   }
   // a file of another ECU is not compared cell by cell, a moved table is refused, an unknown file too
