@@ -41,6 +41,8 @@ function activeMaps(ram,at=STOCK_AT){
 // The same for the frame programs. Flags of B6: 0 full throttle, 1 closed throttle, 2 cranking, 3 overrun; VANOS is on when bits 2 and 3 of E2 are equal.
 // Found by letting the owner's virtual ECUs run and comparing flags with the tables really read; tests/activity_frame.cjs repeats that.
 // A table without a rule (gearbox, compressor, catalyst heating) is not shown as working or idle: see frameRules.
+/** Table numbers of the 413 in the catalogue of a relative: the late one and the M3 have one table more. */
+const frameShift=id=>/^413(_609|_177)?$/.test(id)?i=>i:i=>i<134?i:i+2
 function frameRules(tele,shift){ // table id -> condition
   const R={},put=(ids,c)=>ids.forEach(i=>R[i]=c),run=s=>!s.start
   if(tele==='404'){
@@ -78,4 +80,4 @@ function activeFrame(ram,rules){
 }
 // Not decidable from RAM: 86 depends on a value that exists only inside one calculation; 5, 6, 67, 68 are read once at power-up.
 const NOT_TRACKED={86:'По данным K-Line не видно, работает ли эта карта сейчас.',5:'Читается один раз при включении зажигания.',6:'Читается один раз при включении зажигания.',67:'Читается один раз при первом обороте стартера.',68:'Читается один раз при включении зажигания.',7:'Работает только с потенциометром CO, в штатной настройке не используется.'}
-if(typeof module!=='undefined')module.exports={siemensRules,activeSiemens,trackMs40,frameRules,activeFrame,trackFrame,TRACK_FRAME,activeMaps,trackRam,TRACK_BLOCKS,NOT_TRACKED}
+if(typeof module!=='undefined')module.exports={frameShift,siemensRules,activeSiemens,trackMs40,frameRules,activeFrame,trackFrame,TRACK_FRAME,activeMaps,trackRam,TRACK_BLOCKS,NOT_TRACKED}

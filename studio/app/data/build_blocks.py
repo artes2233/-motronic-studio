@@ -62,16 +62,35 @@ def m31(name, dirat, curves):
 
 # ---------------------------------------------------------------- 64 KB: 413, 413 M3, 404
 P = ('VANOS выключен', 'VANOS включён')
+PHASE = 'Когда в цикле открывается форсунка, а не сколько она льёт. Число уходит прямо в микросхему форсунок. Одна единица, вероятно, 2,8° коленвала. На количество топлива и на VANOS не влияет.'
+KX = 'Роль прочитана в коде авторами описания для TunerPro (ноябрь 2026).'
 OWN = { # 413 pointer number: title, group, main, proof, scale, note
- 4: ('Топливо на прокрутке стартером', FUEL, 0, 'sister', MUL, ''),
- 8: ('VANOS выключен: время привода, частичный газ', VAN, 0, 'sister', None, ''), 10: ('VANOS включён: время привода, частичный газ', VAN, 0, 'sister', None, ''),
- 12: ('VANOS выключен: время привода, полный газ', VAN, 0, 'sister', None, ''), 14: ('VANOS включён: время привода, полный газ', VAN, 0, 'sister', None, ''),
- 16: ('VANOS: поправка от температуры мотора', VAN, 0, 'sister', None, 'В описании M3.3.1 название стоит под вопросом.'),
+ # 4-16 were called fuel at cranking and "drive time of VANOS" after an older description. On the bench they move only byte 3 of the packet to the injector chip (1464), VANOS and the fuel stay.
+ 4: ('Момент впрыска: при пуске', FUEL, 0, 'vm', None, PHASE),
+ 8: ('Момент впрыска: частичный газ, VANOS выключен', FUEL, 0, 'vm', None, PHASE), 10: ('Момент впрыска: частичный газ, VANOS включён', FUEL, 0, 'vm', None, PHASE),
+ 12: ('Момент впрыска: полный газ, VANOS выключен', FUEL, 0, 'vm', None, PHASE), 14: ('Момент впрыска: полный газ, VANOS включён', FUEL, 0, 'vm', None, PHASE),
+ 16: ('Момент впрыска: поправка от температуры мотора', FUEL, 0, 'vm', None, '128 = без поправки. ' + PHASE),
  24: ('VANOS: включить с нагрузки', VAN, 1, 'sister', base[8]['scale'], 'Нагрузка, выше которой VANOS включается. Меньше число = включится раньше. Последняя точка с большим числом выключает VANOS на высоких оборотах.'),
  26: ('VANOS: выключить ниже нагрузки', VAN, 1, 'sister', base[8]['scale'], 'Держите ниже порога включения, иначе VANOS будет щёлкать туда-сюда.'),
- 28: ('VANOS: добавка к порогу нагрузки от температуры', VAN, 0, 'sister', None, ''),
- 30: ('VANOS: порог дросселя 1', VAN, 0, 'sister', None, ''), 32: ('VANOS: порог дросселя 2', VAN, 0, 'sister', None, ''), 34: ('VANOS: задержка переключения', VAN, 0, 'sister', None, ''),
+ 28: ('VANOS: добавка к порогу нагрузки от температуры', VAN, 0, 'xdf', base[8]['scale'], 'Прибавляется к обоим порогам нагрузки. Большое число на холодном моторе не даёт VANOS включиться. ' + KX),
+ 30: ('VANOS: держать, пока дроссель открыт меньше', VAN, 0, 'vm', S(100/255, '%', 0), 'Включённый VANOS остаётся, пока нагрузка выше порога выключения и дроссель открыт меньше этого числа. Прочитано в коде.'), 32: ('VANOS: включать, только если дроссель открыт меньше', VAN, 0, 'vm', S(100/255, '%', 0), 'Нужны оба условия: нагрузка выше порога включения и дроссель меньше этого числа. На стенде с нулями в таблице VANOS не включился.'),
+ 34: ('VANOS: сколько ждать после переключения', VAN, 0, 'xdf', None, 'Датчика положения нет: столько ЭБУ считает, что вал ещё поворачивается, и работает по картам выключенного VANOS. ' + KX),
+ 102: ('Топливо при ограничении скорости', FUEL, 0, 'xdf', MUL, 'Множитель топлива, пока работает ограничитель скорости. ' + KX),
+ 114: ('Резкое нажатие газа: добавка по оборотам и нагрузке', 'Разгон', 0, 'vm', None, 'Добавка от скорости открытия дросселя, до прихода воздуха. На стенде вдвое большие числа дали на 5% больше топлива через полсекунды после нажатия.'),
+ 172: ('Детонация на полном газу: с какого отскока угла добавлять топливо', KNOCK, 0, 'xdf', None, 'Сравнивается с суммой отскока угла всех шести цилиндров. ' + KX),
  226: ('Клапан ХХ: общий множитель от температуры', IDLE, 0, 'vm', MUL, '128 = без изменений. На виртуальном ЭБУ добавка 20% открыла клапан почти на столько же.'),
+ 254: ('Детонация: когда начинать слушать', KNOCK, 0, 'xdf', None, 'Начало окна после верхней мёртвой точки. ' + KX),
+ 258: ('Детонация: скачок нагрузки, после которого угол убирается заранее', KNOCK, 0, 'xdf', base[8]['scale'], KX),
+ 260: ('Детонация: сколько слушать', KNOCK, 0, 'xdf', None, 'Длина окна. ' + KX),
+ 262: ('Детонация: с какой нагрузки работает контроль', KNOCK, 0, 'xdf', base[8]['scale'], '255 = выключен. ' + KX),
+ 264: ('Детонация: через сколько вспышек возвращать угол', KNOCK, 0, 'xdf', None, 'Больше число = возвращает медленнее. ' + KX),
+ 266: ('Детонация: наибольший отскок угла', KNOCK, 0, 'xdf', S(.75, '°', 1), KX),
+ 268: ('Детонация: на сколько убирать угол за раз', KNOCK, 0, 'xdf', S(.75, '°', 1), KX),
+ 270: ('Детонация: наибольшее усиление, при котором датчик считается исправным', KNOCK, 0, 'xdf', None, KX),
+ **{276 + 2*i: (f'Детонация: порог, цилиндр {c}', KNOCK, 0, 'xdf', None, 'Меньше число = чувствительнее. Цилиндр определён по таблице в коде. ' + KX) for i, c in enumerate((5, 3, 6, 2, 4, 1))},
+ 288: ('Детонация: порог, не используется 1', KNOCK, 0, 'xdf', None, 'Лишняя таблица: цилиндров шесть. ' + KX), 290: ('Детонация: порог, не используется 2', KNOCK, 0, 'xdf', None, 'Лишняя таблица: цилиндров шесть. ' + KX),
+ 296: ('Угол зажигания на ХХ: запасной, по скорости машины', IGN, 0, 'xdf', DEG60, 'Работает вместо обычного угла холостого хода только при ошибке 65. ' + KX),
+ 298: ('Топливо на ХХ: запасное, по скорости машины', FUEL, 0, 'xdf', MUL, 'Работает вместо обычной таблицы холостого хода только при ошибке 65. ' + KX),
 }
 PAIR = {94: (26, 0), 96: (26, 1), 98: (27, 0), 100: (27, 1), 154: (57, 0), 156: (57, 1), 168: (58, 0), 170: (58, 1)}
 DR = {54: ', набор 1', 56: ', набор 2', 58: ', набор 1', 60: ', набор 2', 70: ', механика или P/N', 72: ', АКПП в D', 144: ', механика или P/N', 146: ', АКПП в D',
@@ -84,7 +103,6 @@ T404 = {8: 1, 12: 2, 14: 3, 16: 4, 18: 7, 20: 8, 22: 9, 24: 10, 26: 11, 28: 11, 
         86: 38, 90: 40, 92: 41, 94: 42, 96: 43, 98: 44, 100: 45, 102: 46, 104: 47, 106: 48, 108: 49, 110: 49, 112: 55, 116: 57, 118: 51, 120: 52, 122: 54, 124: 5, 126: 58, 128: 59, 130: 60, 134: 61, 136: 62, 138: 93, 140: 94,
         146: 70, 148: 71, 150: 68, 152: 72, 154: 73, 156: 74, 158: 75, 160: 76, 162: 77, 164: 78, 166: 79, 168: 80, 174: 81, 176: 82, 182: 83, 192: 91, 252: 99}
 OWN404 = {
- 4: OWN[4],
  190: ('Обороты ХХ с кондиционером', IDLE, 1, 'sister', RPM10, ''),
  170: ('Клапан ХХ: третья таблица открытия', IDLE, 0, 'sister', base[79]['scale'], 'В описании для этого блока название стоит под вопросом.'),
  218: ('Детонация: с какой нагрузки слушать датчики', KNOCK, 0, 'sister', base[8]['scale'], ''), 222: ('Детонация: наибольшая задержка угла', KNOCK, 0, 'sister', None, ''),
@@ -96,14 +114,18 @@ MATCH = {FUEL: 'впрыск', 'Пуск и прогрев': 'впрыск', 'Р
 ORDER = [92, 98, 100, 94, 96, 150, 152, 168, 170, 154, 156, 24, 26, 242, 250, 244]
 ORDER404 = [58, 62, 60, 112, 126, 116, 192, 190]
 
-def m33(name, dirat, curves, own, twin, extra, order, consts, shift=lambda i: i, like=None):
-    """like: the list was made for a sister program with the same table numbers; only its shapes are used, not its measured effects."""
+def m33(name, dirat, curves, own, twin, extra, order, consts, shift=lambda i: i, like=None, real=lambda i: i):
+    """like: the list was made for a sister program with the same table numbers; only its shapes are used, not its measured effects.
+    real: the number of the same table in this program, None when it has no such table; then the numbers of the list stay as the names of the tables."""
     d, X, out, byidx = img(name), lst(like or name), [], {}
     m3 = shift(300) != 300
     back = {}
     for x in X:
         k = shift(x['idx']); back[k] = x['idx']
-        at = w(d, dirat + x['idx']); assert like or at == x['addr'], x['idx']; move = at - x['addr']
+        if real(x['idx']) is None: continue
+        at = w(d, dirat + real(x['idx'])); assert like or at == x['addr'], x['idx']; move = at - x['addr']
+        if x['type'] == '?' and d[at:at+2] == b'\x1c\x08': # the last table of the list: an axis of road speed and eight cells, taken for a bare row by the list
+            a, at = steps(d, at); out.append((k, x, at, [a])); continue
         shared = x['type'] in ('row', '?') or str(x['type']).startswith('1D, ось')
         if x['type'] in ('axis', 'общая ось'): byidx[k] = steps(d, at)[0]; continue
         if shared: axes = None
@@ -111,7 +133,7 @@ def m33(name, dirat, curves, own, twin, extra, order, consts, shift=lambda i: i,
             two, axes = x['type'] == '2D', []
             for _ in range(1 + two): a, at = steps(d, at); axes.append(a)
             # the list was made from another calibration of the same program: breakpoints may differ, cells and counts may not
-            assert at == x['data'] + move and [(int(a['var'], 16), len(a['raw'])) for a in axes] == [(q['cell'], len(q['bp'])) for q in (x['x'], x['y']) if isinstance(q, dict)], x['idx']
+            assert at == x['data'] + move and [(int(a['var'], 16), len(a['raw'])) for a in axes] == [(q['cell'], len(q['bp'])) for q in (x['x'], x['y']) if isinstance(q, dict)] or (real(200) != 200 and x['idx'] == 132 and axes[0]['var'] == 'D7' and len(axes[0]['raw']) == 4), x['idx'] # 609 and 177 take this one by coolant
         out.append((k, x, at, axes))
     res = []
     for k, x, at, axes in out:
@@ -136,14 +158,14 @@ def m33(name, dirat, curves, own, twin, extra, order, consts, shift=lambda i: i,
             note = re.sub(r'[^.]*(?:[Нн]а стенде|7951|M52B28)[^.]*\.', '', note).strip()
         else:
             cyl = twin is T413 and 276 <= k <= 290 or twin is T404 and 230 <= k <= 250
-            title = (f"Детонация: пороги датчиков, таблица {k:04X}" if cyl else f"Таблица {x['idx']:04X}: " + ' и '.join(WHAT.get(a['var'], 'ячейка ' + a['var'][1:]) for a in axes))
+            title = (f"Детонация: пороги датчиков, таблица {k:04X}" if cyl else f"Таблица {real(x['idx']):04X}: " + ' и '.join(WHAT.get(a['var'], 'ячейка ' + a['var'][1:]) for a in axes))
             group, main, proof, scale = KNOCK if cyl or twin is T413 and 256 < k < 292 or twin is T404 and 210 < k < 252 else REST, 0, 'none', None
         if scale and scale['unit'] == '°' and scale['b'] == -22.5: scale = DEG60
         if eff:
             hit = MATCH.get(group)
             if proof in ('twin', 'sister') and hit and any(h in eff for h in ((hit,) if isinstance(hit, str) else hit)): proof = 'vm'
             note = (note + ' ' if note else '') + 'Виртуальный ЭБУ, добавка 20% к таблице: ' + eff + '.'
-        res.append(entry(k if not m3 else x['idx'], at, n, m, 8, axes, title, group, main, proof, scale, note, no='%04X' % x['idx']))
+        res.append(entry(k if not m3 else x['idx'], at, n, m, 8, axes, title, group, main, proof, scale, note, no='%04X' % real(x['idx'])))
     res.append(entry(1000, curves, 32, 8, 16, [dict(var='MAF5', raw=[i*8 for i in range(32)]), dict(var='+5', raw=list(range(8)))], 'Характеристика ДМРВ', SENS, 1, 'sister',
         base[100]['scale'], 'Сколько кг воздуха в час соответствует сигналу датчика: число в файле / 4. Меняют целиком при установке другого ДМРВ. Напряжение на оси примерное: 5 В делятся на 256 точек.', no=''))
     for n, (addr, bits, title, group, main, scale, note) in enumerate(consts):
@@ -151,7 +173,7 @@ def m33(name, dirat, curves, own, twin, extra, order, consts, shift=lambda i: i,
     if twin is T413:
         # Changed one at a time on the running engine of the bench (tools/worker12/frame196.inc), on all three programs: exactly this moved, and by as much.
         for m in res:
-            if m['title'] in SEEN: m['proof'] = 'vm'; m['note'] = (m['note'].replace('единицы не подтверждены', 'единицы оси не подтверждены') + ' ' + SEEN[m['title']]).strip()
+            if m['title'] in SEEN and not (real(200) != 200 and m['title'].startswith('Вентиляция бака')): m['proof'] = 'vm'; m['note'] = (m['note'].replace('единицы не подтверждены', 'единицы оси не подтверждены') + ' ' + SEEN[m['title']]).strip()
     elif twin is T404:
         for m in res:
             if m['title'] == 'Отсечка по оборотам': m['proof'] = 'vm'; m['note'] += ' Стенд с мотором: V8 упирается в это число.'
@@ -172,7 +194,8 @@ SEEN = {
     'Отсечка по оборотам': 'Стенд с мотором: на 1000 об/мин ниже, и мотор упирается на 1000 ниже.',
     'Отсечка: обороты в зависимости от скорости': 'Стенд с мотором: на 1000 об/мин ниже, и мотор упирается на 1000 ниже.',
     'Полный газ: через сколько секунд после включения зажигания': '',
-    'Полный газ: с какой температуры мотора': ''}
+    'Полный газ: с какой температуры мотора': '', 'Топливо: общий множитель': '',
+    'Время открытия форсунок': 'ЭБУ передаёт её той же микросхеме форсунок, что и момент впрыска.'}
 def consts(inj, rev, least, mult, more=()):
     c = [(inj, 16, 'Константа форсунок', FUEL, 1, S(1/43478, '×', 3), '1,000 = форсунки 17,16 lb/h. Вместе с ней меняется нагрузка, и угол зажигания уходит: оси нагрузки нужно пересчитать на то же число.')]
     if rev: c.append((rev, 16, 'Отсечка по оборотам', FUEL, 1, S(.25, 'об/мин'), 'Максимальные обороты: выше ЭБУ отключает топливо.'))
@@ -273,18 +296,26 @@ def ranges40(d, v):
     return [dict(a=a, b=e, at=e, hi=False) for a, e in r]
 def hisum(d, a, b): assert sum(d[a:b]) & 0xffff == d[b] << 8 | d[b+1], hex(b); return [dict(a=a, b=b, at=b, hi=True)]
 
-I = {'7951': (root/'firmware/7951/7951.bin').read_bytes()} | {n: img(n) for n in ('400', '403', '413', '413_0800', '413m3', '404', '404ews', '484', 'ms40_0', 'ms40_1')}
+def FACTOR(a, up): return [
+    (a, 8, 'Топливо: общий множитель', FUEL, 0, MUL, 'Умножает весь впрыск во всех режимах, нагрузку и угол не трогает. 1,00 = без изменений. Стенд с мотором: 1,125 дало на 12% больше топлива.'),
+    (up, 16, 'Лямбда: сколько ЭБУ может доучить в плюс', LAM, 0, S(100/32768, '%', 1), 'Предел выученной добавки топлива. ' + KX),
+    (up + 2, 16, 'Лямбда: сколько ЭБУ может доучить в минус', LAM, 0, S(100/32768, '%', 1, -200), 'Предел выученного убавления топлива. ' + KX)]
+# The relatives of the 413: the same tables in the same order. 609 has no table 00C8, 177 also none of the two throttle limits of VANOS.
+R609 = lambda i: None if i == 200 else i - 2 if i > 200 else i
+R177 = lambda i: None if i in (30, 32, 200) else i - 6 if i > 200 else i - 4 if i > 32 else i
+I = {'7951': (root/'firmware/7951/7951.bin').read_bytes()} | {n: img(n) for n in ('400', '403', '413', '413_609', '413_177', '413_0800', '413m3', '404', '404ews', '484', 'ms40_0', 'ms40_1')}
 OWNM3 = {**OWN, 1134: ('Отсечка: обороты в зависимости от скорости', FUEL, 1, 'sister', S(40, 'об/мин'), 'Ось: скорость машины, единицы не подтверждены.')}
 M3IDX = lambda i: i if i < 134 else 1134 if i == 134 else i - 2 # M3 has one table more
 SPEED = lambda a, b: [(a, 8, 'Ограничитель скорости', FUEL, 0, S(1, 'км/ч'), 'Топливо отключается, когда скорость превысит это число плюс запас.'), (b, 8, 'Ограничитель скорости: запас', FUEL, 0, S(1, 'км/ч'), '')]
-def proto(id):
+def proto(id): # 413_609, 413_177: no Zero Cal exists, only the bench
     """How Zero Cal of this program talks and where its RAM copy of the maps is (owner's protocol files)."""
     c3 = lambda ptr, last, win, tele, mode: dict(kind='frame', ptr=ptr, last=last, start=win, end=0x1FFC, tele=tele, mode=mode) # mode: 0 = the engine runs on the chip
     return {'413': c3(0x1940, 0x12A, 0x1A74, '413', 0x18D0), '413m3': c3(0x1942, 0x12C, 0x1A78, '413', 0x18D0), '413_0800': c3(0x197E, 0x12C, 0x1AB4, '413', 0x190C),
+        '413_609': dict(kind='frame', tele='413'), '413_177': dict(kind='frame', tele='413'),
         '404': c3(0x1978, 0x102, 0x1A84, '404', 0x1908), '404ews': c3(0x1A80, 0x102, 0x1B84, '404', 0x1A0C), '484': c3(0x1A80, 0x102, 0x1B84, '404', 0x1A0C),
         'ms40_0': dict(kind='frame', tele='ms40', chunks=[[0xDDFE, 0xECC4, 0x0E00], [0xF29E, 0xF39E, 0x1CC6]]),
         'ms40_1': dict(kind='frame', tele='ms40', chunks=[[0xCDD8, 0xDBB8, 0x0E00]])}.get(id, dict(kind='r'))
-def block(id, title, engine, code, start, end, sums, sign, same, ref, maps, shift=0):
+def block(id, title, engine, code, start, end, sums, sign, same, ref, maps, shift=0, desc=0):
     """same: byte ranges that must equal the reference image, or the tables would be shown at wrong places."""
     d = I[id]; ids = [m['id'] for m in maps]; assert len(ids) == len(set(ids)), id; dirat = same[0][0]
     if id.startswith('ms40'):
@@ -295,7 +326,7 @@ def block(id, title, engine, code, start, end, sums, sign, same, ref, maps, shif
     for m in maps:
         assert start <= m['addr'] and m['addr'] + m['rows']*m['cols']*m['bits']//8 <= end, (id, m['id'])
         assert len(m['axes'][0]['raw']) == m['rows'] and (m['cols'] == 1 or len(m['axes'][1]['raw']) == m['cols']), (id, m['id'])
-    return dict(id=id, title=title, engine=engine, code=code, size=len(d), base=shift, start=start, end=end, sums=sums, sign=sign, same=same, ref=ref, refCode=id != '413_0800', dir=dirat, proto=proto(id), cells=CELL if len(d) == 65536 and not id.startswith('ms40') else {}, maps=maps)
+    return dict(id=id, title=title, engine=engine, code=code, size=len(d), base=shift, start=start, end=end, sums=sums, sign=sign, same=same, ref=ref, refCode=id != '413_0800', dir=dirat, proto=proto(id), cells=CELL if len(d) == 65536 and not id.startswith('ms40') else {}, desc=desc, maps=maps)
 def stock():
     d, out = I['7951'], []
     for i, b in base.items():
@@ -310,11 +341,15 @@ B = [
  block('400', '0 261 200 400', 'M50B20/B25', '1/153 1803', 0x6A00, 0x797C, hisum(I['400'], 0x6A00, 0x797C), signs(I['400'], (0x78B2, 2)), [(0x78B2, 196)], 'Заводская M50B25, 1735452', m31('400', 0x78B2, 0), 0x8000),
  block('403', '0 261 200 403 и ранний 405', 'M50B20/B25', '1/153 1902 и 1903', 0x6A00, 0x7980, hisum(I['403'], 0x6A00, 0x7980), signs(I['403'], (0x78B6, 2)), [(0x78B6, 196)], 'Заводская M50B25, 1735846', m31('403', 0x78B6, 0), 0x8000),
  block('413', '0 261 200 413', 'M50TU B25 с VANOS', '1/163 0701', 0xD002, 0xE7B0, hisum(I['413'], 0xD002, 0xE7B0), signs(I['413'], (0xFE14, 8)), [(0xE67E, 0x12C)], 'M50TU с отсечкой 6500',
-       m33('413', 0xE67E, 0xD290, OWN, T413, DR, ORDER, consts(0xD030, 0xD032, 0xD036, 0xD038, SPEED(0xD094, 0xD095) + LATE(0xD03A, 0xD0BE)))),
+       m33('413', 0xE67E, 0xD290, OWN, T413, DR, ORDER, consts(0xD030, 0xD032, 0xD036, 0xD038, SPEED(0xD094, 0xD095) + LATE(0xD03A, 0xD0BE) + FACTOR(0xD06A, 0xD03E))), desc=0xFE14),
+ block('413_609', '0 261 200 413, ранний', 'M50TU B25 с VANOS, 1992–1993', '1267357609', 0xE002, 0xF7A6, hisum(I['413_609'], 0xE002, 0xF7A6), signs(I['413_609'], (0xFE14, 8)), [(0xF676, 0x12A)], 'Заводская 325i, 1703534',
+       m33('413_609', 0xF676, 0xE294, OWN, T413, DR, ORDER, consts(0xE032, 0xE034, 0xE038, 0xE03A, SPEED(0xE098, 0xE099) + LATE(0xE03C, 0xE0C2) + FACTOR(0xE06C, 0xE040)), like='413', real=R609), desc=0xFE14),
+ block('413_177', '0 261 200 413, самый ранний', 'M50TU B25 с VANOS, 1992', '1267357177', 0xE002, 0xF77C, hisum(I['413_177'], 0xE002, 0xF77C), signs(I['413_177'], (0xFE14, 8)), [(0xF650, 0x126)], 'Заводская 525i, 1992',
+       m33('413_177', 0xF650, 0xE292, OWN, T413, DR, ORDER, consts(0xE032, 0xE034, 0xE038, 0xE03A, SPEED(0xE098, 0xE099) + LATE(0xE03C, 0xE0C2) + FACTOR(0xE06C, 0xE040)), like='413', real=R177), desc=0xFE14),
  block('413_0800', '0 261 200 413, поздний', 'M50TU B25 и S50B30 США', '1/163 0800', 0xD002, 0xE7C2, hisum(I['413_0800'], 0xD002, 0xE7C2), signs(I['413_0800'], (0xFE04, 8), (0xFFBE, 12)), [(0xE68E, 0x12E)], 'Заводская M50B25TU, 1427275',
-       m33('413_0800', 0xE68E, 0xD292, OWNM3, T413, DR, ORDER + [1134], consts(0xD030, 0, 0xD034, 0xD036, LATE(0xD038, 0xD0BC)), M3IDX, like='413m3')),
+       m33('413_0800', 0xE68E, 0xD292, OWNM3, T413, DR, ORDER + [1134], consts(0xD030, 0, 0xD034, 0xD036, LATE(0xD038, 0xD0BC) + FACTOR(0xD068, 0xD03C)), M3IDX, like='413m3'), desc=0xFE04),
  block('413m3', '0 261 203 506', 'M3 S50B30 США, строкеры', '4/607 0200', 0xD002, 0xE7BE, hisum(I['413m3'], 0xD002, 0xE7BE), signs(I['413m3'], (0xFE14, 8)), [(0xE68A, 0x12E)], 'Заводская M3, 506',
-       m33('413m3', 0xE68A, 0xD28E, OWNM3, T413, DR, ORDER + [1134], consts(0xD030, 0, 0xD034, 0xD036, LATE(0xD038, 0xD0BC)), M3IDX)),
+       m33('413m3', 0xE68A, 0xD28E, OWNM3, T413, DR, ORDER + [1134], consts(0xD030, 0, 0xD034, 0xD036, LATE(0xD038, 0xD0BC) + FACTOR(0xD068, 0xD03C)), M3IDX), desc=0xFE14),
  block('404', '0 261 200 404', 'M60B40, механика', '1/158 2401', 0xC000, 0xD148, hisum(I['404'], 0xC000, 0xD148), signs(I['404'], (0xFE14, 8)), [(0xD03E, 0x104)], 'Ваша M60B40 MT, отсечка 6948',
        m33('404', 0xD03E, 0xC2A8, OWN404, T404, DR404, ORDER404, consts(0xC032, 0xC034, 0xC038, 0xC03A))),
  block('404ews', '0 261 200 404 с EWS', 'M60B30, автомат', '1/158 2903', 0xDC00, 0xED60, hisum(I['404ews'], 0xDC00, 0xED60), signs(I['404ews'], (0xFDAE, 8), (0xFFBB, 12)), [(0xEC5C, 0x104)], 'M60B30 AT 1429304',

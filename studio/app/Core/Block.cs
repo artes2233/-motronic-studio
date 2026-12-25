@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace MotronicApp;
 
@@ -34,6 +35,12 @@ public sealed class Block
     /// <summary>Directory of tables in the image: the word at DirAt + number is the address of the table.</summary>
     public int DirAt { get; private init; }
     public IEnumerable<(int At, int Len)> Fixed => _same;
+    /// <summary>Where the five words stand that name the parts of the calibration; 0: this program has no such record or it was never studied.</summary>
+    public int Record { get; private init; }
+    /// <summary>Tables a dealer's update of BMW moved into the spare part of the chip; the ECU works from there. Empty on a plain chip.</summary>
+    public int[] Moved { get; private init; } = Array.Empty<int>();
+    /// <summary>Length of the calibration before that update: projects made before the app knew about updates have this one.</summary>
+    public int PlainSize { get; private init; }
     private (int At, byte[] Bytes)[] _sign = Array.Empty<(int, byte[])>();
     private (int At, int Len)[] _same = Array.Empty<(int, int)>();
     private (string Name, int At, int Len)[] _axes = Array.Empty<(string, int, int)>(); // step-coded axes
@@ -64,7 +71,7 @@ public sealed class Block
                 Maps = b.GetProperty("maps").EnumerateArray().Select(m => (I(m, "id"), I(m, "addr"))).ToArray(),
                 _sign = b.GetProperty("sign").EnumerateArray().Select(s => (I(s, "at"), Convert.FromHexString(s.GetProperty("hex").GetString()!))).ToArray(),
                 _same = b.GetProperty("same").EnumerateArray().Select(s => (s[0].GetInt32(), s[1].GetInt32())).ToArray(),
-                Proto = Pr(b.GetProperty("proto")), DirAt = I(b, "dir"),
+                Proto = Pr(b.GetProperty("proto")), DirAt = I(b, "dir"), Record = I(b, "desc"), PlainSize = I(b, "end") - I(b, "start"),
                 _axes = b.GetProperty("maps").EnumerateArray().SelectMany(m => m.GetProperty("axes").EnumerateArray().Where(a => a.TryGetProperty("at", out _) && !a.TryGetProperty("enc", out _))
                     .Select(a => (m.GetProperty("title").GetString()!, I(a, "at"), a.GetProperty("raw").GetArrayLength()))).ToArray()
             };
@@ -106,9 +113,70 @@ public sealed class Block
             if (half != null) { file = half; b = All.FirstOrDefault(x => x.Known(half)); }
         }
         if (file.Length is not (32768 or 65536)) throw new InvalidOperationException("Нужен файл прошивки 32 или 64 КБ.");
-        if (b == null) throw new InvalidOperationException("Эту прошивку программа пока не знает. Поддерживаются Bosch 400, 403, 404, 405, 413, 484, 506 и Siemens MS40.0, MS40.1.");
-        b.Check(file);
+        if (b == null) throw new InvalidOperationException("Эту прошивку программа пока не знает. Поддерживаются Bosch 400, 403, 404, 405, 413 (программы 177, 609, 623, 715), 484, 506 и Siemens MS40.0, MS40.1.");
+        b = b.Current(file); b.Check(file);
         return (b, file);
+    }
+
+    private static readonly Dictionary<string, Block> Updated = new();
+    /// <summary>
+    /// A dealer could add an update of BMW to the chip through the diagnostic plug: new constants, new copies of some tables, a new list of tables and a new record of these places,
+    /// all written into blank bytes. The program looks for the lowest record that has a blank line of 16 bytes under it, and works only from what it names. The old tables stay in the
+    /// file, but nobody reads them. Here the block gets the addresses the ECU really uses.
+    /// </summary>
+    private Block Current(byte[] f)
+    {
+        if (Record == 0) return this;
+        int at = Record; for (int i = 0; i < 9 && f.AsSpan(at - 16, 16).IndexOfAnyExcept((byte)0xFF) >= 0; i++) at -= 16;
+        if (at == Record) return this;
+        int[] Words(byte[] d, int a) => Enumerable.Range(0, 5).Select(i => d[a + 2 * i] << 8 | d[a + 2 * i + 1]).ToArray();
+        int L(byte[] d, int a) => d[a] | d[a + 1] << 8;
+        int[] was = Words(f, Record), now = Words(f, at); string key = Id + string.Join(",", now) + Convert.ToHexString(f, now[3], Math.Min(400, f.Length - now[3]));
+        lock (Updated)
+        {
+            if (Updated.TryGetValue(key, out var known)) return known;
+            int count = Enumerable.Range(1, 200).TakeWhile(i => L(Ref, DirAt + 2 * i) is var x && x > was[2] && x < DirAt).Count();
+            if (was[0] != Start || was[3] != DirAt || now[4] <= was[4] || now[4] > at || now[3] <= was[4] || now[3] + 2 * count > now[4] || now[0] < Start || now[1] < Start || now[2] < Start)
+                throw new InvalidOperationException("В чипе есть запись заводского обновления, но она испорчена: непонятно, с какими картами работает ЭБУ. Файл не открыт.");
+            var t = Enumerable.Range(1, count).Select(i => (Old: L(Ref, DirAt + 2 * i), New: L(f, now[3] + 2 * i))).OrderBy(x => x.Old).ToArray();
+            if (t.Any(x => x.New < Start || x.New >= now[4])) throw new InvalidOperationException("В записи заводского обновления неверный адрес таблицы. Файл не открыт.");
+            // constants, the block after them, the air meter curve and every table move as a whole
+            int To(int a) => a >= t[0].Old ? a - t.Last(x => x.Old <= a).Old + t.Last(x => x.Old <= a).New : a >= was[2] ? a - was[2] + now[2] : a >= was[1] ? a - was[1] + now[1] : a - was[0] + now[0];
+            var r = (byte[])Ref.Clone();
+            for (int a = Start; a < DirAt; a++) r[To(a)] = Ref[a];
+            f.AsSpan(now[3], now[4] - 2 - now[3]).CopyTo(r.AsSpan(now[3])); f.AsSpan(at, Record - at).CopyTo(r.AsSpan(at));
+            var sums = Sums.Append(new Sum(Start, now[4] - 2, now[4] - 2, Sums[0].Hi)).ToArray();
+            var j = JsonNode.Parse(Json)!.AsObject();
+            foreach (var m in j["maps"]!.AsArray())
+            {
+                foreach (var a in m!["axes"]!.AsArray()) if (a!["at"] is { } p) a["at"] = To((int)p);
+                m["addr"] = To((int)m["addr"]!);
+            }
+            var maps = j["maps"]!.AsArray().Select(m => ((int)m!["id"]!, (int)m["addr"]!)).ToArray();
+            var moved = maps.Zip(Maps).Where(x => x.First.Item1 < 1000 && x.First.Item2 != x.Second.Addr).Select(x => x.First.Item1).ToArray();
+            j["end"] = now[4] - 2; j["dir"] = now[3]; j["moved"] = JsonSerializer.SerializeToNode(moved); j["sums"] = JsonSerializer.SerializeToNode(sums.Select(s => new { a = s.A, b = s.B, at = s.At, hi = s.Hi }));
+            return Updated[key] = new Block
+            {
+                Id = Id, Title = Title, Engine = Engine, Code = Code, RefTitle = RefTitle, RefCode = RefCode, Size = Size, Start = Start, End = now[4] - 2, Sums = sums, Ref = r, Proto = Proto, DirAt = now[3], Record = Record,
+                Moved = moved, PlainSize = PlainSize, Maps = maps, Json = System.Text.Encoding.UTF8.GetBytes(j.ToJsonString()), _sign = _sign,
+                _same = _same.Where(s => s.At != DirAt).Select(s => (To(s.At), s.Len)).ToArray(), _axes = _axes.Select(a => (a.Name, To(a.At), a.Len)).ToArray()
+            };
+        }
+    }
+
+    /// <summary>The calibration of another file laid out as in <paramref name="to"/>: one of the two chips may carry an update, the tables are the same.</summary>
+    public byte[] As(Block to, byte[] f)
+    {
+        if (this == to) return f[Start..End];
+        using var d = JsonDocument.Parse(Json); using var e = JsonDocument.Parse(to.Json); var o = (byte[])to.Ref.Clone();
+        foreach (var (a, b) in d.RootElement.GetProperty("maps").EnumerateArray().Zip(e.RootElement.GetProperty("maps").EnumerateArray()))
+        {
+            int I(JsonElement x, string k) => x.GetProperty(k).GetInt32();
+            Array.Copy(f, I(a, "addr"), o, I(b, "addr"), I(a, "rows") * I(a, "cols") * I(a, "bits") / 8);
+            foreach (var (p, q) in a.GetProperty("axes").EnumerateArray().Zip(b.GetProperty("axes").EnumerateArray()))
+                if (p.TryGetProperty("at", out var from)) Array.Copy(f, from.GetInt32() - 2, o, q.GetProperty("at").GetInt32() - 2, p.GetProperty("raw").GetArrayLength() + 2);
+        }
+        return o[to.Start..to.End];
     }
 
     private void Check(byte[] f)

@@ -760,7 +760,7 @@ int main(int argc, char** argv) {
         else if (a == "--meter" && i + 1 < argc) meter = static_cast<unsigned>(strtoul(argv[++i], nullptr, 16)) & 0xFFFE;
     }
 
-    if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 65536) return ms40 ? f40::run(rom_path) : v8 ? f404::run(rom_path, meter, 0xC000, 0xEE00) : f413::run(rom_path, meter, 0xD000, 0xE800); // the 80C196KB programs
+    if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 65536) return ms40 ? f40::run(rom_path) : v8 ? f404::run(rom_path, meter, 0xC000, 0xEE00) : f413::run(rom_path, meter, 0xD000, 0xFE00); // the 80C196KB programs
 
     CoupledOwner owner;
     owner.init(rom_path, mask_path);

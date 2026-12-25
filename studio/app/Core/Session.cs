@@ -50,7 +50,7 @@ public sealed class Session : IDisposable
         lock (_gate)
             return new
             {
-                block = _fw.Block.Id, start = _fw.Block.Start, revision = _fw.Revision, name = _projects.Cur?.Name ?? _fw.Name,
+                block = _fw.Block.Id, layout = _fw.Block.DirAt, start = _fw.Block.Start, revision = _fw.Revision, name = _projects.Cur?.Name ?? _fw.Name,
                 data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal())
             };
     }
@@ -61,8 +61,9 @@ public sealed class Session : IDisposable
     {
         var (k, d) = Block.Detect(file);
         lock (_gate)
-            if (k != _fw.Block) throw new InvalidOperationException($"Это {k.Title}, а открыт {_fw.Block.Title}. У них разные карты, сравнивать их ячейка к ячейке нельзя.");
-        return new { name, data = Convert.ToHexString(d[k.Start..k.End]), passport = Firmware.Passport(k, d) };
+            if (k.Id != _fw.Block.Id) throw new InvalidOperationException($"Это {k.Title}, а открыт {_fw.Block.Title}. У них разные карты, сравнивать их ячейка к ячейке нельзя.");
+        Block mine; lock (_gate) mine = _fw.Block;
+        return new { name, data = Convert.ToHexString(k.As(mine, d)), passport = Firmware.Passport(k, d) };
     }
     public byte[] Catalog() { lock (_gate) return _fw.Block.Json; }
 

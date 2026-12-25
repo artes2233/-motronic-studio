@@ -65,7 +65,7 @@ public sealed class Firmware
     public void Load(byte[] file, string name, byte[]? cal = null)
     {
         var (k, d) = Block.Detect(file); file = d;
-        if (cal != null && cal.Length != k.End - k.Start) throw new InvalidOperationException("Проект не подходит к своей прошивке: размер карт другой.");
+        if (cal != null && cal.Length != k.End - k.Start && !(k.Moved.Length > 0 && cal.Length == k.PlainSize)) throw new InvalidOperationException("Проект не подходит к своей прошивке: размер карт другой.");
         Block = k;
         _data = (byte[])file.Clone(); cal?.CopyTo(_data, k.Start);
         _original = (byte[])file.Clone();
@@ -130,7 +130,7 @@ public sealed class Firmware
                 if (m.Success) (hw, sw, bmw) = (Flip(m.Groups[1].Value), Flip(m.Groups[2].Value), Flip(m.Groups[3].Value));
             }
             else (hw, sw, bmw) = (m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value);
-            if (k.Id is "413" or "413m3") vin = Vin(0xFEBE);
+            if (k.Id is "413" or "413m3" or "413_609" or "413_177") vin = Vin(0xFEBE);
         }
         int co = 0x7EB9; if (m31) while (co > 0x7E88 && d[co] == 0xFF) co--; // the firmware also takes the last programmed cell
         var bad = k.Sums.Where(s => Block.Total(d, s) != Block.Stored(d, s)).ToArray(); var one = bad.FirstOrDefault() ?? k.Sums[0];
@@ -140,7 +140,7 @@ public sealed class Firmware
             zb = m31 ? Num(0x7ED5) : "", typ = m31 ? Num(0x7ED1) : "", swNr = m31 ? Num(0x7ECB) : "",
             co = !m31 || d[co] == 0xFF ? (int?)null : d[co] - 128, dealer = m31 ? d[0x7DE2] << 8 | d[0x7DE3] : 0,
             am = k.Id != "7951" || d.Skip(0x7996).Take(5).All(x => x == 0xFF) ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
-            sums = k.Sums.Length, sumsBad = bad.Length, sumStored = Block.Stored(d, one).ToString("X4"), sumReal = Block.Total(d, one).ToString("X4"),
+            update = k.Moved.Length, sums = k.Sums.Length, sumsBad = bad.Length, sumStored = Block.Stored(d, one).ToString("X4"), sumReal = Block.Total(d, one).ToString("X4"),
             zc = ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
             code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : (int?)null // Zero Cal itself is named above, not counted as a foreign change
         };
