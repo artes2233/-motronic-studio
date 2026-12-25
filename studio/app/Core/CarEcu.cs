@@ -23,9 +23,9 @@ public sealed class CarEcu : IDisposable
     private byte _permit; private int _orders; // used by the K-Line thread only
     private readonly System.Collections.Concurrent.ConcurrentQueue<(int Id, int A, int N, TaskCompletionSource<string> Done)> _jobs = new();
     private double _cleanFrom, _faultsRead = double.NegativeInfinity, _clicked = double.NegativeInfinity; private int _cleanFrames;
-    private readonly string _trustFile; private bool _trusted, _bye;
+    private readonly string _trustFile; private bool _trusted; private double _testUntil; // a valve or the heater is being switched by the ECU, up to this moment
     /// <summary>A minute of reading without a single lost answer, with this very ECU. Until then nothing but questions leaves the program.</summary>
-    public const double CleanSeconds = 60;
+    public const double CleanSeconds = 60, TestSeconds = 60;
     private volatile bool _stop, _wantCal;
     private string _stage = "enter", _text = "Включаю онлайн…", _error = "";
     private double _progress, _readSeconds, _onlineAt, _longestGap, _lastFrame;
@@ -121,7 +121,7 @@ public sealed class CarEcu : IDisposable
         bool once = false;
         while (!_stop)
         {
-            Say("enter", _bye ? "Проверка остановлена, открываю связь заново." : once ? "ЭБУ замолчал. Бужу снова: отпустите педаль, связь начинается ниже 2000 об/мин." : "Бужу заводскую диагностику, это несколько секунд. Обороты должны быть ниже 2000.");
+            Say("enter", once ? "ЭБУ замолчал. Бужу снова: отпустите педаль, связь начинается ниже 2000 об/мин." : "Бужу заводскую диагностику, это несколько секунд. Обороты должны быть ниже 2000.");
             for (int tries = 1; ; tries++)
             {
                 try { k.Enter(Wait); break; }
@@ -133,7 +133,7 @@ public sealed class CarEcu : IDisposable
                 }
             }
             if (!once) _onlineAt = _clock.Elapsed.TotalSeconds;
-            _bye = false; once = true; _lastFrame = _cleanFrom = _clock.Elapsed.TotalSeconds; _cleanFrames = 0; _trusted = Known(); Say("live", "На связи по заводской диагностике, карты только читаются", 1);
+            _testUntil = 0; once = true; _lastFrame = _cleanFrom = _clock.Elapsed.TotalSeconds; _cleanFrames = 0; _trusted = Known(); Say("live", "На связи по заводской диагностике, карты только читаются", 1);
             for (int lost = k.Lost; !_stop && k.Lost == lost && k.Awake;)
             {
                 if (_wantCal && _window == null)
@@ -143,6 +143,12 @@ public sealed class CarEcu : IDisposable
                     _wantCal = false; _lastFrame = _clock.Elapsed.TotalSeconds; Say("live", "На связи по заводской диагностике, карты только читаются", 1);
                 }
                 if (_jobs.TryDequeue(out var j)) { Do(k, j); continue; }
+                if (_testUntil > 0)
+                {
+                    // The program of the ECU drops the test at the first question, so while it runs there are only acknowledges and no live data.
+                    if (_clock.Elapsed.TotalSeconds < _testUntil) { k.Idle(); _lastFrame = _clock.Elapsed.TotalSeconds; Until(.05); continue; }
+                    _testUntil = 0; Say("live", "На связи по заводской диагностике, карты только читаются", 1);
+                }
                 int seen = k.Updates; k.Tick(0, Array.Empty<byte>()); if (k.Updates == seen) continue;
                 double now = _clock.Elapsed.TotalSeconds; var f = Decode(k.Snapshot(now), now) with { Adc = new[] { k.Maf } };
                 lock (_gate) { _frames++; _longestGap = Math.Max(_longestGap, now - _lastFrame); _lastFrame = now; _last = f; if (f.Rpm > 0) { _rpmMin = Math.Min(_rpmMin, f.EcuRpm); _rpmMax = Math.Max(_rpmMax, f.EcuRpm); } }
@@ -150,7 +156,7 @@ public sealed class CarEcu : IDisposable
                 if (!_trusted && ++_cleanFrames >= 30 && now - _cleanFrom >= CleanSeconds) Trust();
             }
             while (_jobs.TryDequeue(out var j)) j.Done.TrySetException(new InvalidOperationException("Связь оборвалась, бужу ЭБУ снова."));
-            if (!_stop) { lock (_gate) { if (!_bye) _breaks++; _last = null; } Until(1.5); }
+            if (!_stop) { lock (_gate) { _breaks++; _last = null; } Until(1.5); }
         }
     }
     private void Until(double seconds) { for (double end = _clock.Elapsed.TotalSeconds + seconds; !_stop && _clock.Elapsed.TotalSeconds < end;) Thread.Sleep(20); }
@@ -168,7 +174,8 @@ public sealed class CarEcu : IDisposable
         try
         {
             double now = _clock.Elapsed.TotalSeconds;
-            if (j.Id == 33) { k.Bye(); _bye = true; j.Done.SetResult("status=OK"); return; } // the ECU drops every test when the session ends; the loop wakes it again
+            if (_testUntil > 0) _testUntil = double.Epsilon; // any other order ends the test
+            if (j.Id == 33) { j.Done.SetResult("status=OK"); return; } // the next question does it
             if (j.Id is 8 or >= 9 and <= 17 or 31)
             {
                 if (!_trusted) throw new InvalidOperationException($"Сначала прогон только на чтение: {CleanSeconds:0} секунд связи без единой потери. Осталось {Math.Max(1, CleanSeconds - (now - _cleanFrom)):0} с.");
@@ -179,6 +186,7 @@ public sealed class CarEcu : IDisposable
                 _permit = (byte)(j.Id == 8 ? 5 : j.Id == 31 ? 0x22 : 4);
             }
             string r = k.Job(j.Id, j.A, j.N); if (j.Id == 7) _faultsRead = _clock.Elapsed.TotalSeconds;
+            if (j.Id is >= 15 and <= 17 && r.StartsWith("status=ACK")) { _testUntil = _clock.Elapsed.TotalSeconds + TestSeconds; Say("live", "Идёт проверка узла, живых данных пока нет. Через минуту она остановится сама", 1); }
             j.Done.SetResult(r);
         }
         catch (IOException e) { j.Done.SetException(new InvalidOperationException(e.Message)); }

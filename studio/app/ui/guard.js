@@ -30,7 +30,7 @@ function check(){
   const bad=found.filter(x=>x.stop).map(x=>x.m.id).join();if(bad&&bad!==stops&&stops!==null)toast('Осторожно. '+found[0].m.title+': '+found[0].text);stops=bad
   $('risk').hidden=!found.length;$('risk').textContent='⚠ '+found.length;$('risk').classList.toggle('stop',!!bad);$('risk').title='Что может навредить мотору';paint()
 }
-function paint(){if(!map)return;for(const td of $('grid').querySelectorAll('td')){const k=byCell.get(map.id+':'+V.idx(+td.dataset.r,+td.dataset.c));td.classList.toggle('risk1',k===1);td.classList.toggle('risk2',k===2)}}
+function paint(){panes.forEach((p,n)=>inPane(n,()=>{if(map)for(const td of p.grid.querySelectorAll('td')){const k=byCell.get(map.id+':'+V.idx(+td.dataset.r,+td.dataset.c));td.classList.toggle('risk1',k===1);td.classList.toggle('risk2',k===2)}}))}
 const cards=()=>found.map(x=>el('div',{className:'riskCard'+(x.stop?' stop':'')},el('button',{className:'link',textContent:x.m.title,onclick:()=>{$('riskBox').close();look(x)}}),el('p',{textContent:x.text})))
 function look(x){pick(x.m);go('tune');for(let r=0;r<V.R;r++)for(let c=0;c<V.C;c++)if(V.idx(r,c)===x.i)sel={r0:r,c0:c,r1:r,c1:c};paintSel();$('gridWrap').focus()}
 function dialog(save){

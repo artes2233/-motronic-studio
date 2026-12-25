@@ -44,7 +44,7 @@ fileShown=()=>{if(other&&other.block!==block.id){other=null;$('cmpWith').querySe
 function compareWith(r,name,label){other={name,block:block.id,cal:bytes(r.data),passport:r.passport||{}};let o=$('cmpWith').querySelector('[value=other]');if(!o)$('cmpWith').append(o=el('option',{value:'other'}));o.textContent=label;$('cmpWith').value='other';compared()}
 window.compareWith=(...a)=>{compareWith(...a);$('cmpSum').scrollIntoView({block:'nearest'})}
 base=()=>{const[n,c]=target();return[{orig:'открытым файлом',stock:'образцом'}[$('cmpWith').value]||$('cmpWith').selectedOptions[0].textContent,c&&c.length===cal.length?c:null]}
-$('cmpShow').onclick=()=>{const{rows}=compare(cal,target()[1]);const m=rows.find(r=>r.m===map)?.m||rows.find(r=>cells(r.m)>1)?.m||rows[0]?.m;$('diff').checked=true;$('diff').onchange({target:$('diff')});if(m)pick(m);go('tune')}
+$('cmpShow').onclick=()=>{const{rows}=compare(cal,target()[1]);const m=rows.find(r=>r.m===mainMap())?.m||rows.find(r=>cells(r.m)>1)?.m||rows[0]?.m;$('diff').checked=true;$('diff').onchange({target:$('diff')});if(m)pick(m);go('tune')}
 compareCar=async()=>{const r=await api('car/cal');go('file');compareWith(r,'ЭБУ в машине','ЭБУ в машине')}
 $('zcGo').onclick=act(async()=>{await api('zerocal?baud='+$('zcBaud').value);guard(()=>save(+$('zcBaud').value))})
 $('cmpWith').onchange=compared;$('cmpOpen').onclick=()=>$('cmpFile').click()

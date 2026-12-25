@@ -30,7 +30,7 @@ function render(){
       if(j){const s=el('div',{className:'split h',title:'Потяните, чтобы изменить высоту'});s.onpointerdown=e=>height(e,i,j);d.append(s)}
       const x=MOD[m[0]];x.style.flex=m[1]>0?`${m[1]} 1 0`:NAT.has(m[0])?'0 0 auto':'1 1 0';d.append(x)})
     out.push(d)})
-  desk.replaceChildren(...out);document.body.classList.toggle('editing',edit);menu();save();if(map){surface();second()}
+  desk.replaceChildren(...out);document.body.classList.toggle('editing',edit);menu();save();if(!shown('second'))toPane(0);if(map){surface();second()}
 }
 function drag(e,move){e.preventDefault();const t=e.target;t.setPointerCapture(e.pointerId);t.classList.add('on');t.onpointermove=move;t.onpointerup=t.onpointercancel=()=>{t.onpointermove=t.onpointerup=t.onpointercancel=null;t.classList.remove('on');save();if(map)surface()}}
 function width(e,i){const l=cols(),left=!flexible(l[i-1]),k=l[left?i-1:i],d=desk.querySelector(`[data-col="${left?i-1:i}"]`),x0=e.clientX,w0=d.offsetWidth;drag(e,ev=>{k.w=Math.round(Math.max(170,Math.min(innerWidth*.34,w0+(ev.clientX-x0)*(left?1:-1))));d.style.flexBasis=k.w+'px';if(map)surface()})}
@@ -41,7 +41,7 @@ function height(e,i,j){
 
 // ---- moving modules: by the header with the mouse, or with the arrow keys
 const find=id=>{const l=cols();for(let i=0;i<l.length;i++){const j=l[i].m.findIndex(m=>m[0]===id);if(j>=0)return[i,j]}return null}
-function toggle(id){const at=find(id),l=cols();if(at){if(id==='editor')return;l[at[0]].m.splice(at[1],1)}else{const e=l.findIndex(flexible),wide=id==='chart'||id==='second';if(wide)l[e].m.push([id,1]),l[e].m.find(m=>m[0]==='editor')[1]||=2;else if(id==='maps')l.unshift(c(240,'maps'));else if(e<l.length-1)l[l.length-1].m.push([id,NAT.has(id)?0:1]);else l.push(c(286,[id,NAT.has(id)?0:1]))}render()}
+function toggle(id){const at=find(id),l=cols();if(at){if(id==='editor')return;l[at[0]].m.splice(at[1],1)}else{const e=l.findIndex(flexible),wide=id==='chart'||id==='second';if(wide){const w=l[e].m.find(m=>m[0]==='editor');w[1]=Math.max(w[1],1.7);l[e].m.push([id,1])}else if(id==='maps')l.unshift(c(240,'maps'));else if(e<l.length-1)l[l.length-1].m.push([id,NAT.has(id)?0:1]);else l.push(c(286,[id,NAT.has(id)?0:1]))}render()}
 function place(id,to,where){ // where: before, after (same column), left, right (a new column)
   if(id===to)return;const l=cols(),[i,j]=find(id),m=l[i].m.splice(j,1)[0];m[1]=NAT.has(id)?0:1;const[a,b]=find(to)
   if(where==='before'||where==='after')l[a].m.splice(b+(where==='after'),0,m);else l.splice(a+(where==='right'),0,{w:280,m:[m]})
@@ -80,23 +80,24 @@ $('editDone').onclick=()=>{edit=false;render()}
 addEventListener('keydown',e=>{if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&/^Digit[1-9]$/.test(e.code)){const v=all()[+e.code[5]-1];if(v){e.preventDefault();use(v.id)}}})
 
 // ---- module: a second map next to the main one
-let two=null,twoBlock=''
+let twoBlock=''
+const two=()=>pane===1?map:panes[1].map
+panes.push({grid:$('secondGrid'),wrap:$('secondWrap'),map:null,V:null,sel:{r0:0,c0:0,r1:0,c1:0}});wire(1)
 /** Never the same map twice: the second one gives way to the map that was open before, or to the other main group. */
-function apart(){if(two!==map||!map)return;const s=$('secondMap'),ok=m=>m&&m!==map&&[...s.options].some(o=>o.value===String(m.id));s.value=[maps.find(m=>m.id===past[past.length-1]),maps.find(m=>m.main&&m.group!==map.group&&m.cols>1),maps.find(m=>m!==map&&m.cols>1)].find(ok).id;s.onchange()}
+function apart(){const now=mainMap();if(two()!==now||!now)return;const s=$('secondMap'),ok=m=>m&&m!==now&&[...s.options].some(o=>o.value===String(m.id));s.value=[maps.find(m=>m.id===past[past.length-1]),maps.find(m=>m.main&&m.group!==now.group&&m.cols>1),maps.find(m=>m!==now&&m.cols>1)].find(ok).id;s.onchange()}
 function second(){
   if(!shown('second')||!maps.length)return;const s=$('secondMap')
   if(twoBlock!==block.id){twoBlock=block.id;s.replaceChildren(...maps.filter(m=>m.rows*m.cols>1).sort((a,b)=>b.main-a.main).map(m=>el('option',{value:m.id,textContent:m.title})));const w=store.get('second-'+block.id,'');s.value=w;if(!s.value)s.value=(maps.find(m=>m.main&&m.group==='Зажигание'&&m.cols>1)||maps[0]).id}
-  two=maps.find(m=>String(m.id)===s.value);if(!two)return
-  const v=view(two);let lo=1/0,hi=-1/0;for(let i=0;i<cells(two);i++){const x=rd(cal,two,i);lo=Math.min(lo,x);hi=Math.max(hi,x)}
-  const head=el('tr',{},el('th',{textContent:v.row?shortUnit(v.row):''})),body=el('tbody');for(let k=0;k<v.C;k++)head.append(el('th',{textContent:ax(v.col).f(v.col.raw[k])}))
-  for(let r=0;r<v.R;r++){const tr=el('tr',{},el('th',{textContent:v.row?ax(v.row).f(v.rowRaw(r)):''}));for(let k=0;k<v.C;k++){const i=v.idx(r,k),x=rd(cal,two,i),td=el('td',{textContent:show(two,x,i)});td.style.background=heat(hi>lo?(x-lo)/(hi-lo):.5);if(x!==rd(orig,two,i))td.classList.add('mod2');tr.append(td)}body.append(tr)}
-  $('secondGrid').replaceChildren(el('thead',{},head),body);$('secondGrid').style.maxWidth=v.C<8?v.C*110+64+'px':''
+  const m=maps.find(m=>String(m.id)===s.value);if(!m)return
+  inPane(1,()=>{if(map!==m){map=m;V=view(m);sel={r0:0,c0:0,r1:0,c1:0}}fill($('secondGrid'))});guardPaint()
 }
-$('secondMap').onchange=()=>{store.set('second-'+block.id,$('secondMap').value);second()}
-$('secondOpen').onclick=()=>{if(!two||two===map)return;const m=map,t=two;pick(t);if([...$('secondMap').options].some(o=>o.value===String(m.id))){$('secondMap').value=m.id;$('secondMap').onchange()}}
+$('secondMap').onchange=()=>{store.set('second-'+block.id,$('secondMap').value);second();if(pane===1){paneShow();info();surface()}}
+$('secondOpen').onclick=()=>{const t=two(),m=mainMap();if(!t||t===m)return;pick(t);if([...$('secondMap').options].some(o=>o.value===String(m.id))){$('secondMap').value=m.id;$('secondMap').onchange()}}
+/** The button of the tabs: a second table with this map, or back to one. */
+window.beside=m=>{const on=shown('second');toggle('second');if(!on&&m){$('secondMap').value=m.id;if($('secondMap').value)$('secondMap').onchange();else second()}tabShow()}
 function secondLive(){
-  const g=$('secondGrid');g.querySelector('.now')?.classList.remove('now');const on=two&&using(two);$('secondUse').textContent=!live||!two?'':on?'ЭБУ читает':'сейчас не читает';$('secondUse').className=on?'good':'muted';if(!on)return
-  const v=view(two),a=pos(v.col),b=v.row?pos(v.row):0;if(a===null||b===null)return;const r=Math.round(v.up?v.R-1-b:b);g.tBodies[0]?.rows[r]?.cells[Math.round(a)+1]?.classList.add('now')}
+  const g=$('secondGrid');g.querySelector('.now')?.classList.remove('now');const t=two(),on=t&&using(t);$('secondUse').textContent=!live||!t?'':on?'ЭБУ читает':'сейчас не читает';$('secondUse').className=on?'good':'muted';if(!on)return
+  const v=view(t),a=pos(v.col),b=v.row?pos(v.row):0;if(a===null||b===null)return;const r=Math.round(v.up?v.R-1-b:b);g.tBodies[0]?.rows[r]?.cells[Math.round(a)+1]?.classList.add('now')}
 
 // ---- module: dials
 function dials(){

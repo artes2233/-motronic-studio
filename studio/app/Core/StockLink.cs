@@ -69,9 +69,9 @@ public sealed class StockLink : ILiveLink
 
     private void Say(params byte[] body)
     {
-        // On the single wire the ECU also hears itself. Now and then the 400 takes its own closing 03 for the first byte of our block, "three
-        // bytes follow", and confirms it with FC. Three bytes is an acknowledge, so that is what it gets; then the question goes out as usual.
-        for (int i = 0; i < 3 && Get(.02) == 0xFC; i++) { Send(1, 9); Hear(); }
+        // On the single wire the ECU also hears itself. Should it take its own closing 03 for the first byte of our block, "three bytes follow",
+        // it confirms with FC. Three bytes is an acknowledge, so that is what it gets; then the question goes out as usual.
+        for (int i = 0; i < 3 && Get(.004) == 0xFC; i++) { Send(1, 9); if (body.Length == 1 && body[0] == 9) return; Hear(); }
         _wire.Take(); _rx.Clear();
         Send(0, body);
     }
@@ -135,19 +135,19 @@ public sealed class StockLink : ILiveLink
     /// <summary>ASCII written backwards.</summary>
     public static string Text(byte[] b) => new(b.Reverse().Where(x => x is > 32 and < 127).Select(x => (char)x).ToArray());
 
-    /// <summary>One working point: registers CA..D5, the air meter and the spark angle, and in turn one of the slower blocks for the map tracker.</summary>
+    /// <summary>One working point: registers CA..D5, the air meter and the spark angle, and in turn the voltage of the oxygen sensor or one of the slower blocks for the map tracker.</summary>
     public void Tick(double now, byte[] received)
     {
         if (!_awake) return; // the caller notices the silence and wakes the ECU again
         try
         {
             Read(0xCA, 12); if (Ask(8, 0) is { Length: >= 2 } a) Maf = a[0] << 8 | a[1]; Read(0xAE, 1);
-            if (++_turn % 2 == 0) { var (addr, n) = Rest[_turn / 2 % Rest.Length]; Read(addr, n); }
+            if (++_turn % 2 != 0) Read(0x4640, 1); else { var (addr, n) = Rest[_turn / 2 % Rest.Length]; Read(addr, n); }
         }
         catch (IOException) { return; }
         _pointAt = Now; _good.Enqueue(_pointAt); while (_good.Peek() < _pointAt - 5) _good.Dequeue(); Updates++;
     }
-    private static readonly (int, int)[] Rest = { (0x44DE, 14), (0xB6, 20), (0x4114, 2), (0x44DE, 14), (0xB6, 20), (0x4640, 3), (0x44DE, 14), (0xB6, 20), (0x9E, 16), (0x44DE, 14), (0xB6, 20), (0x4006, 2), (0x44DE, 14), (0xB6, 20), (0x465A, 2), (0x44DE, 14), (0xB6, 20), (0x448F, 13), (0x8C, 2) }; // the lambda correction and the flags most often
+    private static readonly (int, int)[] Rest = { (0x44DE, 14), (0xB6, 20), (0x4114, 2), (0x44DE, 14), (0xB6, 20), (0x9E, 16), (0x44DE, 14), (0xB6, 20), (0x4006, 2), (0x44DE, 14), (0xB6, 20), (0x465A, 2), (0x44DE, 14), (0xB6, 20), (0x448F, 13), (0x8C, 2) }; // the lambda correction and the flags most often
 
     public string Snapshot(double now) => string.Concat(ZeroCalLink.Blocks.Select(b => string.Concat(Enumerable.Range(b.Addr, b.Len).Select(a =>
         _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCA and <= 0xD5 or 0xAE ? 2 : 30) ? v.B.ToString("X2") : "--"))));
@@ -211,6 +211,8 @@ public sealed class StockLink : ILiveLink
     /// <summary>Codes of jobs 09..17: the ECU's own table at 80B5..80BF.</summary>
     private static readonly byte[] Actuators = { 0x03, 0x05, 0x04, 0x21, 0x1F, 0x20, 0x24, 0x1D, 0x25 };
 
+    /// <summary>Nothing to ask: the ECU goes on with what it was told to do.</summary>
+    public void Idle() { try { Ask(9); } catch (IOException) { } }
     /// <summary>Hang up politely, so the ECU can be woken again at once.</summary>
     public void Bye() { if (_awake) try { _awake = false; _leaving = true; Say(6); Hear(); } catch (Exception e) when (e is IOException or PortLostException or OperationCanceledException) { } finally { _leaving = false; } }
 }

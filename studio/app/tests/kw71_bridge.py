@@ -9,11 +9,17 @@ def c(x): p.stdin.write(x + '\n'); p.stdin.flush(); return p.stdout.readline().s
 master, slave = os.openpty(); tty.setraw(slave); tty.setraw(master); print(os.ttyname(slave), flush=True)
 open(level, 'w').close(); seen, on, echo, wake, sent, rpm = 0, True, True, True, bytearray(), '0'
 c('RUN_SLOTS 10'); due = time.monotonic(); late = []
-def host(d): late.append((time.monotonic() + delay, d))
+log = open(os.environ['KW71_LOG'], 'w', 1) if 'KW71_LOG' in os.environ else None # every byte with its time, for a broken link
+def note(way, d): log and log.write(f'{time.monotonic():.3f} {way} {d.hex()}\n')
+def host(d): note('<', d); late.append((time.monotonic() + delay, d))
+def heard(f): # what the ECU said meanwhile goes to the adapter, whoever asked for the frame
+    out = next((t[5:] for t in f.split() if t.startswith('line=')), '')
+    if out and on: host(bytes.fromhex(out))
+    return f
 while True:
     r = select.select([master, sys.stdin], [], [], max(0, due - time.monotonic()))[0]
     if master in r:
-        d = os.read(master, 256); sent += d
+        d = os.read(master, 256); sent += d; note('>', d)
         if echo: host(d)
         if on: c(f'KSEND {d.hex()} 13750 0')
     if sys.stdin in r:
@@ -27,7 +33,8 @@ while True:
         elif w[0] in ('off', 'on'): on = w[0] == 'on'
         elif w[0] == 'echo': echo = w[1] == '1'
         elif w[0] == 'wake': wake = w[1] == '1'
-        print(c('RUN_SLOTS 1') if w[0] == 'frame' else sent.hex() if w[0] == 'sent' else rpm if w[0] == 'rpm' else 'ok', flush=True)
+        if w[0] == 'frame': due += .01 # a frame takes ten milliseconds of the ECU's time
+        print(heard(c('RUN_SLOTS 1')) if w[0] == 'frame' else sent.hex() if w[0] == 'sent' else rpm if w[0] == 'rpm' else 'ok', flush=True)
     now = time.monotonic()
     if now >= due:
         with open(level) as f: f.seek(seen); new = f.read()
@@ -35,9 +42,7 @@ while True:
         if '0' in new and echo: host(b'\0') # the adapter hears its own slow bits as rubbish
         step = ' '.join(f'{x} {i*10}' for i, x in enumerate(new)) if on and wake else ''
         late_by = now - due; n = min(20, 1 + int(late_by/.001)) # catch up in one go
-        f = c(f'RUN_US {n*1000} {step}'); due += n*.001
+        f = heard(c(f'RUN_US {n*1000} {step}')); due += n*.001
         if now - due > .3: due = now # the computer was busy: ECU time slips, nothing is skipped
         rpm = next((t[4:] for t in f.split() if t.startswith('rpm=')), rpm)
-        out = next((t[5:] for t in f.split() if t.startswith('line=')), '')
-        if out and on: host(bytes.fromhex(out))
     while late and late[0][0] <= time.monotonic(): os.write(master, late.pop(0)[1])

@@ -76,7 +76,8 @@
     <button data-page="ref" id="refGo">Справочник: все карты с пояснениями</button>
   </div></section>
   <section class="mod" data-mod="editor" data-title="Карта"><div class="editor modBody">
-    <div class="mapHead"><button id="star" aria-label="В избранные"></button><h1 id="mapTitle"></h1><span id="proof" class="proof"></span><span class="hist"><button id="back" title="Предыдущая карта, Alt+←" aria-label="Предыдущая карта">‹</button><button id="forth" title="Следующая карта, Alt+→" aria-label="Следующая карта">›</button></span></div>
+    <div id="tabs" role="tablist" aria-label="Открытые карты" hidden></div>
+    <div class="mapHead"><button id="star" aria-label="В избранные"></button><h1 id="mapTitle"></h1><span id="proof" class="proof"></span><span id="editing"></span><span class="hist"><button id="back" title="Предыдущая карта, Alt+←" aria-label="Предыдущая карта">‹</button><button id="forth" title="Следующая карта, Alt+→" aria-label="Следующая карта">›</button></span></div>
     <p id="mapNote"></p>
     <div id="mapHelp"></div>
     <button id="partsGo" class="link" hidden>Стоит другой ДМРВ или форсунки? Открыть мастер</button>
@@ -89,13 +90,13 @@
       <button data-op="revert" title="Вернуть выделенные ячейки к значениям открытого файла">Вернуть</button>
     </div>
     <div class="axisRow"><span id="axisX"></span><label class="unit" title="На сколько ячейки отличаются. С чем сравнивать, выбирается в разделе «Проект». Клавиша D"><input type="checkbox" id="diff"> разница</label><label title="Числа, как они хранятся в ЭБУ"><input type="checkbox" id="raw"> сырые числа</label><button id="swap" title="Обороты по строкам или по столбцам">Поменять оси</button></div>
-    <div class="gridWrap" id="gridWrap" tabindex="0" aria-label="Таблица карты. Стрелки двигают выделение, плюс и минус меняют значение"><table id="grid"></table><canvas id="trace" aria-hidden="true"></canvas></div>
+    <div class="gridWrap" id="gridWrap" tabindex="0" aria-label="Таблица карты. Стрелки двигают выделение, плюс и минус меняют значение"><table id="grid" class="cells"></table><canvas id="trace" aria-hidden="true"></canvas></div>
     <p class="hint" id="hint"></p>
   </div></section>
   <section class="mod" data-mod="live" data-title="Рабочая точка" id="liveBar" hidden><div class="modBody pad"><h2>Рабочая точка</h2><p id="liveNow"></p><div id="liveUse"></div><label class="check"><input id="follow" type="checkbox"> Открывать карту, которую читает ЭБУ</label></div></section>
   <section class="mod" data-mod="cell" data-title="Ячейка"><div id="cellInfo" class="cellInfo modBody pad" aria-live="polite"></div></section>
   <section class="mod" data-mod="surface" data-title="Форма карты"><div class="modBody pad"><div class="row"><h2>Форма карты</h2><span class="muted">крутите мышью</span></div><div class="draw"><canvas id="surface" role="img" aria-label="Трёхмерный вид карты"></canvas></div></div></section>
-  <section class="mod" data-mod="second" data-title="Вторая карта"><div class="modBody pad"><div class="tools"><select id="secondMap" aria-label="Вторая карта"></select><button id="secondOpen" title="Открыть её для правки, а эту показать здесь">Поменять местами</button><span id="secondUse"></span></div><div class="secondWrap"><table id="secondGrid"></table></div></div></section>
+  <section class="mod" data-mod="second" data-title="Вторая карта"><div class="modBody pad"><div class="tools"><select id="secondMap" aria-label="Вторая карта"></select><button id="secondOpen" title="Открыть её для правки, а эту показать здесь">Поменять местами</button><span id="secondUse"></span></div><div class="secondWrap" id="secondWrap" tabindex="0" aria-label="Таблица второй карты, правится так же, как главная"><table id="secondGrid" class="cells side"></table></div></div></section>
   <section class="mod" data-mod="chart" data-title="График"><div class="modBody pad"><div class="draw"><canvas id="miniChart" role="img" aria-label="График за последние 70 секунд"></canvas></div></div></section>
   <section class="mod" data-mod="dials" data-title="Стрелочные приборы"><div class="modBody pad"><div class="draw"><canvas id="dials" role="img" aria-label="Приборы"></canvas></div></div></section>
 </div>
@@ -200,5 +201,5 @@
   <div class="tools"><button id="paGo" class="primary">Записать в карты</button><button id="paBench" title="Записать карты и поставить такое же железо на виртуальный мотор">Записать и проверить на стенде</button><button id="paClose">Закрыть</button></div></dialog>
 <dialog id="riskBox" aria-labelledby="riskTitle"><h2 id="riskTitle"></h2><div id="riskList"></div><p class="muted">Сравнение с открытым файлом. Пороги: ориентир программы, а не норма BMW. Детонацию она не слышит.</p><div class="tools"><button id="riskClose" class="primary">Вернуться к картам</button><button id="riskSave">Всё равно сохранить</button></div></dialog>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/layout.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/layout.js"></script>
 </body></html>

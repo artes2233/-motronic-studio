@@ -18,7 +18,7 @@ const HELP=[ // title, what more does, what less does
   [/^VANOS: включить/,'VANOS включится при большей нагрузке','VANOS включится при меньшей нагрузке'],[/^VANOS: выключить/,'VANOS выключится раньше, когда газ отпускают','VANOS останется включённым при меньшей нагрузке']]
 helpOf=m=>{const h=HELP.find(x=>x[0].test(m.title));return h?{more:h[1],less:h[2]}:null}
 level=store.get('level','master')
-function setLevel(l){level=l;store.set('level',l);document.body.dataset.level=l;if(l==='novice'){for(const id of['raw'])if($(id).checked)$(id).click();if(map&&!map.main)pick(maps.find(m=>m.main)||map)}if(map){list();table();surface()}}
+function setLevel(l){level=l;store.set('level',l);document.body.dataset.level=l;if(l==='novice'){for(const id of['raw'])if($(id).checked)$(id).click();if(map&&!mainMap().main)pick(maps.find(m=>m.main)||mainMap())}if(map){list();table();surface()}}
 levelSet=setLevel;document.body.dataset.level=level
 
 // ---- the screen for the road: big readings, alarms, recording and marks

@@ -17,7 +17,7 @@ using u8=uint8_t; using u16=uint16_t; using u32=uint32_t; using u64=uint64_t; us
 class mcs96_device { public:
 std::array<u8,65536> mem{}; unsigned long long cycles=0; unsigned mirror=0x1fff; int inst_state=0x200; u16 PC=0x2080,PPC=0,PSW=0,OP1=0; u8 OP2=0,OP3=0,OPI=0,pending_irq=0, pending1=0, mask1=0, wsr=0; u32 TMP=0; bool irq_requested=false,m_long_index=false;
 enum {STATE_FETCH=0x200,STATE_FETCH_NOIRQ=0x201,F_ST=0x100,F_I=0x200,F_C=0x800,F_VT=0x1000,F_V=0x2000,F_N=0x4000,F_Z=0x8000};
-u8 status=0,rx=0,con=0; u16 baud=0; bool high=false,echo=true,busy=false; u8 tx=0; u64 deadline=0; std::vector<u8> output; unsigned collisions=0,overruns=0;
+u8 status=0,rx=0,con=0; u16 baud=0; bool high=false,echo=true,busy=false,tx_heard=false; u8 tx=0; u64 deadline=0; std::vector<u8> output; unsigned collisions=0,overruns=0;
 unsigned resets=0;u16 reset_pc=0;unsigned uart_factor=16; bool extra_hsi=false; u8 extra_tags=0;
 unsigned delayed_tags=0; unsigned long long bus_accesses=0;
 #include "board.inc"
@@ -142,7 +142,7 @@ void hsi_pin(unsigned pin,bool state){
 }
 void hsi0(bool state){hsi_pin(0,state);}
 void start_tx(u8 v,u8 ninth){ 
- tx=v;tx9=ninth;busy=true;ti_raised=false;
+ tx=v;tx9=ninth;busy=true;ti_raised=false;tx_heard=con&8;
 
  auto bit=u64((baud&32767)+1)*((con&3)?uart_factor:2);
  auto bits=(con&3)==0?8:(con&3)==1?10:11;
@@ -167,7 +167,7 @@ void events(){
   if(!hsi_valid&&!captures.empty()&&cycles>=hsi_due)hsi_service();
   if(busy&&!ti_raised&&cycles>=ti_at){ti_raised=true;status|=32;pending1|=1;pending_irq|=64;}
   if(busy&&cycles>=deadline){
-   if(serial_observer)serial_observer(cycles,PPC,0xff,tx,con,baud,busy,deadline);busy=false;output.push_back(tx);output9.push_back(tx9);if(echo&&(con&8))receive9(tx,tx9);
+   if(serial_observer)serial_observer(cycles,PPC,0xff,tx,con,baud,busy,deadline);busy=false;output.push_back(tx);output9.push_back(tx9);if(echo&&tx_heard&&(con&8))receive9(tx,tx9); // a receiver switched on during the stop bit has missed the start bit: it hears nothing
    if(tx_wait){tx_wait=false;start_tx(tx_latch,tx9_latch);}
   }
  }
