@@ -20,6 +20,12 @@ public sealed class CarEcu : IDisposable
     private readonly Action<Frame> _onFrame;
     private readonly Block _block;
     private readonly StockLink? _stock;
+    private byte _permit; private int _orders; // used by the K-Line thread only
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(int Id, int A, int N, TaskCompletionSource<string> Done)> _jobs = new();
+    private double _cleanFrom, _faultsRead = double.NegativeInfinity, _clicked = double.NegativeInfinity; private int _cleanFrames;
+    private readonly string _trustFile; private bool _trusted, _bye;
+    /// <summary>A minute of reading without a single lost answer, with this very ECU. Until then nothing but questions leaves the program.</summary>
+    public const double CleanSeconds = 60;
     private volatile bool _stop, _wantCal;
     private string _stage = "enter", _text = "Включаю онлайн…", _error = "";
     private double _progress, _readSeconds, _onlineAt, _longestGap, _lastFrame;
@@ -29,10 +35,12 @@ public sealed class CarEcu : IDisposable
     private Frame? _last;
     public string Port { get; }
     public bool Factory => _stock != null;
+    public string[] Ident => _stock?.Ident ?? Array.Empty<string>();
     public int Baud { get; }
 
-    public CarEcu(string port, Block block, int baud, Action<Frame> onFrame)
+    public CarEcu(string port, Block block, int baud, Action<Frame> onFrame, string trustFile)
     {
+        _trustFile = trustFile;
         bool stock = baud == 0;
         if (stock ? !block.StockCar : !block.CarBauds.Contains(baud)) throw new InvalidOperationException(stock ? "Заводскую диагностику этого блока программа ещё не читает." : "Скорость K-Line для этого блока: " + string.Join(", ", block.CarBauds) + ".");
         Port = port; Baud = stock ? StockLink.LineBaud : baud; _onFrame = onFrame; _block = block;
@@ -42,10 +50,14 @@ public sealed class CarEcu : IDisposable
         _thread.Start();
     }
 
-    /// <summary>Every block of the factory diagnostics passes here before its first byte: RAM, ROM, ADC, acknowledge, good-bye. Erasing faults (05), actuators (04), CO and programming are not on the list.</summary>
+    /// <summary>
+    /// Every block of the factory diagnostics passes here before its first byte. Questions always pass. Erase faults (05), actuator test (04) and CO until
+    /// ignition off (22) need a permit, given for one block at a time after a clean reading run and the owner's click. Burning (0B, 23) never passes.
+    /// </summary>
     private void Approve(byte[] f)
     {
-        bool allowed = f.Length >= 4 && f[0] == f.Length - 1 && f[^1] == 3 && (f[2] is 1 or 3 && f.Length == 7 || f[2] == 8 && f.Length == 5 || f[2] is 6 or 9 && f.Length == 4);
+        bool allowed = f.Length >= 4 && f[0] == f.Length - 1 && f[^1] == 3 && (f[2] is 1 or 3 && f.Length == 7 || f[2] == 8 && f.Length == 5 || f[2] == 0x21 && f.Length == 5 && f[3] == 1 || f[2] is 6 or 7 or 9 && f.Length == 4);
+        if (!allowed && _permit != 0 && f.Length >= 4 && f[2] == _permit && f[^1] == 3 && f.Length == f[0] + 1) { allowed = true; _permit = 0; _orders++; }
         if (!allowed) throw new InvalidOperationException("Запись в ЭБУ машины выключена.");
         _sent += f.Length;
     }
@@ -101,7 +113,7 @@ public sealed class CarEcu : IDisposable
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { lock (_gate) { _error = e.Message; _stage = "error"; _text = e.Message; _last = null; } }
-        finally { _stock?.Bye(); _wire.Dispose(); }
+        finally { while (_jobs.TryDequeue(out var j)) j.Done.TrySetException(new InvalidOperationException("Связь закрыта.")); _stock?.Bye(); _wire.Dispose(); }
     }
     /// <summary>The factory program: wake it, then ask for one working point after another. It wakes only below 2000 rpm.</summary>
     private void Diagnose(StockLink k)
@@ -109,7 +121,7 @@ public sealed class CarEcu : IDisposable
         bool once = false;
         while (!_stop)
         {
-            Say("enter", once ? "ЭБУ замолчал. Бужу снова: отпустите педаль, связь начинается ниже 2000 об/мин." : "Бужу заводскую диагностику, это несколько секунд. Обороты должны быть ниже 2000.");
+            Say("enter", _bye ? "Проверка остановлена, открываю связь заново." : once ? "ЭБУ замолчал. Бужу снова: отпустите педаль, связь начинается ниже 2000 об/мин." : "Бужу заводскую диагностику, это несколько секунд. Обороты должны быть ниже 2000.");
             for (int tries = 1; ; tries++)
             {
                 try { k.Enter(Wait); break; }
@@ -121,24 +133,67 @@ public sealed class CarEcu : IDisposable
                 }
             }
             if (!once) _onlineAt = _clock.Elapsed.TotalSeconds;
-            once = true; _lastFrame = _clock.Elapsed.TotalSeconds; Say("live", "На связи по заводской диагностике, только чтение", 1);
-            for (int lost = k.Lost; !_stop && k.Lost == lost;)
+            _bye = false; once = true; _lastFrame = _cleanFrom = _clock.Elapsed.TotalSeconds; _cleanFrames = 0; _trusted = Known(); Say("live", "На связи по заводской диагностике, карты только читаются", 1);
+            for (int lost = k.Lost; !_stop && k.Lost == lost && k.Awake;)
             {
                 if (_wantCal && _window == null)
                 {
                     try { double t = _clock.Elapsed.TotalSeconds; var w = k.ReadCal(_block, x => Say("read", "Читаю карты из ЭБУ, живых данных пока нет", x)); lock (_gate) { _window = w; _readSeconds = _clock.Elapsed.TotalSeconds - t; } }
                     catch (IOException) { break; }
-                    _wantCal = false; _lastFrame = _clock.Elapsed.TotalSeconds; Say("live", "На связи по заводской диагностике, только чтение", 1);
+                    _wantCal = false; _lastFrame = _clock.Elapsed.TotalSeconds; Say("live", "На связи по заводской диагностике, карты только читаются", 1);
                 }
+                if (_jobs.TryDequeue(out var j)) { Do(k, j); continue; }
                 int seen = k.Updates; k.Tick(0, Array.Empty<byte>()); if (k.Updates == seen) continue;
                 double now = _clock.Elapsed.TotalSeconds; var f = Decode(k.Snapshot(now), now) with { Adc = new[] { k.Maf } };
                 lock (_gate) { _frames++; _longestGap = Math.Max(_longestGap, now - _lastFrame); _lastFrame = now; _last = f; if (f.Rpm > 0) { _rpmMin = Math.Min(_rpmMin, f.EcuRpm); _rpmMax = Math.Max(_rpmMax, f.EcuRpm); } }
                 _onFrame(f);
+                if (!_trusted && ++_cleanFrames >= 30 && now - _cleanFrom >= CleanSeconds) Trust();
             }
-            if (!_stop) { lock (_gate) { _breaks++; _last = null; } Until(1.5); }
+            while (_jobs.TryDequeue(out var j)) j.Done.TrySetException(new InvalidOperationException("Связь оборвалась, бужу ЭБУ снова."));
+            if (!_stop) { lock (_gate) { if (!_bye) _breaks++; _last = null; } Until(1.5); }
         }
     }
     private void Until(double seconds) { for (double end = _clock.Elapsed.TotalSeconds + seconds; !_stop && _clock.Elapsed.TotalSeconds < end;) Thread.Sleep(20); }
+    /// <summary>One function of the factory diagnostics, between two working points. The caller waits; the answer comes in the words of the bench.</summary>
+    public string Job(int id, int a, int n)
+    {
+        if (_stock == null) throw new InvalidOperationException("Подключение идёт через Zero Cal, заводская диагностика при этом молчит. Подключитесь с прошивкой «заводская».");
+        lock (_gate) if (_stage != "live") throw new InvalidOperationException("Подождите, пока связь установится.");
+        var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously); _jobs.Enqueue((id, a, n, done));
+        if (!done.Task.Wait(12000)) throw new InvalidOperationException("ЭБУ не ответил."); // the queue is emptied by the line thread, also when the link breaks
+        return done.Task.GetAwaiter().GetResult();
+    }
+    private void Do(StockLink k, (int Id, int A, int N, TaskCompletionSource<string> Done) j)
+    {
+        try
+        {
+            double now = _clock.Elapsed.TotalSeconds;
+            if (j.Id == 33) { k.Bye(); _bye = true; j.Done.SetResult("status=OK"); return; } // the ECU drops every test when the session ends; the loop wakes it again
+            if (j.Id is 8 or >= 9 and <= 17 or 31)
+            {
+                if (!_trusted) throw new InvalidOperationException($"Сначала прогон только на чтение: {CleanSeconds:0} секунд связи без единой потери. Осталось {Math.Max(1, CleanSeconds - (now - _cleanFrom)):0} с.");
+                if (j.Id == 8 && now - _faultsRead > 300) throw new InvalidOperationException("Сначала прочитайте ошибки: программа сохранит их в проекте.");
+                if (j.Id is >= 9 and <= 17 && _last is not { Rpm: 0 }) throw new InvalidOperationException("Заглушите мотор, зажигание оставьте включённым.");
+                if (j.Id is >= 9 and <= 14 && now - _clicked < 5) throw new InvalidOperationException("Каждый щелчок даёт топливо в цилиндр. Подождите пять секунд.");
+                if (j.Id is >= 9 and <= 14) _clicked = now;
+                _permit = (byte)(j.Id == 8 ? 5 : j.Id == 31 ? 0x22 : 4);
+            }
+            string r = k.Job(j.Id, j.A, j.N); if (j.Id == 7) _faultsRead = _clock.Elapsed.TotalSeconds;
+            j.Done.SetResult(r);
+        }
+        catch (IOException e) { j.Done.SetException(new InvalidOperationException(e.Message)); }
+        catch (Exception e) { j.Done.SetException(e); }
+        finally { _permit = 0; }
+    }
+    private string Me => string.Join(" ", _stock!.Ident.Take(3));
+    private bool Known() { try { return File.Exists(_trustFile) && File.ReadLines(_trustFile).Any(l => l.StartsWith(Me + " | ", StringComparison.Ordinal)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }
+    private void Trust()
+    {
+        _trusted = true;
+        try { Directory.CreateDirectory(Path.GetDirectoryName(_trustFile)!); File.AppendAllText(_trustFile, $"{Me} | {DateTime.Now:yyyy-MM-dd HH:mm} | {CleanSeconds:0} s, {_cleanFrames} points, 0 lost\r\n"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the run counts for this connection only
+    }
+
     /// <summary>The factory link reads the maps only when asked: it takes a minute and a half.</summary>
     public void ReadMaps() { if (_stock == null || _window != null) throw new InvalidOperationException("Карты уже прочитаны."); _wantCal = true; }
 
@@ -195,8 +250,8 @@ public sealed class CarEcu : IDisposable
     {
         lock (_gate)
         {
-            double now = _clock.Elapsed.TotalSeconds;
-            return new { port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, stock = _stock != null, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,
+            double now = _clock.Elapsed.TotalSeconds, trim = _last is { } l ? AutoTune.LoopPercent(l, project) : double.NaN;
+            return new { trim = double.IsFinite(trim) ? Math.Round(trim, 1) : (double?)null, port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, stock = _stock != null, trusted = _trusted, clean = _stage == "live" && !_trusted ? Math.Round(Math.Max(0, CleanSeconds - (now - _cleanFrom))) : 0, ident = _stock?.Ident, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,
                 differs = _window == null ? (int?)null : _window.Where((b, i) => b != project[i]).Count() };
         }
     }
@@ -221,10 +276,11 @@ public sealed class CarEcu : IDisposable
                 L("Отличий от проекта", _window.Where((x, i) => x != project[i]).Count() + " байт");
             }
             L("Живых данных", live.ToString("0", c) + " с, кадров " + _frames + (live > 1 ? ", в секунду " + (_frames / live).ToString("0.0", c) : ""));
-            L("Ответов потеряно", _link.Lost); L("Самая долгая пауза", _longestGap.ToString("0.00", c) + " с"); L("Обрывов связи", _breaks);
+            L("Ответов потеряно", _link.Lost); L("Самая долгая пауза", _longestGap.ToString("0.00", c) + " с"); L("Обрывов связи", _breaks + (_stock is { Why.Length: > 0 } s ? ". Последний: " + s.Why : ""));
             L("Обороты", _rpmMax > 0 ? _rpmMin + "–" + _rpmMax : "мотор не работал");
             if (_last is { } f) L("Последние показания", string.Create(c, $"двигатель {f.Ect:0} °C, воздух {f.Iat:0} °C") + (f.Rpm > 0 ? string.Create(c, $", сеть {f.Vbat:0.0} В, дроссель {f.Tps:0.0} %, нагрузка {f.LoadMs:0.00} мс, угол {f.Ign:0.0}°") : ""));
-            L("Записано в ЭБУ", "0 байт, запись выключена");
+            if (_stock != null) L("Прогон только на чтение", _trusted ? "пройден" : "ещё не пройден");
+            L("Записано в ЭБУ", "0 байт, запись выключена" + (_orders > 0 ? $". Команд проверки узлов, стирания ошибок и CO: {_orders}" : ""));
             return b.ToString();
         }
     }

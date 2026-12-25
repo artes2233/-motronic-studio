@@ -198,6 +198,15 @@ public sealed class Projects : IDisposable
         if (Cur == null) Create(fw);
         Later(Path.Combine(Dir(Cur!.Id), "logs", DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".csv"), System.Text.Encoding.UTF8.GetBytes(csv));
     }
+    /// <summary>What the fault memory held, kept before anyone may erase it. One line per reading in one file.</summary>
+    public void SaveFaults(Firmware fw, string answer)
+    {
+        if (Cur == null) Create(fw);
+        string hex = answer.Split(' ').FirstOrDefault(x => x.StartsWith("payload=", StringComparison.Ordinal))?[8..] ?? "", at = Path.Combine(Dir(Cur!.Id), "faults.txt");
+        var l = Enumerable.Range(0, hex.Length / 10).Select(i => Convert.FromHexString(hex.Substring(i * 10, 10))).Select(b => $"код {b[0]}, состояние {b[1]:X2}, значения {b[2]} и {b[3]}, счётчик {b[4]}").ToArray();
+        Directory.CreateDirectory(Path.GetDirectoryName(at)!);
+        System.IO.File.AppendAllText(at, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} ошибок {l.Length}\r\n" + string.Concat(l.Select(x => "    " + x + "\r\n")));
+    }
     public string[] Logs()
     {
         if (Cur == null) return Array.Empty<string>();

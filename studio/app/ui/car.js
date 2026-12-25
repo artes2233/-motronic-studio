@@ -19,7 +19,7 @@ carTick=s=>{
   if(c.stage==='error'){if(!closing){closing=true;$('carErr').textContent=c.text;api('car/stop',{}).then(apply).finally(()=>closing=false)}return}
   $('carText').textContent=c.text+(c.stage==='read'?`: ${Math.round(c.progress*100)}%`:'');$('carText').className=c.stage==='live'?'good':'';$('carBar').hidden=c.stage==='live';if(c.stage==='read')$('carBar').value=c.progress;else $('carBar').removeAttribute('value')
   const live=c.stage==='live',nothing=c.differs===null;$('carCmp').hidden=nothing||!live;$('carReport').hidden=!live||nothing&&!c.stock;$('carMaps').hidden=!live||!nothing||!c.stock
-  $('carInfo').textContent=[c.port,...c.stage==='live'?[nothing?c.mark:c.differs?`карты отличаются от проекта: ${c.differs} байт`:'карты как в проекте',`потеряно ответов: ${c.lost}`]:[],...s.wide?[s.wide.error?`зонд: ${s.wide.error}`:s.wide.value!==null?`зонд: ${s.wide.value.toFixed(1)}`:s.wide.heard?'зонд прогревается':'зонд молчит']:[]].join(' · ')
+  $('carInfo').textContent=[c.port,...c.stage==='live'?[nothing?c.mark:c.differs?`карты отличаются от проекта: ${c.differs} байт`:'карты как в проекте',`потеряно ответов: ${c.lost}`,...state.frame?.rpm>0?[c.trim===null?'штатную лямбду ЭБУ сейчас не слушает':`штатная лямбда: ${Math.abs(c.trim)<1?'поправка около нуля':c.trim>0?`ЭБУ доливает ${c.trim.toFixed(0)}%`:`ЭБУ убавляет ${(-c.trim).toFixed(0)}%`}`]:[]]:[],...s.wide?[s.wide.error?`зонд: ${s.wide.error}`:s.wide.value!==null?`зонд: ${s.wide.value.toFixed(1)}`:s.wide.heard?'зонд прогревается':'зонд молчит']:[]].join(' · ')
 }
 setSource(source)
 })()

@@ -39,7 +39,7 @@ public sealed class Session : IDisposable
             {
                 seq = _seq, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, sensor = _sensorName, litres = _litres, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
-                diag = _diagOpen, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
+                diag = _diagOpen || _car is { Factory: true }, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
                 file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, carBauds = _fw.Block.StockCar ? _fw.Block.CarBauds.Prepend(0) : _fw.Block.CarBauds } }
             };
@@ -114,7 +114,7 @@ public sealed class Session : IDisposable
             _error = ""; _last = null; _diagOpen = false;
             if (!string.IsNullOrEmpty(wide) && wide == port) throw new InvalidOperationException("Зонд и K-Line не могут быть на одном порту.");
             _wide = string.IsNullOrEmpty(wide) ? null : new Wideband(wide);
-            try { _car = new CarEcu(port, _fw.Block, baud, Heard); } catch { _wide?.Dispose(); _wide = null; throw; }
+            try { _car = new CarEcu(port, _fw.Block, baud, Heard, Path.Combine(Path.GetDirectoryName(_projects.Root)!, _projects.Root.EndsWith("projects", StringComparison.Ordinal) ? "car_ok.txt" : Path.GetFileName(_projects.Root) + "_car_ok.txt")); } catch { _wide?.Dispose(); _wide = null; throw; }
             _seq++;
         }
         return State();
@@ -405,11 +405,11 @@ public sealed class Session : IDisposable
     {
         lock (_gate)
         {
-            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id}\n"); b.Append("Time_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Mark\n"); int mark = 0;
+            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id}\n"); b.Append("Time_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark\n"); int mark = 0; var cal = _fw.Cal();
             foreach (var f in _log)
             {
                 int k = 0; while (mark < _marks.Count && _marks[mark] <= f.T) { mark++; k = mark; }
-                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, k > 0 ? k : double.NaN }
+                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(AutoTune.LoopPercent(f, cal), 1), k > 0 ? k : double.NaN }
                     .Select(x => double.IsFinite(x) ? x.ToString("0.###", CultureInfo.InvariantCulture) : ""))).Append('\n');
             }
             return b.ToString();
@@ -449,6 +449,15 @@ public sealed class Session : IDisposable
         }
         else if (id == 5) arg = a is null or (>= 0 and <= 14) ? " " + (a ?? 0) : throw new InvalidOperationException("Каналы АЦП: от 0 до 14.");
         else if (id == 31) arg = a is >= 0 and <= 254 ? " " + a : throw new InvalidOperationException("Поправка CO: от 0 до 254, 128 = без поправки.");
+        CarEcu? car; lock (_gate) car = _car;
+        if (car != null)
+        {
+            if (id is 28 or 29 or 32) throw new InvalidOperationException("На машине программирование закрыто: обычный адаптер не даёт для него напряжения, а ячейки ПЗУ не стереть.");
+            int addr = a ?? (id == 3 ? 0xCD : id == 4 ? 0x8068 : id == 31 ? 128 : 0); if (id == 3 && addr >= 0x4000) addr -= 0x3E00;
+            string said = car.Job(id, addr, n ?? (id == 3 ? 2 : 4)); // the line thread takes the lock for every frame, so no lock here
+            if (id == 7) lock (_gate) _projects.SaveFaults(_fw, said);
+            return new { id, status = said.Split(' ')[0][7..], raw = said, ident = car.Ident };
+        }
         lock (_gate)
         {
             var e = Ecu();

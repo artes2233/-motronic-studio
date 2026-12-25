@@ -1,6 +1,6 @@
 """The virtual ECU with its factory program behind a pseudo-terminal, in real time and in 1 ms steps, with the echo of a single-wire K-Line.
 For tests/car_stock.cjs only. A pseudo-terminal carries no line level, so the slow wake-up address comes through a file: 0 = low, 1 = high.
-Usage: kw71_bridge.py worker image file [adapter delay, ms]. Commands on stdin: start, kill, pedal N, load N, off, on, echo 0/1, wake 0/1, rpm, sent, stop."""
+Usage: kw71_bridge.py worker image file [adapter delay, ms]. Commands on stdin: start, kill, pedal N, load N, off, on, echo 0/1, wake 0/1, injectors X, fault PART 0/1, frame, rpm, sent, stop."""
 import os, pathlib, select, subprocess, sys, time, tty
 FW = pathlib.Path(__file__).resolve().parents[3]/'firmware'
 image, level = sys.argv[2], sys.argv[3]; delay = float(sys.argv[4])/1000 if len(sys.argv) > 4 else 0
@@ -22,10 +22,12 @@ while True:
         if w[0] == 'start': c('START_ENGINE')
         elif w[0] == 'kill': c('STOP_ENGINE')
         elif w[0] in ('pedal', 'load'): c(f'SET_{w[0].upper()} {w[1]}')
+        elif w[0] == 'injectors': c(f'SET_HARDWARE {w[1]} 1 0 2.5') # weaker injectors: the ECU's own lambda control must add fuel
+        elif w[0] == 'fault': c(f'SET_FAULT {w[1]} {w[2]}')
         elif w[0] in ('off', 'on'): on = w[0] == 'on'
         elif w[0] == 'echo': echo = w[1] == '1'
         elif w[0] == 'wake': wake = w[1] == '1'
-        print(sent.hex() if w[0] == 'sent' else rpm if w[0] == 'rpm' else 'ok', flush=True)
+        print(c('RUN_SLOTS 1') if w[0] == 'frame' else sent.hex() if w[0] == 'sent' else rpm if w[0] == 'rpm' else 'ok', flush=True)
     now = time.monotonic()
     if now >= due:
         with open(level) as f: f.seek(seen); new = f.read()

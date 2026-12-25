@@ -118,12 +118,15 @@ public sealed class AutoTune
     }
 
     /// <summary>What the ECU's lambda control multiplies the fuel by, 1 = nothing. NaN when its cells are not known.</summary>
-    private static double Trim(Frame f, byte[] cal)
+    internal static double Trim(Frame f, byte[] cal)
     {
         int W(int a) { int l = f.Ram(a), h = f.Ram(a + 1); return l < 0 || h < 0 ? -1 : l | h << 8; }
         int reg = W(0x44DE), slow = W(0x44EA), learnt = W(0x4114);
         return reg < 0 || slow < 0 || learnt < 0 ? double.NaN : (reg + (slow - 32768) + (short)learnt) / 32768.0 / Mult(cal);
     }
+
+    /// <summary>The same in percent, only while the ECU really listens to its sensor (bit 6 of B7). NaN otherwise.</summary>
+    internal static double LoopPercent(Frame f, byte[] cal) => f.Rpm > 0 && f.Ram(0xB7) is var b && b >= 0 && (b & 0x40) != 0 ? (Trim(f, cal) - 1) * 100 : double.NaN;
 
     private string? Reject(Frame f, bool idle, bool wot, bool loop, double trim)
     {

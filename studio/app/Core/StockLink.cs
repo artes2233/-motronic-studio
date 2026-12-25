@@ -5,7 +5,8 @@ namespace MotronicApp;
 /// <summary>
 /// The factory diagnostics (KW71) of 405, 403 and 400 on a real K-Line. No change in the ECU is needed. The tester wakes the ECU with address 10
 /// at 5 baud, then every byte in both directions is answered by its complement, so the link waits by itself instead of being ticked byte by byte.
-/// Only questions exist here: RAM (01), ROM (03), ADC (08), acknowledge (09) and good-bye (06).
+/// Reading uses RAM (01), ROM (03), ADC (08), faults (07), CO (21), acknowledge (09) and good-bye (06). The three workshop orders, erase faults (05),
+/// actuator test (04) and CO until ignition off (22), pass only with a permit given for that one block; burning (0B, 23) does not exist here.
 /// </summary>
 public sealed class StockLink : ILiveLink
 {
@@ -27,9 +28,12 @@ public sealed class StockLink : ILiveLink
     /// <summary>Bosch number, Bosch program, BMW number as the ECU itself tells them.</summary>
     public string[] Ident { get; private set; } = Array.Empty<string>();
     public int Lost { get; private set; }
+    /// <summary>How the last session ended, for the report.</summary>
+    public string Why { get; private set; } = "";
     public int Updates { get; private set; }
     public bool Refused => false;
     public bool SlowBytes => false;
+    public bool Awake => _awake;
     /// <summary>Something was heard during the last wake-up, and it was the ECU.</summary>
     public bool Heard { get; private set; }
     /// <summary>Air meter input, 0..1023; -1 until it is read.</summary>
@@ -55,33 +59,49 @@ public sealed class StockLink : ILiveLink
         return _rx.Dequeue();
     }
     private static IOException Gone(string where) => new("Связь оборвалась: " + where + ".");
-    private void Answer(byte b) { _wire.Send(new[] { b }); if (_echo && Get(.06) != b) throw Gone("свой байт не вернулся"); }
+    /// <summary>One byte out. On the single wire it comes straight back; a stray byte or two before it is only noise.</summary>
+    private void Put(byte b)
+    {
+        _wire.Send(new[] { b }); if (!_echo) return;
+        for (int stray = 0; stray < 4; stray++) { int x = Get(.25); if (x == b) return; if (x < 0) break; }
+        throw Gone("свой байт не вернулся");
+    }
 
     private void Say(params byte[] body)
     {
+        // On the single wire the ECU also hears itself. Now and then the 400 takes its own closing 03 for the first byte of our block, "three
+        // bytes follow", and confirms it with FC. Three bytes is an acknowledge, so that is what it gets; then the question goes out as usual.
+        for (int i = 0; i < 3 && Get(.02) == 0xFC; i++) { Send(1, 9); Hear(); }
+        _wire.Take(); _rx.Clear();
+        Send(0, body);
+    }
+    /// <param name="from">1 when the ECU already has the length byte.</param>
+    private void Send(int from, params byte[] body)
+    {
         var f = new byte[body.Length + 3]; f[0] = (byte)(f.Length - 1); f[1] = ++_seq; body.CopyTo(f, 2); f[^1] = 3;
         _approve(f);
-        for (int i = 0; i < f.Length; i++)
+        for (int i = from; i < f.Length; i++)
         {
-            _wire.Send(new[] { f[i] });
-            if (_echo && Get(.06) != f[i]) throw Gone("свой байт не вернулся");
+            Put(f[i]);
             if (i < f.Length - 1 && Get(.3) != (byte)~f[i]) throw Gone("ЭБУ не подтвердил байт");
         }
     }
     private byte[] Hear()
     {
         int n = Get(.9); if (n is < 3 or > 63) throw Gone(n < 0 ? "ЭБУ не ответил" : "длина ответа " + n);
-        var f = new byte[n + 1]; f[0] = (byte)n; Answer((byte)~n);
-        for (int i = 1; i <= n; i++)
+        var f = new byte[n + 1]; f[0] = (byte)n; Put((byte)~n);
+        for (int i = 1, again = 0; i <= n; i++)
         {
-            int b = Get(.3); if (b < 0) throw Gone("ответ не закончен");
-            f[i] = (byte)b; if (i < n) Answer((byte)~b);
+            double asked = Now; int b = Get(.3); if (b < 0) throw Gone("ответ не закончен");
+            // A confirmation that got lost: after a tenth of a second the ECU starts the same block again, from its length.
+            if (b == n && Now - asked > .085 && again++ < 3) { Put((byte)~n); i = 0; continue; }
+            f[i] = (byte)b; if (i < n) Put((byte)~b);
         }
         if (f[n] != 3) throw Gone("нет конца блока");
         _seq = f[1]; return f;
     }
     /// <summary>The data of the answer; null when the ECU declines.</summary>
-    private byte[]? Ask(params byte[] body) { try { Say(body); var f = Hear(); return f[2] is 0x0A or 0x09 ? null : f[3..^1]; } catch (IOException) { _awake = false; Lost++; throw; } }
+    private byte[]? Ask(params byte[] body) { try { Say(body); var f = Hear(); return f[2] is 0x0A or 0x09 ? null : f[3..^1]; } catch (IOException e) { _awake = false; Lost++; Why = $"{e.Message} Вопрос {string.Join(" ", body.Select(x => x.ToString("X2")))}"; throw; } }
     private void Read(int addr, int n)
     {
         int a = addr >= 0x4000 ? addr - 0x3E00 : addr; // the ECU adds 3E00 to every address above 00FF
@@ -122,12 +142,12 @@ public sealed class StockLink : ILiveLink
         try
         {
             Read(0xCA, 12); if (Ask(8, 0) is { Length: >= 2 } a) Maf = a[0] << 8 | a[1]; Read(0xAE, 1);
-            if (++_turn % 4 == 0) { var (addr, n) = Rest[_turn / 4 % Rest.Length]; Read(addr, n); }
+            if (++_turn % 2 == 0) { var (addr, n) = Rest[_turn / 2 % Rest.Length]; Read(addr, n); }
         }
         catch (IOException) { return; }
         _pointAt = Now; _good.Enqueue(_pointAt); while (_good.Peek() < _pointAt - 5) _good.Dequeue(); Updates++;
     }
-    private static readonly (int, int)[] Rest = { (0xB6, 20), (0x9E, 16), (0x4006, 2), (0xB6, 20), (0x465A, 2), (0x4640, 3), (0xB6, 20), (0x44DE, 14), (0x448F, 13), (0x8C, 2), (0x4114, 2) };
+    private static readonly (int, int)[] Rest = { (0x44DE, 14), (0xB6, 20), (0x4114, 2), (0x44DE, 14), (0xB6, 20), (0x4640, 3), (0x44DE, 14), (0xB6, 20), (0x9E, 16), (0x44DE, 14), (0xB6, 20), (0x4006, 2), (0x44DE, 14), (0xB6, 20), (0x465A, 2), (0x44DE, 14), (0xB6, 20), (0x448F, 13), (0x8C, 2) }; // the lambda correction and the flags most often
 
     public string Snapshot(double now) => string.Concat(ZeroCalLink.Blocks.Select(b => string.Concat(Enumerable.Range(b.Addr, b.Len).Select(a =>
         _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCA and <= 0xD5 or 0xAE ? 2 : 30) ? v.B.ToString("X2") : "--"))));
@@ -146,6 +166,51 @@ public sealed class StockLink : ILiveLink
         }
         return w;
     }
+    /// <summary>One of the 34 DIS functions, answered in the words the bench uses, so one page serves both.</summary>
+    public string Job(int id, int a, int n)
+    {
+        string Hex(IEnumerable<byte> b) => Convert.ToHexString(b.ToArray()).ToLowerInvariant();
+        string Raw(byte[] f) => " raw=" + Hex(f);
+        string Num(double x) => x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        byte[] Talk(params byte[] body) { try { Say(body); return Hear(); } catch (IOException e) { _awake = false; Lost++; Why = e.Message + " Функция " + id; throw; } }
+        byte[] Ram(int addr, int len) => Talk(1, (byte)len, (byte)(addr >> 8), (byte)addr);
+        string Told(byte[] f, double scaled) => f[2] is 0x0A ? "status=NAK_0x0A" + Raw(f) : "status=READ scaled=" + Num(scaled) + Raw(f);
+        int Adc(byte[] f) => f.Length > 5 ? f[3] << 8 | f[4] : -1;
+        string Order(byte[] f) => "status=" + (f[2] switch { 9 => "ACK", 0x0A => "NAK_0x0A", _ => "REPLY" }) + Raw(f);
+        byte[] g;
+        switch (id)
+        {
+            case 1 or 6: return "status=OK";
+            case 2: return "status=STATIC_INFO";
+            case 3 or 4: g = Talk((byte)(id == 3 ? 1 : 3), (byte)n, (byte)(a >> 8), (byte)a); return $"status={(g[2] == 0x0A ? "NAK_0x0A" : "READ")} addr=0x{a:x4} data={Hex(g[3..^1])}" + Raw(g);
+            case 5: g = Talk(8, (byte)a); return g.Length > 5 ? $"status=READ ch={a} raw10={Adc(g)}" + Raw(g) : "status=UNAVAILABLE";
+            case 7:
+                g = Talk(7); var all = new List<byte>(g[3..^1]);
+                for (int i = 0; i < 24 && g[2] == 0xFC; i++) { g = Talk(9); if (g[2] == 0xFC) all.AddRange(g[3..^1]); }
+                return "status=READ payload=" + Hex(all) + Raw(g);
+            case 8: g = Talk(5); return "status=" + (g[2] == 0x0A ? "NAK_0x0A" : "OK") + Raw(g);
+            case >= 9 and <= 17: return Order(Talk(4, Actuators[id - 9]));
+            case 18: g = Talk(8, 0); return Told(g, Adc(g) * .003175 + 1.899);
+            case 19: g = Talk(8, 2); return Told(g, Adc(g) * .005);
+            case 21: g = Talk(8, 6); return Told(g, Adc(g) * .00125);
+            case 25: g = Talk(8, 3); return Told(g, Adc(g) * .017025);
+            case 20: g = Ram(0xAE, 2); return Told(g, 78 - .75 * g[3]);
+            case 22: g = Ram(0xCD, 2); return Told(g, g[3] * 40);
+            case 23: g = Ram(0xD4, 2); return Told(g, g[3] * .75 - 48);
+            case 24: g = Ram(0xD0, 2); return Told(g, g[3] * .75 - 48);
+            case 34: g = Ram(0xD2, 2); return Told(g, g[3] * .05);
+            case 26: g = Ram(0x0842, 2); return Told(g, g[3] * 1.156);
+            case 27:
+                int v = Ram(0xB6, 1)[3], w = Ram(0x9E, 1)[3], x = Ram(0x08CF, 1)[3]; int B(int q, int m) => (q & m) != 0 ? 1 : 0;
+                return $"status=READ S_LL={B(v, 2)} S_VL={B(v, 1)} S_KO={B(w, 0x80)} S_AC={B(w, 0x40)} S_FS={B(w, 0x10)} S_ZWE={B(w, 8)} S_TEV={B(x, 2)}";
+            case 30: g = Talk(0x21, 1); return "status=" + (g[2] == 0x0A ? "NAK_0x0A" : "REPLY") + Raw(g);
+            case 31: return Order(Talk(0x22, 1, 0, (byte)a));
+            default: throw new InvalidOperationException("На машине эта функция закрыта.");
+        }
+    }
+    /// <summary>Codes of jobs 09..17: the ECU's own table at 80B5..80BF.</summary>
+    private static readonly byte[] Actuators = { 0x03, 0x05, 0x04, 0x21, 0x1F, 0x20, 0x24, 0x1D, 0x25 };
+
     /// <summary>Hang up politely, so the ECU can be woken again at once.</summary>
-    public void Bye() { if (_awake) try { _awake = false; _leaving = true; Say(6); } catch (Exception e) when (e is IOException or PortLostException or OperationCanceledException) { } }
+    public void Bye() { if (_awake) try { _awake = false; _leaving = true; Say(6); Hear(); } catch (Exception e) when (e is IOException or PortLostException or OperationCanceledException) { } finally { _leaving = false; } }
 }
