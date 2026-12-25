@@ -22,11 +22,24 @@ public sealed class Block
     public Sum[] Sums { get; private init; } = Array.Empty<Sum>();
     public byte[] Ref { get; private init; } = Array.Empty<byte>();
     public byte[] Json { get; private init; } = Array.Empty<byte>(); // the whole entry for the window
+    public (int Id, int Addr)[] Maps { get; private init; } = Array.Empty<(int, int)>();
+    /// <summary>Zero Cal of the 80C196KB programs: frames 3C/C3, a RAM copy of the table pointers and a window for tables. Null for the 32 KB programs.</summary>
+    public sealed record FrameProto(string Tele, int Ptr, int Last, int WinStart, int WinEnd, int Mode, (int A, int B, int Ram)[] Chunks);
+    public FrameProto? Proto { get; private init; }
+    /// <summary>Read-only connection to a real ECU. The factory image of 0800 is missing, its Zero Cal files are the owner's.</summary>
+    public string[] Marks => Proto == null ? new[] { Mark + "4", Mark + "3" } : Id == "413_0800" ? new[] { "ZCAL413-S1" } : ZeroCal.Kits.Where(k => k.Block == Id).Select(k => k.Mark).Distinct().ToArray();
+    public int[] CarBauds => Proto == null ? new[] { 2400, 14400, 31250 } : Id == "413_0800" ? new[] { 2400, 10400, 18750, 31250 } : ZeroCal.Bauds(this);
+    /// <summary>Directory of tables in the image: the word at DirAt + number is the address of the table.</summary>
+    public int DirAt { get; private init; }
+    public IEnumerable<(int At, int Len)> Fixed => _same;
     private (int At, byte[] Bytes)[] _sign = Array.Empty<(int, byte[])>();
     private (int At, int Len)[] _same = Array.Empty<(int, int)>();
     private (string Name, int At, int Len)[] _axes = Array.Empty<(string, int, int)>(); // step-coded axes
     /// <summary>The virtual ECU, AutoTune, live tracking and the car connection exist for these programs.</summary>
-    public bool Bench => Id == "7951";
+    public bool Bench => Id is "7951" or "400" or "403";
+    /// <summary>End of the writable calibration copy in RAM, exclusive: the map directory follows. 0x5000 is the start on all three.</summary>
+    public int RamEnd => _sign[0].At - 0x1A00;
+    public string Mark => Id == "7951" ? "ZCAL-R" : $"Z{Id}-R";
 
     private static Block[] Load()
     {
@@ -40,13 +53,23 @@ public sealed class Block
                 Id = S("id"), Title = S("title"), Engine = S("engine"), Code = S("code"), RefTitle = S("ref"), RefCode = b.GetProperty("refCode").GetBoolean(), Size = I(b, "size"), Start = I(b, "start"), End = I(b, "end"),
                 Sums = b.GetProperty("sums").EnumerateArray().Select(s => new Sum(I(s, "a"), I(s, "b"), I(s, "at"), s.GetProperty("hi").GetBoolean())).ToArray(),
                 Ref = Res.Bytes("block/" + S("id") + ".bin"), Json = System.Text.Encoding.UTF8.GetBytes(b.GetRawText()),
+                Maps = b.GetProperty("maps").EnumerateArray().Select(m => (I(m, "id"), I(m, "addr"))).ToArray(),
                 _sign = b.GetProperty("sign").EnumerateArray().Select(s => (I(s, "at"), Convert.FromHexString(s.GetProperty("hex").GetString()!))).ToArray(),
                 _same = b.GetProperty("same").EnumerateArray().Select(s => (s[0].GetInt32(), s[1].GetInt32())).ToArray(),
+                Proto = Pr(b.GetProperty("proto")), DirAt = I(b, "dir"),
                 _axes = b.GetProperty("maps").EnumerateArray().SelectMany(m => m.GetProperty("axes").EnumerateArray().Where(a => a.TryGetProperty("at", out _) && !a.TryGetProperty("enc", out _))
                     .Select(a => (m.GetProperty("title").GetString()!, I(a, "at"), a.GetProperty("raw").GetArrayLength()))).ToArray()
             };
             return x;
         }).ToArray();
+    }
+
+    private static FrameProto? Pr(JsonElement p)
+    {
+        if (p.GetProperty("kind").GetString() != "frame") return null;
+        int V(string k) => p.TryGetProperty(k, out var v) ? v.GetInt32() : 0;
+        var c = p.TryGetProperty("chunks", out var e) ? e.EnumerateArray().Select(x => (x[0].GetInt32(), x[1].GetInt32(), x[2].GetInt32())).ToArray() : Array.Empty<(int, int, int)>();
+        return new FrameProto(p.GetProperty("tele").GetString()!, V("ptr"), V("last"), V("start"), V("end"), V("mode"), c);
     }
 
     private bool Known(byte[] f) => f.Length == Size && _sign.All(s => f.AsSpan(s.At, s.Bytes.Length).SequenceEqual(s.Bytes));

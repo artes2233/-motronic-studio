@@ -31,7 +31,7 @@ public sealed record Frame(double T, double Rpm, double Tps, double AirGs, doubl
     }
 }
 
-/// <summary>Stock 7951 code on the emulated 12 MHz CPU, driving the M50B25 model.</summary>
+/// <summary>Factory code of 405, 403 or 400 on the emulated 12 MHz CPU, driving the M50 model.</summary>
 public sealed class VirtualEcu : IEcu
 {
     private readonly Process _p;
@@ -104,12 +104,13 @@ public sealed class VirtualEcu : IEcu
         OnFrame?.Invoke(f with { Track = Link?.Snapshot(f.T) ?? f.Track });
         return (f.T, Sent(line));
     }
-    /// <summary>Switch the running Zero Cal R3 image to online mode over the emulated K-line.</summary>
-    public void GoOnline(int baud)
+    /// <summary>Switch the running Zero Cal image to online mode over the emulated K-line.</summary>
+    public void GoOnline(Block block, int baud)
     {
-        long bit = 120_000_000L / baud, gap = baud <= 2400 ? 0 : 48_000;
-        var link = new ZeroCalLink(baud, b =>
+        long bit = 120_000_000L / baud; ZeroCalLink link = null!;
+        link = new ZeroCalLink(block, baud, b =>
         {
+            int gap = link.SlowBytes ? 48_000 : 0;
             string r = Command($"KSEND {Convert.ToHexString(b).ToLowerInvariant()} {bit} {gap}");
             if (r != "KSENT") throw new IOException(r);
         });

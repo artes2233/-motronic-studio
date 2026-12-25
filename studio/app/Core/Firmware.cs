@@ -70,14 +70,15 @@ public sealed class Firmware
         _undo.Clear(); _redo.Clear(); _merge = null; Revision++;
     }
 
-    /// <summary>Zero Cal R3 for the bench: the owner's image with this project's calibration inside.</summary>
-    public byte[] ExportZeroCal(int baud)
+    /// <summary>The same project with the owner's Zero Cal inside.</summary>
+    public byte[] ExportZeroCal(int baud) => Block.Fix(ZeroCal.With(Block, _data, baud));
+    /// <summary>The same project without Zero Cal, if it is one the app can take out.</summary>
+    public byte[] ExportFactory() => Block.Fix((byte[])ZeroCal.Without(Block, _data).Clone());
+    /// <summary>Displacement by the injector constant of the opened file: the 2.0 programs carry 46176 or 46296, the 2.5 ones 43478.</summary>
+    public (double Litres, double Injectors) Engine()
     {
-        if (!Block.Bench) throw new InvalidOperationException($"Стенд для {Block.Title} ещё не готов.");
-        if (!CodeIsStock) throw new InvalidOperationException("В этой прошивке изменён код. С Zero Cal можно запускать только проекты на стоковом коде 7951.");
-        var o = Res.Bytes(baud == 14400 ? "zc14400.bin" : "zc2400.bin");
-        Export().AsSpan(CalStart, CalEnd + 2 - CalStart).CopyTo(o.AsSpan(CalStart));
-        return o;
+        int k = _original[0x6A16] | _original[0x6A17] << 8;
+        return k is > 45500 and < 47000 ? (2.0, 43478.0 / k) : (2.5, 1);
     }
 
     /// <summary>Image for the chip: calibration checksums recalculated.</summary>
@@ -135,7 +136,8 @@ public sealed class Firmware
             co = !m31 || d[co] == 0xFF ? (int?)null : d[co] - 128, dealer = m31 ? d[0x7DE2] << 8 | d[0x7DE3] : 0,
             am = k.Id != "7951" || d.AsSpan(0x7996, 5).IndexOfAnyExcept((byte)0xFF) < 0 ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
             sums = k.Sums.Length, sumsBad = bad.Length, sumStored = Block.Stored(d, one).ToString("X4"), sumReal = Block.Total(d, one).ToString("X4"),
-            code = k.RefCode ? Changed(k, d) : (int?)null
+            zc = ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
+            code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : (int?)null // Zero Cal itself is named above, not counted as a foreign change
         };
     }
     private static string Flip(string s) => new(s.Reverse().ToArray());

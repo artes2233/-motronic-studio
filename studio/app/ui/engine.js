@@ -16,7 +16,7 @@ const engineView=(()=>{
       r:f=>[['Угол до ВМТ',run()?n(f.ign,1,'°'):'—'],['Время заряда',run()?n(f.dwellRaw*125/f.rpm,1,'мс'):'—']],m:[58,57,55,62]},
     inj:{t:'Форсунки, 6 шт.',at:[670,12],to:[[676,64],[676,238]],v:f=>!run()?'—':f.cut?'закрыты':n(f.fuelWord/1000,2,'мс'),d:'ЭБУ открывает каждую форсунку на время, которое задают топливные карты.',
       r:f=>[['Команда ЭБУ',!run()?'—':f.cut?'топливо выключено':n(f.fuelWord/1000,2,'мс')],['Производительность',Math.round(state.bench.injectors*100)+'% от штатной'],['Смесь по факту',run()&&f.wide<25?n(f.wide,1,'AFR'):'—']],m:[27,26,102,9],k:'injector',kt:'Отключить форсунку одного цилиндра'},
-    ecu:{t:'ЭБУ 0 261 200 405',at:[904,12],w:182,to:[[995,64],[995,112]],v:f=>n(f.vbat,1,'В'),d:'Здесь работает настоящая прошивка 7951. Все решения на рисунке приняла она.',
+    ecu:{get t(){return'ЭБУ '+block.title},at:[904,12],w:182,to:[[995,64],[995,112]],v:f=>n(f.vbat,1,'В'),d:'Здесь работает настоящая прошивка этого блока. Все решения на рисунке приняла она.',
       r:f=>[['Напряжение',n(f.vbat,1,'В')],['Обороты в ЭБУ',n(f.ecuRpm,0,'об/мин')],['Нагрузка в ЭБУ',n(f.loadMs,2,'мс')],['Режим',f.start?'пуск':f.cut?'топливо выключено':run()?'работа':'ждёт']],m:[101]},
     purge:{t:'Вентиляция бака',at:[14,452],to:[[92,452],[112,404]],v:f=>run()?n(f.purgeRaw/2.55,0,'%'):'—',d:'Подаёт в двигатель пары бензина из угольного фильтра. Модель двигателя эти пары не учитывает.',r:f=>[['Команда ЭБУ',run()?n(f.purgeRaw/2.55,0,'%'):'—']],m:[93]},
     crank:{t:'Датчик коленвала',at:[14,588],to:[[150,588],[232,522]],v:f=>broken('crank')?'нет сигнала':n(f.rpm,0,'об/мин'),d:'Читает диск со 58 зубьями и пропуском двух. Без него ЭБУ не знает оборотов, и двигатель глохнет.',
@@ -58,7 +58,7 @@ const engineView=(()=>{
     a.push(path('M232 318 V372 H246','hose'),path('M284 372 H356 V318','hose'),rect(242,352,44,44,'metal2',8));g.iac=S('rect',{x:248,width:32,rx:3,class:'level'});a.push(rect(248,358,32,32,'bore',3),g.iac)
     a.push(path('M130 388 H166 V316','hose thin'),rect(96,372,34,32,'cover',6))                                                   // purge valve
     a.push(rect(256,192,24,22,'sensor'),rect(410,314,16,20,'sensor'),rect(582,304,16,20,'sensor'),rect(222,512,22,18,'sensor'),S('g',{transform:'rotate(38 918 512)'},rect(908,496,20,30,'sensor')))
-    a.push(rect(918,112,154,92,'metal',6),rect(930,124,130,40,'cover2',4),S('text',{x:995,y:150,class:'plate'},'M3.1 · 7951'),path('M995 204 C995 262 940 250 872 262','harness'))
+    a.push(rect(918,112,154,92,'metal',6),rect(930,124,130,40,'cover2',4),S('text',{x:995,y:150,class:'plate',id:'plate'},'M3.1'),path('M995 204 C995 262 940 250 872 262','harness'))
     for(const k in P){const p=P[k],w=p.w||156,[x,y]=p.at;if(p.to.length)a.push(S('polyline',{points:p.to.map(q=>q.join()).join(' '),class:'lead2'}),S('circle',{cx:p.to[p.to.length-1][0],cy:p.to[p.to.length-1][1],r:4,class:'dot'}))
       const val=S('text',{x:x+10,y:y+42,class:'val'},'—'),c=S('g',{class:'chip',tabindex:0,role:'button','data-k':k},S('rect',{x,y,width:w,height:52,rx:6}),S('text',{x:x+10,y:y+19,class:'name'},p.t),val);p.el=c;p.val=val
       c.onclick=()=>{sel=k;update()};c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();sel=k;update()}};a.push(c)}
@@ -77,7 +77,7 @@ const engineView=(()=>{
   function tick(now){raf=0;if($('engine').hidden)return;const f=F(),dt=Math.min(.05,(now-last)/1000);last=now;if(run()&&!state.paused&&!matchMedia('(prefers-reduced-motion: reduce)').matches){phase=(phase+f.rpm*6*dt/20)%72000;pose(true)}else pose(false);raf=requestAnimationFrame(tick)}
   // ---- live values and the card of the chosen part
   let shown=''
-  function update(){
+  function update(){const pl=$('plate');if(pl)pl.textContent='M3.1 · '+({7951:'7951'}[block.id]||block.id);
     if(!pist.length)draw();if(!raf){last=performance.now();raf=requestAnimationFrame(tick)}
     const f=F(),chips=svg.querySelectorAll('.chip');$('slowNote').textContent=run()?'Движение замедлено в 20 раз.':''
     for(const c of chips){const k=c.dataset.k,p=P[k],bad=broken(p.k||k);p.val.textContent=f?bad&&FAULT[k]&&!/нет сигнала|отключён/.test(p.v(f))?p.v(f)+' (обрыв)':p.v(f):'—';c.classList.toggle('bad',!!bad);c.classList.toggle('cur',k===sel);c.setAttribute('aria-pressed',k===sel);c.setAttribute('aria-label',p.t+': '+p.val.textContent)}

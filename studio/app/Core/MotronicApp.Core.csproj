@@ -12,10 +12,9 @@
     <EmbeddedResource Include="../ui/*" LogicalName="ui/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../data/maps.json" LogicalName="maps.json" />
     <EmbeddedResource Include="../data/blocks.json" LogicalName="blocks.json" />
+    <EmbeddedResource Include="../data/zerocal.json" LogicalName="zerocal.json" />
     <EmbeddedResource Include="../../../firmware/blocks/*.bin" LogicalName="block/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../../firmware/7951/7951.bin" LogicalName="block/7951.bin" />
-    <EmbeddedResource Include="../../../firmware/7951/zero_cal_r3/7951_ZERO_CAL_R3_2400.bin" LogicalName="zc2400.bin" />
-    <EmbeddedResource Include="../../../firmware/7951/zero_cal_r3/7951_ZERO_CAL_R3_14400.bin" LogicalName="zc14400.bin" />
     <EmbeddedResource Include="../../../firmware/7951/mask.bin" LogicalName="mask.bin" />
     <EmbeddedResource Include="$(WorkerPath)" LogicalName="worker" Condition="Exists('$(WorkerPath)')" />
     <InternalsVisibleTo Include="MotronicApp.Tests" />

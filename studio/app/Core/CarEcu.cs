@@ -5,19 +5,19 @@ using System.Text;
 namespace MotronicApp;
 
 /// <summary>
-/// A real 0261200405 with Zero Cal R3 on a K-Line adapter. READ ONLY: the wire refuses everything except the online request A5
-/// and the read command R, so no edit can reach the ECU from here. Owns the port and its own thread.
+/// A real ECU with Zero Cal on a K-Line adapter. READ ONLY: the wire refuses everything except the online request A5 and the
+/// questions of the two protocols (R; ID, READ and telemetry), so no edit can reach the ECU from here. Owns the port and its own thread.
 /// </summary>
 public sealed class CarEcu : IDisposable
 {
     public const string Kind = "car";
     private readonly object _gate = new();
     private readonly IWire _wire;
-    private readonly ZeroCalLink _link;
+    private readonly ILiveLink _link;
     private readonly Thread _thread;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Action<Frame> _onFrame;
-    private readonly bool _slowBytes;
+    private readonly Block _block;
     private volatile bool _stop;
     private string _stage = "enter", _text = "Включаю онлайн…", _error = "";
     private double _progress, _readSeconds, _onlineAt, _longestGap, _lastFrame;
@@ -28,12 +28,12 @@ public sealed class CarEcu : IDisposable
     public string Port { get; }
     public int Baud { get; }
 
-    public CarEcu(string port, int baud, Action<Frame> onFrame)
+    public CarEcu(string port, Block block, int baud, Action<Frame> onFrame)
     {
-        if (baud is not (2400 or 14400)) throw new InvalidOperationException("Скорость K-Line: 2400 или 14400.");
-        Port = port; Baud = baud; _onFrame = onFrame; _slowBytes = baud > 2400;
+        if (!block.CarBauds.Contains(baud)) throw new InvalidOperationException("Скорость K-Line для этого блока: " + string.Join(", ", block.CarBauds) + ".");
+        Port = port; Baud = baud; _onFrame = onFrame; _block = block;
         _wire = ComPort.Open(port, baud);
-        _link = new ZeroCalLink(baud, Send);
+        _link = block.Proto == null ? new ZeroCalLink(block, baud, Send) : new FrameLink(block, baud, Send);
         _thread = new Thread(Work) { IsBackground = true, Name = "K-Line" };
         _thread.Start();
     }
@@ -41,18 +41,19 @@ public sealed class CarEcu : IDisposable
     /// <summary>The only way out to the adapter.</summary>
     private void Send(byte[] f)
     {
-        bool allowed = f.Length == 1 && f[0] == 0xA5 || f.Length == 5 && f[0] == (byte)'R';
+        bool allowed = f.Length == 1 && f[0] == 0xA5 || f.Length == 5 && f[0] == (byte)'R'
+            || f.Length >= 5 && f[0] == 0x3C && f.Length == f[1] + 4 && f[2] is 1 or 2 or 6;
         if (!allowed) throw new InvalidOperationException("Запись в ЭБУ машины выключена.");
         _sent += f.Length;
-        if (!_slowBytes) { _wire.Send(f); return; }
-        foreach (var b in f) // at 14400 the ECU needs a pause between bytes
+        if (!_link.SlowBytes) { _wire.Send(f); return; }
+        foreach (var b in f) // R3 at 14400 needs a pause between bytes
         {
             long t = Stopwatch.GetTimestamp(); _wire.Send(new[] { b });
             while (Stopwatch.GetElapsedTime(t).TotalMilliseconds < 4.7) Thread.SpinWait(200); // 0.7 ms for the byte itself, 4 ms of silence
         }
     }
-    private (double, byte[]) Wait() { if (_stop) throw new OperationCanceledException(); Thread.Sleep(20); return Take(); }
-    private (double, byte[]) Step() { var a = Wait(); var b = Wait(); return (b.Item1, a.Item2.Concat(b.Item2).ToArray()); } // Enter counts in 40 ms steps
+    private (double, byte[]) Wait() { if (_stop) throw new OperationCanceledException(); Thread.Sleep(Baud > 14400 ? 5 : 20); return Take(); }
+    private (double, byte[]) Step() { if (_stop) throw new OperationCanceledException(); Thread.Sleep(36 + Random.Shared.Next(9)); return Take(); } // Enter counts in 40 ms steps
     private (double, byte[]) Take() { var d = _wire.Take(); _heard += d.Length; return (_clock.Elapsed.TotalSeconds, d); }
     private void Say(string stage, string text, double progress = 0) { lock (_gate) { _stage = stage; _text = text; _progress = progress; } }
 
@@ -62,13 +63,7 @@ public sealed class CarEcu : IDisposable
         {
             Enter("Включаю онлайн. Зажигание должно быть включено.");
             _onlineAt = _clock.Elapsed.TotalSeconds;
-            var w = new byte[ZeroCalLink.WindowEnd - ZeroCalLink.Window];
-            for (int i = 0; i < w.Length; i += 32)
-            {
-                Say("read", "Читаю карты из ЭБУ", i / (double)w.Length);
-                int n = Math.Min(32, w.Length - i);
-                _link.Read(ZeroCalLink.Window + i, n, Wait).CopyTo(w, i);
-            }
+            var w = _link.ReadCal(Wait, x => Say("read", "Читаю карты из ЭБУ", x));
             lock (_gate) { _window = w; _readSeconds = _clock.Elapsed.TotalSeconds - _onlineAt; }
             Say("live", "На связи, только чтение", 1);
             _lastFrame = _clock.Elapsed.TotalSeconds; int seen = _link.Updates;
@@ -79,7 +74,7 @@ public sealed class CarEcu : IDisposable
                 _link.Tick(now, got);
                 if (_link.Updates != seen)
                 {
-                    seen = _link.Updates; var f = Decode(_link.Snapshot(now), now);
+                    seen = _link.Updates; var f = _block.Proto is { } pr ? DecodeFrame(pr.Tele, _link.Snapshot(now), now) : Decode(_link.Snapshot(now), now);
                     lock (_gate) { _frames++; _longestGap = Math.Max(_longestGap, now - _lastFrame); _lastFrame = now; _last = f; if (f.Rpm > 0) { _rpmMin = Math.Min(_rpmMin, f.EcuRpm); _rpmMax = Math.Max(_rpmMax, f.EcuRpm); } }
                     _onFrame(f);
                 }
@@ -106,7 +101,7 @@ public sealed class CarEcu : IDisposable
             throw new IOException(_heard == heard
                 ? "На линии тишина, даже своих байтов адаптер не слышит. Проверьте порт, питание адаптера 12 В, массу и провод K-Line."
                 : _heard - heard >= (_sent - sent) / 2
-                    ? "Адаптер работает, но ЭБУ не ответил. Проверьте: зажигание включено, в ЭБУ стоит Zero Cal R3, скорость та же, что у прошивки (2400 или 14400)."
+                    ? "Адаптер работает, но ЭБУ не ответил. Проверьте: зажигание включено, в ЭБУ стоит Zero Cal, скорость та же, что в имени файла прошивки."
                     : "На линии помехи: слышны обрывки. Проверьте массу, контакт K-Line и попробуйте другой адаптер.");
         }
     }
@@ -114,8 +109,7 @@ public sealed class CarEcu : IDisposable
     /// <summary>Gauges from the tracker cells, in the scales checked on the bench. What the ECU does not report stays NaN.</summary>
     internal static Frame Decode(string track, double t)
     {
-        var f = new Frame(t, 0, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, 0, 0, false, false, false,
-            double.NaN, double.NaN, 0, "", double.NaN, double.NaN, 0, double.NaN, Array.Empty<int>(), double.NaN, 0, 0, track, false, Array.Empty<int>());
+        var f = Blank(track, t);
         double V(int a, double k, double b = 0) { int v = f.Ram(a); return v < 0 ? double.NaN : v * k + b; }
         int rpm = Math.Max(0, f.Ram(0xCD)) * 40, target = f.Ram(0xAB);
         return f with
@@ -126,12 +120,32 @@ public sealed class CarEcu : IDisposable
         };
     }
 
+    private static Frame Blank(string track, double t) => new(t, 0, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, 0, 0, false, false, false,
+        double.NaN, double.NaN, 0, "", double.NaN, double.NaN, 0, double.NaN, Array.Empty<int>(), double.NaN, 0, 0, track, false, Array.Empty<int>());
+    /// <summary>The 80C196KB programs in the scales of the owner's protocol. Spark: 78 - 0.75x on 413, 54 - 0.75x on 404 and 484. MS40 has only its speed confirmed.</summary>
+    internal static Frame DecodeFrame(string tele, string track, double t)
+    {
+        var f = Blank(track, t); int B(int i) => track.Length >= i * 2 + 2 && track[i * 2] != '-' ? Convert.ToInt32(track.Substring(i * 2, 2), 16) : -1;
+        int W(int i) => B(i) < 0 ? -1 : B(i) | B(i + 1) << 8;
+        if (tele == "ms40") return f with { Rpm = Math.Max(0, W(0)), EcuRpm = Math.Max(0, W(0)) };
+        int R(int a) => B(a - 0xAE); // AE..ED in a row
+        double V(int a, double k, double b = 0) => R(a) < 0 ? double.NaN : R(a) * k + b;
+        // the register D0 is zero with the engine stopped, the exact counter is not always
+        double rpm = R(0xD0) <= 0 ? 0 : W(64) > 0 ? W(64) / 4.0 : R(0xD0) * 40; bool on = rpm > 0;
+        return f with
+        {
+            Rpm = rpm, EcuRpm = (int)rpm, LoadMs = on ? V(0xD5, .05) : double.NaN, AirGs = on && W(66) >= 0 ? W(66) * .25 / 3.6 : double.NaN, Tps = on ? V(0xCC, .392) : double.NaN,
+            Ect = V(0xD7, .75, -48), Iat = V(0xD3, .75, -48), Vbat = R(0xD8) > 0 ? V(0xD8, .0681) : double.NaN, Ign = on ? V(0xAE, -.75, tele == "404" ? 54 : 78) : double.NaN,
+            Start = on && (R(0xB6) & 4) != 0
+        };
+    }
+
     public object View(byte[] project)
     {
         lock (_gate)
         {
             double now = _clock.Elapsed.TotalSeconds;
-            return new { port = Port, baud = Baud, stage = _stage, text = _text, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,
+            return new { port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,
                 differs = _window == null ? (int?)null : _window.Where((b, i) => b != project[i]).Count() };
         }
     }
@@ -148,11 +162,11 @@ public sealed class CarEcu : IDisposable
             void L(string k, object v) => b.Append(k).Append(": ").Append(Convert.ToString(v, c)).Append("\r\n");
             L("Проверка на чтение, Motronic Studio", DateTime.Now.ToString("yyyy-MM-dd HH:mm", c));
             L("Источник", "ЭБУ на адаптере K-Line, не стенд"); L("Порт", Port + ", " + Baud + " бод"); L("Состояние", _text);
-            L("Отметка прошивки ZCAL-R3", _onlineAt > 0 ? "прочитана" : "нет");
+            L("Блок проекта", _block.Title); L("Отметка прошивки в ЭБУ", _link.Mark != "" ? _link.Mark : "не прочитана");
             L("Карты прочитаны полностью", _window == null ? "нет" : $"да, {_window.Length} байт за {_readSeconds.ToString("0.0", c)} с");
             if (_window != null)
             {
-                L("Отличий от стока 7951", _window.Where((x, i) => x != Firmware.Stock[Firmware.CalStart + i]).Count() + " байт");
+                L("Отличий от образца (" + _block.RefTitle + ")", _window.Where((x, i) => x != _block.Ref[_block.Start + i]).Count() + " байт");
                 L("Отличий от проекта", _window.Where((x, i) => x != project[i]).Count() + " байт");
             }
             L("Живых данных", live.ToString("0", c) + " с, кадров " + _frames + (live > 1 ? ", в секунду " + (_frames / live).ToString("0.0", c) : ""));

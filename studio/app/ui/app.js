@@ -53,7 +53,10 @@ function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefin
   else if(a.enc)for(let i=0;i<n;i++)a.raw[i]=cal[o+i]
   else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
 /** Another ECU program: its own list of maps. */
-async function useBlock(id){if(block.id===id)return;const b=await api('catalog');block=b;maps=b.maps;map=null;openGroups.clear();store.set('block',id);document.body.dataset.block=id;$('cmpStock').textContent='образцом: '+b.ref
+async function useBlock(id){if(block.id===id)return;const b=await api('catalog');block=b;maps=b.maps;map=null;openGroups.clear();store.set('block',id);document.body.dataset.block=id
+  const f=b.proto.kind==='frame'&&b.proto.tele!=='ms40',sh=b.id==='413'?i=>i:i=>i<134?i:i+2;rules=f?frameRules(b.proto.tele,sh):null
+  TURNS=!f?b.proto.kind==='r'?TURNS7:[]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
+  MAINS=!f?b.proto.kind==='r'?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]:[]:TURNS.slice(0,2);$('cmpStock').textContent='образцом: '+b.ref
   $('refProof').replaceChildren($('refProof').options[0],...Object.keys(PROOF).filter(p=>maps.some(m=>m.proof===p)).map(p=>el('option',{value:p,textContent:PROOF[p][0][0].toUpperCase()+PROOF[p][0].slice(1)})));$('refProof').value=''}
 async function openCal(c){await useBlock(c.block);takeCal(c);if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
 function takeCal(c){calStart=c.start;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
@@ -155,33 +158,41 @@ addEventListener('keydown',e=>{if(e.ctrlKey&&!e.altKey&&e.target!==$('setValue')
 
 // ---- live point: interpolate each axis variable read from the running firmware
 let trail=[]
-// Everything below comes from the tracker blocks: over the K-line with Zero Cal R3, straight from the emulator with stock code.
+// Everything below comes from the tracker blocks: over the K-line with Zero Cal, straight from the emulator with stock code.
 let ram=()=>null,live=null
-const liveVar=n=>{
+const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
+  if(block.proto.kind==='frame'){
+    const w=i=>ram(i)===null?null:ram(i)|ram(i+1)<<8
+    if(n==='M32')return w(0x10000)===null?null:w(0x10000)/32
+    if(n==='M')return a.t?ram(0x10003):null
+    if(n==='MAF5'){const v=w(0x8A),m=maps.find(x=>x.id===1000);if(v===null)return null;let i=0;while(i<255&&rd(cal,m,i)<v)i++;return i}
+    const cell=n[0]==='?'?n.slice(1):Object.keys(block.cells).find(k=>block.cells[k]===n);return cell&&n!=='1C'&&n!=='27'?ram(parseInt(cell,16)):null}
   if(n==='1C'){const a=ram(0xAB),b=ram(0x465A);return a===null||b===null?null:Math.abs(a-b)}
   if(n==='MAF'){const lo=ram(0x8C),hi=ram(0x8D),m=maps.find(x=>x.id===100);if(lo===null||hi===null||!m)return null;const v=lo|hi<<8;let i=0;while(i<255&&rd(cal,m,i)<v)i++;return i}
   return/^[0-9A-F]{2}$/.test(n)?ram(parseInt(n,16)):null}
 const using=m=>!!live&&live.has(m.id)
 // Tables that replace each other: exactly one of a row works at a time.
-const TURNS=[[28,31,25,27,26],[47,55,58,57],[90,91,88,89],[63,64,65],[81,79,80],[60,61],[10,11,12],[50,52],[77,78],[15,16,19],[17,18,20,21]]
+let rules=null // tables of a frame program that can be judged at all
+const TURNS7=[[28,31,25,27,26],[47,55,58,57],[90,91,88,89],[63,64,65],[81,79,80],[60,61],[10,11,12],[50,52],[77,78],[15,16,19],[17,18,20,21]]
+let TURNS=TURNS7,MAINS=[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]
 const instead=m=>{const t=TURNS.find(r=>r.includes(m.id));return t?maps.find(x=>x.id!==m.id&&t.includes(x.id)&&using(x)):null}
 let liveKey='',barKey=''
 function track(s){
-  const t=s.frame?.track;ram=t?trackRam.reader(t):()=>null;live=t&&s.frame.rpm>0?activeMaps(ram):null
+  const t=s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:block.proto.tele==='ms40'?trackMs40:trackFrame).reader(t):()=>null;live=!(t&&s.frame.rpm>0)?null:!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):block.proto.tele==='ms40'?new Set(maps.filter(m=>m.main).map(m=>m.id)):activeFrame(ram,rules)
   const key=live?[...live].sort((a,b)=>a-b).join():'';if(key!==liveKey){liveKey=key;$('onlyLiveBox').hidden=!live;list()}
   if(!map)return
   if(live&&$('follow').checked&&!using(map)&&!$('tune').hidden){const n=instead(map);if(n){pick(n);return}}
   const bar=[key,map.id,s.link?.rate,s.source].join('|');if(bar===barKey)return;barKey=bar
   $('liveBar').hidden=s.source==='none';if(s.source==='none')return
-  const n=$('liveNow'),alt=live&&!map.const&&map.id<=100?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
-  n.className=!live?'':map.const||map.id>100?'':using(map)?'yes':'no'
-  n.replaceChildren(...(!live?[s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:map.const||map.id>100?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
-  const main=live?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]].map(r=>maps.find(m=>r.includes(m.id)&&using(m))).filter(m=>m&&m!==map&&m!==alt):[]
+  const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||block.proto.tele==='ms40'&&!map.main,n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
+  n.className=!live||one||unsure?'':using(map)?'yes':'no'
+  n.replaceChildren(...(!live?[s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
+  const main=live?MAINS.map(r=>maps.find(m=>r.includes(m.id)&&using(m))).filter(m=>m&&m!==map&&m!==alt):[]
   $('liveUse').replaceChildren(...(main.length?['Также в работе:',...main.map(go)]:[]),...(s.link?[el('span',{textContent:`K-Line ${s.link.baud}: ${s.link.rate.toFixed(1).replace('.',',')} раз/с`+(s.link.lost?`, пропущено ${s.link.lost}`:''),title:'Сколько раз в секунду обновляется рабочая точка и сколько ответов ЭБУ потерялось'})]:[]))
 }
 $('onlyLive').onchange=()=>{list();store.set('onlyLive',$('onlyLive').checked?'1':'')};$('follow').onchange=()=>{store.set('follow',$('follow').checked?'1':'');barKey=''}
 $('onlyLive').checked=store.get('onlyLive','')==='1';$('follow').checked=store.get('follow','')==='1'
-function pos(a){const x=liveVar(a.var);if(x===null)return null;const r=a.raw;if(x<=r[0])return 0;for(let i=1;i<r.length;i++)if(x<=r[i])return i-1+(x-r[i-1])/(r[i]-r[i-1]);return r.length-1}
+function pos(a){const x=liveVar(a);if(x===null)return null;const r=a.raw;if(x<=r[0])return 0;for(let i=1;i<r.length;i++)if(x<=r[i])return i-1+(x-r[i-1])/(r[i]-r[i-1]);return r.length-1}
 function livePoint(){if(!using(map))return null;const c=pos(V.col),r=V.row?pos(V.row):0;return c===null||r===null?null:{c,r:V.up?V.R-1-r:r}}
 function fit(cv,w,h){const d=devicePixelRatio||1;if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d);cv.style.width=w+'px';cv.style.height=h+'px'}const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return g}
 function trace(){
@@ -227,7 +238,7 @@ function apply(s){
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car
   $('open').title=on?'Сначала выключите двигатель':''
   if(on!==(prevSource!=='none')){trail=[];roll.length=0;if(on)knobs(0,0);hint()}prevSource=s.source
-  const files=!s.file.block.bench;for(const x of['engine','auto','diag','log']){const b=document.querySelector(`[data-page=${x}]`);b.disabled=files||car&&x!=='log';b.title=files?'Для этого блока пока работают только карты и файлы':b.disabled?'Пока работает только со стендом':''}$('hw').parentElement.hidden=car||files;$('noBench').hidden=!files;if(files){$('engineOff').hidden=true;$('noBench').querySelector('b').textContent=s.file.block.title}
+  const files=!s.file.block.bench;for(const x of['engine','auto','diag']){const b=document.querySelector(`[data-page=${x}]`);b.disabled=files||car;b.title=files?'Для этого блока пока нет стенда':b.disabled?'Пока работает только со стендом':''}$('hw').parentElement.hidden=car||files;document.querySelector('[data-src=bench]').disabled=files;$('litres').textContent=s.file.engine===2?'2.0 литра':'2.5 литра';$('noBench').hidden=!files||on;if(files){$('noBench').querySelector('b').textContent=s.file.block.title}
   const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:tuneState.on&&tuneState.options.goal!=='tables'?'Проехать для настройки':'Проехать по всем режимам';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
   hardware(s.bench);$('speedBox').hidden=files||car||(!on&&src()==='car');if(document.activeElement!==$('speed'))$('speed').value=String(s.bench.speed);$('speedOut').textContent=on&&s.bench.speed!==1&&!s.paused?'сейчас '+s.bench.reached.toFixed(1).replace('.',',')+'×':''
   if(s.error&&fresh)toast(s.error)
@@ -245,7 +256,7 @@ $('vol').value=store.get('volume','35');$('vol').oninput=()=>{volLabel();hear()}
 // Browsers allow audio only after a click, so the engine is built on the first "start" or volume change.
 function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext());sound.ctx.resume()}catch{sound=null}}
 async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface()}else if(!$('log').hidden)await chart();else if(!$('auto').hidden)await auto();else if(!$('engine').hidden)engineView.update()}catch(e){sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
-$('fwMode').value=store.get('fwMode','2400');$('fwMode').onchange=()=>store.set('fwMode',$('fwMode').value)
+$('fwMode').value=store.get('fwMode','31250');$('fwMode').onchange=()=>store.set('fwMode',$('fwMode').value)
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value+'&baud='+$('fwMode').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
 $('crank').onclick=act(()=>{hear();return api('control',{what:'start',value:1})})
@@ -384,7 +395,8 @@ $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value=''
 let pendingOpen=null
 function confirmOpen(f){if(pendingOpen===f.name){pendingOpen=null;return true}pendingOpen=f.name;toast('Есть несохранённые правки. Чтобы заменить их, выберите тот же файл ещё раз.');return false}
 async function load(f){if(f.size>65536)throw Error('Файл больше 64 КБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(!$('ref').hidden)reference();if(!$('file').hidden)fileShown();else if(document.querySelector('[data-page][aria-current]').dataset.page!=='tune'&&$('ref').hidden)go('tune');toast(`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}.`)}
-$('save').onclick=()=>{el('a',{href:'/api/save?k='+KEY,download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой сохранён в «Загрузки».`)}
+const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Zero Cal на ${zc} бод`:''} сохранён в «Загрузки».`)}
+$('save').onclick=()=>save(0)
 $('csv').href='/api/log.csv?k='+KEY
 addEventListener('resize',()=>{if(map){fitRows();trace();surface()}})
 theme(store.get('theme','dark'))

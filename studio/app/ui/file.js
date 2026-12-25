@@ -34,14 +34,16 @@ function compared(){
 }
 async function passport(){
   const x=await api('passport'),ok=!x.sumsBad,sum=!ok?x.sums>1?`не сходится: ${x.sumsBad} из ${x.sums}. При сохранении программа исправит`:`в файле ${x.sumStored}, по содержимому ${x.sumReal}. При сохранении программа её исправит`:x.sums>1?`все ${x.sums} сходятся`:x.sumReal+', сходится'
-  const code=x.code===null?'не сравнивается: заводского образца этой программы нет':!x.code?`стоковый ${block.id==='7951'?'7951':x.program}`:`отличается от образца: ${x.code} байт`
-  $('passport').replaceChildren(...[['Файл',state.file?.name||''],['Блок',x.block+', '+x.engine],['Программа',x.program],...x.hw?[['Номер Bosch',x.hw],['Программа Bosch',x.sw],['База BMW',x.bmw]]:[],...x.full?[['Номер ZB',x.zb||'—'],['Номер TYP',x.typ||'—'],['Номер программы BMW',x.swNr||'—'],['AM-код',x.am||'—']]:[],
+  const code=x.code===null?'не сравнивается: заводского образца этой программы нет':!x.code?`стоковый ${block.id==='7951'?'7951':x.program}`:`отличается от образца: ${x.code} байт`+(x.zcBaud?', не считая Zero Cal':'')
+  $('passport').replaceChildren(...[['Файл',$('fileName').textContent],['Блок',x.block+', '+x.engine],['Программа',x.program],...x.hw?[['Номер Bosch',x.hw],['Программа Bosch',x.sw],['База BMW',x.bmw]]:[],...x.full?[['Номер ZB',x.zb||'—'],['Номер TYP',x.typ||'—'],['Номер программы BMW',x.swNr||'—'],['AM-код',x.am||'—']]:[],
     ...x.full||x.vin?[['VIN',x.vin&&x.vin!=='WBA0000000AA00000'?x.vin:'не вписан']]:[],...x.full?[['Номер дилера',x.dealer||'—'],['Поправка CO',x.co===null?'нет':String(x.co)]]:[],
-    ['Контрольная сумма',sum],['Код программы',code]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok?'good':'warnText':''}))))
+    ['Zero Cal',!x.zc?'нет':x.zc+(x.zcBaud?`, ${x.zcBaud} бод`:', скорость неизвестна')],['Контрольная сумма',sum],['Код программы',code]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok?'good':'warnText':''}))))
+  $('zcSave').hidden=$('zcNote').hidden=!x.zcBauds.length;$('zcBaud').replaceChildren(...x.zcBauds.map(b=>el('option',{value:b,textContent:b})))
 }
 fileShown=()=>{if(other&&other.block!==block.id){other=null;$('cmpWith').querySelector('[value=other]').remove();$('cmpWith').value='orig'}compared();act(passport)()}
 function compareWith(r,name,label){other={name,block:block.id,cal:bytes(r.data),passport:r.passport};let o=$('cmpWith').querySelector('[value=other]');if(!o)$('cmpWith').append(o=el('option',{value:'other'}));o.textContent=label;$('cmpWith').value='other';compared()}
 compareCar=async()=>{const r=await api('car/cal');go('file');compareWith(r,'ЭБУ в машине','ЭБУ в машине')}
+$('zcGo').onclick=act(async()=>{await api('zerocal?baud='+$('zcBaud').value);save(+$('zcBaud').value)})
 $('cmpWith').onchange=compared;$('cmpOpen').onclick=()=>$('cmpFile').click()
 $('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>65536)throw Error('Файл больше 64 КБ, это не прошивка такого блока.');compareWith(await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true),'файла '+f.name,'файлом '+f.name)})
 })()

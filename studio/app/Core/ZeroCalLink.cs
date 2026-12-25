@@ -1,18 +1,26 @@
 namespace MotronicApp;
 
 /// <summary>
-/// Zero Cal R3 client: one wire, one question at a time. It does not know what carries the bytes: the bench passes them to
+/// Zero Cal R3 and R4 client for 405, 403 and 400: one wire, one question at a time. It does not know what carries the bytes: the bench passes them to
 /// the emulated K-line, a COM port can do the same later. Times are seconds of the ECU's own life.
-/// Reads take any RAM address. Writes go only to the calibration copy 0x5000..0x5ECD and are always read back.
+/// Reads take any RAM address. Writes go only to the calibration copy, 0x5000 up to the map directory, and are always read back.
 /// </summary>
-public sealed class ZeroCalLink
+public sealed class ZeroCalLink : ILiveLink
 {
-    public const int Window = 0x5000, WindowEnd = 0x5ECE; // end exclusive; table pointers follow and must never be written
+    public const int Window = 0x5000;
+    private readonly int _end; // exclusive; table pointers follow and must never be written
     /// <summary>What the map tracker needs; ui/activity.js uses the same list. The first block carries the working point and flags.</summary>
     public static readonly (int Addr, int Len)[] Blocks = { (0xB6, 32), (0x9E, 17), (0x4006, 2), (0x448F, 13), (0x4640, 3), (0x465A, 2), (0x8C, 2), (0x44DE, 14), (0x4114, 2) };
-    public static readonly (int Addr, string Text) Mark = (0xFF9D, "ZCAL-R3");
+    public const int MarkAddr = 0xFF9D;
+    private readonly string _mark;
+    /// <summary>What the image calls itself, "ZCAL-R4" for example. Empty until online.</summary>
+    public string Mark { get; private set; } = "";
     private readonly Action<byte[]> _send;
-    private readonly double _byteTime, _gap;
+    private readonly double _byteTime;
+    private double _tail;
+    /// <summary>R3 at 14400 needs 4 ms between bytes, R4 needs none. Until the mark is read the slow way is used.</summary>
+    public bool SlowBytes { get; private set; }
+    private double _gap => SlowBytes ? .004 : 0;
     private readonly byte[][] _data = Blocks.Select(b => new byte[b.Len]).ToArray();
     private readonly double[] _at = Blocks.Select(_ => double.NegativeInfinity).ToArray();
     private readonly List<byte> _rx = new();
@@ -21,18 +29,19 @@ public sealed class ZeroCalLink
     private int _turn;
     private double _until, _quiet;
     private int? _watched;
+    private int _block = 16;
     /// <summary>Poll the block with this address more often than the other slow ones.</summary>
     public void Watch(int addr) => _watched = Array.FindIndex(Blocks, b => b.Addr == addr);
     public int Baud { get; }
     public bool Online { get; private set; }
     public int Lost { get; private set; }
     public int Updates { get; private set; } // fresh working points
-    public bool Refused { get; private set; } // something answered, but it is not Zero Cal R3
+    public bool Refused { get; private set; } // something answered, but it is not the Zero Cal of this block
 
-    public ZeroCalLink(int baud, Action<byte[]> send)
+    public ZeroCalLink(Block block, int baud, Action<byte[]> send)
     {
-        Baud = baud; _send = send; _byteTime = 10.0 / baud;
-        _gap = baud <= 2400 ? 0 : .004; // at 14400 the ECU needs a pause between bytes
+        Baud = baud; _send = send; _byteTime = 10.0 / baud; _mark = block.Mark; _end = block.RamEnd;
+        SlowBytes = baud == 14400;
     }
 
     private static byte[] Frame(params byte[] p) { byte x = 0; foreach (var b in p) x ^= b; return p.Append(x).ToArray(); }
@@ -60,7 +69,7 @@ public sealed class ZeroCalLink
         {
             var (a, n) = Blocks[_ask];
             var d = Find(_rx, a, n);
-            if (d != null) { _data[_ask] = d; _at[_ask] = now; if (_ask == 0) { _good.Enqueue(now); Updates++; } _ask = -1; }
+            if (d != null) { _data[_ask] = d; _at[_ask] = now; if (_ask == 0) { _good.Enqueue(now); Updates++; } _ask = -1; _quiet = now + _tail; return; }
             else if (now > _until) { Lost++; _ask = -1; _quiet = now + .3; } // the ECU forgets an unfinished command after silence
             else return;
         }
@@ -85,10 +94,17 @@ public sealed class ZeroCalLink
         {
             var (now, got) = wait();
             _rx.AddRange(got);
-            if (double.IsNaN(end)) end = now + Answer(frame.Length, len + 5);
+            if (double.IsNaN(end)) end = now + (len == 0 && Mark.EndsWith('4') ? frame.Length * _byteTime + .03 : Answer(frame.Length, len + 5)); // a write has no reply; R4 takes it at once, R3 in its own time
             if (len > 0 && Find(_rx, addr, len) is { } d) return d;
             if (now > end) return null;
         }
+    }
+
+    public byte[] ReadCal(Func<(double, byte[])> wait, Action<double> progress)
+    {
+        var w = new byte[_end - Window];
+        for (int i = 0; i < w.Length; i += 32) { progress(i / (double)w.Length); int n = Math.Min(32, w.Length - i); Read(Window + i, n, wait).CopyTo(w, i); }
+        return w;
     }
 
     private void Finish(Func<(double, byte[])> wait) // let the poll in progress end: while the ECU talks it does not listen
@@ -113,27 +129,29 @@ public sealed class ZeroCalLink
         Array.Fill(_at, double.NegativeInfinity);
         for (int i = 0; i < 40; i++)
         {
-            _send(new byte[] { 0xA5 }); wait(); wait();
+            _send(new byte[] { 0xA5 }); wait(); wait(); if (i % 3 == 2) wait(); // an even pause could keep hitting the moment the ECU looks away
             if (i % 10 != 9) continue;
             for (int k = 0; k < 8; k++) wait();
             if (Exchange(ReadFrame(Window, 4), Window, 4, wait) != null)
             {
                 // The table window alone could belong to another build: write nothing unless the image names itself.
                 byte[]? m = null;
-                for (int k = 0; k < 4 && m == null; k++) m = Exchange(ReadFrame(Mark.Addr, Mark.Text.Length), Mark.Addr, Mark.Text.Length, wait);
-                if (System.Text.Encoding.ASCII.GetString(m ?? Array.Empty<byte>()) != Mark.Text && (Refused = true)) throw new IOException("В ЭБУ не Zero Cal R3: отметки версии нет. Запись заблокирована.");
+                for (int k = 0; k < 4 && m == null; k++) m = Exchange(ReadFrame(MarkAddr, 7), MarkAddr, 7, wait);
+                Mark = new string((m ?? Array.Empty<byte>()).Select(b => b is > 32 and < 127 ? (char)b : '?').ToArray());
+                if (Mark != _mark + "3" && Mark != _mark + "4" && (Refused = true)) throw new IOException(m == null ? "ЭБУ отвечает, но отметку версии не отдаёт." : $"В ЭБУ не та прошивка: отметка «{Mark}», а для открытого проекта нужна {_mark}4 или {_mark}3. Откройте прошивку этого блока.");
+                if (Mark.EndsWith('4')) { SlowBytes = false; _block = 32; _tail = Baud <= 2400 ? .01 : .002; } // right after an answer R4 still takes what it hears for its own echo
                 Online = true; return;
             }
         }
         throw new IOException("Zero Cal не ответила: онлайн не включился.");
     }
 
-    /// <summary>Compare, write in blocks of 16, read back. On failure the bytes already written are put back.</summary>
+    /// <summary>Compare, write in blocks, read back. On failure the bytes already written are put back.</summary>
     public void Write(int addr, byte[] expected, byte[] next, Func<(double, byte[])> wait)
     {
-        if (addr < Window || addr + next.Length > WindowEnd) throw new IOException("Адрес вне окна карт Zero Cal.");
+        if (addr < Window || addr + next.Length > _end) throw new IOException("Адрес вне окна карт Zero Cal.");
         Finish(wait);
-        var changed = Enumerable.Range(0, (next.Length + 15) / 16).Select(i => (At: i * 16, Len: Math.Min(16, next.Length - i * 16)))
+        var changed = Enumerable.Range(0, (next.Length + _block - 1) / _block).Select(i => (At: i * _block, Len: Math.Min(_block, next.Length - i * _block)))
             .Where(c => !expected.AsSpan(c.At, c.Len).SequenceEqual(next.AsSpan(c.At, c.Len))).ToArray();
         foreach (var c in changed)
             if (!Read(addr + c.At, c.Len, wait).AsSpan().SequenceEqual(expected.AsSpan(c.At, c.Len))) throw new IOException("В ЭБУ другие значения, запись отменена.");
@@ -157,5 +175,5 @@ public sealed class ZeroCalLink
     /// <summary>All tracker blocks in one string; unknown or stale bytes are "--".</summary>
     public string Snapshot(double now) => string.Concat(Blocks.Select((b, i) =>
         now - _at[i] < (i == 0 ? 1.2 : i == _watched ? 2.5 : 15) ? Convert.ToHexString(_data[i]) : new string('-', b.Len * 2)));
-    public object View(double now) => new { baud = Baud, rate = Math.Round(_good.Count / 2.0, 1), age = double.IsFinite(_at[0]) ? Math.Round(now - _at[0], 2) : (double?)null, lost = Lost };
+    public object View(double now) => new { baud = Baud, mark = Mark, rate = Math.Round(_good.Count / 2.0, 1), age = double.IsFinite(_at[0]) ? Math.Round(now - _at[0], 2) : (double?)null, lost = Lost };
 }

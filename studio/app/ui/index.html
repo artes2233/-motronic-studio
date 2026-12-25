@@ -85,9 +85,11 @@
 </main>
 
 <main id="file" class="page" hidden>
-  <section><h2>Паспорт</h2><table id="passport"></table></section>
+  <section><h2>Паспорт</h2><table id="passport"></table>
+    <div id="zcSave" class="tools" hidden><label>Собрать с Zero Cal, скорость <select id="zcBaud"></select></label><button id="zcGo">Сохранить с Zero Cal</button></div>
+    <p id="zcNote" class="muted" hidden>Прошивка для настройки по K-Line: ваши карты и номера остаются, добавляется Zero Cal. Проверено только на виртуальном ЭБУ.</p></section>
   <section><h2>Что отличается</h2>
-    <div class="tools"><label>Сравнить с <select id="cmpWith"><option value="orig">файлом, каким он был открыт</option><option value="stock" id="cmpStock">стоком 7951</option></select></label><button id="cmpOpen">Другой файл…</button><input id="cmpFile" type="file" accept=".bin,.BIN" hidden></div>
+    <div class="tools"><label>Сравнить с <select id="cmpWith"><option value="orig">файлом, каким он был открыт</option><option value="stock" id="cmpStock">образцом</option></select></label><button id="cmpOpen">Другой файл…</button><input id="cmpFile" type="file" accept=".bin,.BIN" hidden></div>
     <p id="cmpSum"></p><table id="cmpTable"></table></section>
 </main>
 
@@ -103,20 +105,20 @@
 <aside class="side">
     <section class="engine" aria-label="Виртуальный двигатель">
       <div class="row"><h2>Двигатель</h2><span id="ecuState"></span></div>
-      <div id="noBench" hidden><p><b></b>: карты можно открыть, изменить, сравнить и сохранить.</p><p class="muted">Стенд, автонастройка и связь с машиной для этого блока ещё не готовы.</p></div>
+      <div id="noBench" hidden><p><b></b>: стенда, автонастройки и диагностики для этого блока ещё нет. Работают карты, файлы и подключение к машине.</p></div>
       <div id="engineOff">
         <div class="seg" role="group" aria-label="Источник"><button data-src="bench" aria-pressed="true">Стенд</button><button data-src="car" aria-pressed="false">Машина</button></div>
         <div id="carOff" hidden>
           <p>Только чтение: в ЭБУ ничего не записывается.</p>
-          <ol><li>В ЭБУ стоит Zero Cal R3.</li><li>Адаптер подключён к K-Line.</li><li>Зажигание включено, мотор не запущен.</li></ol>
+          <ol><li>В ЭБУ стоит Zero Cal для этого блока.</li><li>Адаптер подключён к K-Line.</li><li>Зажигание включено, мотор не запущен.</li></ol>
           <label>Адаптер <select id="carPort"></select></label><button id="carScan">Обновить список</button>
-          <label>Скорость прошивки R3 <select id="carBaud"><option value="2400">2400</option><option value="14400">14400</option></select></label>
+          <label>Скорость Zero Cal <select id="carBaud"></select></label>
           <button id="carGo" class="primary">Подключиться</button>
           <p id="carErr" class="warnText"></p>
         </div>
-        <div id="benchOff"><p>Настоящая прошивка 7951 на виртуальном процессоре крутит модель M50B25. Правки карт сразу попадают в неё.</p>
+        <div id="benchOff"><p>Настоящая прошивка вашего файла на виртуальном процессоре крутит модель M50, <b id="litres"></b>. Правки карт сразу попадают в неё.</p>
         <label>Температура двигателя <select id="coolant"><option value="-10">−10 °C, мороз</option><option value="20">20 °C, холодный</option><option value="82" selected>82 °C, прогретый</option></select></label>
-        <label>Прошивка на стенде <select id="fwMode"><option value="2400">Zero Cal R3, K-Line 2400</option><option value="14400">Zero Cal R3, K-Line 14400</option><option value="0">Сток 7951, данные напрямую</option></select></label>
+        <label>Прошивка на стенде <select id="fwMode"><option value="31250">Zero Cal R4, K-Line 31250</option><option value="14400">Zero Cal R4, K-Line 14400</option><option value="2400">Zero Cal R4, K-Line 2400</option><option value="0">Заводская, данные напрямую</option></select></label>
         <button id="start" class="primary">Запустить двигатель</button></div>
       </div>
       <label id="speedBox" title="Прошивка и мотор живут в своём времени, результат тот же, только быстрее">Скорость времени на стенде <output id="speedOut"></output><select id="speed"><option value="1">обычная</option><option value="2">в 2 раза быстрее</option><option value="5">в 5 раз быстрее</option><option value="0">максимальная</option></select></label>

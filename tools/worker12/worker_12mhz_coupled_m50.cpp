@@ -133,6 +133,7 @@ struct M50B25CoupledPlant {
     // Hardware fitted to the bench engine. The firmware is never told about it.
     double injectorScale = 1.0; // real injector flow / stock
     double mafScale = 1.0;      // reading of the fitted sensor / stock sensor at the same air flow
+    double displacement = 1.0; // relative to the 2.5 l engine
     double mafShape = 0.0;      // the same ratio grows by this much from small to full flow: a sensor with another curve
     bool noMaf = false, noTps = false, noEct = false, noIat = false, noLambda = false, noCam = false, noCrank = false;
     unsigned deadInjectors = 0; // bit per command index 0..5
@@ -141,7 +142,7 @@ struct M50B25CoupledPlant {
     // The physical sensor does not change when the user edits the ECU's own MAF table.
     void capture_maf(const vector<u8>& rom) {
         mafCurve.resize(256);
-        for (int i = 0; i < 256; ++i) mafCurve[i] = rom[0x6BFC + 2 * i] | (rom[0x6BFC + 2 * i + 1] << 8);
+        for (int i = 0; i < 256; ++i) { unsigned t = (rom[0x7DDA] << 8 | rom[0x7DDB]) + 2 - 0x8000; mafCurve[i] = rom[t + 2 * i] | (rom[t + 2 * i + 1] << 8); } // the header names the curve block: 400 keeps it 4 bytes lower
     }
 
     double maf_adc() const {
@@ -198,7 +199,7 @@ struct M50B25CoupledPlant {
         // Air: throttle + idle valve restriction in series with the engine's own pumping capacity.
         double strokesPerS = rpm / 20.0; // six cylinders, four-stroke
         double ve = volumetric(rpm);
-        double capacity = 0.49 * ve * strokesPerS;
+        double capacity = 0.49 * displacement * ve * strokesPerS;
         double opening = 0.6 + 0.11 * iacPct + 420.0 * pow(tpsPct / 100.0, 1.7);
         double airflowTarget = capacity * opening / sqrt(capacity * capacity + opening * opening + 1e-9);
         airGs += (airflowTarget - airGs) * min(1.0, dt * 10.0);
@@ -428,7 +429,11 @@ struct CoupledOwner {
         plant.step(0.04, now);
         slot_index++;
     }
-    void run_slot() { for (u64 was = slot_index; slot_index == was;) tick(); }
+    void run_slot() {
+        try { for (u64 was = slot_index; slot_index == was;) tick(); }
+        catch (exception&) { ++traps; c.device_reset(); } // unimplemented opcode: vector 2012 of this mask ROM holds FFFF, the processor ends up in a reset
+    }
+    unsigned traps = 0;
 
     bool wait_tx(u64 max_cycles) {
         u64 end = c.cycles + max_cycles + max_cycles / 2;
@@ -1041,9 +1046,10 @@ int main(int argc, char** argv) {
         } else if (cmd == "SET_HARDWARE") {
             // SET_HARDWARE <injector flow ratio> <MAF reading ratio>
             double inj = 1.0, maf = 1.0;
-            double shape = 0.0;
-            iss >> inj >> maf >> shape;
+            double shape = 0.0, litres = 0.0;
+            iss >> inj >> maf >> shape >> litres;
             owner.plant.mafShape = clamp_d(shape, -0.3, 0.3);
+            if (litres > 1.0) owner.plant.displacement = clamp_d(litres / 2.5, 0.6, 1.4);
             owner.plant.injectorScale = clamp_d(inj, 0.5, 2.0);
             owner.plant.mafScale = clamp_d(maf, 0.5, 2.0);
             cout << "SET_OK injectors=" << owner.plant.injectorScale << " maf=" << owner.plant.mafScale << "\n";

@@ -36,7 +36,7 @@ public sealed class Session : IDisposable
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count,
-                file = new { name = _fw.Name, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench } }
+                file = new { name = _fw.Name, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? _fw.Engine().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, carBauds = _fw.Block.CarBauds } }
             };
     }
 
@@ -61,8 +61,9 @@ public sealed class Session : IDisposable
     }
     public byte[] Catalog() { lock (_gate) return _fw.Block.Json; }
 
-    private void NeedBench() { if (!_fw.Block.Bench) throw new InvalidOperationException($"Для {_fw.Block.Title} пока работают только карты и файлы: стенд и связь с машиной ещё не готовы."); }
-    /// <param name="baud">0: stock 7951, the tracker reads the emulator directly. 2400 or 14400: Zero Cal R3, everything over the K-line.</param>
+    private void NeedCar() { if (_fw.Block.CarBauds.Length == 0) throw new InvalidOperationException($"Для {_fw.Block.Title} связи с машиной ещё нет."); }
+    private void NeedBench() { if (!_fw.Block.Bench) throw new InvalidOperationException($"Для {_fw.Block.Title} стенда ещё нет."); }
+    /// <param name="baud">0: factory program, the tracker reads the emulator directly. Otherwise Zero Cal R4, everything over the K-line.</param>
     public void StartVirtual(double coolant, int baud = 0, bool crank = true)
     {
         lock (_gate)
@@ -71,15 +72,15 @@ public sealed class Session : IDisposable
             if (_car != null) throw new InvalidOperationException("Сначала отключитесь от машины.");
             NeedBench();
             _error = ""; _last = null; _paused = false; _diagOpen = false;
-            if (baud is not (0 or 2400 or 14400)) throw new InvalidOperationException("Скорость K-Line: 2400 или 14400.");
-            var ecu = new VirtualEcu(baud == 0 ? _fw.Export() : _fw.ExportZeroCal(baud)) { OnFrame = Lived };
+            if (baud is not (0 or 2400 or 14400 or 31250)) throw new InvalidOperationException("Скорость K-Line: 2400, 14400 или 31250.");
+            var ecu = new VirtualEcu(baud == 0 ? _fw.ExportFactory() : _fw.ExportZeroCal(baud)) { OnFrame = Lived };
             try
             {
                 ecu.Command(FormattableString.Invariant($"SET_COOLANT {Math.Clamp(coolant, -30, 110):F1}"));
                 Fit(ecu);
                 foreach (var x in _broken) ecu.Command($"SET_FAULT {x} 1");
                 ecu.Run(10); // power up before cranking
-                if (baud != 0) ecu.GoOnline(baud); // ignition on, engine still off, as on the car
+                if (baud != 0) ecu.GoOnline(_fw.Block, baud); // ignition on, engine still off, as on the car
                 if (crank) ecu.Command("START_ENGINE");
             }
             catch { ecu.Dispose(); throw; }
@@ -103,9 +104,9 @@ public sealed class Session : IDisposable
         {
             if (_ecu != null) throw new InvalidOperationException("Сначала выключите двигатель на стенде.");
             if (_car != null) throw new InvalidOperationException("Подключение уже открыто.");
-            NeedBench();
+            NeedCar();
             _error = ""; _last = null; _diagOpen = false;
-            _car = new CarEcu(port, baud, Heard);
+            _car = new CarEcu(port, _fw.Block, baud, Heard);
             _seq++;
         }
         return State();
@@ -130,7 +131,7 @@ public sealed class Session : IDisposable
     }
 
     private void Idle() { _recording = false; _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
-    private void Fit(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_HARDWARE {_injectors:F3} {_maf:F3} {_shape:F3}"));
+    private void Fit(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_HARDWARE {_injectors * _fw.Engine().Injectors:F4} {_maf:F3} {_shape:F3} {_fw.Engine().Litres:F1}"));
 
     /// <summary>Engine time spent while the wire was busy with a write also belongs to the log.</summary>
     private void Lived(Frame f) { if (_ecu == null) return; _last = f; _seq++; if (_recording && _log.Count < MaxLog) _log.Add(f); }
@@ -244,7 +245,7 @@ public sealed class Session : IDisposable
         catch (IOException x) { _tune.On = false; _tune.Status = "Запись не подтверждена, настройка остановлена: " + x.Message; }
     }
     public object TuneState() { lock (_gate) return _tune == null ? new { on = false } : _tune.View(_fw.Cal()); }
-    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); _tune = new AutoTune(_fw.Cal(), o); _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState(); } }
+    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); _tune = new AutoTune(_fw.Block, _fw.Cal(), o); _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState(); } }
     public object TuneStop() { lock (_gate) { if (_tune != null) { _tune.On = false; _tune.Status = "Остановлено"; } _seq++; return TuneState(); } }
     public object TuneGoal(string goal) { lock (_gate) { Tuned().SetGoal(goal); _seq++; return TuneState(); } }
     private AutoTune Tuned() => _tune ?? throw new InvalidOperationException("Сначала запустите автонастройку.");
@@ -296,7 +297,7 @@ public sealed class Session : IDisposable
             return Cal();
         }
     }
-    public (byte[] Data, string Name) Export() { lock (_gate) return (_fw.Export(), Path.GetFileNameWithoutExtension(_fw.Name)); }
+    public (byte[] Data, string Name) Export(int zeroCal = 0) { lock (_gate) return (zeroCal > 0 ? _fw.ExportZeroCal(zeroCal) : _fw.Export(), Path.GetFileNameWithoutExtension(_fw.Name)); }
 
     public void Record(bool on) { lock (_gate) { if (on) { if (_car == null) Ecu(); _log.Clear(); _logCar = _car != null; } _recording = on; _seq++; } }
     public object Log() { lock (_gate) return _log.Select(f => new[] { f.T, f.Rpm, f.LoadMs, f.Wide < 25 ? f.Wide : double.NaN, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat }.Select(x => double.IsFinite(x) ? x : (double?)null)).ToArray(); }
@@ -304,7 +305,7 @@ public sealed class Session : IDisposable
     {
         lock (_gate)
         {
-            var b = new StringBuilder(_logCar ? "source=CAR_ZERO_CAL_R3_KLINE\n" : "source=VIRTUAL_7951_12MHZ\n"); b.Append("Time_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts\n");
+            var b = new StringBuilder($"source={(_logCar ? "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id}\n"); b.Append("Time_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts\n");
             foreach (var f in _log)
                 b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord, f.Cut ? 1 : 0, f.Resets }
                     .Select(x => double.IsFinite(x) ? x.ToString("0.###", CultureInfo.InvariantCulture) : ""))).Append('\n');

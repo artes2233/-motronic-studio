@@ -7,7 +7,7 @@ p = subprocess.Popen([sys.argv[1], '--rom', str(FW/image), '--mask', str(FW/'mas
 def c(x): p.stdin.write(x + '\n'); p.stdin.flush(); return p.stdout.readline().strip()
 master, slave = os.openpty(); tty.setraw(slave); tty.setraw(master); print(os.ttyname(slave), flush=True)
 c('RUN_SLOTS 10'); on, echo, sent, buf, due = True, True, bytearray(), b'', time.monotonic()
-bit, gap = 120000000 // baud, 0 if baud == 2400 else 48000
+bit, gap = 120000000 // baud, 48000 if baud == 14400 and 'R3' in image else 0
 while True:
     r = select.select([master, sys.stdin], [], [], max(0, due - time.monotonic()))[0]
     if master in r:

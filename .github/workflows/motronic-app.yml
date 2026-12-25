@@ -2,14 +2,14 @@ name: Motronic Studio (app)
 on:
   push:
     branches: [feat/studio-app]
-    paths: ['studio/app/**', 'tools/worker12/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-app.yml']
+    paths: ['studio/app/**', 'tools/worker12/**', 'tools/vm_frame/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-app.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/checkout@v4
@@ -30,11 +30,14 @@ jobs:
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
-          foreach ($t in 'ui', 'file', 'blocks', 'tracker', 'tune', 'diag') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
-      - name: Zero Cal R3 and the map tracker against the running code
+          foreach ($t in 'ui', 'file', 'blocks', 'tracker', 'tune', 'diag', 'm31') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+      - name: Zero Cal and the map tracker against the running code
         run: |
           $worker = (Resolve-Path tools/worker12/worker.exe).Path
-          foreach ($b in 2400, 14400) { node studio/app/tests/activity.cjs $worker $b; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($b in 2400, 31250) { node studio/app/tests/activity.cjs $worker $b; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($k in '400', '403') { node studio/app/tests/activity.cjs $worker 31250 $k; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($v in 'vm413', 'vm404') { g++ -O2 -std=c++17 -w -static -o tools/vm_frame/$v.exe tools/vm_frame/$v.cpp; if ($LASTEXITCODE) { exit 1 } }
+          node studio/app/tests/activity_frame.cjs tools/vm_frame; if ($LASTEXITCODE) { exit 1 }
           python tools/worker12/test_zero_cal.py $worker
           if ($LASTEXITCODE) { exit 1 }
       - name: Publish one EXE

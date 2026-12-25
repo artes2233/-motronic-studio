@@ -16,13 +16,15 @@ public sealed class AutoTune
     private const double Stoich = 14.7, EnoughFlow = 6; // a curve point is shared by many samples, so less weight is enough
     public const int Nodes = 17; // MAF curve correction points, every 16 of 256
     /// <summary>EA1C multiplies all fuel and nothing else: load and spark stay as they were, unlike the injector constant EA16.</summary>
-    public static readonly (int Addr, int Len) Fuel = (0x6A1C, 2), Maf = (0x6BFC, 512);
+    public static readonly (int Addr, int Len) Fuel = (0x6A1C, 2);
+    private readonly (int Addr, int Len) Maf;
 
     private sealed record Table(int Id, int Addr, int Rows, int Cols, int[] R, int[] C) { public int Cells => Rows * Cols; }
     private static readonly Table[] Stock = Load();
     private readonly Table[] Tables; // same places, breakpoints of the opened file
-    public static readonly int Start = Stock.Min(t => t.Addr), Length = Stock.Max(t => t.Addr + t.Cells) - Stock.Min(t => t.Addr);
-    private static readonly (int Addr, int Len)[] Areas = { (Start, Length), Maf, Fuel };
+    private readonly int Start; // the 400 keeps its tables 4 bytes lower than 7951
+    public static readonly int Length = Stock.Max(t => t.Addr + t.Cells) - Stock.Min(t => t.Addr);
+    private readonly (int Addr, int Len)[] Areas;
 
     private readonly Queue<Frame> _recent = new();
     private readonly Queue<double> _trims = new(); // the correction starts from zero and creeps: only its settled swing counts
@@ -40,9 +42,11 @@ public sealed class AutoTune
     public int Accepted { get; private set; }
     public int Skipped { get; private set; }
 
-    public AutoTune(byte[] cal, Options o)
+    public AutoTune(Block block, byte[] cal, Options o)
     {
-        Tables = Stock.Select(t => { var a = Firmware.Axes(cal, t.Addr, t.C.Length > 1 ? new[] { t.R.Length, t.C.Length } : new[] { t.R.Length }); return t with { R = a[0], C = a.Length > 1 ? a[1] : t.C }; }).ToArray();
+        int Place(int id) => block.Maps.First(m => m.Id == id).Addr;
+        Start = Stock.Min(t => Place(t.Id)); Maf = (Place(100), 512); Areas = new[] { (Start, Length), Maf, Fuel };
+        Tables = Stock.Select(t => t with { Addr = Place(t.Id) }).Select(t => { var a = Firmware.Axes(cal, t.Addr, t.C.Length > 1 ? new[] { t.R.Length, t.C.Length } : new[] { t.R.Length }); return t with { R = a[0], C = a.Length > 1 ? a[1] : t.C }; }).ToArray();
         _baseCal = (byte[])cal.Clone(); _seen = Watch(cal); Opt = Check(o);
         foreach (var t in Tables) for (int i = 0; i < t.Cells; i++) _is[t.Addr - Start + i] = true;
     }
@@ -72,7 +76,7 @@ public sealed class AutoTune
     }
 
     private static byte[] Part(byte[] cal, (int Addr, int Len) a) => cal.AsSpan(a.Addr - Firmware.CalStart, a.Len).ToArray();
-    private static byte[] Watch(byte[] cal) => Areas.SelectMany(a => Part(cal, a)).ToArray();
+    private byte[] Watch(byte[] cal) => Areas.SelectMany(a => Part(cal, a)).ToArray();
     private static int Word(byte[] cal, int addr) => cal[addr - Firmware.CalStart] | cal[addr - Firmware.CalStart + 1] << 8;
     private static double Mult(byte[] cal) => Word(cal, Fuel.Addr) / 32768.0;
 
@@ -178,7 +182,7 @@ public sealed class AutoTune
     }
 
     /// <summary>Where on the MAF curve the engine runs, 0..255. Worked out from load and speed, which every source has.</summary>
-    private static double MafIndex(Frame f, byte[] cal)
+    private double MafIndex(Frame f, byte[] cal)
     {
         double raw = f.Ram(0xD2) * .05 * f.EcuRpm * 4 / 87 * 43478 / Math.Max(1, Word(cal, 0x6A16));
         for (int i = 1; i < 256; i++) { int v = Word(cal, Maf.Addr + 2 * i); if (raw <= v) { int u = Word(cal, Maf.Addr + 2 * i - 2); return i - 1 + (v > u ? Math.Clamp((raw - u) / (v - u), 0, 1) : 1); } }

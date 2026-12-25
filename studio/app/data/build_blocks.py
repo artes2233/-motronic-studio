@@ -192,9 +192,16 @@ I = {'7951': (root/'firmware/7951/7951.bin').read_bytes()} | {n: img(n) for n in
 OWNM3 = {**OWN, 1134: ('Отсечка: обороты в зависимости от скорости', FUEL, 1, 'sister', S(40, 'об/мин'), 'Ось: скорость машины, единицы не подтверждены.')}
 M3IDX = lambda i: i if i < 134 else 1134 if i == 134 else i - 2 # M3 has one table more
 SPEED = lambda a, b: [(a, 8, 'Ограничитель скорости', FUEL, 0, S(1, 'км/ч'), 'Топливо отключается, когда скорость превысит это число плюс запас.'), (b, 8, 'Ограничитель скорости: запас', FUEL, 0, S(1, 'км/ч'), '')]
+def proto(id):
+    """How Zero Cal of this program talks and where its RAM copy of the maps is (owner's protocol files)."""
+    c3 = lambda ptr, last, win, tele, mode: dict(kind='frame', ptr=ptr, last=last, start=win, end=0x1FFC, tele=tele, mode=mode) # mode: 0 = the engine runs on the chip
+    return {'413': c3(0x1940, 0x12A, 0x1A74, '413', 0x18D0), '413m3': c3(0x1942, 0x12C, 0x1A78, '413', 0x18D0), '413_0800': c3(0x197E, 0x12C, 0x1AB4, '413', 0x190C),
+        '404': c3(0x1978, 0x102, 0x1A84, '404', 0x1908), '404ews': c3(0x1A80, 0x102, 0x1B84, '404', 0x1A0C), '484': c3(0x1A80, 0x102, 0x1B84, '404', 0x1A0C),
+        'ms40_0': dict(kind='frame', tele='ms40', chunks=[[0xDDFE, 0xECC4, 0x0E00], [0xF29E, 0xF39E, 0x1CC6]]),
+        'ms40_1': dict(kind='frame', tele='ms40', chunks=[[0xCDD8, 0xDBB8, 0x0E00]])}.get(id, dict(kind='r'))
 def block(id, title, engine, code, start, end, sums, sign, same, ref, maps, shift=0):
     """same: byte ranges that must equal the reference image, or the tables would be shown at wrong places."""
-    d = I[id]; ids = [m['id'] for m in maps]; assert len(ids) == len(set(ids)), id
+    d = I[id]; ids = [m['id'] for m in maps]; assert len(ids) == len(set(ids)), id; dirat = same[0][0]
     if id.startswith('ms40'):
         v = [w(d, same[0][0] + 2*i) for i in range(16)]
         same = same + [(l, 2 + 2*w(d, l)) for l in v[4:14]] + [(m['addr'] - 2*len(m['axes']), 2*len(m['axes'])) for m in maps] + [(a['at'] - (2 if a['enc'] == 'word' else 1), 1) for m in maps for a in m['axes']]
@@ -203,7 +210,7 @@ def block(id, title, engine, code, start, end, sums, sign, same, ref, maps, shif
     for m in maps:
         assert start <= m['addr'] and m['addr'] + m['rows']*m['cols']*m['bits']//8 <= end, (id, m['id'])
         assert len(m['axes'][0]['raw']) == m['rows'] and (m['cols'] == 1 or len(m['axes'][1]['raw']) == m['cols']), (id, m['id'])
-    return dict(id=id, title=title, engine=engine, code=code, size=len(d), base=shift, start=start, end=end, sums=sums, sign=sign, same=same, ref=ref, refCode=id != '413_0800', cells=CELL if len(d) == 65536 and not id.startswith('ms40') else {}, maps=maps)
+    return dict(id=id, title=title, engine=engine, code=code, size=len(d), base=shift, start=start, end=end, sums=sums, sign=sign, same=same, ref=ref, refCode=id != '413_0800', dir=dirat, proto=proto(id), cells=CELL if len(d) == 65536 and not id.startswith('ms40') else {}, maps=maps)
 def stock():
     d, out = I['7951'], []
     for i, b in base.items():
@@ -219,7 +226,7 @@ B = [
  block('403', '0 261 200 403', 'M50B20/B25', '1/153 1902 и 1903', 0x6A00, 0x7980, hisum(I['403'], 0x6A00, 0x7980), signs(I['403'], (0x78B6, 2)), [(0x78B6, 196)], 'Заводская M50B25, 1735846', m31('403', 0x78B6, 0), 0x8000),
  block('413', '0 261 200 413', 'M50TU B25 с VANOS', '1/163 0701', 0xD002, 0xE7B0, hisum(I['413'], 0xD002, 0xE7B0), signs(I['413'], (0xFE14, 8)), [(0xE67E, 0x12C)], 'M50TU с отсечкой 6500',
        m33('413', 0xE67E, 0xD290, OWN, T413, DR, ORDER, consts(0xD030, 0xD032, 0xD036, 0xD038, SPEED(0xD094, 0xD095)))),
- block('413_0800', '0 261 200 413, поздний', 'M50TU B25 и S50B30 США', '1/163 0800', 0xD002, 0xE7C2, hisum(I['413_0800'], 0xD002, 0xE7C2), signs(I['413_0800'], (0xFE04, 8), (0xFFBE, 12)), [(0xE68E, 0x12E)], 'Заводская M50B25TU, 1427253',
+ block('413_0800', '0 261 200 413, поздний', 'M50TU B25 и S50B30 США', '1/163 0800', 0xD002, 0xE7C2, hisum(I['413_0800'], 0xD002, 0xE7C2), signs(I['413_0800'], (0xFE04, 8), (0xFFBE, 12)), [(0xE68E, 0x12E)], 'Заводская M50B25TU, 1427275',
        m33('413_0800', 0xE68E, 0xD292, OWNM3, T413, DR, ORDER + [1134], consts(0xD030, 0, 0xD034, 0xD036), M3IDX, like='413m3')),
  block('413m3', '0 261 203 506', 'M3 S50B30 США, строкеры', '4/607 0200', 0xD002, 0xE7BE, hisum(I['413m3'], 0xD002, 0xE7BE), signs(I['413m3'], (0xFE14, 8)), [(0xE68A, 0x12E)], 'Заводская M3, 506',
        m33('413m3', 0xE68A, 0xD28E, OWNM3, T413, DR, ORDER + [1134], consts(0xD030, 0, 0xD034, 0xD036), M3IDX)),
