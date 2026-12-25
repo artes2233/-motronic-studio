@@ -60,10 +60,14 @@ public sealed class Firmware
     public void CommitRedo() { var e = _redo.Pop(); foreach (var x in e) Put(x); _undo.Push(e); _merge = null; }
     private void Put(Edit e) { e.After.CopyTo(_data, e.Addr); Revision++; }
 
-    public void Load(byte[] file, string name)
+    public byte[] Original() => (byte[])_original.Clone();
+    /// <param name="cal">Calibration of a saved project; null: as in the file.</param>
+    public void Load(byte[] file, string name, byte[]? cal = null)
     {
-        (Block, file) = Block.Detect(file);
-        _data = (byte[])file.Clone();
+        var (k, d) = Block.Detect(file); file = d;
+        if (cal != null && cal.Length != k.End - k.Start) throw new InvalidOperationException("Проект не подходит к своей прошивке: размер карт другой.");
+        Block = k;
+        _data = (byte[])file.Clone(); cal?.CopyTo(_data, k.Start);
         _original = (byte[])file.Clone();
         CodeIsStock = file.AsSpan(0, Block.Start).SequenceEqual(Block.Ref.AsSpan(0, Block.Start));
         Name = name;

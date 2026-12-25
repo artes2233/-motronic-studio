@@ -10,9 +10,10 @@
 <header>
   <b class="brand">Motronic Studio</b>
   <nav aria-label="Разделы">
-    <button data-page="tune" aria-current="page">Карты</button><button data-page="engine">Двигатель</button><button data-page="diag">Диагностика</button><button data-page="log">Журнал</button><button data-page="file">Прошивка</button><button data-page="auto" class="wizard">Автонастройка</button>
+    <button data-page="tune" aria-current="page">Карты</button><button data-page="engine">Двигатель</button><button data-page="diag">Диагностика</button><button data-page="log">Журнал</button><button data-page="file">Проект</button><button data-page="auto" class="wizard">Автонастройка</button>
   </nav>
-  <div class="file"><span id="fileName"></span><span id="fileEdits"></span></div>
+  <div class="file"><span id="fileName"></span><span id="fileEdits"></span><span id="saveState" class="warnText"></span></div>
+  <button id="risk" hidden></button>
   <button id="open" title="Ctrl+O">Открыть</button><input id="openFile" type="file" accept=".bin,.BIN" hidden>
   <button id="save" title="Ctrl+S. Файл для чипа с пересчитанной контрольной суммой">Сохранить</button>
   <details id="viewBox" class="pop"><summary title="Раскладка, модули и приборы">Вид<span id="viewName"></span></summary><div id="viewMenu"></div></details>
@@ -83,7 +84,7 @@
       <button data-op="smooth" title="Клавиша S">Сгладить</button><button data-op="lerp" title="Клавиша I. Провести ровно между краями выделения">Выровнять</button>
       <button data-op="revert" title="Вернуть выделенные ячейки к значениям открытого файла">Вернуть</button>
     </div>
-    <div class="axisRow"><span id="axisX"></span><label class="unit"><input type="checkbox" id="raw"> сырые числа</label><button id="swap" title="Обороты по строкам или по столбцам">Поменять оси</button></div>
+    <div class="axisRow"><span id="axisX"></span><label class="unit" title="На сколько ячейки отличаются. С чем сравнивать, выбирается в разделе «Проект». Клавиша D"><input type="checkbox" id="diff"> разница</label><label title="Числа, как они хранятся в ЭБУ"><input type="checkbox" id="raw"> сырые числа</label><button id="swap" title="Обороты по строкам или по столбцам">Поменять оси</button></div>
     <div class="gridWrap" id="gridWrap" tabindex="0" aria-label="Таблица карты. Стрелки двигают выделение, плюс и минус меняют значение"><table id="grid"></table><canvas id="trace" aria-hidden="true"></canvas></div>
     <p class="hint" id="hint"></p>
   </div></section>
@@ -140,12 +141,19 @@
 </main>
 
 <main id="file" class="page" hidden>
+  <div class="fileCol">
+  <section><h2>Проект</h2>
+    <input id="prName" aria-label="Название проекта" maxlength="60"><p id="prState" class="muted" role="status"></p><p id="prPath" class="muted path"></p>
+    <div class="tools"><button id="prExport" title="Один файл с прошивкой и всей историей: для другого компьютера или копии">Сохранить проект файлом</button><button id="prImport">Открыть проект из файла</button><input id="prFile" type="file" accept=".mstudio" hidden><button id="prNew">Новый с заводской 7951</button></div>
+    <details><summary>Другие проекты</summary><ul id="projects"></ul></details></section>
   <section><h2>Паспорт</h2><table id="passport"></table>
     <div id="zcSave" class="tools" hidden><label>Собрать с Zero Cal, скорость <select id="zcBaud"></select></label><button id="zcGo">Сохранить с Zero Cal</button></div>
-    <p id="zcNote" class="muted" hidden>Прошивка для настройки по K-Line: ваши карты и номера остаются, добавляется Zero Cal. Проверено только на виртуальном ЭБУ.</p></section>
+    <p id="zcNote" class="muted" hidden>Прошивка для настройки по K-Line: ваши карты и номера остаются, добавляется Zero Cal. Проверено только на виртуальном ЭБУ.</p></section></div>
+  <div class="fileCol">
+  <section><h2>История</h2><div class="tools"><input id="pointText" maxlength="200" placeholder="Заметка: что и зачем менял" aria-label="Заметка к точке"><button id="pointAdd">Сохранить точку</button></div><ol id="history"></ol></section>
   <section><h2>Что отличается</h2>
-    <div class="tools"><label>Сравнить с <select id="cmpWith"><option value="orig">файлом, каким он был открыт</option><option value="stock" id="cmpStock">образцом</option></select></label><button id="cmpOpen">Другой файл…</button><input id="cmpFile" type="file" accept=".bin,.BIN" hidden></div>
-    <p id="cmpSum"></p><table id="cmpTable"></table></section>
+    <div class="tools"><label>Сравнить с <select id="cmpWith"><option value="orig">файлом, каким он был открыт</option><option value="stock" id="cmpStock">образцом</option></select></label><button id="cmpOpen">Другой файл…</button><input id="cmpFile" type="file" accept=".bin,.BIN" hidden>    <button id="cmpShow" title="Открыть карту и показать разницу по ячейкам, клавиша D">Разница по ячейкам</button></div>
+    <p id="cmpSum"></p><table id="cmpTable"></table></section></div>
 </main>
 
 <main id="diag" class="page" hidden>
@@ -160,6 +168,7 @@
 </div></div>
 
 <footer id="gauges" aria-label="Приборы" hidden></footer>
+<dialog id="riskBox" aria-labelledby="riskTitle"><h2 id="riskTitle"></h2><div id="riskList"></div><p class="muted">Сравнение с открытым файлом. Пороги: ориентир программы, а не норма BMW. Детонацию она не слышит.</p><div class="tools"><button id="riskClose" class="primary">Вернуться к картам</button><button id="riskSave">Всё равно сохранить</button></div></dialog>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/layout.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/project.js"></script><script src="/guard.js"></script><script src="/layout.js"></script>
 </body></html>

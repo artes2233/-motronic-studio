@@ -1,0 +1,23 @@
+// Warnings about edits that can hurt the engine: where they come, where they must not, and the question before the file is written.
+const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('assert'),path=require('path'),shots=process.env.SHOTS
+;(async()=>{
+ const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[],ok=t=>console.log('PASS',t);p.on('pageerror',e=>errors.push(e.message))
+ const cell=(r,c)=>p.locator(`#grid td[data-r="${r}"][data-c="${c}"]`),wait=t=>p.waitForTimeout(t),n=async()=>await p.locator('#risk').isVisible()?+(await p.locator('#risk').textContent()).replace(/\D/g,''):0,stop=()=>p.evaluate(()=>risk.classList.contains('stop')&&!risk.hidden)
+ const set=async(id,r,c,v,r2=r,c2=c)=>{await p.evaluate(id=>pick(maps.find(m=>m.id===id)),id);await cell(r,c).click();if(r2!==r||c2!==c)await cell(r2,c2).click({modifiers:['Shift']});await p.fill('#setValue',v);await p.press('#setValue','Enter');await wait(350)},undo=async()=>{await p.click('#undo');await wait(300)}
+ try{
+  await p.goto(url);await p.waitForSelector('#grid td');assert.equal(await n(),0)
+  await set(58,5,8,'2+');assert.equal(await n(),0);await set(58,5,8,'2+');assert.equal(await n(),1);assert.equal(await stop(),false);ok('spark: +2° is quiet, +4° under load is named');await undo();await undo()
+  await set(58,4,6,'7.5+',10,11);assert.equal(await stop(),true);assert(await p.locator('#grid td.risk2').count()>=40);assert((await p.locator('#toast').textContent()).includes('детонаци'));const skew=await p.evaluate(()=>[...grid.tBodies[0].rows].some(r=>new Set([...r.cells].map(c=>Math.round(c.getBoundingClientRect().top))).size>1||r.offsetHeight>60));assert.equal(skew,false,'edited cells break the row');if(shots)await p.screenshot({path:shots+'/g_table.png'})
+  let saved=false;p.once('download',()=>saved=true);await p.click('#save');await wait(500);assert(await p.locator('#riskBox').isVisible()&&!saved);if(shots)await p.screenshot({path:shots+'/g_dialog.png'});await p.click('#riskClose');await wait(200);assert(!saved);const[d]=await Promise.all([p.waitForEvent('download'),(async()=>{await p.click('#save');await p.click('#riskSave')})()]);assert(d);ok('spark +7.5° under load: asked before the file is written, the last word is the user\'s')
+  await p.click('#risk');await p.locator('#riskList .link').first().click();assert(await p.evaluate(()=>map.id===58&&document.querySelectorAll('#grid td.sel.risk2').length===1));ok('the warning leads to the cell');await undo();assert.equal(await n(),0)
+  await set(58,0,0,'7+',3,2);assert.equal(await stop(),false);await undo();await set(58,4,6,'10-',10,11);assert.equal(await stop(),false);await undo();ok('light load and later spark do not raise the alarm')
+  await set(26,0,4,'-5%',0,12);assert.equal(await n(),1);assert.equal(await stop(),false);await set(26,0,4,'-6%',0,12);assert.equal(await stop(),true);await undo();await undo();await set(26,0,4,'12%',0,12);assert.equal(await stop(),false);await undo();ok('full throttle: leaner is named, richer is not')
+  await set(27,5,5,'2.0');assert((await n())>=1);assert((await p.locator('.cellInfo').textContent()).includes('опечатк'));await undo();ok('a typing slip in one cell is noticed')
+  await set(101,0,0,'7000');assert.equal(await n(),1);assert.equal(await stop(),false);await set(101,0,0,'7400');assert.equal(await stop(),true);await undo();await undo();assert.equal(await n(),0);ok('rev limit')
+  // every supported ECU: stock is quiet, a dangerous spark map is not
+  for(const id of['400','403','413','413_0800','413m3','404','404ews','484','ms40_0']){await p.setInputFiles('#openFile',path.join(__dirname,`../../../firmware/blocks/${id}.bin`));await p.waitForFunction(id=>document.body.dataset.block===id,id);await wait(200);assert.equal(await n(),0,id);if(id.startsWith('ms40'))continue
+   const m=await p.evaluate(()=>{const m=maps.find(m=>/^Угол зажигания: обычная езда/.test(m.title));pick(m);return m.id});await p.focus('#gridWrap');await p.keyboard.press('Control+a');await p.fill('#setValue','9+');await p.press('#setValue','Enter');await p.waitForFunction(()=>!risk.hidden);assert.equal(await stop(),true,id+' '+m);await p.click('#undo');await p.waitForFunction(()=>risk.hidden)}ok('the same check on 400, 403, 413, 506, 404 and 484; MS40 has no units yet, so no check')
+  assert.deepEqual(errors,[])
+ }finally{await b.close();srv.kill()}
+ process.exit(0)
+})().catch(e=>{console.error('FAIL',e);process.exit(1)})

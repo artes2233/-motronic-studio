@@ -20,13 +20,14 @@ public sealed class Server : IAsyncDisposable
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
     private readonly WebApplication _app;
-    private readonly Session _session = new();
+    private readonly Session _session;
     private readonly string _key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
     public string Url { get; private set; } = "";
     public Task Stopped() => Microsoft.Extensions.Hosting.HostingAbstractionsHostExtensions.WaitForShutdownAsync(_app);
 
     public Server(int port = 0)
     {
+        _session = new Session(Environment.GetEnvironmentVariable("MOTRONIC_PROJECTS"));
 #if NET8_0_OR_GREATER
         var b = WebApplication.CreateSlimBuilder();
 #else
@@ -48,6 +49,8 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/diag.js", () => Results.Bytes(Res.Bytes("ui/diag.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/car.js", () => Results.Bytes(Res.Bytes("ui/car.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/layout.js", () => Results.Bytes(Res.Bytes("ui/layout.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/project.js", () => Results.Bytes(Res.Bytes("ui/project.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/guard.js", () => Results.Bytes(Res.Bytes("ui/guard.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/file.js", () => Results.Bytes(Res.Bytes("ui/file.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/engine.js", () => Results.Bytes(Res.Bytes("ui/engine.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/style.css", () => Results.Bytes(Res.Bytes("ui/style.css"), "text/css; charset=utf-8"));
@@ -57,7 +60,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/api/log", () => Ok(_session.Log()));
         _app.MapGet("/api/log.csv", () => Results.File(Encoding.UTF8.GetBytes(_session.Csv()), "text/csv", $"motronic_{DateTime.Now:yyyyMMdd_HHmm}.csv"));
         _app.MapGet("/api/save", (int? zc) => { var (d, n) = _session.Export(zc ?? 0); return Results.File(d, "application/octet-stream", n + (zc > 0 ? $"_ZERO_CAL_{zc}.bin" : "_edit.bin")); });
-        _app.MapGet("/api/zerocal", (int baud) => { _session.Export(baud); return Ok(new { ok = true }); }); // the reason of a refusal, before the download starts
+        _app.MapGet("/api/zerocal", (int baud) => { _session.Export(baud, false); return Ok(new { ok = true }); }); // the reason of a refusal, before the download starts
         _app.MapPost("/api/ecu/start", (double coolant, int? baud) => { _session.StartVirtual(coolant, baud ?? 0); return Ok(_session.State()); });
         _app.MapPost("/api/ecu/stop", () => { _session.StopVirtual(); return Ok(_session.State()); });
         _app.MapPost("/api/control", (ControlBody x) => { _session.Control(x.What, x.Value); return Ok(_session.State()); });
@@ -84,17 +87,29 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/car/stop", () => Ok(_session.CarStop()));
         _app.MapGet("/api/car/cal", () => Ok(_session.CarCal()));
         _app.MapGet("/api/car/report", () => Results.File(Encoding.UTF8.GetBytes("\uFEFF" + _session.CarReport()), "text/plain; charset=utf-8", $"ecu_read_check_{DateTime.Now:yyyyMMdd_HHmm}.txt"));
+        _app.MapGet("/api/projects", () => Ok(_session.ProjectList()));
+        _app.MapPost("/api/projects/open", (string id) => Ok(_session.ProjectOpen(id)));
+        _app.MapPost("/api/projects/new", () => Ok(_session.ProjectNew()));
+        _app.MapPost("/api/projects/remove", (string id) => Ok(_session.ProjectRemove(id)));
+        _app.MapPost("/api/projects/rename", (string name) => Ok(_session.ProjectRename(name)));
+        _app.MapPost("/api/projects/import", async (HttpRequest r) => Ok(_session.ProjectImport(await File(r, 8 << 20, "Файл слишком большой, это не проект Motronic Studio."))));
+        _app.MapGet("/api/projects/export", () => { var (d, n) = _session.ProjectPack(); return Results.File(d, "application/octet-stream", string.Concat(n.Select(c => "\\/:*?\"<>|".Contains(c) ? '_' : c)) + ".mstudio"); });
+        _app.MapGet("/api/history", () => Ok(_session.History()));
+        _app.MapGet("/api/history/cal", (int n) => Ok(_session.PointCal(n)));
+        _app.MapPost("/api/history/add", (string? text) => Ok(_session.PointAdd(text ?? "")));
+        _app.MapPost("/api/history/note", (int n, string? text) => Ok(_session.PointNote(n, text ?? "")));
+        _app.MapPost("/api/history/restore", (int n) => Ok(_session.Restore(n)));
         _app.MapGet("/api/passport", () => Ok(_session.Passport()));
     }
 
-    private static async Task<byte[]> File(HttpRequest r)
+    private static async Task<byte[]> File(HttpRequest r, int max = 65536, string big = "Файл больше 64 КБ, это не прошивка такого блока.")
     {
         using var m = new MemoryStream();
         var chunk = new byte[16384];
         for (int n; (n = await r.Body.ReadAsync(chunk)) > 0;)
         {
             m.Write(chunk, 0, n);
-            if (m.Length > 65536) throw new InvalidOperationException("Файл больше 64 КБ, это не прошивка такого блока.");
+            if (m.Length > max) throw new InvalidOperationException(big);
         }
         return m.ToArray();
     }

@@ -11,6 +11,7 @@ public sealed class Session : IDisposable
     private readonly object _gate = new();
     private readonly Firmware _fw = new();
     private readonly List<Frame> _log = new();
+    private readonly Projects _projects;
     private VirtualEcu? _ecu;
     private Thread? _thread;
     private volatile bool _stop;
@@ -27,6 +28,9 @@ public sealed class Session : IDisposable
     private Drive? _drive;
     private AutoTune? _tune;
 
+    /// <param name="projects">Folder of the projects; null: the user's own.</param>
+    public Session(string? projects = null) { _projects = new Projects(projects); _projects.Resume(_fw); }
+
     public object State()
     {
         lock (_gate)
@@ -36,7 +40,7 @@ public sealed class Session : IDisposable
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count,
-                file = new { name = _fw.Name, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? _fw.Engine().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, carBauds = _fw.Block.CarBauds } }
+                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? _fw.Engine().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, carBauds = _fw.Block.CarBauds } }
             };
     }
 
@@ -45,7 +49,7 @@ public sealed class Session : IDisposable
         lock (_gate)
             return new
             {
-                block = _fw.Block.Id, start = _fw.Block.Start, revision = _fw.Revision, name = _fw.Name,
+                block = _fw.Block.Id, start = _fw.Block.Start, revision = _fw.Revision, name = _projects.Cur?.Name ?? _fw.Name,
                 data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal())
             };
     }
@@ -241,7 +245,7 @@ public sealed class Session : IDisposable
     {
         if (_tune!.Feed(f, _fw.Cal()) is not { } p) return;
         var e = new[] { Change(p.Addr, p.Next) };
-        try { Apply(e, () => _fw.Commit(e, _tune)); }
+        try { Apply(e, () => _fw.Commit(e, _tune), "tune"); }
         catch (IOException x) { _tune.On = false; _tune.Status = "Запись не подтверждена, настройка остановлена: " + x.Message; }
     }
     public object TuneState() { lock (_gate) return _tune == null ? new { on = false } : _tune.View(_fw.Cal()); }
@@ -255,7 +259,7 @@ public sealed class Session : IDisposable
         {
             var p = Tuned().Proposal(_fw.Cal(), false) ?? throw new InvalidOperationException("Пока нечего применять.");
             var e = new[] { Change(p.Addr, p.Next) };
-            Apply(e, () => _fw.Commit(e));
+            Apply(e, () => _fw.Commit(e), "tune");
             return Cal();
         }
     }
@@ -264,20 +268,20 @@ public sealed class Session : IDisposable
         lock (_gate)
         {
             var e = Tuned().Undone(_fw.Cal()).Select(x => Change(x.Addr, x.Bytes)).ToArray();
-            if (e.Length > 0) Apply(e, () => _fw.Commit(e));
+            if (e.Length > 0) Apply(e, () => _fw.Commit(e), "tune");
             _tune!.On = false; _tune.Status = "Возвращено как было"; _tune.Forget();
             return Cal();
         }
     }
 
     /// <summary>ECU first (compare, write, read back), then the project. A refused write changes nothing.</summary>
-    private void Apply(Firmware.Edit[] edits, Action commit)
+    private void Apply(Firmware.Edit[] edits, Action commit, string kind = "edit")
     {
         int done = 0;
         if (_ecu != null)
             try { foreach (var e in edits) { _ecu.Write(e.Addr, e.Before, e.After); done++; } }
             catch { while (done-- > 0) _ecu.Write(edits[done].Addr, edits[done].After, edits[done].Before); throw; }
-        commit(); _seq++;
+        commit(); _projects.Touch(_fw, kind); _seq++;
     }
 
     public object Write(int addr, byte[] expected, byte[] next)
@@ -293,11 +297,51 @@ public sealed class Session : IDisposable
         {
             if (_ecu != null) throw new InvalidOperationException("Сначала остановите ЭБУ, затем откройте файл.");
             if (_car != null && Block.Detect(file).Block != _fw.Block) throw new InvalidOperationException("Это прошивка другого блока. Сначала отключитесь от машины.");
-            _fw.Load(file, name); _tune = null; _seq++;
+            _fw.Load(file, name); _projects.Opened(_fw); _tune = null; _seq++;
             return Cal();
         }
     }
-    public (byte[] Data, string Name) Export(int zeroCal = 0) { lock (_gate) return (zeroCal > 0 ? _fw.ExportZeroCal(zeroCal) : _fw.Export(), Path.GetFileNameWithoutExtension(_fw.Name)); }
+    public (byte[] Data, string Name) Export(int zeroCal = 0, bool mark = true)
+    {
+        lock (_gate)
+        {
+            var d = zeroCal > 0 ? _fw.ExportZeroCal(zeroCal) : _fw.Export();
+            if (mark && _projects.Cur != null) _projects.Mark(_fw, "chip", zeroCal > 0 ? $"с Zero Cal, {zeroCal} бод" : "");
+            string n = _projects.Cur?.Name ?? _fw.Name; if (n.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)) n = n[..^4];
+            return (d, string.Concat(n.Select(c => Path.GetInvalidFileNameChars().Contains(c) || "\\/:*?\"<>|".Contains(c) ? '_' : c)));
+        }
+    }
+
+    // ---- projects
+    private void Free(string what) { if (_ecu != null) throw new InvalidOperationException("Сначала выключите двигатель на стенде, затем " + what + "."); if (_car != null) throw new InvalidOperationException("Сначала отключитесь от машины, затем " + what + "."); }
+    public object ProjectList() { lock (_gate) return _projects.View(); }
+    public object History() { lock (_gate) return _projects.History(_fw.Block.Start); }
+    public object PointCal(int n) { lock (_gate) return new { data = Convert.ToHexString(_projects.Cal(n)) }; }
+    public object PointAdd(string text) { lock (_gate) { _projects.Mark(_fw, "note", ""); _projects.Note(_projects.Cur!.Points[^1].N, text); _seq++; return History(); } }
+    public object PointNote(int n, string text) { lock (_gate) { _projects.Note(n, text); return History(); } }
+    public object ProjectRename(string name) { lock (_gate) { _projects.Rename(_fw, name); _seq++; return Cal(); } }
+    public object ProjectOpen(string id) { lock (_gate) { Free("откройте проект"); _projects.Open(id, _fw); _tune = null; _seq++; return Cal(); } }
+    public object ProjectNew() { lock (_gate) { Free("начните новый проект"); _fw.Load(Firmware.Stock, "Сток 7951"); _projects.Forget(); _tune = null; _seq++; return Cal(); } }
+    public object ProjectRemove(string id) { lock (_gate) { _projects.Remove(id); return _projects.View(); } }
+    public object ProjectImport(byte[] file) { lock (_gate) { Free("откройте проект"); _projects.Unpack(file, _fw); _tune = null; _seq++; return Cal(); } }
+    public (byte[] Data, string Name) ProjectPack() { lock (_gate) return _projects.Pack(_fw); }
+    /// <summary>The calibration of a point back into the project, and into the running bench. One step for undo.</summary>
+    public object Restore(int n)
+    {
+        lock (_gate)
+        {
+            byte[] to = _projects.Cal(n), now = _fw.Cal(); var e = new List<Firmware.Edit>(); int start = _fw.Block.Start;
+            if (to.Length != now.Length) throw new InvalidOperationException("Точка не подходит к этой прошивке.");
+            for (int i = 0; i < now.Length; i++)
+            {
+                if (now[i] == to[i]) continue;
+                int j = i + 1, end = j; while (j < now.Length && j - i < 256 && j - end < 12) { if (now[j] != to[j]) end = j + 1; j++; }
+                e.Add(Change(start + i, to[i..end])); i = end - 1;
+            }
+            if (e.Count > 0) { var a = e.ToArray(); Apply(a, () => _fw.Commit(a), "restore"); }
+            return Cal();
+        }
+    }
 
     public void Record(bool on) { lock (_gate) { if (on) { if (_car == null) Ecu(); _log.Clear(); _logCar = _car != null; } _recording = on; _seq++; } }
     public object Log() { lock (_gate) return _log.Select(f => new[] { f.T, f.Rpm, f.LoadMs, f.Wide < 25 ? f.Wide : double.NaN, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat }.Select(x => double.IsFinite(x) ? x : (double?)null)).ToArray(); }
@@ -376,5 +420,5 @@ public sealed class Session : IDisposable
         return hex.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => new string(Convert.FromHexString(x)[1..].Where(b => b is > 32 and < 127).Select(b => (char)b).Reverse().ToArray())).Where(x => x != "").ToArray();
     }
 
-    public void Dispose() { StopVirtual(); CarStop(); }
+    public void Dispose() { StopVirtual(); CarStop(); lock (_gate) _projects.Dispose(); }
 }
