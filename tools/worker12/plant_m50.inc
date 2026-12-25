@@ -49,6 +49,7 @@ struct M50B25CoupledPlant {
     struct Build { double cylinders = 6, airPerCylinder = 0.49, inertia = 0.22, friction = 17.0, frictionPerRpm = 0.0036, pumping = 14.0, starterNm = 65.0, breathing = 1.0, injectors = 1.0, sparkLater = 0.0, sparkZero = 78.0, sparkStep = -0.75, maxNm = 320.0, topRpm = 6800.0, fillLow = 1.0, fillHigh = 1.0; // the last two: filling against the 2.5 litre curve below 4200 and above 5900 rpm
         double wet = 1.0; // how much of the fuel a cold inlet keeps, against the M50 with M3.1
         double thickOil = 0.0; // more friction for every degree below 80, Nm
+        double idleNm = 0.0; // what the engine loses more at idle than the straight line says: generator, steering pump, poor burning; gone by 1600 rpm. Warm engine only: the cold one is fitted by thickOil
 
         double manifold = 0.0; }; // its volume in engine displacements: the cylinders get the air later than the meter sees it, and the ECU smooths the load for that. 0 = at once, as the M50 was fitted
     double chargeGs = 0.0;     // air into the cylinders
@@ -221,7 +222,7 @@ struct M50B25CoupledPlant {
         double w = max(0.0, rpm * RadPerRpm);
         double burnedGs = w > 1.0 ? min(vapourGs, chargeGs / Stoich) : 0.0;
         double powerW = burnedGs * LhvJg * Eta * (1.0 - 0.30 * (1.0 - fill)) * sparkEff * mixEff * firing * (stalled ? 0.0 : 1.0);
-        double frictionNm = build.friction + build.frictionPerRpm * rpm + build.thickOil * cold;
+        double frictionNm = build.friction + build.frictionPerRpm * rpm + build.thickOil * cold + build.idleNm * clamp_d((1600.0 - rpm) / 700.0, 0.0, 1.0) * clamp_d(rpm / 400.0, 0.0, 1.0) * clamp_d(1.0 - cold / 40.0, 0.0, 1.0);
         if (rpm < 1.0) frictionNm = min(frictionNm, starterNm); // static, cannot drive the shaft
         double pumpingNm = build.pumping * (1.0 - fill);
         // Water brake: cannot hold the shaft at idle, reaches the requested torque by 1500 rpm.

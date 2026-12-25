@@ -72,6 +72,7 @@ struct Owner {
         auto& b = plant.build;
         b.airPerCylinder = 0.392; b.inertia = 0.20; b.friction = 23.5; b.frictionPerRpm = 0.0022; b.pumping = 11.5; b.breathing = 0.8; b.maxNm = 260.0; b.topRpm = 7400.0;
         b.wet = late ? 0.86 : 0.78; b.thickOil = 0.2; // fitted so that both start from -25 to 100 degrees
+        b.idleNm = 15.0; // Equiptech for MS40: 14-22 kg/h and 4.1 +- 0.5 ms at a warm idle; without this the bench took 10.4 kg/h and 3.2 ms
         b.sparkZero = -23.625; b.sparkStep = 0.375;
         b.injectors = GramsPerCount / M50B25CoupledPlant::FuelGPerWord;
         plant.vanosFitted = late; if (late) { b.fillLow = 1.04; b.fillHigh = 0.97; }
@@ -136,8 +137,9 @@ struct Owner {
             u64 now = emu_now(e);
             if (sweep < static_cast<unsigned>(Sweeps) && now >= slotBegin + Slot * sweep / Sweeps) { ++sweep; crankRpm += (plant.rpm - crankRpm) / (Sweeps - sweep + 1); }
             if (now >= nextSegment) { if (plant.ecu.frames || crankRpm >= 40.0) order(); segment(); }
-            if (wheels > 2.0 && now >= nextPulse) { // 4535 pulses a kilometre, the number in both programs. MS40.1 counts them for a second, MS40.0 times one with both its edges
-                level = !level; nextPulse = now + static_cast<u64>(6e6 * 3600.0 / 4535.0 / wheels / (at.vanos ? 1.0 : 2.0)); emu_hsi(e, at.vanos || level ? 0x0C : 0x04);
+            if (wheels > 2.0 && now >= nextPulse) { // 4535 pulses a kilometre, the number in both programs. MS40.1 counts them for a second; MS40.0 times one from low to low and takes it only if it stays low for 1.75-3.1 ms, else the speed sensor is broken for it
+                level = !level; double whole = 6e6 * 3600.0 / 4535.0 / wheels, low = min(14400.0, whole / 2.0);
+                nextPulse = now + static_cast<u64>(at.vanos ? whole : level ? whole - low : low); emu_hsi(e, at.vanos || level ? 0x0C : 0x04);
             }
             u64 until = min({slotBegin + Slot, nextSegment, wheels > 2.0 ? nextPulse : UINT64_MAX, slotBegin + Slot * min<u64>(sweep, Sweeps) / Sweeps + (sweep >= Sweeps ? Slot : 0)});
             if (!lineIn.empty()) { if (now >= lineIn.front().first) { emu_rx(e, lineIn.front().second); lineIn.pop_front(); continue; } until = min(until, lineIn.front().first); }

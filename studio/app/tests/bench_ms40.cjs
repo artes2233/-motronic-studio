@@ -15,12 +15,14 @@ class Ecu{constructor(rom){this.p=spawn(worker,['--rom',rom,'--ms40']);this.q=[]
   const k=blocks.find(b=>b.id===id),late=id==='ms40_1',rom=path.join(root,`firmware/blocks/${id}.bin`),by=t=>k.maps.find(m=>m.title===t)||assert.fail(t),fuel=by('Топливо: время впрыска'),limit=by('Отсечка по оборотам')
   const start=async(t=82,before)=>{const e=new Ecu(rom);await e.c('SET_COOLANT '+t);await e.f(5);if(before)await before(e);await e.c('START_ENGINE');await e.f(25);return e}
   for(const t of[-20,20]){const e=await start(t),f=await e.f(975);assert(Math.abs(f.rpm-f.idle_target)<110&&f.afr>12&&f.afr<16&&!f.resets,`${id} at ${t}: ${f.rpm} for ${f.idle_target}, ${f.afr}`);e.close()}
-  const e=await start(),idle=await e.f(1000);assert(Math.abs(idle.rpm-idle.idle_target)<60&&idle.afr>12.8&&idle.afr<15.8&&!idle.vanos&&!idle.resets,`${id} idle ${idle.rpm} for ${idle.idle_target}, ${idle.afr}`)
-  assert(idle.ecu_load_ms>60&&idle.ecu_load_ms<110&&Math.abs(idle.ecu_load_ms-idle.air_gs*20/idle.rpm*1000)<4,`${id} load ${idle.ecu_load_ms}`)
+  const e=await start(),idle=await e.f(1000);assert(idle.air_gs*3.6>13&&idle.air_gs*3.6<22&&idle.ecu_fuel_word>3100&&idle.ecu_fuel_word<4100,`${id} idle: ${idle.air_gs*3.6} kg/h, ${idle.ecu_fuel_word} us`) // Equiptech: 14-22 kg/h, 4.1 +- 0.5 ms with the dead time
+  assert(Math.abs(idle.rpm-idle.idle_target)<60&&idle.afr>12.8&&idle.afr<15.8&&!idle.vanos&&!idle.resets,`${id} idle ${idle.rpm} for ${idle.idle_target}, ${idle.afr}`)
+  assert(idle.ecu_load_ms>90&&idle.ecu_load_ms<140&&Math.abs(idle.ecu_load_ms-idle.air_gs*20/idle.rpm*1000)<4,`${id} load ${idle.ecu_load_ms}`)
   // BMW: 190 Nm and 110 kW from two litres
   const nm=await e.hold(4200,100,80),mid=await e.hold(4700,100),kw=await e.hold(5900,100),P=kw.net*kw.rpm/9549;assert(Math.max(nm.net,mid.net)>180&&Math.max(nm.net,mid.net)<200&&P>104&&P<117&&kw.afr>10.8&&kw.afr<13.2,`${id} ${nm.net} ${mid.net} Nm, ${P} kW, ${kw.afr}`)
   if(late){const v=[];for(const r of[1500,2300,3500,4000,4700])v.push((await e.hold(r,100)).vanos);assert.deepEqual(v,[0,1,1,1,0],'VANOS '+v)
    await e.hold(3000,15);assert.equal(e.last.vanos,1);const back=await e.change(by('VANOS: включать выше этой нагрузки, прогретый мотор'),()=>255);await e.hold(3000,15);assert.equal(e.last.vanos,0);await back()}
+  if(!late){await e.hold(3000,30);const v=await e.peek(0x243);assert(Math.abs(v-90)<6,`${id} reads ${v} km/h for 90`)}
   const lean=await e.hold(2500,14,120);if(!late)assert(Math.abs(lean.lambda_afr-14.7)<.5,`${id} regulated ${lean.lambda_afr}`)
   // an edit is felt at once: full throttle, all cells of the fuel map +10 %
   const a=await e.hold(3000,100),undo=await e.change(fuel,x=>x*1.1),b=await e.hold(3000,100,30);assert(Math.abs(a.afr/b.afr-1.1)<.03,`${id} edit ${a.afr} ${b.afr}`);await undo()
@@ -30,7 +32,8 @@ class Ecu{constructor(rom){this.p=spawn(worker,['--rom',rom,'--ms40']);this.q=[]
   if(id==='ms40_1'){const on=Buffer.from(fs.readFileSync(rom)),at=path.join(require('os').tmpdir(),`o2_${process.pid}.bin`);on[0xCDA6]=3;on[0xCE80]=13;fs.writeFileSync(at,on);const l=new Ecu(at);await l.c('SET_COOLANT 82');await l.f(5);await l.c('START_ENGINE');for(let k=0;k<3;k++)await l.f(500);const o=await l.hold(3000,20,150);l.close();fs.rmSync(at,{force:true,maxRetries:30,retryDelay:100});const s=await e.hold(3000,20,60);assert(Math.abs(o.afr-14.7)<.4&&s.afr>15.5,`lambda ${o.afr} ${s.afr}`)}
   // limit and overrun
   const peak=async()=>{let top=0;await e.c('SET_LOAD 110');await e.c('SET_PEDAL 100');for(let i=0;i<150;i++)top=Math.max(top,(await e.f(4)).rpm);await e.hold(3000,20);return top},value=Buffer.from((await e.c(`READ_CAL ${limit.addr.toString(16)} 1`)).slice(4),'hex')[0]*32,p0=await peak(),low=await e.change(limit,x=>x-30),p1=await peak();await low();assert(p0-value>0&&p0-value<280&&Math.abs(p0-p1-960)<180,`${id} limit ${value}: ${p0}, ${p1}`)
-  await e.hold(5600,60);await e.c('SET_LOAD 0');for(const x of late?[30,15,8,4,2,0]:[0]){await e.c('SET_PEDAL '+x);await e.f(5)}let cut=0;for(let i=0;i<75;i++)cut+=(await e.f(2)).ecu_cut;assert(cut>1,`${id} overrun ${cut}`);await e.f(700);assert(Math.abs(e.last.rpm-idle.idle_target)<90,`${id} back to idle ${e.last.rpm}`);e.close()
+  // let go from a cruise: both programs cut every time. From full throttle they often do not, that is how they are written
+  await e.hold(3500,15);await e.c('SET_LOAD 0');await e.c('SET_PEDAL 0');let cut=0;for(let i=0;i<75;i++)cut+=(await e.f(2)).ecu_cut>0;assert(cut>3,`${id} overrun ${cut}`);await e.f(700);assert(Math.abs(e.last.rpm-idle.idle_target)<90,`${id} back to idle ${e.last.rpm}`);e.close()
   // a stronger injector constant counts from the next ignition; a broken air meter leaves the engine running on the spare map
   const word=async q=>{const e=await start(82,async e=>{await e.change(by('Константа форсунок'),x=>x*q)}),f=(await e.f(8)).ecu_fuel_word;await e.hold(3000,100);const w=e.last.ecu_fuel_word;e.close();return w},r=await word(1.2)/await word(1);assert(Math.abs(r-1.1)<.03,`${id} injectors ${r}`)
   const spare=await start(82,e=>e.c('SET_FAULT maf 1'));await spare.f(600);assert(spare.last.rpm>550&&spare.last.ecu_load_ms===0,`${id} without a meter ${spare.last.rpm}`);spare.close()
