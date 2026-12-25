@@ -3,7 +3,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
 ;(async()=>{
  const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[],ok=t=>console.log('PASS',t);p.on('pageerror',e=>errors.push(e.message))
  const cell=(r,c)=>p.locator(`#grid td[data-r="${r}"][data-c="${c}"]`),wait=t=>p.waitForTimeout(t),n=async()=>await p.locator('#risk').isVisible()?+(await p.locator('#risk').textContent()).replace(/\D/g,''):0,stop=()=>p.evaluate(()=>risk.classList.contains('stop')&&!risk.hidden)
- const set=async(id,r,c,v,r2=r,c2=c)=>{await p.evaluate(id=>pick(maps.find(m=>m.id===id)),id);await cell(r,c).click();if(r2!==r||c2!==c)await cell(r2,c2).click({modifiers:['Shift']});await p.fill('#setValue',v);await p.press('#setValue','Enter');await wait(350)},undo=async()=>{await p.click('#undo');await wait(300)}
+ const set=async(id,r,c,v,r2=r,c2=c)=>{await p.evaluate(id=>pick(maps.find(m=>m.id===id)),id);await cell(r,c).click();if(r2!==r||c2!==c)await cell(r2,c2).click({modifiers:['Shift']});await p.fill('#setValue',v);await p.press('#setValue','Enter');await wait(500)},undo=async()=>{await p.click('#undo');await wait(500)}
  try{
   await p.goto(url);await p.waitForSelector('#grid td');assert.equal(await n(),0)
   await set(58,5,8,'2+');assert.equal(await n(),0);await set(58,5,8,'2+');assert.equal(await n(),1);assert.equal(await stop(),false);ok('spark: +2° is quiet, +4° under load is named');await undo();await undo()

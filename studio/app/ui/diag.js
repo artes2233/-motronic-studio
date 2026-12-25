@@ -25,7 +25,7 @@ const field=(raw,k)=>raw.match(new RegExp('(?:^| )'+k+'=(\\S+)'))?.[1]
 let busy=false,panel='ident',ident=[],wire=[],dpoll=0,lastJob=null
 async function job(n,a,len){
   const q=new URLSearchParams();if(a!==undefined)q.set('a',a);if(len!==undefined)q.set('n',len)
-  const r=await api('job/'+n+(q.size?'?'+q:''),{});if(r.ident?.length)ident=r.ident
+  const r=await api('job/'+n+(String(q)?'?'+q:''),{});if(r.ident?.length)ident=r.ident
   wire.unshift(`${String(n).padStart(2,'0')} ${J[n][1]}: ${r.raw.replace(/^KW71_\w+ /,'')}`);wire.length=Math.min(wire.length,60);if($('wireBox').open)$('wire').textContent=wire.join('\n')
   return r
 }

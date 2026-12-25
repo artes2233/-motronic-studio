@@ -68,7 +68,8 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/api/tune", () => Ok(_session.TuneState()));
         _app.MapPost("/api/tune/start", (AutoTune.Options x) => Ok(_session.TuneStart(x)));
         _app.MapPost("/api/tune/stop", () => Ok(_session.TuneStop()));
-        _app.MapPost("/api/tune/apply", () => Ok(_session.TuneApply()));
+        _app.MapPost("/api/tune/apply", (double? part) => Ok(_session.TuneApply(part ?? 1)));
+        _app.MapPost("/api/tune/lock", (int[] cells) => Ok(_session.TuneLock(cells)));
         _app.MapPost("/api/tune/revert", () => Ok(_session.TuneRevert()));
         _app.MapPost("/api/tune/goal", (string goal) => Ok(_session.TuneGoal(goal)));
         _app.MapPost("/api/write", (WriteBody x) => Ok(_session.Write(x.Addr, Convert.FromHexString(x.Expected), Convert.FromHexString(x.Next))));

@@ -10,8 +10,8 @@ namespace MotronicApp;
 /// </summary>
 public sealed class AutoTune
 {
-    public sealed record Options(double Idle, double Part, double Wot, bool Auto, double Step, double Limit, string Sensor = "wide", string Goal = "tables");
-    public const double Enough = 10; // weighted samples, about one second in the middle of a cell
+    public sealed record Options(double Idle, double Part, double Wot, bool Auto, double Step, double Limit, string Sensor = "wide", string Goal = "tables", bool Pull = true, double Lag = 1, double Need = 10, int MinRpm = 0, int MaxRpm = 8000, int[]? Lock = null);
+    private double Enough => Opt.Need; // weighted samples, 10 is about one second in the middle of a cell
     private const int Settle = 14;   // frames (80 ms) that must be steady; also longer than the exhaust-to-sensor delay above idle
     private const double Stoich = 14.7, EnoughFlow = 6; // a curve point is shared by many samples, so less weight is enough
     public const int Nodes = 17; // MAF curve correction points, every 16 of 256
@@ -27,6 +27,8 @@ public sealed class AutoTune
     private readonly (int Addr, int Len)[] Areas;
 
     private readonly Queue<Frame> _recent = new();
+    private readonly List<Frame> _past = new(); // about two seconds, to look up where the engine was when the gas now at the sensor was burnt
+    private bool _owed; // automatic mode writes after a pull, not in the middle of it
     private readonly Queue<double> _trims = new(); // the correction starts from zero and creeps: only its settled swing counts
     private readonly double[] _w = new double[Length], _s = new double[Length];
     private readonly double[] _nw = new double[Nodes], _ns = new double[Nodes], _nq = new double[Nodes]; // by air flow: weight, sum, sum of squares
@@ -57,11 +59,39 @@ public sealed class AutoTune
         if (o.Sensor is not ("wide" or "narrow") || o.Goal is not ("tables" or "maf" or "injectors")) throw new InvalidOperationException("Неизвестный режим настройки.");
         if (!Afr(o.Idle) || !Afr(o.Part) || !Afr(o.Wot)) throw new InvalidOperationException("Цель смеси должна быть от 10 до 16,5.");
         if (o.Wot > 13.5) throw new InvalidOperationException("Для полного газа цель беднее 13,5 опасна для двигателя.");
+        if (!(o.Lag is >= 0 and <= 4) || !(o.Need is >= 4 and <= 100) || o.MinRpm < 0 || o.MaxRpm <= o.MinRpm) throw new InvalidOperationException("Проверьте задержку лямбды, число замеров и границы оборотов.");
         if (!(o.Step is >= 1 and <= 10) || !(o.Limit is >= 2 and <= 40)) throw new InvalidOperationException("Шаг: от 1 до 10%. Предел: от 2 до 40%.");
         return o;
     }
     /// <summary>The samples answer all three questions at once, so the goal may change without collecting again.</summary>
     public void SetGoal(string goal) => Opt = Check(Opt with { Goal = goal });
+    /// <summary>Cells the user does not want to be touched, offsets from the first fuel table.</summary>
+    public void SetLock(int[] cells) => Opt = Opt with { Lock = cells.Where(i => i >= 0 && i < Length).Distinct().ToArray() };
+
+    /// <summary>
+    /// How long the mixture burnt now takes to show on the sensor: pipe and sensor together, shorter with more revolutions.
+    /// A first guess for a sensor in the downpipe of an M50. The user scales it with Lag: further back means longer.
+    /// </summary>
+    public static double SensorDelay(double rpm) => .07 + 480 / Math.Max(600, rpm);
+
+    /// <summary>
+    /// A pull with the pedal on the floor: revolutions climb, load hardly changes. On the road the full-throttle table is filled in no other way.
+    /// Returns the frame the gas at the sensor comes from. Null with a reason while it cannot be used: right after the pedal the ECU adds fuel of its own.
+    /// </summary>
+    private Frame? Pull(Frame f, out string why)
+    {
+        why = "Режим меняется. Подержите обороты и педаль ровно";
+        if (!Opt.Pull || Opt.Sensor != "wide" || (f.Ram(0xB6) & 1) == 0) return null;
+        double lag = SensorDelay(f.Rpm) * Opt.Lag; why = "Разгон: жду, пока закончится обогащение от педали";
+        var from = _past.FindIndex(x => x.T >= f.T - lag - .7);
+        if (from < 0 || _past.Count == 0 || _past[0].T > f.T - lag - .7) return null;
+        for (int i = from; i < _past.Count; i++) { var x = _past[i]; if ((x.Ram(0xB6) & 1) == 0 || x.Cut || x.Start) return null; }
+        double lo = _past.Skip(from).Min(x => x.LoadMs), hi = _past.Skip(from).Max(x => x.LoadMs), rate = (f.Rpm - _past[from].Rpm) / Math.Max(.1, f.T - _past[from].T);
+        if (hi - lo > .14 * hi) { why = "Разгон: нагрузка меняется слишком быстро"; return null; }
+        if (rate is > 2200 or < -300) { why = "Разгон слишком быстрый: включите передачу выше"; return null; }
+        why = "Разгон на полном газу, коплю данные";
+        return _past.MinBy(x => Math.Abs(x.T - (f.T - lag)));
+    }
 
     private static Table[] Load()
     {
@@ -98,6 +128,7 @@ public sealed class AutoTune
     private string? Reject(Frame f, bool idle, bool wot, bool loop, double trim)
     {
         if (f.Cranking || f.Start || !(f.Rpm > 400)) return "Жду, пока двигатель заработает";
+        if (f.Rpm < Opt.MinRpm || f.Rpm > Opt.MaxRpm) return $"Вне заданных оборотов: {Opt.MinRpm}–{Opt.MaxRpm}";
         if (f.Ect < 70) return $"Жду прогрева: {f.Ect:F0} °C, нужно 70";
         if (f.Cut) return "Сброс газа: топливо выключено, такие данные не годятся";
         if (Opt.Sensor == "narrow")
@@ -132,6 +163,8 @@ public sealed class AutoTune
         }
         _recent.Enqueue(f); if (_recent.Count > Settle) _recent.Dequeue();
         _sinceApply++;
+        if (_past.Count > 0 && f.T < _past[^1].T) _past.Clear();
+        _past.Add(f); while (_past[0].T < f.T - 3.5) _past.RemoveAt(0);
         if (f.Ram(0xB6) < 0) { Collecting = false; Status = "Жду данные по K-Line"; return null; }
         bool idle = (f.Ram(0xB6) & 2) != 0, wot = (f.Ram(0xB6) & 1) != 0, loop = (f.Ram(0xB7) & 0x40) != 0;
 
@@ -144,10 +177,16 @@ public sealed class AutoTune
         double trim = loop ? Trim(f, cal) : 1;
         if (!loop || !double.IsFinite(trim)) _trims.Clear(); else { _trims.Enqueue(trim); if (_trims.Count > 2 * Settle) _trims.Dequeue(); }
         string? why = Reject(f, idle, wot, loop, trim);
-        if (why != null) { Status = why; Skipped++; return null; }
+        var at = f; // where the engine was when this mixture was burnt
+        if (_owed && !wot) { _owed = false; _sinceApply = 0; if (Proposal(cal, true) is { } late) return late; }
+        if (why != null)
+        {
+            if (!wot || !why.StartsWith("Режим меняется", StringComparison.Ordinal) || Pull(f, out why) is not { } p) { Status = why; Skipped++; return null; }
+            at = p;
+        }
 
         var t = Tables.First(x => x.Id == (idle ? 25 : wot ? 26 : 27));
-        var (r, fr) = Pos(t.R, f.Ram(0xCD)); var (c, fc) = Pos(t.C, f.Ram(0xD2));
+        var (r, fr) = Pos(t.R, at.Ram(0xCD)); var (c, fc) = Pos(t.C, at.Ram(0xD2));
         double asked = 0; // the multiplier the tables give at this point: 1.10 means the ECU wants 14.7 / 1.10
         for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++)
         {
@@ -166,14 +205,15 @@ public sealed class AutoTune
             if (_w[i] > 60) { _s[i] *= .5; _w[i] *= .5; } // keep following slow changes
             _w[i] += w; _s[i] += w * byTable;
         }
-        double x = MafIndex(f, cal) / 16; int n = Math.Clamp((int)x, 0, Nodes - 2); double fx = Math.Clamp(x - n, 0, 1);
+        double x = MafIndex(at, cal) / 16; int n = Math.Clamp((int)x, 0, Nodes - 2); double fx = Math.Clamp(x - n, 0, 1);
         foreach (var (k, w) in new[] { (n, 1 - fx), (n + 1, fx) })
         {
             if (w < .12) continue;
             if (_nw[k] > 120) { _nw[k] *= .5; _ns[k] *= .5; _nq[k] *= .5; }
             _nw[k] += w; _ns[k] += w * byHardware; _nq[k] += w * byHardware * byHardware;
         }
-        Accepted++; Collecting = true; Status = "Коплю данные";
+        Accepted++; Collecting = true; Status = why ?? "Коплю данные";
+        if (at != f) { _owed = Opt.Auto; return null; }
         if (!Opt.Auto || _sinceApply < (Opt.Goal == "tables" ? 12 : 100)) return null;
         var next = Proposal(cal, true);
         if (next == null) return null;
@@ -190,17 +230,18 @@ public sealed class AutoTune
     }
 
     /// <summary>New bytes for the chosen goal, null when there is nothing worth changing. Everything stays within the limit around the start.</summary>
-    public (int Addr, byte[] Next)? Proposal(byte[] cal, bool stepwise)
+    /// <param name="part">1: the whole correction, .5: half of it, the usual way to be careful.</param>
+    public (int Addr, byte[] Next)? Proposal(byte[] cal, bool stepwise, double part = 1)
     {
         double lo = 1 - Opt.Limit / 100, hi = 1 + Opt.Limit / 100;
-        double Step(double k) => stepwise ? Math.Clamp(k, 1 - Opt.Step / 100, 1 + Opt.Step / 100) : k;
+        double Step(double k) { k = 1 + (k - 1) * part; return stepwise ? Math.Clamp(k, 1 - Opt.Step / 100, 1 + Opt.Step / 100) : k; }
         if (Opt.Goal == "tables")
         {
             var now = Part(cal, (Start, Length)); var was = Part(_baseCal, (Start, Length)); var o = (byte[])now.Clone();
             var wot = Tables.First(x => x.Id == 26);
             for (int i = 0; i < Length; i++)
             {
-                if (!_is[i] || _w[i] < Enough) continue;
+                if (!_is[i] || _w[i] < Enough || Opt.Lock != null && Array.IndexOf(Opt.Lock, i) >= 0) continue;
                 double k = _s[i] / _w[i];
                 if (i >= wot.Addr - Start && i < wot.Addr - Start + wot.Cells && k < 1) k = Math.Min(1, k + .02); // lean out full throttle less boldly than enrich it
                 if (Math.Abs(k - 1) < .012) continue; // finer than one table unit
@@ -213,7 +254,7 @@ public sealed class AutoTune
         {
             if (Overall() is not { } g || Math.Abs(g.Factor - 1) < .01) return null;
             // From stock both ways the whole range is allowed: twice the injectors is a legitimate change, unlike a cell off by half.
-            int v = (int)Math.Round(Math.Clamp(Word(cal, Fuel.Addr) * (stepwise ? Math.Clamp(g.Factor, .9, 1.1) : g.Factor), .4 * 32768, 65000));
+            int v = (int)Math.Round(Math.Clamp(Word(cal, Fuel.Addr) * (stepwise ? Math.Clamp(g.Factor, .9, 1.1) : 1 + (g.Factor - 1) * part), .4 * 32768, 65000));
             return v == Word(cal, Fuel.Addr) ? null : (Fuel.Addr, new[] { (byte)v, (byte)(v >> 8) });
         }
         var c = MafFactors();
@@ -262,7 +303,7 @@ public sealed class AutoTune
         return Math.Sqrt(Math.Max(0, inside / w)) < g.Spread * .6 ? "maf" : "tables";
     }
 
-    public void Forget() { Array.Clear(_w); Array.Clear(_s); Array.Clear(_nw); Array.Clear(_ns); Array.Clear(_nq); _recent.Clear(); _trims.Clear(); _hold = Settle; }
+    public void Forget() { Array.Clear(_w); Array.Clear(_s); Array.Clear(_nw); Array.Clear(_ns); Array.Clear(_nq); _recent.Clear(); _past.Clear(); _trims.Clear(); _hold = Settle; _owed = false; }
     /// <summary>Everything this run changed, back to the values at its start.</summary>
     public IEnumerable<(int Addr, byte[] Bytes)> Undone(byte[] cal) => Areas.Where(a => !Part(cal, a).AsSpan().SequenceEqual(Part(_baseCal, a))).Select(a => (a.Addr, Part(_baseCal, a)));
 
@@ -287,6 +328,7 @@ public sealed class AutoTune
             tables = Tables.Select(t => new
             {
                 id = t.Id,
+                start = t.Addr - Start,
                 error = Enumerable.Range(t.Addr - Start, t.Cells).Select(i => _w[i] > 1 ? Math.Round((_s[i] / _w[i] - 1) * 100, 1) : (double?)null),
                 data = Enumerable.Range(t.Addr - Start, t.Cells).Select(i => Math.Round(Math.Min(1, _w[i] / Enough), 2)),
                 was = Enumerable.Range(t.Addr - Start, t.Cells).Select(i => (int)was[i])

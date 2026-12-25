@@ -195,7 +195,7 @@ public sealed class Session : IDisposable
             {
                 case "pedal": _drive = null; e.Command("SET_PEDAL " + v); break;
                 case "load": _drive = null; e.Command("SET_LOAD " + v); break;
-                case "drive": if (value != 0) _drive = _tune is { On: true } t ? new Drive(t.Opt.Goal, t.Opt.Sensor == "narrow") : new Drive(); else { _drive = null; e.Command("SET_PEDAL 0"); e.Command("SET_LOAD 0"); } _seq++; break;
+                case "drive": if (value == 2) _drive = Drive.Pulls(); else if (value != 0) _drive = _tune is { On: true } t ? new Drive(t.Opt.Goal, t.Opt.Sensor == "narrow") : new Drive(); else { _drive = null; e.Command("SET_PEDAL 0"); e.Command("SET_LOAD 0"); } _seq++; break;
                 case "start": e.Command("START_ENGINE"); break;
                 case "kill": e.Command("STOP_ENGINE"); break;
                 case "pause": _paused = value != 0; _seq++; break;
@@ -253,11 +253,12 @@ public sealed class Session : IDisposable
     public object TuneStop() { lock (_gate) { if (_tune != null) { _tune.On = false; _tune.Status = "Остановлено"; } _seq++; return TuneState(); } }
     public object TuneGoal(string goal) { lock (_gate) { Tuned().SetGoal(goal); _seq++; return TuneState(); } }
     private AutoTune Tuned() => _tune ?? throw new InvalidOperationException("Сначала запустите автонастройку.");
-    public object TuneApply()
+    public object TuneLock(int[] cells) { lock (_gate) { Tuned().SetLock(cells); return TuneState(); } }
+    public object TuneApply(double part = 1)
     {
         lock (_gate)
         {
-            var p = Tuned().Proposal(_fw.Cal(), false) ?? throw new InvalidOperationException("Пока нечего применять.");
+            var p = Tuned().Proposal(_fw.Cal(), false, part is > 0 and <= 1 ? part : 1) ?? throw new InvalidOperationException("Пока нечего применять.");
             var e = new[] { Change(p.Addr, p.Next) };
             Apply(e, () => _fw.Commit(e), "tune");
             return Cal();

@@ -332,9 +332,15 @@ for(const n of['mode','sensor','goal'])document.querySelectorAll(`[name=${n}]`).
 document.querySelectorAll('.autoTabs [data-t]').forEach(b=>b.onclick=act(()=>{tab=+b.dataset.t;return auto()}))
 $('aGo').onclick=act(async()=>{
   if(tuneState.on)await api('tune/stop',{})
-  else{const o={auto:autoOn(),sensor:radio('sensor'),goal:radio('goal')};for(const[k,id,n]of[['idle','aIdle','Цель на холостом ходу'],['part','aPart','Цель на обычной езде'],['wot','aWot','Цель на полном газе'],['step','aStep','Шаг'],['limit','aLimit','Предел']]){o[k]=num($(id).value);if(!Number.isFinite(o[k])||!$(id).value.trim())throw Error(n+': введите число.')}await api('tune/start',o)}
+  else{const o={auto:autoOn(),sensor:radio('sensor'),goal:radio('goal'),pull:$('aPull').checked,lock:[...locks()]};for(const[k,id,n]of[['idle','aIdle','Цель на холостом ходу'],['part','aPart','Цель на обычной езде'],['wot','aWot','Цель на полном газе'],['step','aStep','Шаг'],['limit','aLimit','Предел'],['lag','aLag','Задержка лямбды'],['need','aNeed','Замеров на ячейку'],['minRpm','aMin','Обороты от'],['maxRpm','aMax','Обороты до']]){o[k]=num($(id).value);if(!Number.isFinite(o[k])||!$(id).value.trim())throw Error(n+': введите число.')}await api('tune/start',o)}
   await auto()})
 $('aApply').onclick=act(async()=>{takeCal(await api('tune/apply',{}));toast('Записано. Проедьте ещё раз, чтобы проверить. Отмена: «Вернуть как было».');await auto()})
+$('aHalf').onclick=act(async()=>{takeCal(await api('tune/apply?part=0.5',{}));toast('Записана половина поправки. Проедьте ещё раз.');await auto()})
+$('aPulls').onclick=act(async()=>apply(await api('control',{what:'drive',value:state.bench?.drive?0:2})))
+// Locked cells: kept per ECU in the browser, sent with the start and on every change.
+const locks=()=>{try{return new Set(JSON.parse(store.get('lock-'+block.id,'[]')))}catch{return new Set}},lockBase=()=>Math.min(...maps.filter(m=>m.id>=25&&m.id<=27).map(m=>m.addr))
+// The grid is redrawn all the time, so a click would lose its cell between down and up.
+$('aGrid').onpointerdown=act(async e=>{const td=e.button===0&&e.target.closest('td');if(!td)return;const l=locks(),i=+td.dataset.i;l.has(i)?l.delete(i):l.add(i);store.set('lock-'+block.id,JSON.stringify([...l]));if(tuneState.on)await api('tune/lock',[...l]);await auto()})
 $('aRevert').onclick=act(async()=>{takeCal(await api('tune/revert',{}));await auto()})
 $('aCause').querySelector('button').onclick=act(async()=>{const g=$('aCause').dataset.goal;await api('tune/goal?goal='+g,{});setRadio('goal',g);await auto()})
 const HELP={
@@ -350,7 +356,7 @@ async function auto(){
   $('autoTarget').hidden=narrow||goal!=='tables';$('autoLimits').hidden=goal==='injectors'
   $('aHelp').textContent=HELP[goal]+(narrow?' Штатная лямбда видит только 14,7, поэтому полный газ и холодный мотор так не настроить. На машине на это время заглушите шланг вентиляции бака: пары бензина исказят результат.':'')
   $('aApply').hidden=lock?t.options.auto:autoOn();$('aApply').disabled=!t.ready;$('aApply').textContent=goal==='tables'&&t.ready?`Применить (ячеек: ${t.ready})`:'Применить'
-  $('aRevert').disabled=!t.changed
+  $('aRevert').disabled=!t.changed;$('aHalf').hidden=$('aApply').hidden;$('aHalf').disabled=!t.ready;$('aPulls').hidden=state.source!=='virtual'||narrow||!lock;$('aPulls').textContent=state.bench?.drive?'Остановить':'Сделать разгоны';$('aMore').hidden=lock
   $('aStatus').textContent=t.status??(state.source==='none'?'Запустите двигатель на стенде, кнопка вверху.':'Нажмите «Начать» и поездите на разных оборотах и нагрузке.');$('aStatus').style.color=t.collecting&&t.on?'var(--ok)':''
   $('aAlarm').hidden=!t.alarm||!t.on;$('aAlarm').textContent=t.alarm||''
   const o=t.overall,pc0=o&&sg((o.factor-1)*100),other=t.cause&&t.cause!=='none'&&t.cause!==goal
@@ -363,9 +369,10 @@ async function auto(){
   document.querySelectorAll('.autoTabs [data-t]').forEach(b=>{const q=t.tables?.find(x=>x.id==b.dataset.t);b.setAttribute('aria-selected',+b.dataset.t===tab);b.textContent={25:'Холостой ход',27:'Обычная езда',26:'Полный газ'}[b.dataset.t]+(q?` (${q.data.filter(x=>x>=1).length} из ${q.data.length})`:'')})
   $('aLegend').textContent=`${ax(v.col).t} →${v.row?', '+(v.up?'↑ ':'↓ ')+ax(v.row).t.toLowerCase():''}. Проценты: сколько топлива добавить или убрать`
   const cur=using(m),pc=cur?pos(v.col):null,pr=cur?(v.row?pos(v.row):0):null,nr=pr===null?-1:Math.round(v.up?v.R-1-pr:pr),nc=pc===null?-1:Math.round(pc)
+  const L=locks(),off=m.addr-lockBase();$('aLegend').textContent+='. Щелчок по ячейке ставит замок'
   const head=el('tr',{},el('th')),body=el('tbody');for(let c=0;c<v.C;c++)head.append(el('th',{textContent:ax(v.col).f(v.col.raw[c])}))
   for(let r=0;r<v.R;r++){const tr=el('tr',{},el('th',{textContent:v.row?ax(v.row).f(v.rowRaw(r)):''}))
-    for(let c=0;c<v.C;c++){const i=v.idx(r,c),x=T?.error[i],q=T?.data[i]||0,val=rd(cal,m,i),td=el('td');td.append(show(m,val,i))
+    for(let c=0;c<v.C;c++){const i=v.idx(r,c),x=T?.error[i],q=T?.data[i]||0,val=rd(cal,m,i),td=el('td');td.dataset.i=off+i;if(L.has(off+i)){td.classList.add('locked');td.title='Замок: автонастройка не тронет эту ячейку'}td.append(show(m,val,i))
       if(T){const done=T.was[i]!==val,p=q>=1?(t.options.auto?null:x):null;if(q>=1){td.classList.add('has');td.style.background=tint(x,1)}else if(q>0)td.style.background=`linear-gradient(to right,var(--btnH) ${q*100}%,transparent 0)`
         const tot=(val/T.was[i]-1)*100;td.append(el('small',{textContent:p!==null&&p!==undefined&&Math.abs(p)>=1.2?sg(p)+'%':done?'было '+show(m,T.was[i]):q>=1?'верно':''}));td.title=done?`Было ${show(m,T.was[i])}, изменено на ${sg(tot)}%`:''}
       if(r===nr&&c===nc)td.classList.add('now');tr.append(td)}

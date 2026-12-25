@@ -11,6 +11,10 @@ public sealed class Drive
     private readonly int _longest, _enough;
     private int _at, _frame, _from;
     private double _trim;
+    private double _ramp; // pulls: the speed the road would allow now
+    private int _pulls;
+    /// <summary>Three pulls with the pedal on the floor from 1600 to 6000 at about 650 rpm a second: third gear on the road.</summary>
+    public static Drive Pulls() => new() { _pulls = 3 };
 
     /// <param name="goal">What AutoTune looks for: one number needs a handful of points, the MAF curve every air flow once, the tables every cell. Null: just drive.</param>
     /// <param name="narrow">Stock sensor: no full throttle, and longer averaging, because the ECU's correction swings around the right value.</param>
@@ -20,8 +24,8 @@ public sealed class Drive
         _enough = goal == null ? int.MaxValue : (goal == "injectors" ? 14 : 24) * (narrow ? 2 : 1);
         _longest = narrow ? Longest * 3 : Longest;
     }
-    public bool Done => _at >= _points.Length;
-    public double Progress => Math.Min(1, (_at + Math.Min(1, _frame / (double)_longest)) / _points.Length);
+    public bool Done => _pulls > 0 ? _at >= _pulls : _at >= _points.Length;
+    public double Progress => _pulls > 0 ? Math.Min(1, (_at + Math.Clamp((_ramp - 1600) / 4400, 0, 1)) / _pulls) : Math.Min(1, (_at + Math.Min(1, _frame / (double)_longest)) / _points.Length);
     public (int Rpm, int Pedal) Point => _points[Math.Min(_points.Length - 1, _at)];
 
     private static (int, int)[] Build()
@@ -41,6 +45,20 @@ public sealed class Drive
     /// <summary>Pedal and brake for the next frame. Moves on as soon as AutoTune has taken enough samples at this point.</summary>
     public (double Pedal, double Brake) Next(Frame? last, int accepted)
     {
+        if (_pulls > 0)
+        {
+            _frame++; if (last == null) return (0, 0);
+            if (_ramp == 0) // settle at 1600 on a light pedal first
+            {
+                double d = last.Rpm - 1600; _trim = Math.Clamp(_trim + d * .01, -40, 40);
+                if (_frame > 45) { _ramp = 1600; _trim = 0; }
+                return (14, Math.Clamp(last.Net + d * .3 + _trim * .3, 0, 390));
+            }
+            _ramp += _frame < 60 ? 0 : 650 * .08; double e1 = last.Rpm - _ramp;
+            if (_ramp > 6000) { _at++; _frame = 0; _ramp = 0; _trim = 0; return (0, 0); }
+            _trim = Math.Clamp(_trim + e1 * .01, -60, 60);
+            return (100, Math.Clamp(last.Net + e1 * .3 + _trim * .3 - 15, 0, 390));
+        }
         if (_frame == 0) { _trim = 0; _from = accepted; }
         else if (_frame >= _longest || accepted - _from >= _enough) { _at++; _frame = 0; _trim = 0; _from = accepted; }
         var (rpm, pedal) = Point;

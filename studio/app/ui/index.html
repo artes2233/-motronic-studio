@@ -119,9 +119,16 @@
     <fieldset id="autoTarget"><legend>Нужная смесь, AFR</legend>
       <label>холостой ход <input id="aIdle" value="14.7" inputmode="decimal"></label><label>езда <input id="aPart" value="14.7" inputmode="decimal"></label><label>полный газ <input id="aWot" value="12.8" inputmode="decimal"></label></fieldset>
     <fieldset id="autoLimits"><legend>Пределы, %</legend><label>за раз <input id="aStep" value="5" inputmode="decimal"></label><label>всего <input id="aLimit" value="25" inputmode="decimal"></label></fieldset>
+    <details id="aMore" class="pop"><summary>Точнее</summary><div>
+      <label class="check"><input id="aPull" type="checkbox" checked> Учитывать разгоны на полном газу</label>
+      <p class="muted">Педаль в пол и не двигать. Газы доходят до лямбды с опозданием, программа это учитывает.</p>
+      <label>Задержка лямбды, 1 = обычная <input id="aLag" value="1" inputmode="decimal"></label><p class="muted">Датчик далеко от мотора или за катализатором: 1,5–2.</p>
+      <label>Замеров на ячейку <input id="aNeed" value="10" inputmode="decimal"></label>
+      <label>Обороты от <input id="aMin" value="0" inputmode="decimal"></label><label>Обороты до <input id="aMax" value="8000" inputmode="decimal"></label>
+    </div></details>
   </div>
   <p id="aHelp" class="muted"></p>
-  <div class="tools"><button id="aGo" class="primary">Начать</button><button id="aApply">Применить</button><button id="aRevert">Вернуть как было</button><span id="aStatus" role="status"></span></div>
+  <div class="tools"><button id="aGo" class="primary">Начать</button><button id="aApply">Применить</button><button id="aHalf" title="Половина поправки: осторожнее, потом проехать ещё раз">Применить половину</button><button id="aRevert">Вернуть как было</button><button id="aPulls" title="Стенд три раза разгонит мотор с педалью в пол, примерно как на третьей передаче">Сделать разгоны</button><span id="aStatus" role="status"></span></div>
   <p id="aAlarm" class="alarm" role="alert" hidden></p>
   <div id="aCause" class="common" hidden><p></p><button></button></div>
   <div id="aTables" class="autoBody"><div class="autoTabs" role="tablist"><button data-t="25" role="tab">Холостой ход</button><button data-t="27" role="tab">Обычная езда</button><button data-t="26" role="tab">Полный газ</button><span id="aLegend" class="muted"></span></div>
