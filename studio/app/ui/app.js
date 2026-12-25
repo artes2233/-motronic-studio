@@ -359,38 +359,62 @@ function hardware(b){
 
 // ---- AutoTune
 let tab=27,tuneState={on:false}
+// Tuning from a finished recording: '' live engine, '?' nothing chosen yet, otherwise a saved recording or an opened file.
+let tuneFrom='',tuneFiles=new Map,tuneRange=[0,1e9]
+async function tuneLists(){
+  const opt=(v,t)=>el('option',{value:v,textContent:t}),names=await api('logs'),nice=n=>{const m=n.match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/);return'запись '+(m?`${+m[3]}.${m[2]}, ${m[4]}:${m[5]}`:n)}
+  $('aLog').replaceChildren(opt('','работающий двигатель'),...tuneFrom==='?'?[opt('?','выберите запись…')]:[],...[...tuneFiles.keys()].map(k=>opt('f:'+k,k)),...names.map(n=>opt(n,nice(n))),opt('open','открыть файл…'));$('aLog').value=tuneFrom;if($('aLog').value!==tuneFrom)$('aLog').value=tuneFrom=''
+  pageGate()}
+async function tuneByLog(){
+  if(!tuneFrom||tuneFrom==='?')return;let csv
+  if(tuneFrom.startsWith('f:'))csv=tuneFiles.get(tuneFrom.slice(2));else{const r=await fetch('/api/logs/get?name='+encodeURIComponent(tuneFrom),{headers:{'X-Key':KEY}});if(!r.ok)throw Error('Запись не читается.');csv=await r.text()}
+  const t=await api('tune/log',{csv,name:$('aLog').selectedOptions[0].textContent,from:tuneRange[0],to:tuneRange[1],options:tuneOptions()});setRadio('sensor',t.options.sensor)
+  if(t.cause&&t.cause!=='none'&&t.cause!==t.options.goal){const g=t.cause;await api('tune/goal?goal='+g,{});setRadio('goal',g)}
+  if(t.tables&&!t.tables.find(x=>x.id===tab).data.some(x=>x>=1))tab=t.tables.map(x=>[x.id,x.data.filter(y=>y>=1).length]).sort((a,b)=>b[1]-a[1])[0][0]
+  gateKey='';pageGate();await auto()}
+$('aLog').onchange=act(async()=>{const v=$('aLog').value;if(v==='open'){$('aLog').value=tuneFrom;$('aLogFile').click();return}tuneFrom=v;tuneRange=[0,1e9];await tuneLists();await tuneByLog();await auto()})
+$('aLogFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>25<<20)throw Error('Файл слишком большой.');tuneFiles.set(f.name,await f.text());tuneFrom='f:'+f.name;tuneRange=[0,1e9];await tuneLists();await tuneByLog()})
 const radio=n=>document.querySelector(`[name=${n}]:checked`).value,setRadio=(n,v)=>{document.querySelector(`[name=${n}][value="${v}"]`).checked=true},autoOn=()=>radio('mode')==='1'
 const GOAL={tables:'карты топлива',maf:'кривую ДМРВ',injectors:'форсунки'}
-for(const n of['mode','sensor','goal'])document.querySelectorAll(`[name=${n}]`).forEach(r=>r.onchange=act(async()=>{if(n==='goal'&&tuneState.on)await api('tune/goal?goal='+radio('goal'),{});await auto()}))
+for(const n of['mode','sensor','goal'])document.querySelectorAll(`[name=${n}]`).forEach(r=>r.onchange=act(async()=>{if(n==='goal'&&(tuneState.on||tuneState.log))await api('tune/goal?goal='+radio('goal'),{});else if(n==='sensor'&&tuneFrom)await tuneByLog();await auto()}))
 document.querySelectorAll('.autoTabs [data-t]').forEach(b=>b.onclick=act(()=>{tab=+b.dataset.t;return auto()}))
 $('aGo').onclick=act(async()=>{
   if(tuneState.on)await api('tune/stop',{})
-  else{const o={auto:autoOn(),sensor:radio('sensor'),goal:radio('goal'),pull:$('aPull').checked,lock:[...locks()]};for(const[k,id,n]of[['idle','aIdle','Цель на холостом ходу'],['part','aPart','Цель на обычной езде'],['wot','aWot','Цель на полном газе'],['step','aStep','Шаг'],['limit','aLimit','Предел'],['lag','aLag','Задержка лямбды'],['need','aNeed','Замеров на ячейку'],['minRpm','aMin','Обороты от'],['maxRpm','aMax','Обороты до']]){o[k]=num($(id).value);if(!Number.isFinite(o[k])||!$(id).value.trim())throw Error(n+': введите число.')}await api('tune/start',o)}
+  else if(tuneFrom)return tuneByLog()
+  else await api('tune/start',tuneOptions())
   await auto()})
+function tuneOptions(){const o={auto:autoOn()&&!tuneFrom,sensor:radio('sensor'),goal:radio('goal'),pull:$('aPull').checked,lock:[...locks()]};for(const[k,id,n]of[['idle','aIdle','Цель на холостом ходу'],['part','aPart','Цель на обычной езде'],['wot','aWot','Цель на полном газе'],['step','aStep','Шаг'],['limit','aLimit','Предел'],['lag','aLag','Задержка лямбды'],['need','aNeed','Замеров на ячейку'],['minRpm','aMin','Обороты от'],['maxRpm','aMax','Обороты до']]){o[k]=num($(id).value);if(!Number.isFinite(o[k])||!$(id).value.trim())throw Error(n+': введите число.')}return o}
 $('aApply').onclick=act(async()=>{takeCal(await api('tune/apply',{}));toast('Записано. Проедьте ещё раз, чтобы проверить. Отмена: «Вернуть как было».');await auto()})
 $('aHalf').onclick=act(async()=>{takeCal(await api('tune/apply?part=0.5',{}));toast('Записана половина поправки. Проедьте ещё раз.');await auto()})
 $('aPulls').onclick=act(async()=>apply(await api('control',{what:'drive',value:state.bench?.drive?0:2})))
 // Locked cells: kept per ECU in the browser, sent with the start and on every change.
 const locks=()=>{try{return new Set(JSON.parse(store.get('lock-'+block.id,'[]')))}catch{return new Set}},lockBase=()=>Math.min(...maps.filter(m=>m.id>=25&&m.id<=27).map(m=>m.addr))
 // The grid is redrawn all the time, so a click would lose its cell between down and up.
-$('aGrid').onpointerdown=act(async e=>{const td=e.button===0&&e.target.closest('td');if(!td)return;const l=locks(),i=+td.dataset.i;l.has(i)?l.delete(i):l.add(i);store.set('lock-'+block.id,JSON.stringify([...l]));if(tuneState.on)await api('tune/lock',[...l]);await auto()})
-$('aRevert').onclick=act(async()=>{takeCal(await api('tune/revert',{}));await auto()})
+$('aGrid').onpointerdown=act(async e=>{const td=e.button===0&&e.target.closest('td');if(!td)return;const l=locks(),i=+td.dataset.i;l.has(i)?l.delete(i):l.add(i);store.set('lock-'+block.id,JSON.stringify([...l]));if(tuneState.on||tuneState.log)await api('tune/lock',[...l]);await auto()})
+$('aRevert').onclick=act(async()=>{$('aLogInfo').dataset.k='';takeCal(await api('tune/revert',{}));await auto()})
 $('aCause').querySelector('button').onclick=act(async()=>{const g=$('aCause').dataset.goal;await api('tune/goal?goal='+g,{});setRadio('goal',g);await auto()})
 const HELP={
   tables:'Правит отдельные ячейки. Подходит, когда железо штатное, а смесь местами не та.',
   maf:'Правит кривую «напряжение → воздух». Для ДМРВ от другой машины. Карты топлива должны быть исправными: по ним программа знает, какую смесь хотел ЭБУ.',
   injectors:'Правит одно число, общий множитель топлива. Для форсунок другой производительности. Нагрузка и угол зажигания не меняются.'}
+/** What the recording gave: how much of it was usable, and why the rest was not. */
+function logSummary(t){const l=t.log,k=t.accepted+'|'+l.name+l.note+t.ready;if($('aLogInfo').dataset.k===k)return;$('aLogInfo').dataset.k=k
+  const mm=s=>s>=90?`${Math.floor(s/60)} мин ${s%60} с`:s+' с',big=l.seconds?l.used/l.seconds:0
+  $('aLogInfo').replaceChildren(el('p',{},el('b',{textContent:`${l.name}: из ${mm(l.seconds)} для настройки подошло ${mm(l.used)}.`}),' ',l.why.length?'Остальное: '+l.why.map(x=>`${x.text} ${mm(x.seconds)}`).join(', ')+'.':''),
+    ...l.note?[el('p',{className:'warnText',textContent:l.note})]:[],...l.used<20?[el('p',{className:'warnText',textContent:'Этого мало. Для записи держите ровно газ и обороты по 5–10 секунд на разных нагрузках, мотор прогрет.'})]:big<.1&&l.rate<3?[el('p',{className:'muted',textContent:`В записи ${String(l.rate).replace('.',',')} точки в секунду, поэтому в счёт идут только ровные участки.`})]:[])}
 async function auto(){
-  const t=tuneState=await api('tune'),lock=!!t.on,m=maps.find(x=>x.id===tab),v=view(m),T=t.tables?.find(x=>x.id===tab),sg=x=>Math.round(x)?(x>0?'+':'−')+Math.abs(x).toFixed(0):'0'
-  const goal=t.on?t.options.goal:radio('goal'),narrow=(t.on?t.options.sensor:radio('sensor'))==='narrow'
+  const t=tuneState=await api('tune'),lock=!!t.on,done=!t.on&&t.log&&tuneFrom,m=maps.find(x=>x.id===tab),v=view(m),T=t.tables?.find(x=>x.id===tab),sg=x=>Math.round(x)?(x>0?'+':'−')+Math.abs(x).toFixed(0):'0'
+  const goal=t.on||done?t.options.goal:radio('goal'),narrow=(t.on||done?t.options.sensor:radio('sensor'))==='narrow'
   if(t.changed!==undefined&&t.options.auto&&t.on&&frames++%6===0)takeCal(await api('cal'))
-  $('aGo').textContent=lock?'Остановить':'Начать';$('aGo').disabled=!lock&&!(state.frame?.rpm>300);$('aGo').classList.toggle('primary',!lock)
+  $('aGo').textContent=lock?'Остановить':tuneFrom?'Разобрать запись':'Начать';$('aGo').disabled=!lock&&(tuneFrom?tuneFrom==='?':!(state.frame?.rpm>300));$('autoMode').hidden=!!tuneFrom;$('autoFrom').disabled=lock;if($('aLog').options.length<2)tuneLists()
+  $('aLogInfo').hidden=!done;if(done)logSummary(t)
+$('aGo').classList.toggle('primary',!lock)
   for(const i of document.querySelectorAll('#auto fieldset'))i.disabled=lock&&i.id!=='autoGoal'
   $('autoTarget').hidden=narrow||goal!=='tables';$('autoLimits').hidden=goal==='injectors'
   $('aHelp').textContent=HELP[goal]+(narrow?' Штатная лямбда видит только 14,7, поэтому полный газ и холодный мотор так не настроить. На машине на это время заглушите шланг вентиляции бака: пары бензина исказят результат.':'')
-  $('aApply').hidden=lock?t.options.auto:autoOn();$('aApply').disabled=!t.ready;$('aApply').textContent=goal==='tables'&&t.ready?`Применить (ячеек: ${t.ready})`:'Применить'
+  $('aApply').hidden=lock?t.options.auto:tuneFrom?!done:autoOn();$('aApply').disabled=!t.ready;$('aApply').textContent=goal==='tables'&&t.ready?`Применить (ячеек: ${t.ready})`:'Применить'
   $('aRevert').disabled=!t.changed;$('aHalf').hidden=$('aApply').hidden;$('aHalf').disabled=!t.ready;$('aPulls').hidden=state.source!=='virtual'||narrow||!lock;$('aPulls').textContent=state.bench?.drive?'Остановить':'Сделать разгоны';$('aMore').hidden=lock
-  $('aStatus').textContent=t.status??(state.source==='none'?'Запустите двигатель на стенде, кнопка вверху.':'Нажмите «Начать» и поездите на разных оборотах и нагрузке.');$('aStatus').style.color=t.collecting&&t.on?'var(--ok)':''
+  $('aStatus').textContent=tuneFrom?done?'':tuneFrom==='?'?'Выберите запись в списке слева.':'':t.status??(state.source==='none'?'Запустите двигатель на стенде, кнопка вверху.':'Нажмите «Начать» и поездите на разных оборотах и нагрузке.');$('aStatus').style.color=t.collecting&&t.on?'var(--ok)':''
   $('aAlarm').hidden=!t.alarm||!t.on;$('aAlarm').textContent=t.alarm||''
   const o=t.overall,pc0=o&&sg((o.factor-1)*100),other=t.cause&&t.cause!=='none'&&t.cause!==goal
   $('aCause').hidden=!(t.cause==='none'||other);$('aCause').dataset.goal=t.cause||''
@@ -471,16 +495,18 @@ function gate(){
   if(!b.full&&b.bench&&page!=='engine')return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, ${b.family==='404'?'':'рисунок двигателя, '}журнал и чтение из машины.`]
   if(!b.bench)return['Для этого блока пока нет стенда',what+` Для ${b.title} этот раздел ещё не сделан. Работают карты, файл, журнал и чтение из машины.`]
   if(page==='diag'&&source==='car')return state.car?.stock?null:state.car?['Подключение идёт через Zero Cal','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Вверху выберите адаптер, прошивку «заводская» и нажмите «Подключиться». Или переключитесь на стенд.']
+  if(page==='auto'&&(tuneFrom||state.source!=='virtual'&&tuneState.log))return null
+  if(page==='auto'&&state.source!=='virtual')return['Нужен работающий двигатель или готовая запись',what+' Запустите свою прошивку на стенде: в машину ничего не идёт. Или возьмите запись поездки, сделанную в «Журнале».','Запустить на стенде',async()=>{if(state.source==='car')throw Error('Сначала отключитесь от машины.');await choose('bench');$('start').click()},'Взять запись',()=>{tuneFrom='?';return tuneLists()}]
   if(state.source==='car')return['Пока только на стенде',what+' С машиной программа сейчас только читает данные, поэтому раздел работает на виртуальном моторе.']
   if(source!=='bench'&&page!=='diag')return['Нужен работающий двигатель',what+' Запустите свою прошивку на стенде, это безопасно: в машину ничего не идёт.','Запустить на стенде',async()=>{await choose('bench');$('start').click()}]
   return null}
 function pageGate(){
   const g=gate(),k=page+'|'+(g?g[0]+g[1]:'');if(k===gateKey)return;gateKey=k
   document.querySelectorAll('.page').forEach(p=>p.hidden=g?p.id!=='noPage':p.id!==page)
-  if(g){const[h,p,b]=$('noPage').children;h.textContent=g[0];p.textContent=g[1];b.hidden=!g[2];b.textContent=g[2]||'';b.onclick=g[3]?act(g[3]):null}
+  if(g){const[h,p,b,b2]=$('noPage').children;h.textContent=g[0];p.textContent=g[1];for(const[x,i]of[[b,2],[b2,4]]){x.hidden=!g[i];x.textContent=g[i]||'';x.onclick=g[i+1]?act(g[i+1]):null}}
   barKey='';if(state.source)$('liveBar').hidden=state.source==='none'
   document.querySelectorAll('[data-page]').forEach(x=>x.dataset.page===(page==='ref'?'tune':page)?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'))
-  if(g)return;if(page==='ref')reference();if(page==='engine')engineView.update();if(page==='diag')diagShown();if(page==='file')fileShown();if(page==='tune'&&map){table();surface()}}
+  if(g)return;if(page==='auto'){tuneLists();auto()}if(page==='ref')reference();if(page==='engine')engineView.update();if(page==='diag')diagShown();if(page==='file')fileShown();if(page==='tune'&&map){table();surface()}}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page))
 // Panels that drop down from the source bar close like menus.
 addEventListener('pointerdown',e=>document.querySelectorAll('.pop[open]').forEach(d=>d.contains(e.target)||(d.open=false)))

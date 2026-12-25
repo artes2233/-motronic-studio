@@ -128,6 +128,8 @@ public sealed class Projects : IDisposable
     // ---- reading
     private byte[]? Read(string file) { lock (_io) { if (_pending.TryGetValue(file, out var d)) return d; try { return File.Exists(file) ? File.ReadAllBytes(file) : null; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } } }
     public byte[] Cal(int n) { var p = Find(n); return Whole(Cur!, p) ?? throw new InvalidOperationException("Файл этой точки повреждён или удалён."); }
+    /// <summary>The newest point whose maps have this short hash.</summary>
+    public (int N, byte[] Cal)? ByHash(string hash) { if (Cur == null || hash == "") return null; for (int i = Cur.Points.Count - 1; i >= 0; i--) if (Whole(Cur, Cur.Points[i]) is { } d && LogTune.Hash(d) == hash) return (Cur.Points[i].N, d); return null; }
     private byte[]? Whole(Info i, Point p) => Read(PointFile(Dir(i.Id), p.N)) is { } d && Hash(d) == p.Sha ? d : null;
 
     private Info? Load(string id)

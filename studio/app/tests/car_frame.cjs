@@ -14,7 +14,7 @@ const chip=(id,baud)=>{const src=path.join(root,`firmware/blocks/${id}.bin`);if(
   const b=await chromium.launch(),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[];p.on('pageerror',e=>errors.push(e.message));const wait=t=>p.waitForTimeout(t)
   try{
    await p.goto(url);await p.waitForSelector('#grid td');await p.setInputFiles('#openFile',path.join(root,`firmware/blocks/${id}.bin`));await p.click('[data-src=car]');await p.waitForFunction(id=>document.body.dataset.block===id&&state.file.block.id===id&&!carOff.hidden&&carPort.options.length===1&&carPort.value,id)
-   assert(await p.evaluate(()=>document.querySelector('[data-src=bench]').disabled));await p.selectOption('#carBaud',baud);let t=Date.now();await p.click('#carGo');await p.waitForFunction(()=>state.car?.stage==='live'&&state.frame||carErr.textContent,null,{timeout:120000});assert.equal(await p.locator('#carErr').innerText(),'')
+   assert.equal(await p.evaluate(()=>document.querySelector('[data-src=bench]').disabled),ms);await p.selectOption('#carBaud',baud);let t=Date.now();await p.click('#carGo');await p.waitForFunction(()=>state.car?.stage==='live'&&state.frame||carErr.textContent,null,{timeout:120000});assert.equal(await p.locator('#carErr').innerText(),'')
    assert.equal(await p.evaluate(()=>state.car.differs),0);ok(`${id} at ${baud}: ${await p.evaluate(()=>state.car.mark)}, all maps read in ${((Date.now()-t)/1000).toFixed(0)} s, equal to the file`)
    // engine: idle, then part load. The dot must stand on a table whose rule says it works, at the speed of the engine
    if(ms){await br.cmd('vm rpm 2500 150');await p.waitForFunction(()=>state.frame?.rpm>2300,null,{timeout:30000});await wait(1500)

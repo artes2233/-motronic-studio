@@ -30,7 +30,7 @@ jobs:
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
-          foreach ($t in 'layout', 'projects', 'guard', 'modes', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'tune', 'diag', 'm31', 'm50tu') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($t in 'layout', 'projects', 'guard', 'modes', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'tune', 'diag', 'm31', 'm50tu', 'logtune') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
       - name: Zero Cal and the map tracker against the running code
         run: |
           $worker = (Resolve-Path tools/worker12/worker.exe).Path

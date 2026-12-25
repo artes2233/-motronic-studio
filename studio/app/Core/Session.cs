@@ -299,9 +299,32 @@ public sealed class Session : IDisposable
         try { Apply(e, () => _fw.Commit(e, _tune), "tune"); }
         catch (IOException x) { _tune.On = false; _tune.Status = "Запись не подтверждена, настройка остановлена: " + x.Message; }
     }
-    public object TuneState() { lock (_gate) return _tune == null ? new { on = false } : _tune.View(_fw.Cal()); }
+    public object TuneState() { lock (_gate) return _tune == null ? new { on = false } : _tune.View(_fw.Cal(), _tuneLog); }
+    private LogTune.Result? _tuneLog;
+    /// <summary>The same answers from a finished recording. Nothing is written: the result waits for "apply".</summary>
+    public object TuneLog(string csv, string name, double from, double to, AutoTune.Options o)
+    {
+        lock (_gate)
+        {
+            NeedFull("Автонастройка"); if (_tune is { On: true }) throw new InvalidOperationException("Сначала остановите автонастройку.");
+            var x = LogTune.Read(csv); if (x.Block != _fw.Block.Id) throw new InvalidOperationException($"Запись сделана с другим блоком: {(x.Block == "" ? "неизвестным" : x.Block)}. Откройте прошивку этого блока.");
+            if (!x.Wide && !x.Narrow) throw new InvalidOperationException("В записи нет ни широкополосного зонда, ни поправки по штатной лямбде: настраивать не по чему.");
+            o = o with { Auto = false, Sensor = o.Sensor == "wide" && !x.Wide ? "narrow" : o.Sensor == "narrow" && !x.Narrow ? "wide" : o.Sensor };
+            // The samples say how wrong the maps were that the ECU had while recording. Edited since then: a point of the history may still have them.
+            var now = _fw.Cal(); var then = now; string note = "";
+            if (x.Cal == "") note = "Запись старая, в ней не отмечено, с какими картами она сделана. Поправка посчитана к картам, открытым сейчас.";
+            else if (x.Cal != LogTune.Hash(now))
+            {
+                if (_projects.ByHash(x.Cal) is { } p) { then = p.Cal; note = $"После записи карты уже менялись. Поправка посчитана к точке истории {p.N}, с которой запись сделана."; }
+                else note = "Запись сделана с другими картами, в истории проекта их нет. Поправка посчитана к картам, открытым сейчас, и может быть неверной.";
+            }
+            double step = x.Rows.Count > 2 ? (x.Rows[^1].T - x.Rows[0].T) / (x.Rows.Count - 1) : .1; // few points a second: ask for more seconds in a cell
+            var t = new AutoTune(_fw.Block, then, o with { Need = Math.Min(100, o.Need * Math.Clamp(step / .3, 1, 3)) });
+            _tuneLog = LogTune.Play(t, x, then, name, note, from, to); t.On = false; t.Status = "Запись разобрана"; t.Recorded(now); _tune = t; _seq++; return TuneState();
+        }
+    }
     private void NeedFull(string what) { if (!_fw.Block.Full) throw new InvalidOperationException($"{what} для {_fw.Block.Title} ещё не сделана."); }
-    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); NeedFull("Автонастройка"); _tune = new AutoTune(_fw.Block, _fw.Cal(), o); _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState(); } }
+    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); NeedFull("Автонастройка"); _tuneLog = null; _tune = new AutoTune(_fw.Block, _fw.Cal(), o); _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState(); } }
     public object TuneStop() { lock (_gate) { if (_tune != null) { _tune.On = false; _tune.Status = "Остановлено"; } _seq++; return TuneState(); } }
     public object TuneGoal(string goal) { lock (_gate) { Tuned().SetGoal(goal); _seq++; return TuneState(); } }
     private AutoTune Tuned() => _tune ?? throw new InvalidOperationException("Сначала запустите автонастройку.");
@@ -322,7 +345,7 @@ public sealed class Session : IDisposable
         {
             var e = Tuned().Undone(_fw.Cal()).Select(x => Change(x.Addr, x.Bytes)).ToArray();
             if (e.Length > 0) Apply(e, () => _fw.Commit(e), "tune");
-            _tune!.On = false; _tune.Status = "Возвращено как было"; _tune.Forget();
+            _tune!.On = false; _tune.Status = "Возвращено как было"; if (_tuneLog == null) _tune.Forget();
             return Cal();
         }
     }
@@ -350,7 +373,7 @@ public sealed class Session : IDisposable
         {
             if (_ecu != null) throw new InvalidOperationException("Сначала остановите ЭБУ, затем откройте файл.");
             if (_car != null && Block.Detect(file).Block != _fw.Block) throw new InvalidOperationException("Это прошивка другого блока. Сначала отключитесь от машины.");
-            _fw.Load(file, name); _projects.Opened(_fw); _tune = null; _seq++;
+            _fw.Load(file, name); _projects.Opened(_fw); _tune = null; _tuneLog = null; _seq++;
             return Cal();
         }
     }
@@ -373,10 +396,10 @@ public sealed class Session : IDisposable
     public object PointAdd(string text) { lock (_gate) { _projects.Mark(_fw, "note", ""); _projects.Note(_projects.Cur!.Points[^1].N, text); _seq++; return History(); } }
     public object PointNote(int n, string text) { lock (_gate) { _projects.Note(n, text); return History(); } }
     public object ProjectRename(string name) { lock (_gate) { _projects.Rename(_fw, name); _seq++; return Cal(); } }
-    public object ProjectOpen(string id) { lock (_gate) { Free("откройте проект"); _projects.Open(id, _fw); _tune = null; _seq++; return Cal(); } }
-    public object ProjectNew() { lock (_gate) { Free("начните новый проект"); _fw.Load(Firmware.Stock, "Сток 7951"); _projects.Forget(); _tune = null; _seq++; return Cal(); } }
+    public object ProjectOpen(string id) { lock (_gate) { Free("откройте проект"); _projects.Open(id, _fw); _tune = null; _tuneLog = null; _seq++; return Cal(); } }
+    public object ProjectNew() { lock (_gate) { Free("начните новый проект"); _fw.Load(Firmware.Stock, "Сток 7951"); _projects.Forget(); _tune = null; _tuneLog = null; _seq++; return Cal(); } }
     public object ProjectRemove(string id) { lock (_gate) { _projects.Remove(id); return _projects.View(); } }
-    public object ProjectImport(byte[] file) { lock (_gate) { Free("откройте проект"); _projects.Unpack(file, _fw); _tune = null; _seq++; return Cal(); } }
+    public object ProjectImport(byte[] file) { lock (_gate) { Free("откройте проект"); _projects.Unpack(file, _fw); _tune = null; _tuneLog = null; _seq++; return Cal(); } }
     public (byte[] Data, string Name) ProjectPack() { lock (_gate) return _projects.Pack(_fw); }
     /// <summary>The calibration of a point back into the project, and into the running bench. One step for undo.</summary>
     public object Restore(int n)
@@ -407,11 +430,11 @@ public sealed class Session : IDisposable
     {
         lock (_gate)
         {
-            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id}\n"); b.Append("Time_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark\n"); int mark = 0; var cal = _fw.Cal();
+            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}\n"); b.Append("Time_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags\n"); int mark = 0; var cal = _fw.Cal();
             foreach (var f in _log)
             {
                 int k = 0; while (mark < _marks.Count && _marks[mark] <= f.T) { mark++; k = mark; }
-                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(AutoTune.LoopPercent(f, cal), 1), k > 0 ? k : double.NaN }
+                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(AutoTune.LoopPercent(f, cal), 1), k > 0 ? k : double.NaN, f.Ram(0xB6) is var lo && f.Ram(0xB7) is var hi && lo >= 0 && hi >= 0 && _fw.Block.Full ? lo | hi << 8 : double.NaN }
                     .Select(x => double.IsFinite(x) ? x.ToString("0.###", CultureInfo.InvariantCulture) : ""))).Append('\n');
             }
             return b.ToString();

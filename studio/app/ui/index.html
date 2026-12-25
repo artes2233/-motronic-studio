@@ -111,6 +111,7 @@
 
 <main id="auto" class="page" hidden>
   <div class="autoTop">
+    <fieldset id="autoFrom"><legend>По чему</legend><select id="aLog" aria-label="По чему настраивать"></select><input id="aLogFile" type="file" accept=".csv,.CSV" hidden></fieldset>
     <fieldset id="autoSensor"><legend>Чем измерять смесь</legend>
       <label><input type="radio" name="sensor" value="wide" checked> Широкополосный зонд</label>
       <label><input type="radio" name="sensor" value="narrow"> Штатная лямбда</label></fieldset>
@@ -135,6 +136,7 @@
   <p id="aHelp" class="muted"></p>
   <button id="partsGo2" class="link">Меняете ДМРВ или форсунки? Сначала мастер, потом автонастройка</button>
   <div class="tools"><button id="aGo" class="primary">Начать</button><button id="aApply">Применить</button><button id="aHalf" title="Половина поправки: осторожнее, потом проехать ещё раз">Применить половину</button><button id="aRevert">Вернуть как было</button><button id="aPulls" title="Стенд три раза разгонит мотор с педалью в пол, примерно как на третьей передаче">Сделать разгоны</button><span id="aStatus" role="status"></span></div>
+  <div id="aLogInfo" class="common" hidden></div>
   <p id="aAlarm" class="alarm" role="alert" hidden></p>
   <div id="aCause" class="common" hidden><p></p><button></button></div>
   <div id="aTables" class="autoBody"><div class="autoTabs" role="tablist"><button data-t="25" role="tab">Холостой ход</button><button data-t="27" role="tab">Обычная езда</button><button data-t="26" role="tab">Полный газ</button><span id="aLegend" class="muted"></span></div>
@@ -145,7 +147,7 @@
 
 <main id="log" class="page" hidden>
   <div class="tools"><button id="rec" class="primary">Начать запись</button><span class="sep"></span>
-    <label>Показать <select id="logA"></select></label><label>и поверх <select id="logB"></select></label><button id="logOpen">Открыть файл…</button><input id="logFile" type="file" accept=".csv,.CSV" hidden><a id="csv" class="btn" download hidden>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
+    <label>Показать <select id="logA"></select></label><label>и поверх <select id="logB"></select></label><button id="logOpen">Открыть файл…</button><button id="logTune" title="Топливо, кривая ДМРВ или форсунки по показанной записи. Если выделен участок, то только по нему">Настроить по записи</button><input id="logFile" type="file" accept=".csv,.CSV" hidden><a id="csv" class="btn" download hidden>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
   <div class="tools"><div class="seg" role="group" aria-label="Вид журнала"><button data-lv="time">По времени</button><button data-lv="map">По карте</button></div><div id="logCh"></div>
     <div id="logMapBox" class="tools" hidden><label>Карта <select id="logMap"></select></label><label>Показать <select id="logWhat"><option value="3">смесь, AFR</option><option value="4">угол зажигания</option><option value="n">сколько замеров</option></select></label></div></div>
   <div id="logTime"><canvas id="chart" role="img" aria-label="Графики журнала. Колесо приближает, протягивание с Shift выделяет участок"></canvas><aside id="logSide"></aside></div>
@@ -187,7 +189,7 @@
   <div id="roadBar"><button id="roadRec" class="primary">Начать запись</button><button id="roadMark" title="Пробел">Метка</button><label class="check"><input id="roadSound" type="checkbox"> Звук тревоги</label><span id="roadState" role="status"></span><button id="roadExit" title="Esc">Закрыть</button></div>
 </main>
 
-<section id="noPage" class="page" hidden><h1></h1><p></p><button class="primary"></button></section>
+<section id="noPage" class="page" hidden><h1></h1><p></p><button class="primary"></button> <button></button></section>
 </div></div>
 
 <footer id="gauges" aria-label="Приборы" hidden></footer>

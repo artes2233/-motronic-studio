@@ -229,7 +229,7 @@ public sealed class CarEcu : IDisposable
         return f with
         {
             Rpm = rpm, EcuRpm = rpm, LoadMs = rpm > 0 ? V(0xD2, .05) : double.NaN, Tps = rpm > 0 ? V(0xCB, .5) : double.NaN, Ect = V(0xD4, .75, -48), Iat = V(0xD0, .75, -48), Vbat = f.Ram(0xD5) > 0 ? V(0xD5, .0681) : double.NaN, // the 7951 fills these only once the engine turns
-            Ign = rpm > 0 ? V(0xAE, -.75, 78) : double.NaN, Start = rpm > 0 && (f.Ram(0xB6) & 4) != 0, IdleTarget = target < 0 ? 0 : target * 10,
+            Ign = rpm > 0 ? V(0xAE, -.75, 78) : double.NaN, Start = rpm > 0 && (f.Ram(0xB6) & 4) != 0, Cut = rpm > 0 && f.Ram(0xC5) is var c && c >= 0 && (c & 2) != 0, IdleTarget = target < 0 ? 0 : target * 10,
             IdleValve = rpm > 0 ? V(0x465B, .249, 25.9) : double.NaN, LambdaVolt = V(0x4640, .005)
         };
     }

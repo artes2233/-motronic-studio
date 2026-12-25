@@ -16,6 +16,7 @@ namespace MotronicApp;
 public sealed class Server : IAsyncDisposable
 {
     public sealed record WriteBody(int Addr, string Expected, string Next);
+    public sealed record LogBody(string Csv, string Name, double From, double To, AutoTune.Options Options);
     public sealed record ControlBody(string What, double Value);
     public sealed record SensorBody(string Name, int[]? Curve);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -74,6 +75,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/patch", (WriteBody[] x) => Ok(_session.Patch(x.Select(e => (e.Addr, Convert.FromHexString(e.Expected), Convert.FromHexString(e.Next))).ToArray())));
         _app.MapGet("/api/tune", () => Ok(_session.TuneState()));
         _app.MapPost("/api/tune/start", (AutoTune.Options x) => Ok(_session.TuneStart(x)));
+        _app.MapPost("/api/tune/log", (LogBody x) => Ok(_session.TuneLog(x.Csv, x.Name, x.From, x.To, x.Options)));
         _app.MapPost("/api/tune/stop", () => Ok(_session.TuneStop()));
         _app.MapPost("/api/tune/apply", (double? part) => Ok(_session.TuneApply(part ?? 1)));
         _app.MapPost("/api/tune/lock", (int[] cells) => Ok(_session.TuneLock(cells)));

@@ -232,15 +232,20 @@ public sealed class AutoTune
         return 255;
     }
 
+    /// <summary>The samples of a recording belong to the maps it was made with, whatever happens to the project later; "back" returns the project as it was before.</summary>
+    public void Recorded(byte[] before) => _before = (byte[])before.Clone();
+    private byte[]? _before;
+
     /// <summary>New bytes for the chosen goal, null when there is nothing worth changing. Everything stays within the limit around the start.</summary>
     /// <param name="part">1: the whole correction, .5: half of it, the usual way to be careful.</param>
     public (int Addr, byte[] Next)? Proposal(byte[] cal, bool stepwise, double part = 1)
     {
         double lo = 1 - Opt.Limit / 100, hi = 1 + Opt.Limit / 100;
+        var from = _before == null ? cal : _baseCal; // what the factors multiply
         double Step(double k) { k = 1 + (k - 1) * part; return stepwise ? Math.Clamp(k, 1 - Opt.Step / 100, 1 + Opt.Step / 100) : k; }
         if (Opt.Goal == "tables")
         {
-            var now = Part(cal, (Start, Length)); var was = Part(_baseCal, (Start, Length)); var o = (byte[])now.Clone();
+            var now = Part(cal, (Start, Length)); var was = Part(_baseCal, (Start, Length)); var src = Part(from, (Start, Length)); var o = (byte[])now.Clone();
             var wot = Tables.First(x => x.Id == 26);
             for (int i = 0; i < Length; i++)
             {
@@ -249,7 +254,7 @@ public sealed class AutoTune
                 if (i >= wot.Addr - Start && i < wot.Addr - Start + wot.Cells && k < 1) k = Math.Min(1, k + .02); // lean out full throttle less boldly than enrich it
                 if (Math.Abs(k - 1) < .012) continue; // finer than one table unit
                 double min = Math.Max(1, was[i] * lo), max = Math.Min(255, was[i] * hi);
-                o[i] = (byte)Math.Round(Math.Clamp(now[i] * Step(k), min, Math.Max(min, max)));
+                o[i] = (byte)Math.Round(Math.Clamp(src[i] * Step(k), min, Math.Max(min, max)));
             }
             return o.AsSpan().SequenceEqual(now) ? null : (Start, o);
         }
@@ -257,7 +262,7 @@ public sealed class AutoTune
         {
             if (Overall() is not { } g || Math.Abs(g.Factor - 1) < .01) return null;
             // From stock both ways the whole range is allowed: twice the injectors is a legitimate change, unlike a cell off by half.
-            int v = (int)Math.Round(Math.Clamp(Word(cal, Fuel.Addr) * (stepwise ? Math.Clamp(g.Factor, .9, 1.1) : 1 + (g.Factor - 1) * part), .4 * 32768, 65000));
+            int v = (int)Math.Round(Math.Clamp(Word(from, Fuel.Addr) * (stepwise ? Math.Clamp(g.Factor, .9, 1.1) : 1 + (g.Factor - 1) * part), .4 * 32768, 65000));
             return v == Word(cal, Fuel.Addr) ? null : (Fuel.Addr, new[] { (byte)v, (byte)(v >> 8) });
         }
         var c = MafFactors();
@@ -266,7 +271,7 @@ public sealed class AutoTune
         for (int i = 0; i < 256; i++)
         {
             int n = Math.Min(i / 16, Nodes - 2); double fx = i / 16.0 - n, b = Word(_baseCal, Maf.Addr + 2 * i);
-            int v = (int)Math.Round(Math.Clamp(Word(cal, Maf.Addr + 2 * i) * Step(c[n] * (1 - fx) + c[n + 1] * fx), b * lo, Math.Min(65535, b * hi)));
+            int v = (int)Math.Round(Math.Clamp(Word(from, Maf.Addr + 2 * i) * Step(c[n] * (1 - fx) + c[n + 1] * fx), b * lo, Math.Min(65535, b * hi)));
             prev = v = Math.Max(v, prev); // more volts never mean less air
             m[2 * i] = (byte)v; m[2 * i + 1] = (byte)(v >> 8);
         }
@@ -306,18 +311,21 @@ public sealed class AutoTune
         return Math.Sqrt(Math.Max(0, inside / w)) < g.Spread * .6 ? "maf" : "tables";
     }
 
+    /// <summary>A hole in a recording: what was before it says nothing about what comes after. The samples stay.</summary>
+    public void Break() { _recent.Clear(); _past.Clear(); _trims.Clear(); _owed = false; }
+    public double Multiplier(byte[] cal) => Mult(cal);
     public void Forget() { Array.Clear(_w); Array.Clear(_s); Array.Clear(_nw); Array.Clear(_ns); Array.Clear(_nq); _recent.Clear(); _past.Clear(); _trims.Clear(); _hold = Settle; _owed = false; }
     /// <summary>Everything this run changed, back to the values at its start.</summary>
-    public IEnumerable<(int Addr, byte[] Bytes)> Undone(byte[] cal) => Areas.Where(a => !Part(cal, a).AsSpan().SequenceEqual(Part(_baseCal, a))).Select(a => (a.Addr, Part(_baseCal, a)));
+    public IEnumerable<(int Addr, byte[] Bytes)> Undone(byte[] cal) => Areas.Where(a => !Part(cal, a).AsSpan().SequenceEqual(Part(_before ?? _baseCal, a))).Select(a => (a.Addr, Part(_before ?? _baseCal, a)));
 
-    public object View(byte[] cal)
+    public object View(byte[] cal, LogTune.Result? log = null)
     {
         var p = Proposal(cal, false); var now = Part(cal, (Start, Length)); var was = Part(_baseCal, (Start, Length));
         int ready = p == null ? 0 : Opt.Goal == "tables" ? Enumerable.Range(0, Length).Count(i => p.Value.Next[i] != now[i]) : 1;
         var g = Overall(); var next = Opt.Goal == "maf" && p is { } q ? q.Next : null;
         return new
         {
-            on = On, status = Status, collecting = Collecting, alarm = Alarm, accepted = Accepted, skipped = Skipped, options = Opt, ready,
+            on = On, log, status = Status, collecting = Collecting, alarm = Alarm, accepted = Accepted, skipped = Skipped, options = Opt, ready,
             changed = Undone(cal).Any(), cause = Cause(),
             overall = g is { } x ? new { factor = Math.Round(x.Factor, 4), spread = Math.Round(x.Spread, 4), points = x.Points } : null,
             fuel = new { now = Math.Round(Mult(cal), 4), was = Math.Round(Mult(_baseCal), 4), next = Opt.Goal == "injectors" && p is { } y ? Math.Round((y.Next[0] | y.Next[1] << 8) / 32768.0, 4) : (double?)null },

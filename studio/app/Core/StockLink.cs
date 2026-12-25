@@ -135,19 +135,21 @@ public sealed class StockLink : ILiveLink
     /// <summary>ASCII written backwards.</summary>
     public static string Text(byte[] b) => new(b.Reverse().Where(x => x is > 32 and < 127).Select(x => (char)x).ToArray());
 
-    /// <summary>One working point: registers CA..D5, the air meter and the spark angle, and in turn the voltage of the oxygen sensor or one of the slower blocks for the map tracker.</summary>
+    /// <summary>One working point: registers CA..D5, the air meter and the spark angle, and in turn the oxygen sensor or one of the slower blocks for the map tracker.</summary>
     public void Tick(double now, byte[] received)
     {
         if (!_awake) return; // the caller notices the silence and wakes the ECU again
         try
         {
             Read(0xCA, 12); if (Ask(8, 0) is { Length: >= 2 } a) Maf = a[0] << 8 | a[1]; Read(0xAE, 1);
-            if (++_turn % 2 != 0) Read(0x4640, 1); else { var (addr, n) = Rest[_turn / 2 % Rest.Length]; Read(addr, n); }
+// Every second point: while the ECU steers by its oxygen sensor, the correction it makes; at full throttle, when it does not, the sensor itself.
+            if (++_turn % 2 != 0) { if (_ram.TryGetValue(0xB7, out var b7) && (b7.B & 0x40) != 0 && _ram.TryGetValue(0xCB, out var pedal) && pedal.B < 150) Read(0x44DE, 14); else Read(0x4640, 1); }
+            else { var (addr, n) = Rest[_turn / 2 % Rest.Length]; Read(addr, n); }
         }
         catch (IOException) { return; }
         _pointAt = Now; _good.Enqueue(_pointAt); while (_good.Peek() < _pointAt - 5) _good.Dequeue(); Updates++;
     }
-    private static readonly (int, int)[] Rest = { (0x44DE, 14), (0xB6, 20), (0x4114, 2), (0x44DE, 14), (0xB6, 20), (0x9E, 16), (0x44DE, 14), (0xB6, 20), (0x4006, 2), (0x44DE, 14), (0xB6, 20), (0x465A, 2), (0x44DE, 14), (0xB6, 20), (0x448F, 13), (0x8C, 2) }; // the lambda correction and the flags most often
+    private static readonly (int, int)[] Rest = { (0xB6, 20), (0x4114, 2), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x9E, 16), (0xB6, 20), (0x4006, 2), (0xB6, 20), (0x465A, 2), (0xB6, 20), (0x448F, 13), (0xB6, 20), (0x8C, 2), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x44DE, 14) }; // the flags most often
 
     public string Snapshot(double now) => string.Concat(ZeroCalLink.Blocks.Select(b => string.Concat(Enumerable.Range(b.Addr, b.Len).Select(a =>
         _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCA and <= 0xD5 or 0xAE ? 2 : 30) ? v.B.ToString("X2") : "--"))));
