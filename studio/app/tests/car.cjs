@@ -16,7 +16,7 @@ function onlyReads(hex){const b=Buffer.from(hex,'hex');let i=0,n=0;while(i<b.len
   try{
    await p.goto(url);await p.waitForSelector('#grid td');await p.click('[data-src=car]');await p.waitForFunction(()=>carPort.options.length===2);if(shots)await p.screenshot({path:`${shots}/car_off.png`})
    if(baud===2400){ // a stock ECU: the program must say so and write nothing; then a dead line
-    await p.selectOption('#carPort',stock);await p.click('#carGo');await p.waitForFunction(()=>carErr.textContent.includes('ЭБУ не ответил'),null,{timeout:30000});onlyReads(await st.cmd('sent'));ok('stock chip: adapter fine, ECU silent, reason shown');if(shots)await p.screenshot({path:`${shots}/car_err.png`})
+    await p.selectOption('#carPort',stock);await p.selectOption('#carBaud','2400');await p.click('#carGo');await p.waitForFunction(()=>carErr.textContent.includes('ЭБУ не ответил'),null,{timeout:30000});onlyReads(await st.cmd('sent'));ok('stock chip: adapter fine, ECU silent, reason shown');if(shots)await p.screenshot({path:`${shots}/car_err.png`})
     await st.cmd('echo 0');await st.cmd('off');await p.click('#carGo');await p.waitForFunction(()=>carErr.textContent.includes('тишина'),null,{timeout:20000}).catch(async e=>{console.log(await p.evaluate(()=>[carErr.textContent,JSON.stringify(state.car),state.source,toast.textContent]));throw e});ok('dead line is told apart from a silent ECU')
    }
    await p.selectOption('#carPort',port);await p.selectOption('#carBaud',String(baud))

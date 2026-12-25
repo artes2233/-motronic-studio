@@ -18,7 +18,7 @@ public sealed class Session : IDisposable
     private Frame? _last;
     private bool _recording, _paused, _diagOpen;
     private string _error = "";
-    private bool _logCar;
+    private bool _logCar, _logStock;
     private readonly List<double> _marks = new(); // moments the user marked while recording
     private long _seq;
     // Bench hardware survives engine stop: it is what is "bolted on".
@@ -37,11 +37,11 @@ public sealed class Session : IDisposable
         lock (_gate)
             return new
             {
-                seq = _seq, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
+                seq = _seq, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, sensor = _sensorName, litres = _litres, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
-                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, carBauds = _fw.Block.CarBauds } }
+                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, carBauds = _fw.Block.StockCar ? _fw.Block.CarBauds.Prepend(0) : _fw.Block.CarBauds } }
             };
     }
 
@@ -103,7 +103,8 @@ public sealed class Session : IDisposable
         lock (_gate) { _ecu?.Dispose(); _ecu = null; _thread = null; _last = null; Idle(); _seq++; }
     }
     /// <summary>A real ECU over a K-Line adapter, reading only. Edits stay in the project.</summary>
-    public object CarStart(string port, int baud)
+    private Wideband? _wide;
+    public object CarStart(string port, int baud, string? wide = null)
     {
         lock (_gate)
         {
@@ -111,15 +112,27 @@ public sealed class Session : IDisposable
             if (_car != null) throw new InvalidOperationException("Подключение уже открыто.");
             NeedCar();
             _error = ""; _last = null; _diagOpen = false;
-            _car = new CarEcu(port, _fw.Block, baud, Heard);
+            if (!string.IsNullOrEmpty(wide) && wide == port) throw new InvalidOperationException("Зонд и K-Line не могут быть на одном порту.");
+            _wide = string.IsNullOrEmpty(wide) ? null : new Wideband(wide);
+            try { _car = new CarEcu(port, _fw.Block, baud, Heard); } catch { _wide?.Dispose(); _wide = null; throw; }
             _seq++;
         }
         return State();
     }
-    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= MaxLog) StopLog(); } } }
+    /// <summary>The factory link tells only the air meter code; the project's curve turns it into air, as the ECU does (4 to a kg/h).</summary>
+    private Frame Weigh(Frame f)
+    {
+        if (_wide != null) f = f with { Wide = _wide.Now };
+        if (f.Adc.Length != 1 || f.Adc[0] < 0 || !double.IsNaN(f.AirGs)) return f;
+        int at = _fw.Block.Maps.First(m => m.Id == 100).Addr - _fw.Block.Start + (Math.Min(f.Adc[0], 1023) >> 2) * 2; var c = _fw.Cal();
+        return f with { AirGs = (c[at] | c[at + 1] << 8) / 14.4 };
+    }
+    public object CarMaps() { lock (_gate) { (_car ?? throw new InvalidOperationException("Подключения к машине нет.")).ReadMaps(); return State(); } }
+    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; f = Weigh(f); _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= MaxLog) StopLog(); } } }
     public object CarStop()
     {
-        CarEcu? c; lock (_gate) { c = _car; _car = null; _last = null; Idle(); _seq++; }
+        CarEcu? c; Wideband? w; lock (_gate) { c = _car; _car = null; w = _wide; _wide = null; _last = null; Idle(); _seq++; }
+        w?.Dispose();
         c?.Dispose(); // outside the lock: its thread may be handing over a frame
         return State();
     }
@@ -381,9 +394,9 @@ public sealed class Session : IDisposable
         }
     }
 
-    public void Record(bool on) { lock (_gate) { if (on) { if (_car == null) Ecu(); _log.Clear(); _marks.Clear(); _logCar = _car != null; _recording = true; } else StopLog(); _seq++; } }
+    public void Record(bool on) { lock (_gate) { if (on) { if (_car == null) Ecu(); _log.Clear(); _marks.Clear(); _logCar = _car != null; _logStock = _car?.Factory ?? false; _recording = true; } else StopLog(); _seq++; } }
     /// <summary>The end of a recording: the log goes into the project by itself.</summary>
-    private void StopLog() { if (!_recording) return; _recording = false; if (_log.Count > 10) _projects.SaveLog(_fw, Csv()); }
+    private void StopLog() { if (!_recording) return; _recording = false; if (_log.Count > 3) _projects.SaveLog(_fw, Csv()); }
     public object Logs() { lock (_gate) return _projects.Logs(); }
     public byte[] SavedLog(string name) { lock (_gate) return _projects.Log(name); }
     public object Log() { lock (_gate) return _log.Select(f => new[] { f.T, f.Rpm, f.LoadMs, f.Wide < 25 ? f.Wide : double.NaN, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat }.Select(x => double.IsFinite(x) ? x : (double?)null)).ToArray(); }
@@ -392,11 +405,11 @@ public sealed class Session : IDisposable
     {
         lock (_gate)
         {
-            var b = new StringBuilder($"source={(_logCar ? "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id}\n"); b.Append("Time_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Mark\n"); int mark = 0;
+            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id}\n"); b.Append("Time_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Mark\n"); int mark = 0;
             foreach (var f in _log)
             {
                 int k = 0; while (mark < _marks.Count && _marks[mark] <= f.T) { mark++; k = mark; }
-                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord, f.Cut ? 1 : 0, f.Resets, k > 0 ? k : double.NaN }
+                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, k > 0 ? k : double.NaN }
                     .Select(x => double.IsFinite(x) ? x.ToString("0.###", CultureInfo.InvariantCulture) : ""))).Append('\n');
             }
             return b.ToString();

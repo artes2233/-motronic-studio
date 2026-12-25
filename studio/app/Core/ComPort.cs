@@ -5,8 +5,16 @@ using Microsoft.Win32.SafeHandles;
 
 namespace MotronicApp;
 
-/// <summary>Bytes to and from a USB K-Line adapter. 8N1, no flow control, DTR and RTS on, as pyserial opens a port by default.</summary>
-public interface IWire : IDisposable { void Send(byte[] data); byte[] Take(); }
+/// <summary>Bytes to and from a USB K-Line adapter. 8N1 (8E1 for the factory diagnostics), no flow control, DTR and RTS on, as pyserial opens a port by default.</summary>
+public interface IWire : IDisposable
+{
+    void Send(byte[] data);
+    byte[] Take();
+    /// <summary>As Take, but sleeps until a byte comes, at most this long.</summary>
+    byte[] Wait(int ms);
+    /// <summary>Holds the line low: the slow address that wakes the factory diagnostics is made of these.</summary>
+    void Break(bool low);
+}
 
 /// <summary>The adapter itself is gone. Not worth retrying, unlike a silent ECU.</summary>
 public sealed class PortLostException(string text) : Exception(text);
@@ -53,9 +61,9 @@ public static class ComPort
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { } // only a label
     }
 
-    public static IWire Open(string name, int baud)
+    public static IWire Open(string name, int baud, bool even = false)
     {
-        if (OperatingSystem.IsWindows()) return IsCom(name) ? new Win(name, baud) : throw new InvalidOperationException("Выберите COM-порт.");
+        if (OperatingSystem.IsWindows()) return IsCom(name) ? new Win(name, baud, even) : throw new InvalidOperationException("Выберите COM-порт.");
         return List().Any(x => x.Name == name) ? new Pty(name) : throw new InvalidOperationException("Порт " + name + " не найден.");
     }
 
@@ -64,7 +72,8 @@ public static class ComPort
         private readonly SafeFileHandle _h;
         private readonly string _name;
         private readonly byte[] _buf = new byte[1024];
-        public Win(string name, int baud)
+        private int _wait;
+        public Win(string name, int baud, bool even)
         {
             _name = name;
             _h = CreateFileW(@"\\.\" + name, 0xC0000000, 0, 0, 3, 0, 0);
@@ -78,16 +87,19 @@ public static class ComPort
                 var d = new Dcb { Length = (uint)Marshal.SizeOf<Dcb>() };
                 Check(SetupComm(_h, 4096, 4096)); Check(GetCommState(_h, ref d));
                 // fBinary | DTR_CONTROL_ENABLE | RTS_CONTROL_ENABLE; everything else (handshakes, parity check, null stripping) off
-                d.BaudRate = (uint)baud; d.Flags = 0x0001 | 0x0010 | 0x1000; d.ByteSize = 8; d.Parity = 0; d.StopBits = 0;
+                d.BaudRate = (uint)baud; d.Flags = 0x0001 | 0x0010 | 0x1000; d.ByteSize = 8; d.Parity = (byte)(even ? 2 : 0); d.StopBits = 0;
                 Check(SetCommState(_h, ref d));
-                var t = new Timeouts { ReadInterval = uint.MaxValue, WriteConstant = 2000 }; // reads return at once with what is there
-                Check(SetCommTimeouts(_h, ref t)); Check(PurgeComm(_h, 0x000F));
+                Patience(0); Check(PurgeComm(_h, 0x000F));
             }
             catch { _h.Dispose(); throw; }
         }
         private void Check(bool ok) { if (!ok) throw new PortLostException($"Порт {_name}: {new Win32Exception(Marshal.GetLastWin32Error()).Message}. Возможно, адаптер вынули."); }
         public void Send(byte[] data) { Check(WriteFile(_h, data, data.Length, out int n, 0)); if (n != data.Length) throw new PortLostException($"Порт {_name} не принял данные."); }
-        public byte[] Take() { Check(ReadFile(_h, _buf, _buf.Length, out int n, 0)); return n == 0 ? Array.Empty<byte>() : _buf[..n]; }
+        /// <summary>0: reads return at once with what is there. Otherwise with the first byte, or empty after this many milliseconds.</summary>
+        private void Patience(int ms) { var t = new Timeouts { ReadInterval = uint.MaxValue, ReadMultiplier = ms > 0 ? uint.MaxValue : 0, ReadConstant = (uint)ms, WriteConstant = 2000 }; Check(SetCommTimeouts(_h, ref t)); _wait = ms; }
+        public byte[] Take() => Wait(0);
+        public byte[] Wait(int ms) { if (ms != _wait) Patience(ms); Check(ReadFile(_h, _buf, _buf.Length, out int n, 0)); return n == 0 ? Array.Empty<byte>() : _buf[..n]; }
+        public void Break(bool low) => Check(EscapeCommFunction(_h, low ? 8u : 9u));
         public void Dispose() => _h.Dispose();
 
         [StructLayout(LayoutKind.Sequential)] private struct Dcb { public uint Length, BaudRate, Flags; public ushort Reserved, XonLim, XoffLim; public byte ByteSize, Parity, StopBits, XonChar, XoffChar, ErrorChar, EofChar, EvtChar; public ushort Reserved1; }
@@ -97,6 +109,7 @@ public static class ComPort
         [DllImport("kernel32", SetLastError = true)] private static extern bool GetCommState(SafeFileHandle h, ref Dcb d);
         [DllImport("kernel32", SetLastError = true)] private static extern bool SetCommState(SafeFileHandle h, ref Dcb d);
         [DllImport("kernel32", SetLastError = true)] private static extern bool SetCommTimeouts(SafeFileHandle h, ref Timeouts t);
+        [DllImport("kernel32", SetLastError = true)] private static extern bool EscapeCommFunction(SafeFileHandle h, uint what);
         [DllImport("kernel32", SetLastError = true)] private static extern bool PurgeComm(SafeFileHandle h, uint flags);
         [DllImport("kernel32", SetLastError = true)] private static extern bool WriteFile(SafeFileHandle h, byte[] b, int n, out int done, nint overlapped);
         [DllImport("kernel32", SetLastError = true)] private static extern bool ReadFile(SafeFileHandle h, byte[] b, int n, out int done, nint overlapped);
@@ -108,7 +121,11 @@ public static class ComPort
         public Pty(string name) { _fd = open(name, 0x902); if (_fd < 0) throw new IOException("Порт " + name + " не открылся."); while (Take().Length > 0) { } } // O_RDWR | O_NOCTTY | O_NONBLOCK
         public void Send(byte[] data) { if (write(_fd, data, data.Length) != data.Length) throw new PortLostException("Порт не принял данные."); }
         public byte[] Take() { nint n = read(_fd, _buf, _buf.Length); return n > 0 ? _buf[..(int)n] : Array.Empty<byte>(); }
+        public byte[] Wait(int ms) { var p = new Poll { Fd = _fd, Events = 1 }; if (ms > 0) poll(ref p, 1, ms); return Take(); }
+        public void Break(bool low) { if (Environment.GetEnvironmentVariable("MOTRONIC_BREAK") is { Length: > 0 } f) File.AppendAllText(f, low ? "0" : "1"); } // a pseudo-terminal has no line level: the bench gets it by the side
         public void Dispose() => close(_fd);
+        [StructLayout(LayoutKind.Sequential)] private struct Poll { public int Fd; public short Events, Got; }
+        [DllImport("libc")] private static extern int poll(ref Poll p, nuint n, int ms);
         [DllImport("libc")] private static extern int open(string path, int flags);
         [DllImport("libc")] private static extern nint read(int fd, byte[] b, nint n);
         [DllImport("libc")] private static extern nint write(int fd, byte[] b, nint n);

@@ -37,14 +37,15 @@
   </div>
   <div id="carOff" class="srcRow" hidden>
     <label>Адаптер <select id="carPort"></select></label><button id="carScan">Обновить список</button>
-    <label>Скорость Zero Cal <select id="carBaud"></select></label>
+    <label>Прошивка в ЭБУ <select id="carBaud"></select></label>
+    <label title="AEM 30-0300 и такие же: 9600, одна цифра в строке. Синий провод прибора через отдельный адаптер USB–RS-232">Широкополосный зонд <select id="carWide"></select></label>
     <button id="carGo" class="primary">Подключиться</button>
-    <p class="muted">Только чтение, в ЭБУ ничего не записывается. Нужно: Zero Cal в ЭБУ, адаптер на K-Line, зажигание включено, мотор не запущен.</p>
+    <p id="carHint" class="muted"></p>
     <p id="carErr" class="warnText" role="alert"></p>
   </div>
   <div id="carOn" class="srcRow" hidden>
     <span id="carText"></span><progress id="carBar" max="1"></progress><span id="carInfo" class="muted"></span>
-    <button id="carCmp">Сравнить карты</button><a id="carReport" class="btn" download>Сохранить отчёт</a><button id="carRoad">Экран для поездки</button><button id="carStop">Отключиться</button>
+    <button id="carMaps" title="Полторы минуты, живых данных в это время нет">Прочитать карты</button><button id="carCmp">Сравнить карты</button><a id="carReport" class="btn" download>Сохранить отчёт</a><button id="carRoad">Экран для поездки</button><button id="carStop">Отключиться</button>
   </div>
   <div id="benchMore" hidden>
     <details id="hw" class="pop"><summary>Железо<span id="hwNote"></span></summary><div>

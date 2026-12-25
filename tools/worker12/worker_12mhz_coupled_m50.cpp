@@ -1017,6 +1017,13 @@ int main(int argc, char** argv) {
             n = max(1, min(n, 500));
             for (int i = 0; i < n; ++i) owner.run_slot();
             owner.print_state("FRAME");
+        } else if (cmd == "RUN_US") {
+            // Fine steps for a serial line in real time: "RUN_US n [level delay_us]..." puts the K-line low or high at those moments.
+            unsigned n = 1000; iss >> n; n = max(50u, min(n, 200000u));
+            u64 from = owner.c.cycles, end = from + 12ULL * n; int level; unsigned at;
+            while (iss >> level >> at) { while (owner.c.cycles < from + 12ULL * at) owner.tick(); owner.inputs = owner.c.board.in0 = static_cast<u8>((owner.inputs & 0xFE) | (level ? 1 : 0)); }
+            while (owner.c.cycles < end) owner.tick();
+            cout << "RUN rpm=" << owner.plant.rpm << " line=" << owner.line_out() << "\n";
         } else if (cmd == "KW71_HOLD") {
             // Engine life with an open DIS session: the tester keeps acknowledging, otherwise the 7951 hangs up in about 2 s.
             int n = 2;

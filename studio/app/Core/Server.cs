@@ -93,8 +93,9 @@ public sealed class Server : IAsyncDisposable
         });
         _app.MapPost("/api/other", async (HttpRequest r, string name) => Ok(_session.Other(await File(r), name)));
         _app.MapGet("/api/ports", () => Ok(ComPort.List()));
-        _app.MapPost("/api/car/start", (string port, int baud) => Ok(_session.CarStart(port, baud)));
+        _app.MapPost("/api/car/start", (string port, int baud, string? wide) => Ok(_session.CarStart(port, baud, wide)));
         _app.MapPost("/api/car/stop", () => Ok(_session.CarStop()));
+        _app.MapPost("/api/car/maps", () => Ok(_session.CarMaps()));
         _app.MapGet("/api/car/cal", () => Ok(_session.CarCal()));
         _app.MapGet("/api/car/report", () => Results.File(Encoding.UTF8.GetBytes("\uFEFF" + _session.CarReport()), "text/plain; charset=utf-8", $"ecu_read_check_{DateTime.Now:yyyyMMdd_HHmm}.txt"));
         _app.MapGet("/api/projects", () => Ok(_session.ProjectList()));

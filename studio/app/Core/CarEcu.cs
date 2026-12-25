@@ -5,8 +5,9 @@ using System.Text;
 namespace MotronicApp;
 
 /// <summary>
-/// A real ECU with Zero Cal on a K-Line adapter. READ ONLY: the wire refuses everything except the online request A5 and the
-/// questions of the two protocols (R; ID, READ and telemetry), so no edit can reach the ECU from here. Owns the port and its own thread.
+/// A real ECU on a K-Line adapter, with Zero Cal or with its factory program (baud 0). READ ONLY: the wire refuses everything except the
+/// online request A5 and the questions of the three protocols (R; ID, READ and telemetry; RAM, ROM, ADC of the factory diagnostics), so no
+/// edit can reach the ECU from here. Owns the port and its own thread.
 /// </summary>
 public sealed class CarEcu : IDisposable
 {
@@ -18,7 +19,8 @@ public sealed class CarEcu : IDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Action<Frame> _onFrame;
     private readonly Block _block;
-    private volatile bool _stop;
+    private readonly StockLink? _stock;
+    private volatile bool _stop, _wantCal;
     private string _stage = "enter", _text = "Включаю онлайн…", _error = "";
     private double _progress, _readSeconds, _onlineAt, _longestGap, _lastFrame;
     private byte[]? _window;
@@ -26,19 +28,28 @@ public sealed class CarEcu : IDisposable
     private long _heard, _sent;
     private Frame? _last;
     public string Port { get; }
+    public bool Factory => _stock != null;
     public int Baud { get; }
 
     public CarEcu(string port, Block block, int baud, Action<Frame> onFrame)
     {
-        if (!block.CarBauds.Contains(baud)) throw new InvalidOperationException("Скорость K-Line для этого блока: " + string.Join(", ", block.CarBauds) + ".");
-        Port = port; Baud = baud; _onFrame = onFrame; _block = block;
-        _wire = ComPort.Open(port, baud);
-        _link = block.Proto == null ? new ZeroCalLink(block, baud, Send) : new FrameLink(block, baud, Send);
+        bool stock = baud == 0;
+        if (stock ? !block.StockCar : !block.CarBauds.Contains(baud)) throw new InvalidOperationException(stock ? "Заводскую диагностику этого блока программа ещё не читает." : "Скорость K-Line для этого блока: " + string.Join(", ", block.CarBauds) + ".");
+        Port = port; Baud = stock ? StockLink.LineBaud : baud; _onFrame = onFrame; _block = block;
+        _wire = ComPort.Open(port, Baud, stock);
+        _link = stock ? _stock = new StockLink(_wire, Approve, () => _stop) : block.Proto == null ? new ZeroCalLink(block, baud, Send) : new FrameLink(block, baud, Send);
         _thread = new Thread(Work) { IsBackground = true, Name = "K-Line" };
         _thread.Start();
     }
 
-    /// <summary>The only way out to the adapter.</summary>
+    /// <summary>Every block of the factory diagnostics passes here before its first byte: RAM, ROM, ADC, acknowledge, good-bye. Erasing faults (05), actuators (04), CO and programming are not on the list.</summary>
+    private void Approve(byte[] f)
+    {
+        bool allowed = f.Length >= 4 && f[0] == f.Length - 1 && f[^1] == 3 && (f[2] is 1 or 3 && f.Length == 7 || f[2] == 8 && f.Length == 5 || f[2] is 6 or 9 && f.Length == 4);
+        if (!allowed) throw new InvalidOperationException("Запись в ЭБУ машины выключена.");
+        _sent += f.Length;
+    }
+    /// <summary>The only way out to the adapter for Zero Cal.</summary>
     private void Send(byte[] f)
     {
         bool allowed = f.Length == 1 && f[0] == 0xA5 || f.Length == 5 && f[0] == (byte)'R'
@@ -61,6 +72,7 @@ public sealed class CarEcu : IDisposable
     {
         try
         {
+            if (_stock != null) { Diagnose(_stock); return; }
             Enter("Включаю онлайн. Зажигание должно быть включено.");
             _onlineAt = _clock.Elapsed.TotalSeconds;
             var w = _link.ReadCal(Wait, x => Say("read", "Читаю карты из ЭБУ", x));
@@ -89,8 +101,47 @@ public sealed class CarEcu : IDisposable
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { lock (_gate) { _error = e.Message; _stage = "error"; _text = e.Message; _last = null; } }
-        finally { _wire.Dispose(); }
+        finally { _stock?.Bye(); _wire.Dispose(); }
     }
+    /// <summary>The factory program: wake it, then ask for one working point after another. It wakes only below 2000 rpm.</summary>
+    private void Diagnose(StockLink k)
+    {
+        bool once = false;
+        while (!_stop)
+        {
+            Say("enter", once ? "ЭБУ замолчал. Бужу снова: отпустите педаль, связь начинается ниже 2000 об/мин." : "Бужу заводскую диагностику, это несколько секунд. Обороты должны быть ниже 2000.");
+            for (int tries = 1; ; tries++)
+            {
+                try { k.Enter(Wait); break; }
+                catch (IOException) when (!_stop && (once || tries < 3)) { Until(1.5); } // the ECU forgets a failed greeting only after a silence
+                catch (IOException e)
+                {
+                    throw new IOException(k.Heard ? "ЭБУ отзывается, но связь срывается. Проверьте массу и контакты, закройте другие программы и попробуйте ещё раз. " + e.Message
+                        : "ЭБУ не проснулся. Проверьте: зажигание включено, обороты ниже 2000, у адаптера подключены линии K и L, питание 12 В и масса.");
+                }
+            }
+            if (!once) _onlineAt = _clock.Elapsed.TotalSeconds;
+            once = true; _lastFrame = _clock.Elapsed.TotalSeconds; Say("live", "На связи по заводской диагностике, только чтение", 1);
+            for (int lost = k.Lost; !_stop && k.Lost == lost;)
+            {
+                if (_wantCal && _window == null)
+                {
+                    try { double t = _clock.Elapsed.TotalSeconds; var w = k.ReadCal(_block, x => Say("read", "Читаю карты из ЭБУ, живых данных пока нет", x)); lock (_gate) { _window = w; _readSeconds = _clock.Elapsed.TotalSeconds - t; } }
+                    catch (IOException) { break; }
+                    _wantCal = false; _lastFrame = _clock.Elapsed.TotalSeconds; Say("live", "На связи по заводской диагностике, только чтение", 1);
+                }
+                int seen = k.Updates; k.Tick(0, Array.Empty<byte>()); if (k.Updates == seen) continue;
+                double now = _clock.Elapsed.TotalSeconds; var f = Decode(k.Snapshot(now), now) with { Adc = new[] { k.Maf } };
+                lock (_gate) { _frames++; _longestGap = Math.Max(_longestGap, now - _lastFrame); _lastFrame = now; _last = f; if (f.Rpm > 0) { _rpmMin = Math.Min(_rpmMin, f.EcuRpm); _rpmMax = Math.Max(_rpmMax, f.EcuRpm); } }
+                _onFrame(f);
+            }
+            if (!_stop) { lock (_gate) { _breaks++; _last = null; } Until(1.5); }
+        }
+    }
+    private void Until(double seconds) { for (double end = _clock.Elapsed.TotalSeconds + seconds; !_stop && _clock.Elapsed.TotalSeconds < end;) Thread.Sleep(20); }
+    /// <summary>The factory link reads the maps only when asked: it takes a minute and a half.</summary>
+    public void ReadMaps() { if (_stock == null || _window != null) throw new InvalidOperationException("Карты уже прочитаны."); _wantCal = true; }
+
     private void Enter(string text)
     {
         Say("enter", text); long heard = _heard, sent = _sent;
@@ -145,7 +196,7 @@ public sealed class CarEcu : IDisposable
         lock (_gate)
         {
             double now = _clock.Elapsed.TotalSeconds;
-            return new { port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,
+            return new { port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, stock = _stock != null, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,
                 differs = _window == null ? (int?)null : _window.Where((b, i) => b != project[i]).Count() };
         }
     }
@@ -161,8 +212,8 @@ public sealed class CarEcu : IDisposable
             var b = new StringBuilder(); var c = CultureInfo.InvariantCulture; double live = _onlineAt > 0 ? _clock.Elapsed.TotalSeconds - _onlineAt - _readSeconds : 0;
             void L(string k, object v) => b.Append(k).Append(": ").Append(Convert.ToString(v, c)).Append("\r\n");
             L("Проверка на чтение, Motronic Studio", DateTime.Now.ToString("yyyy-MM-dd HH:mm", c));
-            L("Источник", "ЭБУ на адаптере K-Line, не стенд"); L("Порт", Port + ", " + Baud + " бод"); L("Состояние", _text);
-            L("Блок проекта", _block.Title); L("Отметка прошивки в ЭБУ", _link.Mark != "" ? _link.Mark : "не прочитана");
+            L("Источник", "ЭБУ на адаптере K-Line, не стенд"); L("Порт", Port + ", " + (_stock != null ? "заводская диагностика" : Baud + " бод")); L("Состояние", _text);
+            L("Блок проекта", _block.Title); L(_stock != null ? "ЭБУ назвал себя" : "Отметка прошивки в ЭБУ", _stock is { Ident.Length: > 0 } ? string.Join(", ", _stock.Ident) : _link.Mark != "" ? _link.Mark : "не прочитана");
             L("Карты прочитаны полностью", _window == null ? "нет" : $"да, {_window.Length} байт за {_readSeconds.ToString("0.0", c)} с");
             if (_window != null)
             {
