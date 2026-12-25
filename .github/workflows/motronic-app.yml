@@ -98,7 +98,8 @@ jobs:
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright@1.29.1
           node $env:RUNNER_TEMP/pw/node_modules/playwright/cli.js install chromium
           if ($LASTEXITCODE) { exit 1 }
-          $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright"
+          $env:PLAYWRIGHT109 = "$env:RUNNER_TEMP/pw/node_modules/playwright"
+          $env:PLAYWRIGHT = "./chromium109.cjs"
           $env:HEADLESS = (Resolve-Path headless7/MotronicApp.Headless.exe).Path
           foreach ($t in 'layout', 'ui', 'file', 'blocks', 'tracker', 'diag') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
       - name: Publish one EXE and run it
