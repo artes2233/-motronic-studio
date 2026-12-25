@@ -4,7 +4,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('
 const root=path.join(__dirname,'../../..'),kits=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/zerocal.json'))),blocks=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/blocks.json')))
 const image=id=>fs.readFileSync(path.join(root,id==='7951'?'firmware/7951/7951.bin':`firmware/blocks/${id}.bin`)),bin=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer})
 ;(async()=>{
- const srv=spawn('dotnet',[path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll')],{env:{...process.env,MOTRONIC_FAST:'1'}}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
+ const srv=require('./server.cjs')({MOTRONIC_FAST:'1'}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
  const b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
  const get=async e=>{const[d]=await Promise.all([p.waitForEvent('download'),e()]);return{name:d.suggestedFilename(),data:fs.readFileSync(await d.path())}}
  try{

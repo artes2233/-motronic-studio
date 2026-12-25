@@ -1,7 +1,7 @@
 // The working point follows the tables the ECU reads, seen only over the emulated K-line (Zero Cal R3).
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('child_process'),path=require('path'),assert=require('assert/strict'),shots=process.env.SHOTS
 ;(async()=>{
- const srv=spawn('dotnet',[path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll')]),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
+ const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
  const b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
  const slide=(i,v)=>p.evaluate(([i,v])=>{const e=document.getElementById(i);e.value=v;e.dispatchEvent(new Event('input'))},[i,v]),dot=()=>p.evaluate(()=>!!livePoint()),open=id=>p.evaluate(id=>pick(maps.find(m=>m.id===id)),id),shown=()=>p.evaluate(()=>map.id)
  try{

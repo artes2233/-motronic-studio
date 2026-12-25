@@ -1,7 +1,7 @@
 // Firmware page: passport, breakpoints read from the opened file, comparison by tables, taking a table from another file.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('child_process'),path=require('path'),fs=require('fs'),assert=require('assert/strict'),shots=process.env.SHOTS,ok=t=>console.log('PASS',t)
 ;(async()=>{
- const srv=spawn('dotnet',[path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll')]),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
+ const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
  const b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
  const stock=fs.readFileSync(path.join(__dirname,'../../../firmware/7951/7951.bin')),file=(name,f)=>{const d=Buffer.from(stock);f(d);return{name,mimeType:'application/octet-stream',buffer:d}},table=()=>p.locator('#cmpTable').innerText(),pass=()=>p.locator('#passport').innerText()
  try{

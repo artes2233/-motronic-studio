@@ -24,8 +24,10 @@ public static class Res
         if (File.Exists(file) && File.ReadAllBytes(file).AsSpan().SequenceEqual(data)) return file;
         Directory.CreateDirectory(dir);
         File.WriteAllBytes(file, data);
+#if NET8_0_OR_GREATER
         if (!OperatingSystem.IsWindows() && name == "worker")
             File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+#endif
         return file;
     }
 }

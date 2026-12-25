@@ -3,7 +3,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('child_process'),path=require('path'),assert=require('assert/strict')
 const ok=t=>console.log('PASS',t),shots=process.env.SHOTS
 ;(async()=>{
- const srv=spawn('dotnet',[path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll')]),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
+ const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
  const b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>m.type()==='error'&&errors.push(m.text()))
  const wait=t=>p.waitForTimeout(t),shot=n=>shots&&p.screenshot({path:`${shots}/${n}.png`}),panel=async n=>{await p.click(`[data-panel=${n}]`);await wait(60)}
  const idle=()=>p.waitForFunction(()=>diagInfo.textContent!=='Опрашиваю ЭБУ…'&&![...document.querySelectorAll('#toast.show')].length,null,{timeout:60000}),press=async l=>{await (typeof l==='string'?p.locator(l):l).click();await wait(60);await idle()}

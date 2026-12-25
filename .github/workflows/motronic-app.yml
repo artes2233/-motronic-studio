@@ -60,3 +60,58 @@ jobs:
         with: { name: MotronicStudio-smoke, path: '${{ runner.temp }}/smoke', if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         with: { name: MotronicStudio-win-x64, path: out, if-no-files-found: error }
+
+  # Separate build for Windows 7 SP1, 32 bit: .NET 6, WebView2 109. No Windows 7 machine exists here, so the exe
+  # is tested on a current Windows (32-bit process) and the page in Chromium 109, the last engine for Windows 7.
+  worker32:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q g++-mingw-w64-i686
+          i686-w64-mingw32-g++-posix -O2 -std=c++17 -static -msse2 -mfpmath=sse tools/worker12/worker_12mhz_coupled_m50.cpp -o worker32.exe
+          i686-w64-mingw32-objdump -p worker32.exe | grep "DLL Name" | sort -u
+          test "$(i686-w64-mingw32-objdump -p worker32.exe | grep 'DLL Name' | sort -u | grep -vicE 'kernel32|msvcrt')" = 0
+      - uses: actions/upload-artifact@v4
+        with: { name: worker32, path: worker32.exe, if-no-files-found: error }
+  windows7:
+    needs: worker32
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - uses: actions/download-artifact@v4
+        with: { name: worker32, path: w32 }
+      - name: Self-test of the 32-bit virtual ECU
+        run: |
+          $out = & w32/worker32.exe --selftest --rom firmware/7951/7951.bin --mask firmware/7951/mask.bin
+          $out | Select-Object -Last 3
+          if ($out[-1] -ne 'COUPLED_SELFTEST_PASS') { exit 1 }
+      - name: UI tests, 32-bit program, Chromium 109
+        run: |
+          $worker = (Resolve-Path w32/worker32.exe).Path
+          dotnet publish studio/app/Headless -c Release -r win-x86 --self-contained true -p:Win7=true -p:WorkerPath=$worker -o headless7
+          if ($LASTEXITCODE) { exit 1 }
+          npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright@1.29.1
+          node $env:RUNNER_TEMP/pw/node_modules/playwright/cli.js install chromium
+          if ($LASTEXITCODE) { exit 1 }
+          $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright"
+          $env:HEADLESS = (Resolve-Path headless7/MotronicApp.Headless.exe).Path
+          foreach ($t in 'layout', 'ui', 'file', 'blocks', 'tracker', 'diag') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+      - name: Publish one EXE and run it
+        run: |
+          $worker = (Resolve-Path w32/worker32.exe).Path
+          dotnet publish studio/app/Desktop -c Release -r win-x86 --self-contained true -p:Win7=true -p:WorkerPath=$worker -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out7
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem out7 | Format-Table Name, Length
+          $p = Start-Process out7/MotronicStudio.exe -ArgumentList "--smoke=$env:RUNNER_TEMP\smoke7" -PassThru
+          if (-not $p.WaitForExit(150000)) { $p.Kill($true); Write-Host 'timeout' }
+          if (Test-Path $env:RUNNER_TEMP/smoke7/error.txt) { Get-Content $env:RUNNER_TEMP/smoke7/error.txt }
+          if (-not (Test-Path $env:RUNNER_TEMP/smoke7/ok.txt)) { exit 1 }
+          Copy-Item studio/app/WINDOWS7_RU.txt out7
+          "commit=$env:GITHUB_SHA`nsha256=$((Get-FileHash out7/MotronicStudio.exe).Hash.ToLower())" | Set-Content out7/BUILD_INFO.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: MotronicStudio-win7-x86, path: out7, if-no-files-found: error }

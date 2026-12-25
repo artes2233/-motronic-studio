@@ -49,7 +49,7 @@ public sealed class CarEcu : IDisposable
         foreach (var b in f) // R3 at 14400 needs a pause between bytes
         {
             long t = Stopwatch.GetTimestamp(); _wire.Send(new[] { b });
-            while (Stopwatch.GetElapsedTime(t).TotalMilliseconds < 4.7) Thread.SpinWait(200); // 0.7 ms for the byte itself, 4 ms of silence
+            while ((Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency < 4.7) Thread.SpinWait(200); // 0.7 ms for the byte itself, 4 ms of silence
         }
     }
     private (double, byte[]) Wait() { if (_stop) throw new OperationCanceledException(); Thread.Sleep(Baud > 14400 ? 5 : 20); return Take(); }

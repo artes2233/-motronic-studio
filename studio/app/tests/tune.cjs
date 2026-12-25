@@ -2,7 +2,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('child_process'),path=require('path'),assert=require('assert/strict'),shots=process.env.SHOTS,ok=t=>console.log('PASS',t)
 const dll=path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll'),wait=t=>new Promise(r=>setTimeout(r,t))
 async function bench(name,parts,opts,runs,check,fw='0'){
- const srv=spawn('dotnet',[dll],{env:{...process.env,MOTRONIC_FAST:'1'}});try{
+ const srv=require('./server.cjs')({MOTRONIC_FAST:'1'});try{
   const url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),key=(await(await fetch(url)).text()).match(/studio-key" content="([^"]+)/)[1]
   const api=async(p,b)=>{const r=await fetch(url+'/api/'+p,{method:b===undefined?'GET':'POST',headers:{'X-Key':key,'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error);return j}
   for(const[what,value]of Object.entries(parts))await api('bench',{what,value})
@@ -21,7 +21,7 @@ const err=t=>Math.max(...t.maf.error.filter((e,i)=>t.maf.data[i]>=1).map(Math.ab
   ()=>bench('injectors +20%, stock sensor over Zero Cal R3 at 14400',{injectors:1.2},{goal:'injectors',sensor:'narrow'},2,s=>{assert.equal(s[0].cause,'injectors');assert(Math.abs(s[1].overall.factor-1)<.04,s[1].overall.factor)},'14400')]
  for(let i=0;i<jobs.length;i+=2)await Promise.all(jobs.slice(i,i+2).map(j=>j()))
  // the page itself
- const srv=spawn('dotnet',[dll],{env:{...process.env,MOTRONIC_FAST:'1'}}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
+ const srv=require('./server.cjs')({MOTRONIC_FAST:'1'}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
  try{const shot=n=>shots&&p.screenshot({path:`${shots}/${n}.png`})
   await p.goto(url);await p.waitForSelector('#grid td');await p.click('[data-src=bench]');await p.selectOption('#fwMode','0');await p.evaluate(()=>api('bench',{what:'maf-shape',value:.15}));await p.evaluate(()=>api('bench',{what:'lambda',value:1}));await p.click('#start');await p.waitForFunction(()=>state.frame?.rpm>600&&!state.frame.start,null,{timeout:30000});await p.click('[data-page=auto]');await p.click('#aGo');await p.click('#drive');await p.waitForFunction(()=>tuneState.cause==='maf'&&!state.bench.drive,null,{timeout:240000});await shot('at_cause')
   await p.click('#aCause button');await p.waitForFunction(()=>!aMaf.hidden);await p.waitForTimeout(400);await shot('at_maf');await p.click('#aApply');await p.waitForFunction(()=>fileEdits.textContent!=='');await p.click('#aRevert');await p.waitForFunction(()=>fileEdits.textContent==='');ok('page: cause offered, one click switches to the MAF curve, apply and revert')

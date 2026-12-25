@@ -4,7 +4,7 @@ const root=path.join(__dirname,'../../..'),blocks=JSON.parse(fs.readFileSync(pat
 const image=b=>fs.readFileSync(path.join(root,b.id==='7951'?'firmware/7951/7951.bin':`firmware/blocks/${b.id}.bin`)),bin=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer})
 const total=(d,s)=>d.subarray(s.a,s.b).reduce((x,y)=>x+y,0)&65535,stored=(d,s)=>s.hi?d.readUInt16BE(s.at):d.readUInt16LE(s.at)
 ;(async()=>{
- const srv=spawn('dotnet',[path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll')]),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
+ const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
  const b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
  const toast=t=>p.waitForFunction(t=>document.getElementById('toast').textContent.includes(t),t),open=async(name,d)=>{await p.setInputFiles('#openFile',bin(name,d));await p.waitForFunction(n=>fileName.textContent===n,name)}
  const save=async()=>{const[d]=await Promise.all([p.waitForEvent('download'),p.click('#save')]);return fs.readFileSync(await d.path())}

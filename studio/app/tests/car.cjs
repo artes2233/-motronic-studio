@@ -11,7 +11,7 @@ function onlyReads(hex){const b=Buffer.from(hex,'hex');let i=0,n=0;while(i<b.len
  const chip=(id,baud)=>{const d=fs.readFileSync(path.join(__dirname,`../../../firmware/blocks/${id}.bin`)),f=path.join(require('os').tmpdir(),`car_${id}_R4_${baud}.bin`);for(const[a,,n]of kits.find(k=>k.block===id&&k.baud===baud&&k.patch.every(([a,o])=>d.subarray(a,a+o.length/2).toString('hex')===o)).patch)Buffer.from(n,'hex').copy(d,a);fs.writeFileSync(f,d);return f}
  for(const[baud,id]of[[2400,'7951'],[14400,'7951'],[14400,'403'],[31250,'400']]){
   const br=new Bridge(baud,id==='7951'?`zero_cal_r3/7951_ZERO_CAL_R3_${baud}.bin`:chip(id,baud)),port=await br.line(),st=new Bridge(baud,'7951.bin'),stock=await st.line()
-  const srv=spawn('dotnet',[path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll')],{env:{...process.env,MOTRONIC_PORTS:port+','+stock}}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
+  const srv=require('./server.cjs')({MOTRONIC_PORTS:port+','+stock}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
   const b=await chromium.launch(),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[];p.on('pageerror',e=>errors.push(e.message));const wait=t=>p.waitForTimeout(t)
   try{
    await p.goto(url);await p.waitForSelector('#grid td');await p.click('[data-src=car]');await p.waitForFunction(()=>carPort.options.length===2);if(shots)await p.screenshot({path:`${shots}/car_off.png`})

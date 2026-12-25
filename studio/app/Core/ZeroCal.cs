@@ -23,7 +23,7 @@ public static class ZeroCal
         return d.RootElement.EnumerateArray().Select(k => new Kit(k.GetProperty("block").GetString()!, k.GetProperty("rev").GetString()!, k.GetProperty("baud").GetInt32(), k.GetProperty("mark").GetString()!,
             k.GetProperty("patch").EnumerateArray().Select(p => (p[0].GetInt32(), Convert.FromHexString(p[1].GetString()!), Convert.FromHexString(p[2].GetString()!))).ToArray())).ToArray();
     }
-    public static int[] Bauds(Block b) => Kits.Where(k => k.Block == b.Id).Select(k => k.Baud).Distinct().Order().ToArray();
+    public static int[] Bauds(Block b) => Kits.Where(k => k.Block == b.Id).Select(k => k.Baud).Distinct().OrderBy(x => x).ToArray();
     /// <summary>The kit already inside this image, if it is one we know.</summary>
     public static Kit? Inside(Block b, byte[] d) => Kits.FirstOrDefault(k => k.Block == b.Id && k.Inside(d));
     /// <summary>"R3" or the like when some Zero Cal is there, also one that cannot be taken out again.</summary>

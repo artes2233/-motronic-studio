@@ -10,7 +10,7 @@ const chip=(id,baud)=>{const src=path.join(root,`firmware/blocks/${id}.bin`);if(
  const runs=(process.argv[3]||'413:31250,404:18750,404ews:10400,484:31250,413m3:10400,413_0800:2400,ms40_0:31250,ms40_1:10400').split(',').map(x=>x.split(':'))
  for(const[id,baud]of runs){
   const k=blocks.find(b=>b.id===id),v4=k.proto.tele==='404',ms=k.proto.tele==='ms40',br=new Bridge(ms?'ms40':v4?'vm404':'vm413',baud,chip(id,+baud)),port=await br.line()
-  const srv=spawn('dotnet',[path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll')],{env:{...process.env,MOTRONIC_PORTS:port}}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
+  const srv=require('./server.cjs')({MOTRONIC_PORTS:port}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
   const b=await chromium.launch(),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[];p.on('pageerror',e=>errors.push(e.message));const wait=t=>p.waitForTimeout(t)
   try{
    await p.goto(url);await p.waitForSelector('#grid td');await p.setInputFiles('#openFile',path.join(root,`firmware/blocks/${id}.bin`));await p.click('[data-src=car]');await p.waitForFunction(id=>document.body.dataset.block===id&&state.file.block.id===id&&!carOff.hidden&&carPort.options.length===1&&carPort.value,id)

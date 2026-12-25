@@ -27,7 +27,11 @@ public sealed class Server : IAsyncDisposable
 
     public Server(int port = 0)
     {
+#if NET8_0_OR_GREATER
         var b = WebApplication.CreateSlimBuilder();
+#else
+        var b = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
+#endif
         b.Logging.ClearProviders();
         b.WebHost.UseUrls("http://127.0.0.1:" + port);
         _app = b.Build();

@@ -82,8 +82,9 @@ internal sealed class MainForm : Form
         catch (WebView2RuntimeNotFoundException) when (_smoke == null)
         {
             const string link = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
-            if (MessageBox.Show("Нужен компонент Microsoft WebView2. Открыть страницу загрузки?", "Motronic Studio", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                Process.Start(new ProcessStartInfo(link) { UseShellExecute = true });
+            var answer = MessageBox.Show("Для своего окна программе нужен компонент Microsoft WebView2.\n\nДа: открыть страницу загрузки.\nНет: работать в обычном браузере (Chrome, Edge или Firefox).", "Motronic Studio", MessageBoxButtons.YesNoCancel);
+            if (answer == DialogResult.No) { InBrowser(url); return; }
+            if (answer == DialogResult.Yes) Process.Start(new ProcessStartInfo(link) { UseShellExecute = true });
             ExitCode = 1; Close();
         }
         catch (Exception e)
@@ -93,6 +94,19 @@ internal sealed class MainForm : Form
             else MessageBox.Show(e.Message, "Motronic Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
         }
+    }
+
+    /// <summary>Without WebView2 the same page opens in the browser. This window stays: closing it ends the program and switches the bench off.</summary>
+    private void InBrowser(string url)
+    {
+        Controls.Clear();
+        MinimumSize = new Size(420, 170); ClientSize = new Size(460, 150);
+        var open = new Button { Text = "Открыть ещё раз", AutoSize = true, Left = 20, Top = 96 };
+        open.Click += (_, _) => Process.Start(new ProcessStartInfo(url + "/") { UseShellExecute = true });
+        BackColor = SystemColors.Control;
+        Controls.Add(new Label { Text = "Motronic Studio открыта в браузере.\nНе закрывайте это окно: вместе с ним программа выключится.", AutoSize = true, Left = 20, Top = 24 });
+        Controls.Add(open);
+        open.PerformClick();
     }
 
     /// <summary>Release gate: this very EXE opens its window, starts the 7951, edits a map and saves a picture.</summary>
