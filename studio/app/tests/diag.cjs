@@ -14,7 +14,7 @@ const ok=t=>console.log('PASS',t),shots=process.env.SHOTS
   // Zero Cal owns the line: the page says so and offers the way out
   await p.click('[data-src=bench]');await p.selectOption('#fwMode','14400');await p.click('#start');await p.waitForFunction(()=>state.link&&state.frame?.rpm>500,null,{timeout:30000});assert((await p.locator('#dgWhy').textContent()).includes('Zero Cal'));await shot('dg_zc')
   await p.click('#dgIgn');await p.waitForFunction(()=>state.source==='virtual'&&!state.link&&state.frame&&state.frame.rpm<1);ok('Zero Cal hands the line over: ignition off and on, stock program')
-  await p.locator('#diagPanel button.primary').click();await idle();const id=await p.locator('#identTable').innerText();assert(id.includes('0261200405')&&id.includes('1267357951')&&id.includes('1740352'),id);await shot('dg_ident');ok('ident '+id.replace(/\s+/g,' '))
+  await p.click('[data-panel=ident]');await p.locator('#diagPanel button.primary').click();await idle();const id=await p.locator('#identTable').innerText();assert(id.includes('0261200405')&&id.includes('1267357951')&&id.includes('1740352'),id);await shot('dg_ident');ok('ident '+id.replace(/\s+/g,' '))
   // engine off: everything a workshop does with the ignition on
   await panel('all');for(const n of[1,2,3,4,5,6,7,18,19,20,21,22,23,24,25,26,27,28,29,34]){const a=await run(n);assert(a&&!a.includes('Нет ответа')&&!a.includes('отказал'),n+': '+a)}
   const outs={};for(let n=9;n<=17;n++){const was=(await frame()).out;const a=await run(n);assert(!a.includes('отказал')&&!a.includes('Нет ответа'),n+': '+a);const seen=[];for(let i=0;i<14;i++){await wait(110);seen.push((await frame()).out)}outs[n]={was,seen}}

@@ -70,10 +70,6 @@ const p=(text,cls='')=>el('p',{textContent:text,className:cls})
 function confirmBtn(text,again,fn){const b=btn(text);let t=0;b.onclick=()=>{if(Date.now()-t>4000){t=Date.now();b.textContent=again;setTimeout(()=>b.textContent=text,4000)}else{t=0;b.textContent=text;fn()}};return b}
 
 const PANELS={
-  ident:['Опознать ЭБУ',box=>{
-    const t=el('table',{id:'identTable'}),show=()=>t.replaceChildren(...[['Номер блока Bosch',ident[0]],['Номер программы Bosch',ident[1]],['Номер BMW',ident[2]],['Код в конце ответа',ident[3]]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b||'—'}))))
-    show();box.append(el('div',{className:'tools'},btn('Опознать',diag(async()=>{await job(1);await job(6);show()}),'primary')),t,p('Эти номера передаёт сам ЭБУ. 0261200405 и 1267357951 означают Motronic M3.1 с программой 7951.','muted'))
-  }],
   faults:['Память ошибок',box=>{
     const list=el('div',{id:'dtc',className:'muted',textContent:'Нажмите «Прочитать ошибки».'+(onCar()?' Каждое чтение сохраняется в проекте.':'')})
     const read=async()=>{const r=await job(7);list.className='';if(r.status!=='READ'){list.replaceChildren(p('ЭБУ не ответил. Это не значит, что ошибок нет.'));return}const f=faults(r);list.replaceChildren(...f.length?f.map(faultCard):[p('Ошибок нет: ЭБУ ответил, память пуста.','good')])}
@@ -110,6 +106,10 @@ const PANELS={
     const w=$('coWhy');if(!w)return;const l=coLocked(),key=l+'|'+state.file.codeIsStock;if(w.dataset.key===key)return;w.dataset.key=key;$('coTools').hidden=l;if(!onCar()){$('coBurn').disabled=!state.file.codeIsStock}$('coSet').dataset.job=31;if(!onCar())$('coBurn').title=state.file.codeIsStock?'':'В этой прошивке на месте ячеек CO лежит чужой код'
     w.replaceChildren(...l?[p('Сейчас ЭБУ отказывает: в прошивке выбран вариант с лямбда-зондом (константа EAF8). Вариант без зонда выключает лямбда-регулирование и разрешает регулировку CO.','warnText'),btn('Включить вариант без лямбда-зонда',act(()=>coVersion(false)),'primary')]:[p('В прошивке включён вариант без лямбда-зонда: регулировка CO разрешена, лямбда-регулирование выключено.','good'),btn('Вернуть вариант с зондом',act(()=>coVersion(true)))])
   }],
+  ident:['Опознать ЭБУ',box=>{
+    const t=el('table',{id:'identTable'}),show=()=>t.replaceChildren(...[['Номер блока Bosch',ident[0]],['Номер программы Bosch',ident[1]],['Номер BMW',ident[2]],['Код в конце ответа',ident[3]]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b||'—'}))))
+    if(onCar()&&state.car?.ident?.length)ident=state.car.ident;show();box.append(el('div',{className:'tools'},btn('Опознать',diag(async()=>{await job(1);await job(6);show()}),'primary')),t,p('Эти номера передаёт сам ЭБУ. 0261200405 и 1267357951 означают Motronic M3.1 с программой 7951.','muted'))
+  }],
   memory:['Чтение памяти',box=>{
     const kind=el('select',{id:'memKind'},...[['3','ОЗУ (0000–00FF, 4000–5FFF)'],['4','ПЗУ (2000–3FFF, 8000–FFFF)'],['5','АЦП (канал 0–14)']].map(([v,t])=>el('option',{value:v,textContent:t}))),addr=el('input',{id:'memAddr',value:'00CD',size:6}),len=el('input',{id:'memLen',type:'number',min:1,max:24,value:16}),out=el('pre',{id:'memOut'})
     kind.onchange=()=>{addr.value={3:'00CD',4:'F0FC',5:'0'}[kind.value];len.disabled=kind.value==='5'}
@@ -142,7 +142,7 @@ function openPanel(id){
   for(const b of $('diagMenu').children)if(b.dataset.panel)b.toggleAttribute('aria-current',b.dataset.panel===id)
   $('diagPanel').replaceChildren(el('h2',{textContent:PANELS[id][0]}));PANELS[id][1]($('diagPanel'));diagState()
 }
-const FAST=['ident','faults','memory'] // what plain reading of memory can answer
+const FAST=['faults','ident','memory'] // what plain reading of memory can answer
 function diagState(){
   const s=state,car=onCar(),off=s.source==='none'||car&&s.car.stage!=='live',zc=!car&&!!s.link,rot=running(),fast=car&&!!s.car.fast,shut=car&&!s.car.trusted;$('diag').classList.toggle('shut',shut)
   $('dgLink').textContent=car?off?'Жду ЭБУ':'Машина на связи':off?'Зажигание выключено':zc?'Линию держит Zero Cal':s.diag?'Связь с ЭБУ есть':'Связь откроется сама';$('dgLink').className='badge '+(s.diag?'on':'')
@@ -150,13 +150,13 @@ function diagState(){
   $('dgIgn').hidden=car||!(off||zc);$('dgIgn').textContent=zc?'Перейти к диагностике':'Включить зажигание';$('dgCrank').hidden=car||off||zc||rot;$('dgKill').hidden=car||off||zc||!rot
   $('dgWhy').textContent=car?s.car.stage!=='live'?s.car.text:fast?'Быстрый режим: линия L не нужна, номера, ошибки и память читаются прямо из ЭБУ. Стирание ошибок и проверка узлов работают только при обычном подключении, «заводская», с линией L.':shut?`Идёт прогон только на чтение, осталось ${s.car.clean} с. Читать можно всё, стирание ошибок и проверка узлов откроются после него.`:'Прогон на чтение пройден. Стирание ошибок и проверка узлов открыты, программирование ПЗУ закрыто.':zc?'Zero Cal и диагностика не работают одновременно: после входа в онлайн ЭБУ не отвечает тестеру до выключения зажигания. Кнопка выключит и включит зажигание на стоковой программе, правки карт останутся.':off?'Здесь диагностика виртуального ЭБУ. Для машины выберите вверху «Машина».':''
   $('diagPanel').inert=off||zc;for(const b of $('diagPanel').querySelectorAll('[data-job]')){const n=+b.dataset.job,never=car&&([28,29,32].includes(n)||fast&&n>7);b.disabled=never||shut&&(n===8||n>=9&&n<=17||n===31);b.title=never&&fast?'Нужно обычное подключение, «заводская», с линией L':never?'На машине закрыто: обычный адаптер не даёт напряжения программирования, а ячейки ПЗУ не стереть':b.disabled?'Откроется после прогона только на чтение':''}
-  for(const b of $('diagMenu').children)if(b.dataset.panel)b.hidden=car&&(b.dataset.panel==='breaks'||fast&&!FAST.includes(b.dataset.panel));if(car&&(panel==='breaks'||fast&&!FAST.includes(panel)))openPanel('ident')
+  for(const b of $('diagMenu').children)if(b.dataset.panel)b.hidden=car&&(b.dataset.panel==='breaks'||fast&&!FAST.includes(b.dataset.panel));if(car&&(panel==='breaks'||fast&&!FAST.includes(panel)))openPanel('faults')
   let no=0;for(const b of $('diagMenu').children)if(b.dataset.panel&&!b.hidden)b.firstChild.textContent=++no
-  $('dgEnd').disabled=!s.diag;PANELS[panel][2]?.()
+  $('dgEnd').disabled=!s.diag;$('dgEnd').hidden=fast;PANELS[panel][2]?.()
 }
 $('diagMenu').prepend(...Object.entries(PANELS).map(([id,x],i)=>{const b=btn('',()=>openPanel(id));b.dataset.panel=id;b.append(el('i',{textContent:i+1}),x[0]);return b}))
 $('dgIgn').onclick=ignition;$('dgKill').onclick=act(async()=>{await api('control',{what:'kill',value:0})});$('dgCrank').onclick=act(async()=>{hear();await api('control',{what:'start',value:0})})
 $('dgEnd').onclick=diag(async()=>{await job(33);lastJob=null})
 $('wireBox').ontoggle=()=>$('wire').textContent=wire.join('\n')||'Пока ничего не передавали.'
-diagTick=()=>{if(!$('diag').hidden)diagState()};diagShown=()=>{if(!$('diagPanel').childElementCount)openPanel('ident');diagState()}
+diagTick=()=>{if(!$('diag').hidden)diagState()};diagFaults=()=>{go('diag');openPanel('faults');$('check').click()};diagShown=()=>{if(!$('diagPanel').childElementCount)openPanel('faults');diagState()}
 })()

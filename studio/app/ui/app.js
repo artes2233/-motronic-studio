@@ -15,7 +15,7 @@ const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
 
 // ---- firmware model
 let wasRec=false,logNew=false
-let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},road=()=>{},roadTick=()=>{},parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // the desk of modules, layout.js
+let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // the desk of modules, layout.js
 let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
@@ -104,7 +104,7 @@ function list(){
     for(const g of[...new Set(maps.map(m=>m.group))]){const f=maps.filter(m=>!m.main&&!!m.const===isConst&&m.group===g),key=head+g;if(!f.length)continue
       const d=el('details',{open:openGroups.has(key)},el('summary',{textContent:`${g} (${f.length})`}),...f.map(item));d.ontoggle=()=>d.open?openGroups.add(key):openGroups.delete(key);kids.push(d)}}
   }
-  if(level==='novice'&&!q&&listMode==='all')kids.push(el('p',{className:'muted',textContent:`Ещё ${maps.filter(m=>!m.main).length} карт и констант показывает уровень «Мастер», меню «Вид».`}))
+  if(level==='novice'&&!q&&listMode==='all')kids.push(el('p',{className:'muted',textContent:`Ещё ${maps.filter(m=>!m.main).length} карт и констант есть в подробном виде: меню «Вид».`}))
   box.replaceChildren(...kids);box.scrollTop=top;tabShow()
 }
 const past=[],next=[]
@@ -309,26 +309,35 @@ function apply(s){
   $('gauges').hidden=!on||page==='road'||page==='tune'&&deskHas('dials');gaugeShow()
   const files=!s.file.block.bench,ran=prevSource!=='none',mode=s.source==='virtual'?'bench':car?'car':''
   if(mode&&!ran&&mode!==source&&Date.now()-switched>600)setSource(mode);if(files&&source==='bench')setSource('file')
-  $('benchOff').hidden=source!=='bench'||on;$('fwMode').parentElement.hidden=!s.file.block.full;$('engineOn').hidden=source!=='bench'||!on;$('benchMore').hidden=source!=='bench';$('carOff').hidden=source!=='car'||on;$('fileOn').hidden=source!=='file'
+  $('coolant').disabled=$('fwMode').disabled=on;$('fwMode').parentElement.hidden=!s.file.block.full;$('engineOn').hidden=source!=='bench'||!on;$('benchMore').hidden=source!=='bench';$('carOff').hidden=car
+  const q=$('quick');q.hidden=page==='home'||on||source==='file';q.textContent=source==='bench'?'Запустить двигатель':'Подключиться';$('carStop').hidden=!car;$('carRoad').hidden=!car||secOf(page)==='log'
   document.querySelector('[data-src=bench]').disabled=files;document.querySelector('[data-src=bench]').title=files?'Для этого блока стенда ещё нет':'Ваша прошивка на виртуальном процессоре и модель мотора'
-  $('fileOn').textContent=`${s.file.block.family==="ms40"?"":"Motronic "}${s.file.block.title}. Правки меняют только файл.`+(files?' Стенда для этого блока ещё нет: работают карты, файл и чтение из машины.':' Чтобы увидеть их на моторе, включите стенд.')
+  $('blockTag').textContent=blockShort(s.file.block)+(car?', машина':on?', стенд':'');$('fileOn').textContent=`Сейчас открыт «${s.file.name}», ${s.file.block.family==="ms40"?"":"Motronic "}${s.file.block.title}, ${s.file.block.engine}.`+(files?' Стенда для этого блока ещё нет.':'')
   carTick(s)
-  const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.error?'Остановился':!on?({file:'',bench:'Мотор выключен',car:'Не подключено'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut?'Сброс газа':'Работает'
-  $('status').hidden=source==='file';$('linkInfo').textContent=s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
+  const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.error?'Остановился':!on?({file:'Правим файл',bench:'Стенд, мотор выключен',car:'Машина не подключена'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut?'Сброс газа':'Работает'
+  $('linkInfo').textContent=s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
   $('ecuNote').textContent=!on||!f||car?'':[(s.file.block.family==='413'||s.file.block.id==='ms40_1')&&f.rpm>300?`VANOS ${vanos()?'включён':'выключен'}.`:'',f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
   $('crank').hidden=!on||!f||f.rpm>400||f.cranking
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car;saveTick(s.file)
   $('open').title=on&&!car?'Сначала выключите двигатель':'Ctrl+O'
   if(on!==(prevSource!=='none')){trail=[];roll.length=0;if(on)knobs(0,0);hint()}prevSource=s.source
   pageGate()
-  const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:tuneState.on&&tuneState.options.goal!=='tables'?'Проехать для настройки':'Проехать по режимам';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
+  const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:tuneState.on&&tuneState.options.goal!=='tables'?'Проехать для настройки':'Проехать';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
   roadTick();hardware(s.bench);if(document.activeElement!==$('speed'))$('speed').value=String(s.bench.speed);$('speedOut').textContent=(on&&s.bench.speed!==1&&!s.paused?s.bench.reached.toFixed(1).replace('.',','):s.bench.speed||'макс')+'×'
   if(s.error&&fresh)toast(s.error)
   if(f&&fresh){roll.push(f);if(roll.length>900)roll.shift();if(map){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[]}}
   $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on
   if(wasRec&&!s.recording)logNew=true;wasRec=s.recording
   $('logInfo').textContent=s.recording?`Идёт запись, кадров: ${s.logCount}`+(s.marks?`, меток: ${s.marks}`:''):on?'Запись после остановки сама сохраняется в проекте.':''
-  diagTick()
+  diagTick();homeTick(s)
+}
+/** A step is done, is the one to do now, or waits. */
+const mark=(id,done,now)=>{const c=$(id).classList,n=!done&&!!now;c.toggle('done',!!done);if(c.contains('now')===n)return;c.toggle('now',n);$(id).querySelector('.srcRow button.main')?.classList.toggle('primary',n)}
+function homeTick(s){
+  if(page!=='home')return;for(const k of document.querySelectorAll('.kind'))k.hidden=k.dataset.kind!==source;$('home').dataset.kind=source;$('home').toggleAttribute('data-on',s.source!=='none')
+  const on=s.source==='virtual',own=s.file.name!=='Сток 7951'||!!s.file.project,n=$('fileEdits').textContent
+  mark('stFile',own,true);mark('stEdit',n,own);mark('stSave',false,n);$('editSay').textContent=n?`Сейчас: ${n}.`:'Правки сохраняются в проекте сами, любую можно вернуть.';
+  mark('stMotor',on,false);mark('stStart',on,true);mark('stBenchGo',false,on);$('start').hidden=on;$('benchSay').textContent=on?$('ecuState').textContent+'. Газ и нагрузка в строке сверху.':'Программа ЭБУ настоящая, мотор считает модель. В машину ничего не идёт.'
 }
 function hint(){$('hint').textContent=state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
 let frames=0,sound=null,wasDrive=false,source=store.get('src','file'),switched=0
@@ -475,7 +484,8 @@ function chart(cv,w,h,list){
 $('rec').onclick=act(async()=>apply(await api('record?on='+!state.recording,{})))
 
 // ---- diagnostics live in diag.js
-let carTick=()=>{},diagTick=()=>{},diagShown=()=>{},fileShown=()=>{},compareCar=async()=>{}
+const blockShort=b=>b.title.replace(/0 261 20\d /g,'').replace(/^Siemens /,'').replace(/^404 с EWS$/,'404 EWS')
+let homeShown=()=>{},diagFaults=()=>{},carTick=()=>{},diagTick=()=>{},diagShown=()=>{},fileShown=()=>{},compareCar=async()=>{}
 
 // ---- reference: every table and constant in plain words
 function reference(){
@@ -493,8 +503,12 @@ function reference(){
 $('refSearch').oninput=$('refProof').onchange=reference
 
 // ---- shell
-let page='tune',gateKey=''
-const go=p=>{page=p;gateKey='';pageGate()}
+// Five sections in the order of the work; inside a section its pages are the buttons at the left of the state line.
+const SECTIONS={home:['home'],maps:['tune','ref'],log:['log','road'],auto:['auto'],block:['diag','engine','file']},secOf=p=>Object.keys(SECTIONS).find(k=>SECTIONS[k].includes(p)),lastIn={}
+let page=store.get('first','home')==='tune'?'tune':'home',gateKey=''
+const go=p=>{page=p;lastIn[secOf(p)]=p==='road'?'log':p;gateKey='';pageGate()}
+/** The page a section opens with: the last one used there; the block starts with its faults where the program can read them. */
+const openSec=k=>go(lastIn[k]||(k==='block'&&!state.file?.block.full?'file':SECTIONS[k][0]))
 /** Why the page cannot work now: title, text, button and what it does. */
 function gate(){
   if(!['engine','auto','diag'].includes(page)||!state.file)return null
@@ -502,7 +516,7 @@ function gate(){
   if(b.family==='404'&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор V8. Работают карты, стенд, журнал, приборы и чтение из машины.`]
   if(!b.full&&b.bench&&page!=='engine')return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, ${b.family==='404'?'':'рисунок двигателя, '}журнал и чтение из машины.`]
   if(!b.bench)return['Для этого блока пока нет стенда',what+` Для ${b.title} этот раздел ещё не сделан. Работают карты, файл, журнал и чтение из машины.`]
-  if(page==='diag'&&source==='car')return state.car?.stock||state.car?.fast?null:state.car?['Подключение идёт через Zero Cal','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Вверху выберите адаптер, прошивку «заводская» и нажмите «Подключиться». Или переключитесь на стенд.']
+  if(page==='diag'&&source==='car')return state.car?.stock||state.car?.fast?null:state.car?['Подключение идёт через Zero Cal','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Раздел «Подключение» проведёт по шагам. Или переключитесь на стенд.','К подключению',()=>go('home')]
   if(page==='auto'&&(tuneFrom||state.source!=='virtual'&&tuneState.log))return null
   if(page==='auto'&&state.source!=='virtual')return['Нужен работающий двигатель или готовая запись',what+' Запустите свою прошивку на стенде: в машину ничего не идёт. Или возьмите запись поездки, сделанную в «Журнале».','Запустить на стенде',async()=>{if(state.source==='car')throw Error('Сначала отключитесь от машины.');await choose('bench');$('start').click()},'Взять запись',()=>{tuneFrom='?';return tuneLists()}]
   if(state.source==='car')return page==='engine'?null:['Пока только на стенде',what+' С машиной программа сейчас только читает данные, поэтому раздел работает на виртуальном моторе.']
@@ -513,9 +527,10 @@ function pageGate(){
   document.querySelectorAll('.page').forEach(p=>p.hidden=g?p.id!=='noPage':p.id!==page)
   if(g){const[h,p,b,b2]=$('noPage').children;h.textContent=g[0];p.textContent=g[1];for(const[x,i]of[[b,2],[b2,4]]){x.hidden=!g[i];x.textContent=g[i]||'';x.onclick=g[i+1]?act(g[i+1]):null}}
   barKey='';if(state.source)$('liveBar').hidden=state.source==='none'
-  document.querySelectorAll('[data-page]').forEach(x=>x.dataset.page===(page==='ref'?'tune':page)?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'))
-  if(g)return;if(page==='auto'){tuneLists();auto()}if(page==='ref')reference();if(page==='engine')engineView.update();if(page==='diag')diagShown();if(page==='file')fileShown();if(page==='tune'&&map){table();surface()}}
-document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page))
+  const sec=secOf(page);for(const x of $('sections').children)x.dataset.sec===sec?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current')
+  let many=0;for(const x of $('subs').children){x.hidden=(x.dataset.of||secOf(x.dataset.page))!==sec||x.id==='partsTab'&&block.size!==32768||level==='novice'&&x.dataset.page==='ref'&&page!=='ref';many+=!x.hidden;x.dataset.page===page?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current')}$('subs').hidden=many<2
+  if(page==='home')homeShown();if(g)return;if(page==='auto'){tuneLists();auto()}if(page==='ref')reference();if(page==='engine')engineView.update();if(page==='diag')diagShown();if(page==='file')fileShown();if(page==='tune'&&map){table();surface()}}
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));for(const b of $('sections').children)b.onclick=()=>openSec(b.dataset.sec)
 // Panels that drop down from the source bar close like menus.
 addEventListener('pointerdown',e=>document.querySelectorAll('.pop[open]').forEach(d=>d.contains(e.target)||(d.open=false)))
 addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.pop[open]').forEach(d=>d.open=false)
@@ -524,9 +539,10 @@ function theme(t){if(!THEMES[t])t='dark';document.documentElement.dataset.theme=
 const THEMES={dark:['light','Светлая тема'],light:['sun','Контрастная тема для солнца'],sun:['dark','Тёмная тема']}
 $('theme').onclick=()=>theme(THEMES[document.documentElement.dataset.theme][0])
 $('search').oninput=list
-$('open').onclick=()=>$('openFile').click()
+$('open').onclick=$('homeOpen').onclick=()=>$('openFile').click();$('homeSave').onclick=()=>$('save').click()
+$('quick').onclick=()=>source==='bench'?$('start').click():go('home')
 $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await load(f)})
-async function load(f){if(f.size>65536)throw Error('Файл больше 64 КБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(!$('ref').hidden)reference();if(!$('file').hidden)fileShown();else if(page!=='tune'&&page!=='ref')go('tune');toast(`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}
+async function load(f){if(f.size>65536)throw Error('Файл больше 64 КБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(!$('ref').hidden)reference();if(!$('file').hidden)fileShown();else if(!['tune','ref','home'].includes(page))go('tune');toast(`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}
 const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Zero Cal на ${zc} бод`:''} сохранён в «Загрузки».`)}
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))

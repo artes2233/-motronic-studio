@@ -9,8 +9,8 @@
 <body>
 <header>
   <b class="brand">Motronic Studio</b>
-  <nav aria-label="Разделы">
-    <button data-page="tune" aria-current="page">Карты</button><button data-page="engine">Двигатель</button><button data-page="diag">Диагностика</button><button data-page="log">Журнал</button><button data-page="file">Проект</button><button data-page="auto" class="wizard">Автонастройка</button>
+  <nav id="sections" aria-label="Разделы">
+    <button data-sec="home">Подключение</button><button data-sec="maps">Карты</button><button data-sec="log">Запись</button><button data-sec="auto">Настройка</button><button data-sec="block">Блок</button>
   </nav>
   <div class="file"><span id="fileName"></span><span id="fileEdits"></span><span id="saveState" class="warnText"></span></div>
   <button id="risk" hidden></button>
@@ -20,49 +20,21 @@
   <button id="theme" aria-label="Сменить тему"></button>
 </header>
 
-<section id="source" aria-label="Источник данных">
-  <div class="seg" role="group" aria-label="С чем работаем"><button data-src="file">Файл</button><button data-src="bench">Стенд</button><button data-src="car">Машина</button></div>
-  <div id="status"><b id="ecuState" role="status"></b><small id="linkInfo"></small></div>
-  <p id="fileOn" class="muted"></p>
-  <div id="benchOff" class="srcRow" hidden>
-    <label>Мотор <select id="coolant"><option value="-10">−10 °C, мороз</option><option value="20">20 °C, холодный</option><option value="82" selected>82 °C, прогретый</option></select></label>
-    <label title="С Zero Cal данные идут по виртуальной K-Line, как в машине">Прошивка <select id="fwMode"><option value="31250">Zero Cal, 31250 бод</option><option value="14400">Zero Cal, 14400 бод</option><option value="2400">Zero Cal, 2400 бод</option><option value="0">заводская</option></select></label>
-    <button id="start" class="primary" title="Ваш файл работает на виртуальном процессоре и крутит модель мотора. В машину ничего не идёт">Запустить двигатель</button>
+<section id="source" aria-label="Что сейчас происходит">
+  <div id="subs" role="group" aria-label="Внутри раздела">
+    <button data-page="tune">Таблицы</button><button data-page="ref">Справочник</button>
+    <button data-page="log">Графики</button><button data-page="road">Экран для поездки</button>
+    <button data-page="auto">По смеси</button><button id="partsTab" data-of="auto">Другое железо</button>
+    <button data-page="diag">Диагностика</button><button data-page="engine">Двигатель</button><button data-page="file">Файл</button>
   </div>
+  <div id="status"><span id="blockTag"></span><b id="ecuState" role="status"></b><small id="linkInfo"></small></div>
   <div id="engineOn" class="srcRow" hidden>
     <label class="knob"><span>Газ <output id="pedalOut">0%</output></span><input id="pedal" type="range" min="0" max="100" value="0" aria-label="Педаль газа"></label>
     <label class="knob"><span>Нагрузка <output id="loadOut">0 Н·м</output></span><input id="load" type="range" min="0" max="390" value="0" aria-label="Нагрузка на колёса"></label>
     <button id="drive" title="Программа сама держит разные обороты и нагрузку, как на стенде"></button>
     <button id="crank">Завести</button><button id="stop">Выключить</button>
   </div>
-  <div id="carOff" class="srcRow" hidden>
-    <label>Адаптер <select id="carPort"></select></label><button id="carScan">Обновить список</button>
-    <label>Прошивка в ЭБУ <select id="carBaud"></select></label>
-    <label title="AEM 30-0300 и такие же: 9600, одна цифра в строке. Синий провод прибора через отдельный адаптер USB–RS-232">Широкополосный зонд <select id="carWide"></select></label>
-    <button id="carGo" class="primary">Подключиться</button><button id="carTest" title="Шлёт байты и сверяет, вернулись ли они. ЭБУ не нужен, хватит 12 В и массы. Зажигание выключите">Проверить кабель</button>
-    <details id="carHelp" class="pop"><summary>Как подключиться</summary><div>
-      <ol>
-        <li>Дома: поставьте драйвер кабеля и откройте файл своего блока.</li>
-        <li>У машины, зажигание выключено: кабель в круглый разъём через переходник, переключатель на 7. Нажмите «Проверить кабель».</li>
-        <li>Включите зажигание, мотор не заводите. Нажмите «Подключиться»: программа покажет номера блока.</li>
-        <li>Прочитайте ошибки в «Диагностике» и карты, сохраните отчёт.</li>
-        <li>Заведите мотор, сверьте обороты и температуру с приборкой. Потом можно ехать с записью, за ноутбуком второй человек.</li>
-      </ol>
-      <table>
-        <tr><th>Переходник</th><th>круглый 20 → OBD</th></tr>
-        <tr><td>K, данные</td><td>20 → 7</td></tr><tr><td>L, нужна для «заводская»</td><td>15 → 15</td></tr><tr><td>+12 В</td><td>14 → 16</td></tr><tr><td>масса</td><td>19 → 4 и 5</td></tr>
-      </table>
-      <p><b>ЭБУ молчит в быстром режиме.</b> Кабель может не успевать за 187500. Выберите «заводская».</p>
-      <p><b>«Заводская» не будит ЭБУ.</b> Чаще всего в переходнике нет L. Помогает перемычка между 7 и 15 в штекере OBD.</p>
-      <p><b>Связь рвётся на ходу.</b> Питайте ноутбук от батареи, не от зарядки, и уберите провод подальше от катушек.</p>
-    </div></details>
-    <p id="carHint" class="muted"></p>
-    <p id="carErr" class="warnText" role="alert"></p>
-  </div>
-  <div id="carOn" class="srcRow" hidden>
-    <div id="carSay"><span id="carText"></span><progress id="carBar" max="1"></progress><span id="carInfo" class="muted"></span></div>
-    <button id="carMaps" title="Полторы минуты, живых данных в это время нет">Прочитать карты</button><button id="carCmp">Сравнить карты</button><a id="carReport" class="btn" download>Сохранить отчёт</a><button id="carRoad">Экран для поездки</button><button id="carStop">Отключиться</button>
-  </div>
+  <span id="stripGo"><button id="quick" class="primary" hidden></button><button id="carRoad" hidden>Экран для поездки</button><button id="carStop" hidden>Отключиться</button></span>
   <div id="benchMore" hidden>
     <details id="hw" class="pop"><summary>Железо<span id="hwNote"></span></summary><div>
       <label>Форсунки льют <output id="injectorsOut"></output><input id="injectors" type="range" min="70" max="160" value="100"></label>
@@ -81,7 +53,59 @@
 </section>
 
 <div class="work"><div class="pages">
-<main id="tune" class="page">
+<main id="home" class="page">
+  <div id="kinds" class="seg" role="group" aria-label="С чем работаем">
+    <button data-src="file"><b>Файл</b><span>Смотреть и править прошивку. Подключать ничего не надо</span></button>
+    <button data-src="bench"><b>Стенд</b><span>Ваша прошивка крутит мотор на экране. Можно пробовать что угодно</span></button>
+    <button data-src="car"><b>Машина</b><span>Читать настоящий ЭБУ по кабелю. В него ничего не записывается</span></button>
+  </div>
+  <div class="homeWrap">
+  <section class="kind" data-kind="file">
+    <ol class="steps">
+      <li class="step" id="stFile"><h2>Откройте файл прошивки</h2><p id="fileOn"></p><div class="srcRow"><button id="homeOpen" class="main">Открыть файл…</button><button data-go="file">Файл, проекты и история</button></div></li>
+      <li class="step" id="stEdit"><h2>Поправьте карты</h2><p id="editSay" class="muted"></p><div class="srcRow"><button data-go="tune" class="main">К картам</button></div></li>
+      <li class="step" id="stSave"><h2>Сохраните файл для чипа</h2><p class="muted">Контрольная сумма пересчитается сама. Файл записывают в микросхему программатором.</p><div class="srcRow"><button id="homeSave" class="main">Сохранить</button></div></li>
+    </ol>
+    <aside class="aside"><h2>Недавние проекты</h2><ul id="recent"></ul></aside>
+  </section>
+  <section class="kind" data-kind="bench" hidden>
+    <ol class="steps">
+      <li class="step" id="stMotor"><h2>Выберите, какой мотор завести</h2><div id="benchOff" class="srcRow">
+        <label>Мотор <select id="coolant"><option value="-10">−10 °C, мороз</option><option value="20">20 °C, холодный</option><option value="82" selected>82 °C, прогретый</option></select></label>
+        <label title="С Zero Cal данные идут по виртуальной K-Line, как в машине">Прошивка <select id="fwMode"><option value="31250">Zero Cal, 31250 бод</option><option value="14400">Zero Cal, 14400 бод</option><option value="2400">Zero Cal, 2400 бод</option><option value="0">заводская</option></select></label></div></li>
+      <li class="step" id="stStart"><h2>Запустите двигатель</h2><p id="benchSay" class="muted">Программа ЭБУ настоящая, мотор считает модель. В машину ничего не идёт.</p><div class="srcRow"><button id="start" class="main">Запустить двигатель</button></div></li>
+      <li class="step" id="stBenchGo"><h2>Попробуйте</h2><p class="muted">Газ, нагрузка и чужое железо управляются из верхней строки, она видна в любом разделе.</p><div class="srcRow"><button data-go="tune" class="main">Править карты на ходу</button><button data-go="log">Записать графики</button><button data-go="auto">Настроить смесь</button><button data-go="engine">Посмотреть двигатель</button></div></li>
+    </ol>
+  </section>
+  <section class="kind" data-kind="car" hidden>
+    <ol class="steps">
+      <li class="step" id="stCable"><h2>Подключите кабель</h2><p class="muted">Зажигание выключено. Кабель VAG-COM KKL в круглый разъём через переходник, переключатель на 7.</p>
+        <div class="srcRow"><label>Адаптер <select id="carPort"></select></label><button id="carScan">Обновить список</button><button id="carTest" class="main" title="Шлёт байты и сверяет, вернулись ли они. ЭБУ не нужен, хватит 12 В и массы">Проверить кабель</button></div><p id="cableSay" role="status"></p></li>
+      <li class="step" id="stLink"><h2>Свяжитесь с ЭБУ</h2><div id="carOff"><p id="carHint" class="muted"></p>
+        <div class="srcRow"><label>Прошивка в ЭБУ <select id="carBaud"></select></label>
+        <label title="AEM 30-0300 и такие же: 9600, одна цифра в строке. Синий провод прибора через отдельный адаптер USB–RS-232">Широкополосный зонд <select id="carWide"></select></label>
+        <button id="carGo" class="main">Подключиться</button></div><p id="carErr" class="warnText" role="alert"></p></div>
+        <div id="carOn" hidden><span id="carText"></span> <progress id="carBar" max="1"></progress> <span id="carInfo" class="muted"></span></div></li>
+      <li class="step" id="stFaults"><h2>Прочитайте ошибки</h2><div class="srcRow"><button id="carFaults" class="main">Прочитать ошибки</button></div></li>
+      <li class="step" id="stMaps"><h2>Сверьте карты с проектом</h2><p id="mapsSay" class="muted">Полторы минуты, живых данных в это время нет.</p><div class="srcRow"><button id="carMaps" class="main">Прочитать карты</button><button id="carCmp" hidden>Сравнить карты</button><a id="carReport" class="btn" download hidden>Сохранить отчёт</a></div></li>
+      <li class="step" id="stRide"><h2>Заведите мотор и поезжайте</h2><p class="muted">Сверьте обороты и температуру с приборкой. За ноутбуком второй человек.</p><div class="srcRow"><button id="homeRoad" class="main">Экран для поездки</button><button data-go="log">Графики</button></div></li>
+    </ol>
+    <aside class="aside" id="carHelp"><h2>Переходник</h2>
+      <table>
+        <tr><th></th><th>круглый 20 → OBD</th></tr>
+        <tr><td>K, данные</td><td>20 → 7</td></tr><tr><td>L, нужна для «заводская»</td><td>15 → 15</td></tr><tr><td>+12 В</td><td>14 → 16</td></tr><tr><td>масса</td><td>19 → 4 и 5</td></tr>
+      </table>
+      <p><b>ЭБУ молчит в быстром режиме.</b> Кабель может не успевать за 187500. Выберите «заводская».</p>
+      <p><b>«Заводская» не будит ЭБУ.</b> Чаще всего в переходнике нет L. Помогает перемычка между 7 и 15 в штекере OBD.</p>
+      <p><b>Связь рвётся на ходу.</b> Питайте ноутбук от батареи, не от зарядки, и уберите провод подальше от катушек.</p>
+    </aside>
+  </section>
+  </div>
+  <div id="firstBox"><div class="seg" id="levelBox" role="group" aria-label="Сколько показывать"><button data-level="novice" title="Главные карты и объяснение, что будет, если прибавить или убавить">Простой вид</button><button data-level="master" title="Все карты, адреса, сырые числа и справочник">Подробный вид</button></div>
+    <label class="check"><input id="firstMaps" type="checkbox"> При запуске сразу открывать карты</label></div>
+</main>
+
+<main id="tune" class="page" hidden>
 <div id="editBar"><span>Тяните модули за заголовок, границы между ними за край. Вид сохраняется сам.</span><button id="editDone" class="primary">Готово</button></div>
 <div id="desk"></div>
 <div id="shelf" hidden>
@@ -89,7 +113,6 @@
     <input id="search" type="search" placeholder="Найти карту" aria-label="Найти карту">
     <div class="seg" id="listMode" role="group" aria-label="Какие карты показать"><button data-list="all">Все</button><button data-list="fav">Избранные</button><button data-list="live" title="Карты, которые ЭБУ читает в эту секунду">В работе</button></div>
     <div id="mapList"></div>
-    <button data-page="ref" id="refGo">Справочник: все карты с пояснениями</button>
   </div></section>
   <section class="mod" data-mod="editor" data-title="Карта"><div class="editor modBody">
     <div id="tabs" role="tablist" aria-label="Открытые карты" hidden></div>

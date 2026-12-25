@@ -21,9 +21,11 @@ const HELP=[ // title, what more does, what less does
   [/^Характеристика ДМРВ/,'ЭБУ считает, что воздуха больше: добавит топлива и возьмёт угол с большей нагрузки','ЭБУ считает, что воздуха меньше: убавит топливо'],
   [/^VANOS: включ/,'VANOS включится при большей нагрузке','VANOS включится при меньшей нагрузке'],[/^VANOS: выключить/,'VANOS выключится раньше, когда газ отпускают','VANOS останется включённым при меньшей нагрузке']]
 helpOf=m=>{const h=HELP.find(x=>x[0].test(m.title)&&(!x[3]||x[3]()));return h?{more:h[1],less:h[2]}:null}
-level=store.get('level','master')
+level=store.get('level','novice')
 function setLevel(l){level=l;store.set('level',l);document.body.dataset.level=l;if(l==='novice'){for(const id of['raw'])if($(id).checked)$(id).click();if(map&&!mainMap().main)pick(maps.find(m=>m.main)||mainMap())}if(map){list();table();surface()}}
-levelSet=setLevel;document.body.dataset.level=level
+for(const b of $('levelBox').children)b.onclick=()=>levelSet(b.dataset.level)
+const markLevel=()=>{for(const b of $('levelBox').children)b.setAttribute('aria-pressed',b.dataset.level===level);viewLabel()}
+levelSet=l=>{setLevel(l);markLevel();gateKey=''};markLevel();document.body.dataset.level=level
 
 // ---- the screen for the road: big readings, alarms, recording and marks
 const ALARM=[ // gauge, when, text

@@ -1,5 +1,5 @@
 // Projects: saved without a button, taken back after a kill of the program, history, restore, damage, transfer to another computer.
-const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('assert'),path=require('path'),fs=require('fs'),os=require('os'),shots=process.env.SHOTS
+const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('assert'),path=require('path'),fs=require('fs'),os=require('os'),shots=process.env.SHOTS;require('./server.cjs')
 ;(async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mstudio-')),rom=id=>path.join(__dirname,`../../../firmware/${id==='7951'?'7951/7951':'blocks/'+id}.bin`)
  const b=await chromium.launch({...process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{},env:{...process.env,LC_ALL:'C.UTF-8'}}),errors=[],ok=t=>console.log('PASS',t);let srv,p

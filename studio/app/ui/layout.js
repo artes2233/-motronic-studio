@@ -5,7 +5,7 @@
 const MOD=Object.fromEntries([...document.querySelectorAll('.mod')].map(m=>[m.dataset.mod,m])),NAT=new Set(['live','cell'])
 const c=(w,...m)=>({w,m:m.map(x=>Array.isArray(x)?x:[x,0])})
 const PRE={
-  simple:['Простой','Список, карта, ячейка и форма',()=>[c(248,'maps'),c(0,['editor',1]),c(286,'live','cell',['surface',1])]],
+  simple:['Обычная','Список, карта, ячейка и форма',()=>[c(248,'maps'),c(0,['editor',1]),c(286,'live','cell',['surface',1])]],
   big:['Большая карта','Только список и таблица',()=>[c(230,'maps'),c(0,['editor',1])]],
   tuner:['Настройщик','Таблица, график и стрелочные приборы',()=>[c(230,'maps'),c(0,['editor',3],['chart',1]),c(300,'live',['dials',5],['surface',4])]],
   two:['Две карты','Топливо и угол одновременно',()=>[c(236,'maps'),c(0,['editor',1]),c(480,['second',1],'live')]]}
@@ -62,14 +62,15 @@ for(const[id,m]of Object.entries(MOD)){
 
 // ---- the "View" menu
 function use(id){if(!all().some(l=>l.id===id))return;S.cur=id;if(page!=='tune')go('tune');render()}
+viewLabel=()=>{const c=all().find(x=>x.id===S.cur);$('viewName').textContent=': '+(level==='novice'?'простой':'подробный')+(c&&c.id!=='simple'?', '+c.name:'')}
 function menu(){
-  const l=all(),cur=l.find(x=>x.id===S.cur),box=$('viewMenu');$('viewName').textContent=': '+cur.name
+  const l=all(),cur=l.find(x=>x.id===S.cur),box=$('viewMenu');viewLabel()
   const check=(t,on,f,dis)=>{const i=el('input',{type:'checkbox',checked:on,disabled:!!dis});i.onchange=f;return el('label',{className:'check'},i,t)}
   const name=el('input',{id:'viewNew',placeholder:'Название своего вида',maxLength:24});name.setAttribute('aria-label','Название своего вида')
   const add=()=>{const n=name.value.trim();if(!n)return toast('Введите название.');if(S.own.length>=5)return toast('Своих видов может быть пять. Удалите лишний.');const id='own'+Date.now(),k=JSON.parse(JSON.stringify(cols()));S.own.push({id,name:n,start:k});S.cols[id]=JSON.parse(JSON.stringify(k));S.cur=id;render();toast('Вид «'+n+'» сохранён.')}
   name.onkeydown=e=>{if(e.key==='Enter')add()}
   const lv=(id,t,note)=>{const b=el('button',{textContent:t,title:note,onclick:()=>{levelSet(id);menu()}});b.dataset.level=id;b.setAttribute('aria-pressed',level===id);return b}
-  box.replaceChildren(el('h3',{textContent:'Уровень'}),el('div',{className:'seg'},lv('novice','Новичок','Только главные карты и объяснение, что будет, если прибавить или убавить'),lv('master','Мастер','Все карты, адреса и сырые числа')),el('button',{id:'roadGo',textContent:'Экран для поездки: крупные приборы',onclick:()=>{$('viewBox').open=false;road()}}),el('h3',{textContent:'Раскладка'}),el('div',{className:'views'},...l.map((v,i)=>{const b=el('button',{title:v.note,onclick:()=>use(v.id)},el('span',{textContent:v.name}),el('small',{textContent:'Ctrl+'+(i+1)}));b.dataset.view=v.id;b.setAttribute('aria-pressed',v.id===S.cur);return b})),
+  box.replaceChildren(el('h3',{textContent:'Сколько показывать'}),el('div',{className:'seg'},lv('novice','Простой вид','Только главные карты и объяснение, что будет, если прибавить или убавить'),lv('master','Подробный вид','Все карты, адреса и сырые числа')),el('button',{id:'roadGo',textContent:'Экран для поездки: крупные приборы',onclick:()=>{$('viewBox').open=false;road()}}),el('h3',{textContent:'Раскладка'}),el('div',{className:'views'},...l.map((v,i)=>{const b=el('button',{title:v.note,onclick:()=>use(v.id)},el('span',{textContent:v.name}),el('small',{textContent:'Ctrl+'+(i+1)}));b.dataset.view=v.id;b.setAttribute('aria-pressed',v.id===S.cur);return b})),
     el('h3',{textContent:'Модули'}),el('div',{className:'checks'},...Object.entries(MOD).map(([id,m])=>{const x=check(m.dataset.title,shown(id),()=>toggle(id),id==='editor');x.dataset.toggle=id;return x})),
     el('h3',{textContent:'Приборы внизу и на стрелках'}),el('div',{className:'checks'},...G.map((g,i)=>check(g[0],gaugeOn.has(i),()=>{gaugeOn.has(i)?gaugeOn.delete(i):gaugeOn.add(i);store.set('gauges',JSON.stringify([...gaugeOn]));gaugeShow();menu()}))),
     el('div',{className:'viewButtons'},el('button',{id:'viewEdit',className:edit?'primary':'',textContent:edit?'Готово':'Двигать модули',onclick:()=>{edit=!edit;if(page!=='tune')go('tune');render();if(edit)$('viewBox').open=false}}),
