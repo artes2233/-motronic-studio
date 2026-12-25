@@ -3,7 +3,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('
 const shots=process.env.SHOTS
 ;(async()=>{
  const dll=path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll')
- const srv=require('./server.cjs')();const url=await new Promise((ok,no)=>{srv.stdout.once('data',d=>ok(String(d).trim()));srv.stderr.once('data',d=>no(Error(d)))})
+ const srv=require('./server.cjs')(process.platform==='win32'?{MOTRONIC_PORTS:'COM250'}:{});const url=await new Promise((ok,no)=>{srv.stdout.once('data',d=>ok(String(d).trim()));srv.stderr.once('data',d=>no(Error(d)))})
  const b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[]
  p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>m.type()==='error'&&errors.push(m.text()))
  const ok=n=>console.log('PASS',n),wait=ms=>p.waitForTimeout(ms),shot=n=>shots&&p.screenshot({path:path.join(shots,n+'.png')})

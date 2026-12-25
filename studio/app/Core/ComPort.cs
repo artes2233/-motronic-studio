@@ -24,12 +24,16 @@ public static class ComPort
 {
     public sealed record Info(string Name, string Adapter);
 
+    /// <summary>For tests: the only ports the program may see and open, "none" for no port at all. Without it, as for every user, all the ports of Windows.</summary>
+    private static readonly string[]? Only = Environment.GetEnvironmentVariable("MOTRONIC_PORTS")?.Split(',', StringSplitOptions.RemoveEmptyEntries).Where(x => x != "none").ToArray();
+    private static bool Allowed(string name) => Only == null || Only.Contains(name, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Ports known to Windows; FTDI and CH340 are recognised by their driver entries.</summary>
     public static Info[] List()
     {
         if (!OperatingSystem.IsWindows()) // development only: the bench test passes a pseudo-terminal here
-            return (Environment.GetEnvironmentVariable("MOTRONIC_PORTS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => new Info(x, "стенд")).ToArray();
-        return Windows();
+            return (Only ?? Array.Empty<string>()).Select(x => new Info(x, "стенд")).ToArray();
+        return Windows().Where(x => Allowed(x.Name)).ToArray();
     }
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static Info[] Windows()
@@ -64,6 +68,7 @@ public static class ComPort
 
     public static IWire Open(string name, int baud, bool even = false)
     {
+        if (!Allowed(name)) throw new InvalidOperationException("Порт " + name + " не найден.");
         if (OperatingSystem.IsWindows()) return IsCom(name) ? new Win(name, baud, even) : throw new InvalidOperationException("Выберите COM-порт.");
         return List().Any(x => x.Name == name) ? new Pty(name) : throw new InvalidOperationException("Порт " + name + " не найден.");
     }
