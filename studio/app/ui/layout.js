@@ -112,7 +112,7 @@ function dials(){
     g.fillStyle=C('--soft');g.font=`${Math.max(10.5,Math.min(13,r*.22))}px "Segoe UI",sans-serif`;g.fillText(x[1],cx,cy+r*.46);g.fillText(x[0],cx,cy+r*.98)})
 }
 deskCal=second;deskHas=shown
-let n=0;deskTick=()=>{n++;if(shown('second')){apart();secondLive()}if(n%2)return;if(shown('dials'))dials();if(shown('chart')){const b=$('miniChart').parentElement;if(b.clientHeight>60)chart($('miniChart'),b.clientWidth,b.clientHeight,CH.slice(0,Math.max(2,Math.min(5,Math.floor(b.clientHeight/62)))),false)}}
+let n=0;deskTick=()=>{n++;if(shown('second')){apart();secondLive()}if(n%2)return;if(shown('dials'))dials();if(shown('chart')){const b=$('miniChart').parentElement;if(b.clientHeight>60)chart($('miniChart'),b.clientWidth,b.clientHeight,CH.slice(0,Math.max(2,Math.min(5,Math.floor(b.clientHeight/62)))))}}
 gaugeShow();render()
 new ResizeObserver(()=>{if(map)surface()}).observe($('surface').parentElement)
 window.deskState=()=>({cur:S.cur,cols:cols()})

@@ -116,7 +116,7 @@ public sealed class Session : IDisposable
         }
         return State();
     }
-    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= MaxLog) _recording = false; } } }
+    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= MaxLog) StopLog(); } } }
     public object CarStop()
     {
         CarEcu? c; lock (_gate) { c = _car; _car = null; _last = null; Idle(); _seq++; }
@@ -135,7 +135,7 @@ public sealed class Session : IDisposable
         }
     }
 
-    private void Idle() { _recording = false; _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
+    private void Idle() { StopLog(); _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
     private void Fit(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_HARDWARE {_injectors * _fw.Engine().Injectors:F4} {_maf:F3} {_shape:F3} {_fw.Engine().Litres:F1}"));
 
     /// <summary>Engine time spent while the wire was busy with a write also belongs to the log.</summary>
@@ -164,7 +164,7 @@ public sealed class Session : IDisposable
                         if (was > 0 && _last.T > was) lived = (_last.T - was) * 1000;
                         if (_tune is { On: true }) Tune(_last);
                         _seq++;
-                        if (_recording) { _log.Add(_last); if (_log.Count >= MaxLog) _recording = false; }
+                        if (_recording) { _log.Add(_last); if (_log.Count >= MaxLog) StopLog(); }
                     }
                 }
             }
@@ -345,7 +345,11 @@ public sealed class Session : IDisposable
         }
     }
 
-    public void Record(bool on) { lock (_gate) { if (on) { if (_car == null) Ecu(); _log.Clear(); _marks.Clear(); _logCar = _car != null; } _recording = on; _seq++; } }
+    public void Record(bool on) { lock (_gate) { if (on) { if (_car == null) Ecu(); _log.Clear(); _marks.Clear(); _logCar = _car != null; _recording = true; } else StopLog(); _seq++; } }
+    /// <summary>The end of a recording: the log goes into the project by itself.</summary>
+    private void StopLog() { if (!_recording) return; _recording = false; if (_log.Count > 10) _projects.SaveLog(_fw, Csv()); }
+    public object Logs() { lock (_gate) return _projects.Logs(); }
+    public byte[] SavedLog(string name) { lock (_gate) return _projects.Log(name); }
     public object Log() { lock (_gate) return _log.Select(f => new[] { f.T, f.Rpm, f.LoadMs, f.Wide < 25 ? f.Wide : double.NaN, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat }.Select(x => double.IsFinite(x) ? x : (double?)null)).ToArray(); }
     public object Mark() { lock (_gate) { if (!_recording || _last == null) throw new InvalidOperationException("Метки ставятся во время записи."); _marks.Add(_last.T); _seq++; return State(); } }
     public string Csv()

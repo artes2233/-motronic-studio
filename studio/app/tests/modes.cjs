@@ -1,7 +1,7 @@
 // Novice and master levels, the screen for the road with alarms and marks, three themes.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('assert'),fs=require('fs'),path=require('path'),shots=process.env.SHOTS
 ;(async()=>{
- const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[],ok=t=>console.log('PASS',t),shot=n=>shots&&p.screenshot({path:`${shots}/${n}.png`});p.on('pageerror',e=>errors.push(e.message))
+ const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[],ok=t=>console.log('PASS',t),shot=n=>shots&&p.screenshot({path:`${shots}/${n}.png`});p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>m.type()==='error'&&!/400/.test(m.text())&&errors.push(m.text()))
  const wait=t=>p.waitForTimeout(t),slide=(id,v)=>p.evaluate(([i,v])=>{const e=document.getElementById(i);e.value=v;e.dispatchEvent(new Event('input'))},[id,v])
  try{
   await p.goto(url);await p.waitForSelector('#grid td')

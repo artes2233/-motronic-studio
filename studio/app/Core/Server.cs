@@ -52,6 +52,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/project.js", () => Results.Bytes(Res.Bytes("ui/project.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/guard.js", () => Results.Bytes(Res.Bytes("ui/guard.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/modes.js", () => Results.Bytes(Res.Bytes("ui/modes.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/log.js", () => Results.Bytes(Res.Bytes("ui/log.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/file.js", () => Results.Bytes(Res.Bytes("ui/file.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/engine.js", () => Results.Bytes(Res.Bytes("ui/engine.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/style.css", () => Results.Bytes(Res.Bytes("ui/style.css"), "text/css; charset=utf-8"));
@@ -76,6 +77,8 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/write", (WriteBody x) => Ok(_session.Write(x.Addr, Convert.FromHexString(x.Expected), Convert.FromHexString(x.Next))));
         _app.MapPost("/api/undo", () => Ok(_session.Undo()));
         _app.MapPost("/api/redo", () => Ok(_session.Redo()));
+        _app.MapGet("/api/logs", () => Ok(_session.Logs()));
+        _app.MapGet("/api/logs/get", (string name) => Results.File(_session.SavedLog(name), "text/csv", "motronic_" + name));
         _app.MapPost("/api/mark", () => Ok(_session.Mark()));
         _app.MapPost("/api/record", (bool on) => { _session.Record(on); return Ok(_session.State()); });
         _app.MapPost("/api/job/{id:int}", (int id, int? a, int? n) => Ok(_session.Job(id, a, n)));

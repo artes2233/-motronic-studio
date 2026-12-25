@@ -139,8 +139,12 @@
 </main>
 
 <main id="log" class="page" hidden>
-  <div class="tools"><button id="rec" class="primary">Начать запись</button><a id="csv" class="btn" download>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
-  <canvas id="chart" role="img" aria-label="Графики журнала"></canvas>
+  <div class="tools"><button id="rec" class="primary">Начать запись</button><span class="sep"></span>
+    <label>Показать <select id="logA"></select></label><label>и поверх <select id="logB"></select></label><button id="logOpen">Открыть файл…</button><input id="logFile" type="file" accept=".csv,.CSV" hidden><a id="csv" class="btn" download>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
+  <div class="tools"><div class="seg" role="group" aria-label="Вид журнала"><button data-lv="time">По времени</button><button data-lv="map">По карте</button></div><div id="logCh"></div>
+    <div id="logMapBox" class="tools" hidden><label>Карта <select id="logMap"></select></label><label>Показать <select id="logWhat"><option value="3">смесь, AFR</option><option value="4">угол зажигания</option><option value="n">сколько замеров</option></select></label></div></div>
+  <div id="logTime"><canvas id="chart" role="img" aria-label="Графики журнала. Колесо приближает, протягивание с Shift выделяет участок"></canvas><aside id="logSide"></aside></div>
+  <div id="logTable" hidden><p id="logTableInfo" class="muted"></p><table id="logGrid"></table></div>
 </main>
 
 <main id="ref" class="page" hidden>
@@ -184,5 +188,5 @@
 <footer id="gauges" aria-label="Приборы" hidden></footer>
 <dialog id="riskBox" aria-labelledby="riskTitle"><h2 id="riskTitle"></h2><div id="riskList"></div><p class="muted">Сравнение с открытым файлом. Пороги: ориентир программы, а не норма BMW. Детонацию она не слышит.</p><div class="tools"><button id="riskClose" class="primary">Вернуться к картам</button><button id="riskSave">Всё равно сохранить</button></div></dialog>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/guard.js"></script><script src="/layout.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/layout.js"></script>
 </body></html>

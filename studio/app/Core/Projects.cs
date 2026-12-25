@@ -191,6 +191,21 @@ public sealed class Projects : IDisposable
         Flush(); string to = Path.Combine(Root, "deleted"); Directory.CreateDirectory(to); Directory.Move(Dir(id), Path.Combine(to, id));
     }
 
+    // ---- logs of the project: saved when recording stops
+    private static readonly Regex LogName = new(@"^\d{8}-\d{6}\.csv$");
+    public void SaveLog(Firmware fw, string csv)
+    {
+        if (Cur == null) Create(fw);
+        Later(Path.Combine(Dir(Cur!.Id), "logs", DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".csv"), System.Text.Encoding.UTF8.GetBytes(csv));
+    }
+    public string[] Logs()
+    {
+        if (Cur == null) return Array.Empty<string>();
+        Flush(); string d = Path.Combine(Dir(Cur.Id), "logs");
+        return Directory.Exists(d) ? Directory.GetFiles(d).Select(x => Path.GetFileName(x)).Where(x => LogName.IsMatch(x)).OrderByDescending(x => x, StringComparer.Ordinal).Take(200).ToArray() : Array.Empty<string>();
+    }
+    public byte[] Log(string name) => Cur != null && LogName.IsMatch(name) && Read(Path.Combine(Dir(Cur.Id), "logs", name)) is { } d ? d : throw new InvalidOperationException("Такого лога нет.");
+
     // ---- one file to carry to another computer
     public (byte[] Data, string Name) Pack(Firmware fw)
     {

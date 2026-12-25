@@ -14,7 +14,8 @@ function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clea
 const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
 
 // ---- firmware model
-let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},road=()=>{},roadTick=()=>{},base=()=>['открытым файлом',orig] // the desk of modules, layout.js
+let wasRec=false,logNew=false
+let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},road=()=>{},roadTick=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // the desk of modules, layout.js
 let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
@@ -119,6 +120,7 @@ function fitRows(){$('grid').style.setProperty('--rh',Math.max(23,Math.min(44,Ma
 // One outline around the whole selection, a light veil inside.
 function edge(td,q){const r=+td.dataset.r,c=+td.dataset.c,on=r>=q.a&&r<=q.b&&c>=q.c&&c<=q.d;td.classList.toggle('sel',on)
   td.style.boxShadow=on?[r===q.a&&'inset 0 2px',r===q.b&&'inset 0 -2px',c===q.c&&'inset 2px 0',c===q.d&&'inset -2px 0'].filter(Boolean).map(x=>x+' var(--sel)').concat('inset 0 0 0 99px var(--veil)').join(','):''}
+function setSel(r,c){sel={r0:r,c0:c,r1:r,c1:c};paintSel();$('gridWrap').focus({preventScroll:true})}
 function paintSel(){const q=range();for(const td of $('grid').querySelectorAll('td'))edge(td,q);info()}
 function info(){
   const q=range(),n=(q.b-q.a+1)*(q.d-q.c+1),i=V.idx(sel.r1,sel.c1),v=rd(cal,map,i),o=rd(orig,map,i),s=scaleOf(map,i)
@@ -290,8 +292,9 @@ function apply(s){
   if(s.error&&fresh)toast(s.error)
   if(f&&fresh){roll.push(f);if(roll.length>900)roll.shift();if(map){const p=livePoint();if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[]}}
   $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on
-  $('logInfo').textContent=s.recording?`Идёт запись, кадров: ${s.logCount}`:s.logCount?`Записано кадров: ${s.logCount}`:on?'Показаны последние 70 секунд. Начните запись, чтобы сохранить их в файл.':'Запустите двигатель на стенде или подключитесь к машине, переключатель вверху слева.'
-  $('csv').hidden=!s.logCount;diagTick()
+  if(wasRec&&!s.recording)logNew=true;wasRec=s.recording
+  $('logInfo').textContent=s.recording?`Идёт запись, кадров: ${s.logCount}`+(s.marks?`, меток: ${s.marks}`:''):on?'Запись после остановки сама сохраняется в проекте.':''
+  diagTick()
 }
 function hint(){$('hint').textContent=state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
 let frames=0,sound=null,wasDrive=false,source=store.get('src','file'),switched=0
@@ -301,7 +304,7 @@ function volLabel(){$('volOut').textContent=+$('vol').value?$('vol').value+'%':'
 $('vol').value=store.get('volume','35');$('vol').oninput=()=>{volLabel();hear()};volLabel()
 // Browsers allow audio only after a click, so the engine is built on the first "start" or volume change.
 function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext());sound.ctx.resume()}catch{sound=null}}
-async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface();deskTick()}else if(!$('log').hidden)await chart();else if(!$('auto').hidden)await auto();else if(!$('engine').hidden)engineView.update()}catch(e){sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
+async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'?null:state.frame,volume());if(!$('tune').hidden&&map){trace();if(state.frame&&frames++%2===0)surface();deskTick()}else if(!$('log').hidden)await logTick();else if(!$('auto').hidden)await auto();else if(!$('engine').hidden)engineView.update()}catch(e){if(!(e instanceof TypeError&&/fetch/i.test(e.message)))console.error(e);sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
 $('fwMode').value=store.get('fwMode','31250');$('fwMode').onchange=()=>store.set('fwMode',$('fwMode').value)
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value+'&baud='+$('fwMode').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
@@ -398,24 +401,18 @@ function curve(d){
 function tint(x){const l=document.documentElement.dataset.theme!=='dark',g=l?[190,228,200]:[38,92,62],far=x<0?(l?[150,196,240]:[27,82,150]):(l?[246,172,150]:[150,56,34]);return`rgb(${mix(g,far,Math.min(1,Math.max(0,Math.abs(x)-1.2)/12))})`}
 
 // ---- log
-let chartAt=null
-const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0]]
-let saved=null,savedCount=-1
-async function chart(cv=$('chart'),w=cv.parentElement.clientWidth-32,h=cv.parentElement.clientHeight-70,list=CH,whole=true){
-  let d;if(whole&&state.logCount&&!state.recording){if(savedCount!==state.logCount){saved=await api('log');savedCount=state.logCount}d=saved}else{if(whole)savedCount=-1;d=roll.map(f=>[f.t,f.rpm,f.loadMs,f.afr,f.ign,f.tps,f.ect,f.net])}
-  const cursor=whole?chartAt:null,g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n)
-  g.font='13px "Segoe UI",sans-serif';if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных.',8,24);return}
-  const L=whole?190:180,t0=d[0][0],t1=d[d.length-1][0],X=t=>L+(t-t0)/(t1-t0||1)*(w-L-12),H=(h-(whole?22:4))/list.length
-  let i=d.length-1;if(cursor!==null&&cursor>L){const t=t0+(cursor-L)/(w-L-12)*(t1-t0);i=0;while(i<d.length-1&&d[i][0]<t)i++}
-  list.forEach(([n,u,k,dec],j)=>{const y=j*H;const vs=d.map(r=>r[k]).filter(v=>typeof v==='number'&&(k!==3||v>0&&v<30));let lo=Math.min(...vs),hi=Math.max(...vs);if(!vs.length)return;if(k===3){lo=Math.min(lo,12);hi=Math.max(hi,16)}if(hi-lo<1){lo-=.5;hi+=.5}
+const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0],['Двигатель','°C',6,0],['Напряжение','В',8,1]]
+const rollRows=()=>roll.map(f=>[f.t,f.rpm,f.loadMs,f.wide<25?f.wide:null,f.ign,f.tps,f.ect,f.net,f.vbat])
+/** The small chart on the desk: the last 70 seconds. */
+function chart(cv,w,h,list){
+  const d=rollRows(),g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n);g.font='13px "Segoe UI",sans-serif';if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных.',8,24);return}
+  const L=180,t0=d[0][0],t1=d[d.length-1][0],X=t=>L+(t-t0)/(t1-t0||1)*(w-L-12),H=(h-4)/list.length,last=d[d.length-1]
+  list.forEach(([n,u,k,dec],j)=>{const y=j*H,vs=d.map(r=>r[k]).filter(v=>typeof v==='number');if(!vs.length)return;let lo=Math.min(...vs),hi=Math.max(...vs);if(k===3){lo=Math.min(lo,12);hi=Math.max(hi,16)}if(hi-lo<1){lo-=.5;hi+=.5}
     g.strokeStyle=C('--line');g.lineWidth=1;g.beginPath();g.moveTo(0,y+H);g.lineTo(w,y+H);g.stroke()
-    g.fillStyle=C('--soft');g.fillText(n+', '+u,4,y+18);g.fillStyle=C('--ink');g.font='600 20px "Segoe UI",sans-serif';const v=d[i][k];g.fillText(typeof v==='number'?v.toFixed(dec):'—',4,y+42);g.font='13px "Segoe UI",sans-serif'
+    g.fillStyle=C('--soft');g.fillText(n+', '+u,4,y+18);g.fillStyle=C('--ink');g.font='600 20px "Segoe UI",sans-serif';g.fillText(typeof last[k]==='number'?last[k].toFixed(dec):'—',4,y+42);g.font='13px "Segoe UI",sans-serif'
     g.fillStyle=C('--soft');g.textAlign='right';g.fillText(hi.toFixed(dec),L-8,y+16);g.fillText(lo.toFixed(dec),L-8,y+H-6);g.textAlign='left'
-    g.strokeStyle=C('--acc');g.lineWidth=1.8;g.beginPath();let pen=false;const st=Math.max(1,Math.floor(d.length/3000));for(let a=0;a<d.length;a+=st){const v=d[a][k];if(typeof v!=='number'||k===3&&!(v>0&&v<30)){pen=false;continue}g[pen?'lineTo':'moveTo'](X(d[a][0]),y+H-6-(v-lo)/(hi-lo)*(H-14));pen=true}g.stroke()})
-  if(cursor!==null&&cursor>L){g.strokeStyle=C('--ink');g.lineWidth=1;g.beginPath();g.moveTo(X(d[i][0]),0);g.lineTo(X(d[i][0]),h-20);g.stroke()}
-  if(whole){g.fillStyle=C('--soft');g.fillText(`${(d[i][0]-t0).toFixed(1)} с от начала`,L,h-5)}
+    g.strokeStyle=C('--acc');g.lineWidth=1.8;g.beginPath();let pen=false;for(const r of d){const v=r[k];if(typeof v!=='number'){pen=false;continue}g[pen?'lineTo':'moveTo'](X(r[0]),y+H-6-(v-lo)/(hi-lo)*(H-14));pen=true}g.stroke()})
 }
-$('chart').onpointermove=e=>{chartAt=e.offsetX};$('chart').onpointerleave=()=>chartAt=null
 $('rec').onclick=act(async()=>apply(await api('record?on='+!state.recording,{})))
 
 // ---- diagnostics live in diag.js
@@ -468,7 +465,6 @@ $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value=''
 async function load(f){if(f.size>65536)throw Error('Файл больше 64 КБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(!$('ref').hidden)reference();if(!$('file').hidden)fileShown();else if(page!=='tune'&&page!=='ref')go('tune');toast(`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}
 const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Zero Cal на ${zc} бод`:''} сохранён в «Загрузки».`)}
 $('save').onclick=()=>guard(()=>save(0))
-$('csv').href='/api/log.csv?k='+KEY
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map){fitRows();trace()}}).observe($('gridWrap'))
 theme(store.get('theme','dark'))
 act(async()=>{await openCal(await api('cal'));hint();loop()})()
