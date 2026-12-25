@@ -17,8 +17,8 @@ tabShow=()=>{load();const now=mainMap();box.hidden=open.length<2;if(box.hidden){
   box.replaceChildren(...open.map(id=>{const m=byId(id),n=changed(m),on=m===now
     const t=el('button',{className:'tabName',title:m.title+(n?`. Изменено ячеек: ${n}`:'')+(using(m)?'. ЭБУ сейчас читает эту карту':''),onclick:()=>pick(m)},el('span',{textContent:m.title}));t.setAttribute('role','tab');t.setAttribute('aria-selected',on);if(n)t.append(el('i',{textContent:n}))
     const x=el('button',{className:'tabX',textContent:'×',title:'Закрыть вкладку (или средняя кнопка мыши)',onclick:()=>close(id)});x.setAttribute('aria-label','Закрыть: '+m.title)
-    // The middle button also starts scrolling on Windows and pastes on Linux: not here.
-    const quiet=e=>{if(e.button===1)e.preventDefault()},d=el('div',{className:'tab'+(on?' on':'')+(using(m)?' live':''),onmousedown:quiet,onmouseup:quiet,onauxclick:e=>{if(e.button===1){e.preventDefault();close(id)}}},t,x);d.dataset.id=id;return d}),
+    const d=el('div',{className:'tab'+(on?' on':'')+(using(m)?' live':''),onmousedown:e=>{if(e.button===1)e.preventDefault()}, // or Windows starts scrolling
+      onauxclick:e=>{if(e.button===1){e.preventDefault();close(id)}}},t,x);d.dataset.id=id;return d}),
     el('button',{id:'tabBeside',className:'link',textContent:deskHas('second')?'Одна карта':'Две рядом',title:'Показать вторую таблицу. Правятся обе: щёлкните ячейку в нужной',onclick:()=>beside(byId(used.filter(id=>id!==now.id&&open.includes(id)).pop()??open.find(id=>id!==now.id)))}),
     ...open.length>2?[el('button',{id:'tabRest',className:'link',textContent:'Закрыть остальные',onclick:()=>{open=[now.id];keep();tabShow()}})]:[])
   seen()}

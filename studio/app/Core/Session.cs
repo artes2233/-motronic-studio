@@ -41,7 +41,7 @@ public sealed class Session : IDisposable
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, sensor = _sensorName, litres = _litres, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen || _car is { Factory: true }, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
-                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, carBauds = _fw.Block.StockCar ? _fw.Block.CarBauds.Prepend(0) : _fw.Block.CarBauds } }
+                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, carBauds = _fw.Block.StockCar ? _fw.Block.CarBauds.Prepend(0) : _fw.Block.CarBauds } }
             };
     }
 
@@ -78,7 +78,8 @@ public sealed class Session : IDisposable
             NeedBench();
             _error = ""; _last = null; _paused = false; _diagOpen = false;
             if (baud is not (0 or 2400 or 14400 or 31250)) throw new InvalidOperationException("Скорость K-Line: 2400, 14400 или 31250.");
-            var ecu = new VirtualEcu(baud == 0 ? _fw.ExportFactory() : _fw.ExportZeroCal(baud)) { OnFrame = Lived };
+            if (!_fw.Block.Full) baud = 0; // the tracker reads this program directly
+            var ecu = new VirtualEcu(baud == 0 ? _fw.ExportFactory() : _fw.ExportZeroCal(baud), _fw.Block) { OnFrame = Lived };
             try
             {
                 ecu.Command(FormattableString.Invariant($"SET_COOLANT {Math.Clamp(coolant, -30, 110):F1}"));
@@ -124,7 +125,7 @@ public sealed class Session : IDisposable
     {
         if (_wide != null) f = f with { Wide = _wide.Now };
         if (f.Adc.Length != 1 || f.Adc[0] < 0 || !double.IsNaN(f.AirGs)) return f;
-        int at = _fw.Block.Maps.First(m => m.Id == 100).Addr - _fw.Block.Start + (Math.Min(f.Adc[0], 1023) >> 2) * 2; var c = _fw.Cal();
+        int at = _fw.Block.Meter - _fw.Block.Start + (Math.Min(f.Adc[0], 1023) >> 2) * 2; var c = _fw.Cal();
         return f with { AirGs = (c[at] | c[at + 1] << 8) / 14.4 };
     }
     public object CarMaps() { lock (_gate) { (_car ?? throw new InvalidOperationException("Подключения к машине нет.")).ReadMaps(); return State(); } }
@@ -156,7 +157,7 @@ public sealed class Session : IDisposable
     private int[]? _sensor; private string _sensorName = "";
     private void FitSensor(VirtualEcu e)
     {
-        var c = _sensor; int at = _fw.Block.Maps.First(m => m.Id == 100).Addr - _fw.Block.Start;
+        var c = _sensor; int at = _fw.Block.Meter - _fw.Block.Start;
         if (c == null) { var o = _fw.OriginalCal(); c = Enumerable.Range(0, 256).Select(i => o[at + 2 * i] | o[at + 2 * i + 1] << 8).ToArray(); }
         e.Command("SET_MAF_CURVE " + string.Concat(c.Select(x => x.ToString("X4"))));
     }
@@ -299,7 +300,8 @@ public sealed class Session : IDisposable
         catch (IOException x) { _tune.On = false; _tune.Status = "Запись не подтверждена, настройка остановлена: " + x.Message; }
     }
     public object TuneState() { lock (_gate) return _tune == null ? new { on = false } : _tune.View(_fw.Cal()); }
-    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); _tune = new AutoTune(_fw.Block, _fw.Cal(), o); _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState(); } }
+    private void NeedFull(string what) { if (!_fw.Block.Full) throw new InvalidOperationException($"{what} для {_fw.Block.Title} ещё не сделана."); }
+    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); NeedFull("Автонастройка"); _tune = new AutoTune(_fw.Block, _fw.Cal(), o); _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState(); } }
     public object TuneStop() { lock (_gate) { if (_tune != null) { _tune.On = false; _tune.Status = "Остановлено"; } _seq++; return TuneState(); } }
     public object TuneGoal(string goal) { lock (_gate) { Tuned().SetGoal(goal); _seq++; return TuneState(); } }
     private AutoTune Tuned() => _tune ?? throw new InvalidOperationException("Сначала запустите автонастройку.");
@@ -436,6 +438,7 @@ public sealed class Session : IDisposable
     public object Job(int id, int? a = null, int? n = null)
     {
         if (id < 1 || id > 34) throw new InvalidOperationException("Нет такой функции.");
+        NeedFull("Диагностика");
         string arg = "";
         if (id is 3 or 4)
         {

@@ -8,9 +8,9 @@ const engineView=(()=>{
   // id: name, chip position, leader points, live value, meaning, rows, tables, fault key
   const P={
     maf:{t:'ДМРВ',at:[14,12],to:[[92,64],[92,262]],v:f=>n(f.airGs*3.6*(state.bench.maf||1),0,'кг/ч'),d:'Измеряет массу воздуха на впуске. По ней ЭБУ считает нагрузку, топливо и угол зажигания.',
-      r:f=>[['Сигнал датчика',f.adc?.[0]?n(mafVolt(f.adc[0]/4),2,'В'):broken('maf')?'нет':'—'],['Воздуха в двигатель',n(f.airGs*3.6,0,'кг/ч')],['Нагрузка в ЭБУ',n(f.loadMs,2,'мс')]],m:[100,33,74]},
+      r:f=>[['Сигнал датчика',f.adc?.[0]?n(block.size===32768?mafVolt(f.adc[0]/4):volts(0),2,'В'):broken('maf')?'нет':'—'],['Воздуха в двигатель',n(f.airGs*3.6,0,'кг/ч')],['Нагрузка в ЭБУ',n(f.loadMs,2,'мс')]],m:[100,33,74]},
     tps:{t:'Датчик дросселя',at:[342,12],to:[[356,64],[308,118],[308,264]],v:f=>n(f.tps,0,'%'),d:'Показывает, насколько открыт дроссель. По нему ЭБУ узнаёт холостой ход, полный газ и резкое нажатие.',
-      r:f=>[['Сигнал',n(volts(1),2,'В')],['Дроссель открыт',n(f.tps,0,'%')],['ЭБУ считает',(liveVar('B6')&2)?'холостой ход':(liveVar('B6')&1)?'полный газ':'обычная езда']],m:[34,36,85,43]},
+      r:f=>[['Сигнал',n(volts(1),2,'В')],['Дроссель открыт',n(f.tps,0,'%')],['ЭБУ считает',(ram(0xB6)&2)?'холостой ход':(ram(0xB6)&1)?'полный газ':'обычная езда']],m:[34,36,85,43]},
     cam:{t:'Датчик распредвала',at:[178,12],to:[[262,64],[268,200]],v:()=>broken('cam')?'нет сигнала':run()?'есть сигнал':'—',d:'Один импульс на два оборота коленвала. По нему ЭБУ различает такты и впрыскивает в нужный цилиндр.',r:()=>[['Импульсов в секунду',run()&&!broken('cam')?n(F().rpm/120,1,''):'0']],m:[63,64]},
     coils:{t:'Катушки, 6 шт.',at:[506,12],to:[[582,64],[547,150]],v:f=>run()?n(f.ign,1,'°'):'—',d:'У каждой свечи своя катушка. ЭБУ заряжает её заранее и разряжает в момент искры.',
       r:f=>[['Угол до ВМТ',run()?n(f.ign,1,'°'):'—'],['Время заряда',run()?n(f.dwellRaw*125/f.rpm,1,'мс'):'—']],m:[58,57,55,62]},
@@ -31,6 +31,9 @@ const engineView=(()=>{
       r:f=>[['Сигнал',n(volts(2)/4,2,'В')],['Граница богато/бедно','0.46 В'],['Смесь по факту',run()&&f.wide<25?n(f.wide,1,'AFR'):'—']],m:[74,70,223]},
     pump:{t:'Бензонасос',at:[924,588],w:162,to:[],v:f=>f.rpm>0||f.cranking?'качает':'стоит',d:'Отдельного выхода насоса стенд пока не показывает: состояние выведено из вращения двигателя.',r:()=>[],m:[]}
   }
+  // The numbers are those of M3.1. Other programs carry the same tables under other numbers, sometimes one with VANOS and one without: found by the name.
+  const NAME={100:'Характеристика ДМРВ',33:'Нагрузка по дросселю',74:'Лямбда: нагрузка, выше которой регулирование',36:'Разгон: добавка топлива',85:'Клапан ХХ: придержать',58:'Угол зажигания: обычная езда',57:'Угол зажигания: полный газ',55:'Угол зажигания: холостой ход',62:'Время накопления катушек',27:'Топливо: обычная езда',26:'Топливо: полный газ',102:'Константа форсунок',9:'Время открытия форсунок',101:'Отсечка по оборотам',93:'Вентиляция бака: открытие клапана',91:'Обороты ХХ',79:'Клапан ХХ: открытие',28:'Пуск: доза топлива',22:'После пуска: добавка топлива',15:'Прогрев: добавка топлива',14:'Топливо: поправка на температуру воздуха',59:'Защита от детонации: насколько',70:'Лямбда: плавный шаг'}
+  const linked=l=>block.size===32768?l.map(i=>maps.find(m=>m.id===i)).filter(Boolean):l.flatMap(i=>NAME[i]?maps.filter(m=>m.title.startsWith(NAME[i])).slice(0,2):[])
   const FAULT={maf:1,tps:1,cam:1,crank:1,ect:1,iat:1,lambda:1},broken=k=>state.bench?.broken.includes(k)
   let sel='maf',phase=0,last=0,raf=0
   // ---- drawing
@@ -77,15 +80,15 @@ const engineView=(()=>{
   function tick(now){raf=0;if($('engine').hidden)return;const f=F(),dt=Math.min(.05,(now-last)/1000);last=now;if(run()&&!state.paused&&!matchMedia('(prefers-reduced-motion: reduce)').matches){phase=(phase+f.rpm*6*dt/20)%72000;pose(true)}else pose(false);raf=requestAnimationFrame(tick)}
   // ---- live values and the card of the chosen part
   let shown=''
-  function update(){const pl=$('plate');if(pl)pl.textContent='M3.1 · '+({7951:'7951'}[block.id]||block.id);
+  function update(){const pl=$('plate');if(pl)pl.textContent=(block.size===32768?'M3.1 · ':'')+block.id.slice(0,4);
     if(!pist.length)draw();if(!raf){last=performance.now();raf=requestAnimationFrame(tick)}
     const f=F(),chips=svg.querySelectorAll('.chip');$('slowNote').textContent=run()?'Движение замедлено в 20 раз.':''
     for(const c of chips){const k=c.dataset.k,p=P[k],bad=broken(p.k||k);p.val.textContent=f?bad&&FAULT[k]&&!/нет сигнала|отключён/.test(p.v(f))?p.v(f)+' (обрыв)':p.v(f):'—';c.classList.toggle('bad',!!bad);c.classList.toggle('cur',k===sel);c.setAttribute('aria-pressed',k===sel);c.setAttribute('aria-label',p.t+': '+p.val.textContent)}
     g.flap.setAttribute('transform',`rotate(${(f?f.tps:0)*.85} 314 294)`);const h=f&&run()?f.idleValve*.32:0;g.iac.setAttribute('height',h);g.iac.setAttribute('y',390-h)
     const p=P[sel],key=p.k||sel,bad=broken(key),can=FAULT[sel]||p.k,id=sel+bad
-    if(shown!==id){shown=id
+    if(shown!==block.id+id){shown=block.id+id
       const b=el('button',{id:'partToggle',textContent:bad?'Подключить обратно':p.kt||'Отключить датчик',className:bad?'primary':''});b.onclick=act(async()=>{await bench(key,broken(key)?0:1);update()})
-      $('part').replaceChildren(el('h2',{textContent:p.t}),el('p',{className:'muted',textContent:p.d}),el('table',{id:'partRows'}),...(can?[b]:[]),...(bad?[el('p',{className:'muted',textContent:'ЭБУ работает по запасным значениям. Код ошибки можно прочитать в разделе «Диагностика».'})]:[]),...(p.m.length?[el('div',{className:'partMaps'},el('span',{className:'muted',textContent:'Связанные карты'}),...p.m.map(i=>maps.find(m=>m.id===i)).filter(Boolean).map(m=>el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}})))]:[]))}
+      $('part').replaceChildren(el('h2',{textContent:p.t}),el('p',{className:'muted',textContent:p.d}),el('table',{id:'partRows'}),...(can?[b]:[]),...(bad?[el('p',{className:'muted',textContent:'ЭБУ работает по запасным значениям. '+(state.file.block.full?'Код ошибки можно прочитать в разделе «Диагностика».':'')})]:[]),...(p.m.length?[el('div',{className:'partMaps'},el('span',{className:'muted',textContent:'Связанные карты'}),...linked(p.m).map(m=>el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}})))]:[]))}
     $('partRows').replaceChildren(...(f?p.r(f):p.r&&[]).map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b}))))
   }
   return{update,parts:P,select:k=>{sel=k;update()}}

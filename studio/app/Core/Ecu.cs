@@ -31,14 +31,14 @@ public sealed record Frame(double T, double Rpm, double Tps, double AirGs, doubl
     }
 }
 
-/// <summary>Factory code of 405, 403 or 400 on the emulated 12 MHz CPU, driving the M50 model.</summary>
+/// <summary>Factory code of 405, 403, 400 or the 413 family on an emulated CPU, driving the M50 model.</summary>
 public sealed class VirtualEcu : IEcu
 {
     private readonly Process _p;
     private readonly string _dir;
     public string Kind => "virtual";
 
-    public VirtualEcu(byte[] image)
+    public VirtualEcu(byte[] image, Block block)
     {
         string worker = Res.Unpack("worker", OperatingSystem.IsWindows() ? "ecu7951.exe" : "ecu7951");
         string mask = Res.Unpack("mask.bin", "mask.bin");
@@ -47,7 +47,7 @@ public sealed class VirtualEcu : IEcu
         string rom = Path.Combine(_dir, "image.bin");
         File.WriteAllBytes(rom, image);
         var i = new ProcessStartInfo(worker) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true };
-        foreach (var a in new[] { "--rom", rom, "--mask", mask }) i.ArgumentList.Add(a);
+        foreach (var a in new[] { "--rom", rom, "--mask", mask, "--meter", block.Meter.ToString("X4") }) i.ArgumentList.Add(a);
         _p = Process.Start(i) ?? throw new InvalidOperationException("Виртуальный ЭБУ не запустился.");
     }
 

@@ -229,6 +229,8 @@ const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
   if(n==='1C'){const a=ram(0xAB),b=ram(0x465A);return a===null||b===null?null:Math.abs(a-b)}
   if(n==='MAF'){const lo=ram(0x8C),hi=ram(0x8D),m=maps.find(x=>x.id===100);if(lo===null||hi===null||!m)return null;const v=lo|hi<<8;let i=0;while(i<255&&rd(cal,m,i)<v)i++;return i}
   return/^[0-9A-F]{2}$/.test(n)?ram(parseInt(n,16)):null}
+/** The camshaft is early when bits 2 and 3 of E2 agree. */
+const vanos=()=>(ram(0xE2)>>2&1)===(ram(0xE2)>>3&1)
 const using=m=>!!live&&live.has(m.id)
 // Tables that replace each other: exactly one of a row works at a time.
 let rules=null // tables of a frame program that can be judged at all
@@ -299,13 +301,13 @@ function apply(s){
   $('gauges').hidden=!on||page==='road'||page==='tune'&&deskHas('dials');gaugeShow()
   const files=!s.file.block.bench,ran=prevSource!=='none',mode=s.source==='virtual'?'bench':car?'car':''
   if(mode&&!ran&&mode!==source&&Date.now()-switched>600)setSource(mode);if(files&&source==='bench')setSource('file')
-  $('benchOff').hidden=source!=='bench'||on;$('engineOn').hidden=source!=='bench'||!on;$('benchMore').hidden=source!=='bench';$('carOff').hidden=source!=='car'||on;$('fileOn').hidden=source!=='file'
+  $('benchOff').hidden=source!=='bench'||on;$('fwMode').parentElement.hidden=!s.file.block.full;$('engineOn').hidden=source!=='bench'||!on;$('benchMore').hidden=source!=='bench';$('carOff').hidden=source!=='car'||on;$('fileOn').hidden=source!=='file'
   document.querySelector('[data-src=bench]').disabled=files;document.querySelector('[data-src=bench]').title=files?'Для этого блока стенда ещё нет':'Ваша прошивка на виртуальном процессоре и модель мотора'
   $('fileOn').textContent=`Motronic ${s.file.block.title}. Правки меняют только файл.`+(files?' Стенда для этого блока ещё нет: работают карты, файл и чтение из машины.':' Чтобы увидеть их на моторе, включите стенд.')
   carTick(s)
   const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.error?'Остановился':!on?({file:'',bench:'Мотор выключен',car:'Не подключено'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut?'Сброс газа':'Работает'
-  $('status').hidden=source==='file';$('linkInfo').textContent=s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель M50, ${s.file.engine===2?'2,0':'2,5'} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
-  $('ecuNote').textContent=!on||!f||car?'':[f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
+  $('status').hidden=source==='file';$('linkInfo').textContent=s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель M50${s.file.block.full?'':' с VANOS'}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
+  $('ecuNote').textContent=!on||!f||car?'':[!s.file.block.full&&f.rpm>300?`VANOS ${vanos()?'включён':'выключен'}.`:'',f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
   $('crank').hidden=!on||!f||f.rpm>400||f.cranking
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car;saveTick(s.file)
   $('open').title=on&&!car?'Сначала выключите двигатель':'Ctrl+O'
@@ -465,6 +467,7 @@ const go=p=>{page=p;gateKey='';pageGate()}
 function gate(){
   if(!['engine','auto','diag'].includes(page)||!state.file)return null
   const b=state.file.block,what={engine:'Рисунок двигателя показывает датчики живьём.',auto:'Автонастройка ездит на разных режимах, измеряет смесь и предлагает правки карт.',diag:'Диагностика читает ошибки и показания, проверяет узлы.'}[page]
+  if(!b.full&&b.bench&&page!=='engine')return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, рисунок двигателя, журнал и чтение из машины.`]
   if(!b.bench)return['Для этого блока пока нет стенда',what+` Для ${b.title} этот раздел ещё не сделан. Работают карты, файл, журнал и чтение из машины.`]
   if(page==='diag'&&source==='car')return state.car?.stock?null:state.car?['Подключение идёт через Zero Cal','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Вверху выберите адаптер, прошивку «заводская» и нажмите «Подключиться». Или переключитесь на стенд.']
   if(state.source==='car')return['Пока только на стенде',what+' С машиной программа сейчас только читает данные, поэтому раздел работает на виртуальном моторе.']

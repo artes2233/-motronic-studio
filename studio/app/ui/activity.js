@@ -56,13 +56,13 @@ function frameRules(tele,shift){ // table id -> condition
     p([92],s=>run(s)&&s.idle);p([98],s=>run(s)&&!s.idle&&!s.wot&&!s.vanos);p([100],s=>run(s)&&!s.idle&&!s.wot&&s.vanos);p([94],s=>run(s)&&s.wot&&!s.vanos);p([96],s=>run(s)&&s.wot&&s.vanos)
     p([150,144],s=>run(s)&&s.side);p([168],s=>run(s)&&!s.side&&!s.wot&&!s.vanos);p([170],s=>run(s)&&!s.side&&!s.wot&&s.vanos);p([154],s=>run(s)&&!s.side&&s.wot&&!s.vanos);p([156],s=>run(s)&&!s.side&&s.wot&&s.vanos)
     p([8],s=>run(s)&&!s.wot&&!s.vanos);p([10],s=>run(s)&&!s.wot&&s.vanos);p([12],s=>run(s)&&s.wot&&!s.vanos);p([14],s=>run(s)&&s.wot&&s.vanos)
-    p([42,186],s=>!s.idle);p([44],s=>s.idle);p([200],run);p([176],s=>!s.wot);p([178],s=>s.wot);p([222],s=>run(s)&&!s.over);p([224],s=>s.over);p([292],s=>!s.over)
+    p([42,186],s=>!s.idle);p([44],s=>s.idle);p([200],run);p([176],s=>!s.wot);p([178],s=>s.wot);p([222],s=>run(s)&&!s.coast);p([224],s=>s.coast);p([292],s=>!s.coast) // bit 3 of B6 also stands at the speed limit; C7 tells the reasons apart
   }
   R[1000]=()=>true;return R
 }
 function activeFrame(ram,rules){
-  const a=ram(0xB6),b=ram(0xB7),e=ram(0xE2);if(a===null||b===null||e===null)return null
-  const s={wot:a&1,idle:a>>1&1,start:a>>2&1,over:a>>3&1,side:a>>1&1||b>>3&1,vanos:(e>>2&1)===(e>>3&1)}
+  const a=ram(0xB6),b=ram(0xB7),e=ram(0xE2),c=ram(0xC7);if(a===null||b===null||c===null||e===null)return null
+  const s={wot:a&1,idle:a>>1&1,start:a>>2&1,over:a>>3&1,coast:c>>1&1,side:a>>1&1||b>>3&1,vanos:(e>>2&1)===(e>>3&1)}
   return new Set(Object.keys(rules).map(Number).filter(i=>rules[i](s)))
 }
 // Not decidable from RAM: 86 depends on a value that exists only inside one calculation; 5, 6, 67, 68 are read once at power-up.
