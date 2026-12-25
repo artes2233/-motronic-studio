@@ -16,17 +16,17 @@ async function lists(){
   $('logA').replaceChildren(opt(LIVE,'сейчас, последние 70 секунд'),...all);$('logA').value=A.id;$('logB').replaceChildren(opt('','ничего'),...all.map(o=>o.cloneNode(true)));$('logB').value=B?.id||''
 }
 const reset=()=>{win=null;sel=null;cur=null;busy=''}
-$('logA').onchange=act(async()=>{A=await load($('logA').value);reset();if(A.id===LIVE){B=null;$('logB').value=''}});$('logB').onchange=act(async()=>{B=await load($('logB').value);shift=0;if(B)align(true);busy=''})
+$('logA').onchange=act(async()=>{logNew&&='keep';A=await load($('logA').value);reset();if(A.id===LIVE){B=null;$('logB').value=''}});$('logB').onchange=act(async()=>{B=await load($('logB').value);shift=0;if(B)align(true);busy=''})
 $('logOpen').onclick=()=>$('logFile').click()
 $('logTune').onclick=act(async()=>{if(A.id===LIVE)throw Error('Сначала выберите запись в списке «Показать» или откройте файл.');if(A.id.startsWith('file:')){tuneFiles.set(A.name,A.text);tuneFrom='f:'+A.name}else tuneFrom=A.id;tuneRange=sel?[...sel]:[0,1e9];go('auto');await tuneLists();await tuneByLog()})
-$('logFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>40<<20)throw Error('Файл слишком большой.');const x={id:'file:'+f.name,...parse(await f.text(),f.name)};files=files.filter(y=>y.id!==x.id);files.push(x);if(A.id===LIVE){A=x;reset()}else{B=x;shift=0;align(true)}await lists();if(x.block!==block.id)toast(`Журнал от другого блока: ${x.block}.`)})
+$('logFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>40<<20)throw Error('Файл слишком большой.');const x={id:'file:'+f.name,...parse(await f.text(),f.name)};files=files.filter(y=>y.id!==x.id);files.push(x);logNew&&='keep';if(A.id===LIVE){A=x;reset()}else{B=x;shift=0;align(true)}await lists();if(x.block!==block.id)toast(`Журнал от другого блока: ${x.block}.`)})
 /** Put two runs together by the moment the pedal goes down. */
 function align(quiet){const t=d=>d.find((r,i)=>i>3&&r[5]>70&&d[i-1][5]<=70)?.[0],a=t(A.d),b=B&&t(B.d);if(a===undefined||b===undefined||b===null){if(!quiet)toast('В одном из журналов нет полного газа.');return}shift=a-b;busy=''}
 const data=()=>A.id===LIVE?rollRows().map((r,i,l)=>[r[0]-l[0][0],...r.slice(1),0]):A.d
 const at=(d,t)=>{let a=0,b=d.length-1;if(t<d[0][0]-.3||t>d[b][0]+.3)return null;while(a<b){const m=a+b>>1;if(d[m][0]<t)a=m+1;else b=m}return a&&Math.abs(d[a-1][0]-t)<Math.abs(d[a][0]-t)?d[a-1]:d[a]}
 const num1=(v,d)=>typeof v==='number'?v.toFixed(d).replace(/^-(?=[0.]*$)/,''):'—'
 let X=null,T=null
-function draw(){
+function draw(){$('chart').dataset.id=A.id;
   const cv=$('chart'),w=$('logTime').clientWidth-284,h=$('logTime').clientHeight,d=data();if(w<100||h<60)return;const live=A.id===LIVE,key=[w,h,A.id,B?.id,shift,win,sel,cur,[...on],document.documentElement.dataset.theme,live?d.length+':'+(d.at(-1)?.[0]||0)+state.seq:''].join('|');if(key===busy)return;busy=key
   const g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n);g.font='13px "Segoe UI",sans-serif';side(d);if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных. Запустите двигатель на стенде, подключитесь к машине или откройте записанный журнал.',8,24);X=null;return}
   const end=d[d.length-1][0],[a,b]=win||[0,end],L=150,list=CH.filter((_,i)=>on.has(i)),H=(h-24)/list.length;X=t=>L+(t-a)/(b-a||1)*(w-L-10);T=x=>a+(x-L)/(w-L-10)*(b-a)
@@ -85,10 +85,11 @@ for(const b of document.querySelectorAll('[data-lv]'))b.onclick=()=>{show_(b.dat
 function show_(v){lay=v;for(const b of document.querySelectorAll('[data-lv]'))b.setAttribute('aria-pressed',b.dataset.lv===v);$('logTime').hidden=v!=='time';$('logTable').hidden=v!=='map';$('logCh').hidden=v!=='time';$('logMapBox').hidden=v!=='map';busy=tableKey=''}
 $('logCh').replaceChildren(...CH.map((c,i)=>{const b=el('button',{textContent:c[0],onclick:()=>{if(on.has(i)&&on.size>1)on.delete(i);else on.add(i);b.setAttribute('aria-pressed',on.has(i));store.set('logCh',JSON.stringify([...on]))}});b.setAttribute('aria-pressed',on.has(i));return b}))
 show_('time')
-let was=''
+let was='',wasBlock=''
 logTick=async()=>{
-  const k=(state.file?.project||'')+block.id;if(k!==was){was=k;A={id:LIVE,name:'Сейчас',d:[]};B=null;reset();await lists()}
-  if(logNew){logNew=false;await lists();if(names[0]){A=await load(names[0]);reset();$('logA').value=A.id;toast('Запись сохранена в проекте.')}}
+  const k=(state.file?.project||'')+block.id;if(k!==was){const own=A.id.startsWith('file:')&&(!was||wasBlock===block.id);was=k;wasBlock=block.id;if(!own){A={id:LIVE,name:'Сейчас',d:[]};B=null;reset()}else if(B&&!B.id.startsWith('file:'))B=null;await lists()} // a file opened by hand stays when a project appears
+  if(logNew){ // shown at once, unless the user has chosen another recording since it was made
+    let mine=logNew==='keep';const seen=A;logNew=false;await lists();if(names[0]){const x=await load(names[0]);mine||=A!==seen;if(!mine){A=x;reset();$('logA').value=A.id}toast('Запись сохранена в проекте.')}}
   $('csv').hidden=A.id===LIVE||A.id.startsWith('file:');$('csv').href='/api/logs/get?k='+KEY+'&name='+encodeURIComponent(A.id)
   if(lay==='time')draw();else table2()}
 })()
