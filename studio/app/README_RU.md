@@ -16,6 +16,9 @@
 - «Вид» в верхней строке: раздел «Карты» собран из модулей (список, карта, рабочая точка, ячейка, форма карты, вторая карта, график, стрелочные приборы). Готовые раскладки: «Простой», «Большая карта», «Настройщик», «Две карты», Ctrl+1…4; до пяти своих. «Двигать модули»: перетащить за заголовок или стрелками, ширина и высота меняются за границы всегда. Всё сохраняется само (`ui/layout.js`).
 - Там же выбор приборов: 12 величин.
 - Таблица: `5%`, `-5%`, `2+`, `2-`, `1.05*` в поле значения; Ctrl+C и Ctrl+V с Excel и TunerPro; I, H, V: выровнять целиком, по строкам, по столбцам; пробел: к рабочей ячейке; F: следовать за ЭБУ; Alt+← и Alt+→: предыдущая и следующая карта.
+- Уровень (меню «Вид»): «Новичок» оставляет главные карты и пишет, что будет, если прибавить или убавить; «Мастер» показывает всё. Меняется только показ.
+- Экран для поездки (меню «Вид» или кнопка рядом с машиной): крупные приборы, запись, метки пробелом, тревоги со звуком: выше 108 °C, ниже 12,4 В, беднее 13,8 на полном газу, выше 6400 об/мин. Пороги наши.
+- Темы: тёмная, светлая, контрастная для солнца. Проверка: `tests/modes.cjs`.
 - Если разделу нужен стенд, а его нет или он выключен, раздел сам объясняет причину.
 Проверка окна: `tests/layout.cjs`.
 
@@ -153,7 +156,7 @@ Zero Cal владельца хранится как список изменён�
 ## Сборка и проверка
 ```
 g++ -O2 -std=c++17 -o tools/worker12/worker.bin tools/worker12/worker_12mhz_coupled_m50.cpp
-dotnet build studio/app/Headless -c Release && for t in layout projects guard ui file blocks tracker tune diag m31; do node studio/app/tests/$t.cjs; done
+dotnet build studio/app/Headless -c Release && for t in layout projects guard modes ui file blocks tracker tune diag m31; do node studio/app/tests/$t.cjs; done
 node studio/app/tests/car.cjs tools/worker12/worker.bin       # только Linux
 node studio/app/tests/car_frame.cjs tools/vm_frame            # только Linux, сборка описана в tools/vm_frame/README_RU.md
 node studio/app/tests/activity.cjs tools/worker12/worker.bin 31250 403
