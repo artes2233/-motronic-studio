@@ -6,7 +6,7 @@ html,body{height:100%;margin:0}
 body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;background:var(--bg);color:var(--ink);font:14px/1.4 "Segoe UI",Roboto,"Noto Sans",sans-serif;font-variant-numeric:tabular-nums}
 h1,h2,p{margin:0}h1{font-size:20px;font-weight:600}h2{font-size:14px;font-weight:600}
 button,.btn,input,select{font:inherit;color:inherit}
-button,.btn{background:var(--btn);border:1px solid var(--line);border-radius:5px;padding:5px 11px;cursor:pointer;text-decoration:none;white-space:nowrap}
+button,.btn{background:var(--btn);border:1px solid var(--line);border-radius:5px;padding:5px 11px;cursor:pointer;text-decoration:none;white-space:nowrap}#partToggle{white-space:normal;min-width:0}
 button:hover:not(:disabled),.btn:hover{background:var(--btnH)}
 button:disabled{opacity:.45;cursor:default}
 button.primary,button.primary:hover:not(:disabled){background:var(--acc);border-color:var(--acc);color:var(--accInk);font-weight:600}
