@@ -17,6 +17,7 @@ public sealed class Server : IAsyncDisposable
 {
     public sealed record WriteBody(int Addr, string Expected, string Next);
     public sealed record ControlBody(string What, double Value);
+    public sealed record SensorBody(string Name, int[]? Curve);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
     private readonly WebApplication _app;
@@ -53,6 +54,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/guard.js", () => Results.Bytes(Res.Bytes("ui/guard.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/modes.js", () => Results.Bytes(Res.Bytes("ui/modes.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/log.js", () => Results.Bytes(Res.Bytes("ui/log.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/parts.js", () => Results.Bytes(Res.Bytes("ui/parts.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/file.js", () => Results.Bytes(Res.Bytes("ui/file.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/engine.js", () => Results.Bytes(Res.Bytes("ui/engine.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/style.css", () => Results.Bytes(Res.Bytes("ui/style.css"), "text/css; charset=utf-8"));
@@ -67,6 +69,8 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/ecu/stop", () => { _session.StopVirtual(); return Ok(_session.State()); });
         _app.MapPost("/api/control", (ControlBody x) => { _session.Control(x.What, x.Value); return Ok(_session.State()); });
         _app.MapPost("/api/bench", (ControlBody x) => { _session.Bench(x.What, x.Value); return Ok(_session.State()); });
+        _app.MapPost("/api/bench/sensor", (SensorBody x) => Ok(_session.BenchSensor(x.Name, x.Curve)));
+        _app.MapPost("/api/patch", (WriteBody[] x) => Ok(_session.Patch(x.Select(e => (e.Addr, Convert.FromHexString(e.Expected), Convert.FromHexString(e.Next))).ToArray())));
         _app.MapGet("/api/tune", () => Ok(_session.TuneState()));
         _app.MapPost("/api/tune/start", (AutoTune.Options x) => Ok(_session.TuneStart(x)));
         _app.MapPost("/api/tune/stop", () => Ok(_session.TuneStop()));

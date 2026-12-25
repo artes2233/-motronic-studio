@@ -38,7 +38,7 @@ public sealed class Session : IDisposable
             return new
             {
                 seq = _seq, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
-                bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
+                bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, sensor = _sensorName, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
                 file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? _fw.Engine().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, carBauds = _fw.Block.CarBauds } }
@@ -82,7 +82,7 @@ public sealed class Session : IDisposable
             try
             {
                 ecu.Command(FormattableString.Invariant($"SET_COOLANT {Math.Clamp(coolant, -30, 110):F1}"));
-                Fit(ecu);
+                Fit(ecu); FitSensor(ecu);
                 foreach (var x in _broken) ecu.Command($"SET_FAULT {x} 1");
                 ecu.Run(10); // power up before cranking
                 if (baud != 0) ecu.GoOnline(_fw.Block, baud); // ignition on, engine still off, as on the car
@@ -136,6 +136,34 @@ public sealed class Session : IDisposable
     }
 
     private void Idle() { StopLog(); _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
+    /// <summary>The MAF that is bolted on. Default: the one the opened file is made for, so an edited table shows its effect at once.</summary>
+    private int[]? _sensor; private string _sensorName = "";
+    private void FitSensor(VirtualEcu e)
+    {
+        var c = _sensor; int at = _fw.Block.Maps.First(m => m.Id == 100).Addr - _fw.Block.Start;
+        if (c == null) { var o = _fw.OriginalCal(); c = Enumerable.Range(0, 256).Select(i => o[at + 2 * i] | o[at + 2 * i + 1] << 8).ToArray(); }
+        e.Command("SET_MAF_CURVE " + string.Concat(c.Select(x => x.ToString("X4"))));
+    }
+    public object BenchSensor(string name, int[]? curve)
+    {
+        lock (_gate)
+        {
+            NeedBench();
+            if (curve != null && (curve.Length != 256 || curve.Any(x => x is < 0 or > 65535) || curve.Zip(curve.Skip(1)).Any(p => p.Second < p.First))) throw new InvalidOperationException("Кривая датчика должна быть из 256 точек и не убывать.");
+            _sensor = curve; _sensorName = curve == null ? "" : name.Length > 60 ? name[..60] : name; if (_ecu != null) FitSensor(_ecu);
+            _tune?.Forget(); _seq++; return State();
+        }
+    }
+    /// <summary>Several places at once, one step for undo: a change of hardware touches more than one table.</summary>
+    public object Patch((int Addr, byte[] Expected, byte[] Next)[] edits)
+    {
+        lock (_gate)
+        {
+            if (edits.Length is 0 or > 64) throw new InvalidOperationException("Нечего записывать.");
+            var e = edits.Where(x => !x.Expected.AsSpan().SequenceEqual(x.Next)).Select(x => _fw.Prepare(x.Addr, x.Expected, x.Next)).ToArray();
+            if (e.Length > 0) Apply(e, () => _fw.Commit(e)); return Cal();
+        }
+    }
     private void Fit(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_HARDWARE {_injectors * _fw.Engine().Injectors:F4} {_maf:F3} {_shape:F3} {_fw.Engine().Litres:F1}"));
 
     /// <summary>Engine time spent while the wire was busy with a write also belongs to the log.</summary>

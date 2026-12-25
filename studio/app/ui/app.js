@@ -15,7 +15,7 @@ const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
 
 // ---- firmware model
 let wasRec=false,logNew=false
-let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},road=()=>{},roadTick=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // the desk of modules, layout.js
+let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},road=()=>{},roadTick=()=>{},parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // the desk of modules, layout.js
 let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
@@ -101,6 +101,7 @@ const PROOF={bench:['проверено на стенде','Значение п�
 const UNIT={'×':'множитель, 1.00 = как есть','°':'градусы, больше = искра раньше','° позже':'на сколько градусов позже искра','%':'проценты','% топлива':'сколько топлива добавить, %','мс':'миллисекунды','об/мин':'обороты в минуту','с':'секунды','° цикла':'градусы рабочего цикла, 720° = полный'}
 function table(){
   $('mapTitle').textContent=map.title;star();$('mapNote').textContent=$('mapNote').title=map.note||'Точное назначение и единицы не подтверждены.'
+  $('partsGo').hidden=![9,100,102,204].includes(map.id)||block.size!==32768
   const hp=helpOf(map);$('mapHelp').replaceChildren(...hp?[el('p',{},el('b',{textContent:'Прибавить: '}),hp.more+'.'),el('p',{},el('b',{textContent:'Убавить: '}),hp.less+'.')]:[])
   const p=PROOF[map.proof];$('proof').textContent=p[0];$('proof').title=p[1];$('proof').className='proof '+map.proof
   const s=scaleOf(map),[baseName,B]=base(),D=diffMode&&B?i=>+show(map,rd(cal,map,i),i)-+show(map,rd(B,map,i),i):null;$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
@@ -322,12 +323,12 @@ $('breaks').replaceChildren(...Object.entries(BREAK).map(([k,t])=>{const i=el('i
 $('lambda').onchange=act(()=>bench('lambda',$('lambda').checked?0:1))
 let sliding=0
 for(const[id,what]of[['injectors','injectors'],['maf','maf-scale'],['shape','maf-shape']]){$(id).oninput=()=>{sliding=Date.now();$(id+'Out').textContent=$(id).value+'%'};$(id).onchange=act(async()=>{await bench(what,+$(id).value/100);sliding=0})}
-$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);await bench('lambda',0)})
+$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);await bench('lambda',0);apply(await api('bench/sensor',{name:'',curve:null}))})
 function hardware(b){
   for(const k in BREAK)$('brk-'+k).checked=b.broken.includes(k)
   const off=b.broken.includes('lambda');$('lambda').checked=!off
   if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['maf',b.maf],['shape',b.shape]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
-  const n=[b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
+  const n=[b.sensor&&'ДМРВ: '+b.sensor.replace(/,.*/,''),b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
 }
 
 // ---- AutoTune

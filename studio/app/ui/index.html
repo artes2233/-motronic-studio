@@ -77,6 +77,7 @@
     <div class="mapHead"><button id="star" aria-label="В избранные"></button><h1 id="mapTitle"></h1><span id="proof" class="proof"></span><span class="hist"><button id="back" title="Предыдущая карта, Alt+←" aria-label="Предыдущая карта">‹</button><button id="forth" title="Следующая карта, Alt+→" aria-label="Следующая карта">›</button></span></div>
     <p id="mapNote"></p>
     <div id="mapHelp"></div>
+    <button id="partsGo" class="link" hidden>Стоит другой ДМРВ или форсунки? Открыть мастер</button>
     <div class="tools" role="toolbar" aria-label="Правка выделенных ячеек">
       <button id="undo" title="Отменить, Ctrl+Z" aria-label="Отменить">↶</button><button id="redo" title="Повторить, Ctrl+Y" aria-label="Повторить">↷</button><span class="sep"></span>
       <button data-op="dec" title="Клавиша −">−</button><button data-op="inc" title="Клавиша +">+</button>
@@ -129,6 +130,7 @@
     </div></details>
   </div>
   <p id="aHelp" class="muted"></p>
+  <button id="partsGo2" class="link">Меняете ДМРВ или форсунки? Сначала мастер, потом автонастройка</button>
   <div class="tools"><button id="aGo" class="primary">Начать</button><button id="aApply">Применить</button><button id="aHalf" title="Половина поправки: осторожнее, потом проехать ещё раз">Применить половину</button><button id="aRevert">Вернуть как было</button><button id="aPulls" title="Стенд три раза разгонит мотор с педалью в пол, примерно как на третьей передаче">Сделать разгоны</button><span id="aStatus" role="status"></span></div>
   <p id="aAlarm" class="alarm" role="alert" hidden></p>
   <div id="aCause" class="common" hidden><p></p><button></button></div>
@@ -186,7 +188,15 @@
 </div></div>
 
 <footer id="gauges" aria-label="Приборы" hidden></footer>
+<dialog id="partsBox" aria-labelledby="partsTitle"><h2 id="partsTitle">Другой ДМРВ и форсунки</h2>
+  <div class="paRow"><label>ДМРВ <select id="paMaf"><option value="keep">не менять</option><option value="zl01">ZL01, Denso 197400-2010 (Mazda)</option><option value="own">своя таблица</option></select></label>
+    <span id="paZl" hidden><label title="Труба, для которой снята кривая. У Mazda 3 2.0 по вашим данным 61 мм">Корпус Mazda, мм <input id="paD1" value="61" inputmode="decimal"></label><label>Ваш корпус, мм <input id="paD2" value="77" inputmode="decimal"></label></span></div>
+  <div id="paInBox" hidden><label>Вход ЭБУ <select id="paIn"><option value="direct">переделан: микросхема S254 снята, сигнал напрямую 0–5 В</option><option value="stock">заводской</option></select></label></div>
+  <div id="paOwnBox" hidden><label for="paOwn">Вольты на датчике и кг/ч, по паре на строке</label><textarea id="paOwn" rows="6" placeholder="1.0  12&#10;2.0  63&#10;3.0  240&#10;4.0  590"></textarea></div>
+  <div class="paRow"><label>Форсунки <select id="paInj"><option value="keep">не менять</option><option value="1.253">M52B28, на 25% больше штатных</option><option value="own">другие</option></select></label><label id="paRatioBox" hidden>во сколько раз больше штатных <input id="paRatio" value="1.25" inputmode="decimal"></label></div>
+  <table id="paTable"></table><div id="paNotes"></div><p id="paErr" class="warnText" role="alert"></p>
+  <div class="tools"><button id="paGo" class="primary">Записать в карты</button><button id="paBench" title="Записать карты и поставить такое же железо на виртуальный мотор">Записать и проверить на стенде</button><button id="paClose">Закрыть</button></div></dialog>
 <dialog id="riskBox" aria-labelledby="riskTitle"><h2 id="riskTitle"></h2><div id="riskList"></div><p class="muted">Сравнение с открытым файлом. Пороги: ориентир программы, а не норма BMW. Детонацию она не слышит.</p><div class="tools"><button id="riskClose" class="primary">Вернуться к картам</button><button id="riskSave">Всё равно сохранить</button></div></dialog>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/layout.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/layout.js"></script>
 </body></html>

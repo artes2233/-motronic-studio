@@ -1053,6 +1053,15 @@ int main(int argc, char** argv) {
             owner.plant.injectorScale = clamp_d(inj, 0.5, 2.0);
             owner.plant.mafScale = clamp_d(maf, 0.5, 2.0);
             cout << "SET_OK injectors=" << owner.plant.injectorScale << " maf=" << owner.plant.mafScale << "\n";
+        } else if (cmd == "SET_MAF_CURVE") {
+            // The sensor that is bolted on: 256 words, what air (firmware counts) gives every ADC step. The ECU table is not touched.
+            string hex; iss >> hex;
+            if (hex.size() != 1024 || hex.find_first_not_of("0123456789abcdefABCDEF") != string::npos) cout << "SET_ERR maf_curve\n";
+            else {
+                double top = 0;
+                for (int i = 0; i < 256; ++i) owner.plant.mafCurve[i] = top = max(top, static_cast<double>(stoul(hex.substr(4 * i, 4), nullptr, 16)));
+                cout << "SET_OK maf_curve\n";
+            }
         } else if (cmd == "SET_FAULT") {
             string what; int on = 0;
             iss >> what >> on;
