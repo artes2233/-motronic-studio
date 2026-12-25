@@ -31,7 +31,7 @@ function show(){
 async function write(){
   const p=plan(),e=[],put=(m,b)=>{const o=m.addr-calStart;e.push({addr:m.addr,expected:hex(cal.slice(o,o+b.length)),next:hex(b)})}
   if(p.curve)put(byId(100),Uint8Array.from(p.curve.flatMap(x=>[x&255,x>>8])));if(p.ratio){const v=Math.round(32768/p.ratio);put(byId(204),Uint8Array.from([v&255,v>>8]))}
-  takeCal(await api('patch',e));return p}
+  takeCal(await api('patch',e));if(p.curve){apply(await api('state'));store.set('mafin-'+state.file.project,$('paIn').value);table()}return p}
 $('paGo').onclick=act(async()=>{await write();$('partsBox').close();pick(byId($('paMaf').value==='keep'?204:100));go('tune');toast('Записано одним шагом. Отмена: Ctrl+Z.')})
 $('paBench').onclick=act(async()=>{const p=await write();if(p.curve)await api('bench/sensor',{name:$('paMaf').selectedOptions[0].textContent,curve:p.curve});if(p.ratio)await api('bench',{what:'injectors',value:p.ratio});$('partsBox').close();if(source!=='bench')await choose('bench');go('engine');toast('Карты записаны, такое же железо стоит на стенде. Запустите двигатель.')})
 $('paClose').onclick=()=>$('partsBox').close();$('partsBox').oninput=show

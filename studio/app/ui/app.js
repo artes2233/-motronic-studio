@@ -24,6 +24,8 @@ const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?src[o]
 const scaleOf=(m,i=0)=>rawMode||!m.scale?{k:1,b:0,unit:m.scale?'сырое число':'число ЭБУ',dec:0}:m.scale.per?{...m.scale,k:m.scale.k/m.axes[0].raw[Math.floor(i/m.cols)]}:m.scale
 const show=(m,v,i)=>{const s=scaleOf(m,i);return(v*s.k+s.b).toFixed(s.dec)}
 const num=t=>Number(String(t).trim().replace(',','.').replace('−','-'))
+// How the sensor signal gets to the ADC, remembered per project: the factory input takes 1.9 V off, a reworked board passes it straight through.
+const mafDirect=()=>store.get('mafin-'+(state.file?.project||''),'')==='direct',mafVolt=x=>mafDirect()?(4*x+2)/1023*5:1.899+x*4*.003175
 const AX={ // axis variable -> label, conversion, live value from the ECU's own register file
   CD:{t:'Обороты, об/мин',f:x=>x*40},D2:{t:'Нагрузка, мс',f:x=>(x*.05).toFixed(1)},D0:{t:'Температура воздуха, °C',f:x=>Math.round(x*.75-48)},
   D4:{t:'Температура двигателя, °C',f:x=>Math.round(x*.75-48)},CB:{t:'Дроссель, %',f:x=>Math.round((x+3)/2)},D5:{t:'Напряжение, В',f:x=>(x*.0681).toFixed(1)},
@@ -32,7 +34,7 @@ const AX={ // axis variable -> label, conversion, live value from the ECU's own 
   MAF5:{t:'Сигнал ДМРВ, В примерно',f:x=>(x*5/256).toFixed(2)},'+5':{t:'прибавить, В',f:x=>'+'+(x*5/256).toFixed(2)},M32:{t:'Обороты, об/мин',f:x=>x*32},
   D6:{t:'Циклов после первой вспышки',f:x=>x},D1:{t:'Время после горячего пуска, шагов',f:x=>x},CA:{t:'Потенциометр CO, шаг от середины',f:x=>x-128},'1C':{t:'Разница с целью, об/мин',f:x=>x*10},27:{t:'Напряжение датчика, В',f:x=>(x*5/255).toFixed(2)},
   // BMW's own DME31 scale for this input: the ECU board subtracts 1.9 V from the sensor before the ADC.
-  MAF:{t:'Напряжение на датчике ДМРВ, В',f:x=>(1.899+x*4*.003175).toFixed(2)},'+':{t:'прибавить, В',f:x=>'+'+(x*4*.003175).toFixed(2)},'-':{t:'',f:()=>''}}
+  MAF:{t:'Напряжение на датчике ДМРВ, В',f:x=>mafVolt(x).toFixed(2)},'+':{t:'прибавить, В',f:x=>'+'+(x*4*(mafDirect()?5/1023:.003175)).toFixed(2)},'-':{t:'',f:()=>''}}
 const ax=a=>AX[a.var]||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
 let swapped=store.get('swap','')==='1'
@@ -391,7 +393,7 @@ function curve(d){
   const cv=$('aCurve'),box=cv.parentElement,w=box.clientWidth,h=Math.max(260,box.clientHeight),g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n)
   g.font='13px "Segoe UI",sans-serif';const m=maps.find(x=>x.id===100),D=d||{was:[...Array(256).keys()].map(i=>rd(cal,m,i)),now:[],next:null,error:[],data:[]},L=54,B=26,T=74,X=i=>L+i/255*(w-L-10),kg=x=>x/4,top=Math.max(...D.was,...D.next||[])*1.02,Y=v=>h-B-v/top*(h-B-T)
   g.strokeStyle=C('--line');g.fillStyle=C('--soft');g.lineWidth=1;g.textAlign='right';for(let k=0;k<=kg(top);k+=200){g.beginPath();g.moveTo(L,Y(k*4));g.lineTo(w-10,Y(k*4));g.stroke();g.fillText(k,L-6,Y(k*4)+4)}
-  g.textAlign='center';for(let v=2;v<=5;v+=.5){const i=(v-1.899)/.003175/4;if(i>=0&&i<256)g.fillText(v.toFixed(1).replace('.',',')+' В',X(i),h-8)}
+  g.textAlign='center';for(let v=mafDirect()?.5:2;v<=5;v+=.5){const i=mafDirect()?v*1023/20:(v-1.899)/.003175/4;if(i>=0&&i<256)g.fillText(v.toFixed(1).replace('.',',')+' В',X(i),h-8)}
   g.textAlign='left';g.fillText('Воздух, кг/ч',L,T-6);g.fillText('Ошибка топлива по расходу',L,14)
   const line=(a,c,wd,dash=[])=>{if(!a?.length)return;g.strokeStyle=c;g.lineWidth=wd;g.setLineDash(dash);g.beginPath();a.forEach((v,i)=>g[i?'lineTo':'moveTo'](X(i),Y(v)));g.stroke();g.setLineDash([])}
   line(D.was,C('--soft'),1.5,[4,4]);line(D.now,C('--ink'),2);line(D.next,C('--ok'),2.5)
