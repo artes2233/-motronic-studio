@@ -35,6 +35,9 @@ const total=(d,s)=>d.subarray(s.a,s.b).reduce((x,y)=>x+y,0)&65535,stored=(d,s)=>
   await p.setInputFiles('#openFile',bin('zero.bin',Buffer.alloc(65536)));await toast('пока не знает');assert.equal(await p.locator('#fileName').innerText(),'7951.bin');ok('foreign, moved and unknown files are refused, the project stays')
   // 7951 edited in its last table (next to the map directory) opens again
   const e=Buffer.from(image(blocks[0]));const last=blocks[0].maps.find(m=>m.id===99);e[last.addr]^=1;await open('last.bin',e);ok('7951 with an edited last table opens')
+  // 27C512 whose halves differ only in stray bytes past the checksum is one firmware, a changed table makes two
+  const h=image(blocks.find(k=>k.id==='403')),two=Buffer.concat([h,h]);two[0x799D]^=0x11;two[0x799E]^=0x68;await open('halves.bin',two);assert.equal(await p.evaluate(()=>document.body.dataset.block),'403')
+  const other=Buffer.concat([h,h]);other[0x8000+0x7445]^=8;await p.setInputFiles('#openFile',bin('other.bin',other));await toast('две разные прошивки');assert.equal(await p.locator('#fileName').innerText(),'halves.bin');ok('64 KB: stray bytes are let through, two calibrations are not')
   assert.deepEqual(errors,[])
  }finally{await b.close();srv.kill()}
  process.exit(0)

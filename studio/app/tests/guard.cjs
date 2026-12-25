@@ -3,7 +3,8 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
 ;(async()=>{
  const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[],ok=t=>console.log('PASS',t);p.on('pageerror',e=>errors.push(e.message))
  const cell=(r,c)=>p.locator(`#grid td[data-r="${r}"][data-c="${c}"]`),wait=t=>p.waitForTimeout(t),n=async()=>await p.locator('#risk').isVisible()?+(await p.locator('#risk').textContent()).replace(/\D/g,''):0,stop=()=>p.evaluate(()=>risk.classList.contains('stop')&&!risk.hidden)
- const set=async(id,r,c,v,r2=r,c2=c)=>{await p.evaluate(id=>pick(maps.find(m=>m.id===id)),id);await cell(r,c).click();if(r2!==r||c2!==c)await cell(r2,c2).click({modifiers:['Shift']});await p.fill('#setValue',v);await p.press('#setValue','Enter');await wait(500)},undo=async()=>{await p.click('#undo');await wait(500)}
+ const done=()=>p.evaluate(()=>chain.then(()=>1)) // the edit is over when the program says so, not after half a second
+ const set=async(id,r,c,v,r2=r,c2=c)=>{await p.evaluate(id=>pick(maps.find(m=>m.id===id)),id);await cell(r,c).click();if(r2!==r||c2!==c)await cell(r2,c2).click({modifiers:['Shift']});await p.fill('#setValue',v);await p.press('#setValue','Enter');await done()},undo=async()=>{await p.click('#undo');await done()}
  try{
   await p.goto(url);await p.waitForSelector('#grid td');assert.equal(await n(),0)
   await set(58,5,8,'2+');assert.equal(await n(),0);await set(58,5,8,'2+');assert.equal(await n(),1);assert.equal(await stop(),false);ok('spark: +2° is quiet, +4° under load is named');await undo();await undo()
@@ -17,6 +18,10 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
   // every supported ECU: stock is quiet, a dangerous spark map is not
   for(const id of['400','403','413','413_0800','413m3','404','404ews','484','ms40_0']){await p.setInputFiles('#openFile',path.join(__dirname,`../../../firmware/blocks/${id}.bin`));await p.waitForFunction(id=>document.body.dataset.block===id,id);await wait(200);assert.equal(await n(),0,id);if(id.startsWith('ms40'))continue
    const m=await p.evaluate(()=>{const m=maps.find(m=>/^Угол зажигания: обычная езда/.test(m.title));pick(m);return m.id});await p.focus('#gridWrap');await p.keyboard.press('Control+a');await p.fill('#setValue','9+');await p.press('#setValue','Enter');await p.waitForFunction(()=>!risk.hidden);assert.equal(await stop(),true,id+' '+m);await p.click('#undo');await p.waitForFunction(()=>risk.hidden)}ok('the same check on 400, 403, 413, 506, 404 and 484; MS40 has no units yet, so no check')
+  // a MAF curve that falls as the volts rise is named even when it comes with the opened file
+  const fs=require('fs'),dip=fs.readFileSync(path.join(__dirname,'../../../firmware/blocks/403.bin')),at=0x6bfc+2*160;for(let i=160;i<176;i++)dip.writeUInt16LE(Math.round(dip.readUInt16LE(0x6bfc+2*i)*.85),0x6bfc+2*i)
+  await p.setInputFiles('#openFile',{name:'dip.bin',mimeType:'application/octet-stream',buffer:dip});await p.waitForFunction(()=>document.body.dataset.block==='403'&&document.getElementById('fileName').textContent==='dip.bin');assert.equal(await n(),1);assert.equal(await stop(),false)
+  await p.click('#risk');assert((await p.locator('#riskList').textContent()).includes('идёт вниз'));await p.locator('#riskList .link').first().click();assert.equal(await p.locator('#grid td.sel.risk1').count(),1);ok('a falling MAF curve in the opened file is named')
   assert.deepEqual(errors,[])
  }finally{await b.close();srv.kill()}
  process.exit(0)

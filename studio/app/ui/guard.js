@@ -22,6 +22,10 @@ function check(){
       found.push({m,i:worst.i,stop:worst.stop,text:spark?`Искра раньше на ${f1(k).slice(1)}° против открытого файла.${more} Слишком ранняя искра под нагрузкой вызывает детонацию, она разрушает поршни.`:limit?`Отсечка выше на ${k.toFixed(0)} об/мин. На таких оборотах растёт нагрузка на шатуны и клапаны.`:`Топлива меньше на ${pc(1+k)}${wot?' на полном газу':' под большой нагрузкой'}.${more} Бедная смесь под нагрузкой перегревает поршни и клапаны. Если стоят более производительные форсунки, лучше менять одно число «Константа форсунок», а не карту.`})}
     if(jump){if(!byCell.has(m.id+':'+jump.i))byCell.set(m.id+':'+jump.i,1);found.push({m,i:jump.i,stop:false,text:`Одна ячейка резко отличается от соседей: ${show(m,rd(cal,m,jump.i),jump.i)}. Похоже на опечатку.`})}
   }
+  // More volts always mean more air. A step down is a mistake whoever made it, so the opened file is not taken on trust here.
+  const c=maps.find(m=>m.title==='Характеристика ДМРВ');if(c){const drop=[];for(let i=1;i<cells(c);i++)if(rd(cal,c,i)<rd(cal,c,i-1))drop.push(i)
+    if(drop.length){const w=drop.reduce((a,i)=>rd(cal,c,i)/rd(cal,c,i-1)<rd(cal,c,a)/rd(cal,c,a-1)?i:a);for(const i of drop)byCell.set(c.id+':'+i,1)
+      found.push({m:c,i:w,stop:false,text:`Кривая датчика местами идёт вниз: напряжение растёт, а воздуха становится меньше. Мест: ${drop.length}, самое заметное ${show(c,rd(cal,c,w-1),w-1)} → ${show(c,rd(cal,c,w),w)}. На таком месте смесь скачет, участок надо сгладить.`})}}
   found.sort((a,b)=>b.stop-a.stop)
   const bad=found.filter(x=>x.stop).map(x=>x.m.id).join();if(bad&&bad!==stops&&stops!==null)toast('Осторожно. '+found[0].m.title+': '+found[0].text);stops=bad
   $('risk').hidden=!found.length;$('risk').textContent='⚠ '+found.length;$('risk').classList.toggle('stop',!!bad);$('risk').title='Что может навредить мотору';paint()

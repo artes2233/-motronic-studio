@@ -322,15 +322,16 @@ $('drive').onclick=act(async()=>apply(await api('control',{what:'drive',value:st
 const BREAK={maf:'ДМРВ',tps:'Датчик дросселя',ect:'Датчик температуры двигателя',iat:'Датчик температуры воздуха',lambda:'Лямбда-зонд',cam:'Датчик распредвала',injector:'Форсунка одного цилиндра',crank:'Датчик коленвала (двигатель заглохнет)'}
 const bench=(what,value)=>api('bench',{what,value}).then(apply)
 $('breaks').replaceChildren(...Object.entries(BREAK).map(([k,t])=>{const i=el('input',{type:'checkbox',id:'brk-'+k});i.onchange=act(()=>bench(k,i.checked?1:0));return el('label',{},i,t)}))
+$('litres').onchange=act(()=>bench('litres',+$('litres').value))
 $('lambda').onchange=act(()=>bench('lambda',$('lambda').checked?0:1))
 let sliding=0
 for(const[id,what]of[['injectors','injectors'],['maf','maf-scale'],['shape','maf-shape']]){$(id).oninput=()=>{sliding=Date.now();$(id+'Out').textContent=$(id).value+'%'};$(id).onchange=act(async()=>{await bench(what,+$(id).value/100);sliding=0})}
-$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);await bench('lambda',0);apply(await api('bench/sensor',{name:'',curve:null}))})
+$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);await bench('lambda',0);await bench('litres',0);apply(await api('bench/sensor',{name:'',curve:null}))})
 function hardware(b){
   for(const k in BREAK)$('brk-'+k).checked=b.broken.includes(k)
   const off=b.broken.includes('lambda');$('lambda').checked=!off
   if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['maf',b.maf],['shape',b.shape]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
-  const n=[b.sensor&&'ДМРВ: '+b.sensor.replace(/,.*/,''),b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
+  if(document.activeElement!==$('litres'))$('litres').value=String(b.litres);const n=[b.litres&&`мотор ${String(b.litres).replace('.',',')} л`,b.sensor&&'ДМРВ: '+b.sensor.replace(/,.*/,''),b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
 }
 
 // ---- AutoTune

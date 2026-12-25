@@ -38,10 +38,10 @@ public sealed class Session : IDisposable
             return new
             {
                 seq = _seq, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
-                bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, sensor = _sensorName, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
+                bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, sensor = _sensorName, litres = _litres, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
-                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? _fw.Engine().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, carBauds = _fw.Block.CarBauds } }
+                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, carBauds = _fw.Block.CarBauds } }
             };
     }
 
@@ -136,6 +136,9 @@ public sealed class Session : IDisposable
     }
 
     private void Idle() { StopLog(); _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
+    /// <summary>The engine on the bench: chosen by hand, or guessed by the injector constant of the opened file. Files for the 2.5 made from a 2.0 calibration need the first.</summary>
+    private double _litres;
+    private (double Litres, double Injectors) Motor() => _litres > 0 ? (_litres, 1) : _fw.Engine();
     /// <summary>The MAF that is bolted on. Default: the one the opened file is made for, so an edited table shows its effect at once.</summary>
     private int[]? _sensor; private string _sensorName = "";
     private void FitSensor(VirtualEcu e)
@@ -164,7 +167,7 @@ public sealed class Session : IDisposable
             if (e.Length > 0) Apply(e, () => _fw.Commit(e)); return Cal();
         }
     }
-    private void Fit(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_HARDWARE {_injectors * _fw.Engine().Injectors:F4} {_maf:F3} {_shape:F3} {_fw.Engine().Litres:F1}"));
+    private void Fit(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_HARDWARE {_injectors * Motor().Injectors:F4} {_maf:F3} {_shape:F3} {Motor().Litres:F1}"));
 
     /// <summary>Engine time spent while the wire was busy with a write also belongs to the log.</summary>
     private void Lived(Frame f) { if (_ecu == null) return; _last = f; _seq++; if (_recording && _log.Count < MaxLog) _log.Add(f); }
@@ -243,6 +246,11 @@ public sealed class Session : IDisposable
                 if (!(value is >= .5 and <= 2)) throw new InvalidOperationException("Допустимо от 50 до 200% от штатного.");
                 if (what == "injectors") _injectors = value; else _maf = value;
                 if (_ecu != null) Fit(_ecu);
+            }
+            else if (what == "litres")
+            {
+                if (value is not (0 or 2.0 or 2.5)) throw new InvalidOperationException("Объём: 2,0 или 2,5.");
+                _litres = value; if (_ecu != null) Fit(_ecu);
             }
             else if (what == "maf-shape")
             {

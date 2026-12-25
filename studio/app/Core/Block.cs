@@ -72,6 +72,14 @@ public sealed class Block
         return new FrameProto(p.GetProperty("tele").GetString()!, V("ptr"), V("last"), V("start"), V("end"), V("mode"), c);
     }
 
+    /// <summary>The halves differ only between the stored checksum and the end of its page: nothing there is a table or a constant.</summary>
+    private static bool Leftovers(Block k, byte[] lo, byte[] hi)
+    {
+        int from = k.Sums.Max(s => Math.Max(s.B, s.At + 2)), to = 0x79A0;
+        for (int i = 0; i < lo.Length; i++) if (lo[i] != hi[i] && (i < from || i >= to)) return false;
+        return true;
+    }
+
     private bool Known(byte[] f) => f.Length == Size && _sign.All(s => f.AsSpan(s.At, s.Bytes.Length).SequenceEqual(s.Bytes));
 
     /// <summary>Recognise the program and refuse a file whose tables are not where the catalogue expects them.</summary>
@@ -82,7 +90,8 @@ public sealed class Block
         {
             var lo = file[..32768]; var hi = file[32768..];
             // 27C512 with a 32 KB program: the ECU sees one half. Both halves equal, or the unused half is blank.
-            bool same = lo.AsSpan().SequenceEqual(hi);
+            // Leftovers past the last byte any checksum covers (a tuner's stray bytes there) are not a second firmware.
+            bool same = lo.AsSpan().SequenceEqual(hi) || All.FirstOrDefault(x => x.Known(lo) && x.Known(hi)) is { Sums.Length: > 0 } k && Leftovers(k, lo, hi);
             var half = same || hi.All(v => v == 0xFF) ? lo : lo.All(v => v == 0xFF) ? hi : null;
             if (half == null && All.Any(x => x.Known(lo) || x.Known(hi)))
                 throw new InvalidOperationException("В файле 64 КБ две разные прошивки. Откройте нужную половину отдельным файлом 32 КБ.");
