@@ -125,11 +125,11 @@ public sealed class CarEcu : IDisposable
             for (int tries = 1; ; tries++)
             {
                 try { k.Enter(Wait); break; }
-                catch (IOException) when (!_stop && (once || tries < 3)) { Until(1.5); } // the ECU forgets a failed greeting only after a silence
+                catch (IOException) when (!_stop && (once || tries < 4)) { Until(1.5); } // the ECU forgets a failed greeting only after a silence
                 catch (IOException e)
                 {
                     throw new IOException(k.Heard ? "ЭБУ отзывается, но связь срывается. Проверьте массу и контакты, закройте другие программы и попробуйте ещё раз. " + e.Message
-                        : "ЭБУ не проснулся. Проверьте: зажигание включено, обороты ниже 2000, у адаптера подключены линии K и L, питание 12 В и масса.");
+                        : "ЭБУ не проснулся. Проверьте: зажигание включено, обороты ниже 2000, у адаптера есть линия L (контакт 15 в штекере OBD, 15 в круглом разъёме BMW), питание 12 В и масса. Оба способа включить линию L программа уже попробовала.");
                 }
             }
             if (!once) _onlineAt = _clock.Elapsed.TotalSeconds;

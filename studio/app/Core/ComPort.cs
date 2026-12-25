@@ -12,8 +12,9 @@ public interface IWire : IDisposable
     byte[] Take();
     /// <summary>As Take, but sleeps until a byte comes, at most this long.</summary>
     byte[] Wait(int ms);
-    /// <summary>Holds the line low: the slow address that wakes the factory diagnostics is made of these.</summary>
-    void Break(bool low);
+    /// <summary>Holds the line low: the slow address that wakes the factory diagnostics is made of these. The cables called VAG-COM differ in the L line: in some it goes with the data,
+    /// in some it has its own signal, RTS. With <paramref name="rts"/> RTS follows the data, asserted = low; without it RTS stays on, for adapters that take power from it.</summary>
+    void Break(bool low, bool rts);
 }
 
 /// <summary>The adapter itself is gone. Not worth retrying, unlike a silent ECU.</summary>
@@ -99,7 +100,7 @@ public static class ComPort
         private void Patience(int ms) { var t = new Timeouts { ReadInterval = uint.MaxValue, ReadMultiplier = ms > 0 ? uint.MaxValue : 0, ReadConstant = (uint)ms, WriteConstant = 2000 }; Check(SetCommTimeouts(_h, ref t)); _wait = ms; }
         public byte[] Take() => Wait(0);
         public byte[] Wait(int ms) { if (ms != _wait) Patience(ms); Check(ReadFile(_h, _buf, _buf.Length, out int n, 0)); return n == 0 ? Array.Empty<byte>() : _buf[..n]; }
-        public void Break(bool low) => Check(EscapeCommFunction(_h, low ? 8u : 9u));
+        public void Break(bool low, bool rts) { Check(EscapeCommFunction(_h, low ? 8u : 9u)); Check(EscapeCommFunction(_h, low || !rts ? 3u : 4u)); } // SETBREAK, CLRBREAK; SETRTS, CLRRTS
         public void Dispose() => _h.Dispose();
 
         [StructLayout(LayoutKind.Sequential)] private struct Dcb { public uint Length, BaudRate, Flags; public ushort Reserved, XonLim, XoffLim; public byte ByteSize, Parity, StopBits, XonChar, XoffChar, ErrorChar, EofChar, EvtChar; public ushort Reserved1; }
@@ -122,7 +123,7 @@ public static class ComPort
         public void Send(byte[] data) { if (write(_fd, data, data.Length) != data.Length) throw new PortLostException("Порт не принял данные."); }
         public byte[] Take() { nint n = read(_fd, _buf, _buf.Length); return n > 0 ? _buf[..(int)n] : Array.Empty<byte>(); }
         public byte[] Wait(int ms) { var p = new Poll { Fd = _fd, Events = 1 }; if (ms > 0) poll(ref p, 1, ms); return Take(); }
-        public void Break(bool low) { if (Environment.GetEnvironmentVariable("MOTRONIC_BREAK") is { Length: > 0 } f) File.AppendAllText(f, low ? "0" : "1"); } // a pseudo-terminal has no line level: the bench gets it by the side
+        public void Break(bool low, bool rts) { if (Environment.GetEnvironmentVariable("MOTRONIC_BREAK") is { Length: > 0 } f && Environment.GetEnvironmentVariable("MOTRONIC_LINE") switch { "rts" => rts, "powered" => !rts, _ => true }) File.AppendAllText(f, low ? "0" : "1"); } // a pseudo-terminal has no line level: the bench gets it by the side
         public void Dispose() => close(_fd);
         [StructLayout(LayoutKind.Sequential)] private struct Poll { public int Fd; public short Events, Got; }
         [DllImport("libc")] private static extern int poll(ref Poll p, nuint n, int ms);

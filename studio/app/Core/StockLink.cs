@@ -12,7 +12,7 @@ public sealed class StockLink : ILiveLink
 {
     /// <summary>9375 baud, 8E1 in the 7951: 11 bits to a byte.</summary>
     public const int LineBaud = 9600;
-    private readonly IWire _wire;
+    private readonly IWire _wire; private bool _rts = true;
     private readonly Action<byte[]> _approve; // sees every block before its first byte leaves
     private readonly Func<bool> _stop;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -112,14 +112,14 @@ public sealed class StockLink : ILiveLink
     public void Enter(Func<(double, byte[])> wait)
     {
         _awake = false; Heard = false; _rx.Clear(); _echo = false;
-        _wire.Break(false); Until(Now + .35); // a quiet line first
+        _wire.Break(false, _rts); Until(Now + .35); // a quiet line first
         double t = Now; int word = 0x10 << 1 | 1 << 9; // start bit, eight bits from the lowest, stop bit
-        try { for (int i = 0; i < 9; i++) { _wire.Break((word >> i & 1) == 0); Until(t + .2 * (i + 1)); } } finally { _wire.Break(false); }
+        try { for (int i = 0; i < 9; i++) { _wire.Break((word >> i & 1) == 0, _rts); Until(t + .2 * (i + 1)); } } finally { _wire.Break(false, _rts); }
         // The adapter hears its own slow bits as rubbish, and the ECU may still be repeating the greeting of a failed try: all that goes.
         // The new greeting comes after the stop bit and starts with 55.
         Until(t + 1.85); _wire.Take(); _rx.Clear();
         int b; double end = Now + 2; do b = Get(end - Now); while (b >= 0 && b != 0x55);
-        if (b < 0) throw new IOException("ЭБУ не проснулся.");
+        if (b < 0) { _rts = !_rts; throw new IOException("ЭБУ не проснулся."); } // the next try with the other way to the L line; the one that worked stays
         Heard = true; if (Get(.4) < 0 || (b = Get(.4)) < 0) throw Gone("приветствие не закончено");
         byte no = (byte)~b; Until(Now + .03); _wire.Send(new[] { no });
         int first = Get(1.2); if (first < 0) throw Gone("ЭБУ не назвал себя");
