@@ -27,12 +27,12 @@ struct Any { void* p; template <class T> operator T*() const { return static_cas
 
 /// Where the two programs keep the same things.
 struct Cells {
-    unsigned romFrom, ramTo, calFrom, calTo, spark, total, dead, idle, flags;
+    unsigned romFrom, ramTo, calFrom, calTo, spark, total, dead, idle, flags, burn;
     double mgPerLoad; bool vanos;
     vector<array<unsigned, 3>> copies; // Zero Cal keeps a working copy of the maps in RAM: from, to, RAM address
 };
-static const Cells Ms400{0x2000, 0x1FFF, 0xDDD0, 0xF3A0, 0x2D3, 0x2B8, 0x380, 0x30A, 0xB4, 5.4257, false, {{0xDDFE, 0xECC4, 0x0E00}, {0xF29E, 0xF39E, 0x1CC6}}};
-static const Cells Ms401{0x1C00, 0x1BFF, 0xCDA2, 0xE2DE, 0x2D9, 0x2BA, 0x388, 0x312, 0xB6, 2.71285, true, {{0xCDD8, 0xDBB8, 0x0E00}}};
+static const Cells Ms400{0x2000, 0x1FFF, 0xDDD0, 0xF3A0, 0x2D3, 0x2B8, 0x380, 0x30A, 0xB4, 0x6FF, 5.4257, false, {{0xDDFE, 0xECC4, 0x0E00}, {0xF29E, 0xF39E, 0x1CC6}}};
+static const Cells Ms401{0x1C00, 0x1BFF, 0xCDA2, 0xE2DE, 0x2D9, 0x2BA, 0x388, 0x312, 0xB6, 0x722, 2.71285, true, {{0xCDD8, 0xDBB8, 0x0E00}}};
 
 struct Owner {
     unique_ptr<E, void (*)(E*)> holder{emu_new(), emu_free};
@@ -103,6 +103,7 @@ struct Owner {
         double kgh = plant.airGs * 3.6 * plant.mafScale * (1.0 + plant.mafShape * (2.0 * sqrt(clamp_d(plant.airGs / 140.0, 0.0, 1.0)) - 1.0));
         unsigned flow = plant.noMaf ? 0 : static_cast<unsigned>(clamp_d(kgh * 4.0 + 0.5, 0, 65535));
         for (unsigned a : {0x1A8u, 0x1ABu}) { m[a] = 1; put(a + 1, flow); }
+        for (unsigned i = 0; i < 6; ++i) m[0x13F + i] = static_cast<u8>(min(250, m[at.burn] ? m[at.burn] + 60 : 100)); // how long each spark burnt: in the middle of what the program expects. Zero = no spark, and MS40.1 then drops the lambda control
         for (unsigned i = 0; i < 6; ++i) m[0x139 + i] = static_cast<u8>(clamp_d(12.0 + rpm / 150.0, 0, 90)); // the hum of the knock sensors, never a knock: silence means a broken sensor and 18 degrees less spark
         if (at.vanos) { // the camshaft edge: 4 teeth after the learned mark, VANOS brings it 66/16 of a tooth (24.75 degrees) earlier
             double v = 64.0 + 66.0 * plant.camAdvance; int whole = static_cast<int>(ceil(v / 16.0)); unsigned us = static_cast<unsigned>((whole - v / 16.0) * tooth);

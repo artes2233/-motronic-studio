@@ -6,6 +6,7 @@ Addresses, sizes and axes come from the owner's map lists (docs/blocks) and are 
   vm    - the owner changed the table on the virtual ECU of this very block and saw the matching effect;
   sister- published names of M3.3.1 (github.com/NomecOne/BMW-DME-M3.3.1) or of an XDF for this block;
   twin  - the same table of 7951: the lists run in the same order, with the same axes and often the same numbers;
+  xdf   - a title from a TunerPro definition of this block that somebody else wrote, not tried;
   code  - read in the program of this block (what the number is used for), not tried on the bench;
   none  - purpose unknown: shown as "Таблица" with its axes, never guessed.
 """
@@ -186,12 +187,13 @@ def LATE(timer, coolant): return [
     (coolant, 8, 'Полный газ: с какой температуры мотора', FUEL, 0, S(.75, '°C', 0, -48), 'На более холодном моторе карты полного газа не работают.')]
 # Which cell of the ECU feeds an axis was read in the program (docs/blocks/axes_ms40.json): the byte loaded just before the search along that axis.
 # Units: load 1/256 word = 5.4257 mg of air a stroke on MS40.0 and half of it on MS40.1 (the program divides the flow, 0.25 kg/h, by the speed);
-# injection 4 us (every cell of the start tables is then a whole half millisecond); spark 0.375 degrees from -23.6 as published for the later MS41, not measured here.
+# injection 4 us (every cell of the start tables is then a whole half millisecond); spark 0.375 degrees from -23.6 and the flow 0.25 kg/h (cell 0296) are the figures of
+# BMW's own diagnostic description of MS40.1 (EDIABAS, 1996); it also ties the knock averages 0276.. to cylinders 1, 5, 3, 6, 2, 4.
 def names40(v):
     late = v == '1'; L = S(2.71285 if late else 5.4257, 'мг', 0); T = lambda q: S(.004, 'мс', q); A = S(.375, '°', 1, -23.625); D = S(.375, '°', 1, -48)
     I4 = 'Таких таблиц четыре, ЭБУ выбирает по двум своим входам (похоже, кондиционер и АКПП).'
     FU = 'Без задержки форсунки. Одна единица ЭБУ = 4 мкс: вывод из круглых чисел пусковых таблиц.'
-    AN = ' Градусы по шкале следующего блока MS41, на этом не измерены.'
+    AN = ' Градусы по шкале диагностики BMW для MS40.1.'
     t = {} # address: title, group, main, proof, scale, note
     def put(a1, a0, *x):
         a = a1 if late else a0
@@ -220,8 +222,18 @@ def names40(v):
     put(0xD086, 0xE0E4, 'Число по напряжению для процессора зажигания', IGN, 0, 'code', None, 'Зависит только от напряжения сети и уходит в процессор зажигания. Похоже на время накопления катушек.')
     put(0xD704, 0, 'VANOS: включать выше этой нагрузки, холодный мотор', VAN, 0, 'code', L, 'Наибольшее число = никогда. На полном газу вместо неё границы по оборотам.')
     put(0xD70E, 0, 'VANOS: включать выше этой нагрузки, прогретый мотор', VAN, 1, 'vm', L, 'Наибольшее число = никогда. На полном газу вместо неё границы по оборотам.')
+    put(0xCFF4, 0xE01E, 'Контроль искры: наименьшая длительность горения', IGN, 0, 'code', None, 'Искра короче этого числа считается ошибкой зажигания. При такой ошибке ЭБУ перестаёт слушать лямбда-зонд.')
+    KN = 'Порог = средний шум этого цилиндра × число. Выше порога ЭБУ убирает угол у этого цилиндра. Меньше число = чувствительнее.'
+    WI = 'Название из описания для TunerPro, на стенде не проверено. К какому цилиндру относится, неизвестно.'
+    for k, cyl in enumerate((1, 5, 3, 6, 2, 4)): put(0xDDBC + 0x34*k, 0xED94 + 0x44*k, f'Детонация: порог, цилиндр {cyl}', KNOCK, 0, 'vm', S(1/32, '×', 2), KN)
+    for k in range(6):
+        put(0xDEF4 + 0x34*k, 0xEF3E + 0x44*k, f'Детонация: начало окна, {k+1} из 6', KNOCK, 0, 'xdf', None, WI)
+        put(0xE02C + 0x34*k, 0xF0D6 + 0x44*k, f'Детонация: конец окна, {k+1} из 6', KNOCK, 0, 'xdf', None, WI)
     c = [(0xCE9D if late else 0xDEBA, 'Отсечка по оборотам', FUEL, 1, S(32, 'об/мин'), 'Выше ЭБУ отключает цилиндры по одному.'),
          (0xCEE1 if late else 0xDEF6, 'Константа форсунок', FUEL, 1, S(1/256, '×', 3, .5), 'Общий множитель впрыска. 1,000 = заводские форсунки, наибольшее 1,496. ЭБУ читает её при включении зажигания: на ходу не меняется.')]
+    LB = 'Ниже этих оборотов ЭБУ не поправляет смесь по лямбда-зонду. '
+    c += [(0xCE80 if late else 0xDEA1, 'Лямбда-регулирование: с каких оборотов', FUEL, 0, S(32, 'об/мин'), LB + ('8000 = никогда, так стоит в этом файле. Чтобы зонд заработал, поставьте 416, как в MS40.0, и смените вариант зонда на 3.' if late else ''))]
+    if late: c += [(0xCDA6, 'Вариант зонда: 7 = без зонда, 3 = с зондом', FUEL, 0, None, 'Со значением 7 ЭБУ зонд не опрашивает. Кроме этого байта нужен порог оборотов лямбда-регулирования. Проверено на стенде: с обеими правками смесь держится у 14,7.')]
     if late: c += [(0xCEAA, 'VANOS на полном газу: включать с оборотов', VAN, 0, S(32, 'об/мин'), ''), (0xCEA4, 'VANOS на полном газу: выключать с оборотов', VAN, 0, S(32, 'об/мин'), '')]
     return t, c
 def ms40(name, rpm):
