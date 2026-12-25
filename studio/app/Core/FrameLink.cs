@@ -24,7 +24,7 @@ public interface ILiveLink
 public sealed class FrameLink : ILiveLink
 {
     /// <summary>
-    /// The live picture: registers AE..CD and CE..ED, exact speed, air flow; MS40 has telemetry instead. ui/activity.js uses the same list.
+    /// The live picture: registers AE..CD and CE..ED, exact speed, air flow; MS40 has telemetry and its flags B0..CF. ui/activity.js uses the same list.
     /// Telemetry (06) is not used on the Bosch programs: in the owner's first 18750 and 31250 images of 413 its list sits at an odd address and the answer is rubbish.
     /// </summary>
     private readonly byte[][] _ask;
@@ -50,8 +50,8 @@ public sealed class FrameLink : ILiveLink
     {
         _block = block; Baud = baud; _send = send; _byteTime = 10.0 / baud;
         bool ms = block.Proto!.Tele == "ms40";
-        _ask = ms ? new[] { new byte[] { 6 } } : new[] { new byte[] { 2, 0xAE, 0, 32 }, new byte[] { 2, 0xCE, 0, 32 }, new byte[] { 2, 0xCC, 0x14, 2 }, new byte[] { 2, 0x8A, 0, 2 } };
-        _len = ms ? new[] { 24 } : new[] { 32, 32, 2, 2 }; _order = ms ? new[] { 0 } : new[] { 0, 1, 2, 0, 1, 3 };
+        _ask = ms ? new[] { new byte[] { 6 }, new byte[] { 2, 0xB0, 0, 32 } } : new[] { new byte[] { 2, 0xAE, 0, 32 }, new byte[] { 2, 0xCE, 0, 32 }, new byte[] { 2, 0xCC, 0x14, 2 }, new byte[] { 2, 0x8A, 0, 2 } };
+        _len = ms ? new[] { 24, 32 } : new[] { 32, 32, 2, 2 }; _order = ms ? new[] { 0, 0, 1 } : new[] { 0, 1, 2, 0, 1, 3 };
         _data = _len.Select(n => new byte[n]).ToArray(); _at = _len.Select(_ => double.NegativeInfinity).ToArray();
     }
 

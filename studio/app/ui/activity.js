@@ -1,8 +1,8 @@
 // Which tables the code (7951, 403, 400) is using right now, decided only from RAM that a Zero Cal client can read over the K-line.
 // Every rule is a branch of the factory code. tests/activity.cjs compares them with the tables the running firmware really reads.
 const TRACK_BLOCKS=[[0xB6,32],[0x9E,17],[0x4006,2],[0x448F,13],[0x4640,3],[0x465A,2],[0x8C,2],[0x44DE,14],[0x4114,2]]
-// 413, 404, 484, 506: registers AE..ED, speed, air flow. MS40: telemetry only, kept at 0x10000.
-const TRACK_FRAME=[[0xAE,32],[0xCE,32],[0x14CC,2],[0x8A,2]],TRACK_MS40=[[0x10000,24]]
+// 413, 404, 484, 506: registers AE..ED, speed, air flow. MS40: telemetry, kept at 0x10000, and its flags B0..CF.
+const TRACK_FRAME=[[0xAE,32],[0xCE,32],[0x14CC,2],[0x8A,2]],TRACK_MS40=[[0x10000,24],[0xB0,32]]
 const trackMaker=blocks=>{const at=new Map;let o=0;for(const[a,n]of blocks)for(let i=0;i<n;i++)at.set(a+i,o++);return{size:o,
   reader:hex=>a=>{const i=at.get(a);if(i===undefined)return null;const t=hex.slice(i*2,i*2+2);return/^[0-9a-f]{2}$/i.test(t)?parseInt(t,16):null}}}
 const trackRam=trackMaker(TRACK_BLOCKS),trackFrame=trackMaker(TRACK_FRAME),trackMs40=trackMaker(TRACK_MS40)
@@ -60,6 +60,17 @@ function frameRules(tele,shift){ // table id -> condition
   }
   R[1000]=()=>true;return R
 }
+/** Siemens. Flags of B8 (B6 on MS40.0): 7 cranking, 2 full throttle, 3 idle regulation, 0 not turning; C9.2 the camshaft is early. */
+function siemensRules(late){
+  const R={},put=(ids,c)=>ids.forEach(i=>R[i]=c)
+  if(late){put([203],s=>s.wot);put([202,211,212],s=>!s.start);put([204],s=>!s.start&&s.vanos);put([205],s=>!s.start&&!s.vanos);put([403,405],s=>s.start);put([105,107,109,501],()=>true)}
+  else{put([204],s=>s.wot);put([203,205,211],s=>!s.start);put([403,405],s=>s.start);put([103,104,106,505],()=>true)}
+  return R
+}
+function activeSiemens(ram,rules,late){
+  const b=ram(late?0xB8:0xB6),c=ram(0xC9);if(b===null||c===null)return null
+  const s={start:b>>7&1,wot:b>>2&1,idle:b>>3&1,vanos:c>>2&1};return new Set(Object.keys(rules).map(Number).filter(i=>rules[i](s)))
+}
 function activeFrame(ram,rules){
   const a=ram(0xB6),b=ram(0xB7),e=ram(0xE2),c=ram(0xC7);if(a===null||b===null||c===null||e===null)return null
   const s={wot:a&1,idle:a>>1&1,start:a>>2&1,over:a>>3&1,coast:c>>1&1,side:a>>1&1||b>>3&1,vanos:(e>>2&1)===(e>>3&1)}
@@ -67,4 +78,4 @@ function activeFrame(ram,rules){
 }
 // Not decidable from RAM: 86 depends on a value that exists only inside one calculation; 5, 6, 67, 68 are read once at power-up.
 const NOT_TRACKED={86:'По данным K-Line не видно, работает ли эта карта сейчас.',5:'Читается один раз при включении зажигания.',6:'Читается один раз при включении зажигания.',67:'Читается один раз при первом обороте стартера.',68:'Читается один раз при включении зажигания.',7:'Работает только с потенциометром CO, в штатной настройке не используется.'}
-if(typeof module!=='undefined')module.exports={frameRules,activeFrame,trackFrame,TRACK_FRAME,activeMaps,trackRam,TRACK_BLOCKS,NOT_TRACKED}
+if(typeof module!=='undefined')module.exports={siemensRules,activeSiemens,trackMs40,frameRules,activeFrame,trackFrame,TRACK_FRAME,activeMaps,trackRam,TRACK_BLOCKS,NOT_TRACKED}

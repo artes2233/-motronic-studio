@@ -1,4 +1,4 @@
-// The bench engine and its sensors. Shared by the program for M3.1 and the one for the 413 (frame413.inc).
+// The bench engine and its sensors. Shared by the programs for M3.1, for the 64 KB Bosch blocks (frame196.inc) and for Siemens MS40 (ms40.inc).
 static double clamp_d(double v, double lo, double hi) {
     return max(lo, min(hi, v));
 }
@@ -46,9 +46,13 @@ struct M50B25CoupledPlant {
     // Fuel word 1.016 x load on the stock 7951 at warm part load := lambda 1.
     static constexpr double FuelGPerWord = AirGPerLoadCount / Stoich / 1.016;
     /// What makes one engine another. The defaults are the M50.
-    struct Build { double cylinders = 6, airPerCylinder = 0.49, inertia = 0.22, friction = 17.0, frictionPerRpm = 0.0036, pumping = 14.0, starterNm = 65.0, breathing = 1.0, injectors = 1.0, sparkLater = 0.0, sparkZero = 78.0, maxNm = 320.0, topRpm = 6800.0;
+    struct Build { double cylinders = 6, airPerCylinder = 0.49, inertia = 0.22, friction = 17.0, frictionPerRpm = 0.0036, pumping = 14.0, starterNm = 65.0, breathing = 1.0, injectors = 1.0, sparkLater = 0.0, sparkZero = 78.0, sparkStep = -0.75, maxNm = 320.0, topRpm = 6800.0, fillLow = 1.0, fillHigh = 1.0; // the last two: filling against the 2.5 litre curve below 4200 and above 5900 rpm
+        double wet = 1.0; // how much of the fuel a cold inlet keeps, against the M50 with M3.1
+        double thickOil = 0.0; // more friction for every degree below 80, Nm
+
         double manifold = 0.0; }; // its volume in engine displacements: the cylinders get the air later than the meter sees it, and the ECU smooths the load for that. 0 = at once, as the M50 was fitted
     double chargeGs = 0.0;     // air into the cylinders
+    double idleGs = -1.0, idleNow = 0.0; // air past a closed throttle when the ECU's own idle valve curve is known (MS40); negative = by the bench line below
     Build build;
     // Start-state frames carry small words (about 1300 at 82 C) and a separate mode bit. How the output
     // ASIC times them is unknown, so this gain is a bench ASSUMPTION giving a near-stoichiometric warm crank.
@@ -84,6 +88,7 @@ struct M50B25CoupledPlant {
     double displacement = 1.0; // relative to the 2.5 l engine
     double mafShape = 0.0;      // the same ratio grows by this much from small to full flow: a sensor with another curve
     bool noMaf = false, noTps = false, noEct = false, noIat = false, noLambda = false, noCam = false, noCrank = false;
+    double silent = 0.0;        // share of cylinders the ECU itself left without fuel (MS40 limits the speed cylinder by cylinder)
     unsigned deadInjectors = 0; // bit per command index 0..5
     vector<double> mafCurve;   // stock sensor transfer (256 points), captured once from the ROM
 
@@ -122,7 +127,8 @@ struct M50B25CoupledPlant {
     // The same engine with VANOS, fitted on this bench with the factory maps to BMW's two published points of the M50B25TU: 245 Nm at 4200 rpm and 141 kW at 5900.
     // Compression is 10.5 instead of 10, so it wants its spark later: 6 degrees, an assumption. The rest between the points is an illustration.
     vector<pair<double, double>> ownFilling; // another engine: rpm, filling
-    double filling(double rpmNow) const {
+    double filling(double rpmNow) const { return fillingOf(rpmNow) * (build.fillLow + (build.fillHigh - build.fillLow) * clamp_d((rpmNow - 4200.0) / 1700.0, 0.0, 1.0)); }
+    double fillingOf(double rpmNow) const {
         for (size_t i = 1; i < ownFilling.size(); ++i)
             if (auto [a, x] = ownFilling[i - 1]; rpmNow <= ownFilling[i].first) return x + (ownFilling[i].second - x) * (rpmNow - a) / (ownFilling[i].first - a);
         if (!ownFilling.empty()) return ownFilling.back().second;
@@ -172,7 +178,8 @@ struct M50B25CoupledPlant {
         camAdvance += ((vanosOpen ? 1.0 : 0.0) - camAdvance) * min(1.0, dt * 8.0);
         double ve = filling(rpm);
         double capacity = build.airPerCylinder * displacement * ve * strokesPerS;
-        double opening = build.breathing * (0.6 + 0.11 * iacPct + 420.0 * pow(tpsPct / 100.0, 1.7));
+        idleNow += (idleGs - idleNow) * min(1.0, dt * 8.0);
+        double opening = (idleGs >= 0.0 ? idleNow : build.breathing * (0.6 + 0.11 * iacPct)) + build.breathing * 420.0 * pow(tpsPct / 100.0, 1.7);
         double airflowTarget = capacity * opening / sqrt(capacity * capacity + opening * opening + 1e-9);
         airGs += (airflowTarget - airGs) * min(1.0, dt * 10.0);
         chargeGs += (airGs - chargeGs) * (build.manifold > 0.0 ? min(1.0, dt * rpm * ve / 120.0 / build.manifold) : 1.0);
@@ -184,16 +191,16 @@ struct M50B25CoupledPlant {
         else if (now.frames > 0) countsPerCylinder = 0.0;
         int dead = 0;
         for (int i = 0; i < 8; ++i) dead += deadInjectors >> i & 1;
-        double firing = 1.0 - dead / build.cylinders;
+        double firing = max(0.0, 1.0 - dead / build.cylinders - silent);
         bool injecting = countsPerCylinder > 0.0 && secondsSinceFuel < 0.30;
         fuelGs = injecting ? countsPerCylinder * FuelGPerWord * build.injectors * injectorScale * strokesPerS : 0.0;
 
         // Cold fuel does not all evaporate. Illustrative fraction, 1.0 for a warm engine.
         double cold = clamp_d(80.0 - ectC, 0.0, 110.0);
-        double vapCrank = exp(-cold / 46.0), vapRun = 1.0 - 0.0016 * cold;
+        double vapCrank = exp(-cold * build.wet / 46.0), vapRun = 1.0 - 0.0016 * cold * build.wet;
         // Cold intake walls hold fuel back for the first half-minute; the stock after-start maps expect it.
         runSeconds = rpm > 300.0 ? runSeconds + dt : 0.0;
-        vapRun -= 0.45 * pow(cold / 90.0, 3.0) * exp(-runSeconds / 25.0);
+        vapRun -= 0.45 * build.wet * pow(cold / 90.0, 3.0) * exp(-runSeconds / 25.0);
         double runShare = now.startMode() ? 0.15 * clamp_d((rpm - 350.0) / 450.0, 0.0, 1.0) : 1.0;
         double vapourGs = fuelGs * (vapCrank + (vapRun - vapCrank) * runShare);
         afr = vapourGs > 1e-4 ? chargeGs / vapourGs : 0.0;
@@ -201,7 +208,7 @@ struct M50B25CoupledPlant {
         lambdaAfr += (seen - lambdaAfr) * min(1.0, dt * (1.5 + rpm / 900.0));
 
         // Spark: ECU's own diagnostic angle byte.
-        ignDeg = build.sparkZero - 0.75 * now.angleRaw;
+        ignDeg = build.sparkZero + build.sparkStep * now.angleRaw;
         bool sparkUsable = ignDeg >= -25.0 && ignDeg <= 55.0;
         double miss = (ignDeg - best_spark(rpm, fill) + build.sparkLater) / 58.0;
         double sparkEff = sparkUsable ? clamp_d(1.0 - miss * miss, 0.0, 1.0) : 0.0;
@@ -214,7 +221,7 @@ struct M50B25CoupledPlant {
         double w = max(0.0, rpm * RadPerRpm);
         double burnedGs = w > 1.0 ? min(vapourGs, chargeGs / Stoich) : 0.0;
         double powerW = burnedGs * LhvJg * Eta * (1.0 - 0.30 * (1.0 - fill)) * sparkEff * mixEff * firing * (stalled ? 0.0 : 1.0);
-        double frictionNm = build.friction + build.frictionPerRpm * rpm;
+        double frictionNm = build.friction + build.frictionPerRpm * rpm + build.thickOil * cold;
         if (rpm < 1.0) frictionNm = min(frictionNm, starterNm); // static, cannot drive the shaft
         double pumpingNm = build.pumping * (1.0 - fill);
         // Water brake: cannot hold the shaft at idle, reaches the requested torque by 1500 rpm.

@@ -20,6 +20,9 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <stdint.h> // for the emulator of the Siemens box, which is C: before its namespace
+#include <stdlib.h>
+#include <string.h>
 
 using u8 = uint8_t;
 using u16 = uint16_t;
@@ -60,6 +63,7 @@ static string to_hex(const vector<u8>& v) {
 }
 
 #include "plant_m50.inc"
+#include "commands.inc"
 #define FRAME_V8 0
 #include "frame196.inc"
 #undef FRAME_V8
@@ -67,6 +71,8 @@ static string to_hex(const vector<u8>& v) {
 #define FRAME_V8 1
 #include "frame196.inc"
 #undef FRAME_V8
+#undef BIT
+#include "ms40.inc"
 
 // Test ground truth: which calibration tables the running firmware really reads (from ROM or from the Zero Cal RAM copy).
 struct MapReads {
@@ -742,7 +748,7 @@ int main(int argc, char** argv) {
     string rom_path = "7951.bin";
     string mask_path = "mask.bin";
     bool selftest = false;
-    bool v8 = false; // 404 and 484
+    bool v8 = false, ms40 = false; // 404 and 484
     unsigned meter = 0xD290; // the air meter curve of the 413; its relatives keep it a few bytes away
     for (int i = 1; i < argc; ++i) {
         string a = argv[i];
@@ -750,10 +756,11 @@ int main(int argc, char** argv) {
         else if (a == "--rom" && i + 1 < argc) rom_path = argv[++i];
         else if (a == "--mask" && i + 1 < argc) mask_path = argv[++i];
         else if (a == "--v8") v8 = true;
+        else if (a == "--ms40") ms40 = true;
         else if (a == "--meter" && i + 1 < argc) meter = static_cast<unsigned>(strtoul(argv[++i], nullptr, 16)) & 0xFFFE;
     }
 
-    if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 65536) return v8 ? f404::run(rom_path, meter, 0xC000, 0xEE00) : f413::run(rom_path, meter, 0xD000, 0xE800); // the 80C196KB programs
+    if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 65536) return ms40 ? f40::run(rom_path) : v8 ? f404::run(rom_path, meter, 0xC000, 0xEE00) : f413::run(rom_path, meter, 0xD000, 0xE800); // the 80C196KB programs
 
     CoupledOwner owner;
     owner.init(rom_path, mask_path);

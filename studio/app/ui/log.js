@@ -1,13 +1,13 @@
 'use strict';(()=>{
 // The log page: live, saved with the project, or a CSV file; a second log over the first; zoom, a selection with figures, and the log laid out on a map.
 // Rows: time, rpm, load, AFR, spark, throttle, coolant, torque, battery, mark.
-const LIVE='live',HEAD='Time_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V'
+const LIVE='live',HEAD='Time_s,RPM,Load_m[sg],AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V'
 let A={id:LIVE,name:'Сейчас',d:[]},B=null,shift=0,win=null,sel=null,cur=null,lay='time',on=new Set([0,1,2,3,4,5]),files=[],names=[],busy='',drag=null
 try{const l=JSON.parse(store.get('logCh','null'));if(Array.isArray(l)&&l.length)on=new Set(l.filter(i=>CH[i]))}catch{}
 const label=n=>{const m=n.match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/);return m?`${+m[3]}.${m[2]}, ${m[4]}:${m[5]}:${m[6]}`:n}
 /** A log written by this program. Anything else is refused with a reason. */
 function parse(text,name){
-  const l=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/),src=l[0]?.match(/^source=(.+)$/)?.[1];if(!src||!l[1]?.startsWith(HEAD))throw Error('Это не журнал Motronic Studio.')
+  const l=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/),src=l[0]?.match(/^source=(.+)$/)?.[1];if(!src||!RegExp('^'+HEAD).test(l[1]))throw Error('Это не журнал Motronic Studio.')
   const mark=l[1].split(',').indexOf('Mark'),d=l.slice(2).map(r=>{const c=r.split(','),x=c.slice(0,9).map(v=>v===''||!Number.isFinite(+v)?null:+v);if(x[3]!==null&&x[3]>=25)x[3]=null;x.push(mark>0&&c[mark]?+c[mark]:0);return x}).filter(r=>r[0]!==null)
   if(d.length<2)throw Error('В журнале нет записей.');const t0=d[0][0];for(const r of d)r[0]-=t0;return{name,d,text,car:src.startsWith('CAR'),block:src.replace(/^(CAR_ZERO_CAL_KLINE|CAR_FACTORY_KLINE|VIRTUAL_12MHZ)_/,'').replace(/ .*/,'')}}
 async function load(id){if(!id)return null;if(id===LIVE)return{id,name:'Сейчас',d:[]};const f=files.find(f=>f.id===id);if(f)return f;const r=await fetch('/api/logs/get?name='+encodeURIComponent(id),{headers:{'X-Key':KEY}});if(!r.ok)throw Error('Лог не читается.');return{id,...parse(await r.text(),label(id))}}

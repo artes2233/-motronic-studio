@@ -6,12 +6,14 @@ Addresses, sizes and axes come from the owner's map lists (docs/blocks) and are 
   vm    - the owner changed the table on the virtual ECU of this very block and saw the matching effect;
   sister- published names of M3.3.1 (github.com/NomecOne/BMW-DME-M3.3.1) or of an XDF for this block;
   twin  - the same table of 7951: the lists run in the same order, with the same axes and often the same numbers;
+  code  - read in the program of this block (what the number is used for), not tried on the bench;
   none  - purpose unknown: shown as "Таблица" with its axes, never guessed.
 """
 import json, pathlib, re
 root = pathlib.Path(__file__).resolve().parents[3]
 here = pathlib.Path(__file__).parent
 base = {m['id']: m for m in json.load(open(here/'maps.json', encoding='utf-8'))}
+lst40 = json.load(open(root/'docs/blocks/axes_ms40.json', encoding='utf-8'))
 lst = lambda n: json.load(open(root/'docs/blocks'/f'maps_{n}.json', encoding='utf-8'))
 img = lambda n: (root/'firmware/blocks'/f'{n}.bin').read_bytes()
 w = lambda d, a: d[a] | d[a+1] << 8
@@ -182,25 +184,68 @@ def consts(inj, rev, least, mult, more=()):
 def LATE(timer, coolant): return [
     (timer, 16, 'Полный газ: через сколько секунд после включения зажигания', FUEL, 0, S(.01, 'с', 0), 'Пока это время не прошло, карты полного газа не работают вообще: ЭБУ берёт обычные. 0 = работают сразу.'),
     (coolant, 8, 'Полный газ: с какой температуры мотора', FUEL, 0, S(.75, '°C', 0, -48), 'На более холодном моторе карты полного газа не работают.')]
-def ms40(name, fuel, spark, rpm):
-    d, out = img(name), []; J = lst(name)['tables']
+# Which cell of the ECU feeds an axis was read in the program (docs/blocks/axes_ms40.json): the byte loaded just before the search along that axis.
+# Units: load 1/256 word = 5.4257 mg of air a stroke on MS40.0 and half of it on MS40.1 (the program divides the flow, 0.25 kg/h, by the speed);
+# injection 4 us (every cell of the start tables is then a whole half millisecond); spark 0.375 degrees from -23.6 as published for the later MS41, not measured here.
+def names40(v):
+    late = v == '1'; L = S(2.71285 if late else 5.4257, 'мг', 0); T = lambda q: S(.004, 'мс', q); A = S(.375, '°', 1, -23.625); D = S(.375, '°', 1, -48)
+    I4 = 'Таких таблиц четыре, ЭБУ выбирает по двум своим входам (похоже, кондиционер и АКПП).'
+    FU = 'Без задержки форсунки. Одна единица ЭБУ = 4 мкс: вывод из круглых чисел пусковых таблиц.'
+    AN = ' Градусы по шкале следующего блока MS41, на этом не измерены.'
+    t = {} # address: title, group, main, proof, scale, note
+    def put(a1, a0, *x):
+        a = a1 if late else a0
+        if a: t[a] = x
+    put(0xD196, 0xE220, 'Топливо: время впрыска', FUEL, 1, 'vm', T(2), FU)
+    put(0xD32C, 0, 'Угол зажигания, VANOS включён', IGN, 1, 'vm', A, 'Работает, когда распредвал повернулся.' + AN)
+    put(0xD3F0, 0, 'Угол зажигания, VANOS выключен', IGN, 1, 'vm', A, 'Работает, пока распредвал в исходном положении.' + AN)
+    put(0, 0xE3B6, 'Угол зажигания', IGN, 1, 'vm', A, AN.strip())
+    put(0xD318, 0xE3A2, 'Обогащение на полном газу', FUEL, 1, 'vm', S(100/256, '%', 1), 'Добавка к карте топлива, когда дроссель открыт полностью.')
+    put(0xD0B8, 0xE112, 'Задержка форсунки от напряжения', FUEL, 0, 'vm', S(.032, 'мс', 2), 'Прибавляется к каждому впрыску. Меняйте под другие форсунки.')
+    put(0xDA0E, 0xE970, 'Пуск: время впрыска', 'Пуск и прогрев', 1, 'vm', T(1), FU)
+    put(0xDA3C, 0xE99E, 'Пуск: самый первый впрыск', 'Пуск и прогрев', 0, 'vm', T(1), 'Одна порция до первой вспышки.')
+    put(0xD9EA, 0xE938, 'Пуск: как убывает впрыск', 'Пуск и прогрев', 0, 'vm', S(1/256, '×', 2), 'Множитель к времени впрыска при пуске.')
+    put(0xDADC, 0xEA44, 'Обороты холостого хода', IDLE, 1, 'vm', S(8, 'об/мин'), I4 + ' Эта работает на стенде.')
+    put(0xDAD4 if late else 0, 0xEA1E, 'Обороты холостого хода, другой режим 1', IDLE, 0, 'code', S(8, 'об/мин'), I4)
+    put(0xDAE4, 0xEA26, 'Обороты холостого хода, другой режим 2', IDLE, 0, 'code', S(8, 'об/мин'), I4)
+    put(0xDAFA, 0xEA2E, 'Обороты холостого хода, другой режим 3', IDLE, 0, 'code', S(8, 'об/мин'), I4)
+    put(0xD090, 0xE0EE, 'Клапан холостого хода: открытие по нужному воздуху', IDLE, 0, 'vm', S(100/65536, '%', 1), '')
+    put(0xD0AA, 0xE100, 'Клапан холостого хода: поправка на напряжение', IDLE, 0, 'vm', MUL, '')
+    put(0xCFB2, 0xDFDA, 'Если отказал ДМРВ: нагрузка по дросселю и оборотам', SENS, 0, 'vm', L, 'Запасная нагрузка вместо расходомера, мг воздуха на ход.')
+    put(0xCFE4, 0xE00C, 'Если отказали ДМРВ и датчик дросселя: нагрузка по оборотам', SENS, 0, 'vm', L, '')
+    put(0xCF7E, 0xDFA6, 'Если отказал датчик дросселя: его сигнал по расходу воздуха', SENS, 0, 'vm', S(5/256, 'В', 2), '')
+    put(0xD078, 0xE0DA, 'Плотность воздуха по температуре', SENS, 0, 'code', S(1/128, '×', 3), 'Для запасной нагрузки и расчёта холостого хода. На топливо при исправном ДМРВ не влияет.')
+    put(0xD568, 0xE4CA, 'Угол: поправка на температуру воздуха', IGN, 0, 'vm', D, '')
+    put(0xD504, 0, 'Угол: поправка по нагрузке и оборотам', IGN, 0, 'vm', D, '')
+    put(0xD086, 0xE0E4, 'Число по напряжению для процессора зажигания', IGN, 0, 'code', None, 'Зависит только от напряжения сети и уходит в процессор зажигания. Похоже на время накопления катушек.')
+    put(0xD704, 0, 'VANOS: включать выше этой нагрузки, холодный мотор', VAN, 0, 'code', L, 'Наибольшее число = никогда. На полном газу вместо неё границы по оборотам.')
+    put(0xD70E, 0, 'VANOS: включать выше этой нагрузки, прогретый мотор', VAN, 1, 'vm', L, 'Наибольшее число = никогда. На полном газу вместо неё границы по оборотам.')
+    c = [(0xCE9D if late else 0xDEBA, 'Отсечка по оборотам', FUEL, 1, S(32, 'об/мин'), 'Выше ЭБУ отключает цилиндры по одному.'),
+         (0xCEE1 if late else 0xDEF6, 'Константа форсунок', FUEL, 1, S(1/256, '×', 3, .5), 'Общий множитель впрыска. 1,000 = заводские форсунки, наибольшее 1,496. ЭБУ читает её при включении зажигания: на ходу не меняется.')]
+    if late: c += [(0xCEAA, 'VANOS на полном газу: включать с оборотов', VAN, 0, S(32, 'об/мин'), ''), (0xCEA4, 'VANOS на полном газу: выключать с оборотов', VAN, 0, S(32, 'об/мин'), '')]
+    return t, c
+def ms40(name, rpm):
+    d, out = img(name), []; J = lst(name)['tables']; var = lst40[name]; named, const = names40(name[-1])
+    assert set(named) <= {t['rom'] for t in J}, [hex(a) for a in set(named) - {t['rom'] for t in J}]
     first = sorted({t[k] for t in J for k in ('axis1', 'axis2') if t[k]} | {t['rom'] - 4 for t in J})
     def ax(a):
         n = d[a]; nxt = next((x for x in first if x > a), a + 99)
         wide = nxt - a == 2 + 2*n and d[a+1] == 0
         raw = [w(d, a+2+2*i) for i in range(n)] if wide else list(d[a+1:a+1+n])
-        return dict(var='M32' if a == rpm else 'M', at=a + (2 if wide else 1), enc='word' if wide else 'byte', raw=raw, no='%04X' % a)
-    names = {fuel: ('Топливо: время впрыска', FUEL, 1, 'Число ЭБУ, больше = больше топлива. Перевод в миллисекунды неизвестен.'), **{a: (t, IGN, 1, 'Число ЭБУ. Перевод в градусы неизвестен.') for a, t in spark.items()}}
+        return dict(var='M32' if a == rpm else var.get('%04X' % a, 'M'), at=a + (2 if wide else 1), enc='word' if wide else 'byte', raw=raw, no='%04X' % a)
     for t in J:
         # the first axis runs fastest: the other order gives torn surfaces in 72 of 75 two-axis tables
         axes = [ax(t[k]) for k in ('axis2', 'axis1') if t[k]]
         n, m = t['cols'], t['rows'] if len(axes) > 1 else 1
         assert len(axes[0]['raw']) == n and (m == 1 or len(axes[1]['raw']) == m), t
         no = f"{t['group']}.{t['index']}"
-        if t['rom'] in names and len(axes) > 1: axes[1]['t'] = 'Нагрузка'
-        ti, g, main, note = names.get(t['rom'], (f'Таблица {no}', f"Группа {t['group']}", 0, ''))
-        out.append(entry(t['group']*100 + t['index'], t['rom'], n, m, 8*t['width'], axes, ti, g, main, 'vm' if main else 'none', None, note, no=no))
-    return sorted(out, key=lambda m: (not m['main'], m['id']))
+        ti, g, main, proof, scale, note = named.get(t['rom'], (f'Таблица {no}', f"Группа {t['group']}", 0, 'none', None, ''))
+        out.append(entry(t['group']*100 + t['index'], t['rom'], n, m, 8*t['width'], axes, ti, g, main, proof, scale, note, no=no))
+    for k, (a, ti, g, main, scale, note) in enumerate(const): out.append(entry(2001 + k, a, 1, 1, 8, ONE(), ti, g, main, 'vm', scale, note, no='', **({} if main else dict(const=True))))
+    first = []
+    for m in sorted(out, key=lambda m: m['id']):
+        if m['main'] and m['group'] not in first: first.append(m['group'])
+    return sorted(out, key=lambda m: (not m['main'], first.index(m['group']) if m['main'] else 0, m['id']))
 
 def signs(d, *at): return [dict(at=a, hex=d[a:a+n].hex()) for a, n in at]
 def ranges40(d, v):
@@ -231,7 +276,7 @@ def block(id, title, engine, code, start, end, sums, sign, same, ref, maps, shif
     d = I[id]; ids = [m['id'] for m in maps]; assert len(ids) == len(set(ids)), id; dirat = same[0][0]
     if id.startswith('ms40'):
         v = [w(d, same[0][0] + 2*i) for i in range(16)]
-        same = same + [(l, 2 + 2*w(d, l)) for l in v[4:14]] + [(m['addr'] - 2*len(m['axes']), 2*len(m['axes'])) for m in maps] + [(a['at'] - (2 if a['enc'] == 'word' else 1), 1) for m in maps for a in m['axes']]
+        same = same + [(l, 2 + 2*w(d, l)) for l in v[4:14]] + [(m['addr'] - 2*len(m['axes']), 2*len(m['axes'])) for m in maps if m['id'] < 2000] + [(a['at'] - (2 if a['enc'] == 'word' else 1), 1) for m in maps for a in m['axes'] if 'at' in a]
     else: same = same + [(a['at'] - 1, 1) for m in maps for a in m['axes'] if 'at' in a] # the cell itself is data: 400 1703622 uses another one in table 76
     same = sorted({tuple(x) for x in same})
     for m in maps:
@@ -263,8 +308,8 @@ B = [
        m33('404ews', 0xEC5C, 0xDEAE, OWN404, T404, DR404, ORDER404, consts(0xDC34, 0xDC36, 0xDC3A, 0xDC3C))),
  block('484', '0 261 203 484', 'M60B30/B40 с EWS', '1/158 2902', 0xDC00, 0xED60, hisum(I['484'], 0xDC00, 0xED60), signs(I['484'], (0xFDAE, 8), (0xFFBB, 12)), [(0xEC5C, 0x104)], 'Заводская M60B30, 1427429',
        m33('484', 0xEC5C, 0xDEAE, OWN404, T404, DR404, ORDER404, consts(0xDC34, 0xDC36, 0xDC3A, 0xDC3C))),
- block('ms40_0', 'Siemens MS40.0', 'M50TU B20/B25', 'MS40.0', 0xDDD0, 0xF3A0, ranges40(I['ms40_0'], 0), signs(I['ms40_0'], (0x2000, 8)), [(0xFBE0, 32)], 'Исходный файл MS40.0', ms40('ms40_0', 0xE220, {0xE3B6: 'Угол зажигания'}, 0xE179)),
- block('ms40_1', 'Siemens MS40.1', 'M50TU B20/B25', 'MS40.1', 0xCDA2, 0xE2DE, ranges40(I['ms40_1'], 1), signs(I['ms40_1'], (0x2000, 8)), [(0xFC90, 32)], 'Исходный файл MS40.1', ms40('ms40_1', 0xD196, {0xD32C: 'Угол зажигания 1', 0xD3F0: 'Угол зажигания 2'}, 0xD10B)),
+ block('ms40_0', 'Siemens MS40.0', 'M50 B20', 'MS40.0', 0xDDD0, 0xF3A0, ranges40(I['ms40_0'], 0), signs(I['ms40_0'], (0x2000, 8)), [(0xFBE0, 32)], 'Исходный файл MS40.0', ms40('ms40_0', 0xE179)),
+ block('ms40_1', 'Siemens MS40.1', 'M50TU B20 с VANOS', 'MS40.1', 0xCDA2, 0xE2DE, ranges40(I['ms40_1'], 1), signs(I['ms40_1'], (0x2000, 8)), [(0xFC90, 32)], 'Исходный файл MS40.1', ms40('ms40_1', 0xD10B)),
 ]
 if __name__ == '__main__':
     json.dump(B, open(here/'blocks.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

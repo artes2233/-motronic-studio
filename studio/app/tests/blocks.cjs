@@ -25,8 +25,8 @@ const total=(d,s)=>d.subarray(s.a,s.b).reduce((x,y)=>x+y,0)&65535,stored=(d,s)=>
     await p.click('[data-page=file]');await p.waitForSelector('#cmpTable tr');const t=await p.locator('#cmpTable').innerText();assert(t.includes(m.title),t);assert((await p.locator('#cmpSum').innerText()).includes(k.maps[0].cols*k.maps[0].rows>1?'таблиц 1, констант 0':''),k.id)
     await p.waitForFunction(t=>document.getElementById('passport').innerText.includes(t),k.title);if(shots&&k.id==='413')await p.screenshot({path:shots+'/block_file.png'})
     await p.click('[data-page=tune]');await p.click('#undo');await p.waitForFunction(()=>!fileEdits.textContent)
-    // a block without a bench: the switch is off and the pages that need it say why
-    await p.waitForFunction(id=>state.file.block.id===id,k.id);await p.click('[data-page=engine]');const files=await p.evaluate(()=>[document.querySelector('[data-src=bench]').disabled,noPage.hidden,/пока нет стенда/.test(noPage.innerText),engine.hidden]);assert.deepEqual(files,['7951','400','403','413','413_0800','413m3','404','404ews','484'].includes(k.id)?[false,false,false,true]:[true,false,true,true],k.id);await p.click('[data-page=tune]')
+    // every block has its bench now; the page of the engine asks to start it (for a V8 it says that there is no drawing)
+    await p.waitForFunction(id=>state.file.block.id===id,k.id);await p.click('[data-page=engine]');const files=await p.evaluate(()=>[document.querySelector('[data-src=bench]').disabled,noPage.hidden,/пока нет стенда/.test(noPage.innerText),engine.hidden]);assert.deepEqual(files,[false,false,false,true],k.id);await p.click('[data-page=tune]')
     console.log('PASS',k.id.padEnd(9),k.title,'-',k.maps.length,'maps, edit, checksum, comparison')
   }
   // a file of another ECU is not compared cell by cell, a moved table is refused, an unknown file too

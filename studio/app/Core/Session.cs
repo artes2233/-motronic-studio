@@ -157,6 +157,7 @@ public sealed class Session : IDisposable
     private int[]? _sensor; private string _sensorName = "";
     private void FitSensor(VirtualEcu e)
     {
+        if (_fw.Block.Meter == 0) return;
         var c = _sensor; int at = _fw.Block.Meter - _fw.Block.Start;
         if (c == null) { var o = _fw.OriginalCal(); c = Enumerable.Range(0, 256).Select(i => o[at + 2 * i] | o[at + 2 * i + 1] << 8).ToArray(); }
         e.Command("SET_MAF_CURVE " + string.Concat(c.Select(x => x.ToString("X4"))));
@@ -166,6 +167,7 @@ public sealed class Session : IDisposable
         lock (_gate)
         {
             NeedBench();
+            if (curve != null && _fw.Block.Meter == 0) throw new InvalidOperationException($"У {_fw.Block.Title} кривая ДМРВ лежит не в этой прошивке, а в другом процессоре блока. Датчик с другой кривой здесь примерить нельзя.");
             if (curve != null && (curve.Length != 256 || curve.Any(x => x is < 0 or > 65535) || curve.Zip(curve.Skip(1)).Any(p => p.Second < p.First))) throw new InvalidOperationException("Кривая датчика должна быть из 256 точек и не убывать.");
             _sensor = curve; _sensorName = curve == null ? "" : name.Length > 60 ? name[..60] : name; if (_ecu != null) FitSensor(_ecu);
             _tune?.Forget(); _seq++; return State();
@@ -430,7 +432,7 @@ public sealed class Session : IDisposable
     {
         lock (_gate)
         {
-            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}\n"); b.Append("Time_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags\n"); int mark = 0; var cal = _fw.Cal();
+            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}\n"); b.Append("Time_s,RPM," + (_fw.Block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags\n"); int mark = 0; var cal = _fw.Cal();
             foreach (var f in _log)
             {
                 int k = 0; while (mark < _marks.Count && _marks[mark] <= f.T) { mark++; k = mark; }

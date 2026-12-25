@@ -177,28 +177,12 @@ int run(const string& rom, unsigned meter, unsigned calFrom, unsigned calTo) {
     string text;
     while (getline(cin, text)) {
         istringstream s(text); string cmd; if (!(s >> cmd)) continue;
-        double v = 0;
         if (cmd == "SLOT" || cmd == "RUN_SLOTS") { int n = 1; s >> n; for (int i = max(1, min(n, 500)); i--;) o.run_slot(); o.frame(); }
-        else if (cmd == "SET_PEDAL") { s >> v; p.pedalPct = clamp_d(v, 0, 100); cout << "SET_OK pedal=" << p.pedalPct << "\n"; }
-        else if (cmd == "SET_LOAD") { s >> v; p.brakeNm = clamp_d(v, 0, 600); cout << "SET_OK brake_nm=" << p.brakeNm << "\n"; }
-        else if (cmd == "SET_COOLANT") { s >> v; p.ectC = clamp_d(v, -30, 110); cout << "SET_OK coolant=" << p.ectC << "\n"; }
-        else if (cmd == "START_ENGINE") { p.start_engine(); cout << "SET_OK engine=CRANKING\n"; }
-        else if (cmd == "STOP_ENGINE") { p.stalled = true; p.crankSeconds = p.starterNm = p.pedalPct = p.brakeNm = 0; cout << "SET_OK engine=STOPPED\n"; }
-        else if (cmd == "SET_HARDWARE") {
-            double inj = 1, maf = 1, shape = 0, litres = 0; s >> inj >> maf >> shape >> litres;
-            p.mafShape = clamp_d(shape, -0.3, 0.3); if (litres > 1) { if (FRAME_V8) o.v8(clamp_d(litres, 2.5, 5.0)); else p.displacement = clamp_d(litres / 2.5, 0.6, 1.4); }
-            p.injectorScale = clamp_d(inj, 0.5, 2); p.mafScale = clamp_d(maf, 0.5, 2); cout << "SET_OK injectors=" << p.injectorScale << " maf=" << p.mafScale << "\n";
-        }
+        else if (plant_command(cmd, s, p, [&](double litres) { if (FRAME_V8) o.v8(clamp_d(litres, 2.5, 5.0)); else p.displacement = clamp_d(litres / 2.5, 0.6, 1.4); })) {}
         else if (cmd == "SET_MAF_CURVE") {
             string h; s >> h;
             if (h.size() != 1024 || h.find_first_not_of("0123456789abcdefABCDEF") != string::npos) cout << "SET_ERR maf_curve\n";
             else { double top = 0; for (int i = 0; i < 256; ++i) p.mafCurve[i] = top = max(top, static_cast<double>(stoul(h.substr(4 * i, 4), nullptr, 16))); cout << "SET_OK maf_curve\n"; }
-        }
-        else if (cmd == "SET_FAULT") {
-            string w; int on = 0; s >> w >> on; bool known = true;
-            if (w == "maf") p.noMaf = on; else if (w == "tps") p.noTps = on; else if (w == "ect") p.noEct = on; else if (w == "iat") p.noIat = on; else if (w == "lambda") p.noLambda = on;
-            else if (w == "cam") p.noCam = on; else if (w == "crank") p.noCrank = on; else if (w == "injector") p.deadInjectors = on ? 1u : 0u; else known = false;
-            cout << (known ? "SET_OK fault=" : "ERR unknown_fault=") << w << "\n";
         }
         else if (cmd == "READ_CAL") {
             string a; unsigned long n = 0; s >> a >> n; unsigned long at = strtoul(a.c_str(), nullptr, 16);

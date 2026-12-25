@@ -31,10 +31,16 @@ const AX={ // axis variable -> label, conversion, live value from the ECU's own 
   D4:{t:'Температура двигателя, °C',f:x=>Math.round(x*.75-48)},CB:{t:'Дроссель, %',f:x=>Math.round((x+3)/2)},D5:{t:'Напряжение, В',f:x=>(x*.0681).toFixed(1)},
   D3:{t:'Нагрузка без сглаживания, мс',f:x=>(x*.05).toFixed(1)},C9:{t:'Расход воздуха, кг/ч',f:x=>x*4},CF:{t:'Как быстро падают обороты, об/мин за секунду',f:x=>x*10},
   // M3.3.1 and MS40
-  MAF5:{t:'Сигнал ДМРВ, В примерно',f:x=>(x*5/256).toFixed(2)},'+5':{t:'прибавить, В',f:x=>'+'+(x*5/256).toFixed(2)},M32:{t:'Обороты, об/мин',f:x=>x*32},
+  MAF5:{t:'Сигнал ДМРВ, В примерно',f:x=>(x*5/256).toFixed(2)},'+5':{t:'прибавить, В',f:x=>'+'+(x*5/256).toFixed(2)},M32:{t:'Обороты, об/мин',f:x=>x*32},M8:{t:'Обороты, об/мин',f:x=>x*8},
+  L54:{t:'Нагрузка, мг воздуха на ход',f:x=>Math.round(x*5.4257)},L27:{t:'Нагрузка, мг воздуха на ход',f:x=>Math.round(x*2.71285)},ECT:{t:'Температура двигателя, °C',f:x=>ntc(x)},IAT:{t:'Температура воздуха, °C',f:x=>ntc(x)},VB:{t:'Напряжение, В',f:x=>(x*.1).toFixed(1)},
+  TP:{t:'Дроссель сверх закрытого, В',f:x=>(x*5/256).toFixed(2)},TI:{t:'Время впрыска, мс',f:x=>(x*.004).toFixed(1)},AIR:{t:'Расход воздуха, кг/ч',f:x=>Math.round(x*.25)},AIRV:{t:'Нужно воздуха через клапан, кг/ч',f:x=>Math.round(x*.2754)},
   D6:{t:'Циклов после первой вспышки',f:x=>x},D1:{t:'Время после горячего пуска, шагов',f:x=>x},CA:{t:'Потенциометр CO, шаг от середины',f:x=>x-128},'1C':{t:'Разница с целью, об/мин',f:x=>x*10},27:{t:'Напряжение датчика, В',f:x=>(x*5/255).toFixed(2)},
   // BMW's own DME31 scale for this input: the ECU board subtracts 1.9 V from the sensor before the ADC.
   MAF:{t:'Напряжение на датчике ДМРВ, В',f:x=>mafVolt(x).toFixed(2)},'+':{t:'прибавить, В',f:x=>'+'+(x*4*(mafDirect()?5/1023:.003175)).toFixed(2)},'-':{t:'',f:()=>''}}
+// Siemens: the usual 2.5 kOhm sensor on a 1 kOhm pull-up, 0-255. The program's own density table has exactly these temperatures at its codes.
+const NTC=[[26114,-30],[15462,-20],[9397,-10],[5896,0],[3792,10],[2500,20],[1707,30],[1175,40],[834,50],[596,60],[436,70],[323,80],[243,90],[187,100],[144,110],[113,120],[89,130]]
+function ntc(x){const r=1000*x/(256-Math.min(255,x));if(!(r>0))return 130;let i=1;while(i<NTC.length-1&&r<NTC[i][0])i++;const[a,t]=NTC[i-1],[b,u]=NTC[i];return Math.max(-40,Math.min(130,Math.round(t+(u-t)*Math.log(r/a)/Math.log(b/a))))}
+const siemens=()=>block.proto.tele==='ms40'
 const ax=a=>AX[a.var]||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
 let swapped=store.get('swap','')==='1'
@@ -68,9 +74,10 @@ function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefin
   else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
 /** Another ECU program: its own list of maps. */
 async function useBlock(id){if(block.id===id)return;const b=await api('catalog');block=b;maps=b.maps;toPane(0);map=null;for(const p of panes.slice(1))p.map=null;past.length=next.length=0;openGroups.clear();try{fav=new Set(JSON.parse(store.get('fav-'+id,'[]')))}catch{fav=new Set};store.set('block',id);document.body.dataset.block=id
-  const f=b.proto.kind==='frame'&&b.proto.tele!=='ms40',sh=b.id==='413'?i=>i:i=>i<134?i:i+2;rules=f?frameRules(b.proto.tele,sh):null
-  TURNS=!f?b.proto.kind==='r'?TURNS7:[]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
-  MAINS=!f?b.proto.kind==='r'?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]:[]:TURNS.slice(0,2);$('cmpStock').textContent='образцом: '+b.ref
+  const f=b.proto.kind==='frame'&&b.proto.tele!=='ms40',sh=b.id==='413'?i=>i:i=>i<134?i:i+2;rules=f?frameRules(b.proto.tele,sh):b.proto.kind==='frame'?siemensRules(id==='ms40_1'):null
+  const mg=siemens(),L=mg?['мг/ход',0,[0,600]]:['мс',2,[0,10]];[G[1][1],G[1][3],G[1][4]]=L;[CH[1][1],CH[1][3]]=L;document.querySelectorAll('#gauges small')[1].textContent=L[0]
+  TURNS=!f?b.proto.kind==='r'?TURNS7:id==='ms40_1'?[[204,205]]:[]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
+  MAINS=!f?b.proto.kind==='r'?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]:id==='ms40_1'?[[202],[204,205]]:[[203],[205]]:TURNS.slice(0,2);$('cmpStock').textContent='образцом: '+b.ref
   $('refProof').replaceChildren($('refProof').options[0],...Object.keys(PROOF).filter(p=>maps.some(m=>m.proof===p)).map(p=>el('option',{value:p,textContent:PROOF[p][0][0].toUpperCase()+PROOF[p][0].slice(1)})));$('refProof').value=''}
 async function openCal(c){await useBlock(c.block);takeCal(c);if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
 let guardFor=''
@@ -109,7 +116,7 @@ function pick(m){toPane(0);const kept=tabPick(m,map,sel);if(map&&map!==m){past.p
 // ---- table
 const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t))
 function heat(t){const p=document.documentElement.dataset.theme!=='dark'?[[170,208,242],[240,240,234],[246,172,150]]:[[27,82,128],[66,74,84],[150,56,34]];return`rgb(${t<.5?mix(p[0],p[1],t*2):mix(p[1],p[2],t*2-1)})`}
-const PROOF={bench:['проверено на стенде','Значение проверено на работающей прошивке 7951 на виртуальном стенде.'],sister:['по описанию M3.3.1','Название и формула взяты из опубликованных описаний Motronic M3.3.1. На стенде не проверено.'],twin:['по аналогии с 7951','В списке этого блока на том же месте стоит таблица с теми же осями, что в 7951, часто с теми же числами. Название и единицы взяты оттуда, на этом блоке отдельно не проверялись.'],vm:['проверено на виртуальном ЭБУ блока','Таблицу изменили на виртуальном ЭБУ этого самого блока, и изменилось именно то, что говорит название.'],none:['назначение неизвестно','Известны только адрес, размер и оси. Числа показаны как есть.'],xdf:['по описанию XDF','Название и шкала взяты из описаний XDF, на стенде пока не проверены.'],code:['выведено из кода','Роль и единицы восстановлены по коду прошивки, на стенде не проверены. Меняйте с осторожностью.']}
+const PROOF={bench:['проверено на стенде','Значение проверено на работающей прошивке 7951 на виртуальном стенде.'],sister:['по описанию M3.3.1','Название и формула взяты из опубликованных описаний Motronic M3.3.1. На стенде не проверено.'],twin:['по аналогии с 7951','В списке этого блока на том же месте стоит таблица с теми же осями, что в 7951, часто с теми же числами. Название и единицы взяты оттуда, на этом блоке отдельно не проверялись.'],vm:['проверено на виртуальном ЭБУ блока','Таблицу изменили на виртуальном ЭБУ этого самого блока, и изменилось именно то, что говорит название.'],code:['найдено в программе блока','Как ЭБУ использует эти числа, прочитано в коде этого самого блока. На стенде отдельно не проверено.'],none:['назначение неизвестно','Известны только адрес, размер и оси. Числа показаны как есть.'],xdf:['по описанию XDF','Название и шкала взяты из описаний XDF, на стенде пока не проверены.'],code:['выведено из кода','Роль и единицы восстановлены по коду прошивки, на стенде не проверены. Меняйте с осторожностью.']}
 const UNIT={'×':'множитель, 1.00 = как есть','°':'градусы, больше = искра раньше','° позже':'на сколько градусов позже искра','%':'проценты','% топлива':'сколько топлива добавить, %','мс':'миллисекунды','об/мин':'обороты в минуту','с':'секунды','° цикла':'градусы рабочего цикла, 720° = полный'}
 function table(){inPane(0,drawMain);deskCal();info()}
 function drawMain(){
@@ -222,15 +229,16 @@ let ram=()=>null,live=null
 const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
   if(block.proto.kind==='frame'){
     const w=i=>ram(i)===null?null:ram(i)|ram(i+1)<<8
-    if(n==='M32')return w(0x10000)===null?null:w(0x10000)/32
-    if(n==='M')return a.t?ram(0x10003):null
+    if(siemens()){
+      const F={M32:()=>w(0x10000)/32,M8:()=>Math.min(255,w(0x10000)/8),L54:()=>w(0x10002)/256,L27:()=>w(0x10002)/256,AIR:()=>w(0x10004),TI:()=>w(0x10006),IAT:()=>ram(0x1000B),ECT:()=>ram(0x1000C),VB:()=>ram(0x1000D),TP:()=>ram(0x1000E)}[n]
+      return F&&w(0x10000)!==null?F():null}
     if(n==='MAF5'){const v=w(0x8A),m=maps.find(x=>x.id===1000);if(v===null)return null;let i=0;while(i<255&&rd(cal,m,i)<v)i++;return i}
     const cell=n[0]==='?'?n.slice(1):Object.keys(block.cells).find(k=>block.cells[k]===n);return cell&&n!=='1C'&&n!=='27'?ram(parseInt(cell,16)):null}
   if(n==='1C'){const a=ram(0xAB),b=ram(0x465A);return a===null||b===null?null:Math.abs(a-b)}
   if(n==='MAF'){const lo=ram(0x8C),hi=ram(0x8D),m=maps.find(x=>x.id===100);if(lo===null||hi===null||!m)return null;const v=lo|hi<<8;let i=0;while(i<255&&rd(cal,m,i)<v)i++;return i}
   return/^[0-9A-F]{2}$/.test(n)?ram(parseInt(n,16)):null}
-/** The camshaft is early when bits 2 and 3 of E2 agree. */
-const vanos=()=>(ram(0xE2)>>2&1)===(ram(0xE2)>>3&1)
+/** The camshaft is early when bits 2 and 3 of E2 agree; on MS40.1 the program itself says so in C9.2, from the camshaft sensor. */
+const vanos=()=>siemens()?(ram(0xC9)>>2&1)===1:(ram(0xE2)>>2&1)===(ram(0xE2)>>3&1)
 const using=m=>!!live&&live.has(m.id)
 // Tables that replace each other: exactly one of a row works at a time.
 let rules=null // tables of a frame program that can be judged at all
@@ -239,13 +247,13 @@ let TURNS=TURNS7,MAINS=[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]
 const instead=m=>{const t=TURNS.find(r=>r.includes(m.id));return t?maps.find(x=>x.id!==m.id&&t.includes(x.id)&&using(x)):null}
 let liveKey='',barKey=''
 function track(s){
-  const t=s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:block.proto.tele==='ms40'?trackMs40:trackFrame).reader(t):()=>null;live=!(t&&s.frame.rpm>0)?null:!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):block.proto.tele==='ms40'?new Set(maps.filter(m=>m.main).map(m=>m.id)):activeFrame(ram,rules)
+  const t=s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:block.proto.tele==='ms40'?trackMs40:trackFrame).reader(t):()=>null;live=!(t&&s.frame.rpm>0)?null:!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):siemens()?activeSiemens(ram,rules,block.id==='ms40_1'):activeFrame(ram,rules)
   const key=live?[...live].sort((a,b)=>a-b).join():'';if(key!==liveKey){liveKey=key;list()}
   const map=mainMap();if(!map)return
   if(live&&$('follow').checked&&!pane&&!using(map)&&page==='tune'){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
   const bar=[key,map.id,s.source,page].join('|');if(bar===barKey)return;barKey=bar
   $('liveBar').hidden=s.source==='none';if(s.source==='none')return
-  const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||block.proto.tele==='ms40'&&!map.main,n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
+  const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id],n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
   n.replaceChildren(...(!live?[s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
   const main=live?MAINS.map(r=>maps.find(m=>r.includes(m.id)&&using(m))).filter(m=>m&&m!==map&&m!==alt):[]
@@ -306,8 +314,8 @@ function apply(s){
   $('fileOn').textContent=`Motronic ${s.file.block.title}. Правки меняют только файл.`+(files?' Стенда для этого блока ещё нет: работают карты, файл и чтение из машины.':' Чтобы увидеть их на моторе, включите стенд.')
   carTick(s)
   const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.error?'Остановился':!on?({file:'',bench:'Мотор выключен',car:'Не подключено'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut?'Сброс газа':'Работает'
-  $('status').hidden=source==='file';$('linkInfo').textContent=s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8'}[s.file.block.family]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
-  $('ecuNote').textContent=!on||!f||car?'':[s.file.block.family==='413'&&f.rpm>300?`VANOS ${vanos()?'включён':'выключен'}.`:'',f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
+  $('status').hidden=source==='file';$('linkInfo').textContent=s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
+  $('ecuNote').textContent=!on||!f||car?'':[(s.file.block.family==='413'||s.file.block.id==='ms40_1')&&f.rpm>300?`VANOS ${vanos()?'включён':'выключен'}.`:'',f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
   $('crank').hidden=!on||!f||f.rpm>400||f.cranking
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car;saveTick(s.file)
   $('open').title=on&&!car?'Сначала выключите двигатель':'Ctrl+O'

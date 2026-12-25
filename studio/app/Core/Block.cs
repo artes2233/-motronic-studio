@@ -38,11 +38,13 @@ public sealed class Block
     private (int At, int Len)[] _same = Array.Empty<(int, int)>();
     private (string Name, int At, int Len)[] _axes = Array.Empty<(string, int, int)>(); // step-coded axes
     /// <summary>The virtual ECU with an engine exists for these programs.</summary>
-    public bool Bench => Full || Proto is { Tele: "413" or "404" };
+    public bool Bench => Full || Proto != null;
     /// <summary>And for these also AutoTune, the workshop functions and Zero Cal on the bench.</summary>
     public bool Full => Id is "7951" or "400" or "403";
-    /// <summary>The air meter curve: 256 words, 4 to a kg/h on every block.</summary>
-    public int Meter => Maps.First(m => m.Id == (Proto == null ? 100 : 1000)).Addr;
+    /// <summary>Siemens: three processors, loads in milligrams of air a stroke.</summary>
+    public bool Siemens => Proto is { Tele: "ms40" };
+    /// <summary>The air meter curve: 256 words, 4 to a kg/h on every Bosch block. Siemens keeps none in this file: another processor of the box hands the flow over ready-made. 0 = none.</summary>
+    public int Meter => Siemens ? 0 : Maps.First(m => m.Id == (Proto == null ? 100 : 1000)).Addr;
     /// <summary>End of the writable calibration copy in RAM, exclusive: the map directory follows. 0x5000 is the start on all three.</summary>
     public int RamEnd => _sign[0].At - 0x1A00;
     public string Mark => Id == "7951" ? "ZCAL-R" : $"Z{Id}-R";

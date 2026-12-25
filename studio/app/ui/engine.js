@@ -2,23 +2,24 @@
 const engineView=(()=>{
   const NS='http://www.w3.org/2000/svg',svg=document.getElementById('m50')
   const S=(t,a={},...k)=>{const e=document.createElementNS(NS,t);for(const n in a)e.setAttribute(n,a[n]);e.append(...k);return e}
-  const X=i=>375+i*86,volts=i=>{const a=state.frame?.adc;return a?a[i]*5/1023:null},T=n=>{const v=liveVar(n);return v===null?null:v*.75-48}
+  const X=i=>375+i*86,volts=i=>{const a=state.frame?.adc;return a?a[i]*5/1023:null},ms=()=>block.proto.tele==='ms40',T=n=>{const v=liveVar(ms()?n==='D4'?'ECT':'IAT':n);return v===null?null:ms()?ntc(v):v*.75-48},load=f=>ms()?n(f.loadMs,0,'мг на ход'):n(f.loadMs,2,'мс'),O2v=()=>ms()?volts(2)/5:volts(2)/4,
+    mode=()=>ms()?(b=>b>>2&1?'полный газ':ram(0x1000E)===0?'закрыт':'обычная езда')(ram(block.id==='ms40_1'?0xB8:0xB6)):ram(0xB6)&2?'холостой ход':ram(0xB6)&1?'полный газ':'обычная езда'
   const n=(v,d,u)=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(d)+' '+u:'—',run=()=>state.frame?.rpm>300,F=()=>state.frame
   const O2=v=>v>.55?'богато':v<.35?'бедно':'граница'
   // id: name, chip position, leader points, live value, meaning, rows, tables, fault key
   const P={
     maf:{t:'ДМРВ',at:[14,12],to:[[92,64],[92,262]],v:f=>n(f.airGs*3.6*(state.bench.maf||1),0,'кг/ч'),d:'Измеряет массу воздуха на впуске. По ней ЭБУ считает нагрузку, топливо и угол зажигания.',
-      r:f=>[['Сигнал датчика',f.adc?.[0]?n(block.size===32768?mafVolt(f.adc[0]/4):volts(0),2,'В'):broken('maf')?'нет':'—'],['Воздуха в двигатель',n(f.airGs*3.6,0,'кг/ч')],['Нагрузка в ЭБУ',n(f.loadMs,2,'мс')]],m:[100,33,74]},
+      r:f=>[['Сигнал датчика',ms()?'в другом чипе':f.adc?.[0]?n(block.size===32768?mafVolt(f.adc[0]/4):volts(0),2,'В'):broken('maf')?'нет':'—'],['Воздуха в двигатель',n(f.airGs*3.6,0,'кг/ч')],['Нагрузка в ЭБУ',load(f)]],m:[100,33,74]},
     tps:{t:'Датчик дросселя',at:[342,12],to:[[356,64],[308,118],[308,264]],v:f=>n(f.tps,0,'%'),d:'Показывает, насколько открыт дроссель. По нему ЭБУ узнаёт холостой ход, полный газ и резкое нажатие.',
-      r:f=>[['Сигнал',n(volts(1),2,'В')],['Дроссель открыт',n(f.tps,0,'%')],['ЭБУ считает',(ram(0xB6)&2)?'холостой ход':(ram(0xB6)&1)?'полный газ':'обычная езда']],m:[34,36,85,43]},
+      r:f=>[['Сигнал',n(volts(1),2,'В')],['Дроссель открыт',n(f.tps,0,'%')],['ЭБУ считает',mode()]],m:[34,36,85,43]},
     cam:{t:'Датчик распредвала',at:[178,12],to:[[262,64],[268,200]],v:()=>broken('cam')?'нет сигнала':run()?'есть сигнал':'—',d:'Один импульс на два оборота коленвала. По нему ЭБУ различает такты и впрыскивает в нужный цилиндр.',r:()=>[['Импульсов в секунду',run()&&!broken('cam')?n(F().rpm/120,1,''):'0']],m:[63,64]},
     coils:{t:'Катушки, 6 шт.',at:[506,12],to:[[582,64],[547,150]],v:f=>run()?n(f.ign,1,'°'):'—',d:'У каждой свечи своя катушка. ЭБУ заряжает её заранее и разряжает в момент искры.',
-      r:f=>[['Угол до ВМТ',run()?n(f.ign,1,'°'):'—'],['Время заряда',run()?n(f.dwellRaw*125/f.rpm,1,'мс'):'—']],m:[58,57,55,62]},
+      r:f=>[['Угол до ВМТ',run()?n(f.ign,1,'°'):'—'],['Время заряда',run()&&f.dwellRaw?n(f.dwellRaw*125/f.rpm,1,'мс'):'—']],m:[58,57,55,62]},
     inj:{t:'Форсунки, 6 шт.',at:[670,12],to:[[676,64],[676,238]],v:f=>!run()?'—':f.cut?'закрыты':n(f.fuelWord/1000,2,'мс'),d:'ЭБУ открывает каждую форсунку на время, которое задают топливные карты.',
       r:f=>[['Команда ЭБУ',!run()?'—':f.cut?'топливо выключено':n(f.fuelWord/1000,2,'мс')],['Производительность',Math.round(state.bench.injectors*100)+'% от штатной'],['Смесь по факту',run()&&f.wide<25?n(f.wide,1,'AFR'):'—']],m:[27,26,102,9],k:'injector',kt:'Отключить форсунку одного цилиндра'},
     ecu:{get t(){return'ЭБУ '+block.title},at:[904,12],w:182,to:[[995,64],[995,112]],v:f=>n(f.vbat,1,'В'),d:'Здесь работает настоящая прошивка этого блока. Все решения на рисунке приняла она.',
-      r:f=>[['Напряжение',n(f.vbat,1,'В')],['Обороты в ЭБУ',n(f.ecuRpm,0,'об/мин')],['Нагрузка в ЭБУ',n(f.loadMs,2,'мс')],['Режим',f.start?'пуск':f.cut?'топливо выключено':run()?'работа':'ждёт']],m:[101]},
-    purge:{t:'Вентиляция бака',at:[14,452],to:[[92,452],[112,404]],v:f=>run()?n(f.purgeRaw/2.55,0,'%'):'—',d:'Подаёт в двигатель пары бензина из угольного фильтра. Модель двигателя эти пары не учитывает.',r:f=>[['Команда ЭБУ',run()?n(f.purgeRaw/2.55,0,'%'):'—']],m:[93]},
+      r:f=>[['Напряжение',n(f.vbat,1,'В')],['Обороты в ЭБУ',n(f.ecuRpm,0,'об/мин')],['Нагрузка в ЭБУ',load(f)],['Режим',f.start?'пуск':f.cut?'топливо выключено':run()?'работа':'ждёт']],m:[101]},
+    purge:{t:'Вентиляция бака',at:[14,452],to:[[92,452],[112,404]],v:f=>run()&&!ms()?n(f.purgeRaw/2.55,0,'%'):'—',d:'Подаёт в двигатель пары бензина из угольного фильтра. Модель двигателя эти пары не учитывает.',r:f=>[['Команда ЭБУ',ms()?'на этом стенде не показана':run()?n(f.purgeRaw/2.55,0,'%'):'—']],m:[93]},
     crank:{t:'Датчик коленвала',at:[14,588],to:[[150,588],[232,522]],v:f=>broken('crank')?'нет сигнала':n(f.rpm,0,'об/мин'),d:'Читает диск со 58 зубьями и пропуском двух. Без него ЭБУ не знает оборотов, и двигатель глохнет.',
       r:f=>[['Зубьев в секунду',n(broken('crank')?0:f.rpm/60*58,0,'')],['Обороты в ЭБУ',n(f.ecuRpm,0,'об/мин')]],m:[101]},
     iac:{t:'Клапан ХХ',at:[178,588],to:[[262,588],[262,398]],v:f=>run()?n(f.idleValve,0,'%'):'—',d:'Пропускает воздух мимо закрытого дросселя. Им ЭБУ держит холостые обороты.',
@@ -27,13 +28,14 @@ const engineView=(()=>{
       r:f=>[['Сигнал',n(volts(4),2,'В')],['ЭБУ считает',n(T('D4'),0,'°C')],['На самом деле',n(f.ect,0,'°C')]],m:[28,22,15,91]},
     iat:{t:'Датчик воздуха',at:[506,588],to:[[590,588],[590,312]],v:f=>n(T('D0'),0,'°C'),d:'Температура воздуха во впускном коллекторе. Холодный воздух плотнее, и топлива нужно больше.',
       r:f=>[['Сигнал',n(volts(3),2,'В')],['ЭБУ считает',n(T('D0'),0,'°C')],['На самом деле',n(f.iat,0,'°C')]],m:[14,59]},
-    lambda:{t:'Лямбда-зонд',at:[744,588],to:[[840,588],[918,520]],v:()=>broken('lambda')?'отключён':run()?O2(volts(2)/4)+' '+(volts(2)/4).toFixed(2)+' В':'—',d:'Сообщает, богатая смесь или бедная. По нему ЭБУ сам поправляет топливо на холостом ходу и в обычной езде.',
-      r:f=>[['Сигнал',n(volts(2)/4,2,'В')],['Граница богато/бедно','0.46 В'],['Смесь по факту',run()&&f.wide<25?n(f.wide,1,'AFR'):'—']],m:[74,70,223]},
+    lambda:{t:'Лямбда-зонд',at:[744,588],to:[[840,588],[918,520]],get off(){return block.id==='ms40_1'&&(cal[0xCDA6-calStart]&0x1C)===4},v:()=>broken('lambda')?'отключён':run()?O2(O2v())+(ms()?'':' '+O2v().toFixed(2)+' В'):'—',get d(){return this.off?'Сообщает, богатая смесь или бедная. В этой прошивке зонд отключён настройкой: ЭБУ его не слушает и топливо по нему не поправляет.':'Сообщает, богатая смесь или бедная. По нему ЭБУ сам поправляет топливо на холостом ходу и в обычной езде.'},
+      r:f=>[['Сигнал',n(ms()?volts(2):volts(2)/4,2,'В')],...ms()?[]:[['Граница богато/бедно','0.46 В']],['Смесь по факту',run()&&f.wide<25?n(f.wide,1,'AFR'):'—']],m:[74,70,223]},
     pump:{t:'Бензонасос',at:[924,588],w:162,to:[],v:f=>f.rpm>0||f.cranking?'качает':'стоит',d:'Отдельного выхода насоса стенд пока не показывает: состояние выведено из вращения двигателя.',r:()=>[],m:[]}
   }
   // The numbers are those of M3.1. Other programs carry the same tables under other numbers, sometimes one with VANOS and one without: found by the name.
   const NAME={100:'Характеристика ДМРВ',33:'Нагрузка по дросселю',74:'Лямбда: нагрузка, выше которой регулирование',36:'Разгон: добавка топлива',85:'Клапан ХХ: придержать',58:'Угол зажигания: обычная езда',57:'Угол зажигания: полный газ',55:'Угол зажигания: холостой ход',62:'Время накопления катушек',27:'Топливо: обычная езда',26:'Топливо: полный газ',102:'Константа форсунок',9:'Время открытия форсунок',101:'Отсечка по оборотам',93:'Вентиляция бака: открытие клапана',91:'Обороты ХХ',79:'Клапан ХХ: открытие',28:'Пуск: доза топлива',22:'После пуска: добавка топлива',15:'Прогрев: добавка топлива',14:'Топливо: поправка на температуру воздуха',59:'Защита от детонации: насколько',70:'Лямбда: плавный шаг'}
-  const linked=l=>block.size===32768?l.map(i=>maps.find(m=>m.id===i)).filter(Boolean):l.flatMap(i=>NAME[i]?maps.filter(m=>m.title.startsWith(NAME[i])).slice(0,2):[])
+  const NAME40={33:'Если отказал ДМРВ',34:'Если отказал датчик дросселя',58:'Угол зажигания',62:'Число по напряжению',27:'Топливо: время впрыска',26:'Обогащение на полном газу',102:'Константа форсунок',9:'Задержка форсунки',101:'Отсечка по оборотам',91:'Обороты холостого хода',79:'Клапан холостого хода: открытие',28:'Пуск: время впрыска',14:'Плотность воздуха',59:'Угол: поправка на температуру воздуха'}
+  const linked=l=>ms()?l.flatMap(i=>NAME40[i]?maps.filter(m=>m.title.startsWith(NAME40[i])).slice(0,i===91?1:2):[]):block.size===32768?l.map(i=>maps.find(m=>m.id===i)).filter(Boolean):l.flatMap(i=>NAME[i]?maps.filter(m=>m.title.startsWith(NAME[i])).slice(0,2):[])
   const FAULT={maf:1,tps:1,cam:1,crank:1,ect:1,iat:1,lambda:1},broken=k=>state.bench?.broken.includes(k)
   let sel='maf',phase=0,last=0,raf=0
   // ---- drawing
@@ -74,13 +76,13 @@ const engineView=(()=>{
     for(let i=0;i<6;i++){const a=((phase-offset[i])%720+720)%720,y=374+(1-Math.cos(a*Math.PI/180))/2*62,burn=live&&!f.cut&&a<70
       pist[i].setAttribute('transform',`translate(0 ${y})`);for(const[k,v]of[['x1',X(i)],['y1',y+28],['x2',X(i)+Math.sin(a*Math.PI/180)*13],['y2',482]])rod[i].setAttribute(k,v)
       fire[i].setAttribute('height',Math.max(4,y-338));fire[i].style.opacity=burn?1-a/80:0
-      coil[i].classList.toggle('on',live&&(a>690||a<14));inj[i].classList.toggle('on',live&&!f.cut&&a>300&&a<300+Math.min(200,20+f.loadMs*22))}
+      coil[i].classList.toggle('on',live&&(a>690||a<14));inj[i].classList.toggle('on',live&&!f.cut&&a>300&&a<300+Math.min(200,20+(ms()?f.loadMs/63:f.loadMs)*22))}
     for(const[i,t]of[...g.wheel.children].entries())t.setAttribute('y',407+((i*12+phase*.3)%102))
   }
   function tick(now){raf=0;if($('engine').hidden)return;const f=F(),dt=Math.min(.05,(now-last)/1000);last=now;if(run()&&!state.paused&&!matchMedia('(prefers-reduced-motion: reduce)').matches){phase=(phase+f.rpm*6*dt/20)%72000;pose(true)}else pose(false);raf=requestAnimationFrame(tick)}
   // ---- live values and the card of the chosen part
   let shown=''
-  function update(){const pl=$('plate');if(pl)pl.textContent=(block.size===32768?'M3.1 · ':'')+block.id.slice(0,4);
+  function update(){const pl=$('plate');if(pl)pl.textContent=(block.size===32768?'M3.1 · ':'')+block.id.slice(0,4).toUpperCase();
     if(!pist.length)draw();if(!raf){last=performance.now();raf=requestAnimationFrame(tick)}
     const f=F(),chips=svg.querySelectorAll('.chip');$('slowNote').textContent=run()?'Движение замедлено в 20 раз.':''
     for(const c of chips){const k=c.dataset.k,p=P[k],bad=broken(p.k||k);p.val.textContent=f?bad&&FAULT[k]&&!/нет сигнала|отключён/.test(p.v(f))?p.v(f)+' (обрыв)':p.v(f):'—';c.classList.toggle('bad',!!bad);c.classList.toggle('cur',k===sel);c.setAttribute('aria-pressed',k===sel);c.setAttribute('aria-label',p.t+': '+p.val.textContent)}

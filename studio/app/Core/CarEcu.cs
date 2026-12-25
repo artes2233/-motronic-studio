@@ -98,7 +98,7 @@ public sealed class CarEcu : IDisposable
                 _link.Tick(now, got);
                 if (_link.Updates != seen)
                 {
-                    seen = _link.Updates; var f = _block.Proto is { } pr ? DecodeFrame(pr.Tele, _link.Snapshot(now), now) : Decode(_link.Snapshot(now), now);
+                    seen = _link.Updates; var f = _block.Proto is { } pr ? DecodeFrame(_block.Siemens ? _block.Id : pr.Tele, _link.Snapshot(now), now) : Decode(_link.Snapshot(now), now);
                     lock (_gate) { _frames++; _longestGap = Math.Max(_longestGap, now - _lastFrame); _lastFrame = now; _last = f; if (f.Rpm > 0) { _rpmMin = Math.Min(_rpmMin, f.EcuRpm); _rpmMax = Math.Max(_rpmMax, f.EcuRpm); } }
                     _onFrame(f);
                 }
@@ -234,14 +234,30 @@ public sealed class CarEcu : IDisposable
         };
     }
 
+    /// <summary>The usual 2.5 kOhm sensor on a 1 kOhm pull-up, read as 0-255: the density table of MS40 puts exactly these temperatures at its codes.</summary>
+    internal static double Ntc(int code)
+    {
+        if (code is <= 0 or >= 255) return double.NaN;
+        double r = 1000.0 * code / (256 - code); int i = 1; while (i < NtcT.Length - 1 && r < NtcR[i]) i++;
+        return NtcT[i - 1] + (NtcT[i] - NtcT[i - 1]) * Math.Log(r / NtcR[i - 1]) / Math.Log(NtcR[i] / NtcR[i - 1]);
+    }
+    private static readonly double[] NtcT = { -30, -20, -10, 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130 }, NtcR = { 26114, 15462, 9397, 5896, 3792, 2500, 1707, 1175, 834, 596, 436, 323, 243, 187, 144, 113, 89 };
     private static Frame Blank(string track, double t) => new(t, 0, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, 0, 0, false, false, false,
         double.NaN, double.NaN, 0, "", double.NaN, double.NaN, 0, double.NaN, Array.Empty<int>(), double.NaN, 0, 0, track, false, Array.Empty<int>());
-    /// <summary>The 80C196KB programs in the scales of the owner's protocol. Spark: 78 - 0.75x on 413, 54 - 0.75x on 404 and 484. MS40 has only its speed confirmed.</summary>
+    /// <summary>The 80C196KB programs in the scales of the owner's protocol. Spark: 78 - 0.75x on 413, 54 - 0.75x on 404 and 484. MS40 sends twelve words: speed, load, flow, injection, spark, air and coolant sensors, supply, throttle; what they are was read in its program and seen on the bench.</summary>
     internal static Frame DecodeFrame(string tele, string track, double t)
     {
         var f = Blank(track, t); int B(int i) => track.Length >= i * 2 + 2 && track[i * 2] != '-' ? Convert.ToInt32(track.Substring(i * 2, 2), 16) : -1;
         int W(int i) => B(i) < 0 ? -1 : B(i) | B(i + 1) << 8;
-        if (tele == "ms40") return f with { Rpm = Math.Max(0, W(0)), EcuRpm = Math.Max(0, W(0)) };
+        if (tele.StartsWith("ms40", StringComparison.Ordinal))
+        {
+            bool late = tele == "ms40_1", run = W(0) > 0; int flags = B(24 + (late ? 8 : 6)); double O(int b, double k, double z = 0) => B(b) < 0 ? double.NaN : B(b) * k + z;
+            return f with
+            {
+                Rpm = Math.Max(0, W(0)), EcuRpm = Math.Max(0, W(0)), LoadMs = run ? W(2) / 256.0 * (late ? 2.71285 : 5.4257) : double.NaN, AirGs = run ? W(4) * .25 / 3.6 : double.NaN,
+                FuelWord = run ? W(6) * 4 : 0, Ign = run ? O(9, .375, -23.625) : double.NaN, Iat = Ntc(B(11)), Ect = Ntc(B(12)), Vbat = B(13) > 0 ? O(13, .1) : double.NaN, Tps = O(14, 100 / 193.0), Start = run && flags >= 0 && (flags & 0x80) != 0
+            };
+        }
         int R(int a) => B(a - 0xAE); // AE..ED in a row
         double V(int a, double k, double b = 0) => R(a) < 0 ? double.NaN : R(a) * k + b;
         // the register D0 is zero with the engine stopped, the exact counter is not always
@@ -286,7 +302,7 @@ public sealed class CarEcu : IDisposable
             L("Живых данных", live.ToString("0", c) + " с, кадров " + _frames + (live > 1 ? ", в секунду " + (_frames / live).ToString("0.0", c) : ""));
             L("Ответов потеряно", _link.Lost); L("Самая долгая пауза", _longestGap.ToString("0.00", c) + " с"); L("Обрывов связи", _breaks + (_stock is { Why.Length: > 0 } s ? ". Последний: " + s.Why : ""));
             L("Обороты", _rpmMax > 0 ? _rpmMin + "–" + _rpmMax : "мотор не работал");
-            if (_last is { } f) L("Последние показания", string.Create(c, $"двигатель {f.Ect:0} °C, воздух {f.Iat:0} °C") + (f.Rpm > 0 ? string.Create(c, $", сеть {f.Vbat:0.0} В, дроссель {f.Tps:0.0} %, нагрузка {f.LoadMs:0.00} мс, угол {f.Ign:0.0}°") : ""));
+            if (_last is { } f) L("Последние показания", string.Create(c, $"двигатель {f.Ect:0} °C, воздух {f.Iat:0} °C") + (f.Rpm > 0 ? string.Create(c, $", сеть {f.Vbat:0.0} В, дроссель {f.Tps:0.0} %, нагрузка {(_block.Siemens ? f.LoadMs.ToString("0", c) + " мг/ход" : f.LoadMs.ToString("0.00", c) + " мс")}, угол {f.Ign:0.0}°") : ""));
             if (_stock != null) L("Прогон только на чтение", _trusted ? "пройден" : "ещё не пройден");
             L("Записано в ЭБУ", "0 байт, запись выключена" + (_orders > 0 ? $". Команд проверки узлов, стирания ошибок и CO: {_orders}" : ""));
             return b.ToString();
