@@ -1,0 +1,5 @@
+*.dat binary
+*.bin binary
+*.hex -text
+*.lst -text
+*.csv -text
