@@ -25,6 +25,6 @@ tabShow=()=>{load();const now=mainMap();box.hidden=open.length<2;if(box.hidden){
 const seen=()=>box.querySelector('.on')?.scrollIntoView({block:'nearest',inline:'nearest'})
 new ResizeObserver(seen).observe(box)
 // Cells are numbered as they lie on the screen: turned tables have other places.
-$('swap').addEventListener('click',()=>spot.clear())
+for(const id of['swap','mafView'])$(id).addEventListener('click',()=>spot.clear())
 addEventListener('keydown',e=>{if(!e.ctrlKey||e.altKey||page!=='tune')return;const d=e.code==='Tab'?e.shiftKey?-1:1:e.code==='PageDown'?1:e.code==='PageUp'?-1:0;if(d){e.preventDefault();step(d)}})
 })()

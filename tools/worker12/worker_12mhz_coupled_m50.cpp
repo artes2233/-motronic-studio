@@ -110,6 +110,7 @@ struct CoupledOwner {
         copy(rom.begin(), rom.end(), c.mem.begin() + 32768);
         copy(mask.begin(), mask.end(), c.mem.begin() + 8192);
         plant.capture_maf(rom);
+        plant.build.plantThrottle = true;
         c.device_reset();
         // 80C196KB async rate = XTAL / (64 * (n + 1)). Check: the factory KW71 code loads n = 19, which gives 9375 = 9600 baud class.
         c.uart_factor = 64;

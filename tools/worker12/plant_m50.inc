@@ -51,7 +51,16 @@ struct M50B25CoupledPlant {
         double thickOil = 0.0; // more friction for every degree below 80, Nm
         double idleNm = 0.0; // what the engine loses more at idle than the straight line says: generator, steering pump, poor burning; gone by 1600 rpm. Warm engine only: the cold one is fitted by thickOil
 
+        bool plantThrottle = false; // the throttle at small openings as BMW measured it, see small_throttle
         double manifold = 0.0; }; // its volume in engine displacements: the cylinders get the air later than the meter sees it, and the ECU smooths the load for that. 0 = at once, as the M50 was fitted
+    /// The plain line 420 * x^1.7 was fitted at full load and gives half of the real air at small openings: the 7951 compares throttle and air meter, and after a minute of
+    /// "twice too little" calls the throttle sensor broken. Its own table 33 (load by throttle and speed, F21B) is the measured engine. Where the flow no longer depends on speed
+    /// it gives 24, 46 and 109 kg/h at 4, 8 and 16 %, about 9 of them past the closed throttle; the points above are solved from the same table with the engine's own capacity.
+    static double small_throttle(double pct) {
+        static constexpr double At[] = {0, 4, 8, 16, 32, 48, 70, 100}, More[] = {3.0, 2.46, 1.82, 1.63, 2.14, 2.28, 1.6, 1.0};
+        for (int i = 1; i < 8; ++i) if (pct <= At[i]) return More[i - 1] + (More[i] - More[i - 1]) * (pct - At[i - 1]) / (At[i] - At[i - 1]);
+        return 1.0;
+    }
     double chargeGs = 0.0;     // air into the cylinders
     double idleGs = -1.0, idleNow = 0.0; // air past a closed throttle when the ECU's own idle valve curve is known (MS40); negative = by the bench line below
     Build build;
@@ -180,7 +189,7 @@ struct M50B25CoupledPlant {
         double ve = filling(rpm);
         double capacity = build.airPerCylinder * displacement * ve * strokesPerS;
         idleNow += (idleGs - idleNow) * min(1.0, dt * 8.0);
-        double opening = (idleGs >= 0.0 ? idleNow : build.breathing * (0.6 + 0.11 * iacPct)) + build.breathing * 420.0 * pow(tpsPct / 100.0, 1.7);
+        double opening = (idleGs >= 0.0 ? idleNow : build.breathing * (0.6 + 0.11 * iacPct)) + build.breathing * 420.0 * pow(tpsPct / 100.0, 1.7) * (build.plantThrottle ? small_throttle(tpsPct) : 1.0);
         double airflowTarget = capacity * opening / sqrt(capacity * capacity + opening * opening + 1e-9);
         airGs += (airflowTarget - airGs) * min(1.0, dt * 10.0);
         chargeGs += (airGs - chargeGs) * (build.manifold > 0.0 ? min(1.0, dt * rpm * ve / 120.0 / build.manifold) : 1.0);

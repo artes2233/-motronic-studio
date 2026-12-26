@@ -14,7 +14,7 @@ function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clea
 const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
 
 // ---- firmware model
-let wasRec=false,logNew=false
+let wasRec=false,logNew=false,tape=[] // tape: the frames of the recording that is being made
 let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // the desk of modules, layout.js
 let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
@@ -36,20 +36,24 @@ const AX={ // axis variable -> label, conversion, live value from the ECU's own 
   TP:{t:'Дроссель сверх закрытого, В',f:x=>(x*5/256).toFixed(2)},TI:{t:'Время впрыска, мс',f:x=>(x*.004).toFixed(1)},AIR:{t:'Расход воздуха, кг/ч',f:x=>Math.round(x*.25)},AIRV:{t:'Нужно воздуха через клапан, кг/ч',f:x=>Math.round(x*.2754)},
   D6:{t:'Циклов после первой вспышки',f:x=>x},D1:{t:'Время после горячего пуска, шагов',f:x=>x},CA:{t:'Потенциометр CO, шаг от середины',f:x=>x-128},'1C':{t:'Разница с целью, об/мин',f:x=>x*10},R10:{t:'Обороты, об/мин',f:x=>x*10},KMH:{t:'Скорость, км/ч',f:x=>Math.round(x*1.156)},27:{t:'Напряжение датчика, В',f:x=>(x*5/255).toFixed(2)},
   // BMW's own DME31 scale for this input: the ECU board subtracts 1.9 V from the sensor before the ADC.
-  MAF:{t:'Напряжение на датчике ДМРВ, В',f:x=>mafVolt(x).toFixed(2)},'+':{t:'прибавить, В',f:x=>'+'+(x*4*(mafDirect()?5/1023:.003175)).toFixed(2)},'-':{t:'',f:()=>''}}
+  MAF:{t:'Напряжение на датчике ДМРВ, В',f:x=>mafVolt(x).toFixed(2)},'+':{t:'прибавить, В',f:x=>'+'+(x*4*(mafDirect()?5/1023:.003175)).toFixed(2)},'-':{t:'',f:()=>''},'=':{t:'',f:()=>scaleOf(map).unit}}
 // Siemens: the usual 2.5 kOhm sensor on a 1 kOhm pull-up, 0-255. The program's own density table has exactly these temperatures at its codes.
 const NTC=[[26114,-30],[15462,-20],[9397,-10],[5896,0],[3792,10],[2500,20],[1707,30],[1175,40],[834,50],[596,60],[436,70],[323,80],[243,90],[187,100],[144,110],[113,120],[89,130]]
 function ntc(x){const r=1000*x/(256-Math.min(255,x));if(!(r>0))return 130;let i=1;while(i<NTC.length-1&&r<NTC[i][0])i++;const[a,t]=NTC[i-1],[b,u]=NTC[i];return Math.max(-40,Math.min(130,Math.round(t+(u-t)*Math.log(r/a)/Math.log(b/a))))}
 const siemens=()=>block.proto.tele==='ms40'
-const ax=a=>AX[a.var]||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
+const ax=a=>AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
 let swapped=store.get('swap','')==='1'
 const shortUnit=a=>{const t=ax(a).t;return a.var==='CD'?'об/мин':t.includes(', ')?t.split(', ').pop():t}
+/** The air meter curve is one row of 256 points. It is shown folded, 32 lines of 8 as in the file descriptions, or as one column of 256. */
+const folded=m=>/^MAF5?$/.test(m.axes[0].var)
+let long=store.get('maf256','')==='1'
 function view(m){
+  if(long&&folded(m)){const raw=[...Array(256).keys()];return{R:256,C:1,col:{var:'=',raw:[0]},row:{...m.axes[0],raw},up:false,long:true,idx:r=>r,rowRaw:r=>r}}
   const two=m.cols>1,flip=two&&swapped,col=two?m.axes[flip?0:1]:m.axes[0],row=two?m.axes[flip?1:0]:null
   const R=row?row.raw.length:1,C=col.raw.length,up=row&&row.var==='D2'
   const idx=(r,c)=>{const rr=up?R-1-r:r;return !two?c:flip?c*m.cols+rr:rr*m.cols+c}
-  return{R,C,col,row,up,idx,rowRaw:r=>row.raw[up?R-1-r:r]}
+  return{R,C,col,row,up,flip,idx,rowRaw:r=>row.raw[up?R-1-r:r]}
 }
 let V,sel={r0:0,c0:0,r1:0,c1:0}
 // Several maps are on the desk at once and any of them can be edited. map, V and sel always belong to the active pane:
@@ -124,7 +128,7 @@ function drawMain(){
   $('partsGo').hidden=![9,100,102,204].includes(map.id)||block.size!==32768
   const hp=helpOf(map);$('mapHelp').replaceChildren(...hp?[el('p',{},el('b',{textContent:'Прибавить: '}),hp.more+'.'),el('p',{},el('b',{textContent:'Убавить: '}),hp.less+'.')]:[])
   const p=PROOF[map.proof];$('proof').textContent=p[0];$('proof').title=p[1];$('proof').className='proof '+map.proof
-  const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row;$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
+  const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('mafView').hidden=!folded(map);for(const b of $('mafView').children)b.setAttribute('aria-pressed',(b.dataset.long==='1')===long);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
   fill($('grid'));$('raw').parentElement.hidden=!map.scale;fitRows();trace();guardPaint()
 }
 const difference=B=>diffMode&&B?i=>+show(map,rd(cal,map,i),i)-+show(map,rd(B,map,i),i):null
@@ -187,6 +191,10 @@ $('undo').onclick=()=>{chain=chain.then(act(async()=>takeCal(await api('undo',{}
 $('redo').onclick=()=>{chain=chain.then(act(async()=>takeCal(await api('redo',{}))))}
 $('setValue').onkeydown=e=>{if(e.key==='Enter'){OPS.set();panes[pane].wrap.focus()}}
 $('swap').onclick=()=>{swapped=!swapped;store.set('swap',swapped?'1':'');panes.forEach((p,k)=>inPane(k,()=>{if(map){V=view(map);sel={r0:0,c0:0,r1:0,c1:0}}}));trail=[];table();surface()}
+const spotOf=(v,i)=>{for(let r=0;r<v.R;r++)for(let c=0;c<v.C;c++)if(v.idx(r,c)===i)return{r,c};return{r:0,c:0}}
+for(const b of $('mafView').children)b.onclick=()=>{ // the same cell stays selected
+  long=b.dataset.long==='1';store.set('maf256',long?'1':'');panes.forEach((p,k)=>inPane(k,()=>{if(map&&folded(map)){const i=V.idx(sel.r1,sel.c1);V=view(map);const{r,c}=spotOf(V,i);sel={r0:r,c0:c,r1:r,c1:c}}}))
+  trail=[];table();surface();$('grid').querySelector('td.sel')?.scrollIntoView({block:'nearest'})}
 $('raw').onchange=e=>{rawMode=e.target.checked;table()}
 let diffMode=false
 $('diff').onchange=e=>{diffMode=e.target.checked;table()}
@@ -226,16 +234,21 @@ addEventListener('keydown',e=>{if(e.ctrlKey&&!e.altKey&&e.target!==$('setValue')
 let trail=[]
 // Everything below comes from the tracker blocks: over the K-line with Zero Cal, straight from the emulator with stock code.
 let ram=()=>null,live=null
+/** Where on the air meter curve the ECU is, by the air flow it got out of it. */
+const onCurve=(m,v)=>{let i=0;while(i<255&&rd(cal,m,i)<v)i++;const b=rd(cal,m,i),a=i?rd(cal,m,i-1):b;return i&&v<b?i-1+(v-a)/(b-a):i}
 const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
+  // The ECU takes the cell "sensor code / 4", nothing in between. The bench and the workshop protocol give the code itself; Zero Cal and the fast mode do not:
+  // the ECU does not keep it, only the air flow it got, and the cell is found by that.
+  if(/^MAF5?$/.test(n)&&state.frame?.adc?.[0]>=0)return Math.min(255,state.frame.adc[0]>>2)
   if(block.proto.kind==='frame'){
     const w=i=>ram(i)===null?null:ram(i)|ram(i+1)<<8
     if(siemens()){
       const F={M32:()=>w(0x10000)/32,M8:()=>Math.min(255,w(0x10000)/8),L54:()=>w(0x10002)/256,L27:()=>w(0x10002)/256,AIR:()=>w(0x10004),TI:()=>w(0x10006),IAT:()=>ram(0x1000B),ECT:()=>ram(0x1000C),VB:()=>ram(0x1000D),TP:()=>ram(0x1000E)}[n]
       return F&&w(0x10000)!==null?F():null}
-    if(n==='MAF5'){const v=w(0x8A),m=maps.find(x=>x.id===1000);if(v===null)return null;let i=0;while(i<255&&rd(cal,m,i)<v)i++;return i}
+    if(n==='MAF5'){const v=w(0x8A),m=maps.find(x=>x.id===1000);return v===null||!m?null:onCurve(m,v)}
     const cell=n[0]==='?'?n.slice(1):Object.keys(block.cells).find(k=>block.cells[k]===n);return cell&&n!=='1C'&&n!=='27'?ram(parseInt(cell,16)):null}
   if(n==='1C'){const a=ram(0xAB),b=ram(0x465A);return a===null||b===null?null:Math.abs(a-b)}
-  if(n==='MAF'){const lo=ram(0x8C),hi=ram(0x8D),m=maps.find(x=>x.id===100);if(lo===null||hi===null||!m)return null;const v=lo|hi<<8;let i=0;while(i<255&&rd(cal,m,i)<v)i++;return i}
+  if(n==='MAF'){const lo=ram(0x8C),hi=ram(0x8D),m=maps.find(x=>x.id===100);if(lo===null||hi===null||!m)return null;return onCurve(m,lo|hi<<8)}
   return/^[0-9A-F]{2}$/.test(n)?ram(parseInt(n,16)):null}
 /** The camshaft is early when bits 2 and 3 of E2 agree; on MS40.1 the program itself says so in C9.2, from the camshaft sensor. */
 const vanos=()=>siemens()?(ram(0xC9)>>2&1)===1:(ram(0xE2)>>2&1)===(ram(0xE2)>>3&1)
@@ -259,10 +272,29 @@ function track(s){
   const main=live?MAINS.map(r=>maps.find(m=>r.includes(m.id)&&using(m))).filter(m=>m&&m!==map&&m!==alt):[]
   $('liveUse').replaceChildren(...(main.length?[el('span',{textContent:'Также в работе'}),...main.map(go)]:[]))
 }
+/** Spark on a map and spark on the plug: the ECU adds its own corrections, and right after a start they are large. */
+const atPoint=p=>{let v=0;const r0=Math.floor(p.r),c0=Math.floor(p.c);for(const r of[r0,r0+1])for(const c of[c0,c0+1]){const k=(1-Math.abs(p.r-r))*(1-Math.abs(p.c-c));if(k>0&&r<V.R&&c<V.C){const i=V.idx(r,c),s=scaleOf(map,i);v+=k*(rd(cal,map,i)*s.k+s.b)}}return v}
+let whyAt=0
+function why(s){
+  if(Date.now()-whyAt<350)return;whyAt=Date.now();const f=s.frame,box=$('liveWhy'),out=[],p=live&&map&&/^Угол зажигания: (обычная|полный|холостой)/.test(map.title)&&!pane?livePoint():null
+  if(p&&typeof f?.ign==='number'&&!f.cut){const want=atPoint(p),d=f.ign-want,lo=ram(0x4498),hi=ram(0x4499),left=block.size===32768&&lo!==null&&hi!==null?(lo|hi<<8)/100:0,deg=x=>x.toFixed(1).replace('.',',')+'°'
+    out.push(el('div',{},`По карте ${deg(want)}, искра ${deg(f.ign)}.`))
+    if(left>0&&d<-1.5)out.push(el('div',{className:'muted'},`Прогрев катализатора: ЭБУ нарочно держит искру позже, ещё ${Math.ceil(left)} с. `,el('button',{className:'link',textContent:'Таблица времени',onclick:()=>pick(maps.find(m=>m.id===5))})))
+    else if(Math.abs(d)>1.5)out.push(el('div',{className:'muted',textContent:/холостой/.test(map.title)?'Разницу делает сам ЭБУ: углом он держит обороты холостого хода.':'Разницу делают поправки ЭБУ: температура, обороты, переходы между режимами.'+(block.proto.kind==='frame'?' После пуска он держит искру позже, чтобы прогреть катализатор.':'')}))}
+  if(block.size===32768&&live&&ram(0x4006)&1)out.push(el('div',{className:'no',textContent:'ЭБУ считает датчик дросселя неисправным и работает по запасным таблицам. Так бывает и с исправным датчиком: ЭБУ сверяет его с ДМРВ и бракует, если воздуха минуту вдвое больше или вдвое меньше, чем ждёт. Проверьте кривую ДМРВ и подсос воздуха.'}))
+  const k=out.map(x=>x.textContent).join('|');if(k!==box.dataset.k){box.dataset.k=k;box.replaceChildren(...out)}box.hidden=!out.length}
 $('follow').onchange=()=>{store.set('follow',$('follow').checked?'1':'');barKey=''}
 $('follow').checked=store.get('follow','')==='1'
 function pos(a){const x=liveVar(a);if(x===null)return null;const r=a.raw;if(x<=r[0])return 0;for(let i=1;i<r.length;i++)if(x<=r[i])return i-1+(x-r[i-1])/(r[i]-r[i-1]);return r.length-1}
-function livePoint(){if(!using(map))return null;const c=pos(V.col),r=V.row?pos(V.row):0;return c===null||r===null?null:{c,r:V.up?V.R-1-r:r}}
+function livePoint(){if(!using(map))return null
+  if(folded(map)){ // neighbours in the curve may be on different lines of the table
+    const x=liveVar(map.axes[0]);if(x===null)return null;const a=Math.floor(x),f=x-a,at=i=>V.long?[i,0]:V.flip?[i&7,i>>3]:[i>>3,i&7],mix=[[...at(a),1-f],...f?[[...at(a+1),f]]:[]]
+    if(V.long)return{r:x,c:0,mix};const near=at((a&7)===7&&f>.5?a+1:a),k=(a&7)===7?0:f;return V.flip?{r:near[0]+k,c:near[1],mix,line:near[1]}:{r:near[0],c:near[1]+k,mix,line:near[0]}}
+  const c=pos(V.col),r=V.row?pos(V.row):0;return c===null||r===null?null:{c,r:V.up?V.R-1-r:r}}
+/** The air meter curve is longer than the window: the table goes after the working point until the user scrolls or edits, then waits. */
+let hands=0;for(const e of['wheel','pointerdown','keydown'])$('gridWrap').addEventListener(e,()=>hands=Date.now(),{passive:true})
+function ride(){const p=map&&folded(map)&&!pane&&page==='tune'&&Date.now()-hands>4000?livePoint():null;if(!p)return
+  const w=$('gridWrap'),t=$('grid').querySelector(`td[data-r="${Math.round(p.r)}"]`);if(!t)return;const y=t.offsetTop-w.scrollTop,h=w.clientHeight;if(y<60||y>h-60)w.scrollTo({top:t.offsetTop-h/2})}
 function fit(cv,w,h){const d=devicePixelRatio||1;if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d);cv.style.width=w+'px';cv.style.height=h+'px'}const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return g}
 function trace(){
   const g=fit($('trace'),$('grid').offsetWidth,$('grid').offsetHeight),first=$('grid').querySelector('td');if(!first||$('tune').hidden)return
@@ -270,8 +302,8 @@ function trace(){
   const xy=p=>[x0+p.c*w,y0+p.r*h],p=livePoint();if(!p){trail=[];return}
   const css=getComputedStyle(document.documentElement),ink=css.getPropertyValue('--ink'),bg=css.getPropertyValue('--bg')
   // The ECU blends up to four neighbouring cells; the outline is as strong as the cell's share.
-  const r0=Math.floor(p.r),c0=Math.floor(p.c);for(const r of[r0,r0+1])for(const c of[c0,c0+1]){const k=(1-Math.abs(p.r-r))*(1-Math.abs(p.c-c));if(k<.05||r>=V.R||c>=V.C)continue;g.globalAlpha=.25+.75*k;g.strokeStyle=css.getPropertyValue('--ok');g.lineWidth=3;g.strokeRect(first.offsetLeft+c*w+2,first.offsetTop+r*h+2,w-4,h-4)}g.globalAlpha=1
-  g.lineJoin='round';for(const[c,l]of[[bg,5],[ink,2]]){g.strokeStyle=c;g.lineWidth=l;g.beginPath();trail.forEach((t,i)=>g[i?'lineTo':'moveTo'](...xy(t)));g.stroke()}
+  const r0=Math.floor(p.r),c0=Math.floor(p.c),mix=p.mix||[r0,r0+1].flatMap(r=>[c0,c0+1].map(c=>[r,c,(1-Math.abs(p.r-r))*(1-Math.abs(p.c-c))]));for(const[r,c,k]of mix){if(k<.05||r>=V.R||c>=V.C)continue;g.globalAlpha=.25+.75*k;g.strokeStyle=css.getPropertyValue('--ok');g.lineWidth=3;g.strokeRect(first.offsetLeft+c*w+2,first.offsetTop+r*h+2,w-4,h-4)}g.globalAlpha=1
+  g.lineJoin='round';for(const[c,l]of[[bg,5],[ink,2]]){g.strokeStyle=c;g.lineWidth=l;g.beginPath();trail.forEach((t,i)=>g[i&&t.line===trail[i-1].line?'lineTo':'moveTo'](...xy(t)));g.stroke()}
   const[x,y]=xy(p);for(const[c,l]of[[bg,6],[ink,3]]){g.beginPath();g.arc(x,y,Math.min(19,h*.6),0,7);g.lineWidth=l;g.strokeStyle=c;g.stroke()}
 }
 
@@ -281,8 +313,8 @@ function surface(){
   const cv=$('surface'),w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(!map||w<50||h<50)return;const g=fit(cv,w,h)
   let lo=1/0,hi=-1/0;for(let i=0;i<cells(map);i++){const v=rd(cal,map,i);lo=Math.min(lo,v);hi=Math.max(hi,v)}
   const R=V.R,C=V.C,z=(r,c)=>hi>lo?(at(r,c)-lo)/(hi-lo):.5,css=getComputedStyle(document.documentElement),line=css.getPropertyValue('--ink')
-  if(C<2)return
-  if(R<2){const m=14;g.strokeStyle=css.getPropertyValue('--acc');g.lineWidth=2;g.beginPath();for(let c=0;c<C;c++)g[c?'lineTo':'moveTo'](m+c/(C-1)*(w-2*m),h-m-z(0,c)*(h-2*m));g.stroke();const p=livePoint();if(p){const a=Math.floor(p.c),b=Math.min(C-1,a+1),v=z(0,a)+(z(0,b)-z(0,a))*(p.c-a);g.beginPath();g.arc(m+p.c/(C-1)*(w-2*m),h-m-v*(h-2*m),5,0,7);g.fillStyle=line;g.fill()}return}
+  if(C<2&&R<2)return
+  if(R<2||C<2){const n=Math.max(R,C),zz=i=>R<2?z(0,i):z(i,0),m=14;g.strokeStyle=css.getPropertyValue('--acc');g.lineWidth=2;g.beginPath();for(let c=0;c<n;c++)g[c?'lineTo':'moveTo'](m+c/(n-1)*(w-2*m),h-m-zz(c)*(h-2*m));g.stroke();const p=livePoint();if(p){const x=R<2?p.c:p.r,a=Math.floor(x),b=Math.min(n-1,a+1),v=zz(a)+(zz(b)-zz(a))*(x-a);g.beginPath();g.arc(m+x/(n-1)*(w-2*m),h-m-v*(h-2*m),5,0,7);g.fillStyle=line;g.fill()}return}
   const cy=Math.cos(yaw),sy=Math.sin(yaw),ct=Math.cos(tilt),st=Math.sin(tilt),k=Math.min(w/1.55,h/1.25)
   const pr=(r,c,v)=>{const x=c/(C-1)-.5,y=r/(R-1)-.5,X=x*cy-y*sy,Y=x*sy+y*cy;return[w/2+X*k,h/2+8+(Y*ct-(v-.5)*.62*st)*k,Y]}
   const q=[];for(let r=0;r<R-1;r++)for(let c=0;c<C-1;c++){const a=[[r,c],[r,c+1],[r+1,c+1],[r+1,c]],P=a.map(([y,x])=>pr(y,x,z(y,x)));q.push({P,d:P.reduce((s,p)=>s+p[2],0),t:a.reduce((s,[y,x])=>s+z(y,x),0)/4})}
@@ -325,7 +357,8 @@ function apply(s){
   const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:tuneState.on&&tuneState.options.goal!=='tables'?'Проехать для настройки':'Проехать';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
   roadTick();hardware(s.bench);if(document.activeElement!==$('speed'))$('speed').value=String(s.bench.speed);$('speedOut').textContent=(on&&s.bench.speed!==1&&!s.paused?s.bench.reached.toFixed(1).replace('.',','):s.bench.speed||'макс')+'×'
   if(s.error&&fresh)toast(s.error)
-  if(f&&fresh){roll.push(f);if(roll.length>900)roll.shift();if(map){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[]}}
+  if(s.recording&&!wasRec)tape=[];if(f&&fresh&&s.recording)tape.push(f)
+  if(f&&fresh){roll.push(f);if(roll.length>900)roll.shift();if(map){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[];ride()}};why(s)
   $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on
   if(wasRec&&!s.recording)logNew=true;wasRec=s.recording
   $('logInfo').textContent=s.recording?`Идёт запись, кадров: ${s.logCount}`+(s.marks?`, меток: ${s.marks}`:''):on?'Запись после остановки сама сохраняется в проекте.':''
@@ -470,7 +503,7 @@ function tint(x){const l=document.documentElement.dataset.theme!=='dark',g=l?[19
 
 // ---- log
 const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0],['Двигатель','°C',6,0],['Напряжение','В',8,1],['Воздух','кг/ч',10,0]]
-const rollRows=()=>roll.map(f=>[f.t,f.rpm,f.loadMs,f.wide<25?f.wide:null,f.ign,f.tps,f.ect,f.net,f.vbat])
+const logRow=f=>[f.t,f.rpm,f.loadMs,f.wide<25?f.wide:null,f.ign,f.tps,f.ect,f.net,f.vbat],rollRows=()=>roll.map(logRow)
 /** The small chart on the desk: the last 70 seconds. */
 function chart(cv,w,h,list){
   const d=rollRows(),g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n);g.font='13px "Segoe UI",sans-serif';if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных.',8,24);return}

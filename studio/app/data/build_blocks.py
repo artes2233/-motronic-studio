@@ -58,7 +58,10 @@ def m31(name, dirat, curves):
             at, n, m, axes = int(x['адрес_карты'], 16) - 0x8000, b['rows'], b['cols'], b['axes']
         out.append(entry(x['id'], at, n, m, b['bits'], axes, b['title'], b['group'], b['main'], proof, b['scale'], note))
     # 1-51: the code of all three versions reads the constants at the same addresses (checked by aligning the disassembly)
-    out += [{**b, 'proof': 'twin' if b['proof'] == 'bench' else b['proof']} for i, b in base.items() if i > 200]
+    # The 400 does not watch the coils: 6BF4-6BF7 are missing and the tail lies four bytes lower. The lists of tables lie elsewhere in both.
+    for i, b in base.items():
+        if i <= 200 or i in (500, 501) or name == '400' and 477 <= i <= 480: continue
+        out.append({**b, 'proof': 'twin' if b['proof'] == 'bench' else b['proof'], 'addr': b['addr'] - (4 if name == '400' and 481 <= i <= 502 else 0)})
     return sorted(out, key=lambda m: (MAIN.index(m['id']) if m['id'] in MAIN else 999, m['id']))
 
 # ---------------------------------------------------------------- 64 KB: 413, 413 M3, 404

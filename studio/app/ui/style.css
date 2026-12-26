@@ -60,7 +60,7 @@ header{position:relative;z-index:6}#viewMenu{width:344px;grid-template-columns:m
 #mapNote{color:var(--soft);min-height:20px;max-width:90ch}
 .tools{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.sep{width:10px}#setValue{width:84px}.unit{margin-left:auto;color:var(--soft)}
 .axisRow{display:flex;align-items:center;gap:12px;color:var(--soft);font-size:13.5px}.axisRow label{white-space:nowrap}header>b,header>strong{white-space:nowrap}
-#undo,#redo{font-size:17px;line-height:1.24;padding:5px 9px}#swap{padding:2px 9px;font-size:13px}#grid .corner{z-index:3;font-size:12px}
+#undo,#redo{font-size:17px;line-height:1.24;padding:5px 9px}#swap{padding:2px 9px;font-size:13px}#mafView button{padding:2px 10px;font-size:13px;white-space:nowrap}#grid thead tr>th.corner{z-index:3;font-size:12px}#logGrid td.few{opacity:.5}#logGrid td.here{opacity:1;outline:3px solid var(--ok);outline-offset:-3px}
 .gridWrap{position:relative;overflow:auto;min-height:0;flex:1;outline-offset:3px;border-radius:3px;user-select:none}
 #trace{position:absolute;left:0;top:0;pointer-events:none}
 #grid{border-collapse:collapse;width:100%;table-layout:fixed}
@@ -134,3 +134,5 @@ dialog{max-width:620px;background:var(--panel);color:var(--ink);border:1px solid
 .tabName{flex:1;min-width:0;display:flex;gap:6px;align-items:center;padding:6px 2px 6px 9px;font-size:13px;color:var(--soft);text-align:left}.tabName span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tab.on .tabName{color:var(--ink);font-weight:600}.tabName i{flex:none;font-style:normal;font-size:11.5px;color:var(--warn)}.tab.live .tabName::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .tabX{flex:none;padding:2px 6px;margin-right:3px;color:var(--soft);font-size:15px;line-height:1}#tabs>.link{flex:none;white-space:nowrap;font-size:12.5px;padding:6px 6px;margin-left:4px}#editing{color:var(--acc);font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 0;min-width:0;text-align:right}
 .idle{--sel:var(--line);--veil:transparent}
+
+#liveWhy{margin-top:8px;display:grid;gap:4px;line-height:1.4}#liveWhy[hidden]{display:none}#liveWhy .no{color:var(--warn)}

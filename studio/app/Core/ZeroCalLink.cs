@@ -25,7 +25,9 @@ public sealed class ZeroCalLink : ILiveLink
     private readonly double[] _at = Blocks.Select(_ => double.NegativeInfinity).ToArray();
     private readonly List<byte> _rx = new();
     private readonly Queue<double> _good = new();
-    private int _ask = -1, _slow = 2;
+    private int _ask = -1, _slow = 2, _airAt;
+    /// <summary>The air flow. Two bytes, and it moves as fast as the pedal: asked after every third point, not once in nine turns as the slow ones.</summary>
+    private static readonly int Air = Array.FindIndex(Blocks, b => b.Addr == 0x8C);
     private int _turn;
     private double _until, _quiet;
     private int? _watched;
@@ -78,9 +80,10 @@ public sealed class ZeroCalLink : ILiveLink
         // Working point and flags most of the time; the slowly changing rest in between. At first everything once.
         int missing = Array.FindIndex(_at, double.IsNegativeInfinity);
         if (missing >= 0) _ask = missing;
+        else if (Updates >= _airAt + 3) { _airAt = Updates; _ask = Air; }
         else if (++_turn % 3 != 0) _ask = 0;
         else if (_turn % 9 != 0) _ask = _watched ?? 1; // spark angle, or the lambda correction while tuning
-        else { _ask = _slow; _slow = _slow % (Blocks.Length - 1) + 1; if (_slow == 1) _slow = 2; }
+        else { _ask = _slow; do _slow = _slow % (Blocks.Length - 1) + 1; while (_slow == 1 || _slow == Air); }
         var f = ReadFrame(Blocks[_ask].Addr, Blocks[_ask].Len);
         _rx.Clear(); _send(f); _until = now + Answer(f.Length, Blocks[_ask].Len + 5);
     }
@@ -174,6 +177,6 @@ public sealed class ZeroCalLink : ILiveLink
 
     /// <summary>All tracker blocks in one string; unknown or stale bytes are "--".</summary>
     public string Snapshot(double now) => string.Concat(Blocks.Select((b, i) =>
-        now - _at[i] < (i == 0 ? 1.2 : i == _watched ? 2.5 : 15) ? Convert.ToHexString(_data[i]) : new string('-', b.Len * 2)));
+        now - _at[i] < (i == 0 ? 1.2 : i == _watched ? 2.5 : i == Air ? 3 : 15) ? Convert.ToHexString(_data[i]) : new string('-', b.Len * 2)));
     public object View(double now) => new { baud = Baud, mark = Mark, rate = Math.Round(_good.Count / 2.0, 1), age = double.IsFinite(_at[0]) ? Math.Round(now - _at[0], 2) : (double?)null, lost = Lost };
 }
