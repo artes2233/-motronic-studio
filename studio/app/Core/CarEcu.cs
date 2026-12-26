@@ -41,14 +41,14 @@ public sealed class CarEcu : IDisposable
     public string[] Ident => _stock?.Ident ?? _fast?.Ident ?? Array.Empty<string>();
     public int Baud { get; }
 
-    public CarEcu(string port, Block block, int baud, Action<Frame> onFrame, string trustFile)
+    public CarEcu(string port, Block block, int baud, Action<Frame> onFrame, string trustFile, bool knock = false)
     {
         _trustFile = trustFile;
         bool stock = baud == 0, fast = baud == FastLink.LineBaud;
         if (fast ? !FastLink.Fits(block) : stock ? !block.StockCar : !block.CarBauds.Contains(baud)) throw new InvalidOperationException(stock ? "Заводскую диагностику этого блока программа ещё не читает." : "Скорость K-Line для этого блока: " + string.Join(", ", block.CarBauds) + ".");
         Port = port; Baud = stock ? StockLink.LineBaud : baud; _onFrame = onFrame; _block = block;
         _wire = ComPort.Open(port, Baud, stock || fast);
-        _link = fast ? _fast = new FastLink(_wire, block, ApproveFast, () => _stop) : stock ? _stock = new StockLink(_wire, Approve, () => _stop) : block.Proto == null ? new ZeroCalLink(block, baud, Send) : new FrameLink(block, baud, Send);
+        _link = fast ? _fast = new FastLink(_wire, block, ApproveFast, () => _stop, knock) : stock ? _stock = new StockLink(_wire, Approve, () => _stop) : block.Proto == null ? new ZeroCalLink(block, baud, Send) : new FrameLink(block, baud, Send);
         _thread = new Thread(Work) { IsBackground = true, Name = "K-Line" };
         _thread.Start();
     }
@@ -298,6 +298,13 @@ public sealed class CarEcu : IDisposable
         };
     }
 
+    /// <summary>Which of the two sets of maps works: VANOS on. Bits 2 and 3 of E2 on the 413 family, C9.2 on MS40.1; the other engines have none. The same rule as in ui/app.js.</summary>
+    internal static bool? Vanos(Block block, string track)
+    {
+        bool late = block.Id == "ms40_1"; if (block.Proto is not { Tele: "413" } && !late) return null;
+        int at = late ? 24 + 0xC9 - 0xB0 : 0xE2 - 0xAE; if (track.Length < at * 2 + 2 || track[at * 2] == '-') return null;
+        int b = Convert.ToInt32(track.Substring(at * 2, 2), 16); return late ? (b >> 2 & 1) == 1 : (b >> 2 & 1) == (b >> 3 & 1);
+    }
     /// <summary>The usual 2.5 kOhm sensor on a 1 kOhm pull-up, read as 0-255: the density table of MS40 puts exactly these temperatures at its codes.</summary>
     internal static double Ntc(int code)
     {

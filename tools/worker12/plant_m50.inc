@@ -154,6 +154,21 @@ struct M50B25CoupledPlant {
         return Late[9] + (Early[9] - Late[9]) * camAdvance;
     }
 
+    /// Knock, only when asked for (SET_KNOCK): NAN = fuel good enough for any spark. Otherwise the cylinders begin to knock at this distance from the best spark, minus = earlier than it,
+    /// at full load, and later at a lower one. They are not equal: the most sensitive one starts four degrees before the least.
+    double knockAt = NAN, charge = 0.0;
+    double too_early(int cylinder, double sparkDeg) const {
+        static const double Own[8] = {0.0, 1.5, -1.0, 0.5, -2.0, 2.0, 1.0, -0.5};
+        if (isnan(knockAt) || isnan(sparkDeg) || rpm < 600.0) return 0.0;
+        return max(0.0, sparkDeg - (best_spark(rpm, charge) - build.sparkLater + knockAt + Own[cylinder & 7] + 40.0 * max(0.0, 0.85 - charge)));
+    }
+    /// How many times louder than the hum this combustion is. Only some cycles knock, the more often the earlier the spark; an even noise the programs take for the engine itself.
+    unsigned dice = 7919, knocked = 0;
+    double knocks(int cylinder, double sparkDeg) {
+        double e = too_early(cylinder, sparkDeg); if (e <= 0.0) return 1.0;
+        dice = static_cast<unsigned>(dice * 48271ull % 2147483647ull); if (dice % 1000 >= min(500.0, 60.0 * e)) return 1.0;
+        ++knocked; return 3.0 + 0.4 * min(5.0, e);
+    }
     static double best_spark(double rpmNow, double fill) {
         return clamp_d(12.0 + 0.0030 * rpmNow + 14.0 * (1.0 - fill), 8.0, 45.0);
     }
@@ -194,6 +209,7 @@ struct M50B25CoupledPlant {
         airGs += (airflowTarget - airGs) * min(1.0, dt * 10.0);
         chargeGs += (airGs - chargeGs) * (build.manifold > 0.0 ? min(1.0, dt * rpm * ve / 120.0 / build.manifold) : 1.0);
         double fill = capacity > 0 ? clamp_d(chargeGs / capacity, 0.0, 1.0) : 0.0;
+        charge = fill;
 
         // Fuel: accepted 0x6040 word, once per cylinder event. No recent frame means no injection.
         secondsSinceFuel = now.frames > 0 ? 0.0 : secondsSinceFuel + dt;

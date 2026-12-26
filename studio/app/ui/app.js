@@ -75,7 +75,7 @@ const axisBytes=m=>m.axes.filter(a=>a.at!==undefined).map(a=>a.enc?[a.at,a.raw.l
 function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefined)continue;const o=a.at-calStart,n=a.raw.length
   if(a.enc==='word')for(let i=0;i<n;i++)a.raw[i]=cal[o+2*i]|cal[o+2*i+1]<<8
   else if(a.enc)for(let i=0;i<n;i++)a.raw[i]=cal[o+i]
-  else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');if(c!=='1C'||!['R10','KMH'].includes(a.var))a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
+  else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');if(!['1C','1D'].includes(c)||!['R10','KMH'].includes(a.var))a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
 /** Another ECU program: its own list of maps. */
 async function useBlock(id,layout){if(block.id===id&&(layout===undefined||block.dir===layout))return;const b=await api('catalog');block=b;maps=b.maps;toPane(0);map=null;for(const p of panes.slice(1))p.map=null;past.length=next.length=0;openGroups.clear();try{fav=new Set(JSON.parse(store.get('fav-'+id,'[]')))}catch{fav=new Set};store.set('block',id);document.body.dataset.block=id
   const f=b.proto.kind==='frame'&&b.proto.tele!=='ms40',sh=frameShift(b.id);rules=f?frameRules(b.proto.tele,sh):b.proto.kind==='frame'?siemensRules(id==='ms40_1'):null
@@ -165,7 +165,10 @@ function write(fn){ // edits are serialized; each one compares the bytes it was 
   const mine={map,V,sel:{...sel}}
   chain=chain.then(async()=>{const now={map,V,sel};let job;({map,V,sel}=mine);try{job=work(fn)}finally{({map,V,sel}=now)}if(job)takeCal(await api('write',job))}).catch(async e=>{toast(e.message);try{takeCal(await api('cal'))}catch{}})
 }
+/** Addresses of tables, lists of codes, marks: the program of the ECU finds its data by them, a changed one stops the engine. */
+const locked=m=>m.group==='Служебные'&&/Не менять|не читает/.test(m.note)
 function work(fn){
+  if(locked(map))throw Error('Это служебная запись блока, её не меняют.')
     const m=map,q=range(),n=step(m),o=m.addr-calStart,next=cal.slice(o,o+cells(m)*n);let a=1/0,b=-1
     for(let r=q.a;r<=q.b;r++)for(let c=q.c;c<=q.d;c++){const i=V.idx(r,c),v=Math.max(0,Math.min(limit(m),Math.round(fn(rd(cal,m,i),r,c,i))));if(!Number.isFinite(v))throw Error('Введите число.')
       if(v===rd(cal,m,i))continue;next[i*n]=v&255;if(n===2)next[i*n+1]=v>>8;a=Math.min(a,i);b=Math.max(b,i)}
@@ -245,7 +248,7 @@ const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
     if(siemens()){
       const F={M32:()=>w(0x10000)/32,M8:()=>Math.min(255,w(0x10000)/8),L54:()=>w(0x10002)/256,L27:()=>w(0x10002)/256,AIR:()=>w(0x10004),TI:()=>w(0x10006),IAT:()=>ram(0x1000B),ECT:()=>ram(0x1000C),VB:()=>ram(0x1000D),TP:()=>ram(0x1000E)}[n]
       return F&&w(0x10000)!==null?F():null}
-    if(n==='MAF5'){const v=w(0x8A),m=maps.find(x=>x.id===1000);return v===null||!m?null:onCurve(m,v)}
+    if(n==='MAF5'){const v=w(0x8A),k=ram(0xCF)??0,m=maps.find(x=>x.id===1000);return v===null||!m?null:onCurve(m,Math.round(v*256/(256+k)))} // CF: what the program adds to the air after a hot start, fades away
     const cell=n[0]==='?'?n.slice(1):Object.keys(block.cells).find(k=>block.cells[k]===n);return cell&&n!=='1C'&&n!=='27'?ram(parseInt(cell,16)):null}
   if(n==='1C'){const a=ram(0xAB),b=ram(0x465A);return a===null||b===null?null:Math.abs(a-b)}
   if(n==='MAF'){const lo=ram(0x8C),hi=ram(0x8D),m=maps.find(x=>x.id===100);if(lo===null||hi===null||!m)return null;return onCurve(m,lo|hi<<8)}
@@ -275,6 +278,14 @@ function track(s){
 /** Spark on a map and spark on the plug: the ECU adds its own corrections, and right after a start they are large. */
 const atPoint=p=>{let v=0;const r0=Math.floor(p.r),c0=Math.floor(p.c);for(const r of[r0,r0+1])for(const c of[c0,c0+1]){const k=(1-Math.abs(p.r-r))*(1-Math.abs(p.c-c));if(k>0&&r<V.R&&c<V.C){const i=V.idx(r,c),s=scaleOf(map,i);v+=k*(rd(cal,map,i)*s.k+s.b)}}return v}
 let whyAt=0
+/** What the ECU does against knock at this moment. Only blocks with sensors have it; over the fast mode the numbers of the cylinders are not known. */
+const KNOCK6=['5','3','6','2','4','1'],KNOCK8=['5','4','8','6','3','7','2','1'],KNOCK40=['1','5','3','6','2','4']
+const cylinderName=i=>state.link?.baud===187500?null:(siemens()?KNOCK40:block.proto.knock[2]===8?KNOCK8:KNOCK6)[i]
+function knockView(f){
+  const k=f?.knock;if(!block.proto.knock||!Array.isArray(k)||!(f.rpm>0))return null
+  const top=Math.max(...k),deg=x=>x.toFixed(1).replace('.',',')+'°'
+  return el('div',{className:'knock'+(top>0?' on':'')},el('div',{textContent:top>0?`Детонация: ЭБУ держит искру позже, до ${deg(top)}.`:'Детонации нет: ЭБУ угол не убирает.'}),
+    ...top>0?[el('div',{className:'cyls',ariaLabel:'Откат угла по цилиндрам'},...k.map((v,i)=>el('span',{className:v>0?'late':'',title:cylinderName(i)?`Цилиндр ${cylinderName(i)}`:'Номер цилиндра в быстром режиме неизвестен'},el('small',{textContent:cylinderName(i)?'цил. '+cylinderName(i):'·'}),el('b',{textContent:v>0?'−'+deg(v):'0'}))))]:[])}
 function why(s){
   if(Date.now()-whyAt<350)return;whyAt=Date.now();const f=s.frame,box=$('liveWhy'),out=[],p=live&&map&&/^Угол зажигания: (обычная|полный|холостой)/.test(map.title)&&!pane?livePoint():null
   if(p&&typeof f?.ign==='number'&&!f.cut){const want=atPoint(p),d=f.ign-want,lo=ram(0x4498),hi=ram(0x4499),left=block.size===32768&&lo!==null&&hi!==null?(lo|hi<<8)/100:0,deg=x=>x.toFixed(1).replace('.',',')+'°'
@@ -282,6 +293,7 @@ function why(s){
     if(left>0&&d<-1.5)out.push(el('div',{className:'muted'},`Прогрев катализатора: ЭБУ нарочно держит искру позже, ещё ${Math.ceil(left)} с. `,el('button',{className:'link',textContent:'Таблица времени',onclick:()=>pick(maps.find(m=>m.id===5))})))
     else if(Math.abs(d)>1.5)out.push(el('div',{className:'muted',textContent:/холостой/.test(map.title)?'Разницу делает сам ЭБУ: углом он держит обороты холостого хода.':'Разницу делают поправки ЭБУ: температура, обороты, переходы между режимами.'+(block.proto.kind==='frame'?' После пуска он держит искру позже, чтобы прогреть катализатор.':'')}))}
   if(block.size===32768&&live&&ram(0x4006)&1)out.push(el('div',{className:'no',textContent:'ЭБУ считает датчик дросселя неисправным и работает по запасным таблицам. Так бывает и с исправным датчиком: ЭБУ сверяет его с ДМРВ и бракует, если воздуха минуту вдвое больше или вдвое меньше, чем ждёт. Проверьте кривую ДМРВ и подсос воздуха.'}))
+  const kn=knockView(f);if(kn)out.push(kn)
   const k=out.map(x=>x.textContent).join('|');if(k!==box.dataset.k){box.dataset.k=k;box.replaceChildren(...out)}box.hidden=!out.length}
 $('follow').onchange=()=>{store.set('follow',$('follow').checked?'1':'');barKey=''}
 $('follow').checked=store.get('follow','')==='1'
@@ -394,17 +406,20 @@ $('drive').onclick=act(async()=>apply(await api('control',{what:'drive',value:st
 // ---- parts on the bench engine: injectors, MAF, unplugged sensors
 const BREAK={maf:'ДМРВ',tps:'Датчик дросселя',ect:'Датчик температуры двигателя',iat:'Датчик температуры воздуха',lambda:'Лямбда-зонд',cam:'Датчик распредвала',injector:'Форсунка одного цилиндра',crank:'Датчик коленвала (двигатель заглохнет)'}
 const bench=(what,value)=>api('bench',{what,value}).then(apply)
-$('breaks').replaceChildren(...Object.entries(BREAK).map(([k,t])=>{const i=el('input',{type:'checkbox',id:'brk-'+k});i.onchange=act(()=>bench(k,i.checked?1:0));return el('label',{},i,t)}))
+let breaking=0 // a frame on its way must not turn a fresh click back
+$('breaks').replaceChildren(...Object.entries(BREAK).map(([k,t])=>{const i=el('input',{type:'checkbox',id:'brk-'+k});i.onchange=act(()=>{breaking=Date.now();return bench(k,i.checked?1:0)});return el('label',{},i,t)}))
 $('litres').onchange=act(()=>bench('litres',+$('litres').value))
+$('fuel').onchange=act(()=>bench('fuel',+$('fuel').value))
 $('lambda').onchange=act(()=>bench('lambda',$('lambda').checked?0:1))
 let sliding=0
 for(const[id,what]of[['injectors','injectors'],['maf','maf-scale'],['shape','maf-shape']]){$(id).oninput=()=>{sliding=Date.now();$(id+'Out').textContent=$(id).value+'%'};$(id).onchange=act(async()=>{await bench(what,+$(id).value/100);sliding=0})}
-$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);await bench('lambda',0);await bench('litres',0);apply(await api('bench/sensor',{name:'',curve:null}))})
+$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);await bench('lambda',0);await bench('litres',0);if(block.proto.knock)await bench('fuel',0);apply(await api('bench/sensor',{name:'',curve:null}))})
 function hardware(b){
-  for(const k in BREAK)$('brk-'+k).checked=b.broken.includes(k)
+  if(Date.now()-breaking>1000)for(const k in BREAK)$('brk-'+k).checked=b.broken.includes(k)
   const off=b.broken.includes('lambda');$('lambda').checked=!off
   if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['maf',b.maf],['shape',b.shape]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
-  if(document.activeElement!==$('litres'))$('litres').value=String(b.litres);const n=[b.litres&&`мотор ${String(b.litres).replace('.',',')} л`,b.sensor&&'ДМРВ: '+b.sensor.replace(/,.*/,''),b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
+  $('fuelBox').hidden=!block.proto.knock;if(document.activeElement!==$('fuel'))$('fuel').value=String(b.fuel)
+  if(document.activeElement!==$('litres'))$('litres').value=String(b.litres);const n=[block.proto.knock&&b.fuel>0&&(b.fuel>3?'плохой бензин':'бензин похуже'),b.litres&&`мотор ${String(b.litres).replace('.',',')} л`,b.sensor&&'ДМРВ: '+b.sensor.replace(/,.*/,''),b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
 }
 
 // ---- AutoTune
@@ -502,7 +517,7 @@ function curve(d){
 function tint(x){const l=document.documentElement.dataset.theme!=='dark',g=l?[190,228,200]:[38,92,62],far=x<0?(l?[150,196,240]:[27,82,150]):(l?[246,172,150]:[150,56,34]);return`rgb(${mix(g,far,Math.min(1,Math.max(0,Math.abs(x)-1.2)/12))})`}
 
 // ---- log
-const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0],['Двигатель','°C',6,0],['Напряжение','В',8,1],['Воздух','кг/ч',10,0]]
+const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0],['Двигатель','°C',6,0],['Напряжение','В',8,1],['Воздух','кг/ч',10,0],['Откат по детонации','°',11,1]]
 const logRow=f=>[f.t,f.rpm,f.loadMs,f.wide<25?f.wide:null,f.ign,f.tps,f.ect,f.net,f.vbat],rollRows=()=>roll.map(logRow)
 /** The small chart on the desk: the last 70 seconds. */
 function chart(cv,w,h,list){

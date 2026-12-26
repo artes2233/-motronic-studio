@@ -11,6 +11,7 @@ Addresses, sizes and axes come from the owner's map lists (docs/blocks) and are 
   none  - purpose unknown: shown as "Таблица" with its axes, never guessed.
 """
 import json, pathlib, re
+import names33 as N33
 root = pathlib.Path(__file__).resolve().parents[3]
 here = pathlib.Path(__file__).parent
 base = {m['id']: m for m in json.load(open(here/'maps.json', encoding='utf-8'))}
@@ -126,16 +127,60 @@ OWN404 = {
  190: ('Обороты ХХ с кондиционером', IDLE, 1, 'sister', RPM10, ''),
  170: ('Клапан ХХ: третья таблица открытия', IDLE, 0, 'sister', base[79]['scale'], 'В описании для этого блока название стоит под вопросом.'),
  218: ('Детонация: с какой нагрузки слушать датчики', KNOCK, 0, 'sister', base[8]['scale'], ''), 222: ('Детонация: наибольшая задержка угла', KNOCK, 0, 'sister', None, ''),
- 236: ('Детонация: порог для всех цилиндров', KNOCK, 0, 'sister', None, ''),
  34: ('Топливо: общая поправка от температуры', FUEL, 0, 'vm', MUL, '128 = без изменений. На виртуальном ЭБУ добавка 20% увеличила впрыск на 20% во всех режимах.'),
 }
 # Tables of the V8 found by comparing the code around each look-up with the 413 (44 to 53 of 56 neighbouring bytes are equal); the last two by the cell and the place, 22 and 32 of 56.
 V8 = {78: 114, 46: 80, 48: 82, 52: 86, 54: 88, 56: 90, 142: 190, 144: 192, 178: 234, 254: 294, 256: 296, 258: 298}
 for a, b_ in V8.items(): OWN404[a] = (*OWN[b_][:3], 'xdf', OWN[b_][4], OWN[b_][5].split(' На стенде')[0] if a != 144 else 'На столько угол отступает в первый миг после нажатия. Защищает от звона. Найдена по совпадению кода с 413.')
+# Tables whose name follows from the code around the look-up, the same place in the 413 or, for the gearbox and the speed limiter, the code itself.
+for a, b_ in {2: 2, 4: 4, 64: 102, 196: 214, 198: 216, 212: 258, 214: 254, 216: 260, 220: 264, 224: 268, 226: 270}.items(): OWN404[a] = (OWN[b_][0], OWN[b_][1], 0, 'code', *OWN[b_][4:])
+_pump = lambda b_, t: (t + ', пока работает служебный выход', base[b_]['group'], 0, 'code', base[b_]['scale'], 'Вместо обычной таблицы, пока включён «Холодный пуск: служебный выход». ' + N33.PUMP)
+OWN404 |= {
+ 6: ('Момент впрыска: обычная езда', FUEL, 0, 'code', None, PHASE), 10: ('Момент впрыска: полный газ', FUEL, 0, 'code', None, PHASE),
+ 66: (OWN[102][0] + N33.TWO, FUEL, 0, 'code', MUL, N33.TWO_),
+ 132: (N33.EGS + ': угол для полного запроса', GEAR, 0, 'code', S(.75, '° позже', 1), 'Автоматическая коробка перед переключением просит мотор ослабить тягу. ЭБУ умножает это число на долю запроса и настолько делает искру позже.'),
+ 172: ('Клапан ХХ: убавка на ходу, АКПП в D', IDLE, 0, 'code', S(100/256, '%', 1), 'Ось: скорость машины. Вычитается из открытия клапана.'),
+ 200: _pump(52, 'Прогрев катализатора: насколько позже искра'), 206: _pump(54, 'Прогрев катализатора: доля по оборотам и нагрузке'),
+ 202: _pump(19, 'Прогрев: добавка топлива на холостом ходу'), 204: _pump(15, 'Прогрев: добавка топлива'), 208: _pump(17, 'Прогрев: доля по оборотам и нагрузке'),
+ **{230 + 2*i: (f'Детонация: граница шума {i+1}', KNOCK, 0, 'code', None, 'По среднему шуму ЭБУ выбирает одну из четырёх зон, у каждой свой множитель порога.') for i in range(3)},
+ **{236 + 2*i: (f'Детонация: порог, цилиндр {c}', KNOCK, 0, 'code', None, 'Меньше число = чувствительнее. ' + N33.CEN) for i, c in enumerate((5, 4, 8, 6, 3, 7, 2, 1))},
+}
 DR404 = {26: DR[44], 28: DR[46], 30: DR[48], 108: ', набор 1', 110: ', набор 2'}
 MATCH = {FUEL: 'впрыск', 'Пуск и прогрев': 'впрыск', 'Разгон': 'впрыск', IGN: ('угол', 'искра'), IDLE: 'клапан ХХ'}
 ORDER = [92, 98, 100, 94, 96, 150, 152, 168, 170, 154, 156, 24, 26, 242, 250, 244]
 ORDER404 = [58, 62, 60, 112, 126, 116, 192, 190]
+
+NOTE33 = {328: '', 361: 'Работает с таблицей «Клапан ХХ: придержать при отпускании педали».', 404: 'Холоднее действует таблица «Момент впрыска: поправка от температуры мотора».', 452: '', 254: ''}
+FIRST = {} # the entries of program 413: the sister programs take the words of their single numbers from there
+def rest33(name, dirat, end):
+    """Everything else in the calibration: single numbers, tables without an axis, service words (names33.py). Together with the entries above every byte has a name; block() checks it."""
+    J, out, line = R33[name], [], lambda t, n, k=1, b=0: [dict(var='N', t=t, k=k, b=b, raw=list(range(n)))]
+    def put(i, at, bits, n, x, ax=None):
+        if isinstance(x[0], int): b = base[x[0]]; title, group, scale, note = b['title'], b['group'], b['scale'], NOTE33.get(x[0], b['note']); axes = b['axes']
+        else: title, group, scale, note = x[:4]; axes = None
+        if x[0] in (252, 253) and J['V']: scale = S(-.75, '°', 1, 54) # the V8 counts the spark from another mark, see 0xC058
+        rows, cols = (n//2, 2) if x[0] == 304 else (6, 6) if x[0] == 494 else (n, 1)
+        if n == 1: axes = ONE()
+        elif x[0] == 304: axes = line('Режим угла', rows, 1, 1) + [b['axes'][1]]; note += ' 7: запрос АКПП.' if rows == 9 else ''
+        elif ax: axes = line(ax[0], n, ax[1], ax[2]); axes[0].update(dec=1) if ax[1] % 1 else 0
+        elif axes is None or len(axes[0]['raw']) != rows: axes = line('Строка списка', n, 1, 1)
+        out.append(entry(i, at, rows, cols, bits, axes, title, group, 0, 'code', scale, note, no='', **(dict(const=True) if n == 1 else {})))
+    for i, at, n in J['R']: r = N33.R[i]; put(1300 + i, at, r[1], n, r[3:], r[7] if len(r) > 7 else None)
+    for m in out:
+        t = N33.PROVED.get(N33.R[m['id']-1300][0])
+        if t: m['note'] = (m['note'] + ' ' + t).strip(); m['proof'] = 'vm' if name in ('413', '404') else 'code'; m['note'] += '' if name in ('413', '404') else ' Проверено на блоке 413, код здесь такой же.'
+    for i, at in J['A']: a = N33.A[i]; put(1600 + i, at, a[2], a[3], a[4:], a[8] if len(a) > 8 else None)
+    for i, at in J['V']: r = N33.V8[i]; put(1650 + i, at, r[1], r[2], r[3:], r[7] if len(r) > 7 else None)
+    if J['V']: a = N33.VA[0]; put(1649, J['A'][0][1] - 0x202 + a[0], a[1], a[2], a[3:], a[7])
+    for k, (a, at) in enumerate(J['O']):
+        b = FIRST[a]; t = 'Детонация: добавка топлива' if a == 0xD00A else b['title']
+        out.append(entry(1720 + k, at, 1, 1, b['bits'], ONE(), t, b['group'], 0, 'code', b['scale'], b['note'].split(' Стенд')[0] if 'тенд' not in b['note'][:6] else '', no='', const=True))
+    for k, at in enumerate(J['X']): put(1740 + k, at, 8 if k == 0 else 16, 1, N33.EWS[k])
+    for k, (at, n) in enumerate(J['pad']): put(1800 + k, at, 8, n, ('Пустой байт' if n == 1 else 'Пустые байты', N33.SRV, N33.N, 'Код его не читает.' if n == 1 else 'Код их не читает.'))
+    mark = end - 6 if I[name][end-6] == 15 else end
+    put(1900, dirat, 16, (mark - dirat)//2, ('Оглавление: адреса таблиц', N33.SRV, N33.N, N33.NO))
+    if mark < end: put(1901, mark, 16, 3, ('Метка калибровки', N33.SRV, N33.N, N33.NO))
+    return out
 
 def m33(name, dirat, curves, own, twin, extra, order, consts, shift=lambda i: i, like=None, real=lambda i: i):
     """like: the list was made for a sister program with the same table numbers; only its shapes are used, not its measured effects.
@@ -168,6 +213,7 @@ def m33(name, dirat, curves, own, twin, extra, order, consts, shift=lambda i: i,
         axes = [dict(a, var=CELL.get(a['var'], '?' + a['var'])) for a in axes]
         for a in axes: # 1C is a scratch cell: the instruction before the look-up fills it with engine speed / 10 or, for the limit of the M3 programs, with road speed (187B)
             if a['var'] == '?1C': a['var'] = 'KMH' if k == 1134 else 'R10'
+            if a['var'] == '?1D' and twin is T404: a['var'] = 'KMH' # the road speed, copied there just before
         n, m = len(axes[0]['raw']), len(axes[1]['raw']) if len(axes) > 1 else 1
         eff = '' if like else x.get('effect') or ''; eff = '' if eff.startswith(('не ', 'нет')) else eff
         note = ''
@@ -196,6 +242,8 @@ def m33(name, dirat, curves, own, twin, extra, order, consts, shift=lambda i: i,
     for n, (addr, bits, title, group, main, scale, note) in enumerate(consts):
         res.append(entry(1001 + n, addr, 1, 1, bits, ONE(), title, group, main, 'sister', scale, note, no='', **({} if main else dict(const=True))))
     for i, addr, title, group, bits, proof, scale, note in numbers(name): res.append(entry(i, addr, 1, 1, bits, ONE(), title, group, 0, *(('xdf', scale, note + ' Проверено на блоке 413, код здесь такой же.') if proof == 'vm' and twin is T404 else (proof, scale, note)), no='', const=True))
+    if name == '413': FIRST.update({m['addr']: m for m in res if m['id'] > 1000 and m['id'] < 1300})
+    res += rest33(name, dirat, END33[name])
     if twin is T413:
         # Changed one at a time on the running engine of the bench (tools/worker12/frame196.inc), on all three programs: exactly this moved, and by as much.
         for m in res:
@@ -370,11 +418,19 @@ def numbers(name):
 # The relatives of the 413: the same tables in the same order. 609 has no table 00C8, 177 also none of the two throttle limits of VANOS.
 R609 = lambda i: None if i == 200 else i - 2 if i > 200 else i
 R177 = lambda i: None if i in (30, 32, 200) else i - 6 if i > 200 else i - 4 if i > 32 else i
+END33 = {'413': 0xE7B0, '413_609': 0xF7A6, '413_177': 0xF77C, '413_0800': 0xE7C2, '413m3': 0xE7BE, '404': 0xD148, '404ews': 0xED60, '484': 0xED60}
+R33 = json.load(open(here/'rest33.json')) # where the same numbers stand in the sister programs
 I = {'7951': (root/'firmware/7951/7951.bin').read_bytes()} | {n: img(n) for n in ('400', '403', '413', '413_609', '413_177', '413_0800', '413m3', '404', '404ews', '484', 'ms40_0', 'ms40_1')}
 OWNM3 = {**OWN, 1134: ('Отсечка: обороты в зависимости от скорости', FUEL, 1, 'sister', S(40, 'об/мин'), 'Ось: скорость машины.')}
 M3IDX = lambda i: i if i < 134 else 1134 if i == 134 else i - 2 # M3 has one table more
 SPEED = lambda a, b: [(a, 8, 'Ограничитель скорости', FUEL, 0, KMH, 'Топливо отключается, когда скорость превысит это число плюс запас.'), (b, 8, 'Ограничитель скорости: запас', FUEL, 0, KMH, '')]
-def proto(id): # 413_609, 413_177: no Zero Cal exists, only the bench
+KNOCK_AT = {'413': (0x1875, 0x177A, 6), '413_0800': (0x1875, 0x177A, 6), '413m3': (0x1875, 0x177A, 6), '413_609': (0x1874, 0x177A, 6), '413_177': (0x1874, 0x177A, 6), '404': (0x1888, 0x178E, 8), '404ews': (0x18CD, 0x17D4, 8), '484': (0x18CD, 0x17D4, 8), 'ms40_0': (0x2FB, 0, 6), 'ms40_1': (0x301, 0, 6)}
+def proto(id):
+    """knock: where the program keeps the retard of each cylinder: the zone (with the common retard three bytes on), the quick part, cylinders. MS40: the retards themselves."""
+    p = link(id)
+    if id in KNOCK_AT: p['knock'] = list(KNOCK_AT[id])
+    return p
+def link(id): # 413_609, 413_177: no Zero Cal exists, only the bench
     """How Zero Cal of this program talks and where its RAM copy of the maps is (owner's protocol files)."""
     c3 = lambda ptr, last, win, tele, mode: dict(kind='frame', ptr=ptr, last=last, start=win, end=0x1FFC, tele=tele, mode=mode) # mode: 0 = the engine runs on the chip
     return {'413': c3(0x1940, 0x12A, 0x1A74, '413', 0x18D0), '413m3': c3(0x1942, 0x12C, 0x1A78, '413', 0x18D0), '413_0800': c3(0x197E, 0x12C, 0x1AB4, '413', 0x190C),
@@ -393,6 +449,13 @@ def block(id, title, engine, code, start, end, sums, sign, same, ref, maps, shif
     for m in maps:
         assert start <= m['addr'] and m['addr'] + m['rows']*m['cols']*m['bits']//8 <= end, (id, m['id'])
         assert len(m['axes'][0]['raw']) == m['rows'] and (m['cols'] == 1 or len(m['axes'][1]['raw']) == m['cols']), (id, m['id'])
+    if len(d) == 65536 and not id.startswith('ms40'):
+        seen = bytearray(end - start)
+        for m in maps:
+            for q in range(m['addr'], m['addr'] + m['rows']*m['cols']*m['bits']//8): seen[q-start] = 1
+            for a in m['axes']:
+                if 'at' in a: seen[a['at']-2-start:a['at']-start+len(a['raw'])] = b'\1'*(len(a['raw']) + 2)
+        assert all(seen), (id, 'without a name', [hex(start+i) for i, q in enumerate(seen) if not q][:20])
     return dict(id=id, title=title, engine=engine, code=code, size=len(d), base=shift, start=start, end=end, sums=sums, sign=sign, same=same, ref=ref, refCode=id != '413_0800', dir=dirat, proto=proto(id), cells=CELL if len(d) == 65536 and not id.startswith('ms40') else {}, desc=desc, maps=maps)
 def stock():
     d, out = I['7951'], []

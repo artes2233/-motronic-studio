@@ -38,7 +38,7 @@ public sealed class Session : IDisposable
             return new
             {
                 seq = _seq, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
-                bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, sensor = _sensorName, litres = _litres, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
+                bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, sensor = _sensorName, litres = _litres, fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen || _car is { Factory: true } or { Fast: true }, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
                 file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.CarWays } }
@@ -86,6 +86,7 @@ public sealed class Session : IDisposable
                 ecu.Command(FormattableString.Invariant($"SET_COOLANT {Math.Clamp(coolant, -30, 110):F1}"));
                 Fit(ecu); FitSensor(ecu);
                 foreach (var x in _broken) ecu.Command($"SET_FAULT {x} 1");
+                if (_fw.Block.Proto?.Knock != null) Pour(ecu);
                 ecu.Run(10); // power up before cranking
                 if (baud != 0) ecu.GoOnline(_fw.Block, baud); // ignition on, engine still off, as on the car
                 if (crank) ecu.Command("START_ENGINE");
@@ -106,7 +107,7 @@ public sealed class Session : IDisposable
     }
     /// <summary>A real ECU over a K-Line adapter, reading only. Edits stay in the project.</summary>
     private Wideband? _wide;
-    public object CarStart(string port, int baud, string? wide = null)
+    public object CarStart(string port, int baud, string? wide = null, bool knock = false)
     {
         lock (_gate)
         {
@@ -116,7 +117,7 @@ public sealed class Session : IDisposable
             _error = ""; _last = null; _diagOpen = false;
             if (!string.IsNullOrEmpty(wide) && wide == port) throw new InvalidOperationException("Зонд и K-Line не могут быть на одном порту.");
             _wide = string.IsNullOrEmpty(wide) ? null : new Wideband(wide);
-            try { _car = new CarEcu(port, _fw.Block, baud, Heard, Path.Combine(Path.GetDirectoryName(_projects.Root)!, _projects.Root.EndsWith("projects", StringComparison.Ordinal) ? "car_ok.txt" : Path.GetFileName(_projects.Root) + "_car_ok.txt")); } catch { _wide?.Dispose(); _wide = null; throw; }
+            try { _car = new CarEcu(port, _fw.Block, baud, Heard, Path.Combine(Path.GetDirectoryName(_projects.Root)!, _projects.Root.EndsWith("projects", StringComparison.Ordinal) ? "car_ok.txt" : Path.GetFileName(_projects.Root) + "_car_ok.txt"), knock); } catch { _wide?.Dispose(); _wide = null; throw; }
             _seq++;
         }
         return State();
@@ -132,7 +133,7 @@ public sealed class Session : IDisposable
         return f with { AirGs = (c[at] | c[at + 1] << 8) / 14.4 };
     }
     public object CarMaps() { lock (_gate) { (_car ?? throw new InvalidOperationException("Подключения к машине нет.")).ReadMaps(); return State(); } }
-    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; f = Weigh(f); _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= (_car.Fast ? MaxFastLog : MaxLog)) StopLog(); } } }
+    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; f = Held(Weigh(f)); _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= (_car.Fast ? MaxFastLog : MaxLog)) StopLog(); } } }
     public object CarStop()
     {
         CarEcu? c; Wideband? w; lock (_gate) { c = _car; _car = null; w = _wide; _wide = null; _last = null; Idle(); _seq++; }
@@ -155,6 +156,9 @@ public sealed class Session : IDisposable
     private void Idle() { StopLog(); _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
     /// <summary>The engine on the bench: chosen by hand, or guessed by the injector constant of the opened file. Files for the 2.5 made from a 2.0 calibration need the first.</summary>
     private double _litres;
+    /// <summary>The fuel on the bench: 0 stands any spark, otherwise so many degrees before the best spark the engine begins to knock.</summary>
+    private double _fuel;
+    private void Pour(VirtualEcu e) => e.Command(_fuel == 0 ? "SET_KNOCK off" : FormattableString.Invariant($"SET_KNOCK {-_fuel:F1}"));
     private (double Litres, double Injectors) Motor() => _litres > 0 ? (_litres, 1) : _fw.Engine();
     /// <summary>The MAF that is bolted on. Default: the one the opened file is made for, so an edited table shows its effect at once.</summary>
     private int[]? _sensor; private string _sensorName = "";
@@ -189,7 +193,8 @@ public sealed class Session : IDisposable
     private void Fit(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_HARDWARE {_injectors * Motor().Injectors:F4} {_maf:F3} {_shape:F3} {Motor().Litres:F1}"));
 
     /// <summary>Engine time spent while the wire was busy with a write also belongs to the log.</summary>
-    private void Lived(Frame f) { if (_ecu == null) return; _last = f; _seq++; if (_recording && _log.Count < MaxLog) _log.Add(f); }
+    private Frame Held(Frame f) => _fw.Block.Proto?.Knock is { } k ? f with { Knock = f.Knock ?? (_car is { Fast: true } ? null : k.Read(f.Track)), Vanos = CarEcu.Vanos(_fw.Block, f.Track) is { } v ? v ? 1 : 0 : null } : f;
+    private void Lived(Frame f) { if (_ecu == null) return; f = Held(f); _last = f; _seq++; if (_recording && _log.Count < MaxLog) _log.Add(f); }
 
     // The bench lives in ECU time: running it faster changes nothing for the firmware, the engine or the K-line. 0 = as fast as this PC can.
     private double _speed = Environment.GetEnvironmentVariable("MOTRONIC_FAST") == "1" ? 0 : 1, _reached = 1;
@@ -209,7 +214,7 @@ public sealed class Session : IDisposable
                     {
                         if (_drive != null) Steer(_ecu);
                         double was = _last?.T ?? 0;
-                        _last = _diagOpen ? _ecu.Hold(SlotsPerFrame) : _ecu.Run(SlotsPerFrame);
+                        _last = Held(_diagOpen ? _ecu.Hold(SlotsPerFrame) : _ecu.Run(SlotsPerFrame));
                         if (_diagOpen && !_last.Kw) _diagOpen = false; // the ECU hung up
                         if (was > 0 && _last.T > was) lived = (_last.T - was) * 1000;
                         if (_tune is { On: true }) Tune(_last);
@@ -275,6 +280,12 @@ public sealed class Session : IDisposable
             {
                 if (!(value is >= -.3 and <= .3)) throw new InvalidOperationException("Допустимо от −30 до 30%.");
                 _shape = value; if (_ecu != null) Fit(_ecu);
+            }
+            else if (what == "fuel")
+            {
+                if (_fw.Block.Proto?.Knock == null) throw new InvalidOperationException("У этого блока нет датчиков детонации, на стенде он её не услышит.");
+                if (value is not (0 or 3 or 8)) throw new InvalidOperationException("Бензин: хороший, похуже или плохой.");
+                _fuel = value; if (_ecu != null) Pour(_ecu);
             }
             else if (Parts.Contains(what))
             {
@@ -435,11 +446,12 @@ public sealed class Session : IDisposable
     {
         lock (_gate)
         {
-            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}\n"); b.Append("Time_s,RPM," + (_fw.Block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags\n"); int mark = 0; var cal = _fw.Cal();
+            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}\n"); b.Append("Time_s,RPM," + (_fw.Block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS\n"); int mark = 0; var cal = _fw.Cal();
             foreach (var f in _log)
             {
                 int k = 0; while (mark < _marks.Count && _marks[mark] <= f.T) { mark++; k = mark; }
-                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(AutoTune.LoopPercent(f, cal), 1), k > 0 ? k : double.NaN, f.Ram(0xB6) is var lo && f.Ram(0xB7) is var hi && lo >= 0 && hi >= 0 && _fw.Block.Full ? lo | hi << 8 : double.NaN }
+                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(AutoTune.LoopPercent(f, cal), 1), k > 0 ? k : double.NaN, f.Ram(0xB6) is var lo && f.Ram(0xB7) is var hi && lo >= 0 && hi >= 0 && _fw.Block.Full ? lo | hi << 8 : double.NaN,
+                    f.Knock?.Max() ?? double.NaN, f.Knock is { } kn && kn.Max() > 0 && !(_logCar && _logStock) ? int.Parse(_fw.Block.Proto!.Knock!.Names[Array.IndexOf(kn, kn.Max())], CultureInfo.InvariantCulture) : double.NaN, f.Vanos ?? double.NaN }
                     .Select(x => double.IsFinite(x) ? x.ToString("0.###", CultureInfo.InvariantCulture) : ""))).Append('\n');
             }
             return b.ToString();

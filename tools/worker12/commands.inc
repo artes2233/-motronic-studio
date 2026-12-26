@@ -11,6 +11,11 @@ template <class Size> static bool plant_command(const string& cmd, istringstream
         p.mafShape = clamp_d(shape, -0.3, 0.3); if (litres > 1) size(litres);
         p.injectorScale = clamp_d(inj, 0.5, 2); p.mafScale = clamp_d(maf, 0.5, 2); cout << "SET_OK injectors=" << p.injectorScale << " maf=" << p.mafScale << "\n";
     }
+    else if (cmd == "SET_KNOCK") { // degrees from the best spark where knock begins, or off
+        string w; s >> w; char* end = nullptr; double d = strtod(w.c_str(), &end);
+        if (w == "off") p.knockAt = NAN; else if (end != w.c_str() && *end == 0) p.knockAt = clamp_d(d, -30, 30); else { cout << "SET_ERR knock\n"; return true; }
+        cout << "SET_OK knock=" << w << "\n";
+    }
     else if (cmd == "SET_FAULT") {
         string w; int on = 0; s >> w >> on; bool known = true;
         if (w == "maf") p.noMaf = on; else if (w == "tps") p.noTps = on; else if (w == "ect") p.noEct = on; else if (w == "iat") p.noIat = on; else if (w == "lambda") p.noLambda = on;

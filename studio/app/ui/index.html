@@ -41,6 +41,7 @@
       <label>ДМРВ показывает <output id="mafOut"></output><input id="maf" type="range" min="70" max="130" value="100"></label>
       <label>Форма кривой ДМРВ <output id="shapeOut"></output><input id="shape" type="range" min="-20" max="20" value="0"></label>
       <label>Мотор<select id="litres"><option value="0">по прошивке</option><option value="2.5">2,5 литра</option><option value="2">2,0 литра</option></select></label>
+      <label id="fuelBox" title="На бензине похуже мотор модели начинает детонировать, и видно, как ЭБУ убирает угол">Бензин<select id="fuel"><option value="0">хороший</option><option value="3">похуже</option><option value="8">плохой</option></select></label>
       <label class="check"><input id="lambda" type="checkbox" checked> Лямбда-зонд подключён</label>
       <button id="hwStock">Вернуть заводское</button>
       <p class="muted">Прошивка об этом не знает, как и в машине. Процент сравнивается с родной деталью. Форма: на сколько чужой ДМРВ завышает на большом расходе и занижает на малом.</p>
@@ -84,6 +85,7 @@
       <li class="step" id="stLink"><h2>Свяжитесь с ЭБУ</h2><div id="carOff"><p id="carHint" class="muted"></p>
         <div class="srcRow"><label>Прошивка в ЭБУ <select id="carBaud"></select></label>
         <label title="AEM 30-0300 и такие же: 9600, одна цифра в строке. Синий провод прибора через отдельный адаптер USB–RS-232">Широкополосный зонд <select id="carWide"></select></label>
+        <label id="carKnockBox" class="check" hidden title="Вместо расхода воздуха ЭБУ будет сообщать, какой цилиндр сейчас в работе. По нему видно, кому из цилиндров он сделал искру позже"><input type="checkbox" id="carKnock"> следить за детонацией</label>
         <button id="carGo" class="main">Подключиться</button></div><p id="carErr" class="warnText" role="alert"></p></div>
         <div id="carOn" hidden><span id="carText"></span> <progress id="carBar" max="1"></progress> <span id="carInfo" class="muted"></span></div></li>
       <li class="step" id="stFaults"><h2>Прочитайте ошибки</h2><div class="srcRow"><button id="carFaults" class="main">Прочитать ошибки</button></div></li>
@@ -188,9 +190,9 @@
   <div class="tools"><button id="rec" class="primary">Начать запись</button><span class="sep"></span>
     <label>Показать <select id="logA"></select></label><label>и поверх <select id="logB"></select></label><button id="logOpen">Открыть файл…</button><button id="logTune" title="Топливо, кривая ДМРВ или форсунки по показанной записи. Если выделен участок, то только по нему">Настроить по записи</button><input id="logFile" type="file" accept=".csv,.CSV" hidden><a id="csv" class="btn" download hidden>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
   <div class="tools"><div class="seg" role="group" aria-label="Вид журнала"><button data-lv="time">По времени</button><button data-lv="map">По карте</button></div><div id="logCh"></div>
-    <div id="logMapBox" class="tools" hidden><label>Карта <select id="logMap"></select></label><label>Показать <select id="logWhat"><option value="3">смесь, AFR</option><option value="4">угол зажигания</option><option value="n">сколько замеров</option></select></label></div></div>
+    <div id="logMapBox" class="tools" hidden><label>Карта <select id="logMap"></select></label><label>Показать <select id="logWhat"><option value="3">смесь, AFR</option><option value="4">угол зажигания</option><option value="5">откат по детонации</option><option value="n">сколько замеров</option></select></label></div></div>
   <div id="logTime"><canvas id="chart" role="img" aria-label="Графики журнала. Колесо приближает, протягивание с Shift выделяет участок"></canvas><aside id="logSide"></aside></div>
-  <div id="logTable" hidden><p id="logTableInfo" class="muted"></p><table id="logGrid"></table></div>
+  <div id="logTable" hidden><p id="logTableInfo" class="muted"></p><div id="knockTune" hidden></div><table id="logGrid"></table></div>
 </main>
 
 <main id="ref" class="page" hidden>

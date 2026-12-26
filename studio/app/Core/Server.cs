@@ -97,7 +97,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/other", async (HttpRequest r, string name) => Ok(_session.Other(await File(r), name)));
         _app.MapGet("/api/ports", () => Ok(ComPort.List()));
         _app.MapPost("/api/car/cable", (string port) => Ok(_session.CarCable(port)));
-        _app.MapPost("/api/car/start", (string port, int baud, string? wide) => Ok(_session.CarStart(port, baud, wide)));
+        _app.MapPost("/api/car/start", (string port, int baud, string? wide, bool? knock) => Ok(_session.CarStart(port, baud, wide, knock == true)));
         _app.MapPost("/api/car/stop", () => Ok(_session.CarStop()));
         _app.MapPost("/api/car/maps", () => Ok(_session.CarMaps()));
         _app.MapGet("/api/car/cal", () => Ok(_session.CarCal()));

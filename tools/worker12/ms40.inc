@@ -27,12 +27,12 @@ struct Any { void* p; template <class T> operator T*() const { return static_cas
 
 /// Where the two programs keep the same things.
 struct Cells {
-    unsigned romFrom, ramTo, calFrom, calTo, spark, total, dead, idle, flags, burn;
+    unsigned romFrom, ramTo, calFrom, calTo, spark, total, dead, idle, flags, burn, knock; // knock: the retard of each cylinder, minus = later, 0.375 degrees
     double mgPerLoad; bool vanos;
     vector<array<unsigned, 3>> copies; // Zero Cal keeps a working copy of the maps in RAM: from, to, RAM address
 };
-static const Cells Ms400{0x2000, 0x1FFF, 0xDDD0, 0xF3A0, 0x2D3, 0x2B8, 0x380, 0x30A, 0xB4, 0x6FF, 5.4257, false, {{0xDDFE, 0xECC4, 0x0E00}, {0xF29E, 0xF39E, 0x1CC6}}};
-static const Cells Ms401{0x1C00, 0x1BFF, 0xCDA2, 0xE2DE, 0x2D9, 0x2BA, 0x388, 0x312, 0xB6, 0x722, 2.71285, true, {{0xCDD8, 0xDBB8, 0x0E00}}};
+static const Cells Ms400{0x2000, 0x1FFF, 0xDDD0, 0xF3A0, 0x2D3, 0x2B8, 0x380, 0x30A, 0xB4, 0x6FF, 0x2FB, 5.4257, false, {{0xDDFE, 0xECC4, 0x0E00}, {0xF29E, 0xF39E, 0x1CC6}}};
+static const Cells Ms401{0x1C00, 0x1BFF, 0xCDA2, 0xE2DE, 0x2D9, 0x2BA, 0x388, 0x312, 0xB6, 0x722, 0x301, 2.71285, true, {{0xCDD8, 0xDBB8, 0x0E00}}};
 
 struct Owner {
     unique_ptr<E, void (*)(E*)> holder{emu_new(), emu_free};
@@ -105,7 +105,7 @@ struct Owner {
         unsigned flow = plant.noMaf ? 0 : static_cast<unsigned>(clamp_d(kgh * 4.0 + 0.5, 0, 65535));
         for (unsigned a : {0x1A8u, 0x1ABu}) { m[a] = 1; put(a + 1, flow); }
         for (unsigned i = 0; i < 6; ++i) m[0x13F + i] = static_cast<u8>(min(250, m[at.burn] ? m[at.burn] + 60 : 100)); // how long each spark burnt: in the middle of what the program expects. Zero = no spark, and MS40.1 then drops the lambda control
-        for (unsigned i = 0; i < 6; ++i) m[0x139 + i] = static_cast<u8>(clamp_d(12.0 + rpm / 150.0, 0, 90)); // the hum of the knock sensors, never a knock: silence means a broken sensor and 18 degrees less spark
+        for (unsigned i = 0; i < 6; ++i) m[0x139 + i] = static_cast<u8>(clamp_d(min(12.0 + rpm / 150.0, 90.0) * plant.knocks(static_cast<int>(i), plant.build.sparkZero + plant.build.sparkStep * (m[at.spark] + static_cast<signed char>(m[at.knock + i]))), 0, 250)); // the hum of the knock sensors, louder when it knocks: silence means a broken sensor and 18 degrees less spark
         if (at.vanos) { // the camshaft edge: 4 teeth after the learned mark, VANOS brings it 66/16 of a tooth (24.75 degrees) earlier
             double v = 64.0 + 66.0 * plant.camAdvance; int whole = static_cast<int>(ceil(v / 16.0)); unsigned us = static_cast<unsigned>((whole - v / 16.0) * tooth);
             for (unsigned a : {0x14Au, 0x14Eu}) { if (a == 0x14A) m[a] = 0; unsigned at3 = a == 0x14A ? 0x14B : 0x14E; put(at3, us); m[at3 + 2] = static_cast<u8>(plant.noCam ? 0 : 46 - whole); }
@@ -162,7 +162,8 @@ struct Owner {
     }
     void finish() {
         auto& c = plant.ecu;
-        c.angleRaw = m[at.spark]; c.loadRaw = m[0xA1]; c.rpmRaw = m[0x9D];
+        int late = 0; for (int i = 0; i < 6; ++i) late += static_cast<signed char>(m[at.knock + i]);
+        c.angleRaw = static_cast<u8>(clamp_d(m[at.spark] + late / 6.0, 0, 255)); c.loadRaw = m[0xA1]; c.rpmRaw = m[0x9D];
         c.idleOpenShare = (open * 100.0 - 6.0) / 90.0 + 0.2; // so that the shown opening is the duty itself
         plant.idleGs = valveGs();
         plant.vanosOpen = at.vanos && !(e->p1out & 1);
@@ -181,7 +182,7 @@ struct Owner {
     string watch() const {
         vector<u8> b;
         for (unsigned a : {0x9Au, 0x9Eu, 0x296u, 0x21Eu, at.spark - 1, 0x23Cu, 0x23Eu, 0x240u, 0x242u, 0x2A6u, 0x8Au}) { b.push_back(m[a]); b.push_back(m[a + 1]); }
-        b.push_back(0); b.push_back(0); b.insert(b.end(), m + 0xB0, m + 0xD0); return to_hex(b);
+        b.push_back(0); b.push_back(0); b.insert(b.end(), m + 0xB0, m + 0xD0); b.insert(b.end(), m + at.knock, m + at.knock + 8); return to_hex(b);
     }
     void frame() {
         auto& p = plant; auto& c = p.ecu;

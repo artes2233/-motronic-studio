@@ -750,6 +750,7 @@ int main(int argc, char** argv) {
     string mask_path = "mask.bin";
     bool selftest = false;
     bool v8 = false, ms40 = false; // 404 and 484
+    unsigned knock[2] = {0, 0}; // where the program keeps the retard of each cylinder: the zone, the quick part
     unsigned meter = 0xD290; // the air meter curve of the 413; its relatives keep it a few bytes away
     for (int i = 1; i < argc; ++i) {
         string a = argv[i];
@@ -758,10 +759,11 @@ int main(int argc, char** argv) {
         else if (a == "--mask" && i + 1 < argc) mask_path = argv[++i];
         else if (a == "--v8") v8 = true;
         else if (a == "--ms40") ms40 = true;
+        else if (a == "--knock" && i + 2 < argc) for (unsigned& k : knock) k = static_cast<unsigned>(strtoul(argv[++i], nullptr, 16)) & 0x1FFF;
         else if (a == "--meter" && i + 1 < argc) meter = static_cast<unsigned>(strtoul(argv[++i], nullptr, 16)) & 0xFFFE;
     }
 
-    if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 65536) return ms40 ? f40::run(rom_path) : v8 ? f404::run(rom_path, meter, 0xC000, 0xEE00) : f413::run(rom_path, meter, 0xD000, 0xFE00); // the 80C196KB programs
+    if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 65536) return ms40 ? f40::run(rom_path) : v8 ? f404::run(rom_path, meter, 0xC000, 0xEE00, knock[0], knock[1]) : f413::run(rom_path, meter, 0xD000, 0xFE00, knock[0], knock[1]); // the 80C196KB programs
 
     CoupledOwner owner;
     owner.init(rom_path, mask_path);

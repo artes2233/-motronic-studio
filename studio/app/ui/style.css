@@ -136,3 +136,5 @@ dialog{max-width:620px;background:var(--panel);color:var(--ink);border:1px solid
 .idle{--sel:var(--line);--veil:transparent}
 
 #liveWhy{margin-top:8px;display:grid;gap:4px;line-height:1.4}#liveWhy[hidden]{display:none}#liveWhy .no{color:var(--warn)}
+.knock.on{color:var(--warn);font-weight:600}.cyls{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:4px}.cyls span{display:grid;justify-items:center;padding:2px 0;border:1px solid var(--line);border-radius:4px;color:var(--soft);font-weight:400}.cyls .late{color:var(--warn);border-color:var(--warn)}.cyls b{font-variant-numeric:tabular-nums}
+#knockTune{margin:6px 0 10px;display:grid;gap:6px;max-width:75ch}#knockTune[hidden]{display:none}#knockTune .tools{padding:0}

@@ -104,12 +104,14 @@ struct Owner {
         double nb = 0.45 + 0.37 * tanh((14.7 - p.lambdaAfr) * 20.0);
         c.analog[6] = static_cast<u16>(p.noLambda ? 360.0 : clamp_d(nb / 0.00125, 20.0, 980.0));
     }
+    /// The program works out the spark of cylinder 8E + B0 ahead, and keeps the number of the one it listens to in 90. Order of firing, not the numbers on the engine.
+    unsigned firing = 99, listens = 0; double sparkOf[8]{}, loud = 1.0;
     /// The knock chip on ADC 7. The program sets it through 08FF: bits 4-6 the gain, one step = twice as much; every 995th time bit 0 = a test pulse, then bit 7 = nothing to listen to.
-    /// At rest it gives 24h. Only the even hum of the engine here, never a knock. A chip that always gave the same number was taken for a broken one and cost 8 to 20 degrees of spark.
+    /// At rest it gives 24h. The even hum of the engine, and a knock on top only when the driver of the bench asks for it. A chip that always gave the same number was taken for a broken one and cost 8 to 20 degrees of spark.
     u8 knockMode = 0;
     u16 knock(u8 mode) const {
         static const int Step[8] = {1, 2, 3, 3, 4, 5, 6, 7}; // 00 10 20 - 40 50 60 70
-        double hum = mode & 1 ? 200.0 : mode & 0x80 ? 0.0 : (2.0 + plant.rpm / 1000.0) * (1 << Step[mode >> 4 & 7]);
+        double hum = mode & 1 ? 200.0 : mode & 0x80 ? 0.0 : (2.0 + plant.rpm / 1000.0) * (1 << Step[mode >> 4 & 7]) * loud;
         return static_cast<u16>(4.0 * min(255.0, 0x24 + hum));
     }
     void speed(double rpm) {
@@ -130,6 +132,11 @@ struct Owner {
         if (FRAME_V8 && c.cycles >= ews) { ews = c.cycles + 60000; c.mem[0xE3] = (c.mem[0xE3] & ~1) | 16; } // the immobiliser is not modelled: taken as answered, as in the owner's vm404
         if (!lineIn.empty() && c.cycles >= lineIn.front().first) { c.receive9(lineIn.front().second, false); lineIn.pop_front(); }
         if (c.ios0 & 4) hso2High += c.cycles - last;
+        if (unsigned now = c.mem[0x8E]; now != firing) {
+            if (firing < Cylinders) sparkOf[(firing + c.mem[0xB0]) % Cylinders] = plant.build.sparkZero + plant.build.sparkStep * c.mem[0xAE];
+            firing = now;
+        }
+        if (unsigned now = c.mem[0x90]; now != listens) { listens = now; int i = static_cast<int>(now % Cylinders); loud = plant.knocks(i, sparkOf[i]); c.analog[7] = knock(knockMode); }
         if (u8 now = c.mem[0x08FF]; now != knockMode) { knockMode = now; c.analog[7] = knock(now); }
         last = c.cycles;
         if (u8 now = c.mem[0x0441], ch = now ^ coils; ch) {
@@ -145,13 +152,18 @@ struct Owner {
                 e.cmd = b[6]; e.fuelWord = static_cast<u16>(b[8] | b[9] << 8);
                 bool dead = plant.deadInjectors >> (stream % Cylinders) & 1;
                 if (!dead) ++e.liveFrames;
-                if (!e.fuelCut()) e.deliveredCounts += (dead ? 0u : e.fuelWord) * (e.startMode() ? (FRAME_V8 ? 5u : M50B25CoupledPlant::StartWordGain) : 1u);
+                // The chip itself multiplies the word: byte 1 is the trim of this cylinder, 80 = none, bytes 4-5 the correction by the oxygen sensor, 8000 = none, 65536 = 100 %
+                // (the program doubles its own number, 32768 = 1.00, for it). In a start the first is FF and the word is another one.
+                double k = e.startMode() ? (FRAME_V8 ? 5.0 : M50B25CoupledPlant::StartWordGain) : (1.0 + (b[1] - 0x80) / 256.0) * (1.0 + ((b[4] | b[5] << 8) - 0x8000) / 65536.0);
+                if (!e.fuelCut() && !dead) e.deliveredCounts += static_cast<decltype(e.deliveredCounts)>(e.fuelWord * k + 0.5);
             }
         }
         if (c.cycles < slotBegin + Slot) return;
         open = false;
         crankRpm = plant.rpm;
-        e.angleRaw = c.mem[0xAE]; e.loadRaw = c.mem[0xD5]; e.rpmRaw = c.mem[0xD0];
+        double mean = 0; for (int i = 0; i < Cylinders; ++i) mean += sparkOf[i] / Cylinders;
+        e.angleRaw = isnan(plant.knockAt) ? c.mem[0xAE] : static_cast<u8>(clamp_d((mean - plant.build.sparkZero) / plant.build.sparkStep + 0.5, 0, 255)); // with knock every cylinder has its own spark
+        e.loadRaw = c.mem[0xD5]; e.rpmRaw = c.mem[0xD0];
         e.idleOpenShare = static_cast<double>(hso2High) / Slot;
         plant.vanosOpen = plant.vanosFitted && !(c.mem[0x0421] & 8);
         plant.step(0.04, e);
@@ -168,6 +180,9 @@ struct Owner {
     string hexOf(initializer_list<pair<unsigned, unsigned>> l) {
         vector<u8> b; for (auto [a, n] : l) b.insert(b.end(), c.mem.begin() + a, c.mem.begin() + a + n); return to_hex(b);
     }
+    /// Where the program keeps the retard of each cylinder: the zone with the common one, the quick part, two bytes a cylinder, and the row of the memory for this zone.
+    unsigned knockZone = 0, knockJump = 0;
+    string retard() { return knockZone ? hexOf({{knockZone, 4}, {knockJump, 16}, {0x11EC + min<unsigned>(c.mem[knockZone], 0xA0), 8}}) : string(); }
     string line() { vector<u8> b(sent.begin() + static_cast<long>(lineSeen), sent.end()); lineSeen = sent.size(); return to_hex(b); }
     void frame() {
         auto& p = plant;
@@ -176,13 +191,13 @@ struct Owner {
              << " ecu_load_ms=" << p.ecu.loadRaw * 0.05 << " ecu_rpm=" << p.ecu.rpmRaw * 40 << " ecu_cut=" << int(p.ecu.fuelCut()) << " ecu_start=" << int(p.ecu.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << p.iacPct << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm
              << " adc=" << c.analog[0] << "," << c.analog[2] << "," << c.analog[6] << "," << c.analog[1] << "," << c.analog[5] << " iat=" << p.iatC
-             << " idle_share=" << p.ecu.idleOpenShare * 100.0 << " idle_target=" << c.mem[0xAB] * 10 << " purge_raw=" << (FRAME_V8 ? 0 : int(c.mem[0x18A2])) << " dwell_raw=" << static_cast<int>(dwellMs * p.rpm / 125.0 + 0.5) << " vanos=" << int(p.vanosOpen) << " trk=" << hexOf({{0xAE, 64}, {0x14CC, 2}, {0x8A, 2}}) << " line=" << line()
+             << " idle_share=" << p.ecu.idleOpenShare * 100.0 << " idle_target=" << c.mem[0xAB] * 10 << " purge_raw=" << (FRAME_V8 ? 0 : int(c.mem[0x18A2])) << " dwell_raw=" << static_cast<int>(dwellMs * p.rpm / 125.0 + 0.5) << " vanos=" << int(p.vanosOpen) << " trk=" << hexOf({{0xAE, 64}, {0x14CC, 2}, {0x8A, 2}}) << retard() << " line=" << line()
              << " kw=0 out=" << int(p.ecu.idleOpenShare * 100.0 + 0.5) << ",0,1,0,0,0 cmd=" << to_hex({p.ecu.cmd}) << " resets=" << c.resets + traps << " wd_resets=" << c.wd_resets << "\n";
     }
 };
 
-int run(const string& rom, unsigned meter, unsigned calFrom, unsigned calTo) {
-    auto keep = make_unique<Owner>(); Owner& o = *keep; auto& p = o.plant; o.init(rom, meter);
+int run(const string& rom, unsigned meter, unsigned calFrom, unsigned calTo, unsigned knockZone, unsigned knockJump) {
+    auto keep = make_unique<Owner>(); Owner& o = *keep; o.knockZone = knockZone; o.knockJump = knockJump; auto& p = o.plant; o.init(rom, meter);
     string text;
     while (getline(cin, text)) {
         istringstream s(text); string cmd; if (!(s >> cmd)) continue;

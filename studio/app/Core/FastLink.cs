@@ -23,7 +23,9 @@ public sealed class FastLink : ILiveLink
         Main31 = { new(2, 0xAE, 0xAE), new(3, 0xCB, 0xCB) }, Slow31 = { new(4, 0xD0, 0xD0), new(4, 0xD4, 0xD4, 0xD5) }, Back31 = { new(4, 0x8C, 0x8C, 0x8D) },
         Main33 = { new(0, 0x14CC, 0x14CC, 0x14CD), new(2, 0x2004, 0xAE, 0xD5), new(7, 0xB6, 0xB6) }, Slow33 = { new(4, 0x2006, 0xD8, 0xD3, 0xD7) }, BackV8 = { new(4, 0x8A, 0x8A, 0x8B), new(6, 0xCC, 0xCC) },
         // Without the camshaft state nobody could tell which of the two sets of maps works, so on the 413 family the air comes as one byte, in steps of 4 kg/h, and E2 takes the place saved.
-        Back33 = { new(4, 0xCE, 0xCE), new(5, 0xE2, 0xE2), new(6, 0xCC, 0xCC) };
+        Back33 = { new(4, 0xCE, 0xCE), new(5, 0xE2, 0xE2), new(6, 0xCC, 0xCC) },
+        // Following the knock control: the number of the cylinder in turn stands where the air flow was. The spark next to it is then the spark of that one cylinder.
+        BackKnock = { new(4, 0x8E, 0x8E), new(5, 0xE2, 0xE2), new(6, 0xCC, 0xCC) };
     /// <summary>What the ECU sends before it is asked for anything: 7951 and its sisters have a list of their own, on M3.3.1 it is empty.</summary>
     private static readonly int[] List31 = { 0x4472, 0x4473, 0x8E, 0xD4, 0xD0, 0xCA, 0xD2, 0xB6 };
     /// <summary>How often the slow cells are fetched. It costs about half a second of the picture.</summary>
@@ -57,7 +59,19 @@ public sealed class FastLink : ILiveLink
     /// <summary>The moment of the last frame by the ECU's own ten milliseconds: over USB the frames arrive in bunches.</summary>
     public double Time => _at;
 
-    public FastLink(IWire wire, Block block, Action<byte[]> approve, Func<bool> stop) { _wire = wire; _block = block; _m31 = block.Proto == null; _back = _m31 ? Back31 : block.Proto!.Tele == "404" ? BackV8 : Back33; _approve = approve; _stop = stop; }
+    public FastLink(IWire wire, Block block, Action<byte[]> approve, Func<bool> stop, bool knock = false)
+    {
+        _wire = wire; _block = block; _m31 = block.Proto == null; _approve = approve; _stop = stop; _own = knock && block.Proto?.Knock is { } k ? new double[k.Cylinders] : null; _seen = new double[8];
+        _back = _m31 ? Back31 : _own != null ? BackKnock : block.Proto!.Tele == "404" ? BackV8 : Back33;
+    }
+    private readonly double[]? _own; private readonly double[] _seen, _late = new double[8];
+    /// <summary>How much later each cylinder fires than the earliest of its neighbours, those that fired within the last eighth of a second. All of them held back equally cannot be told this way, and which number a cylinder has is not known here either.</summary>
+    public double[]? Behind() => _own == null || _word < 160 * 5 || Enumerable.Range(0, _own.Length).Any(i => _at - _seen[i] > 1) ? null : _late.Take(_own.Length).ToArray();
+    private void Spark(int turn, double deg)
+    {
+        (_own![turn], _seen[turn]) = (deg, _at); double first = deg; for (int i = 0; i < _own.Length; i++) if (_at - _seen[i] < .125) first = Math.Max(first, _own[i]);
+        _late[turn] = first - deg is var d && d >= 1.5 ? d : 0; // below two steps it may be the map itself: the engine moves on between two sparks
+    }
     private double Now => _clock.Elapsed.TotalSeconds;
     private static IOException Gone(string why) => new("Быстрый режим: " + why + ".");
     private int Get(double seconds)
@@ -116,7 +130,8 @@ public sealed class FastLink : ILiveLink
         double now = Now;
         if (double.IsNaN(_start)) { _start = now; _count = 0; }
         double t = _start + ++_count * .01; if (now < t) { _start -= t - now; t = now; } else if (now - t > .1) { _start += now - t - .1; t = now - .1; }
-        _at = Math.Max(t, _at + .001); Updates++; _good.Enqueue(now); while (_good.Peek() < now - 2) _good.Dequeue();
+        _at = Math.Max(t, _at + .001); Updates++;
+        if (_own != null && _ram.TryGetValue(0x8E, out var turn) && turn < _own.Length && _ram.TryGetValue(0xAE, out var spark)) Spark(turn, -.75 * spark); _good.Enqueue(now); while (_good.Peek() < now - 2) _good.Dequeue();
         return true;
     }
 
@@ -193,7 +208,7 @@ public sealed class FastLink : ILiveLink
     {
         string s = Snapshot(0); var f = _m31 ? CarEcu.Decode(s, _at) : CarEcu.DecodeFrame(block.Proto!.Tele, s, _at);
         int air = _ram.TryGetValue(_m31 ? 0x8C : 0x8A, out var l) && _ram.TryGetValue(_m31 ? 0x8D : 0x8B, out var h) ? l | h << 8 : -1; bool on = _word >= 160;
-        return f with { Rpm = on ? _word / 4.0 : 0, EcuRpm = on ? _word / 4 : 0, AirGs = on && air >= 0 ? air / 14.4 : double.NaN, Cut = _word > 1600 * 4 && _ram.TryGetValue(0xB6, out var g) && (g & 2) != 0 };
+        return f with { Rpm = on ? _word / 4.0 : 0, EcuRpm = on ? _word / 4 : 0, AirGs = on && air >= 0 ? air / 14.4 : double.NaN, Knock = Behind(), Cut = _word > 1600 * 4 && _ram.TryGetValue(0xB6, out var g) && (g & 2) != 0 };
     }
     public object View(double now) => new { baud = Baud, mark = Mark, rate = Math.Round(_good.Count / 2.0, 1), age = double.IsFinite(_at) ? Math.Round(Math.Max(0, Now - _at), 2) : (double?)null, lost = Lost };
 }

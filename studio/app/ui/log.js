@@ -1,6 +1,7 @@
 'use strict';(()=>{
 // The log page: live, saved with the project, or a CSV file; a second log over the first; zoom, a selection with figures, and the log laid out on a map.
-// Rows: time, rpm, load, AFR, spark, throttle, coolant, torque, battery, mark, air kg/h.
+// Rows: time, rpm, load, AFR, spark, throttle, coolant, torque, battery, mark, air kg/h, how far the ECU holds the worst cylinder back because of knock, VANOS on (1), off (0) or unknown.
+const full=f=>[...logRow(f),0,typeof f.airGs==='number'?f.airGs*3.6:null,Array.isArray(f.knock)?Math.max(...f.knock):null,f.vanos??null]
 const LIVE='live',HEAD='Time_s,RPM,Load_m[sg],AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V'
 let A={id:LIVE,name:'Сейчас',d:[]},B=null,shift=0,win=null,sel=null,cur=null,lay='time',on=new Set([0,1,2,3,4,5,8]),files=[],names=[],busy='',drag=null
 try{const l=JSON.parse(store.get('logCh','null'));if(Array.isArray(l)&&l.length)on=new Set(l.filter(i=>CH[i]))}catch{}
@@ -8,7 +9,7 @@ const label=n=>{const m=n.match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/);retur
 /** A log written by this program. Anything else is refused with a reason. */
 function parse(text,name){
   const l=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/),src=l[0]?.match(/^source=(.+)$/)?.[1];if(!src||!RegExp('^'+HEAD).test(l[1]))throw Error('Это не журнал Motronic Studio.')
-  const cols=l[1].split(','),mark=cols.indexOf('Mark'),air=cols.indexOf('Air_kgh'),d=l.slice(2).map(r=>{const c=r.split(','),x=c.slice(0,9).map(v=>v===''||!Number.isFinite(+v)?null:+v);if(x[3]!==null&&x[3]>=25)x[3]=null;x.push(mark>0&&c[mark]?+c[mark]:0,air>0&&c[air]?+c[air]:null);return x}).filter(r=>r[0]!==null)
+  const cols=l[1].split(','),mark=cols.indexOf('Mark'),air=cols.indexOf('Air_kgh'),kn=cols.indexOf('Knock_deg'),va=cols.indexOf('VANOS'),num=(c,i)=>i>0&&c[i]?+c[i]:null,d=l.slice(2).map(r=>{const c=r.split(','),x=c.slice(0,9).map(v=>v===''||!Number.isFinite(+v)?null:+v);if(x[3]!==null&&x[3]>=25)x[3]=null;x.push(mark>0&&c[mark]?+c[mark]:0,num(c,air),num(c,kn),num(c,va));return x}).filter(r=>r[0]!==null)
   if(d.length<2)throw Error('В журнале нет записей.');const t0=d[0][0];for(const r of d)r[0]-=t0;return{name,d,text,car:src.startsWith('CAR'),block:src.replace(/^(CAR_ZERO_CAL_KLINE|CAR_FACTORY_KLINE|VIRTUAL_12MHZ)_/,'').replace(/ .*/,'')}}
 async function load(id){if(!id)return null;if(id===LIVE)return{id,name:'Сейчас',d:[]};const f=files.find(f=>f.id===id);if(f)return f;const r=await fetch('/api/logs/get?name='+encodeURIComponent(id),{headers:{'X-Key':KEY}});if(!r.ok)throw Error('Лог не читается.');return{id,...parse(await r.text(),label(id))}}
 async function lists(){
@@ -22,7 +23,7 @@ $('logTune').onclick=act(async()=>{if(A.id===LIVE)throw Error('Сначала в
 $('logFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>40<<20)throw Error('Файл слишком большой.');const x={id:'file:'+f.name,...parse(await f.text(),f.name)};files=files.filter(y=>y.id!==x.id);files.push(x);logNew&&='keep';if(A.id===LIVE){A=x;reset()}else{B=x;shift=0;align(true)}await lists();if(x.block!==block.id)toast(`Журнал от другого блока: ${x.block}.`)})
 /** Put two runs together by the moment the pedal goes down. */
 function align(quiet){const t=d=>d.find((r,i)=>i>3&&r[5]>70&&d[i-1][5]<=70)?.[0],a=t(A.d),b=B&&t(B.d);if(a===undefined||b===undefined||b===null){if(!quiet)toast('В одном из журналов нет полного газа.');return}shift=a-b;busy=''}
-const data=()=>A.id===LIVE?rollRows().map((r,i,l)=>[r[0]-l[0][0],...r.slice(1),0,typeof roll[i].airGs==='number'?roll[i].airGs*3.6:null]):A.d
+const data=()=>A.id===LIVE?roll.map(f=>{const r=full(f);r[0]-=roll[0].t;return r}):A.d
 /** Channels that were switched on and have anything to show: a car sends no torque, and without a wideband there is no mixture. */
 const filled=q=>q.has??=new Set(CH.map((c,i)=>q.d.some(r=>typeof r[c[2]]==='number')?i:-1))
 function shownCh(d){const h=A.id===LIVE?filled({d}):filled(A),b=B?filled(B):h,l=[...on].filter(i=>h.has(i)||b.has(i)).sort((x,y)=>x-y);[...$('logCh').children].forEach((x,i)=>{const no=d.length>1&&!h.has(i)&&!b.has(i);x.classList.toggle('none',no);x.title=no?'В этой записи таких данных нет':''});return(l.length?l:[...on]).map(i=>CH[i])}
@@ -78,29 +79,62 @@ cv.onpointerup=e=>{if(drag&&!drag.moved){const t=Math.max(0,T(e.offsetX));pinned
 addEventListener('keydown',e=>{if(page==='log'&&B&&e.ctrlKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();shift+=e.key==='ArrowLeft'?-.1:.1}})
 
 // ---- the log on a map
-const kindOf=r=>r[5]>75?/полный газ/:r[5]<1.5?/холостой ход/:/обычная езда/,fits=(m,r)=>/полный газ/.test(m.title)?r[5]>75:/холостой ход/.test(m.title)?r[5]<1.5:/обычная езда/.test(m.title)?r[5]>=1.5&&r[5]<=75:true
+const kindOf=r=>r[5]>75?/полный газ/:r[5]<1.5?/холостой ход/:/обычная езда/,camOf=m=>/VANOS включён/.test(m.title)?1:/VANOS выключен/.test(m.title)?0:null,fits=(m,r)=>typeof r[12]==='number'&&camOf(m)!==null&&camOf(m)!==r[12]?false:/полный газ/.test(m.title)?r[5]>75:/холостой ход/.test(m.title)?r[5]<1.5:/обычная езда/.test(m.title)?r[5]>=1.5&&r[5]<=75:true
 const axisOf=m=>m.axes.map(a=>{const t=ax(a).t;return{k:t.startsWith('Обороты')?1:t.startsWith('Нагрузка')?2:0,v:a.raw.map(x=>+ax(a).f(x))}})
 function cellOf(m,axes,r){const i=axes.map(a=>{const v=r[a.k];if(typeof v!=='number')return-1;let b=0;for(let j=1;j<a.v.length;j++)if(Math.abs(a.v[j]-v)<Math.abs(a.v[b]-v))b=j;return b});return i.includes(-1)?-1:i.length>1?i[0]*m.cols+i[1]:i[0]}
 const MODES=['холостой ход','обычная езда','полный газ'],modeOf=r=>r[5]>75?2:r[5]<1.5?0:1
-const usable=()=>maps.filter(m=>m.main&&m.scale&&/^(Топливо|Угол зажигания): (холостой|обычная|полный)/.test(m.title)&&axisOf(m).every(a=>a.k))
-function toMap(r){const m=usable().find(m=>m.title.startsWith('Топливо')&&kindOf(r).test(m.title));if(!m)return toast('Для этого блока карта не найдена.');const c=cellOf(m,axisOf(m),r);showCell(m,c)}
+const usable=()=>maps.filter(m=>m.main&&m.scale&&/^(Топливо|Угол зажигания): (холостой|обычная|полный)|^Топливо: время|^Угол зажигания(, VANOS|$)/.test(m.title)&&axisOf(m).every(a=>a.k))
+function toMap(r){const m=usable().find(m=>m.title.startsWith('Топливо')&&(kindOf(r).test(m.title)||/время/.test(m.title)));if(!m)return toast('Для этого блока карта не найдена.');const c=cellOf(m,axisOf(m),r);showCell(m,c)}
 function showCell(m,c){pick(m);go('tune');for(let y=0;y<V.R;y++)for(let x=0;x<V.C;x++)if(V.idx(y,x)===c)setSel(y,x)}
 let tableKey=''
 function table2(){
   const l=usable(),s=$('logMap'),ids=l.map(m=>m.id).join();if(s.dataset.k!==block.id+ids){s.dataset.k=block.id+ids;const w=s.value;s.replaceChildren(el('option',{value:'',textContent:'по режиму езды'}),...l.map(m=>el('option',{value:m.id,textContent:m.title})));s.value=w;if(s.selectedIndex<0)s.value=''}
   // While a recording is being made the table shows all of it, not only the last 70 seconds.
-  const alive=A.id===LIVE,d=alive&&state.recording&&tape.length>1?tape.map(logRow):data(),what=$('logWhat').value,time=[0,0,0],inside=r=>!sel||r[0]>=sel[0]&&r[0]<=sel[1]
+  const alive=A.id===LIVE,d=alive&&state.recording&&tape.length>1?tape.map(full):data(),what=$('logWhat').value,time=[0,0,0],inside=r=>!sel||r[0]>=sel[0]&&r[0]<=sel[1]
   for(let i=1;i<d.length;i++)if(d[i][1]>=400&&inside(d[i]))time[modeOf(d[i])]+=Math.min(1.5,d[i][0]-d[i-1][0])
-  const mode=s.value?-1:alive&&d.length?modeOf(d.at(-1)):time.indexOf(Math.max(...time)),m=s.value?l.find(m=>String(m.id)===s.value):l.find(m=>m.title.startsWith(what==='4'?'Угол':'Топливо')&&m.title.includes(MODES[mode]))||l[0],k=[A.id,B?.id,m?.id,what,sel,alive?Math.floor(state.seq/(d.length>4000?20:5)):'',state.recording,document.documentElement.dataset.theme,swapped].join('|');if(k===tableKey)return;tableKey=k
+  const cam=m=>camOf(m)===null||!d.length||(d.at(-1)[12]??camOf(m))===camOf(m),mode=s.value?-1:alive&&d.length?modeOf(d.at(-1)):time.indexOf(Math.max(...time)),m=s.value?l.find(m=>String(m.id)===s.value):(q=>q.find(m=>m.title.includes(MODES[mode])&&cam(m))||q.find(cam))(l.filter(m=>m.title.startsWith(what==='4'||what==='5'?'Угол':'Топливо')))||l[0],k=[A.id,B?.id,m?.id,what,sel,alive?Math.floor(state.seq/(d.length>4000?20:5)):'',state.recording,document.documentElement.dataset.theme,swapped].join('|');if(k===tableKey)return;tableKey=k
   if(!m){$('logTableInfo').textContent='Для этого блока карты с оборотами и нагрузкой неизвестны.';$('logGrid').replaceChildren();return}
-  const last=alive?d.at(-1):null,v=view(m),axes=axisOf(m),sum=q=>{const n=new Array(cells(m)).fill(0),t=n.slice();q.forEach((r,i)=>{if(sel&&(r[0]<sel[0]||r[0]>sel[1])||r[1]<400)return;let w=r;if(what==='3'){const lag=.07+480/Math.max(600,r[1]);let j=i;while(j>0&&r[0]-q[j][0]<lag)j--;w=q[j];if(typeof r[3]!=='number'||r[3]>18)return}else if(what==='4'&&typeof r[4]!=='number')return;if(!fits(m,w))return;const c=cellOf(m,axes,w);if(c<0)return;n[c]++;t[c]+=what==='n'?1:r[+what]});return{n,t}}
+  const last=alive?d.at(-1):null,v=view(m),axes=axisOf(m),sum=q=>{const n=new Array(cells(m)).fill(0),t=n.slice();q.forEach((r,i)=>{if(sel&&(r[0]<sel[0]||r[0]>sel[1])||r[1]<400)return;let w=r;if(what==='3'){const lag=.07+480/Math.max(600,r[1]);let j=i;while(j>0&&r[0]-q[j][0]<lag)j--;w=q[j];if(typeof r[3]!=='number'||r[3]>18)return}else if(what==='4'&&typeof r[4]!=='number'||what==='5'&&typeof r[11]!=='number')return;if(!fits(m,w))return;const c=cellOf(m,axes,w);if(c<0)return;n[c]++;t[c]+=what==='n'?1:what==='5'?r[11]:r[+what]});return{n,t}}
   const a=sum(d),b=B?sum(B.d):null,val=c=>a.n[c]?what==='n'?a.n[c]:a.t[c]/a.n[c]:null,vb=c=>b&&b.n[c]>=3&&a.n[c]>=3?what==='n'?b.n[c]:b.t[c]/b.n[c]:null,all=a.n.map((_,c)=>val(c)).filter(x=>x!==null),lo=Math.min(...all),hi=Math.max(...all)
-  const own=MODES.findIndex(x=>m.title.includes(x)),none=!d.length?'Пока нет данных. ':time[own]<1?`Здесь пусто: режима «${MODES[own]}» в записи нет. `:what==='3'&&!d.some(r=>typeof r[3]==='number')?'Здесь пусто: смеси в записи нет, для неё нужен широкополосный зонд. ':'Здесь пусто: подходящих замеров пока нет, во время отсечки и торможения мотором смесь не считается. '
+  const own=MODES.findIndex(x=>m.title.includes(x)),none=!d.length?'Пока нет данных. ':time[own]<1?`Здесь пусто: режима «${MODES[own]}» в записи нет. `:what==='3'&&!d.some(r=>typeof r[3]==='number')?'Здесь пусто: смеси в записи нет, для неё нужен широкополосный зонд. ':what==='5'&&!block.proto.knock?'У этого блока нет датчиков детонации: он её не слышит и угол по ней не убирает. ':'Здесь пусто: подходящих замеров пока нет, во время отсечки и торможения мотором смесь не считается. '
   $('logTableInfo').textContent=(s.value?'':`Карта «${m.title}». `)+(all.length?`Заполнено ячеек: ${all.length} из ${cells(m)}. `:none)+(d.length?`${alive?state.recording?'С начала записи':'За последние 70 секунд':'В записи'}: ${MODES.map((x,i)=>`${x} ${time[i].toFixed(0)} с`).join(', ')}. `:'')+(b?'Мелко: разница со вторым журналом. ':'')+(what==='3'?'Задержка лямбды учтена. Синее богаче, красное беднее 14,7. ':'')+(all.length?'Бледные ячейки: меньше трёх замеров. ':'')+'Щелчок открывает ячейку карты.'
+  tuneBox(what==='5'?d:null)
   const here=last&&last[1]>=400&&fits(m,last)?cellOf(m,axes,last):-1,head=el('tr',{},el('th',{textContent:v.row?shortUnit(v.row):''})),body=el('tbody');for(let c=0;c<v.C;c++)head.append(el('th',{textContent:ax(v.col).f(v.col.raw[c])}))
-  for(let r=0;r<v.R;r++){const tr=el('tr',{},el('th',{textContent:v.row?ax(v.row).f(v.rowRaw(r)):''}));for(let c=0;c<v.C;c++){const i=v.idx(r,c),x=val(i),y=vb(i),td=el('td',{onclick:()=>showCell(m,i)});if(i===here)td.classList.add('here');if(x!==null){td.append(x.toFixed(what==='n'?0:1));if(b&&y!==null)td.append(el('small',{textContent:(x-y>0?'+':'')+(x-y).toFixed(what==='n'?0:1)}));td.style.background=what==='3'?heat(Math.max(0,Math.min(1,.5+(x-14.7)/5))):heat(hi>lo?(x-lo)/(hi-lo):.5);td.title=`Замеров: ${a.n[i]}`;td.classList.toggle('few',a.n[i]<3)}tr.append(td)}body.append(tr)}
+  for(let r=0;r<v.R;r++){const tr=el('tr',{},el('th',{textContent:v.row?ax(v.row).f(v.rowRaw(r)):''}));for(let c=0;c<v.C;c++){const i=v.idx(r,c),x=val(i),y=vb(i),td=el('td',{onclick:()=>showCell(m,i)});if(i===here)td.classList.add('here');if(x!==null){td.append(x.toFixed(what==='n'?0:1));if(b&&y!==null)td.append(el('small',{textContent:(x-y>0?'+':'')+(x-y).toFixed(what==='n'?0:1)}));td.style.background=what==='3'?heat(Math.max(0,Math.min(1,.5+(x-14.7)/5))):what==='5'?x>0?heat(.5+.5*Math.min(1,x/Math.max(6,hi))):'':heat(hi>lo?(x-lo)/(hi-lo):.5);td.title=`Замеров: ${a.n[i]}`;td.classList.toggle('few',a.n[i]<3)}tr.append(td)}body.append(tr)}
   $('logGrid').replaceChildren(el('thead',{},head),body);$('logGrid').style.maxWidth=v.C<8?v.C*110+64+'px':''
 }
+// ---- the spark maps after the knock control: where the ECU held the spark back, the map gets the same, and the ECU has nothing left to do there. It never adds spark: silence is no proof of a reserve.
+const KMAX=6,KMIN=.6,KALL=12 // degrees at a time, what counts, and how far from the opened file in all: the ECU remembers a knock for a while, and a chain of corrections would go too far
+let kNew=null,kUsed=new Set
+/** For every spark map of driving and full throttle: cell -> how much later. The worst cylinder decides. Cells of a higher load at the same speed that nobody drove through get as much: there it only knocks more. The other neighbours get half. */
+function knockPlan(d){
+  const out=[];let spans=0;for(let i=1;i<d.length;i++)if(d[i][1]>=1200&&d[i][11]>0)spans+=Math.min(1.5,d[i][0]-d[i-1][0])
+  for(const m of maps.filter(m=>m.main&&m.scale&&/^Угол зажигания(: (обычная|полный)|, VANOS|$)/.test(m.title)&&axisOf(m).every(a=>a.k))){
+    const axes=axisOf(m),n=new Array(cells(m)).fill(0),t=n.slice(),sec=n.slice()
+    d.forEach((r,i)=>{if(!i||r[1]<1200||typeof r[11]!=='number'||!fits(m,r)||sel&&(r[0]<sel[0]||r[0]>sel[1]))return;const c=cellOf(m,axes,r);if(c<0)return;n[c]++;t[c]+=r[11];sec[c]+=Math.min(1.5,r[0]-d[i-1][0])})
+    const cut=n.map((k,c)=>k>=4&&sec[c]>=.3&&t[c]/k>=KMIN?Math.min(KMAX,t[c]/k):0);if(!cut.some(x=>x))continue
+    const wide=cut.map((x,c)=>{const r=Math.floor(c/m.cols),q=c%m.cols;let most=0;for(const[a,b]of[[r-1,q],[r+1,q],[r,q-1],[r,q+1]])if(a>=0&&a<m.rows&&b>=0&&b<m.cols)most=Math.max(most,cut[a*m.cols+b]);return Math.max(x,most/2)})
+    const byLoad=axes.findIndex(a=>a.k===2);if(byLoad>=0&&axes.length>1){const L=byLoad?m.cols:m.rows,O=byLoad?m.rows:m.cols,at=(o,l)=>byLoad?o*m.cols+l:l*m.cols+o,up=axes[byLoad].v[0]<=axes[byLoad].v.at(-1);for(let o=0;o<O;o++)for(let q=1,most=0;q<L;q++){const l=up?q:L-1-q,b=at(o,up?l-1:l+1),c=at(o,l);most=cut[b]||(n[b]>=4?0:most);if(n[c]<4)wide[c]=Math.max(wide[c],most)}}
+    const k=m.scale.k,steps=wide.map((x,c)=>Math.max(0,Math.min(Math.round(KMAX/Math.abs(k)),Math.ceil(x/Math.abs(k)-.25),Math.round(KALL/Math.abs(k)-(rd(orig,m,c)-rd(cal,m,c))*Math.sign(k)))));if(!steps.some(x=>x))continue;out.push({m,steps,worst:Math.max(...steps)*Math.abs(k),count:steps.filter(x=>x>0).length})}
+  return{list:out,seconds:spans}}
+const deg1=x=>x.toFixed(2).replace(/0$/,'').replace('.',',')+'°'
+function tuneBox(d){
+  const box=$('knockTune');box.hidden=!d||!block.proto.knock;if(box.hidden){kNew=null;return}
+  const alive=A.id===LIVE,known=d.filter(r=>typeof r[11]==='number'),kids=[],used=!alive&&kUsed.has(A.id)
+  if(!known.length)kids.push(el('p',{textContent:'В этой записи нет данных о детонации. Запишите новую: программа читает, на сколько ЭБУ отодвинул искру каждому цилиндру.'}))
+  else if(alive&&!state.recording)kids.push(el('p',{className:'muted',textContent:'Чтобы поправить угол, запишите поездку или прогон на стенде: кнопка записи внизу.'}))
+  else if(used)kids.push(el('p',{textContent:'По этой записи угол уже поправлен. ЭБУ помнит старый откат и отпускает его примерно на градус в секунду на том же режиме. Проедьте его ещё раз и только потом делайте новую запись.'}))
+  else{const p=knockPlan(d),deep=Math.max(...known.map(r=>r[11]));kNew=p.list
+    if(!p.list.length)kids.push(el('p',{textContent:deep>0?maps.some(m=>m.main&&/^Угол/.test(m.title)&&m.scale&&Array.from({length:cells(m)},(_,c)=>(rd(orig,m,c)-rd(cal,m,c))*m.scale.k).some(x=>x>KALL-.8))?`Против открытого файла убрано уже ${KALL}°, дальше программа не предлагает. Ищите причину: бензин, смесь, температура, датчик.`:'Откат был слишком короткий, чтобы по нему править карту.':'Отката в записи нет, угол менять не нужно. Запас это не доказывает: добавлять угол по этим данным нельзя.'}))
+    else kids.push(el('p',{},`ЭБУ держал искру позже ${p.seconds.toFixed(0)} с, до ${deg1(deep)}. Предлагаю убрать столько же в картах: `,p.list.map(x=>`«${x.m.title.replace('Угол зажигания: ','')}» ячеек ${x.count}, до −${deg1(x.worst)}`).join('; ')+'.'),
+      el('div',{className:'tools'},el('button',{className:'primary',id:'knockGo',textContent:'Убрать угол',onclick:act(applyKnock)}),el('span',{className:'muted',textContent:'По самому слабому цилиндру, не больше 6° за раз. Где нагрузка ещё выше, столько же, остальным соседям половина.'})),
+      el('p',{className:'muted',textContent:'Сначала исключите другие причины: бедная смесь, горячий впуск, плохой бензин, шум клапанов или обвеса.'}))}
+  box.replaceChildren(...kids)}
+async function applyKnock(){
+  if(!kNew?.length)return;const e=[],all=kNew
+  for(const{m,steps}of all){const n=step(m),o=m.addr-calStart,old=cal.slice(o,o+cells(m)*n),next=old.slice(),down=m.scale.k>0?-1:1;steps.forEach((x,i)=>{if(!x)return;const v=Math.max(0,Math.min(limit(m),rd(cal,m,i)+down*x));next[i*n]=v&255;if(n===2)next[i*n+1]=v>>8})
+    e.push({addr:m.addr,expected:hex(old),next:hex(next)})}
+  takeCal(await api('patch',e));if(A.id===LIVE)tape=[];else kUsed.add(A.id);kNew=null;tableKey='';toast('Угол убран одним шагом. Отмена: Ctrl+Z.')}
 $('logMap').onchange=$('logWhat').onchange=()=>{tableKey=''}
 for(const b of document.querySelectorAll('[data-lv]'))b.onclick=()=>{show_(b.dataset.lv)}
 function show_(v){lay=v;for(const b of document.querySelectorAll('[data-lv]'))b.setAttribute('aria-pressed',b.dataset.lv===v);$('logTime').hidden=v!=='time';$('logTable').hidden=v!=='map';$('logCh').hidden=v!=='time';$('logMapBox').hidden=v!=='map';busy=tableKey=''}

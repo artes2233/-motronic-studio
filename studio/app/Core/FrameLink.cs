@@ -50,8 +50,11 @@ public sealed class FrameLink : ILiveLink
     {
         _block = block; Baud = baud; _send = send; _byteTime = 10.0 / baud;
         bool ms = block.Proto!.Tele == "ms40";
-        _ask = ms ? new[] { new byte[] { 6 }, new byte[] { 2, 0xB0, 0, 32 } } : new[] { new byte[] { 2, 0xAE, 0, 32 }, new byte[] { 2, 0xCE, 0, 32 }, new byte[] { 2, 0xCC, 0x14, 2 }, new byte[] { 2, 0x8A, 0, 2 } };
-        _len = ms ? new[] { 24, 32 } : new[] { 32, 32, 2, 2 }; _order = ms ? new[] { 0, 0, 1 } : new[] { 0, 1, 2, 0, 1, 3 };
+        static byte[] Read(int addr, int n) => new byte[] { 2, (byte)addr, (byte)(addr >> 8), (byte)n };
+        // The last ones: how far each cylinder is held back because of knock. The row of the memory follows the zone, see Tick.
+        var k = block.Proto.Knock!;
+        _ask = ms ? new[] { new byte[] { 6 }, Read(0xB0, 32), Read(k.Zone, 8) } : new[] { Read(0xAE, 32), Read(0xCE, 32), Read(0x14CC, 2), Read(0x8A, 2), Read(k.Zone, 4), Read(k.Jump, 16), Read(KnockCells.Memory, 8) };
+        _len = ms ? new[] { 24, 32, 8 } : new[] { 32, 32, 2, 2, 4, 16, 8 }; _order = ms ? new[] { 0, 0, 1, 0, 0, 2 } : new[] { 0, 1, 2, 0, 5, 4, 0, 1, 2, 0, 6, 3 };
         _data = _len.Select(n => new byte[n]).ToArray(); _at = _len.Select(_ => double.NegativeInfinity).ToArray();
     }
 
@@ -83,6 +86,7 @@ public sealed class FrameLink : ILiveLink
             if (Find(_rx, _ask[_now][0], _len[_now]) is { } d)
             {
                 _data[_now] = d; _at[_now] = now; if (_now == 0) { _good.Enqueue(now); Updates++; }
+                if (_now == 4) { int row = KnockCells.Memory + Math.Min(d[0], (byte)0xA0); (_ask[6][1], _ask[6][2]) = ((byte)row, (byte)(row >> 8)); }
                 _now = -1; _quiet = now + .003; return;
             }
             if (now <= _until) return;

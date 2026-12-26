@@ -26,6 +26,7 @@ while True:
         elif w[0] == 'kill': c('STOP_ENGINE')
         elif w[0] in ('pedal', 'load'): c(f'SET_{w[0].upper()} {w[1]}')
         elif w[0] == 'fault': c(f'SET_FAULT {w[1]} {w[2]}')
+        elif w[0] == 'fuel': c(f'SET_KNOCK {w[1]}')
         elif w[0] in ('off', 'on'): on = w[0] == 'on'
         elif w[0] == 'echo': echo = w[1] == '1'
         elif w[0] == 'noise': noise = int(w[1])

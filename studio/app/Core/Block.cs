@@ -25,7 +25,7 @@ public sealed class Block
     public byte[] Json { get; private init; } = Array.Empty<byte>(); // the whole entry for the window
     public (int Id, int Addr)[] Maps { get; private init; } = Array.Empty<(int, int)>();
     /// <summary>Zero Cal of the 80C196KB programs: frames 3C/C3, a RAM copy of the table pointers and a window for tables. Null for the 32 KB programs.</summary>
-    public sealed record FrameProto(string Tele, int Ptr, int Last, int WinStart, int WinEnd, int Mode, (int A, int B, int Ram)[] Chunks);
+    public sealed record FrameProto(string Tele, int Ptr, int Last, int WinStart, int WinEnd, int Mode, (int A, int B, int Ram)[] Chunks) { public KnockCells? Knock { get; init; } }
     public FrameProto? Proto { get; private init; }
     /// <summary>Read-only connection to a real ECU. The factory image of 0800 is missing, its Zero Cal files are the owner's.</summary>
     public string[] Marks => Proto == null ? new[] { Mark + "4", Mark + "3" } : Id == "413_0800" ? new[] { "ZCAL413-S1" } : ZeroCal.Kits.Where(k => k.Block == Id).Select(k => k.Mark).Distinct().ToArray();
@@ -86,7 +86,7 @@ public sealed class Block
         if (p.GetProperty("kind").GetString() != "frame") return null;
         int V(string k) => p.TryGetProperty(k, out var v) ? v.GetInt32() : 0;
         var c = p.TryGetProperty("chunks", out var e) ? e.EnumerateArray().Select(x => (x[0].GetInt32(), x[1].GetInt32(), x[2].GetInt32())).ToArray() : Array.Empty<(int, int, int)>();
-        return new FrameProto(p.GetProperty("tele").GetString()!, V("ptr"), V("last"), V("start"), V("end"), V("mode"), c);
+        return new FrameProto(p.GetProperty("tele").GetString()!, V("ptr"), V("last"), V("start"), V("end"), V("mode"), c) { Knock = p.TryGetProperty("knock", out var k) ? new KnockCells(k[0].GetInt32(), k[1].GetInt32(), k[2].GetInt32()) : null };
     }
 
     /// <summary>The halves differ only between the stored checksum and the end of its page: nothing there is a table or a constant.</summary>
