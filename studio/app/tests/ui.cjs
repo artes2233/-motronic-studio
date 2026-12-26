@@ -37,6 +37,8 @@ const shots=process.env.SHOTS
   const d=await gauge(3)-ign0;assert(Math.abs(d-3)<1.6,'spark moved '+d);ok(`spark table +3.0° moved the engine by ${d.toFixed(2)}° (${rpm0} -> ${await gauge(0)} rpm)`)
   await shot('edited');for(let i=0;i<4;i++)await p.click('#undo');await wait(600);assert.equal(await p.locator('#fileEdits').textContent(),'');ok('undo restores the ECU')
   // idle target table on the running ECU: only the firmware moves the valve
+  // full pedal without a load runs into the limiter: the bar says so and does not blink, closing the throttle is named apart
+  await slide('load',0);await slide('pedal',60);await p.waitForFunction(()=>state.frame.rpm>6300,null,{timeout:30000});await wait(1500);const words=await p.evaluate(async()=>{const s=new Set();for(let i=0;i<25;i++){s.add(ecuState.textContent);await new Promise(r=>setTimeout(r,60))}return[...s]});assert.deepEqual(words,['Отсечка']);await slide('pedal',0);await p.waitForFunction(()=>ecuState.textContent==='Сброс газа',null,{timeout:8000});ok('the limiter and the closed throttle have their own words')
   await slide('pedal',0);await slide('load',0);await wait(16000);const idle0=await gauge(0);await p.evaluate(()=>pick(maps.find(m=>m.id===91)));await p.focus('#gridWrap');await p.keyboard.press('Control+a');await p.fill('#setValue','950');await p.click('[data-op=set]');await wait(12000)
   const idle1=await gauge(0);assert(idle1>880&&idle1<1020&&idle0<850,`idle ${idle0} -> ${idle1}`);ok(`idle table set to 950: ${idle0} -> ${idle1} rpm`);await p.click('#undo')
   // AutoTune: injectors +20 %, no lambda. Suggest, apply, revert; then automatic with a limit.
