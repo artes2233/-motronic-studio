@@ -79,6 +79,12 @@ public sealed class Session : IDisposable
 
     public object Passport() { lock (_gate) return _fw.Passport(); }
     /// <summary>Another file, only to look at: nothing in the project changes.</summary>
+    /// <summary>Only the air meter curve of another program, of any Bosch block: 4 to a kg/h in all of them. m31: the ECU whose input takes 1.9 V off.</summary>
+    public static object MeterOf(byte[] file, string name)
+    {
+        var (k, d) = Block.Detect(file); if (k.Meter == 0) throw new InvalidOperationException($"У {k.Title} кривая ДМРВ лежит не в этой прошивке.");
+        return new { name, title = k.Title, m31 = k.Proto == null, curve = Enumerable.Range(0, 256).Select(i => d[k.Meter + 2 * i] | d[k.Meter + 2 * i + 1] << 8) };
+    }
     public object Other(byte[] file, string name)
     {
         var (k, d) = Block.Detect(file);
