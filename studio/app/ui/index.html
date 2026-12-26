@@ -176,7 +176,7 @@
 
 <section id="log" class="page" hidden>
   <div class="tools"><button id="rec" class="primary">Начать запись</button><span class="sep"></span>
-    <label>Показать <select id="logA"></select></label><label>и поверх <select id="logB"></select></label><button id="logOpen">Открыть файл…</button><button id="logTune" title="Топливо, кривая ДМРВ или форсунки по показанной записи. Если выделен участок, то только по нему">Настроить по записи</button><input id="logFile" type="file" accept=".csv,.CSV" hidden><a id="csv" class="btn" download hidden>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
+    <label>Показать <select id="logA"></select></label><label>и поверх <select id="logB"></select></label><button id="logOpen">Открыть файл…</button><button id="ms41Open" title="Отдельный просмотр диагностической CSV-записи MS41">MS41 CSV</button><button id="logTune" title="Топливо, кривая ДМРВ или форсунки по показанной записи. Если выделен участок, то только по нему">Настроить по записи</button><input id="logFile" type="file" accept=".csv,.CSV" hidden><a id="csv" class="btn" download hidden>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
   <div class="tools"><div class="seg" role="group" aria-label="Вид журнала"><button data-lv="time">По времени</button><button data-lv="map">По карте</button></div><div id="logCh"></div>
     <div id="logMapBox" class="tools" hidden><label>Карта <select id="logMap"></select></label><label>Показать <select id="logWhat"><option value="3">смесь, AFR</option><option value="4">угол зажигания</option><option value="5">откат по детонации</option><option value="n">сколько замеров</option></select></label></div></div>
   <div id="logTime"><div class="draw"><canvas id="chart" role="img" aria-label="Графики журнала. Колесо приближает, протягивание с Shift выделяет участок"></canvas></div><aside id="logSide"></aside></div>
@@ -251,6 +251,17 @@
   <div id="rpLine"><canvas id="rpBar" role="slider" tabindex="0" aria-label="Место в записи"></canvas></div><span id="rpTime"></span><button id="rpLive" title="Убрать повтор и показать, что происходит сейчас">К живым данным</button>
 </section>
 <footer id="gauges" aria-label="Приборы" hidden></footer>
+<dialog id="ms41Box" aria-labelledby="ms41Title" style="width:min(94vw,900px);max-height:86vh;overflow:auto">
+  <h2 id="ms41Title">Siemens MS41 — архив именованных параметров</h2>
+  <p class="muted">Отдельный анализ журнала с известными единицами: не подключается к ЭБУ, не заменяет виртуальный стенд и не передаёт данные в AutoTune. Профиль выбран пользователем, а не определён по машине.</p>
+  <div class="tools"><label>Профиль <select id="ms41Profile"><option>MS41.0</option><option>MS41.1</option><option>MS41.2</option></select></label>
+  <label>CSV <input id="ms41File" type="file" accept=".csv,.CSV"></label><button id="ms41Clear">Очистить</button><button id="ms41Close">Закрыть</button></div>
+  <p>Обязателен time_s или time_ms; например: <code>time_s,rpm,battery_v,ect_c,iat_c,maf_kg_h,tps_pct</code>. Дополнительные поля и формат описаны в документации.</p>
+  <p id="ms41Status" role="status" aria-live="polite">Нет данных. ЭБУ не подключён.</p>
+  <label>График архивного канала <select id="ms41Channel"></select></label>
+  <svg id="ms41Plot" viewBox="0 0 660 165" role="img" aria-label="График фактических отсчётов архива" style="width:100%;display:block"></svg>
+  <table id="ms41Rows" style="width:100%;text-align:left"></table>
+</dialog>
 <dialog id="partsBox" aria-labelledby="partsTitle"><h2 id="partsTitle">Другой ДМРВ и форсунки</h2>
   <div class="paRow"><label>ДМРВ <select id="paMaf"><option value="keep">не менять</option><option value="zl01">ZL01, Denso 197400-2010 (Mazda)</option><option value="own">своя таблица</option></select></label>
     <span id="paZl" hidden><label title="Труба, для которой снята кривая. У Mazda 3 2.0 по вашим данным 61 мм">Корпус Mazda, мм <input id="paD1" value="61" inputmode="decimal"></label><label>Ваш корпус, мм <input id="paD2" value="77" inputmode="decimal"></label></span></div>
@@ -262,5 +273,5 @@
 <dialog id="riskBox" aria-labelledby="riskTitle"><h2 id="riskTitle"></h2><div id="riskList"></div><p class="muted">Сравнение с открытым файлом. Пороги: ориентир программы, а не норма BMW. Детонацию она не слышит.</p><div class="tools"><button id="riskClose" class="primary">Вернуться к картам</button><button id="riskSave">Всё равно сохранить</button></div></dialog>
 <dialog id="findBox" aria-label="Найти"><input id="findText" type="search" placeholder="Карта, панель или команда" aria-label="Карта, панель или команда"><div id="findList" role="listbox"></div></dialog>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/looks.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/replay.js"></script><script src="/study.js"></script><script src="/trim.js"></script><script src="/why.js"></script><script src="/modules.js"></script><script src="/dock.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/looks.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/ms41-telemetry.js"></script><script src="/ms41-panel.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/replay.js"></script><script src="/study.js"></script><script src="/trim.js"></script><script src="/why.js"></script><script src="/modules.js"></script><script src="/dock.js"></script>
 </body></html>
