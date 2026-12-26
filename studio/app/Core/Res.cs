@@ -5,6 +5,7 @@ namespace MotronicApp;
 
 public static class Res
 {
+    public static bool Has(string name) => Assembly.GetExecutingAssembly().GetManifestResourceInfo(name) != null;
     public static byte[] Bytes(string name)
     {
         using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)

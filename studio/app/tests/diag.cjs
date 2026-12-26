@@ -40,7 +40,7 @@ const ok=t=>console.log('PASS',t),shots=process.env.SHOTS
   await panel('breaks');await p.uncheck('#brk-tps');await wait(7000);await panel('faults');await press('#check');f=await p.locator('#dtc').innerText();assert(f.includes('была раньше'),f)
   await p.click('#clearDtc');await p.click('#clearDtc');await wait(80);await idle();done[8]='ok';assert(!(await p.locator('#dtc').innerText()).includes('дросселя'));ok('fault: present, then stored, then erased')
   const missing=[...Array(34).keys()].map(i=>i+1).filter(n=>!done[n]);assert.deepEqual(missing,[]);ok('all 34 functions exercised');await p.click('#wireBox summary');await shot('dg_wire')
-  for(const w of[1100])await p.setViewportSize({width:w,height:680});await p.click('#theme');await wait(300);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await shot('dg_small');assert.equal((await frame()).resets>=0,true);assert.deepEqual(errors.filter(e=>!e.includes('400')),[]);ok('no page errors')
+  for(const w of[1100])await p.setViewportSize({width:w,height:680});await p.click('#theme');await p.click('#looks [data-theme=light]');await p.keyboard.press('Escape');await wait(300);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await shot('dg_small');assert.equal((await frame()).resets>=0,true);assert.deepEqual(errors.filter(e=>!e.includes('400')),[]);ok('no page errors')
  }finally{await b.close();srv.kill()}
  process.exit(0)
 })().catch(e=>{console.error('FAIL',e);process.exit(1)})

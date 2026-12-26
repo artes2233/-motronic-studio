@@ -10,6 +10,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <EmbeddedResource Include="../ui/*" LogicalName="ui/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../ui/fonts/*.woff2" LogicalName="font/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../data/maps.json" LogicalName="maps.json" />
     <EmbeddedResource Include="../data/blocks.json" LogicalName="blocks.json" />
     <EmbeddedResource Include="../data/zerocal.json" LogicalName="zerocal.json" />

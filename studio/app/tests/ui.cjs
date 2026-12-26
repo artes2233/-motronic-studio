@@ -66,7 +66,7 @@ const shots=process.env.SHOTS
   await p.setInputFiles('#openFile',{name:'bad.bin',mimeType:'application/octet-stream',buffer:Buffer.alloc(32768)});await wait(300);assert((await p.locator('#toast').textContent()).includes('пока не знает'));ok('foreign image is refused')
   // the real Windows serial code: the port list answers, a missing port is explained
   if(process.platform==='win32'){const l=await p.evaluate(()=>api('ports'));assert(Array.isArray(l));await p.evaluate(()=>api('car/start?port=COM250&baud=2400',{})).then(()=>assert.fail('opened'),e=>assert(String(e).includes('Порта COM250 нет'),String(e)));ok('Windows serial ports: '+JSON.stringify(l)+', a missing port is explained')}
-  await p.click('#theme');await wait(200);await shot('light');await p.setViewportSize({width:1100,height:680});await wait(300);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('header').scrollWidth<=innerWidth),'narrow window overflows');await shot('small')
+  await p.click('#theme');await p.click('#looks [data-theme=light]');await p.keyboard.press('Escape');await wait(200);await shot('light');await p.setViewportSize({width:1100,height:680});await wait(300);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('header').scrollWidth<=innerWidth),'narrow window overflows');await shot('small')
   assert.deepEqual(errors.filter(e=>!e.includes('400')),[]);ok('no page errors')
  }finally{await b.close();srv.kill()}
 process.exit(0)

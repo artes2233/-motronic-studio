@@ -35,7 +35,7 @@ function tone(){if(Date.now()-last<1500)return;last=Date.now();try{beep??=new Au
 let tiles=''
 roadTick=()=>{
   if(page!=='road')return;const f=state.frame,l=G.map((g,i)=>i).filter(i=>gaugeOn.has(i)&&!(state.source==='car'&&BENCH_ONLY.includes(i)))
-  if(tiles!==l.join()){tiles=l.join();$('roadGrid').replaceChildren(...l.map(i=>{const d=el('div',{className:'tile'},el('span',{textContent:G[i][0]}),el('b',{textContent:'—'}),el('small',{textContent:G[i][1]}));d.dataset.i=i;return d}));$('roadGrid').style.setProperty('--n',l.length<=4?2:l.length<=9?3:4)}
+  if(tiles!==l.join()){tiles=l.join();$('roadGrid').replaceChildren(...l.map(i=>{const d=el('div',{className:'tile'},el('span',{textContent:G[i][0]}),el('b',{textContent:'—'}),el('small',{textContent:G[i][1]}));d.dataset.i=i;d.style.setProperty('--hue',`var(${hueName(G[i][0])},var(--ink))`);return d}));$('roadGrid').style.setProperty('--n',l.length<=4?2:l.length<=9?3:4)}
   const on=f?ALARM.filter(a=>a[1](f)):[];for(const a of ALARM)since[a[2]]=on.includes(a)?since[a[2]]||Date.now():0
   const loud=on.filter(a=>Date.now()-since[a[2]]>350) // one odd frame is not an alarm
   for(const t of $('roadGrid').children){const i=+t.dataset.i,v=f?G[i][2](f):null;t.children[1].textContent=typeof v==='number'&&Number.isFinite(v)?v.toFixed(G[i][3]).replace(/^-(?=[0.]*$)/,''):'—';t.classList.toggle('alarm',loud.some(a=>a[0]===i))}

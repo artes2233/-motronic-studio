@@ -43,8 +43,8 @@ const at=(d,t)=>{let a=0,b=d.length-1;if(t<d[0][0]-.3||t>d[b][0]+.3)return null;
 const num1=(v,d)=>typeof v==='number'?v.toFixed(d).replace(/^-(?=[0.]*$)/,''):'—'
 let X=null,T=null
 function draw(){$('chart').dataset.id=A.id;
-  const cv=$('chart'),w=$('logTime').clientWidth-284,h=$('logTime').clientHeight,d=data();if(w<100||h<60)return;const live=A.id===LIVE,key=[w,h,A.id,B?.id,shift,win,sel,cur,[...on],document.documentElement.dataset.theme,live?d.length+':'+(d.at(-1)?.[0]||0)+state.seq:''].join('|');if(key===busy)return;busy=key
-  const g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n);g.font='13px "Segoe UI",sans-serif';side(d);if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных. Запустите двигатель на стенде, подключитесь к машине или откройте записанный журнал.',8,24);X=null;return}
+  const cv=$('chart'),w=$('logTime').clientWidth-284,h=$('logTime').clientHeight,d=data();if(w<100||h<60)return;const live=A.id===LIVE,key=[w,h,A.id,B?.id,shift,win,sel,cur,[...on],look,live?d.length+':'+(d.at(-1)?.[0]||0)+state.seq:''].join('|');if(key===busy)return;busy=key
+  const g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n);g.font='13px '+face();side(d);if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных. Запустите двигатель на стенде, подключитесь к машине или откройте записанный журнал.',8,24);X=null;return}
   const end=d[d.length-1][0],[a,b]=win||[0,end],L=150,list=shownCh(d),H=(h-24)/list.length;X=t=>L+(t-a)/(b-a||1)*(w-L-10);T=x=>a+(x-L)/(w-L-10)*(b-a)
   const cut=q=>q.filter((r,i)=>r[0]>=a-.5&&r[0]<=b+.5),da=cut(d),db=B?cut(B.d.map(r=>[r[0]+shift,...r.slice(1)])):[]
   if(sel){g.fillStyle=C('--veil');g.fillRect(X(sel[0]),0,X(sel[1])-X(sel[0]),h-22)}
@@ -52,7 +52,7 @@ function draw(){$('chart').dataset.id=A.id;
     let lo=vs.reduce((m,v)=>Math.min(m,v)),hi=vs.reduce((m,v)=>Math.max(m,v));if(k===3){lo=Math.min(lo,12);hi=Math.max(hi,15)}if(hi-lo<1){lo-=.5;hi+=.5}
     g.textAlign='right';g.fillText(hi.toFixed(dec),L-8,y+15);g.fillText(lo.toFixed(dec),L-8,y+H-5);g.save();g.beginPath();g.rect(L,y,w-L,H);g.clip()
     const line=(q,c,wd)=>{g.strokeStyle=c;g.lineWidth=wd;g.beginPath();let pen=0;const st=Math.max(1,Math.floor(q.length/2500));for(let i=0;i<q.length;i+=st){const v=q[i][k];if(typeof v!=='number'||pen&&q[i][0]-pen>1.5){pen=0;if(typeof v!=='number')continue}g[pen?'lineTo':'moveTo'](X(q[i][0]),y+H-5-(v-lo)/(hi-lo)*(H-12));pen=q[i][0]||1e-9}g.stroke()}
-    line(db,C('--warn'),1.6);line(da,C('--acc'),1.9);g.restore()})
+    line(db,C('--warn'),1.6);line(da,hue(n),1.9);g.restore()})
   g.textAlign='center';for(const r of da)if(r[9]){g.strokeStyle=C('--ok');g.lineWidth=1.5;g.beginPath();g.moveTo(X(r[0]),0);g.lineTo(X(r[0]),h-22);g.stroke();g.fillStyle=C('--ok');g.fillText('метка '+r[9],Math.max(L+30,Math.min(w-30,X(r[0]))),12)}
   if(cur!==null&&cur>=a&&cur<=b){g.strokeStyle=C('--ink');g.lineWidth=1;g.beginPath();g.moveTo(X(cur),0);g.lineTo(X(cur),h-22);g.stroke()}
   g.fillStyle=C('--soft');const stp=[.5,1,2,5,10,20,30,60,120,300,600].find(s=>(b-a)/s<=9)||1200;for(let t=Math.ceil(a/stp)*stp;t<=b;t+=stp)g.fillText(t<60?t.toFixed(stp<1?1:0)+' с':`${Math.floor(t/60)}:${String(Math.round(t%60)).padStart(2,'0')}`,X(t),h-6)

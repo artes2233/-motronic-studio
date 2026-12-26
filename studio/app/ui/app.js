@@ -124,7 +124,6 @@ function pick(m){toPane(0);const kept=tabPick(m,map,sel);if(map&&map!==m){past.p
 
 // ---- table
 const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t))
-function heat(t){const p=document.documentElement.dataset.theme!=='dark'?[[170,208,242],[240,240,234],[246,172,150]]:[[27,82,128],[66,74,84],[150,56,34]];return`rgb(${t<.5?mix(p[0],p[1],t*2):mix(p[1],p[2],t*2-1)})`}
 const PROOF={bench:['проверено на стенде','Значение проверено на работающей прошивке 7951 на виртуальном стенде.'],sister:['по описанию M3.3.1','Название и формула взяты из опубликованных описаний Motronic M3.3.1. На стенде не проверено.'],twin:['по аналогии с 7951','В списке этого блока на том же месте стоит таблица с теми же осями, что в 7951, часто с теми же числами. Название и единицы взяты оттуда, на этом блоке отдельно не проверялись.'],vm:['проверено на виртуальном ЭБУ блока','Таблицу изменили на виртуальном ЭБУ этого самого блока, и изменилось именно то, что говорит название.'],none:['назначение неизвестно','Известны только адрес, размер и оси. Числа показаны как есть.'],xdf:['по чужому описанию','Название и шкала взяты из описаний и разборов прошивки, которые сделали другие люди. На стенде пока не проверены.'],code:['выведено из кода','Роль и единицы восстановлены по коду прошивки, на стенде не проверены. Меняйте с осторожностью.']}
 const UNIT={'×':'множитель, 1.00 = как есть','°':'градусы, больше = искра раньше','° позже':'на сколько градусов позже искра','%':'проценты','% топлива':'сколько топлива добавить, %','мс':'миллисекунды','об/мин':'обороты в минуту','с':'секунды','° цикла':'градусы рабочего цикла, 720° = полный'}
 function table(){inPane(0,drawMain);deskCal();info()}
@@ -151,7 +150,7 @@ function fill(grid){
   grid.replaceChildren(el('thead',{},head),body);grid.style.maxWidth=V.C<8?V.C*110+64+'px':''
 }
 // Fill the free height, but keep short tables looking like tables.
-function fitRows(){$('grid').style.setProperty('--rh',Math.max(23,Math.min(44,Math.floor(($('gridWrap').clientHeight-38)/V.R)))+'px')}
+function fitRows(){const d=document.documentElement.classList.contains('dense');$('grid').style.setProperty('--rh',Math.max(d?18:23,Math.min(d?22:44,Math.floor(($('gridWrap').clientHeight-38)/V.R)))+'px')}
 // One outline around the whole selection, a light veil inside.
 function edge(td,q){const r=+td.dataset.r,c=+td.dataset.c,on=r>=q.a&&r<=q.b&&c>=q.c&&c<=q.d;td.classList.toggle('sel',on)
   td.style.boxShadow=on?[r===q.a&&'inset 0 2px',r===q.b&&'inset 0 -2px',c===q.c&&'inset 2px 0',c===q.d&&'inset -2px 0'].filter(Boolean).map(x=>x+' var(--sel)').concat('inset 0 0 0 99px var(--veil)').join(','):''}
@@ -336,7 +335,7 @@ function surface(){
   const cy=Math.cos(yaw),sy=Math.sin(yaw),ct=Math.cos(tilt),st=Math.sin(tilt),k=Math.min(w/1.55,h/1.25)
   const pr=(r,c,v)=>{const x=c/(C-1)-.5,y=r/(R-1)-.5,X=x*cy-y*sy,Y=x*sy+y*cy;return[w/2+X*k,h/2+8+(Y*ct-(v-.5)*.62*st)*k,Y]}
   const q=[];for(let r=0;r<R-1;r++)for(let c=0;c<C-1;c++){const a=[[r,c],[r,c+1],[r+1,c+1],[r+1,c]],P=a.map(([y,x])=>pr(y,x,z(y,x)));q.push({P,d:P.reduce((s,p)=>s+p[2],0),t:a.reduce((s,[y,x])=>s+z(y,x),0)/4})}
-  q.sort((a,b)=>a.d-b.d);g.lineWidth=.6;g.strokeStyle=css.getPropertyValue('--panel');for(const f of q){g.fillStyle=heat(f.t);g.beginPath();f.P.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0],p[1]));g.closePath();g.fill();g.stroke()}
+  q.sort((a,b)=>a.d-b.d);g.lineWidth=.6;g.strokeStyle=css.getPropertyValue('--mesh').trim()||css.getPropertyValue('--panel');for(const f of q){g.fillStyle=shade(f.t);g.beginPath();f.P.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0],p[1]));g.closePath();g.fill();g.stroke()}
   const p=livePoint();if(p){const r=Math.min(R-2,Math.floor(p.r)),c=Math.min(C-2,Math.floor(p.c)),y=p.r-r,x=p.c-c,v=(z(r,c)*(1-x)+z(r,c+1)*x)*(1-y)+(z(r+1,c)*(1-x)+z(r+1,c+1)*x)*y,s=pr(p.r,p.c,v);g.beginPath();g.arc(s[0],s[1],5.5,0,7);g.fillStyle=line;g.fill();g.lineWidth=2;g.stroke()}
 }
 $('surface').onpointerdown=e=>e.target.setPointerCapture(e.pointerId)
@@ -348,14 +347,14 @@ const G=[['Обороты','об/мин',f=>f.rpm,0,[0,7000],6400],['Нагру�
   ['Воздух на впуске','°C',f=>f.iat,0,[-20,80]],['Расход воздуха','кг/ч',f=>f.airGs*3.6,0,[0,700]],['Лямбда-зонд','В',f=>f.lambdaVolt,2,[0,1]],['Клапан ХХ','%',f=>f.idleValve,0,[0,100]]]
 let gaugeOn=new Set([0,1,2,3,4,5,6,7]);try{const l=JSON.parse(store.get('gauges','null'));if(Array.isArray(l)&&l.length)gaugeOn=new Set(l.filter(i=>G[i]))}catch{}
 const BENCH_ONLY=[2,6] // mixture and torque: the ECU does not know them, only the bench does
-$('gauges').replaceChildren(...G.map(([n,u])=>el('div',{className:'g'},el('span',{textContent:n}),el('b',{textContent:'—'}),el('small',{textContent:u}))))
+$('gauges').replaceChildren(...G.map(([n,u])=>el('div',{className:'g'},el('span',{textContent:n}),el('b',{textContent:'—'}),el('small',{textContent:u}))));document.querySelectorAll('.g').forEach((g,i)=>{const[n,,,,[lo,hi],red]=G[i];g.style.setProperty('--hue',`var(${hueName(n)},var(--ink))`);g.style.setProperty('--r',red?(red-lo)/(hi-lo):1)}) // --v: where the reading stands on its scale, --r: where the red begins
 function gaugeShow(){document.querySelectorAll('.g').forEach((g,i)=>g.hidden=!gaugeOn.has(i)||state.source==='car'&&BENCH_ONLY.includes(i))}
 const roll=[]
 let seen=-1,prevSource='none'
 function apply(s){
   if(s.seq<seen)return // an answer that was overtaken by a newer one
   const fresh=s.seq!==seen;seen=s.seq;state=s;track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
-  document.querySelectorAll('.g b').forEach((b,i)=>{const v=f?G[i][2](f):null;b.textContent=typeof v==='number'&&Number.isFinite(v)?v.toFixed(G[i][3]).replace(/^-(?=[0.]*$)/,''):'—'})
+  document.querySelectorAll('.g b').forEach((b,i)=>{const v=f?G[i][2](f):null;const ok=typeof v==='number'&&Number.isFinite(v),g=b.parentElement,[lo,hi]=G[i][4];b.textContent=ok?v.toFixed(G[i][3]).replace(/^-(?=[0.]*$)/,''):'—';g.style.setProperty('--v',ok?Math.max(0,Math.min(1,(v-lo)/(hi-lo))).toFixed(4):0);g.classList.toggle('off',!ok)})
   $('gauges').hidden=!on||page==='road'||page==='tune'&&deskHas('dials');gaugeShow()
   const files=!s.file.block.bench,ran=prevSource!=='none',mode=s.source==='virtual'?'bench':car?'car':''
   if(mode&&!ran&&mode!==source&&Date.now()-switched>600)setSource(mode);if(files&&source==='bench')setSource('file')
@@ -510,7 +509,7 @@ $('aGo').classList.toggle('primary',!lock)
 /** MAF curve: start, now, proposed, and above it the measured error at every visited air flow. */
 function curve(d){
   const cv=$('aCurve'),box=cv.parentElement,w=box.clientWidth,h=Math.max(260,box.clientHeight),g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n)
-  g.font='13px "Segoe UI",sans-serif';const m=maps.find(x=>x.id===100),D=d||{was:[...Array(256).keys()].map(i=>rd(cal,m,i)),now:[],next:null,error:[],data:[]},L=54,B=26,T=74,X=i=>L+i/255*(w-L-10),kg=x=>x/4,top=Math.max(...D.was,...D.next||[])*1.02,Y=v=>h-B-v/top*(h-B-T)
+  g.font='13px '+face();const m=maps.find(x=>x.id===100),D=d||{was:[...Array(256).keys()].map(i=>rd(cal,m,i)),now:[],next:null,error:[],data:[]},L=54,B=26,T=74,X=i=>L+i/255*(w-L-10),kg=x=>x/4,top=Math.max(...D.was,...D.next||[])*1.02,Y=v=>h-B-v/top*(h-B-T)
   g.strokeStyle=C('--line');g.fillStyle=C('--soft');g.lineWidth=1;g.textAlign='right';for(let k=0;k<=kg(top);k+=200){g.beginPath();g.moveTo(L,Y(k*4));g.lineTo(w-10,Y(k*4));g.stroke();g.fillText(k,L-6,Y(k*4)+4)}
   g.textAlign='center';for(let v=mafDirect()?.5:2;v<=5;v+=.5){const i=mafDirect()?v*1023/20:(v-1.899)/.003175/4;if(i>=0&&i<256)g.fillText(v.toFixed(1).replace('.',',')+' В',X(i),h-8)}
   g.textAlign='left';g.fillText('Воздух, кг/ч',L,T-6);g.fillText('Ошибка топлива по расходу',L,14)
@@ -520,20 +519,20 @@ function curve(d){
   g.textAlign='right';let x=w-12;for(const[n,c]of[...D.next?[['предлагаю','--ok']]:[],['сейчас','--ink'],['в начале','--soft']]){g.fillStyle=C(c);g.fillText(n,x,h-B-10);x-=g.measureText(n).width+16}
 }
 // Correct cells are green; the further from the target, the stronger the colour: blue takes fuel away, red adds.
-function tint(x){const l=document.documentElement.dataset.theme!=='dark',g=l?[190,228,200]:[38,92,62],far=x<0?(l?[150,196,240]:[27,82,150]):(l?[246,172,150]:[150,56,34]);return`rgb(${mix(g,far,Math.min(1,Math.max(0,Math.abs(x)-1.2)/12))})`}
+function tint(x){const l=lightLook(),g=l?[190,228,200]:[38,92,62],far=x<0?(l?[150,196,240]:[27,82,150]):(l?[246,172,150]:[150,56,34]);return`rgb(${mix(g,far,Math.min(1,Math.max(0,Math.abs(x)-1.2)/12))})`}
 
 // ---- log
 const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0],['Двигатель','°C',6,0],['Напряжение','В',8,1],['Воздух','кг/ч',10,0],['Откат по детонации','°',11,1],['Впрыск','мс',13,2],['АЦП ДМРВ','из 1023',14,0],['Лямбда','поправка, %',15,1]]
 const logRow=f=>[f.t,f.rpm,f.loadMs,f.wide<25?f.wide:null,f.ign,f.tps,f.ect,f.net,f.vbat],rollRows=()=>roll.map(logRow)
 /** The small chart on the desk: the last 70 seconds. */
 function chart(cv,w,h,list){
-  const d=rollRows(),g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n);g.font='13px "Segoe UI",sans-serif';if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных.',8,24);return}
+  const d=rollRows(),g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n),F=face();g.font='13px '+F;if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных.',8,24);return}
   const L=180,t0=d[0][0],t1=d[d.length-1][0],X=t=>L+(t-t0)/(t1-t0||1)*(w-L-12),H=(h-4)/list.length,last=d[d.length-1]
   list.forEach(([n,u,k,dec],j)=>{const y=j*H,vs=d.map(r=>r[k]).filter(v=>typeof v==='number');if(!vs.length)return;let lo=Math.min(...vs),hi=Math.max(...vs);if(k===3){lo=Math.min(lo,12);hi=Math.max(hi,16)}if(hi-lo<1){lo-=.5;hi+=.5}
     g.strokeStyle=C('--line');g.lineWidth=1;g.beginPath();g.moveTo(0,y+H);g.lineTo(w,y+H);g.stroke()
-    g.fillStyle=C('--soft');g.fillText(n+', '+u,4,y+18);g.fillStyle=C('--ink');g.font='600 20px "Segoe UI",sans-serif';g.fillText(typeof last[k]==='number'?last[k].toFixed(dec):'—',4,y+42);g.font='13px "Segoe UI",sans-serif'
+    g.fillStyle=C('--soft');g.fillText(n+', '+u,4,y+18);g.fillStyle=C('--ink');g.font='600 20px '+F;g.fillText(typeof last[k]==='number'?last[k].toFixed(dec):'—',4,y+42);g.font='13px '+F
     g.fillStyle=C('--soft');g.textAlign='right';g.fillText(hi.toFixed(dec),L-8,y+16);g.fillText(lo.toFixed(dec),L-8,y+H-6);g.textAlign='left'
-    g.strokeStyle=C('--acc');g.lineWidth=1.8;g.beginPath();let pen=false;for(const r of d){const v=r[k];if(typeof v!=='number'){pen=false;continue}g[pen?'lineTo':'moveTo'](X(r[0]),y+H-6-(v-lo)/(hi-lo)*(H-14));pen=true}g.stroke()})
+    g.strokeStyle=hue(n);g.lineWidth=1.8;g.beginPath();let pen=false;for(const r of d){const v=r[k];if(typeof v!=='number'){pen=false;continue}g[pen?'lineTo':'moveTo'](X(r[0]),y+H-6-(v-lo)/(hi-lo)*(H-14));pen=true}g.stroke()})
 }
 $('rec').onclick=act(async()=>apply(await api('record?on='+!state.recording,{})))
 
@@ -589,9 +588,6 @@ document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.p
 addEventListener('pointerdown',e=>document.querySelectorAll('.pop[open]').forEach(d=>d.contains(e.target)||(d.open=false)))
 addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.pop[open]').forEach(d=>d.open=false)
   else if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&(e.code==='KeyS'||e.code==='KeyO')){e.preventDefault();const b=$(e.code==='KeyS'?'save':'open');if(!b.disabled)b.click()}})
-function theme(t){if(!THEMES[t])t='dark';document.documentElement.dataset.theme=t;$('theme').textContent=$('theme').title=THEMES[t][1];store.set('theme',t);if(map){table();surface()}}
-const THEMES={dark:['light','Светлая тема'],light:['sun','Контрастная тема для солнца'],sun:['dark','Тёмная тема']}
-$('theme').onclick=()=>theme(THEMES[document.documentElement.dataset.theme][0])
 $('search').oninput=list
 $('open').onclick=$('homeOpen').onclick=()=>$('openFile').click();$('homeSave').onclick=()=>$('save').click()
 $('quick').onclick=()=>source==='bench'?$('start').click():go('home')
@@ -600,5 +596,5 @@ async function load(f){if(f.size>65536)throw Error('Файл больше 64 К�
 const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Zero Cal на ${zc} бод`:''} сохранён в «Загрузки».`)}
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))
-theme(store.get('theme','dark'))
+theme(store.get('theme','dark'),store.get('paint','look'),store.get('dense',''))
 act(async()=>{await openCal(await api('cal'));hint();loop()})()

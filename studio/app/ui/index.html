@@ -4,7 +4,7 @@
 <meta charset="utf-8"><title>Motronic Studio</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="studio-key" content="%KEY%">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/looks.css">
 </head>
 <body>
 <header>
@@ -17,7 +17,7 @@
   <button id="open" title="Ctrl+O">Открыть</button><input id="openFile" type="file" accept=".bin,.BIN" hidden>
   <button id="save" title="Ctrl+S. Файл для чипа с пересчитанной контрольной суммой">Сохранить</button>
   <details id="viewBox" class="pop"><summary title="Раскладка, модули и приборы">Вид<span id="viewName"></span></summary><div id="viewMenu"></div></details>
-  <button id="theme" aria-label="Сменить тему"></button>
+  <details id="lookBox" class="pop"><summary id="theme" title="Оформление" aria-label="Оформление"></summary><div id="lookMenu"></div></details>
 </header>
 
 <section id="source" aria-label="Что сейчас происходит">
@@ -245,5 +245,5 @@
   <div class="tools"><button id="paGo" class="primary">Записать в карты</button><button id="paBench" title="Записать карты и поставить такое же железо на виртуальный мотор">Записать и проверить на стенде</button><button id="paClose">Закрыть</button></div></dialog>
 <dialog id="riskBox" aria-labelledby="riskTitle"><h2 id="riskTitle"></h2><div id="riskList"></div><p class="muted">Сравнение с открытым файлом. Пороги: ориентир программы, а не норма BMW. Детонацию она не слышит.</p><div class="tools"><button id="riskClose" class="primary">Вернуться к картам</button><button id="riskSave">Всё равно сохранить</button></div></dialog>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/layout.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/looks.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/layout.js"></script>
 </body></html>

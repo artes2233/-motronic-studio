@@ -102,16 +102,16 @@ function secondLive(){
 
 // ---- module: dials
 function dials(){
-  const cv=$('dials'),b=cv.parentElement,w=b.clientWidth,h=b.clientHeight;if(w<60||h<60)return;const g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n)
+  const cv=$('dials'),b=cv.parentElement,w=b.clientWidth,h=b.clientHeight;if(w<60||h<60)return;const g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n),F=face()
   const l=G.map((x,i)=>[x,i]).filter(([,i])=>gaugeOn.has(i)&&!(state.source==='car'&&BENCH_ONLY.includes(i)));if(!l.length)return
   let n=1,best=0;for(let k=1;k<=l.length;k++){const s=Math.min(w/k,h/Math.ceil(l.length/k)/.92);if(s>best){best=s;n=k}}
   const R=Math.ceil(l.length/n),cw=w/n,ch=h/R,r=Math.min(cw,ch/.92)*.4,a0=.75*Math.PI,sweep=1.5*Math.PI
   l.forEach(([x,],k)=>{const cx=(k%n+.5)*cw,cy=(Math.floor(k/n)+.5)*ch+r*.08,[lo,hi]=x[4],v=state.frame?x[2](state.frame):null,ok=typeof v==='number'&&Number.isFinite(v),t=ok?Math.max(0,Math.min(1,(v-lo)/(hi-lo))):0,W=Math.max(4,r*.13)
     g.lineWidth=W;g.lineCap='butt';g.strokeStyle=C('--line');g.beginPath();g.arc(cx,cy,r,a0,a0+sweep);g.stroke()
     if(x[5]!==undefined){g.strokeStyle=C('--bad');g.beginPath();g.arc(cx,cy,r,a0+sweep*(x[5]-lo)/(hi-lo),a0+sweep);g.stroke()}
-    if(ok){g.strokeStyle=C('--acc');g.beginPath();g.arc(cx,cy,r,a0,a0+sweep*t);g.stroke();const a=a0+sweep*t;g.strokeStyle=C('--ink');g.lineWidth=3;g.beginPath();g.moveTo(cx+Math.cos(a)*(r-W),cy+Math.sin(a)*(r-W));g.lineTo(cx+Math.cos(a)*(r+W*.6),cy+Math.sin(a)*(r+W*.6));g.stroke()}
-    g.textAlign='center';g.fillStyle=C('--ink');g.font=`600 ${Math.max(13,r*.44)}px "Segoe UI",sans-serif`;g.fillText(ok?v.toFixed(x[3]).replace(/^-(?=[0.]*$)/,''):'—',cx,cy+r*.08)
-    g.fillStyle=C('--soft');g.font=`${Math.max(10.5,Math.min(13,r*.22))}px "Segoe UI",sans-serif`;g.fillText(x[1],cx,cy+r*.46);g.fillText(x[0],cx,cy+r*.98)})
+    if(ok){g.strokeStyle=hue(x[0]);g.beginPath();g.arc(cx,cy,r,a0,a0+sweep*t);g.stroke();const a=a0+sweep*t;g.strokeStyle=C('--ink');g.lineWidth=3;g.beginPath();g.moveTo(cx+Math.cos(a)*(r-W),cy+Math.sin(a)*(r-W));g.lineTo(cx+Math.cos(a)*(r+W*.6),cy+Math.sin(a)*(r+W*.6));g.stroke()}
+    g.textAlign='center';g.fillStyle=C('--ink');g.font=`600 ${Math.max(13,r*.44)}px ${F}`;g.fillText(ok?v.toFixed(x[3]).replace(/^-(?=[0.]*$)/,''):'—',cx,cy+r*.08)
+    g.fillStyle=C('--soft');g.font=`${Math.max(10.5,Math.min(13,r*.22))}px ${F}`;g.fillText(x[1],cx,cy+r*.46);g.fillText(x[0],cx,cy+r*.98)})
 }
 deskCal=second;deskHas=shown
 let n=0;deskTick=()=>{n++;if(shown('second')){apart();secondLive()}if(n%2)return;if(shown('dials'))dials();if(shown('chart')){const b=$('miniChart').parentElement;if(b.clientHeight>60)chart($('miniChart'),b.clientWidth,b.clientHeight,CH.slice(0,Math.max(2,Math.min(5,Math.floor(b.clientHeight/62)))))}}
