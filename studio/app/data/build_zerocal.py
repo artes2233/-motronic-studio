@@ -2,6 +2,7 @@
 """Make zerocal.json: Zero Cal as patches, taken from the owner's pairs "factory image, image with Zero Cal".
 Needs the owner's archives unpacked side by side (not in this repository): build_zerocal.py <folder>. Without a folder only R5 is made anew from the R4 in zerocal.json.
 R5 of 405, 403 and 400 is R4 with another list of cells in the frame AA 55; the code of the patch is the same to the byte. See r5().
+R6 has a frame of its own, 23 bytes with a place that goes round the slow cells, and answers a write by what then stands in the memory. See r6().
 One place is corrected here. In the 18750 and 31250 images of 413 and M3 the telemetry list starts at an odd address (BEB3, BEC3).
 The 80C196 reads words from even addresses only, so the ECU answers command 06 with constant rubbish. The list is moved up by one byte."""
 import glob, json, os, pathlib, re, sys
@@ -19,9 +20,46 @@ def r5(k):
         p.append([a, o, n])
     assert sum(x != y for x, y in zip(p, k['patch'])) == 2
     return dict(k, rev='R5', mark=k['mark'][:-1] + '5', patch=p)
+MAIN6 = (0x4472, 0x4473, 0x44CC, 0x44CD, 0x44D8, 0x44D9, 0x4802, 0xD2, 0xCB, 0xAE, 0xB6, 0xB7, 0x44DE, 0x44DF, 0x4640, 0xC5, 0x4801)
+# two cells at a time, this one and the next: temperatures, supply, valve, the rest of the correction by the oxygen sensor, the flags and values that tell which maps work
+PAGES6 = (0xD4, 0xD0, 0x465A, 0x44EA, 0xBB, 0x4114, 0xBF, 0x9E, 0xA7, 0xAB, 0x4006, 0x448F, 0x4498, 0x449A, 0x4642, 0xC9, 0xCF, 0xD3)
+def r6(k):
+    """R4 whose frame is put together by new code in the free place FF10-FF9C, the same in all three programs. Calls and jumps are the 80C196's own; the page counter is 4815, a cell no program touches.
+    TELE replaces the start of the frame builder FC9B, ACK the end of the write command FC3C."""
+    code, at = bytearray(), {}; BASE = 0xFEE2; w = lambda v: (v & 255, v >> 8 & 255); pc = lambda: BASE + len(code)
+    def b(*x): code.extend(x)
+    def go(op, to): b(op, *w(to - pc() - 3 & 0xFFFF))
+    for c in MAIN6: b(*w(c))
+    at['pages'] = pc()
+    for c in PAGES6: b(*w(c))
+    OUT, HEAD, TAIL, READ, PAGE = 0xFCED, 0xFCE6, 0xFCB9, 0xFC66, 0x4815
+    at['tele'] = pc()
+    go(0xEF, HEAD); b(0xB1, 0x55, 0x1C); go(0xEF, OUT); b(0x11, 0x1E, 0xB1, len(MAIN6), 0x1D, 0xA1, *w(BASE), 0x20)
+    loop = pc(); b(0xA2, 0x21, 0x22, 0xB2, 0x22, 0x1C); go(0xEF, OUT); b(0xE0, 0x1D, loop - pc() - 3 & 255)
+    b(0xB3, 0x01, *w(PAGE), 0x1C, 0x17, 0x1C, 0x99, len(PAGES6), 0x1C, 0xD3, 2, 0x11, 0x1C, 0xC7, 0x01, *w(PAGE), 0x1C) # next page, from the last to the first
+    b(0xAC, 0x1C, 0x20, 0x64, 0x20, 0x20, 0xA3, 0x21, *w(at['pages']), 0x22); go(0xEF, OUT) # its number, then its two cells
+    b(0xB2, 0x23, 0x1C); go(0xEF, OUT); b(0xB2, 0x22, 0x1C); go(0xEF, OUT); go(0xE7, TAIL)
+    at['ack'] = pc()
+    b(0xA3, 0x01, 0x22, 0x48, 0x20, 0xB1, 1, 0x22, 0xB3, 0x01, 0x21, 0x48, 0x1C, 0x99, 0x42, 0x1C, 0xD7, 5, 0xB3, 0x01, 0x24, 0x48, 0x22); go(0xE7, READ) # W is one byte, B says how many
+    assert pc() <= 0xFF9D, hex(pc())
+    z = {}
+    for a, o, n in k['patch']:
+        for i in range(len(o)//2): z[a+i] = (int(o[2*i:2*i+2], 16), int(n[2*i:2*i+2], 16))
+    def put(a, old, new):
+        for i, v in enumerate(new):
+            was = z.get(a-0x8000+i); assert (was[1] if was else 0xFF) == old[i] if old else True, hex(a+i); z[a-0x8000+i] = (was[0] if was else 0xFF, v)
+    put(BASE, None, code)
+    d = at['tele'] - 0xFC9E & 0xFFFF; put(0xFC9B, bytes.fromhex('ef4800'), (0xE7, d & 255, d >> 8))
+    d = at['ack'] - 0xFC3E; assert 0 <= d <= 1023; put(0xFC3C, bytes.fromhex('2025'), (0x20 | d >> 8, d & 255))
+    assert z[0x7F9D+6][1] == ord('4'); z[0x7F9D+6] = (0xFF, ord('6'))
+    r = []
+    for a in sorted(z):
+        if r and a == r[-1][0] + len(r[-1][1])//2: r[-1][1] += '%02x' % z[a][0]; r[-1][2] += '%02x' % z[a][1]
+        else: r.append([a, '%02x' % z[a][0], '%02x' % z[a][1]])
+    return dict(k, rev='R6', mark=k['mark'][:-1] + '6', patch=r)
 def save(out):
-    out = [k for k in out if k['rev'] != 'R5']; new = []
-    for k in out: new += [r5(k), k] if k['rev'] == 'R4' else [k]
+    out = [k for k in out if k['rev'] not in ('R5', 'R6')]; new = []
+    for k in out: new += [r6(k), r5(k), k] if k['rev'] == 'R4' else [k]
     json.dump(new, open(here/'zerocal.json', 'w'), separators=(',', ':')); print(len(new), 'patches')
 if len(sys.argv) < 2: save(json.load(open(here/'zerocal.json'))); sys.exit()
 

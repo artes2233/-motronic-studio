@@ -1,7 +1,7 @@
 namespace MotronicApp;
 
 /// <summary>
-/// Zero Cal R3, R4 and R5 client for 405, 403 and 400: one wire, one question at a time. It does not know what carries the bytes: the bench passes them to
+/// Zero Cal R3 to R6 client for 405, 403 and 400: one wire, one question at a time. It does not know what carries the bytes: the bench passes them to
 /// the emulated K-line, a COM port can do the same later. Times are seconds of the ECU's own life.
 /// Reads take any RAM address. Writes go only to the calibration copy, 0x5000 up to the map directory, and are always read back.
 /// </summary>
@@ -13,7 +13,7 @@ public sealed class ZeroCalLink : ILiveLink
     public static readonly (int Addr, int Len)[] Blocks = { (0xB6, 32), (0x9E, 17), (0x4006, 2), (0x448F, 13), (0x4640, 3), (0x465A, 2), (0x8C, 2), (0x44DE, 14), (0x4114, 2) };
     public const int MarkAddr = 0xFF9D;
     private readonly string _mark;
-    /// <summary>What the image calls itself, "ZCAL-R5" for example. Empty until online.</summary>
+    /// <summary>What the image calls itself, "ZCAL-R6" for example. Empty until online.</summary>
     public string Mark { get; private set; } = "";
     private readonly Action<byte[]> _send;
     private readonly double _byteTime;
@@ -63,7 +63,7 @@ public sealed class ZeroCalLink : ILiveLink
         return null;
     }
 
-    // ---- the stream: "C 03 n" asks for n frames, AA 55, 23 cells, their sum. All that a recording needs comes in one frame: a hundred of them a second at 31250 baud, 52 at 14400 (32 on R3), 9 at 2400.
+    // ---- the stream: "C 03 n" asks for n frames, AA 55, the cells, their sum. All that a recording needs comes in one frame: a hundred of them a second at 31250 baud, 52 at 14400 (32 on R3), 9 at 2400.
     /// <summary>Set for the car: frames in a row, and between two rows the cells that are not in a frame. The bench writes edits at any moment and keeps to single questions.</summary>
     public bool Stream { get; init; }
     /// <summary>One frame: when, the tracker blocks with its cells put in, speed x4, injection in 2 us, the code of the air meter 0-255, air in 1/4 kg/h.</summary>
@@ -73,14 +73,22 @@ public sealed class ZeroCalLink : ILiveLink
     private static readonly int[]
         Cells4 = { 0x4472, 0x4473, 0x457C, 0x457D, 0x8C, 0x8D, 0x44D8, 0x44D9, 0x4802, 0xD2, 0xCB, 0xD4, 0xD0, 0xD5, 0xC8, 0xD9, 0x44EA, 0x44EB, 0x4006, 0xC2, 0x4801, 0x465B, 0x4640 },
         Cells5 = { 0x4472, 0x4473, 0x44DE, 0x44DF, 0x8C, 0x8D, 0x44D8, 0x44D9, 0x4802, 0xD2, 0xCB, 0xD4, 0xD0, 0xD5, 0xAE, 0xB6, 0x44EA, 0x44EB, 0x4006, 0xB7, 0x4801, 0x465B, 0x4640 };
-    private bool Whole => Mark.EndsWith('5');
-    private int _left, _reads, _step; private bool _first; private double _edited = double.NegativeInfinity, _frameAt = double.NegativeInfinity;
-    /// <summary>From frame to frame: 26 bytes and what the ECU needs to put them together. Seen on the virtual ECU.</summary>
-    private double Pace => 26 * _byteTime + (Mark.EndsWith('3') ? Baud <= 2400 ? .009 : .0127 : .0012);
+    /// <summary>R6: seventeen cells that every frame has, then the number of a pair and the pair itself. The pairs go round, so nothing has to be asked for between the rows.</summary>
+    private static readonly int[]
+        Cells6 = { 0x4472, 0x4473, 0x8C, 0x8D, 0x44D8, 0x44D9, 0x4802, 0xD2, 0xCB, 0xAE, 0xB6, 0xB7, 0x44DE, 0x44DF, 0x4640, 0xC5, 0x4801 },
+        Pairs6 = { 0xD4, 0xD0, 0x465A, 0x44EA, 0xBB, 0x4114, 0xBF, 0x9E, 0xA7, 0xAB, 0x4006, 0x448F, 0x4498, 0x449A, 0x4642, 0xC9, 0xCF, 0xD3 };
+    private bool Round => Mark.EndsWith('6');
+    private bool Whole => Mark.EndsWith('5') || Round;
+    private int Long => Round ? 23 : 26;
+    private readonly double[][] _born = Blocks.Select(b => Enumerable.Repeat(double.NegativeInfinity, b.Len).ToArray()).ToArray(); // R6: the age of every single cell
+    private int _left, _reads, _step; private bool _first, _full; private double _edited = double.NegativeInfinity, _frameAt = double.NegativeInfinity;
+    /// <summary>From frame to frame: its bytes and what the ECU needs to put them together. Seen on the virtual ECU.</summary>
+    private double Pace => Long * _byteTime + (Mark.EndsWith('3') ? Baud <= 2400 ? .009 : .0127 : .0012);
+    /// <summary>The ECU does not listen while it sends, so an edit waits for the end of a row. On R6 a new row costs one frame, and all rows are short.</summary>
     private void Row(double now)
     {
-        byte n = (byte)Math.Clamp(Math.Round((Whole && now - _edited > 5 ? .8 : .2) / Pace), 2, 200); _left = n; _first = true; _reads = Whole ? 1 : 2;
-        var f = Frame((byte)'C', 3, n); _rx.Clear(); _send(f); _until = now + Answer(f.Length, 26);
+        byte n = (byte)Math.Clamp(Math.Round((Round ? .25 : !Whole || now - _edited < 5 ? .2 : .8) / Pace), 2, 200); _left = n; _first = true; _reads = Round ? 0 : Whole ? 1 : 2;
+        var f = Frame((byte)'C', 3, n); _rx.Clear(); _send(f); _until = now + Answer(f.Length, Long);
     }
     private void Frames(double now)
     {
@@ -88,10 +96,10 @@ public sealed class ZeroCalLink : ILiveLink
         for (int i = 0; _left > 0;)
         {
             while (i + 1 < _rx.Count && (_rx[i] != 0xAA || _rx[i + 1] != 0x55)) i++;
-            if (i + 26 > _rx.Count) { _rx.RemoveRange(0, Math.Min(i, _rx.Count)); break; }
-            int sum = 0; for (int k = i + 2; k < i + 25; k++) sum += _rx[k];
-            if ((byte)sum != _rx[i + 25]) { i++; continue; }
-            got.Add(_rx.GetRange(i + 2, 23).ToArray()); _rx.RemoveRange(0, i + 26); i = 0; _left--;
+            if (i + Long > _rx.Count) { _rx.RemoveRange(0, Math.Min(i, _rx.Count)); break; }
+            int sum = 0; for (int k = i + 2; k < i + Long - 1; k++) sum += _rx[k];
+            if ((byte)sum != _rx[i + Long - 1]) { i++; continue; }
+            got.Add(_rx.GetRange(i + 2, Long - 3).ToArray()); _rx.RemoveRange(0, i + Long); i = 0; _left--;
         }
         // Over USB the frames come in bunches: their moments follow the pace of the ECU and only lean towards the clock of the computer.
         for (int k = 0; k < got.Count; k++)
@@ -105,12 +113,14 @@ public sealed class ZeroCalLink : ILiveLink
     }
     private void Put(byte[] d, double at)
     {
-        var cells = Whole ? Cells5 : Cells4; for (int i = 0; i < 23; i++) Set(cells[i], d[i]);
-        int word = d[0] | d[1] << 8; Set(0xCD, (byte)Math.Min(255, word / 160)); _at[Air] = at;
-        if (Whole) { foreach (int a in new[] { 0x9E, 0x44DE, 0x4640, 0x465A }) { int b = Array.FindIndex(Blocks, x => x.Addr == a); if (double.IsFinite(_at[b])) _at[b] = Math.Max(_at[b], at - 3); } }
-        _good.Enqueue(at); Updates++; Points.Enqueue(new Point(at, Snapshot(at), word, d[6] | d[7] << 8, d[8], d[4] | d[5] << 8));
+        var cells = Round ? Cells6 : Whole ? Cells5 : Cells4; for (int i = 0; i < cells.Length; i++) Set(cells[i], d[i], at);
+        if (Round && d[17] < Pairs6.Length) { Set(Pairs6[d[17]], d[18], at); Set(Pairs6[d[17]] + 1, d[19], at); }
+        int word = d[0] | d[1] << 8, meter = Round ? d[6] : d[8], ti = Round ? 4 : 6, air = Round ? 2 : 4; Set(0xCD, (byte)Math.Min(255, word / 160), at); _at[Air] = at; if (Round) _at[0] = at;
+        else if (Whole) { foreach (int a in new[] { 0x9E, 0x44DE, 0x4640, 0x465A }) { int b = Array.FindIndex(Blocks, x => x.Addr == a); if (double.IsFinite(_at[b])) _at[b] = Math.Max(_at[b], at - 3); } }
+        if (Round && !_full && !(_full = Pairs6.All(a => { int b = Array.FindIndex(Blocks, x => a >= x.Addr && a < x.Addr + x.Len); return double.IsFinite(_born[b][a - Blocks[b].Addr]); }))) return; // the first sixth of a second: the pairs have not all been round yet
+        _good.Enqueue(at); Updates++; Points.Enqueue(new Point(at, Snapshot(at), word, d[ti] | d[ti + 1] << 8, meter, d[air] | d[air + 1] << 8));
     }
-    private void Set(int addr, byte v) { for (int i = 0; i < Blocks.Length; i++) if (addr >= Blocks[i].Addr && addr < Blocks[i].Addr + Blocks[i].Len) { _data[i][addr - Blocks[i].Addr] = v; return; } }
+    private void Set(int addr, byte v, double at) { for (int i = 0; i < Blocks.Length; i++) if (addr >= Blocks[i].Addr && addr < Blocks[i].Addr + Blocks[i].Len) { _data[i][addr - Blocks[i].Addr] = v; _born[i][addr - Blocks[i].Addr] = at; return; } }
 
     /// <summary>Background polling. Call with every piece of time and the bytes the ECU sent in it.</summary>
     public void Tick(double now, byte[] received)
@@ -128,7 +138,7 @@ public sealed class ZeroCalLink : ILiveLink
         }
         if (!Online || now < _quiet) return;
         // Working point and flags most of the time; the slowly changing rest in between. At first everything once.
-        int missing = Array.FindIndex(_at, double.IsNegativeInfinity);
+        int missing = Stream && Round ? -1 : Array.FindIndex(_at, double.IsNegativeInfinity);
         if (missing >= 0) _ask = missing;
         else if (Stream)
         {
@@ -186,7 +196,7 @@ public sealed class ZeroCalLink : ILiveLink
     public void Enter(Func<(double, byte[])> wait)
     {
         Online = false; _ask = -1; _left = _reads = 0; Points.Clear(); Refused = false; _rx.Clear();
-        Array.Fill(_at, double.NegativeInfinity);
+        Array.Fill(_at, double.NegativeInfinity); foreach (var b in _born) Array.Fill(b, double.NegativeInfinity); _full = false;
         for (int i = 0; i < 40; i++)
         {
             _send(new byte[] { 0xA5 }); wait(); wait(); if (i % 3 == 2) wait(); // an even pause could keep hitting the moment the ECU looks away
@@ -198,7 +208,7 @@ public sealed class ZeroCalLink : ILiveLink
                 byte[]? m = null;
                 for (int k = 0; k < 4 && m == null; k++) m = Exchange(ReadFrame(MarkAddr, 7), MarkAddr, 7, wait);
                 Mark = new string((m ?? Array.Empty<byte>()).Select(b => b is > 32 and < 127 ? (char)b : '?').ToArray());
-                if (Mark != _mark + "3" && Mark != _mark + "4" && Mark != _mark + "5" && (Refused = true)) throw new IOException(m == null ? "ЭБУ отвечает, но отметку версии не отдаёт." : $"В ЭБУ не та прошивка: отметка «{Mark}», а для открытого проекта нужна {_mark}5, {_mark}4 или {_mark}3. Откройте прошивку этого блока.");
+                if (Mark != _mark + "3" && Mark != _mark + "4" && Mark != _mark + "5" && Mark != _mark + "6" && (Refused = true)) throw new IOException(m == null ? "ЭБУ отвечает, но отметку версии не отдаёт." : $"В ЭБУ не та прошивка: отметка «{Mark}», а для открытого проекта нужна {_mark}3, 4, 5 или 6. Откройте прошивку этого блока.");
                 if (Mark[^1] > '3') { SlowBytes = false; _block = 32; _tail = Baud <= 2400 ? .01 : .004; } // right after an answer R4 still takes what it hears for its own echo
                 Online = true; return;
             }
@@ -226,6 +236,8 @@ public sealed class ZeroCalLink : ILiveLink
         for (int i = 0; i < 6; i++)
         {
             if (i > 0) { Lost++; for (int k = 0; k < 8; k++) wait(); }
+            // R6 answers a write with what then stands in its memory; the earlier ones have to be asked
+            if (Round) { if (Exchange(f, addr, data.Length, wait) is { } now && now.AsSpan().SequenceEqual(data)) return; continue; }
             Exchange(f, 0, 0, wait);
             if (Exchange(ReadFrame(addr, data.Length), addr, data.Length, wait) is { } d && d.AsSpan().SequenceEqual(data)) return;
         }
@@ -233,7 +245,7 @@ public sealed class ZeroCalLink : ILiveLink
     }
 
     /// <summary>All tracker blocks in one string; unknown or stale bytes are "--".</summary>
-    public string Snapshot(double now) => string.Concat(Blocks.Select((b, i) => now - _at[i] < Fresh(i) ? Convert.ToHexString(_data[i]) : new string('-', b.Len * 2)));
+    public string Snapshot(double now) => Stream && Round ? string.Concat(_data.SelectMany((d, i) => d.Select((v, k) => now - _born[i][k] < 2.5 ? v.ToString("X2") : "--"))) : string.Concat(Blocks.Select((b, i) => now - _at[i] < Fresh(i) ? Convert.ToHexString(_data[i]) : new string('-', b.Len * 2)));
     /// <summary>How long a block is worth showing, s. In the stream the first one is mostly filled by the frames; the spark of R4 comes between the rows and grows old quickly.</summary>
     private double Fresh(int i) => i == 0 ? Stream ? 4 : 1.2 : Stream && i == 1 && !Whole ? .6 : i == _watched ? 2.5 : i == Air ? 3 : 15;
     public object View(double now) => new { baud = Baud, mark = Mark, rate = Math.Round(_good.Count / 2.0, 1), age = double.IsFinite(_at[0]) ? Math.Round(now - _at[0], 2) : (double?)null, lost = Lost };

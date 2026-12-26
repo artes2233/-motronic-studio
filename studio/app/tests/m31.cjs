@@ -1,4 +1,4 @@
-// 403 and 400 on the bench with Zero Cal R5: their own program runs, every table can be written over the K-line, the workshop page answers,
+// 403 and 400 on the bench with Zero Cal R6: their own program runs, every table can be written over the K-line, the workshop page answers,
 // AutoTune finds the injectors, a file saved with Zero Cal opens again and gives the factory file back.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('child_process'),path=require('path'),fs=require('fs'),assert=require('assert/strict'),shots=process.env.SHOTS,ok=t=>console.log('PASS',t)
 const root=path.join(__dirname,'../../..'),kits=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/zerocal.json'))),blocks=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/blocks.json')))
@@ -14,7 +14,7 @@ const stream=process.argv[2]==='stream'
   for(const id of['403','400','7951'])for(const baud of id==='403'?[31250,2400]:[31250]){
    await p.setInputFiles('#openFile',bin(id+'.bin',image(id)));await p.waitForFunction(id=>document.body.dataset.block===id&&fileName.textContent===id+'.bin',id)
    await p.evaluate(b=>{fwMode.value=b},String(baud));await p.click('[data-src=bench]');await p.click('#start');await p.waitForFunction(()=>state.frame?.t>14&&state.frame.rpm>600,null,{timeout:60000})
-   const s=await p.evaluate(()=>state);assert.equal(s.link.mark,{403:'Z403-R5',400:'Z400-R5',7951:'ZCAL-R5'}[id]);assert(Math.abs(s.frame.rpm-s.frame.idleTarget)<120,JSON.stringify([s.frame.rpm,s.frame.idleTarget]));assert.equal(s.frame.resets,0)
+   const s=await p.evaluate(()=>state);assert.equal(s.link.mark,{403:'Z403-R6',400:'Z400-R6',7951:'ZCAL-R6'}[id]);assert(Math.abs(s.frame.rpm-s.frame.idleTarget)<120,JSON.stringify([s.frame.rpm,s.frame.idleTarget]));assert.equal(s.frame.resets,0)
    await p.evaluate(()=>pick(maps.find(m=>m.id===25)));await p.waitForFunction(()=>!!livePoint(),null,{timeout:20000}) // the dot sits on the idle fuel table
    if(baud===31250){ // every table of the block: write, read back inside the program, undo
     const r=await p.evaluate(async()=>{const k=maps.find(m=>m.group==='Служебные'&&!m.const);if(k){pick(k);let no='';try{work(v=>v+1)}catch(e){no=e.message}if(!no.includes('служебная'))throw Error('a service table can be changed')}

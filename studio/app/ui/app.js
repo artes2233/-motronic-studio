@@ -593,4 +593,4 @@ const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))
 theme(store.get('theme','dark'),store.get('paint','look'),store.get('dense',''))
-act(async()=>{await openCal(await api('cal'));hint();loop()})()
+act(async()=>{await openCal(await api('cal'));hint();await loop();for(const id of seenNow)dock.wake(id)})() // a panel that stood on the desk before the first answer of the program is filled now
