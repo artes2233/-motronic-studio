@@ -1,7 +1,7 @@
 'use strict';(()=>{
 // The log page: live, saved with the project, or a CSV file; a second log over the first; zoom, a selection with figures, and the log laid out on a map.
-// Rows: time, rpm, load, AFR, spark, throttle, coolant, torque, battery, mark, air kg/h, how far the ECU holds the worst cylinder back because of knock, VANOS on (1), off (0) or unknown, injection ms, code of the air meter, correction by the oxygen sensor %.
-const full=f=>[...logRow(f),0,typeof f.airGs==='number'?f.airGs*3.6:null,Array.isArray(f.knock)?Math.max(...f.knock):null,f.vanos??null,f.cut?0:f.fuelWord>0?f.fuelWord/(siemens()?1000:500):null,f.adc?.[0]>=0?f.adc[0]:null,typeof f.trim==='number'?f.trim:null]
+// Rows: time, rpm, load, AFR, spark, throttle, coolant, torque, battery, mark, air kg/h, how far the ECU holds the worst cylinder back because of knock, VANOS on (1), off (0) or unknown, injection ms, code of the air meter, correction by the oxygen sensor %, flags of the ECU, volts of the oxygen sensor.
+const full=f=>[...logRow(f),0,typeof f.airGs==='number'?f.airGs*3.6:null,Array.isArray(f.knock)?Math.max(...f.knock):null,f.vanos??null,f.cut?0:f.fuelWord>0?f.fuelWord/(siemens()?1000:500):null,f.adc?.[0]>=0?f.adc[0]:null,typeof f.trim==='number'?f.trim:null,null,typeof f.lambdaVolt==='number'?f.lambdaVolt:null]
 const LIVE='live',HEAD='Time_s,RPM,Load_m[sg],AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V'
 let A={id:LIVE,name:'Сейчас',d:[]},B=null,shift=0,win=null,sel=null,cur=null,lay='time',on=new Set([0,1,2,3,4,5,8]),files=[],names=[],busy='',drag=null
 try{const l=JSON.parse(store.get('logCh','null'));if(Array.isArray(l)&&l.length)on=new Set(l.filter(i=>CH[i]))}catch{}
@@ -9,7 +9,7 @@ const label=n=>{const m=n.match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/);retur
 /** A log written by this program. Anything else is refused with a reason. */
 function parse(text,name){
   const l=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/),src=l[0]?.match(/^source=(.+)$/)?.[1];if(!src||!RegExp('^'+HEAD).test(l[1]))throw Error('Это не журнал Motronic Studio.')
-  const cols=l[1].split(','),mark=cols.indexOf('Mark'),air=cols.indexOf('Air_kgh'),kn=cols.indexOf('Knock_deg'),va=cols.indexOf('VANOS'),fw=cols.indexOf('FuelWord'),fc=cols.indexOf('FuelCut'),ma=cols.indexOf('MAF_adc'),tr=cols.indexOf('Lambda_trim_pct'),us=/_ms40/.test(src)?1000:500,num=(c,i)=>i>0&&c[i]?+c[i]:null,d=l.slice(2).map(r=>{const c=r.split(','),x=c.slice(0,9).map(v=>v===''||!Number.isFinite(+v)?null:+v);if(x[3]!==null&&x[3]>=25)x[3]=null;x.push(mark>0&&c[mark]?+c[mark]:0,num(c,air),num(c,kn),num(c,va),c[fc]==='1'?0:num(c,fw)/us||null,num(c,ma),num(c,tr));return x}).filter(r=>r[0]!==null)
+  const cols=l[1].split(','),mark=cols.indexOf('Mark'),air=cols.indexOf('Air_kgh'),kn=cols.indexOf('Knock_deg'),va=cols.indexOf('VANOS'),fw=cols.indexOf('FuelWord'),fc=cols.indexOf('FuelCut'),ma=cols.indexOf('MAF_adc'),tr=cols.indexOf('Lambda_trim_pct'),fl=cols.indexOf('ECU_flags'),lv=cols.indexOf('Lambda_V'),us=/_ms40/.test(src)?1000:500,num=(c,i)=>i>0&&c[i]?+c[i]:null,d=l.slice(2).map(r=>{const c=r.split(','),x=c.slice(0,9).map(v=>v===''||!Number.isFinite(+v)?null:+v);if(x[3]!==null&&x[3]>=25)x[3]=null;x.push(mark>0&&c[mark]?+c[mark]:0,num(c,air),num(c,kn),num(c,va),c[fc]==='1'?0:num(c,fw)/us||null,num(c,ma),num(c,tr),num(c,fl),num(c,lv));return x}).filter(r=>r[0]!==null)
   if(d.length<2)throw Error('В журнале нет записей.');const t0=d[0][0];for(const r of d)r[0]-=t0;return{name,d,text,car:src.startsWith('CAR'),block:src.replace(/^(CAR_ZERO_CAL_KLINE|CAR_FACTORY_KLINE|VIRTUAL_12MHZ)_/,'').replace(/ .*/,'')}}
 async function load(id){if(!id)return null;if(id===LIVE)return{id,name:'Сейчас',d:[]};const f=files.find(f=>f.id===id);if(f)return f;const r=await fetch('/api/logs/get?name='+encodeURIComponent(id),{headers:{'X-Key':KEY}});if(!r.ok)throw Error('Лог не читается.');return{id,...parse(await r.text(),label(id))}}
 async function lists(){
@@ -43,14 +43,14 @@ const at=(d,t)=>{let a=0,b=d.length-1;if(t<d[0][0]-.3||t>d[b][0]+.3)return null;
 const num1=(v,d)=>typeof v==='number'?v.toFixed(d).replace(/^-(?=[0.]*$)/,''):'—'
 let X=null,T=null
 function draw(){$('chart').dataset.id=A.id;
-  const cv=$('chart'),w=$('logTime').clientWidth-284,h=$('logTime').clientHeight,d=data();if(w<100||h<60)return;const live=A.id===LIVE,key=[w,h,A.id,B?.id,shift,win,sel,cur,[...on],look,live?d.length+':'+(d.at(-1)?.[0]||0)+state.seq:''].join('|');if(key===busy)return;busy=key
-  const g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n);g.font='13px '+face();side(d);if(d.length<2){g.fillStyle=C('--soft');g.fillText('Пока нет данных. Запустите двигатель на стенде, подключитесь к машине или откройте записанный журнал.',8,24);X=null;return}
-  const end=d[d.length-1][0],[a,b]=win||[0,end],L=150,list=shownCh(d),H=(h-24)/list.length;X=t=>L+(t-a)/(b-a||1)*(w-L-10);T=x=>a+(x-L)/(w-L-10)*(b-a)
+  const cv=$('chart'),w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight,d=data();if(w<100||h<60)return;const live=A.id===LIVE,key=[w,h,A.id,B?.id,shift,win,sel,cur,[...on],look,live?d.length+':'+(d.at(-1)?.[0]||0)+state.seq:''].join('|');if(key===busy)return;busy=key
+  const g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n);g.font='13px '+face();side(d);if(d.length<2){g.fillStyle=C('--soft');{let y=24,line='';for(const x of 'Пока нет данных. Запустите двигатель на стенде, подключитесь к машине или откройте записанный журнал.'.split(' ')){if(g.measureText(line+x).width>w-20){g.fillText(line,8,y);y+=20;line=''}line+=x+' '}g.fillText(line,8,y)}X=null;return}
+  const end=d[d.length-1][0],[a,b]=win||[0,end],L=150,all=shownCh(d),list=all.slice(0,Math.max(1,Math.floor((h-24)/26))),H=(h-24)/list.length,low=H<44;X=t=>L+(t-a)/(b-a||1)*(w-L-10);T=x=>a+(x-L)/(w-L-10)*(b-a)
   const cut=q=>q.filter((r,i)=>r[0]>=a-.5&&r[0]<=b+.5),da=cut(d),db=B?cut(B.d.map(r=>[r[0]+shift,...r.slice(1)])):[]
   if(sel){g.fillStyle=C('--veil');g.fillRect(X(sel[0]),0,X(sel[1])-X(sel[0]),h-22)}
-  list.forEach(([n,u,k,dec],j)=>{const y=j*H,vs=[...da,...db].map(r=>r[k]).filter(v=>typeof v==='number');g.strokeStyle=C('--line');g.lineWidth=1;g.beginPath();g.moveTo(0,y+H);g.lineTo(w,y+H);g.stroke();g.textAlign='left';g.fillStyle=C('--soft');g.fillText(n,4,y+17);g.fillText(u,4,y+33);if(!vs.length){g.fillText('нет данных',L+8,y+17);return}
+  list.forEach(([n,u,k,dec],j)=>{const y=j*H,vs=[...da,...db].map(r=>r[k]).filter(v=>typeof v==='number');g.strokeStyle=C('--line');g.lineWidth=1;g.beginPath();g.moveTo(0,y+H);g.lineTo(w,y+H);g.stroke();g.textAlign='left';g.fillStyle=C('--soft');g.fillText(n,4,y+17);if(!low)g.fillText(u,4,y+33);if(!vs.length){g.fillText('нет данных',L+8,y+17);return}
     let lo=vs.reduce((m,v)=>Math.min(m,v)),hi=vs.reduce((m,v)=>Math.max(m,v));if(k===3){lo=Math.min(lo,12);hi=Math.max(hi,15)}if(hi-lo<1){lo-=.5;hi+=.5}
-    g.textAlign='right';g.fillText(hi.toFixed(dec),L-8,y+15);g.fillText(lo.toFixed(dec),L-8,y+H-5);g.save();g.beginPath();g.rect(L,y,w-L,H);g.clip()
+    g.textAlign='right';if(low){const v=(cur!==null&&at(d,cur)||d[d.length-1])[k];g.fillText(num1(v,dec),L-8,y+17)}else{g.fillText(hi.toFixed(dec),L-8,y+15);g.fillText(lo.toFixed(dec),L-8,y+H-5)}g.save();g.beginPath();g.rect(L,y,w-L,H);g.clip()
     const line=(q,c,wd)=>{g.strokeStyle=c;g.lineWidth=wd;g.beginPath();let pen=0;const st=Math.max(1,Math.floor(q.length/2500));for(let i=0;i<q.length;i+=st){const v=q[i][k];if(typeof v!=='number'||pen&&q[i][0]-pen>1.5){pen=0;if(typeof v!=='number')continue}g[pen?'lineTo':'moveTo'](X(q[i][0]),y+H-5-(v-lo)/(hi-lo)*(H-12));pen=q[i][0]||1e-9}g.stroke()}
     line(db,C('--warn'),1.6);line(da,hue(n),1.9);g.restore()})
   g.textAlign='center';for(const r of da)if(r[9]){g.strokeStyle=C('--ok');g.lineWidth=1.5;g.beginPath();g.moveTo(X(r[0]),0);g.lineTo(X(r[0]),h-22);g.stroke();g.fillStyle=C('--ok');g.fillText('метка '+r[9],Math.max(L+30,Math.min(w-30,X(r[0]))),12)}
@@ -69,14 +69,16 @@ function side(d){
   if(win)kids.push(el('button',{textContent:'Показать целиком',onclick:()=>{win=null}}))
   kids.push(el('p',{className:'muted',textContent:'Колесо приближает. Протяните мышью, чтобы сдвинуть, с Shift: чтобы выделить участок. Щелчок закрепляет точку.'}));s.replaceChildren(...kids)
 }
+/** For the replay and the study: what is shown now, the cursor, the chosen stretch. */
+window.journal={get:()=>A,live:()=>A.id===LIVE,data,sel:()=>sel,mark:t=>{cur=t;pinned=t!==null},usable:()=>usable(),axisOf:m=>axisOf(m),cellOf:(...a)=>cellOf(...a),fits:(m,r)=>fits(m,r),showCell:(m,c)=>showCell(m,c),toLive:act(async()=>{$('logA').value=LIVE;await $('logA').onchange()})}
 const cv=$('chart'),clamp=()=>{const e=data().at(-1)?.[0]||0;if(!win)return;const l=Math.min(e,Math.max(.5,win[1]-win[0]));win[0]=Math.max(0,Math.min(e-l,win[0]));win[1]=win[0]+l;if(l>=e)win=null}
 cv.addEventListener('wheel',e=>{if(!T||A.id===LIVE)return;e.preventDefault();const t=T(e.offsetX),end=data().at(-1)[0],[a,b]=win||[0,end],k=e.deltaY>0?1.25:.8;win=[t-(t-a)*k,t+(b-t)*k];clamp()},{passive:false})
 cv.onpointerdown=e=>{if(!T)return;cv.setPointerCapture(e.pointerId);drag={x:e.offsetX,t:T(e.offsetX),win:win?[...win]:null,sel:e.shiftKey,moved:false}}
 cv.onpointermove=e=>{if(!T)return;if(!drag){if(!pinned)cur=Math.max(0,T(e.offsetX));return}
   if(Math.abs(e.offsetX-drag.x)>4)drag.moved=true;if(!drag.moved)return;if(drag.sel){const t=T(e.offsetX);sel=[Math.max(0,Math.min(drag.t,t)),Math.max(drag.t,t)]}else if(drag.win){const d=(e.offsetX-drag.x)*(drag.win[1]-drag.win[0])/(cv.clientWidth-160);win=[drag.win[0]-d,drag.win[1]-d];clamp()}}
 let pinned=false
-cv.onpointerup=e=>{if(drag&&!drag.moved){const t=Math.max(0,T(e.offsetX));pinned=!pinned||Math.abs(t-cur)>.05;cur=t;if(!e.shiftKey)sel=null}drag=null};cv.onpointerleave=()=>{if(!pinned&&!drag)cur=null}
-addEventListener('keydown',e=>{if(page==='log'&&B&&e.ctrlKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();shift+=e.key==='ArrowLeft'?-.1:.1}})
+cv.onpointerup=e=>{if(drag&&!drag.moved){const t=Math.max(0,T(e.offsetX));pinned=!pinned||Math.abs(t-cur)>.05;cur=t;if(A.id!==LIVE)replay.seek(t);if(!e.shiftKey)sel=null}drag=null};cv.onpointerleave=()=>{if(!pinned&&!drag)cur=null}
+addEventListener('keydown',e=>{if(seen('log')&&B&&e.ctrlKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();shift+=e.key==='ArrowLeft'?-.1:.1}})
 
 // ---- the log on a map
 const kindOf=r=>r[5]>75?/полный газ/:r[5]<1.5?/холостой ход/:/обычная езда/,camOf=m=>/VANOS включён/.test(m.title)?1:/VANOS выключен/.test(m.title)?0:null,fits=(m,r)=>typeof r[12]==='number'&&camOf(m)!==null&&camOf(m)!==r[12]?false:/полный газ/.test(m.title)?r[5]>75:/холостой ход/.test(m.title)?r[5]<1.5:/обычная езда/.test(m.title)?r[5]>=1.5&&r[5]<=75:true

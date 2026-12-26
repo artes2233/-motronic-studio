@@ -11,7 +11,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
  const thin=(csv,step)=>{const l=csv.trim().split('\n');let t=-9;return[...l.slice(0,2),...l.slice(2).filter(r=>{const x=+r.split(',')[0];if(x-t<step)return false;t=x;return true})].join('\n')}
  try{
   await p.goto(url);await p.waitForSelector('#grid td');await p.waitForFunction(()=>state.source)
-  await p.click('[data-page=auto]');assert((await p.locator('#noPage').innerText()).includes('готовая запись'));await p.click('#noPage button:nth-of-type(2)');await p.waitForSelector('#auto',{state:'visible'});assert((await p.locator('#aStatus').innerText()).includes('Выберите запись'));assert(await p.locator('#aGo').isDisabled());ok('the page works without an engine: it asks for a recording')
+  await p.click('[data-page=auto]');assert((await p.locator('.gate:visible').innerText()).includes('готовая запись'));await p.click('.gate:visible button:nth-of-type(2)');await p.waitForSelector('#auto',{state:'visible'});assert((await p.locator('#aStatus').innerText()).includes('Выберите запись'));assert(await p.locator('#aGo').isDisabled());ok('the page works without an engine: it asks for a recording')
   // weaker injectors, wideband, the factory sensor unplugged
   // the stock engine of the bench itself asks for 2.6 % more: 1.026 / .85 = 1.207
   const NEED=1.207,csv=await drive({injectors:.85,lambda:1});assert(/^source=VIRTUAL_12MHZ_7951 cal=[0-9A-F]{8}\n/.test(csv)&&csv.split('\n')[1].includes(',ECU_flags'));await p.click('[data-page=auto]');await open('inj.csv',csv)

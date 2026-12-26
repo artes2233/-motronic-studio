@@ -9,24 +9,19 @@
 <body>
 <header>
   <b class="brand">Motronic Studio</b>
-  <nav id="sections" aria-label="Разделы">
-    <button data-sec="home">Подключение</button><button data-sec="maps">Карты</button><button data-sec="log">Запись</button><button data-sec="auto">Настройка</button><button data-sec="block">Блок</button>
-  </nav>
+  <nav id="desks" role="tablist" aria-label="Столы"></nav>
   <div class="file"><span id="fileName"></span><span id="fileEdits"></span><span id="saveState" class="warnText"></span></div>
   <button id="risk" hidden></button>
   <button id="open" title="Ctrl+O">Открыть</button><input id="openFile" type="file" accept=".bin,.BIN" hidden>
   <button id="save" title="Ctrl+S. Файл для чипа с пересчитанной контрольной суммой">Сохранить</button>
-  <details id="viewBox" class="pop"><summary title="Раскладка, модули и приборы">Вид<span id="viewName"></span></summary><div id="viewMenu"></div></details>
+  <button id="findGo" title="Найти карту, панель или команду, Ctrl+K">Найти</button>
+  <details id="addBox" class="pop"><summary title="Поставить панель на стол">Панели</summary><div id="addMenu"></div></details>
+  <details id="viewBox" class="pop"><summary title="Стол, приборы и сколько показывать">Вид</summary><div id="viewMenu"></div></details>
   <details id="lookBox" class="pop"><summary id="theme" title="Оформление" aria-label="Оформление"></summary><div id="lookMenu"></div></details>
 </header>
 
 <section id="source" aria-label="Что сейчас происходит">
-  <div id="subs" role="group" aria-label="Внутри раздела">
-    <button data-page="tune">Таблицы</button><button data-page="ref">Справочник</button>
-    <button data-page="log">Графики</button><button data-page="road">Экран для поездки</button>
-    <button data-page="auto">По смеси</button><button id="partsTab" data-of="auto">Другое железо</button>
-    <button data-page="diag">Диагностика</button><button data-page="engine">Двигатель</button><button data-page="file">Файл</button>
-  </div>
+  <div id="srcSwitch" class="seg" role="group" aria-label="Откуда данные"><button data-src="file" title="Править прошивку, ничего не подключая">Файл</button><button data-src="bench" title="Ваша прошивка крутит мотор на экране">Стенд</button><button data-src="car" title="Читать настоящий ЭБУ по кабелю">Машина</button></div>
   <div id="status"><span id="blockTag"></span><b id="ecuState" role="status"></b><small id="linkInfo"></small></div>
   <div id="engineOn" class="srcRow" hidden>
     <label class="knob"><span>Газ <output id="pedalOut">0%</output></span><input id="pedal" type="range" min="0" max="100" value="0" aria-label="Педаль газа"></label>
@@ -53,8 +48,9 @@
   </div>
 </section>
 
-<div class="work"><div class="pages">
-<main id="home" class="page">
+<main id="dock" aria-label="Стол"></main>
+<div id="shelf" hidden>
+<section id="home" class="page">
   <div id="kinds" class="seg" role="group" aria-label="С чем работаем">
     <button data-src="file"><b>Файл</b><span>Смотреть и править прошивку. Подключать ничего не надо</span></button>
     <button data-src="bench"><b>Стенд</b><span>Ваша прошивка крутит мотор на экране. Можно пробовать что угодно</span></button>
@@ -106,12 +102,7 @@
   </div>
   <div id="firstBox"><div class="seg" id="levelBox" role="group" aria-label="Сколько показывать"><button data-level="novice" title="Главные карты и объяснение, что будет, если прибавить или убавить">Простой вид</button><button data-level="master" title="Все карты, адреса, сырые числа и справочник">Подробный вид</button></div>
     <label class="check"><input id="firstMaps" type="checkbox"> При запуске сразу открывать карты</label></div>
-</main>
-
-<main id="tune" class="page" hidden>
-<div id="editBar"><span>Тяните модули за заголовок, границы между ними за край. Вид сохраняется сам.</span><button id="editDone" class="primary">Готово</button></div>
-<div id="desk"></div>
-<div id="shelf" hidden>
+</section>
   <section class="mod" data-mod="maps" data-title="Список карт"><div class="maps modBody">
     <input id="search" type="search" placeholder="Найти карту" aria-label="Найти карту">
     <div class="seg" id="listMode" role="group" aria-label="Какие карты показать"><button data-list="all">Все</button><button data-list="fav">Избранные</button><button data-list="live" title="Карты, которые ЭБУ читает в эту секунду">В работе</button></div>
@@ -138,20 +129,16 @@
   <section class="mod" data-mod="live" data-title="Рабочая точка" id="liveBar" hidden><div class="modBody pad"><h2>Рабочая точка</h2><p id="liveNow"></p><div id="liveUse"></div><div id="liveWhy" hidden></div><label class="check"><input id="follow" type="checkbox"> Открывать карту, которую читает ЭБУ</label></div></section>
   <section class="mod" data-mod="cell" data-title="Ячейка"><div id="cellInfo" class="cellInfo modBody pad" aria-live="polite"></div></section>
   <section class="mod" data-mod="surface" data-title="Форма карты"><div class="modBody pad"><div class="row"><h2>Форма карты</h2><span class="muted">крутите мышью</span></div><div class="draw"><canvas id="surface" role="img" aria-label="Трёхмерный вид карты"></canvas></div></div></section>
-  <section class="mod" data-mod="second" data-title="Вторая карта"><div class="modBody pad"><div class="tools"><select id="secondMap" aria-label="Вторая карта"></select><button id="secondOpen" title="Открыть её для правки, а эту показать здесь">Поменять местами</button><span id="secondUse"></span></div><div class="secondWrap" id="secondWrap" tabindex="0" aria-label="Таблица второй карты, правится так же, как главная"><table id="secondGrid" class="cells side"></table></div></div></section>
   <section class="mod" data-mod="chart" data-title="График"><div class="modBody pad"><div class="draw"><canvas id="miniChart" role="img" aria-label="График за последние 70 секунд"></canvas></div></div></section>
   <section class="mod" data-mod="dials" data-title="Стрелочные приборы"><div class="modBody pad"><div class="draw"><canvas id="dials" role="img" aria-label="Приборы"></canvas></div></div></section>
-</div>
-<div id="dropMark" hidden></div>
-</main>
 
-<main id="engine" class="page" hidden>
+<section id="engine" class="page" hidden>
   <div class="engineWrap"><svg id="m50" viewBox="0 0 1100 650" role="group" aria-label="Двигатель M50, вид со стороны впуска"></svg></div>
   <p class="hint">Нажмите на датчик, чтобы увидеть сигнал<span id="mayBreak"> и отключить его</span>. Рисунок схематичный: вид со стороны впуска, перед двигателя слева. <span id="slowNote"></span> <span id="ecuNote"></span></p>
   <section id="part" aria-live="polite"></section>
-</main>
+</section>
 
-<main id="auto" class="page" hidden>
+<section id="auto" class="page" hidden>
   <div class="autoTop">
     <fieldset id="autoFrom"><legend>По чему</legend><select id="aLog" aria-label="По чему настраивать"></select><input id="aLogFile" type="file" accept=".csv,.CSV" hidden></fieldset>
     <fieldset id="autoSensor"><legend>Чем измерять смесь</legend>
@@ -185,23 +172,41 @@
   <div id="autoWrap"><table id="aGrid"></table></div></div>
   <div id="aMaf" class="autoBody" hidden><canvas id="aCurve" role="img" aria-label="Кривая ДМРВ до и после"></canvas></div>
   <div id="aInj" class="autoBody" hidden><div id="aInjBox"></div></div>
-</main>
+</section>
 
-<main id="log" class="page" hidden>
+<section id="log" class="page" hidden>
   <div class="tools"><button id="rec" class="primary">Начать запись</button><span class="sep"></span>
     <label>Показать <select id="logA"></select></label><label>и поверх <select id="logB"></select></label><button id="logOpen">Открыть файл…</button><button id="logTune" title="Топливо, кривая ДМРВ или форсунки по показанной записи. Если выделен участок, то только по нему">Настроить по записи</button><input id="logFile" type="file" accept=".csv,.CSV" hidden><a id="csv" class="btn" download hidden>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
   <div class="tools"><div class="seg" role="group" aria-label="Вид журнала"><button data-lv="time">По времени</button><button data-lv="map">По карте</button></div><div id="logCh"></div>
     <div id="logMapBox" class="tools" hidden><label>Карта <select id="logMap"></select></label><label>Показать <select id="logWhat"><option value="3">смесь, AFR</option><option value="4">угол зажигания</option><option value="5">откат по детонации</option><option value="n">сколько замеров</option></select></label></div></div>
-  <div id="logTime"><canvas id="chart" role="img" aria-label="Графики журнала. Колесо приближает, протягивание с Shift выделяет участок"></canvas><aside id="logSide"></aside></div>
+  <div id="logTime"><div class="draw"><canvas id="chart" role="img" aria-label="Графики журнала. Колесо приближает, протягивание с Shift выделяет участок"></canvas></div><aside id="logSide"></aside></div>
   <div id="logTable" hidden><p id="logTableInfo" class="muted"></p><div id="knockTune" hidden></div><table id="logGrid"></table></div>
-</main>
+</section>
 
-<main id="ref" class="page" hidden>
+<section id="study" class="page" hidden>
+  <div class="tools"><div class="seg" role="group" aria-label="Как показать"><button data-sv="dots">Точки</button><button data-sv="cells">По ячейкам</button></div>
+    <label>Вправо <select id="stX"></select></label><label>Вверх <select id="stY"></select></label><label>Цвет <select id="stZ"></select></label>
+    <label id="stMinusBox" title="Показать разницу: первая величина минус вторая">минус <select id="stMinus"></select></label><label id="stGridBox" hidden>Сетка <select id="stGrid"></select></label></div>
+  <div class="tools" id="stFilters"></div>
+  <div class="draw"><canvas id="stDots" role="img" aria-label="Точки записи"></canvas><div id="stTableBox" hidden><table id="stTable" class="cells"></table></div></div>
+  <p id="stSay" class="muted" role="status"></p>
+</section>
+
+<section id="trim" class="page" hidden><div id="trimBox">
+  <p id="trNote" class="muted" role="status"></p>
+  <div id="trMain"></div>
+  <div class="tools"><button id="trHold" title="Пока держите, мотор работает как в картах">Сравнить: держите</button><button id="trZero">Всё по нулям</button></div>
+  <div id="trSave" hidden><h2>Вписать в карту</h2><label>Куда <select id="trWhere"><option value="here">в ячейки, где сейчас мотор</option><option value="sel">в выделенные ячейки</option><option value="all">во всю карту</option></select></label><div id="trKeep"></div></div>
+  <details><summary>По цилиндрам</summary><p class="muted">Угол каждого цилиндра отдельно. Номера по счёту ЭБУ. Какой это цилиндр на моторе, ещё не проверено.</p><div id="trCyl"></div></details>
+  <details><summary>Ещё</summary><p class="muted">Момент, когда заканчивается впрыск, в числах ЭБУ. ЭБУ число принимает, но как оно влияет на мотор, стенд не показывает.</p><div id="trEnd"></div></details>
+</div></section>
+
+<section id="ref" class="page" hidden>
   <div class="tools"><input id="refSearch" type="search" placeholder="Найти: пуск, лямбда, F0FC…" aria-label="Найти в справочнике"><select id="refProof" aria-label="Насколько проверено"><option value="">Всё</option></select><span id="refCount" class="muted"></span></div>
   <div class="refWrap"><table><thead><tr><th>Что это</th><th>Оси</th><th>Значения сейчас</th><th>Проверка и адрес</th></tr></thead><tbody id="refBody"></tbody></table></div>
-</main>
+</section>
 
-<main id="file" class="page" hidden>
+<section id="file" class="page" hidden>
   <div class="fileCol">
   <section><h2>Проект</h2>
     <input id="prName" aria-label="Название проекта" maxlength="60"><p id="prState" class="muted" role="status"></p><p id="prPath" class="muted path"></p>
@@ -215,25 +220,30 @@
   <section><h2>Что отличается</h2>
     <div class="tools"><label>Сравнить с <select id="cmpWith"><option value="orig">файлом, каким он был открыт</option><option value="stock" id="cmpStock">образцом</option></select></label><button id="cmpOpen">Другой файл…</button><input id="cmpFile" type="file" accept=".bin,.BIN" hidden>    <button id="cmpShow" title="Открыть карту и показать разницу по ячейкам, клавиша D">Разница по ячейкам</button></div>
     <p id="cmpSum"></p><table id="cmpTable"></table></section></div>
-</main>
+</section>
 
-<main id="diag" class="page" hidden>
+<section id="diag" class="page" hidden>
   <div class="dgHead"><span id="dgLink" class="badge"></span><span id="dgEngine"></span><button id="dgIgn" class="primary" hidden></button><button id="dgCrank" hidden>Завести</button><button id="dgKill" hidden>Заглушить мотор</button><span id="diagInfo" class="muted"></span><p id="dgWhy" class="muted"></p></div>
   <nav id="diagMenu" aria-label="Функции диагностики"><button id="dgEnd">Завершить связь</button></nav>
   <section id="diagPanel"></section>
   <details id="wireBox"><summary>Что передавалось по проводу</summary><pre id="wire"></pre></details>
   <div id="breaksHome" hidden><div id="breaks"></div></div>
-</main>
+</section>
 
-<main id="road" class="page" hidden>
+
+</div>
+<div id="dropMark" hidden></div>
+<section id="road" class="page" hidden>
   <p id="roadAlarm" class="alarm" role="alert" hidden></p>
   <div id="roadGrid"></div>
   <div id="roadBar"><button id="roadRec" class="primary">Начать запись</button><button id="roadMark" title="Пробел">Метка</button><label class="check"><input id="roadSound" type="checkbox"> Звук тревоги</label><span id="roadState" role="status"></span><button id="roadExit" title="Esc">Закрыть</button></div>
-</main>
+</section>
 
-<section id="noPage" class="page" hidden><h1></h1><p></p><button class="primary"></button> <button></button></section>
-</div></div>
-
+<section id="replay" aria-label="Повтор записи" hidden>
+  <button id="rpPlay" class="primary" title="Проиграть запись: точка пойдёт по картам, стрелки по приборам"></button><button id="rpBack" title="На секунду назад" aria-label="На секунду назад">−1 с</button><button id="rpNext" title="На секунду вперёд" aria-label="На секунду вперёд">+1 с</button>
+  <select id="rpSpeed" aria-label="Скорость повтора"><option value="0.1">0,1×</option><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option></select>
+  <div id="rpLine"><canvas id="rpBar" role="slider" tabindex="0" aria-label="Место в записи"></canvas></div><span id="rpTime"></span><button id="rpLive" title="Убрать повтор и показать, что происходит сейчас">К живым данным</button>
+</section>
 <footer id="gauges" aria-label="Приборы" hidden></footer>
 <dialog id="partsBox" aria-labelledby="partsTitle"><h2 id="partsTitle">Другой ДМРВ и форсунки</h2>
   <div class="paRow"><label>ДМРВ <select id="paMaf"><option value="keep">не менять</option><option value="zl01">ZL01, Denso 197400-2010 (Mazda)</option><option value="own">своя таблица</option></select></label>
@@ -244,6 +254,7 @@
   <table id="paTable"></table><div id="paNotes"></div><p id="paErr" class="warnText" role="alert"></p>
   <div class="tools"><button id="paGo" class="primary">Записать в карты</button><button id="paBench" title="Записать карты и поставить такое же железо на виртуальный мотор">Записать и проверить на стенде</button><button id="paClose">Закрыть</button></div></dialog>
 <dialog id="riskBox" aria-labelledby="riskTitle"><h2 id="riskTitle"></h2><div id="riskList"></div><p class="muted">Сравнение с открытым файлом. Пороги: ориентир программы, а не норма BMW. Детонацию она не слышит.</p><div class="tools"><button id="riskClose" class="primary">Вернуться к картам</button><button id="riskSave">Всё равно сохранить</button></div></dialog>
+<dialog id="findBox" aria-label="Найти"><input id="findText" type="search" placeholder="Карта, панель или команда" aria-label="Карта, панель или команда"><div id="findList" role="listbox"></div></dialog>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/looks.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/layout.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/looks.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/replay.js"></script><script src="/study.js"></script><script src="/trim.js"></script><script src="/modules.js"></script><script src="/dock.js"></script>
 </body></html>

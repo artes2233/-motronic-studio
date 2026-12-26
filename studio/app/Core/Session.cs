@@ -39,7 +39,7 @@ public sealed class Session : IDisposable
             {
                 seq = _seq, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, sensor = _sensorName, litres = _litres, fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
-                diag = _diagOpen || _car is { Factory: true } or { Fast: true }, tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
+                diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = _trim?.Values.Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
                 file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.CarWays } }
             };
@@ -159,7 +159,7 @@ public sealed class Session : IDisposable
         }
     }
 
-    private void Idle() { StopLog(); _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
+    private void Idle() { StopLog(); _trim = null; _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
     /// <summary>The engine on the bench: chosen by hand, or guessed by the injector constant of the opened file. Files for the 2.5 made from a 2.0 calibration need the first.</summary>
     private double _litres;
     /// <summary>The fuel on the bench: 0 stands any spark, otherwise so many degrees before the best spark the engine begins to knock.</summary>
@@ -372,10 +372,29 @@ public sealed class Session : IDisposable
         }
     }
 
+    /// <summary>Live corrections of the factory program, only in the virtual ECU.</summary>
+    private LiveTrim? _trim;
+    public object Trim(int[]? values)
+    {
+        lock (_gate)
+        {
+            if (values == null) { _trim?.Off(); _trim = null; _seq++; return State(); }
+            if (_car != null) throw new InvalidOperationException("Живая настройка работает только на стенде: в машину программа ничего не пишет.");
+            if (!LiveTrim.Fits(_fw.Block)) throw new InvalidOperationException($"Для {_fw.Block.Title} живая настройка не проверена.");
+            if (_ecu == null) throw new InvalidOperationException("Сначала запустите двигатель на стенде.");
+            if (_ecu.Link != null) throw new InvalidOperationException("Живая настройка есть только в заводской программе. Запустите стенд с ней.");
+            if (_diagOpen) throw new InvalidOperationException("Сейчас открыта диагностика, она занимает ту же линию. Закройте её.");
+            if (values.Length != LiveTrim.Count || values.Any(v => v is < 0 or > 255)) throw new InvalidOperationException("Поправок должно быть десять, каждая от 0 до 255.");
+            _trim ??= new LiveTrim(_ecu); _trim.Set(values.Select(v => (byte)v).ToArray()); _seq++; return State();
+        }
+    }
+    private void Unlive() { _trim?.Off(); _trim = null; }
+
     /// <summary>ECU first (compare, write, read back), then the project. A refused write changes nothing.</summary>
     private void Apply(Firmware.Edit[] edits, Action commit, string kind = "edit")
     {
         int done = 0;
+        if (edits.Any(e => e.Addr <= LiveTrim.Lock && e.Addr + e.After.Length > LiveTrim.Lock)) Unlive(); // that byte differs in the ECU while the corrections are on
         if (_ecu != null)
             try { foreach (var e in edits) { _ecu.Write(e.Addr, e.Before, e.After); done++; } }
             catch { while (done-- > 0) _ecu.Write(edits[done].Addr, edits[done].After, edits[done].Before); throw; }
@@ -515,6 +534,7 @@ public sealed class Session : IDisposable
             if (id == 33 && !_diagOpen) return new { id, status = "OK", raw = "status=OK reply=NOT_OPEN", ident = _ident };
             if (!_diagOpen || id == 1)
             {
+                if (_trim != null) { Unlive(); e.Run(50); } // one line for both; the ECU listens for a slow address again only some time after the stop byte
                 if (_diagOpen) { e.Command("KW71_JOB 33"); e.Run(25); } // the ECU hears a new wake-up only after it has hung up
                 string open = e.Command("KW71_OPEN");
                 _diagOpen = open.Contains("status=OK", StringComparison.Ordinal);

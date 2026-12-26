@@ -19,12 +19,12 @@ tabShow=()=>{load();const now=mainMap();box.hidden=open.length<2;if(box.hidden){
     const x=el('button',{className:'tabX',textContent:'×',title:'Закрыть вкладку (или средняя кнопка мыши)',onclick:()=>close(id)});x.setAttribute('aria-label','Закрыть: '+m.title)
     const d=el('div',{className:'tab'+(on?' on':'')+(using(m)?' live':''),onmousedown:e=>{if(e.button===1)e.preventDefault()}, // or Windows starts scrolling
       onauxclick:e=>{if(e.button===1){e.preventDefault();close(id)}}},t,x);d.dataset.id=id;return d}),
-    el('button',{id:'tabBeside',className:'link',textContent:deskHas('second')?'Одна карта':'Две рядом',title:'Показать вторую таблицу. Правятся обе: щёлкните ячейку в нужной',onclick:()=>beside(byId(used.filter(id=>id!==now.id&&open.includes(id)).pop()??open.find(id=>id!==now.id)))}),
+    el('button',{id:'tabBeside',className:'link',textContent:seen('second')?'Одна карта':'Две рядом',title:'Показать вторую таблицу. Правятся обе: щёлкните ячейку в нужной',onclick:()=>beside(byId(used.filter(id=>id!==now.id&&open.includes(id)).pop()??open.find(id=>id!==now.id)))}),
     ...open.length>2?[el('button',{id:'tabRest',className:'link',textContent:'Закрыть остальные',onclick:()=>{open=[now.id];keep();tabShow()}})]:[])
   seen()}
 const seen=()=>box.querySelector('.on')?.scrollIntoView({block:'nearest',inline:'nearest'})
 new ResizeObserver(seen).observe(box)
 // Cells are numbered as they lie on the screen: turned tables have other places.
 for(const id of['swap','mafView'])$(id).addEventListener('click',()=>spot.clear())
-addEventListener('keydown',e=>{if(!e.ctrlKey||e.altKey||page!=='tune')return;const d=e.code==='Tab'?e.shiftKey?-1:1:e.code==='PageDown'?1:e.code==='PageUp'?-1:0;if(d){e.preventDefault();step(d)}})
+addEventListener('keydown',e=>{if(!e.ctrlKey||e.altKey||!seen('editor')||page==='road')return;const d=e.code==='Tab'?e.shiftKey?-1:1:e.code==='PageDown'?1:e.code==='PageUp'?-1:0;if(d){e.preventDefault();step(d)}})
 })()

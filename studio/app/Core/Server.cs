@@ -51,7 +51,11 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/diag.js", () => Results.Bytes(Res.Bytes("ui/diag.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/car.js", () => Results.Bytes(Res.Bytes("ui/car.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/tabs.js", () => Results.Bytes(Res.Bytes("ui/tabs.js"), "text/javascript; charset=utf-8"));
-        _app.MapGet("/layout.js", () => Results.Bytes(Res.Bytes("ui/layout.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/replay.js", () => Results.Bytes(Res.Bytes("ui/replay.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/study.js", () => Results.Bytes(Res.Bytes("ui/study.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/trim.js", () => Results.Bytes(Res.Bytes("ui/trim.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/dock.js", () => Results.Bytes(Res.Bytes("ui/dock.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/modules.js", () => Results.Bytes(Res.Bytes("ui/modules.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/project.js", () => Results.Bytes(Res.Bytes("ui/project.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/guard.js", () => Results.Bytes(Res.Bytes("ui/guard.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/modes.js", () => Results.Bytes(Res.Bytes("ui/modes.js"), "text/javascript; charset=utf-8"));
@@ -85,6 +89,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/tune/revert", () => Ok(_session.TuneRevert()));
         _app.MapPost("/api/tune/goal", (string goal) => Ok(_session.TuneGoal(goal)));
         _app.MapPost("/api/write", (WriteBody x) => Ok(_session.Write(x.Addr, Convert.FromHexString(x.Expected), Convert.FromHexString(x.Next))));
+        _app.MapPost("/api/trim", (int[] x) => Ok(_session.Trim(x.Length == 0 ? null : x)));
         _app.MapPost("/api/undo", () => Ok(_session.Undo()));
         _app.MapPost("/api/redo", () => Ok(_session.Redo()));
         _app.MapGet("/api/logs", () => Ok(_session.Logs()));

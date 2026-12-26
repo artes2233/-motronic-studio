@@ -98,7 +98,7 @@ public sealed class VirtualEcu : IEcu
     }
     /// <summary>Same as Run, but an open workshop session is kept alive the way DIS does it: one acknowledge after another.</summary>
     public Frame Hold(int slots) => Parse(Command("KW71_HOLD " + slots));
-    private static byte[] Sent(string line)
+    internal static byte[] Sent(string line)
     {
         int i = line.IndexOf(" line=", StringComparison.Ordinal);
         if (i < 0) return Array.Empty<byte>();

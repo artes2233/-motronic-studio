@@ -2,7 +2,7 @@
 const engineView=(()=>{
   const NS='http://www.w3.org/2000/svg',svg=document.getElementById('m50')
   const S=(t,a={},...k)=>{const e=document.createElementNS(NS,t);for(const n in a)e.setAttribute(n,a[n]);e.append(...k);return e}
-  const X=i=>375+i*86,car=()=>state.source==='car',volts=i=>{const a=state.frame?.adc;return a?.[i]>=0?a[i]*5/1023:null},ms=()=>block.proto.tele==='ms40',ti=f=>f.fuelWord/(ms()?1000:500),T=n=>{const v=liveVar(ms()?n==='D4'?'ECT':'IAT':n);return v===null?null:ms()?ntc(v):v*.75-48},load=f=>ms()?n(f.loadMs,0,'мг на ход'):n(f.loadMs,2,'мс'),O2v=()=>{if(car())return typeof state.frame?.lambdaVolt==='number'?state.frame.lambdaVolt:null;const v=volts(2);return v===null?null:ms()?v/5:v/4},
+  const X=i=>375+i*86,car=()=>state.source==='car'||state.source==='replay',volts=i=>{const a=state.frame?.adc;return a?.[i]>=0?a[i]*5/1023:null},ms=()=>block.proto.tele==='ms40',ti=f=>f.fuelWord/(ms()?1000:500),T=n=>{const v=liveVar(ms()?n==='D4'?'ECT':'IAT':n);return v===null?null:ms()?ntc(v):v*.75-48},load=f=>ms()?n(f.loadMs,0,'мг на ход'):n(f.loadMs,2,'мс'),O2v=()=>{if(car())return typeof state.frame?.lambdaVolt==='number'?state.frame.lambdaVolt:null;const v=volts(2);return v===null?null:ms()?v/5:v/4},
     mode=()=>ms()?(b=>b>>2&1?'полный газ':ram(0x1000E)===0?'закрыт':'обычная езда')(ram(block.id==='ms40_1'?0xB8:0xB6)):ram(0xB6)&2?'холостой ход':ram(0xB6)&1?'полный газ':'обычная езда'
   const n=(v,d,u)=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(d)+' '+u:'—',run=()=>state.frame?.rpm>300,F=()=>state.frame
   const O2=v=>v>.55?'богато':v<.35?'бедно':'граница'

@@ -29,7 +29,7 @@ async function list(){
     return el('li',{},el('div',{},open,el('div',{className:'muted',textContent:`${p.block}, ${when(p.changed)}, точек: ${p.points}`})),rm)}))
   if(!$('projects').childElementCount)$('projects').append(el('li',{className:'muted',textContent:'Других проектов пока нет.'}))
 }
-async function opened(c){await openCal(c);list2();if(page==='file')fileShown()}
+async function opened(c){await openCal(c);list2();if(seen('file'))fileShown()}
 const list2=()=>{if(map){table();surface()}}
 $('prName').onkeydown=e=>{if(e.key==='Enter')e.target.blur();else if(e.key==='Escape'){e.target.value=$('fileName').textContent;e.target.blur()}}
 $('prName').onchange=act(async()=>{takeCal(await api('projects/rename?name='+encodeURIComponent($('prName').value),{}));toast('Название сохранено.')})
@@ -44,5 +44,5 @@ $('firstMaps').checked=store.get('first','home')==='tune';$('firstMaps').onchang
 const old=fileShown;fileShown=()=>{old();act(show)()}
 // the state of saving, next to the name of the project
 saveTick=f=>{const k=[f.saveError,f.saved,f.project].join('|');if(k===shown)return;shown=k;$('saveState').textContent=f.saveError?'не сохраняется':'';$('saveState').title=f.saveError||'';$('fileName').parentElement.title=f.saveError||(f.saved?'Сохранено само, '+when(f.saved):'Правки сохраняются сами');$('prState').textContent=f.saveError||(f.saved?'Сохранено '+when(f.saved):'Правки сохраняются сами.');$('prState').className=f.saveError?'warnText':'muted'
-  if(page==='file'&&!$('history').contains(document.activeElement))act(show)()}
+  if(seen('file')&&!$('history').contains(document.activeElement))act(show)()}
 })()
