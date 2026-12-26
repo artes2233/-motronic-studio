@@ -356,7 +356,7 @@ let lastSeq=-1,prevSource='none'
 function apply(s){
   if(s.source&&replay.on())s=replay.over(s)
   if(s.seq<lastSeq)return // an answer that was overtaken by a newer one
-  const fresh=s.seq!==lastSeq;lastSeq=s.seq;state=s;track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
+  const fresh=s.seq!==lastSeq;lastSeq=s.seq;state=s;MS40Named.render(s);track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
   document.querySelectorAll('.g b').forEach((b,i)=>{const v=f?G[i][2](f):null;const ok=typeof v==='number'&&Number.isFinite(v),g=b.parentElement,[lo,hi]=G[i][4];b.textContent=ok?v.toFixed(G[i][3]).replace(/^-(?=[0.]*$)/,''):'—';g.style.setProperty('--v',ok?Math.max(0,Math.min(1,(v-lo)/(hi-lo))).toFixed(4):0);g.classList.toggle('off',!ok)})
   $('gauges').hidden=!on||page==='road'||seen('dials');gaugeShow()
   const files=!s.file.block.bench,ran=prevSource!=='none',mode=s.source==='virtual'?'bench':car?'car':''
