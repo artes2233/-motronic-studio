@@ -1,0 +1,25 @@
+name: MS41 named archive checks (isolated)
+on:
+  push:
+    branches: [dot/siemens-ms41-telemetry-20261226]
+    paths: ['studio/app/ui/ms41-*.js', 'studio/app/ui/index.html', 'studio/app/tests/ms41*.cjs', '.github/workflows/ms41-named-archive.yml']
+permissions:
+  contents: read
+jobs:
+  offline-panel:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check named frames and timing
+        run: node studio/app/tests/ms41telemetry.cjs
+      - name: Check actual panel in Edge
+        shell: pwsh
+        run: |
+          npm install --no-save --prefix $env:RUNNER_TEMP/ms41pw playwright-core@1.55.0
+          $env:PLAYWRIGHT = "$env:RUNNER_TEMP/ms41pw/node_modules/playwright-core"
+          $env:BROWSER_CHANNEL = 'msedge'
+          node studio/app/tests/ms41panel.cjs
