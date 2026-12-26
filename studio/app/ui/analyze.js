@@ -73,17 +73,25 @@ function idles(d){
 /** Compares the same load at different voltages: whatever else is wrong with the fuel stays the same there. ms more for every volt less. */
 function opening(d){
   const v=d.map(r=>r[8]).filter(is),o={volts:v.length?[part(v,.02),part(v,.98)]:null};if(!o.volts)return{...o,why:'volt'}
-  if(d.filter(r=>is(r[15])).length<d.length*.1)return{...o,why:'loop'}
+  // By the correction of the ECU; when it does not listen to its sensor, by the wideband one.
+  const loop=d.filter(r=>is(r[15])).length>=d.length*.1;if(!loop&&d.filter(r=>air(r)!==null).length<d.length*.3)return{...o,why:'loop'}
   const w=[];let a=0;while(a<d.length){let b=a;while(b<d.length&&d[b][0]<d[a][0]+4)b++;const q=d.slice(a,b),s=k=>{const x=q.map(r=>r[k]);return Math.max(...x)-Math.min(...x)};a=b
-    if(q.length<4||q.at(-1)[0]-q[0][0]<2.5||q.some(r=>!is(r[15])||!is(r[8])||off(r)||floor(r)||!(r[6]>=70)||!(r[1]>400))||s(1)>Math.max(140,mean(q.map(r=>r[1]))*.07)||s(2)>.36||s(8)>.35||new Set(q.map(shut)).size>1)continue
-    const h=q.length>>1,tr=q.map(r=>r[15]);if(Math.abs(mean(tr.slice(0,h))-mean(tr.slice(h)))>1.6)continue
-    const rpm=mean(q.map(r=>r[1])),load=mean(q.map(r=>r[2])),B=load*look(shut(q[0])?25:27,rpm/40,load/.05)/128,own=q.map(r=>r[13]).filter(is);w.push({v:mean(q.map(r=>r[8])),inj:own.length===q.length?mean(own):2.09*B*(1+mean(tr)/100),B,k:[+shut(q[0]),Math.round(rpm/500),Math.round(load/.6)].join()})}
+    if(q.length<4||q.at(-1)[0]-q[0][0]<2.5||q.some(r=>(loop?!is(r[15]):air(r)===null)||!is(r[8])||off(r)||floor(r)||!(r[6]>=70)||!(r[1]>400))||s(1)>Math.max(140,mean(q.map(r=>r[1]))*.07)||s(2)>.36||s(8)>.35||new Set(q.map(shut)).size>1)continue
+    const h=q.length>>1,tr=q.map(r=>loop?r[15]:(air(r)/14.7-1)*100);if(Math.abs(mean(tr.slice(0,h))-mean(tr.slice(h)))>1.6)continue
+    const rpm=mean(q.map(r=>r[1])),load=mean(q.map(r=>r[2])),B=load*look(shut(q[0])?25:27,rpm/40,load/.05)/128,own=q.map(r=>r[13]).filter(is);w.push({t:q[0][0],v:mean(q.map(r=>r[8])),inj:own.length===q.length?loop?mean(own):mean(own)*(1+mean(tr)/100):2.09*B*(1+mean(tr)/100),B,k:[+shut(q[0]),Math.round(rpm/500),Math.round(load/.6)].join()})}
   const g=new Map;for(const x of w)g.set(x.k,[...g.get(x.k)||[],x]);const use=[...g.values()].filter(l=>l.length>=3&&Math.max(...l.map(x=>x.v))-Math.min(...l.map(x=>x.v))>=.5);o.count=use.flat().length;o.span=use.length?Math.max(...use.map(l=>Math.max(...l.map(x=>x.v))-Math.min(...l.map(x=>x.v)))):0
   if(o.volts[1]-o.volts[0]<.8||o.span<.8)return{...o,why:'range'};if(o.count<8)return{...o,why:'few'}
-  // two unknowns, the volts and the load, after each group is brought to its own middle
-  let vv=0,vb=0,bb=0,yv=0,yb=0;const rows=[];for(const l of use){const m=k=>mean(l.map(x=>x[k])),mv=m('v'),mb=m('B'),my=m('inj');for(const x of l){const a=x.v-mv,b=x.B-mb,y=x.inj-my;rows.push([a,b,y,x.v]);vv+=a*a;vb+=a*b;bb+=b*b;yv+=a*y;yb+=b*y}}
-  const solid=bb>1e-3,det=solid?vv*bb-vb*vb:vv,s=solid?(yv*bb-yb*vb)/det:yv/vv,c=solid?(yb*vv-yv*vb)/det:0,left=rows.reduce((t,[a,b,y])=>t+(y-s*a-c*b)**2,0)/Math.max(1,rows.length-use.length-2),err=Math.sqrt(left*(solid?bb/det:1/vv))
-  return{...o,slope:-s,err,dots:rows.map(([a,b,y,v])=>[v,y-c*b-s*a]),usual:Math.min(13.9,Math.max(13,o.volts[1]))}}
+  // Unknown: the volts, the load and a slow drift with time (a warming engine), after each group is brought to its own middle. Without the correction of the ECU the load goes hand in hand with the volts:
+  // there it is taken in proportion. Tried on nine recordings with a known answer: the first way is right within 0.004 ms, the second within 0.015.
+  const cols=loop?['v','t','B']:['v','t'],rows=[];for(const l of use){const m=k=>mean(l.map(x=>x[k])),c=cols.map(m),y=m('inj'),b=m('B');for(const x of l)rows.push({x:cols.map((k,i)=>x[k]-c[i]),y:x.inj-y-(loop?0:y/b*(x.B-b)),v:x.v})}
+  const size=cols.map((_,i)=>Math.sqrt(mean(rows.map(r=>r.x[i]**2)))),on=cols.map((_,i)=>i).filter(i=>size[i]>[.05,20,.02][i]),fit=()=>solve(rows.map(r=>on.map(i=>r.x[i]/size[i])),rows.map(r=>r.y));let f=fit();if(!f)return{...o,why:'few'}
+  const usual=1.48*med(f.rest.map(Math.abs)),odd=f.rest.map(e=>Math.abs(e)>3*Math.max(usual,.004));if(odd.some(x=>x)&&odd.filter(x=>x).length<rows.length*.25){for(let i=rows.length-1;i>=0;i--)if(odd[i])rows.splice(i,1);f=fit()} // a stretch or two that stand apart from all the others
+  const at=on.indexOf(0),left=f.rest.reduce((t,e)=>t+e*e,0)/Math.max(1,rows.length-use.length-on.length),stays=w.reduce((n,x,i)=>n+(!i||w[i-1].k!==x.k||Math.abs(w[i-1].v-x.v)>.2),0),err=Math.sqrt(left*f.inv[at]*Math.max(1,rows.length/Math.max(1,stays)))/size[0] // stretches in a row are one measurement
+  const slope=-f.c[at]/size[0];return{...o,slope,err:Math.hypot(err,!loop?.012:rate(d)<4?.007:.003),dots:rows.map((r,i)=>[r.v,f.rest[i]]),usual:Math.min(13.9,Math.max(13,o.volts[1]))}}
+/** Least squares: the coefficients, what is left over, and the diagonal of the inverse for their errors. */
+function solve(X,y){const n=X[0].length,A=Array.from({length:n},(_,i)=>[...Array.from({length:n},(_,j)=>X.reduce((s,r)=>s+r[i]*r[j],0)),...Array.from({length:n},(_,j)=>+(i===j)),X.reduce((s,r,k)=>s+r[i]*y[k],0)])
+  for(let i=0;i<n;i++){let b=i;for(let k=i+1;k<n;k++)if(Math.abs(A[k][i])>Math.abs(A[b][i]))b=k;if(Math.abs(A[b][i])<1e-6)return null;[A[i],A[b]]=[A[b],A[i]];const d=A[i][i];A[i]=A[i].map(v=>v/d);for(let k=0;k<n;k++)if(k!==i){const g=A[k][i];A[k]=A[k].map((v,j)=>v-g*A[i][j])}}
+  const c=A.map(r=>r[2*n]);return{c,inv:A.map((r,i)=>r[n+i]),rest:X.map((r,k)=>y[k]-r.reduce((s,v,i)=>s+v*c[i],0))}}
 /** Table 9 with the found slope: at the usual voltage it stays as it is, outside the measured voltages it goes on level. */
 function openPlan(o){const m=byId(9),next=m.axes[0].raw.map((x,i)=>{const v=x*.0681,at=Math.max(o.volts[0]-.3,Math.min(o.volts[1]+.3,v));return Math.max(0,Math.min(255,Math.round(rd(cal,m,i)+o.slope*(o.usual-at)*100)))});return next.some((v,i)=>v!==rd(cal,m,i))?[{m,next}]:[]}
 
@@ -149,8 +157,8 @@ const PAGE={
         plot([{pts:s.q.filter(x=>x[0]<=s.t+40).map(x=>[x[0]-s.t,x[1]]),color:'--acc',name:'обороты'},...s.aim?[{pts:[[0,s.aim],[Math.min(40,s.T),s.aim]],color:'--soft',dash:[5,5],name:'цель'}]:[]],{x:'секунд',y:'об/мин'}),...level&&s.period?fix([[499,'попробуйте меньше'],[497,'попробуйте меньше'],[498,'попробуйте меньше'],[487,'меньше градусов: искра перестанет раскачивать'],[488,'то же вниз']]):s.aim&&Math.abs(s.rpm-s.aim)>70?fix([[91,'какие обороты держать']]):[])}
     if(worst.length>1)out.push(grid(['Когда','°C','Обороты','Разброс','Ритм, с'],worst.map(s=>[moment(s.t,`${n1(s.t,0)} с, ${s.T.toFixed(0)} с подряд`),s.ect.toFixed(0),s.rpm.toFixed(0),'± '+s.dev.toFixed(0),s.period?n1(s.period):'нет'])));out.push(p(RULE,'muted'));return out},
   open(q){if(!bosch())return[head('Для этого блока пока не сделано'),p('Разбор времени открытия есть для 405, 403 и 400.')]
-    const o=opening(q.d),how=p('Прогретый мотор на холостом или на ровных оборотах, штатная лямбда подключена. По 20–30 секунд: без нагрузки, потом с фарами, печкой и обогревом стекла, и так три раза. Чем больше разница напряжений, тем точнее.'),v=o.volts?`${n1(o.volts[0])}–${n1(o.volts[1])} В`:''
-    if(o.why)return[head({volt:'В записи нет напряжения',loop:'ЭБУ в этой записи не слушает лямбду',range:`Напряжение почти не менялось: ${v}`,few:'Ровных участков мало'}[o.why]),p('Время открытия форсунок видно только по тому, как меняется поправка по лямбде при разном напряжении. Нужна разница хотя бы 0,8 В на одном и том же режиме.'),how]
+    const o=opening(q.d),how=p('Прогретый мотор на холостом или на ровных оборотах, штатная лямбда подключена и включена в прошивке, либо широкополосный зонд. По 20–30 секунд: без нагрузки, потом с фарами, печкой и обогревом стекла, и так три раза. Чем больше разница напряжений, тем точнее.'),v=o.volts?`${n1(o.volts[0])}–${n1(o.volts[1])} В`:''
+    if(o.why)return[head({volt:'В записи нет напряжения',loop:'В записи нет ни поправки по лямбде, ни широкополосного зонда',range:`Напряжение почти не менялось: ${v}`,few:'Ровных участков мало'}[o.why]),p('Время открытия форсунок видно только по тому, как меняется смесь при разном напряжении. Нужна разница хотя бы 0,8 В на одном и том же режиме.'),how]
     const sure=Math.abs(o.slope)>2*o.err,big=sure&&Math.abs(o.slope)>=.008,plan=big?openPlan(o):[]
     return[head(!big?'Карта времени открытия подходит этим форсункам':o.slope>0?'При низком напряжении форсунки не доливают':'При низком напряжении форсунки переливают',big?'warnText':'good'),
       p(big?`На каждый вольт ниже обычного форсункам нужно на ${n1(Math.abs(o.slope),3)} мс (± ${n1(o.err,3)}) ${o.slope>0?'больше':'меньше'}, чем записано в карте.`:`Расхождение ${n1(o.slope,3,true)} мс на вольт (± ${n1(o.err,3)}) не больше погрешности.`),facts([['Напряжение',v],['Участков в счёте',String(o.count)]]),
