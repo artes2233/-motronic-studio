@@ -17,10 +17,10 @@ async function lists(){
   $('logA').replaceChildren(opt(LIVE,'сейчас, последние 70 секунд'),...all);$('logA').value=A.id;$('logB').replaceChildren(opt('','ничего'),...all.map(o=>o.cloneNode(true)));$('logB').value=B?.id||''
 }
 const reset=()=>{win=null;sel=null;cur=null;busy=''}
-$('logA').onchange=act(async()=>{logNew&&='keep';A=await load($('logA').value);reset();if(A.id===LIVE){B=null;$('logB').value=''}});$('logB').onchange=act(async()=>{B=await load($('logB').value);shift=0;if(B)align(true);busy=''})
+$('logA').onchange=act(async()=>{logNew&&='keep';A=await load($('logA').value);logPick=wasRec&&A.id!==LIVE;reset();if(A.id===LIVE){B=null;$('logB').value=''}});$('logB').onchange=act(async()=>{B=await load($('logB').value);shift=0;if(B)align(true);busy=''})
 $('logOpen').onclick=()=>$('logFile').click()
 $('logTune').onclick=act(async()=>{if(A.id===LIVE)throw Error('Сначала выберите запись в списке «Показать» или откройте файл.');if(A.id.startsWith('file:')){tuneFiles.set(A.name,A.text);tuneFrom='f:'+A.name}else tuneFrom=A.id;tuneRange=sel?[...sel]:[0,1e9];go('auto');await tuneLists();await tuneByLog()})
-async function openLog(f,first){if(!f)return;if(f.size>40<<20)throw Error('Файл слишком большой.');const x={id:'file:'+f.name,...parse(await f.text(),f.name)};files=files.filter(y=>y.id!==x.id);files.push(x);logNew&&='keep';if(first||A.id===LIVE){A=x;if(first){B=null;shift=0}reset()}else{B=x;shift=0;align(true)}await lists();if(x.block!==block.id)toast(`Журнал от другого блока: ${x.block}.`)}
+async function openLog(f,first){if(!f)return;if(f.size>40<<20)throw Error('Файл слишком большой.');const x={id:'file:'+f.name,...parse(await f.text(),f.name)};files=files.filter(y=>y.id!==x.id);files.push(x);logNew&&='keep';if(first||A.id===LIVE){A=x;logPick=wasRec;if(first){B=null;shift=0}reset()}else{B=x;shift=0;align(true)}await lists();if(x.block!==block.id)toast(`Журнал от другого блока: ${x.block}.`)}
 $('logFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';await openLog(f)})
 /** Put two runs together by the moment the pedal goes down. */
 function align(quiet){const t=d=>d.find((r,i)=>i>3&&r[5]>70&&d[i-1][5]<=70)?.[0],a=t(A.d),b=B&&t(B.d);if(a===undefined||b===undefined||b===null){if(!quiet)toast('В одном из журналов нет полного газа.');return}shift=a-b;busy=''}

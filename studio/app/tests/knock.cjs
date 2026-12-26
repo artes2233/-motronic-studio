@@ -7,7 +7,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),fs=require('fs'),
  const run=async()=>{await p.evaluate(()=>go('log'));await p.click('#rec');await p.waitForFunction(()=>state.recording);await p.evaluate(()=>api('control',{what:'drive',value:2}));await p.waitForFunction(()=>state.bench.drive);await p.waitForFunction(()=>!state.bench.drive,null,{timeout:120000});await p.click('#rec');await p.waitForFunction(()=>!state.recording&&logA.value.endsWith('.csv'),null,{timeout:20000});await p.waitForTimeout(500)
   return p.evaluate(async()=>{const r=await fetch('/api/logs/get?name='+encodeURIComponent(logA.value),{headers:{'X-Key':KEY}}),l=(await r.text()).trim().split('\n').slice(1).map(x=>x.split(',')),k=l[0].indexOf('Knock_deg'),c=l[0].indexOf('Knock_cyl'),t=l[0].indexOf('TPS_pct'),v=l[0].indexOf('VANOS'),d=l.slice(1).filter(x=>+x[t]>75&&+x[1]>1500);return{n:d.length,mean:d.reduce((s,x)=>s+ +x[k],0)/d.length,top:Math.max(...d.map(x=>+x[k])),cyl:[...new Set(d.map(x=>x[c]).filter(Boolean))],vanos:[...new Set(d.map(x=>x[v]))].sort()}})}
  try{
-  await p.goto(url);await p.waitForSelector('#grid td')
+  await p.goto(url);await p.waitForSelector('#grid td');await p.waitForFunction(()=>state.source)
   for(const id of only.length?only:['413','484','ms40_1']){
    if(await p.evaluate(()=>state.source!=='none')){await p.click('#stop');await p.waitForFunction(()=>state.source==='none')}
    await p.setInputFiles('#openFile',path.join(root,id+'.bin'));await p.waitForFunction(id=>document.body.dataset.block===id&&state.file.block.id===id,id)
@@ -24,7 +24,8 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),fs=require('fs'),
    // twice more, as the text says, and the ECU has much less to do
    const start=async()=>{await p.evaluate(()=>go('home'));await p.click('[data-src=bench]');await p.evaluate(()=>{document.getElementById('fwMode').value='0'});await p.click('#start');await p.waitForFunction(()=>state.frame?.rpm>600&&!state.frame.start,null,{timeout:60000})}
    let last=null;for(let i=0;i<3;i++){if(id.startsWith('ms40')){await p.click('#stop');await p.waitForFunction(()=>state.source==='none');await start()} // MS40 lets a remembered knock go by about a degree a second and only where it happened: a fresh memory instead
-    last=await run();await p.click('[data-lv=map]');await p.selectOption('#logWhat','5');await p.waitForTimeout(400);if(last.mean<hit.mean*.35)break;if(await p.locator('#knockGo').count())await p.click('#knockGo')}
+    last=await run();await p.click('[data-lv=map]');await p.selectOption('#logWhat','5');await p.waitForFunction(()=>/Предлагаю убрать|Отката в записи нет|слишком короткий|дальше программа не предлагает/.test(document.getElementById('knockTune').textContent),null,{timeout:15000});if(last.mean<hit.mean*.35)break
+    if(i<2&&await p.locator('#knockGo').count()){await p.click('#knockGo');await p.waitForFunction(()=>document.getElementById('knockTune').textContent.includes('уже поправлен'),null,{timeout:15000})}}
    assert(last.mean<hit.mean*.5,JSON.stringify([hit,last]))
    ok(`${id}: good fuel 0°, bad fuel up to ${hit.top}° (mean ${hit.mean.toFixed(1)}°, cylinders ${hit.cyl.join(' ')}, VANOS ${hit.vanos.join('/')||'-'}), after the correction ${last.mean.toFixed(1)}°; ${Object.entries(ch).map(([t,q])=>`${t.replace('Угол зажигания: ','')} ${q.n} cells to ${q.min}°`).join(', ')}`)
    // the live picture

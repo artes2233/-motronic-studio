@@ -15,7 +15,7 @@ const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
 const when=t=>{const d=new Date(t),n=new Date(),day=new Date(n.getFullYear(),n.getMonth(),n.getDate()),h=d.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});return d>=day?'сегодня, '+h:d>=day-864e5?'вчера, '+h:d.toLocaleDateString('ru',{day:'numeric',month:'short',...d.getFullYear()!==n.getFullYear()?{year:'numeric'}:{}})+', '+h}
 
 // ---- firmware model
-let wasRec=false,logNew=false,tape=[] // tape: the frames of the recording that is being made
+let wasRec=false,logNew=false,logPick=false,tape=[] // tape: the frames of the recording that is being made
 let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},studyTick=()=>{},trimTick=()=>{},whyTick=()=>{},stepsAt=()=>{},autoSide=()=>{},analyzeTick=()=>{},storyOf=()=>[],parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // filled in by the files after this one
 let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
@@ -381,7 +381,7 @@ function apply(s){
   if(s.recording&&!wasRec)tape=[];if(f&&fresh&&s.recording)tape.push(f)
   if(f&&fresh&&s.source!=='replay'){f.trim=s.car?.trim;roll.push(f);if(roll.length>900)roll.shift();if(map){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[];ride()}};why(s)
   $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on||s.source==='replay'
-  if(wasRec&&!s.recording)logNew=true;wasRec=s.recording
+  if(wasRec&&!s.recording)logNew=logPick?'keep':true;if(wasRec!==s.recording)logPick=false;wasRec=s.recording // logPick: another recording was chosen before the window heard of the end
   $('logInfo').textContent=s.recording?`Идёт запись, кадров: ${s.logCount}`+(s.marks?`, меток: ${s.marks}`:''):on?'Запись после остановки сама сохраняется в проекте.':''
   diagTick();homeTick(s)
 }
