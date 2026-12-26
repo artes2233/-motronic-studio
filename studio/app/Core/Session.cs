@@ -341,11 +341,11 @@ public sealed class Session : IDisposable
     private void Tune(Frame f)
     {
         if (_tune!.Feed(f, _fw.Cal()) is not { } p) return;
-        var e = new[] { Change(p.Addr, p.Next) };
-        try { Apply(e, () => _fw.Commit(e, _tune), "tune"); }
+        var e = new[] { Change(p.Addr, p.Next) }; var (cal, why) = (_fw.Cal(), _tune.Explain(p, _fw.Cal()));
+        try { Apply(e, () => _fw.Commit(e, _tune), "tune"); Noted(cal, why, 1, true); }
         catch (IOException x) { _tune.On = false; _tune.Status = "Запись не подтверждена, настройка остановлена: " + x.Message; }
     }
-    public object TuneState() { lock (_gate) return _tune == null ? new { on = false } : _tune.View(_fw.Cal(), _tuneLog); }
+    public object TuneState() { lock (_gate) return _tune == null ? new { on = false } : _tune.View(_fw.Cal(), _tuneLog, Checking()); }
     private LogTune.Result? _tuneLog;
     /// <summary>The same answers from a finished recording. Nothing is written: the result waits for "apply".</summary>
     public object TuneLog(string csv, string name, double from, double to, AutoTune.Options o)
@@ -366,11 +366,69 @@ public sealed class Session : IDisposable
             }
             double step = x.Rows.Count > 2 ? (x.Rows[^1].T - x.Rows[0].T) / (x.Rows.Count - 1) : .1; // few points a second: ask for more seconds in a cell
             var t = new AutoTune(_fw.Block, then, o with { Need = Math.Min(100, o.Need * Math.Clamp(step / .3, 1, 3)) });
-            _tuneLog = LogTune.Play(t, x, then, name, note, from, to); t.On = false; t.Status = "Запись разобрана"; t.Recorded(now); _tune = t; _seq++; return TuneState();
+            _tuneLog = LogTune.Play(t, x, then, name, note, from, to); t.On = false; t.Status = "Запись разобрана"; t.Recorded(now); _tune = t; _auto = null;
+            // the recording was made with the maps of a correction: it is the control drive for it
+            _check = _projects.Tunes().LastOrDefault(e => !e.Undone && x.Cal != "" && (x.Cal == LogTune.Hash(now) || then != now) && e.After == t.Key(then)); _checkLog = name;
+            _seq++; return TuneState();
+        }
+    }
+
+    // ---- what was corrected and why; the control drive
+    private TuneNotes.Entry? _auto, _check; private string _checkLog = "";
+    private string TuneSource => _tuneLog != null ? "log" : _ecu != null ? "virtual" : _car != null ? "car" : "";
+    private void Noted(byte[] before, (int Addr, List<TuneNotes.Item> Items) why, double part, bool auto)
+    {
+        var t = _tune!; string after = t.Key(_fw.Cal()); var l = _projects.Tunes(); int point = _projects.Cur!.Points[^1].N;
+        if (auto && _auto is { } a && l.Contains(a) && a.Goal == t.Opt.Goal && a.Point == point) TuneNotes.Merge(a, why.Items, after);
+        else
+        {
+            var e = new TuneNotes.Entry { N = l.Count == 0 ? 1 : l.Max(x => x.N) + 1, Time = DateTime.UtcNow, Point = point, Source = TuneSource, Log = _tuneLog?.Name ?? "", Sensor = t.Opt.Sensor, Goal = t.Opt.Goal, Part = part, Auto = auto, Before = t.Key(before), After = after, Addr = why.Addr, Items = why.Items };
+            l.Add(e); _auto = auto ? e : null; _check = auto || _tuneLog != null ? null : e; _checkLog = ""; // the engine runs on: what comes now is already the check
+        }
+        _projects.SaveTunes();
+    }
+    /// <summary>The state of the control drive. It is kept with the correction as soon as it says something.</summary>
+    private object? Checking()
+    {
+        if (_check == null || _tune == null) return null;
+        var c = TuneNotes.Compare(_check, _tune, TuneSource, _checkLog); var old = _check.Checked;
+        if (c.Verdict != "few" && (old == null || old.Done != c.Done || old.Verdict != c.Verdict || Math.Abs(old.Left - c.Left) > .3 || old.Source != c.Source || old.Log != c.Log)) { _check.Checked = c; _projects.SaveTunes(); }
+        return new { _check.N, _check.Time, _check.Goal, c.Of, c.Done, c.Was, c.Expected, c.Left, c.Verdict, places = c.Places };
+    }
+    public object TuneNotesView() { lock (_gate) return _fw.Block.Full ? TuneNotes.View(_projects.Tunes(), AutoTune.Key(_fw.Block, _fw.Cal())) : Array.Empty<object>(); }
+    private TuneNotes.Entry Note(int n) => _projects.Tunes().FirstOrDefault(e => e.N == n) ?? throw new InvalidOperationException("Такой поправки в проекте нет.");
+    public object TuneNote(int n) { lock (_gate) return Note(n); }
+    /// <summary>A drive in which nothing is written: the same places are measured again.</summary>
+    public object TuneCheck(int n, AutoTune.Options o)
+    {
+        lock (_gate)
+        {
+            Ecu(); NeedFull("Автонастройка"); var e = Note(n);
+            if (e.Undone || e.After != AutoTune.Key(_fw.Block, _fw.Cal())) throw new InvalidOperationException("После этой поправки карты топлива уже менялись, проверять нечего. Проверить можно последнюю.");
+            _tuneLog = null; _auto = null; var old = _tune; _tune = new AutoTune(_fw.Block, _fw.Cal(), o with { Auto = false, Goal = e.Goal }); if (old != null) _tune.BackTo(old, _fw.Cal());
+            _check = e; _checkLog = ""; _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState();
+        }
+    }
+    /// <summary>The history of one cell of any map.</summary>
+    public object CellStory(int addr, int len)
+    {
+        lock (_gate)
+        {
+            if (len is not (1 or 2) || addr < _fw.Block.Start || addr + len > _fw.Block.End) throw new InvalidOperationException("Такой ячейки нет.");
+            if (!_fw.Block.Full) return _projects.Cell(addr - _fw.Block.Start, len, _ => null);
+            int first = AutoTune.First(_fw.Block), maf = _fw.Block.Maps.First(m => m.Id == 100).Addr;
+            return _projects.Cell(addr - _fw.Block.Start, len, e =>
+            {
+                int i = e.Goal == "tables" ? addr - first : e.Goal == "maf" && addr >= maf && addr < maf + 512 ? (addr - maf + 16) / 32 : e.Goal == "injectors" && addr == e.Addr ? -1 : -2;
+                if (i == -2) return null; bool tables = e.Goal == "tables";
+                if (i == -1) return (null, null, e.Items.Count == 0 ? null : e.Items[0] with { Err = Math.Round(e.Items.Average(x => x.Err), 1), Sure = (int)e.Items.Average(x => x.Sure) }, null);
+                var x = tables ? e.Items.FirstOrDefault(y => y.I == i && y.Old != y.Now) : e.Items.MinBy(y => Math.Abs(y.I - i)); if (x == null) return null;
+                return (tables ? x.Old : null, tables ? x.Now : null, x, e.Checked?.Places.FirstOrDefault(y => y.I == x.I));
+            });
         }
     }
     private void NeedFull(string what) { if (!_fw.Block.Full) throw new InvalidOperationException($"{what} для {_fw.Block.Title} ещё не сделана."); }
-    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); NeedFull("Автонастройка"); _tuneLog = null; _tune = new AutoTune(_fw.Block, _fw.Cal(), o); _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState(); } }
+    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); NeedFull("Автонастройка"); _tuneLog = null; _auto = null; _check = null; _tune = new AutoTune(_fw.Block, _fw.Cal(), o); _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState(); } }
     public object TuneStop() { lock (_gate) { if (_tune != null) { _tune.On = false; _tune.Status = "Остановлено"; } _seq++; return TuneState(); } }
     public object TuneGoal(string goal) { lock (_gate) { Tuned().SetGoal(goal); _seq++; return TuneState(); } }
     private AutoTune Tuned() => _tune ?? throw new InvalidOperationException("Сначала запустите автонастройку.");
@@ -380,8 +438,8 @@ public sealed class Session : IDisposable
         lock (_gate)
         {
             var p = Tuned().Proposal(_fw.Cal(), false, part is > 0 and <= 1 ? part : 1) ?? throw new InvalidOperationException("Пока нечего применять.");
-            var e = new[] { Change(p.Addr, p.Next) };
-            Apply(e, () => _fw.Commit(e), "tune");
+            var e = new[] { Change(p.Addr, p.Next) }; var (cal, why) = (_fw.Cal(), _tune!.Explain(p, _fw.Cal()));
+            Apply(e, () => _fw.Commit(e), "tune"); Noted(cal, why, part is > 0 and <= 1 ? part : 1, false);
             return Cal();
         }
     }
@@ -423,6 +481,8 @@ public sealed class Session : IDisposable
             try { foreach (var e in edits) { _ecu.Write(e.Addr, e.Before, e.After); done++; } }
             catch { while (done-- > 0) _ecu.Write(edits[done].Addr, edits[done].After, edits[done].Before); throw; }
         commit(); _projects.Touch(_fw, kind); _seq++;
+        if (_fw.Block.Full && _projects.Tunes() is { Count: > 0 } l && TuneNotes.Follow(l, AutoTune.Key(_fw.Block, _fw.Cal()))) _projects.SaveTunes();
+        if (_check != null && (_check.Undone || _tuneLog == null && _check.After != AutoTune.Key(_fw.Block, _fw.Cal()))) _check = null;
     }
 
     public object Write(int addr, byte[] expected, byte[] next)
@@ -438,7 +498,7 @@ public sealed class Session : IDisposable
         {
             if (_ecu != null) throw new InvalidOperationException("Сначала остановите ЭБУ, затем откройте файл.");
             if (_car != null && Block.Detect(file).Block != _fw.Block) throw new InvalidOperationException("Это прошивка другого блока. Сначала отключитесь от машины.");
-            _fw.Load(file, name); _projects.Opened(_fw); _tune = null; _tuneLog = null; _seq++;
+            _fw.Load(file, name); _projects.Opened(_fw); _tune = null; _tuneLog = null; _auto = _check = null; _seq++;
             return Cal();
         }
     }
@@ -461,10 +521,10 @@ public sealed class Session : IDisposable
     public object PointAdd(string text) { lock (_gate) { _projects.Mark(_fw, "note", ""); _projects.Note(_projects.Cur!.Points[^1].N, text); _seq++; return History(); } }
     public object PointNote(int n, string text) { lock (_gate) { _projects.Note(n, text); return History(); } }
     public object ProjectRename(string name) { lock (_gate) { _projects.Rename(_fw, name); _seq++; return Cal(); } }
-    public object ProjectOpen(string id) { lock (_gate) { Free("откройте проект"); _projects.Open(id, _fw); _tune = null; _tuneLog = null; _seq++; return Cal(); } }
-    public object ProjectNew() { lock (_gate) { Free("начните новый проект"); _fw.Load(Firmware.Stock, "Сток 7951"); _projects.Forget(); _tune = null; _tuneLog = null; _seq++; return Cal(); } }
+    public object ProjectOpen(string id) { lock (_gate) { Free("откройте проект"); _projects.Open(id, _fw); _tune = null; _tuneLog = null; _auto = _check = null; _seq++; return Cal(); } }
+    public object ProjectNew() { lock (_gate) { Free("начните новый проект"); _fw.Load(Firmware.Stock, "Сток 7951"); _projects.Forget(); _tune = null; _tuneLog = null; _auto = _check = null; _seq++; return Cal(); } }
     public object ProjectRemove(string id) { lock (_gate) { _projects.Remove(id); return _projects.View(); } }
-    public object ProjectImport(byte[] file) { lock (_gate) { Free("откройте проект"); _projects.Unpack(file, _fw); _tune = null; _tuneLog = null; _seq++; return Cal(); } }
+    public object ProjectImport(byte[] file) { lock (_gate) { Free("откройте проект"); _projects.Unpack(file, _fw); _tune = null; _tuneLog = null; _auto = _check = null; _seq++; return Cal(); } }
     public (byte[] Data, string Name) ProjectPack() { lock (_gate) return _projects.Pack(_fw); }
     /// <summary>The calibration of a point back into the project, and into the running bench. One step for undo.</summary>
     public object Restore(int n)

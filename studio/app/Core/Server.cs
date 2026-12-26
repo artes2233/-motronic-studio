@@ -46,6 +46,7 @@ public sealed class Server : IAsyncDisposable
             return Results.Content(Encoding.UTF8.GetString(Res.Bytes("ui/index.html")).Replace("%KEY%", _key), "text/html; charset=utf-8");
         });
         _app.MapGet("/app.js", () => Results.Bytes(Res.Bytes("ui/app.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/notes.js", () => Results.Bytes(Res.Bytes("ui/notes.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/sound.js", () => Results.Bytes(Res.Bytes("ui/sound.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/activity.js", () => Results.Bytes(Res.Bytes("ui/activity.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/diag.js", () => Results.Bytes(Res.Bytes("ui/diag.js"), "text/javascript; charset=utf-8"));
@@ -85,6 +86,10 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/api/tune", () => Ok(_session.TuneState()));
         _app.MapPost("/api/tune/start", (AutoTune.Options x) => Ok(_session.TuneStart(x)));
         _app.MapPost("/api/tune/log", (LogBody x) => Ok(_session.TuneLog(x.Csv, x.Name, x.From, x.To, x.Options)));
+        _app.MapGet("/api/tune/notes", () => Ok(_session.TuneNotesView()));
+        _app.MapGet("/api/tune/note", (int n) => Ok(_session.TuneNote(n)));
+        _app.MapPost("/api/tune/check", (int n, AutoTune.Options x) => Ok(_session.TuneCheck(n, x)));
+        _app.MapGet("/api/cell", (int addr, int len) => Ok(_session.CellStory(addr, len)));
         _app.MapPost("/api/tune/stop", () => Ok(_session.TuneStop()));
         _app.MapPost("/api/tune/apply", (double? part) => Ok(_session.TuneApply(part ?? 1)));
         _app.MapPost("/api/tune/lock", (int[] cells) => Ok(_session.TuneLock(cells)));

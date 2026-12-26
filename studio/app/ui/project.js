@@ -1,7 +1,6 @@
 'use strict';(()=>{
 // Projects and history. Everything is saved by the program itself; here it is shown, named and taken back.
 const KIND={open:'Открыт файл',edit:'Правки',tune:'Автонастройка',chip:'Файл для чипа',note:'Точка',restore:'Возврат'}
-const when=t=>{const d=new Date(t),n=new Date(),day=new Date(n.getFullYear(),n.getMonth(),n.getDate()),h=d.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});return d>=day?'сегодня, '+h:d>=day-864e5?'вчера, '+h:d.toLocaleDateString('ru',{day:'numeric',month:'short',...d.getFullYear()!==n.getFullYear()?{year:'numeric'}:{}})+', '+h}
 /** Names of the maps that the changed bytes belong to. */
 function names(runs){
   const o=[];let rest=0;for(const[a,n]of runs)for(let i=a;i<a+n;){const m=maps.find(m=>{const l=cells(m)*step(m);return i>=m.addr&&i<m.addr+l});if(m){if(!o.includes(m))o.push(m);i=m.addr+cells(m)*step(m);continue}

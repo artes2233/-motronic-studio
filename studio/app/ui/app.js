@@ -12,10 +12,11 @@ async function api(path,body,raw){
 let toastTimer
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),4200)}
 const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
+const when=t=>{const d=new Date(t),n=new Date(),day=new Date(n.getFullYear(),n.getMonth(),n.getDate()),h=d.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});return d>=day?'сегодня, '+h:d>=day-864e5?'вчера, '+h:d.toLocaleDateString('ru',{day:'numeric',month:'short',...d.getFullYear()!==n.getFullYear()?{year:'numeric'}:{}})+', '+h}
 
 // ---- firmware model
 let wasRec=false,logNew=false,tape=[] // tape: the frames of the recording that is being made
-let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},studyTick=()=>{},trimTick=()=>{},whyTick=()=>{},stepsAt=()=>{},parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // filled in by the files after this one
+let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},studyTick=()=>{},trimTick=()=>{},whyTick=()=>{},stepsAt=()=>{},autoSide=()=>{},storyOf=()=>[],parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // filled in by the files after this one
 let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
@@ -162,7 +163,7 @@ function info(){
   const q=range(),n=(q.b-q.a+1)*(q.d-q.c+1),i=V.idx(sel.r1,sel.c1),v=rd(cal,map,i),o=rd(orig,map,i),s=scaleOf(map,i)
   const where=[V.row&&`${ax(V.row).t}: ${ax(V.row).f(V.rowRaw(sel.r1))}`,ax(V.col).t&&`${ax(V.col).t}: ${ax(V.col).f(V.col.raw[sel.c1])}`].filter(Boolean)
   $('cellInfo').replaceChildren(el('div',{className:'row'},el('h2',{textContent:n>1?`Выделено ячеек: ${n}`:'Ячейка'}),el('b',{textContent:`${show(map,v,i)} ${s.dec||s.unit!=='число ЭБУ'?s.unit:''}`})),
-    el('div',{className:'muted'},...pane?[map.title,el('br')]:[],...where.flatMap(w=>[w,el('br')]),v!==o?`Было в файле: ${show(map,o,i)}`:'Как в файле',...level==='novice'?[]:[el('br'),`Адрес ${(map.addr+block.base+i*step(map)).toString(16).toUpperCase()}, в файле хранится ${v}`]),...guardCell(map,i)?[el('p',{className:'warnText',textContent:guardCell(map,i)})]:[])
+    el('div',{className:'muted'},...pane?[map.title,el('br')]:[],...where.flatMap(w=>[w,el('br')]),v!==o?`Было в файле: ${show(map,o,i)}`:'Как в файле',...level==='novice'?[]:[el('br'),`Адрес ${(map.addr+block.base+i*step(map)).toString(16).toUpperCase()}, в файле хранится ${v}`]),...guardCell(map,i)?[el('p',{className:'warnText',textContent:guardCell(map,i)})]:[],...storyOf(map,i))
 }
 
 // ---- edit
@@ -432,7 +433,7 @@ function hardware(b){
 }
 
 // ---- AutoTune
-let tab=27,tuneState={on:false}
+let tab=27,tuneState={on:false},autoPick=-1 // autoPick: the chosen cell, counted from the first fuel table
 // Tuning from a finished recording: '' live engine, '?' nothing chosen yet, otherwise a saved recording or an opened file.
 let tuneFrom='',tuneFiles=new Map,tuneRange=[0,1e9]
 async function tuneLists(){
@@ -457,14 +458,12 @@ $('aGo').onclick=act(async()=>{
   else if(tuneFrom)return tuneByLog()
   else await api('tune/start',tuneOptions())
   await auto()})
-function tuneOptions(){const o={auto:autoOn()&&!tuneFrom,sensor:radio('sensor'),goal:radio('goal'),pull:$('aPull').checked,lock:[...locks()]};for(const[k,id,n]of[['idle','aIdle','Цель на холостом ходу'],['part','aPart','Цель на обычной езде'],['wot','aWot','Цель на полном газе'],['step','aStep','Шаг'],['limit','aLimit','Предел'],['lag','aLag','Задержка лямбды'],['need','aNeed','Замеров на ячейку'],['minRpm','aMin','Обороты от'],['maxRpm','aMax','Обороты до']]){o[k]=num($(id).value);if(!Number.isFinite(o[k])||!$(id).value.trim())throw Error(n+': введите число.')}return o}
-$('aApply').onclick=act(async()=>{takeCal(await api('tune/apply',{}));toast('Записано. Проедьте ещё раз, чтобы проверить. Отмена: «Вернуть как было».');await auto()})
+function tuneOptions(){const o={auto:autoOn()&&!tuneFrom,sensor:radio('sensor'),goal:radio('goal'),pull:$('aPull').checked,lock:[...locks()]};for(const[k,id,n]of[['idle','aIdle','Цель на холостом ходу'],['part','aPart','Цель на обычной езде'],['wot','aWot','Цель на полном газе'],['step','aStep','Шаг'],['limit','aLimit','Предел'],['lag','aLag','Задержка лямбды'],['need','aNeed','Замеров на ячейку'],['sure','aSure','Достоверность'],['minRpm','aMin','Обороты от'],['maxRpm','aMax','Обороты до']]){o[k]=num($(id).value);if(!Number.isFinite(o[k])||!$(id).value.trim())throw Error(n+': введите число.')}return o}
+$('aApply').onclick=act(async()=>{takeCal(await api('tune/apply',{}));toast(tuneFrom?'Записано в проект. Поездка с новой прошивкой проверит поправку.':'Записано. Проедьте ещё раз: программа сама сверит, что вышло. Отмена: «Вернуть как было».');await auto()})
 $('aHalf').onclick=act(async()=>{takeCal(await api('tune/apply?part=0.5',{}));toast('Записана половина поправки. Проедьте ещё раз.');await auto()})
 $('aPulls').onclick=act(async()=>apply(await api('control',{what:'drive',value:state.bench?.drive?0:2})))
 // Locked cells: kept per ECU in the browser, sent with the start and on every change.
 const locks=()=>{try{return new Set(JSON.parse(store.get('lock-'+block.id,'[]')))}catch{return new Set}},lockBase=()=>Math.min(...maps.filter(m=>m.id>=25&&m.id<=27).map(m=>m.addr))
-// The grid is redrawn all the time, so a click would lose its cell between down and up.
-$('aGrid').onpointerdown=act(async e=>{const td=e.button===0&&e.target.closest('td');if(!td)return;const l=locks(),i=+td.dataset.i;l.has(i)?l.delete(i):l.add(i);store.set('lock-'+block.id,JSON.stringify([...l]));if(tuneState.on||tuneState.log)await api('tune/lock',[...l]);await auto()})
 $('aRevert').onclick=act(async()=>{$('aLogInfo').dataset.k='';takeCal(await api('tune/revert',{}));await auto()})
 $('aCause').querySelector('button').onclick=act(async()=>{const g=$('aCause').dataset.goal;await api('tune/goal?goal='+g,{});setRadio('goal',g);await auto()})
 const HELP={
@@ -482,10 +481,10 @@ async function auto(){
   if(t.changed!==undefined&&t.options.auto&&t.on&&frames++%6===0)takeCal(await api('cal'))
   $('aGo').textContent=lock?'Остановить':tuneFrom?'Разобрать запись':'Начать';$('aGo').disabled=!lock&&(tuneFrom?tuneFrom==='?':!(state.frame?.rpm>300));$('autoMode').hidden=!!tuneFrom;$('autoFrom').disabled=lock;if($('aLog').options.length<2)tuneLists()
   $('aLogInfo').hidden=!done;if(done)logSummary(t)
-$('aGo').classList.toggle('primary',!lock)
+  $('aGo').classList.toggle('primary',!lock);$('auto').classList.toggle('run',lock)
   for(const i of document.querySelectorAll('#auto fieldset'))i.disabled=lock&&i.id!=='autoGoal'
   $('autoTarget').hidden=narrow||goal!=='tables';$('autoLimits').hidden=goal==='injectors'
-  $('aHelp').textContent=HELP[goal]+(narrow?' Штатная лямбда видит только 14,7, поэтому полный газ и холодный мотор так не настроить. На машине на это время заглушите шланг вентиляции бака: пары бензина исказят результат.':'')
+  const n0=x=>String(x).replace('.',',');$('aHelp').textContent=lock?[narrow?'Штатная лямбда':'Широкополосный зонд',t.options.auto?'программа правит сама':'применяете вы',...narrow||goal!=='tables'?[]:[`нужная смесь: холостой ход ${n0(t.options.idle)}, езда ${n0(t.options.part)}, полный газ ${n0(t.options.wot)}`],`достоверность от ${n0(t.options.sure)} %`].join(', ')+'.':HELP[goal]+(narrow?' Штатная лямбда видит только 14,7, поэтому полный газ и холодный мотор так не настроить. На машине на это время заглушите шланг вентиляции бака: пары бензина исказят результат.':'')
   $('aApply').hidden=lock?t.options.auto:tuneFrom?!done:autoOn();$('aApply').disabled=!t.ready;$('aApply').textContent=goal==='tables'&&t.ready?`Применить (ячеек: ${t.ready})`:'Применить'
   $('aRevert').disabled=!t.changed;$('aHalf').hidden=$('aApply').hidden;$('aHalf').disabled=!t.ready;$('aPulls').hidden=state.source!=='virtual'||narrow||!lock;$('aPulls').textContent=state.bench?.drive?'Остановить':'Сделать разгоны';$('aMore').hidden=lock
   $('aStatus').textContent=tuneFrom?done?'':tuneFrom==='?'?'Выберите запись в списке слева.':'':t.status??(state.source==='none'?'Запустите двигатель на стенде, кнопка вверху.':'Нажмите «Начать» и поездите на разных оборотах и нагрузке.');$('aStatus').style.color=t.collecting&&t.on?'var(--ok)':''
@@ -495,23 +494,24 @@ $('aGo').classList.toggle('primary',!lock)
   if(t.cause)$('aCause').firstChild.textContent={none:'Смесь правильная во всём проверенном диапазоне, править нечего.',injectors:`Ошибка везде одинаковая, ${pc0}% топлива. Так бывает с другими форсунками: лучше поправить одно число, чем все карты.`,maf:'Ошибка зависит от расхода воздуха. Похоже на ДМРВ с другой кривой: лучше поправить её, чем карты.',tables:'Ошибка разная при одном и том же расходе воздуха. ДМРВ и форсунки тут ни при чём, правьте карты.'}[t.cause]
   $('aCause').querySelector('button').hidden=!other;$('aCause').querySelector('button').textContent=other?'Поправить '+GOAL[t.cause]:''
   for(const[id,g]of[['aTables','tables'],['aMaf','maf'],['aInj','injectors']])$(id).hidden=g!==goal
-  if(goal==='maf')return curve(t.maf)
-  if(goal==='injectors'){const f=t.fuel;$('aInjBox').replaceChildren(...!f?[el('p',{className:'muted',textContent:'После пуска здесь появится найденный множитель.'})]:[el('table',{id:'aInjTable'},...[['Множитель топлива в начале',f.was.toFixed(3)],['Сейчас',f.now.toFixed(3)],['Нужно',f.next?f.next.toFixed(3):o?'уже верно':'мало данных'],['Проверено участков по расходу',o?o.points:0],['Разброс между участками',o?'±'+(o.spread*100).toFixed(1)+'%':'—']].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b})))),...o&&o.spread>.035?[el('p',{className:'warnText',textContent:'Участки просят разного. Одним числом это не исправить, смотрите подсказку выше.'})]:[],...(f.next||f.now)>1.4?[el('p',{className:'warnText',textContent:'Выше 1,4 с подключённым лямбда-зондом ЭБУ на стенде записал ошибку зонда.'})]:[],el('p',{className:'muted',textContent:'Время открытия новых форсунок этот режим не находит. Его берут из их паспорта: карта «Время открытия форсунок».'})]);return}
+  await autoSide(t)
+  if(goal==='maf')return curve(t.maf,t.options?.sure??50)
+  if(goal==='injectors'){const f=t.fuel;$('aInjBox').replaceChildren(...!f?[el('p',{className:'muted',textContent:'После пуска здесь появится найденный множитель.'})]:[el('table',{id:'aInjTable'},...[['Множитель топлива в начале',f.was.toFixed(3)],['Сейчас',f.now.toFixed(3)],['Нужно',f.next?f.next.toFixed(3):o?'уже верно':'мало данных'],['Проверено участков по расходу',o?o.points:0],['Разброс между участками',o?'±'+(o.spread*100).toFixed(1).replace('.',',')+'%':'—'],['Достоверность',o?o.sure+'%':'—']].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b})))),...o&&o.spread>.035?[el('p',{className:'warnText',textContent:'Участки просят разного. Одним числом это не исправить, смотрите подсказку выше.'})]:[],...(f.next||f.now)>1.4?[el('p',{className:'warnText',textContent:'Выше 1,4 с подключённым лямбда-зондом ЭБУ на стенде записал ошибку зонда.'})]:[],el('p',{className:'muted',textContent:'Время открытия новых форсунок этот режим не находит. Его берут из их паспорта: карта «Время открытия форсунок».'})]);return}
   document.querySelectorAll('.autoTabs [data-t]').forEach(b=>{const q=t.tables?.find(x=>x.id==b.dataset.t);b.setAttribute('aria-selected',+b.dataset.t===tab);b.textContent={25:'Холостой ход',27:'Обычная езда',26:'Полный газ'}[b.dataset.t]+(q?` (${q.data.filter(x=>x>=1).length} из ${q.data.length})`:'')})
-  $('aLegend').textContent=`${ax(v.col).t} →${v.row?', '+(v.up?'↑ ':'↓ ')+ax(v.row).t.toLowerCase():''}. Проценты: сколько топлива добавить или убрать`
+  $('aLegend').textContent=`${ax(v.col).t} →${v.row?', '+(v.up?'↑ ':'↓ ')+ax(v.row).t.toLowerCase():''}. Процент: сколько топлива добавить. Полоска: достоверность, «?» ниже порога`
   const cur=using(m),pc=cur?pos(v.col):null,pr=cur?(v.row?pos(v.row):0):null,nr=pr===null?-1:Math.round(v.up?v.R-1-pr:pr),nc=pc===null?-1:Math.round(pc)
-  const L=locks(),off=m.addr-lockBase();$('aLegend').textContent+='. Щелчок по ячейке ставит замок'
+  const L=locks(),off=m.addr-lockBase()
   const head=el('tr',{},el('th')),body=el('tbody');for(let c=0;c<v.C;c++)head.append(el('th',{textContent:ax(v.col).f(v.col.raw[c])}))
   for(let r=0;r<v.R;r++){const tr=el('tr',{},el('th',{textContent:v.row?ax(v.row).f(v.rowRaw(r)):''}))
-    for(let c=0;c<v.C;c++){const i=v.idx(r,c),x=T?.error[i],q=T?.data[i]||0,val=rd(cal,m,i),td=el('td');td.dataset.i=off+i;if(L.has(off+i)){td.classList.add('locked');td.title='Замок: автонастройка не тронет эту ячейку'}td.append(show(m,val,i))
-      if(T){const done=T.was[i]!==val,p=q>=1?(t.options.auto?null:x):null;if(q>=1){td.classList.add('has');td.style.background=tint(x,1)}else if(q>0)td.style.background=`linear-gradient(to right,var(--btnH) ${q*100}%,transparent 0)`
-        const tot=(val/T.was[i]-1)*100;td.append(el('small',{textContent:p!==null&&p!==undefined&&Math.abs(p)>=1.2?sg(p)+'%':done?'было '+show(m,T.was[i]):q>=1?'верно':''}));td.title=done?`Было ${show(m,T.was[i])}, изменено на ${sg(tot)}%`:''}
+    for(let c=0;c<v.C;c++){const i=v.idx(r,c),x=T?.error[i],q=T?.data[i]||0,val=rd(cal,m,i),td=el('td');td.dataset.i=off+i;if(off+i===autoPick)td.classList.add('sel');if(L.has(off+i)){td.classList.add('locked');td.title='Замок: автонастройка не тронет эту ячейку'}td.append(show(m,val,i))
+      if(T){const done=T.was[i]!==val,p=q>=1?(t.options.auto?null:x):null;if(q>=1){td.classList.add('has');td.style.background=tint(x,1);td.style.setProperty('--q',T.sure[i]+'%');if(T.sure[i]<t.options.sure)td.classList.add('unsure')}else if(q>0)td.style.background=`linear-gradient(to right,var(--btnH) ${q*100}%,transparent 0)`
+        const tot=(val/T.was[i]-1)*100;td.append(el('small',{textContent:p!==null&&p!==undefined&&Math.abs(p)>=1.2?sg(p)+'%'+(T.sure[i]<t.options.sure?'?':''):done?'было '+show(m,T.was[i]):q>=1?'верно':''}));td.title=done?`Было ${show(m,T.was[i])}, изменено на ${sg(tot)}%`:''}
       if(r===nr&&c===nc)td.classList.add('now');tr.append(td)}
     body.append(tr)}
   $('aGrid').replaceChildren(el('thead',{},head),body);$('aGrid').style.maxWidth=v.C<8?v.C*110+64+'px':''
 }
 /** MAF curve: start, now, proposed, and above it the measured error at every visited air flow. */
-function curve(d){
+function curve(d,need=0){
   const cv=$('aCurve'),box=cv.parentElement,w=box.clientWidth,h=Math.max(260,box.clientHeight),g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n)
   g.font='13px '+face();const m=maps.find(x=>x.id===100),D=d||{was:[...Array(256).keys()].map(i=>rd(cal,m,i)),now:[],next:null,error:[],data:[]},L=54,B=26,T=74,X=i=>L+i/255*(w-L-10),kg=x=>x/4,top=Math.max(...D.was,...D.next||[])*1.02,Y=v=>h-B-v/top*(h-B-T)
   g.strokeStyle=C('--line');g.fillStyle=C('--soft');g.lineWidth=1;g.textAlign='right';for(let k=0;k<=kg(top);k+=200){g.beginPath();g.moveTo(L,Y(k*4));g.lineTo(w-10,Y(k*4));g.stroke();g.fillText(k,L-6,Y(k*4)+4)}
@@ -519,7 +519,7 @@ function curve(d){
   g.textAlign='left';g.fillText('Воздух, кг/ч',L,T-6);g.fillText('Ошибка топлива по расходу',L,14)
   const line=(a,c,wd,dash=[])=>{if(!a?.length)return;g.strokeStyle=c;g.lineWidth=wd;g.setLineDash(dash);g.beginPath();a.forEach((v,i)=>g[i?'lineTo':'moveTo'](X(i),Y(v)));g.stroke();g.setLineDash([])}
   line(D.was,C('--soft'),1.5,[4,4]);line(D.now,C('--ink'),2);line(D.next,C('--ok'),2.5)
-  const y0=38,bw=(w-L-10)/16*.8;D.error.forEach((e,i)=>{const q=D.data[i];if(!q)return;const x=Math.max(L,Math.min(w-10-bw,X(Math.min(255,i*16))-bw/2));g.globalAlpha=q>=1?1:.35;g.fillStyle=q>=1?tint(e,1):C('--btnH');g.fillRect(x,y0-14,bw,20);g.globalAlpha=1;g.fillStyle=C('--ink');g.textAlign='center';if(q>=1)g.fillText((Math.round(e)?(e>0?'+':'−'):'')+Math.abs(e).toFixed(0)+'%',x+bw/2,y0+1)})
+  const y0=38,bw=(w-L-10)/16*.8;D.error.forEach((e,i)=>{const q=D.data[i];if(!q)return;const x=Math.max(L,Math.min(w-10-bw,X(Math.min(255,i*16))-bw/2));g.globalAlpha=q>=1&&(d.sure?.[i]??100)>=need?1:.35;g.fillStyle=q>=1?tint(e,1):C('--btnH');g.fillRect(x,y0-14,bw,20);g.globalAlpha=1;g.fillStyle=C('--ink');g.textAlign='center';if(q>=1)g.fillText((Math.round(e)?(e>0?'+':'−'):'')+Math.abs(e).toFixed(0)+'%',x+bw/2,y0+1)})
   g.textAlign='right';let x=w-12;for(const[n,c]of[...D.next?[['предлагаю','--ok']]:[],['сейчас','--ink'],['в начале','--soft']]){g.fillStyle=C(c);g.fillText(n,x,h-B-10);x-=g.measureText(n).width+16}
 }
 // Correct cells are green; the further from the target, the stronger the colour: blue takes fuel away, red adds.

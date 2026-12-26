@@ -120,6 +120,41 @@ public sealed class Projects : IDisposable
         if (kind == "chip" && last.Kind == kind && last.Note == note && last.Sha == Hash(cal)) return;
         Put(cal, kind, note);
     }
+    // ---- what the tuning did, see TuneNotes
+    private const int MaxTunes = 200;
+    private (string Id, List<TuneNotes.Entry> List) _tunes = ("", new());
+    public List<TuneNotes.Entry> Tunes()
+    {
+        if (Cur == null) return new(); if (_tunes.Id == Cur.Id) return _tunes.List;
+        List<TuneNotes.Entry> l; try { l = Read(TuneFile) is { } d ? Sane(JsonSerializer.Deserialize<List<TuneNotes.Entry>>(d, Json)) : new(); } catch (JsonException) { l = new(); }
+        _tunes = (Cur.Id, l); return l;
+    }
+    private string TuneFile => Path.Combine(Dir(Cur!.Id), "tune.json");
+    private static List<TuneNotes.Entry> Sane(List<TuneNotes.Entry>? l) => (l ?? new()).Where(e => e is { Items: not null, Goal: "tables" or "maf" or "injectors" } && e.Items.All(x => x != null)).Take(MaxTunes).ToList();
+    public void SaveTunes() { var l = Tunes(); if (l.Count > MaxTunes) l.RemoveRange(0, l.Count - MaxTunes); Later(TuneFile, JsonSerializer.SerializeToUtf8Bytes(l, Plain)); }
+    private static readonly JsonSerializerOptions Plain = new(JsonSerializerDefaults.Web) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>Everything that ever happened to one cell, newest first: by hand, by the tuning (with the reason), by a jump in the history.</summary>
+    public List<object> Cell(int offset, int len, Func<TuneNotes.Entry, (double? From, double? To, TuneNotes.Item? Why, TuneNotes.Seen? After)?> of)
+    {
+        var o = new List<object>(); if (Cur == null) return o; byte[]? before = null; int V(byte[] d) => len == 2 ? d[offset] | d[offset + 1] << 8 : d[offset];
+        foreach (var p in Cur.Points)
+        {
+            if (Whole(Cur, p) is not { } d || offset + len > d.Length) continue;
+            if (before != null && V(before) != V(d))
+            {
+                var why = p.Kind == "tune" ? Tunes().Where(e => e.Point == p.N && !e.Undone).Select(e => (E: e, W: of(e))).Where(x => x.W != null).ToList() : new();
+                if (why.Count == 0) o.Add(new { p.Time, p.Kind, p.Note, from = V(before), to = V(d) });
+                for (int i = 0; i < why.Count; i++)
+                {
+                    var (e, w) = why[i]; var (from, to, x, c) = w!.Value;
+                    o.Add(new { e.Time, p.Kind, p.Note, from = from ?? (i == 0 ? V(before) : (double?)null), to = to ?? (i == why.Count - 1 ? V(d) : null), e.N, e.Source, e.Log, e.Sensor, e.Goal, e.Part, e.Auto, e.Writes, x?.Err, x?.Pm, x?.Sure, x?.Visits, left = c?.Err });
+                }
+            }
+            before = d;
+        }
+        o.Reverse(); return o;
+    }
     public void Note(int n, string text) { Find(n).Note = Line(text, 200); Card(); }
     public void Rename(Firmware fw, string name) { if (Cur == null) Create(fw); name = Line(name, 60); if (name == "") throw new InvalidOperationException("Введите название."); Cur!.Name = name; Card(); }
     private static string Line(string s, int max) { s = Regex.Replace(s ?? "", @"[\p{C}\s]+", " ").Trim(); return s.Length > max ? s[..max] : s; }
@@ -224,7 +259,7 @@ public sealed class Projects : IDisposable
         if (Error != "") throw new InvalidOperationException(Error);
         string dir = Dir(Cur!.Id); using var m = new MemoryStream();
         using (var z = new ZipArchive(m, ZipArchiveMode.Create, true))
-            foreach (var f in new[] { "project.json", "original.bin", "current.bin" }.Concat(Cur.Points.Select(p => $"points/{p.N:D4}.cal")))
+            foreach (var f in new[] { "project.json", "original.bin", "current.bin", "tune.json" }.Concat(Cur.Points.Select(p => $"points/{p.N:D4}.cal")))
             {
                 if (Read(Path.Combine(dir, f.Replace('/', Path.DirectorySeparatorChar))) is not { } d) continue;
                 using var s = z.CreateEntry(f).Open(); s.Write(d);
@@ -241,7 +276,7 @@ public sealed class Projects : IDisposable
             if (z.Entries.Count > MaxPoints + 20) throw new InvalidOperationException(Bad);
             foreach (var e in z.Entries)
             {
-                if (!Regex.IsMatch(e.FullName, @"^(project\.json|original\.bin|points/\d{4}\.cal)$")) continue; // names are never taken from the archive
+                if (!Regex.IsMatch(e.FullName, @"^(project\.json|original\.bin|tune\.json|points/\d{4}\.cal)$")) continue; // names are never taken from the archive
                 using var s = e.Open(); using var m = new MemoryStream(); var b = new byte[8192];
                 for (int n; (n = s.Read(b)) > 0;) { m.Write(b, 0, n); if (m.Length > 1 << 20) throw new InvalidOperationException(Bad); }
                 d[e.FullName] = m.ToArray();
@@ -258,6 +293,7 @@ public sealed class Projects : IDisposable
         i.Block = k.Id; i.Name = Free(Line(i.Name, 60) is { Length: > 0 } nm ? nm : "Проект"); i.File = Line(i.File, 120);
         foreach (var p in i.Points) { p.Note = Line(p.Note, 200); p.Kind = Line(p.Kind, 10); Later(PointFile(Dir(i.Id), p.N), d[$"points/{p.N:D4}.cal"]); }
         Later(Path.Combine(Dir(i.Id), "original.bin"), d["original.bin"]);
+        if (d.TryGetValue("tune.json", out var tn)) try { Later(Path.Combine(Dir(i.Id), "tune.json"), JsonSerializer.SerializeToUtf8Bytes(Sane(JsonSerializer.Deserialize<List<TuneNotes.Entry>>(tn, Json)), Plain)); } catch (JsonException) { } // notes only, the maps are whole without them
         Later(Path.Combine(Dir(i.Id), "project.json"), JsonSerializer.SerializeToUtf8Bytes(i, Json));
         Open(i.Id, fw);
     }
