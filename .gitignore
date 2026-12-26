@@ -1,0 +1,9 @@
+# build output
+bin/
+obj/
+node_modules/
+__pycache__/
+*.user
+.vs/
+/tools/worker12/worker.bin
+/tools/worker12/worker.exe
