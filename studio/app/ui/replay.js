@@ -3,7 +3,7 @@
 const replay=(()=>{
 let on=false,play=false,t=0,wall=0,moved=true,own='',rows=[],trailAt=0
 const len=()=>rows.at(-1)?.[0]||0,ok=x=>typeof x==='number'&&Number.isFinite(x)
-function row(){let a=0,b=rows.length-1;while(a<b){const m=a+b+1>>1;if(rows[m][0]<=t)a=m;else b=m-1}return rows[a]}
+function row(){let a=0,b=rows.length-1;while(a<b){const m=a+b+1>>1;if(rows[m][0]<=t)a=m;else b=m-1}return rows[a+1]&&rows[a+1][0]-t<t-rows[a][0]?rows[a+1]:rows[a]} // the nearest one, as the journal shows it
 /** The cells the map tracker needs, made back from the numbers of the recording: speed, load, throttle, temperature, air and the flags. The rest stays unknown, and nothing is said about the maps that depend on it. */
 function track(r){
   const at=new Map,put=(a,v,n=1)=>{if(ok(v))for(let i=0;i<n;i++)at.set(a+i,Math.max(0,Math.min(n===2?65535:255,Math.round(v)))>>8*i&255)},line=blocks=>blocks.map(([a,n])=>[...Array(n).keys()].map(i=>at.has(a+i)?at.get(a+i).toString(16).padStart(2,'0'):'--').join('')).join('')

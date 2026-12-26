@@ -534,9 +534,9 @@ public sealed class Session : IDisposable
             if (id == 33 && !_diagOpen) return new { id, status = "OK", raw = "status=OK reply=NOT_OPEN", ident = _ident };
             if (!_diagOpen || id == 1)
             {
-                if (_trim != null) { Unlive(); e.Run(50); } // one line for both; the ECU listens for a slow address again only some time after the stop byte
+                bool live = _trim != null; if (live) { Unlive(); e.Run(50); } // one line for both; the ECU listens for a slow address again only some time after the stop byte
                 if (_diagOpen) { e.Command("KW71_JOB 33"); e.Run(25); } // the ECU hears a new wake-up only after it has hung up
-                string open = e.Command("KW71_OPEN");
+                string open = e.Command("KW71_OPEN"); for (int k = 0; live && k < 4 && !open.Contains("status=OK", StringComparison.Ordinal); k++) { e.Run(50); open = e.Command("KW71_OPEN"); }
                 _diagOpen = open.Contains("status=OK", StringComparison.Ordinal);
                 if (!_diagOpen) return new { id, status = "UNAVAILABLE", raw = open, ident = _ident };
                 _ident = Ident(open);
