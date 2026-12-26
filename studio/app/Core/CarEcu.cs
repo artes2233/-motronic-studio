@@ -41,14 +41,14 @@ public sealed class CarEcu : IDisposable
     public string[] Ident => _stock?.Ident ?? _fast?.Ident ?? Array.Empty<string>();
     public int Baud { get; }
 
-    public CarEcu(string port, Block block, int baud, Action<Frame> onFrame, string trustFile, bool knock = false)
+    public CarEcu(string port, Block block, int baud, Action<Frame> onFrame, string trustFile, bool knock = false, string? hold = null)
     {
         _trustFile = trustFile;
         bool stock = baud == 0, fast = baud == FastLink.LineBaud;
         if (fast ? !FastLink.Fits(block) : stock ? !block.StockCar : !block.CarBauds.Contains(baud)) throw new InvalidOperationException(stock ? "Заводскую диагностику этого блока программа ещё не читает." : "Скорость K-Line для этого блока: " + string.Join(", ", block.CarBauds) + ".");
         Port = port; Baud = stock ? StockLink.LineBaud : baud; _onFrame = onFrame; _block = block;
         _wire = ComPort.Open(port, Baud, stock || fast);
-        _link = fast ? _fast = new FastLink(_wire, block, ApproveFast, () => _stop, knock) : stock ? _stock = new StockLink(_wire, Approve, () => _stop) : block.Proto == null ? new ZeroCalLink(block, baud, Send) : new FrameLink(block, baud, Send);
+        _link = fast ? _fast = new FastLink(_wire, block, ApproveFast, () => _stop, knock, hold) : stock ? _stock = new StockLink(_wire, Approve, () => _stop) : block.Proto == null ? new ZeroCalLink(block, baud, Send) : new FrameLink(block, baud, Send);
         _thread = new Thread(Work) { IsBackground = true, Name = "K-Line" };
         _thread.Start();
     }
@@ -341,12 +341,15 @@ public sealed class CarEcu : IDisposable
         };
     }
 
+    private double _loop, _loopAt = double.NegativeInfinity;
     public object View(byte[] project)
     {
         lock (_gate)
         {
-            double now = _clock.Elapsed.TotalSeconds, trim = _last is { } l ? AutoTune.LoopPercent(l, project) : double.NaN;
-            return new { trim = double.IsFinite(trim) ? Math.Round(trim, 1) : (double?)null, port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, stock = _stock != null, fast = _fast != null, trusted = _trusted, clean = _stage == "live" && !_trusted ? Math.Round(Math.Max(0, CleanSeconds - (now - _cleanFrom))) : 0, ident = _stock?.Ident ?? _fast?.Ident, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,
+            double now = _clock.Elapsed.TotalSeconds, trim = _last is { } l ? AutoTune.LoopPercent(l, project) : double.NaN; int b7 = _last?.Ram(0xB7) ?? -1;
+            // the correction comes only every second or so in some ways of reading: the last one stands in the line of text for a few seconds
+            if (double.IsFinite(trim)) (_loop, _loopAt) = (trim, now); bool? listens = double.IsFinite(trim) ? true : _last?.Listens ?? (_block.Proto == null && b7 >= 0 ? (b7 & 0x40) != 0 : null);
+            return new { listens = now - _loopAt < 4 ? true : listens, trim = now - _loopAt < 4 ? Math.Round(_loop, 1) : (double?)null, port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, stock = _stock != null, fast = _fast != null, trusted = _trusted, clean = _stage == "live" && !_trusted ? Math.Round(Math.Max(0, CleanSeconds - (now - _cleanFrom))) : 0, ident = _stock?.Ident ?? _fast?.Ident, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,
                 differs = _window == null ? (int?)null : _window.Where((b, i) => b != project[i]).Count() };
         }
     }

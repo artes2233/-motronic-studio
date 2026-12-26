@@ -86,6 +86,7 @@
         <div class="srcRow"><label>Прошивка в ЭБУ <select id="carBaud"></select></label>
         <label title="AEM 30-0300 и такие же: 9600, одна цифра в строке. Синий провод прибора через отдельный адаптер USB–RS-232">Широкополосный зонд <select id="carWide"></select></label>
         <label id="carKnockBox" class="check" hidden title="Вместо расхода воздуха ЭБУ будет сообщать, какой цилиндр сейчас в работе. По нему видно, кому из цилиндров он сделал искру позже"><input type="checkbox" id="carKnock"> следить за детонацией</label>
+        <label id="carHoldBox" hidden title="ЭБУ присылает восемь ячеек сто раз в секунду. Обороты, угол, дроссель, нагрузка и режим идут всегда, а два места по очереди отдаются остальному: впрыску, лямбде и её поправке, АЦП датчиков, клапану холостого хода, температурам, признакам режимов. При разгоне очередь останавливается на том, что выбрано здесь">Остальные данные <select id="carHold"></select></label>
         <button id="carGo" class="main">Подключиться</button></div><p id="carErr" class="warnText" role="alert"></p></div>
         <div id="carOn" hidden><span id="carText"></span> <progress id="carBar" max="1"></progress> <span id="carInfo" class="muted"></span></div></li>
       <li class="step" id="stFaults"><h2>Прочитайте ошибки</h2><div class="srcRow"><button id="carFaults" class="main">Прочитать ошибки</button></div></li>

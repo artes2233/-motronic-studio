@@ -107,7 +107,7 @@ public sealed class Session : IDisposable
     }
     /// <summary>A real ECU over a K-Line adapter, reading only. Edits stay in the project.</summary>
     private Wideband? _wide;
-    public object CarStart(string port, int baud, string? wide = null, bool knock = false)
+    public object CarStart(string port, int baud, string? wide = null, bool knock = false, string? hold = null)
     {
         lock (_gate)
         {
@@ -117,7 +117,7 @@ public sealed class Session : IDisposable
             _error = ""; _last = null; _diagOpen = false;
             if (!string.IsNullOrEmpty(wide) && wide == port) throw new InvalidOperationException("Зонд и K-Line не могут быть на одном порту.");
             _wide = string.IsNullOrEmpty(wide) ? null : new Wideband(wide);
-            try { _car = new CarEcu(port, _fw.Block, baud, Heard, Path.Combine(Path.GetDirectoryName(_projects.Root)!, _projects.Root.EndsWith("projects", StringComparison.Ordinal) ? "car_ok.txt" : Path.GetFileName(_projects.Root) + "_car_ok.txt"), knock); } catch { _wide?.Dispose(); _wide = null; throw; }
+            try { _car = new CarEcu(port, _fw.Block, baud, Heard, Path.Combine(Path.GetDirectoryName(_projects.Root)!, _projects.Root.EndsWith("projects", StringComparison.Ordinal) ? "car_ok.txt" : Path.GetFileName(_projects.Root) + "_car_ok.txt"), knock, hold); } catch { _wide?.Dispose(); _wide = null; throw; }
             _seq++;
         }
         return State();
@@ -133,7 +133,13 @@ public sealed class Session : IDisposable
         return f with { AirGs = (c[at] | c[at + 1] << 8) / 14.4 };
     }
     public object CarMaps() { lock (_gate) { (_car ?? throw new InvalidOperationException("Подключения к машине нет.")).ReadMaps(); return State(); } }
-    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; f = Held(Weigh(f)); _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= (_car.Fast ? MaxFastLog : MaxLog)) StopLog(); } } }
+    /// <summary>The code the converter gave, 0-1020: the program of 405 keeps only what its table made of it, so the table is read backwards. -1 when no cell holds this number: another table is in the ECU.</summary>
+    private int MafCode(int air, byte[] cal)
+    {
+        int at = (_fw.Block.Id == "400" ? 0x6BF8 : 0x6BFC) - Firmware.CalStart, lo = -1, hi = -1; for (int i = 0; i < 256; i++) if ((cal[at + 2 * i] | cal[at + 2 * i + 1] << 8) == air) { if (lo < 0) lo = i; hi = i; }
+        return lo < 0 ? -1 : (lo + hi) / 2 * 4;
+    }
+    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; f = Held(Weigh(f)); if (f.AirNow >= 0 && f.Adc.Length > 0) f.Adc[0] = MafCode(f.AirNow, _car.Window ?? _fw.Cal()); _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= (_car.Fast ? MaxFastLog : MaxLog)) StopLog(); } } }
     public object CarStop()
     {
         CarEcu? c; Wideband? w; lock (_gate) { c = _car; _car = null; w = _wide; _wide = null; _last = null; Idle(); _seq++; }
@@ -450,7 +456,7 @@ public sealed class Session : IDisposable
             foreach (var f in _log)
             {
                 int k = 0; while (mark < _marks.Count && _marks[mark] <= f.T) { mark++; k = mark; }
-                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(AutoTune.LoopPercent(f, cal), 1), k > 0 ? k : double.NaN, f.Ram(0xB6) is var lo && f.Ram(0xB7) is var hi && lo >= 0 && hi >= 0 && _fw.Block.Full ? lo | hi << 8 : double.NaN,
+                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord > 0 || !_logCar ? f.FuelWord : double.NaN, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(AutoTune.LoopPercent(f, cal), 1), k > 0 ? k : double.NaN, f.Ram(0xB6) is var lo && f.Ram(0xB7) is var hi && lo >= 0 && hi >= 0 && _fw.Block.Full ? lo | hi << 8 : double.NaN,
                     f.Knock?.Max() ?? double.NaN, f.Knock is { } kn && kn.Max() > 0 && !(_logCar && _logStock) ? int.Parse(_fw.Block.Proto!.Knock!.Names[Array.IndexOf(kn, kn.Max())], CultureInfo.InvariantCulture) : double.NaN, f.Vanos ?? double.NaN }
                     .Select(x => double.IsFinite(x) ? x.ToString("0.###", CultureInfo.InvariantCulture) : ""))).Append('\n');
             }

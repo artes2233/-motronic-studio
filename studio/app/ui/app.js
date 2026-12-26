@@ -246,8 +246,8 @@ let ram=()=>null,live=null
 /** Where on the air meter curve the ECU is, by the air flow it got out of it. */
 const onCurve=(m,v)=>{let i=0;while(i<255&&rd(cal,m,i)<v)i++;const b=rd(cal,m,i),a=i?rd(cal,m,i-1):b;return i&&v<b?i-1+(v-a)/(b-a):i}
 const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
-  // The ECU takes the cell "sensor code / 4", nothing in between. The bench and the workshop protocol give the code itself; Zero Cal and the fast mode do not:
-  // the ECU does not keep it, only the air flow it got, and the cell is found by that.
+  // The ECU takes the cell "sensor code / 4", nothing in between. The bench and the workshop protocol give the code itself; Zero Cal does not:
+  // the ECU does not keep it, only the air flow it got, and the cell is found by that. In the fast mode the code comes and goes with the turns, the air is always there.
   if(/^MAF5?$/.test(n)&&state.frame?.adc?.[0]>=0)return Math.min(255,state.frame.adc[0]>>2)
   if(block.proto.kind==='frame'){
     const w=i=>ram(i)===null?null:ram(i)|ram(i+1)<<8
@@ -376,7 +376,7 @@ function apply(s){
   roadTick();hardware(s.bench);if(document.activeElement!==$('speed'))$('speed').value=String(s.bench.speed);$('speedOut').textContent=(on&&s.bench.speed!==1&&!s.paused?s.bench.reached.toFixed(1).replace('.',','):s.bench.speed||'макс')+'×'
   if(s.error&&fresh)toast(s.error)
   if(s.recording&&!wasRec)tape=[];if(f&&fresh&&s.recording)tape.push(f)
-  if(f&&fresh){roll.push(f);if(roll.length>900)roll.shift();if(map){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[];ride()}};why(s)
+  if(f&&fresh){f.trim=s.car?.trim;roll.push(f);if(roll.length>900)roll.shift();if(map){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[];ride()}};why(s)
   $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on
   if(wasRec&&!s.recording)logNew=true;wasRec=s.recording
   $('logInfo').textContent=s.recording?`Идёт запись, кадров: ${s.logCount}`+(s.marks?`, меток: ${s.marks}`:''):on?'Запись после остановки сама сохраняется в проекте.':''
@@ -523,7 +523,7 @@ function curve(d){
 function tint(x){const l=document.documentElement.dataset.theme!=='dark',g=l?[190,228,200]:[38,92,62],far=x<0?(l?[150,196,240]:[27,82,150]):(l?[246,172,150]:[150,56,34]);return`rgb(${mix(g,far,Math.min(1,Math.max(0,Math.abs(x)-1.2)/12))})`}
 
 // ---- log
-const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0],['Двигатель','°C',6,0],['Напряжение','В',8,1],['Воздух','кг/ч',10,0],['Откат по детонации','°',11,1]]
+const CH=[['Обороты','об/мин',1,0],['Нагрузка','мс',2,2],['Смесь','AFR',3,1],['Угол зажигания','°',4,1],['Дроссель','%',5,0],['Момент','Н·м',7,0],['Двигатель','°C',6,0],['Напряжение','В',8,1],['Воздух','кг/ч',10,0],['Откат по детонации','°',11,1],['Впрыск','мс',13,2],['АЦП ДМРВ','из 1023',14,0],['Лямбда','поправка, %',15,1]]
 const logRow=f=>[f.t,f.rpm,f.loadMs,f.wide<25?f.wide:null,f.ign,f.tps,f.ect,f.net,f.vbat],rollRows=()=>roll.map(logRow)
 /** The small chart on the desk: the last 70 seconds. */
 function chart(cv,w,h,list){

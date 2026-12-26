@@ -126,7 +126,7 @@ public sealed class AutoTune
     }
 
     /// <summary>The same in percent, only while the ECU really listens to its sensor (bit 6 of B7). NaN otherwise.</summary>
-    internal static double LoopPercent(Frame f, byte[] cal) => f.Rpm > 0 && f.Ram(0xB7) is var b && b >= 0 && (b & 0x40) != 0 ? (Trim(f, cal) - 1) * 100 : double.NaN;
+    internal static double LoopPercent(Frame f, byte[] cal) => double.IsFinite(f.Loop) ? f.Loop : f.Rpm > 0 && f.Ram(0xB7) is var b && b >= 0 && (b & 0x40) != 0 ? (Trim(f, cal) - 1) * 100 : double.NaN;
 
     private string? Reject(Frame f, bool idle, bool wot, bool loop, double trim)
     {

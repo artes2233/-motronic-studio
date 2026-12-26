@@ -18,6 +18,11 @@ public sealed record Frame(double T, double Rpm, double Tps, double AirGs, doubl
     int[] Adc, double Iat, int DwellRaw, int PurgeRaw, string Track,
     bool Kw, int[] Out, double LambdaVolt = double.NaN, double[]? Knock = null, int? Vanos = null) // Out: idle valve drive %, purge register, heater line (0 = on), injector test pulses, last mask, last pulse word
 {
+    /// <summary>Of the blocks without the tracker of 405: the correction by the oxygen sensor in percent, and whether the ECU follows the sensor now; null when it was not read.</summary>
+    public double Loop { get; init; } = double.NaN;
+    public bool? Listens { get; init; }
+    /// <summary>The last reading of the air meter of 405 after its table, 4 to a kg/h: the table is known, so it tells the code of the converter. -1: not read.</summary>
+    public int AirNow { get; init; } = -1;
     /// <summary>One RAM byte from the tracker blocks, -1 when it is not known.</summary>
     public int Ram(int addr)
     {
