@@ -9,7 +9,7 @@ const read=name=>fs.readFileSync(path.join(__dirname,'../ui',name),'utf8');
   // Other existing scripts require a running .NET app, not needed for this panel test.
   await page.setContent(read('index.html').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));
   await page.addScriptTag({content:read('ms41-telemetry.js')});await page.addScriptTag({content:read('ms41-panel.js')});
-  await page.locator('#log').evaluate(el=>el.hidden=false);await page.locator('#ms41Open').click();assert(await page.locator('#ms41Box').isVisible());
+  await page.locator('#log').evaluate(el=>{document.querySelector('#dock').append(el);el.hidden=false});await page.locator('#ms41Open').click();assert(await page.locator('#ms41Box').isVisible());
   assert.match(await page.locator('#ms41Status').innerText(),/ЭБУ не подключён/);
   await page.locator('#ms41Profile').selectOption('MS41.1');
   const csv='time_s,rpm,ect_c,lambda1_v\n0,800,82,\n0.1,850,82,0.6\n0.2,900,83,0.7';
