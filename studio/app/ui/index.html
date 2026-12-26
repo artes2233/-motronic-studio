@@ -179,6 +179,14 @@
     <label>Показать <select id="logA"></select></label><label>и поверх <select id="logB"></select></label><button id="logOpen">Открыть файл…</button><button id="logTune" title="Топливо, кривая ДМРВ или форсунки по показанной записи. Если выделен участок, то только по нему">Настроить по записи</button><input id="logFile" type="file" accept=".csv,.CSV" hidden><a id="csv" class="btn" download hidden>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
   <div class="tools"><div class="seg" role="group" aria-label="Вид журнала"><button data-lv="time">По времени</button><button data-lv="map">По карте</button></div><div id="logCh"></div>
     <div id="logMapBox" class="tools" hidden><label>Карта <select id="logMap"></select></label><label>Показать <select id="logWhat"><option value="3">смесь, AFR</option><option value="4">угол зажигания</option><option value="5">откат по детонации</option><option value="n">сколько замеров</option></select></label></div></div>
+  <details id="ms40Named" hidden>
+    <summary>Siemens MS40 — именованные параметры и пары ДМРВ (только чтение)</summary>
+    <p id="ms40NamedState" class="muted" role="status">UNAVAILABLE</p>
+    <p class="muted">Профиль BMW MS40.1 (MS401K20); для MS40.0 совместимость не подтверждена. Пары ДМРВ экспортируются только из принятого свежего именованного ответа одного сеанса, без данных модели и без записи в ЭБУ.</p>
+    <div class="tools"><button id="ms40NamedCsv" disabled>Скачать пары ДМРВ V + кг/ч</button></div>
+    <p id="ms40NamedPreview" class="muted"></p>
+    <div class="draw"><table><thead><tr><th>Параметр</th><th>Задание BMW</th><th>Ед.</th><th>Значение</th><th>Статус</th><th>Основание</th></tr></thead><tbody id="ms40NamedRows"></tbody></table></div>
+  </details>
   <div id="logTime"><div class="draw"><canvas id="chart" role="img" aria-label="Графики журнала. Колесо приближает, протягивание с Shift выделяет участок"></canvas></div><aside id="logSide"></aside></div>
   <div id="logTable" hidden><p id="logTableInfo" class="muted"></p><div id="knockTune" hidden></div><table id="logGrid"></table></div>
 </section>
@@ -262,5 +270,5 @@
 <dialog id="riskBox" aria-labelledby="riskTitle"><h2 id="riskTitle"></h2><div id="riskList"></div><p class="muted">Сравнение с открытым файлом. Пороги: ориентир программы, а не норма BMW. Детонацию она не слышит.</p><div class="tools"><button id="riskClose" class="primary">Вернуться к картам</button><button id="riskSave">Всё равно сохранить</button></div></dialog>
 <dialog id="findBox" aria-label="Найти"><input id="findText" type="search" placeholder="Карта, панель или команда" aria-label="Карта, панель или команда"><div id="findList" role="listbox"></div></dialog>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/looks.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/replay.js"></script><script src="/study.js"></script><script src="/trim.js"></script><script src="/why.js"></script><script src="/modules.js"></script><script src="/dock.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/looks.js"></script><script src="/ms40_named.js"></script><script src="/app.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/replay.js"></script><script src="/study.js"></script><script src="/trim.js"></script><script src="/why.js"></script><script src="/modules.js"></script><script src="/dock.js"></script>
 </body></html>
