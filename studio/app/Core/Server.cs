@@ -68,6 +68,8 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/font/{name}", (string name) => Res.Has("font/" + name) ? Results.Bytes(Res.Bytes("font/" + name), "font/woff2") : Results.NotFound());
         _app.MapGet("/style.css", () => Results.Bytes(Res.Bytes("ui/style.css"), "text/css; charset=utf-8"));
         _app.MapGet("/api/catalog", () => Results.Bytes(_session.Catalog(), "application/json"));
+        _app.MapGet("/api/why", (string? run, double? t) => Results.Bytes(_session.Steps(run, t), "application/json"));
+        _app.MapGet("/why.js", () => Results.Bytes(Res.Bytes("ui/why.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/api/cal", () => Ok(_session.Cal()));
         _app.MapGet("/api/state", () => Ok(_session.State()));
         _app.MapGet("/api/log", () => Ok(_session.Log()));

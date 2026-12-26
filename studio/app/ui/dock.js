@@ -9,7 +9,7 @@ const PAGE=id=>$(id),MODS=Object.fromEntries([...document.querySelectorAll('.mod
 // id: title, group in the menu, element
 const P={home:['Подключение','Работа',PAGE('home')],file:['Файл и проект','Работа',PAGE('file')],
   maps:['Список карт','Карты',MODS.maps],editor:['Карта','Карты',MODS.editor],second:['Карта 2','Карты',MODS.second],third:['Карта 3','Карты',MODS.third],fourth:['Карта 4','Карты',MODS.fourth],surface:['Форма карты','Карты',MODS.surface],cell:['Ячейка','Карты',MODS.cell],live:['Рабочая точка','Карты',MODS.live],ref:['Справочник','Карты',PAGE('ref')],
-  dials:['Приборы','Наблюдение',MODS.dials],chart:['График сейчас','Наблюдение',MODS.chart],engine:['Двигатель','Наблюдение',PAGE('engine')],
+  dials:['Приборы','Наблюдение',MODS.dials],chart:['График сейчас','Наблюдение',MODS.chart],engine:['Двигатель','Наблюдение',PAGE('engine')],why:['Расчёт ЭБУ','Наблюдение',PAGE('why')],
   log:['Журнал','Запись',PAGE('log')],study:['Разбор записи','Запись',PAGE('study')],
   trim:['Живая настройка','Настройка',PAGE('trim')],auto:['Настройка по смеси','Настройка',PAGE('auto')],diag:['Диагностика','Блок',PAGE('diag')]}
 for(const id in P)if(!P[id][2])delete P[id]
@@ -21,8 +21,9 @@ const PRE={
   study:['Разбор',()=>R(1,T(1.35,'study'),C(1,T(1,'log'),T(1.1,'editor','ref')))],
   trim:['Живая настройка',()=>R(1,T(380,'trim'),C(1,T(1.5,'editor'),T(1,'chart')),C(300,T(1,'dials'),T(1,'surface')))],
   mix:['Смесь',()=>R(1,T(1,'auto'),T(280,'dials','live'))],
-  block:['Блок',()=>T(1,'diag','engine','file','ref')]}
-const HOME={home:'start',maps:'maps',editor:'maps',log:'record',study:'study',trim:'trim',auto:'mix',engine:'block',diag:'block',file:'block',ref:'block'}
+  block:['Блок',()=>T(1,'diag','engine','file','ref')],
+  why:['Расчёт',()=>R(1,C(1.15,T(1.35,'editor'),T(1,'log')),T(1,'why'))]}
+const HOME={home:'start',maps:'maps',editor:'maps',log:'record',study:'study',trim:'trim',why:'why',auto:'mix',engine:'block',diag:'block',file:'block',ref:'block'}
 const copy=x=>JSON.parse(JSON.stringify(x)),each=(n,f,up=null)=>{f(n,up);n.k?.forEach(c=>each(c,f,n))},leaves=t=>{const l=[];each(t,n=>n.p&&l.push(n));return l}
 /** Empty places go, a branch with one child becomes that child, a row in a row becomes one row. */
 function tidy(n){
@@ -150,7 +151,7 @@ const openFind=()=>{at=0;$('findText').value='';$('findBox').showModal();find();
 $('findGo').onclick=openFind;$('findText').oninput=()=>{at=0;find()}
 $('findText').onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(d&&found.length){e.preventDefault();at=(at+d+found.length)%found.length;find()}else if(e.key==='Enter'){e.preventDefault();pickFound(at)}}
 $('findBox').onclick=e=>{if(e.target===$('findBox'))$('findBox').close()}
-addEventListener('keydown',e=>{if(!e.ctrlKey||e.altKey||e.shiftKey)return;if(e.code==='KeyK'){e.preventDefault();$('findBox').open?$('findBox').close():openFind()}else if(/^Digit[1-9]$/.test(e.code)){const d=desks()[+e.code[5]-1];if(d){e.preventDefault();use(d.id)}}})
+addEventListener('keydown',e=>{if(!e.ctrlKey||e.altKey||e.shiftKey)return;if(e.code==='KeyK'){e.preventDefault();$('findBox').open?$('findBox').close():openFind()}else if(/^Digit\d$/.test(e.code)){const d=desks()[(+e.code[5]||10)-1];if(d){e.preventDefault();use(d.id)}}})
 
 viewMenu()
 return{render,wake:shownHook,reveal,use,put,close,wide,panels:P,gates,desk:()=>S.cur,desks,tree:()=>treeOf(S.cur),shape:()=>{const f=n=>n.p?n.p.map((p,i)=>i===n.a&&n.p.length>1?p+'*':p).join('+'):(n.d==='row'?'(':'[')+n.k.map(f).join(n.d==='row'?' | ':' / ')+(n.d==='row'?')':']');return f(treeOf(S.cur))}}

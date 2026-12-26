@@ -23,6 +23,8 @@ public sealed record Frame(double T, double Rpm, double Tps, double AirGs, doubl
     public bool? Listens { get; init; }
     /// <summary>The last reading of the air meter of 405 after its table, 4 to a kg/h: the table is known, so it tells the code of the converter. -1: not read.</summary>
     public int AirNow { get; init; } = -1;
+    /// <summary>The steps of the calculation in this piece of time, as the bench wrote them down. Core/Why.cs reads them.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string Notes { get; init; } = "";
     /// <summary>One RAM byte from the tracker blocks, -1 when it is not known.</summary>
     public int Ram(int addr)
     {
@@ -82,13 +84,17 @@ public sealed class VirtualEcu : IEcu
     }
 
     public ZeroCalLink? Link { get; private set; }
+    public Action<Frame>? OnNotes { get; set; } // every piece with notes, none is left out
+    /// <summary>Ask the bench to write down how it comes to every spark and injection. False: not known for this program.</summary>
+    public bool Explain() => Command("WHY 1").StartsWith("SET_OK", StringComparison.Ordinal);
+    private Frame Told(string line) { var f = Parse(line); if (f.Notes.Length > 0) OnNotes?.Invoke(f); return f; }
     public Action<Frame>? OnFrame { get; set; } // every piece of engine life, also the ones spent waiting for the wire
 
     public Frame Run(int slots)
     {
         if (Link != null) for (; slots > 1; slots--) Run(1); // look at the wire every 40 ms
         string line = Command("RUN_SLOTS " + slots);
-        var f = Parse(line);
+        var f = Told(line);
         if (Link != null)
         {
             Link.Tick(f.T, Sent(line)); Link.Points.Clear();
@@ -97,7 +103,7 @@ public sealed class VirtualEcu : IEcu
         return f;
     }
     /// <summary>Same as Run, but an open workshop session is kept alive the way DIS does it: one acknowledge after another.</summary>
-    public Frame Hold(int slots) => Parse(Command("KW71_HOLD " + slots));
+    public Frame Hold(int slots) => Told(Command("KW71_HOLD " + slots));
     internal static byte[] Sent(string line)
     {
         int i = line.IndexOf(" line=", StringComparison.Ordinal);
@@ -108,7 +114,7 @@ public sealed class VirtualEcu : IEcu
     private (double, byte[]) Wait()
     {
         string line = Command("RUN_SLOTS 1");
-        var f = Parse(line);
+        var f = Told(line);
         OnFrame?.Invoke(f with { Track = Link?.Snapshot(f.T) ?? f.Track });
         return (f.T, Sent(line));
     }
@@ -137,7 +143,7 @@ public sealed class VirtualEcu : IEcu
             N("ecu_load_ms"), I("ecu_rpm"), I("ecu_fuel_word"), I("ecu_cut") == 1, I("ecu_start") == 1, I("starter") == 1,
             N("pedal"), N("brake"), I("resets"), f.GetValueOrDefault("vars", ""), N("lambda_afr"), N("net"), I("idle_target"), N("iac"),
             f.GetValueOrDefault("adc", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray(), N("iat"), I("dwell_raw"), I("purge_raw"), f.GetValueOrDefault("trk", ""),
-            I("kw") == 1, f.GetValueOrDefault("out", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray());
+            I("kw") == 1, f.GetValueOrDefault("out", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray()) { Notes = f.GetValueOrDefault("why", "") };
     }
 
     public void Dispose()

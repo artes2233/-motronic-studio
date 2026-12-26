@@ -10,7 +10,7 @@ const label=n=>{const m=n.match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/);retur
 function parse(text,name){
   const l=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/),src=l[0]?.match(/^source=(.+)$/)?.[1];if(!src||!RegExp('^'+HEAD).test(l[1]))throw Error('Это не журнал Motronic Studio.')
   const cols=l[1].split(','),mark=cols.indexOf('Mark'),air=cols.indexOf('Air_kgh'),kn=cols.indexOf('Knock_deg'),va=cols.indexOf('VANOS'),fw=cols.indexOf('FuelWord'),fc=cols.indexOf('FuelCut'),ma=cols.indexOf('MAF_adc'),tr=cols.indexOf('Lambda_trim_pct'),fl=cols.indexOf('ECU_flags'),lv=cols.indexOf('Lambda_V'),us=/_ms40/.test(src)?1000:500,num=(c,i)=>i>0&&c[i]?+c[i]:null,d=l.slice(2).map(r=>{const c=r.split(','),x=c.slice(0,9).map(v=>v===''||!Number.isFinite(+v)?null:+v);if(x[3]!==null&&x[3]>=25)x[3]=null;x.push(mark>0&&c[mark]?+c[mark]:0,num(c,air),num(c,kn),num(c,va),c[fc]==='1'?0:num(c,fw)/us||null,num(c,ma),num(c,tr),num(c,fl),num(c,lv));return x}).filter(r=>r[0]!==null)
-  if(d.length<2)throw Error('В журнале нет записей.');const t0=d[0][0];for(const r of d)r[0]-=t0;return{name,d,text,car:src.startsWith('CAR'),block:src.replace(/^(CAR_ZERO_CAL_KLINE|CAR_FACTORY_KLINE|VIRTUAL_12MHZ)_/,'').replace(/ .*/,'')}}
+  if(d.length<2)throw Error('В журнале нет записей.');const t0=d[0][0];for(const r of d)r[0]-=t0;return{name,d,text,t0,run:src.match(/ run=([0-9a-f]+)/)?.[1]||'',car:src.startsWith('CAR'),block:src.replace(/^(CAR_ZERO_CAL_KLINE|CAR_FACTORY_KLINE|VIRTUAL_12MHZ)_/,'').replace(/ .*/,'')}}
 async function load(id){if(!id)return null;if(id===LIVE)return{id,name:'Сейчас',d:[]};const f=files.find(f=>f.id===id);if(f)return f;const r=await fetch('/api/logs/get?name='+encodeURIComponent(id),{headers:{'X-Key':KEY}});if(!r.ok)throw Error('Лог не читается.');return{id,...parse(await r.text(),label(id))}}
 async function lists(){
   names=await api('logs');const opt=(v,t)=>el('option',{value:v,textContent:t}),all=[...files.map(f=>opt(f.id,f.name)),...names.map(n=>opt(n,'запись '+label(n)))]
@@ -77,7 +77,7 @@ cv.onpointerdown=e=>{if(!T)return;cv.setPointerCapture(e.pointerId);drag={x:e.of
 cv.onpointermove=e=>{if(!T)return;if(!drag){if(!pinned)cur=Math.max(0,T(e.offsetX));return}
   if(Math.abs(e.offsetX-drag.x)>4)drag.moved=true;if(!drag.moved)return;if(drag.sel){const t=T(e.offsetX);sel=[Math.max(0,Math.min(drag.t,t)),Math.max(drag.t,t)]}else if(drag.win){const d=(e.offsetX-drag.x)*(drag.win[1]-drag.win[0])/(cv.clientWidth-160);win=[drag.win[0]-d,drag.win[1]-d];clamp()}}
 let pinned=false
-cv.onpointerup=e=>{if(drag&&!drag.moved){const t=Math.max(0,T(e.offsetX));pinned=!pinned||Math.abs(t-cur)>.05;cur=t;if(A.id!==LIVE)replay.seek(t);if(!e.shiftKey)sel=null}drag=null};cv.onpointerleave=()=>{if(!pinned&&!drag)cur=null}
+cv.onpointerup=e=>{if(drag&&!drag.moved){const t=Math.max(0,T(e.offsetX));pinned=!pinned||Math.abs(t-cur)>.05;cur=t;if(A.id!==LIVE)replay.seek(t);else stepsAt(pinned&&roll.length?{run:state.run,t:roll[0].t+t,say:`Выбранный момент, ${(roll.at(-1).t-roll[0].t-t).toFixed(0)} с назад`}:null);if(!e.shiftKey)sel=null}drag=null};cv.onpointerleave=()=>{if(!pinned&&!drag)cur=null}
 addEventListener('keydown',e=>{if(seen('log')&&B&&e.ctrlKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();shift+=e.key==='ArrowLeft'?-.1:.1}})
 
 // ---- the log on a map

@@ -15,7 +15,7 @@ const act=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}}
 
 // ---- firmware model
 let wasRec=false,logNew=false,tape=[] // tape: the frames of the recording that is being made
-let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},studyTick=()=>{},trimTick=()=>{},parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // filled in by the files after this one
+let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},studyTick=()=>{},trimTick=()=>{},whyTick=()=>{},stepsAt=()=>{},parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // filled in by the files after this one
 let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
@@ -401,7 +401,7 @@ $('vol').value=store.get('volume','35');$('vol').oninput=()=>{volLabel();hear()}
 // Browsers allow audio only after a click, so the engine is built on the first "start" or volume change.
 function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext());sound.ctx.resume()}catch{sound=null}}
 let cutAt=-1e9 // on the limiter the fuel goes on and off many times a second: the word stays
-async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'||state.source==='replay'?null:state.frame,volume());if(map&&seen('editor'))inPane(0,trace);if(map&&seen('surface')&&state.frame&&frames++%2===0)surface();deskTick();if(seen('log'))await logTick();replay.tick();if(seen('auto')&&!gateOf('auto'))await auto();if(seen('engine')&&!gateOf('engine'))engineView.update();studyTick();trimTick()}catch(e){if(!(e instanceof TypeError&&/fetch/i.test(e.message)))console.error(e);sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
+async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'||state.source==='replay'?null:state.frame,volume());if(map&&seen('editor'))inPane(0,trace);if(map&&seen('surface')&&state.frame&&frames++%2===0)surface();deskTick();if(seen('log'))await logTick();replay.tick();if(seen('auto')&&!gateOf('auto'))await auto();if(seen('engine')&&!gateOf('engine'))engineView.update();studyTick();trimTick();await whyTick()}catch(e){if(!(e instanceof TypeError&&/fetch/i.test(e.message)))console.error(e);sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
 $('fwMode').value=store.get('fwMode','31250');$('fwMode').onchange=()=>store.set('fwMode',$('fwMode').value)
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value+'&baud='+$('fwMode').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))

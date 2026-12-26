@@ -86,10 +86,13 @@ struct MapReads {
 // RAM the tracker needs, the same blocks a Zero Cal R2 client reads over the K-line.
 static constexpr pair<unsigned, unsigned> TrackBlocks[] = {{0xB6, 32}, {0x9E, 17}, {0x4006, 2}, {0x448F, 13}, {0x4640, 3}, {0x465A, 2}, {0x8C, 2}, {0x44DE, 14}, {0x4114, 2}};
 
+#include "why.inc"
+
 struct CoupledOwner {
     size_t lineSeen = 0;         // ECU bytes already reported in a FRAME
     deque<pair<u64, u8>> lineIn; // bytes on the K-line: arrival time, value
     mcs96_device c;
+    Why why;
     M50B25CoupledPlant plant;
     u64 slot_cycles = 480000ULL; // 40 ms @ 12 MHz
     u64 slot_index = 0;
@@ -109,6 +112,7 @@ struct CoupledOwner {
         auto mask = load_file(mask_path, 8192);
         copy(rom.begin(), rom.end(), c.mem.begin() + 32768);
         copy(mask.begin(), mask.end(), c.mem.begin() + 8192);
+        why.find(c);
         plant.capture_maf(rom);
         plant.build.plantThrottle = true;
         c.device_reset();
@@ -195,12 +199,14 @@ struct CoupledOwner {
             set_crank_speed(crankRpm + (plant.rpm - crankRpm) * sweep / Sweeps);
         }
         step(c);
+        if (why.on) why.look();
         if (!lineIn.empty() && c.cycles >= lineIn.front().first) { c.receive(lineIn.front().second); lineIn.pop_front(); }
         if (c.ios0 & 4) hso2High += c.cycles - lastCycles;
         lastCycles = c.cycles;
         c.board.advance(c.cycles);
         if (c.board.stream != seenStream) {
             seenStream = c.board.stream;
+            if (why.on) why.frame();
             now.frames++;
             now.cmd = c.board.complete[2];
             now.fuelWord = static_cast<u16>(c.board.complete[3] | (c.board.complete[4] << 8));
@@ -741,7 +747,9 @@ struct CoupledOwner {
              << "," << c.board.tests << "," << int(c.board.test[2]) << "," << int(c.board.test[4] | c.board.test[5] << 8)
              << " res_j=" << setprecision(4) << plant.residualJ
              << " resets=" << c.resets
-             << " wd_resets=" << c.wd_resets << "\n";
+             << " wd_resets=" << c.wd_resets;
+        if (why.on) { cout << " why=" << why.notes; why.notes.clear(); }
+        cout << "\n";
     }
 };
 
@@ -850,6 +858,11 @@ int main(int argc, char** argv) {
             iss >> v;
             owner.plant.ectC = clamp_d(v, -30.0, 110.0);
             cout << "SET_OK coolant=" << owner.plant.ectC << "\n";
+        } else if (cmd == "SET_AIR") {
+            double v = owner.plant.iatC;
+            iss >> v;
+            owner.plant.iatC = clamp_d(v, -30.0, 90.0);
+            cout << "SET_OK air=" << owner.plant.iatC << "\n";
         } else if (cmd == "SET_HARDWARE") {
             // SET_HARDWARE <injector flow ratio> <MAF reading ratio>
             double inj = 1.0, maf = 1.0;
@@ -975,6 +988,10 @@ int main(int argc, char** argv) {
             cout << "MAP_BODIES " << n << "\n";
         } else if (cmd == "MAP_READS") {
             cout << "MAP_READS"; for (size_t i = 1; i < MapReads::hits.size(); ++i) if (MapReads::hits[i]) cout << " " << i; cout << "\n"; MapReads::hits.fill(0);
+        } else if (cmd == "WHY") { // WHY 1|0: the steps of the calculation come in the "why" field of every frame
+            int v = 0; iss >> v; owner.why.on = v && owner.why.known; owner.why.notes.clear(); owner.why.open.clear(); owner.why.done.clear();
+            Why::self = &owner.why; if (owner.why.on) mcs96_device::read_hook = Why::hook; else if (mcs96_device::read_hook == Why::hook) mcs96_device::read_hook = nullptr;
+            cout << (owner.why.known ? "SET_OK why=" : "ERR why_program=") << v << "\n";
         } else if (cmd == "SET_INPUTS") { int v = 0; iss >> v; owner.inputs = owner.c.board.in0 = static_cast<u8>(v); cout << "SET_OK inputs=" << v << "\n";
         } else if (cmd == "KLINE") {
             // KLINE <hex or -> <byte time> <gap> <slots>: raw bytes on the single wire (times in CPU clocks), engine

@@ -28,6 +28,10 @@ public sealed class Session : IDisposable
     private CarEcu? _car;
     private Drive? _drive;
     private AutoTune? _tune;
+    private Why? _why;
+    private string _run = ""; // this run of the bench: its recordings can be asked how every spark came about
+    private readonly List<(string Run, double T, byte[] Json)> _steps = new();
+    private const int MaxSteps = 18000; // about twenty minutes
 
     /// <param name="projects">Folder of the projects; null: the user's own.</param>
     public Session(string? projects = null) { _projects = new Projects(projects); _projects.Resume(_fw); }
@@ -37,7 +41,7 @@ public sealed class Session : IDisposable
         lock (_gate)
             return new
             {
-                seq = _seq, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
+                seq = _seq, run = _run, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, sensor = _sensorName, litres = _litres, fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = _trim?.Values.Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
@@ -53,6 +57,24 @@ public sealed class Session : IDisposable
                 block = _fw.Block.Id, layout = _fw.Block.DirAt, start = _fw.Block.Start, revision = _fw.Revision, name = _projects.Cur?.Name ?? _fw.Name,
                 data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal())
             };
+    }
+
+    /// <summary>How the ECU came to the spark and the injection: now, or at a moment of a recording made in this run of the bench.</summary>
+    public byte[] Steps(string? run, double? t)
+    {
+        lock (_gate)
+        {
+            byte[] No(string why) => System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { none = why });
+            if (t is { } at)
+            {
+                var l = _steps.Where(s => s.Run == (run ?? _run) && Math.Abs(s.T - at) < .3).ToArray();
+                return l.Length == 0 ? No("old") : l.MinBy(s => Math.Abs(s.T - at)).Json;
+            }
+            if (!_fw.Block.Full) return No("block");
+            if (_ecu == null) return No("off");
+            if (_why == null) return No("code");
+            return _steps.Count > 0 && _steps[^1].Run == _run && _last is { } f && f.T - _steps[^1].T < 1 ? _steps[^1].Json : No("still");
+        }
     }
 
     public object Passport() { lock (_gate) return _fw.Passport(); }
@@ -87,6 +109,8 @@ public sealed class Session : IDisposable
                 Fit(ecu); FitSensor(ecu);
                 foreach (var x in _broken) ecu.Command($"SET_FAULT {x} 1");
                 if (_fw.Block.Proto?.Knock != null) Pour(ecu);
+                _run = Guid.NewGuid().ToString("N")[..8]; _why = _fw.Block.Full && ecu.Explain() ? new Why(_fw.Block) : null;
+                if (_why != null) ecu.OnNotes = f => { if (_why?.Feed(f.Notes, f.T) is { } w) { _steps.Add((_run, f.T, Why.Pack(w))); if (_steps.Count > MaxSteps + 2000) _steps.RemoveRange(0, 2000); } };
                 ecu.Run(10); // power up before cranking
                 if (baud != 0) ecu.GoOnline(_fw.Block, baud); // ignition on, engine still off, as on the car
                 if (crank) ecu.Command("START_ENGINE");
@@ -471,7 +495,7 @@ public sealed class Session : IDisposable
     {
         lock (_gate)
         {
-            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}\n"); b.Append("Time_s,RPM," + (_fw.Block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS\n"); int mark = 0; var cal = _fw.Cal();
+            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}{(_logCar ? "" : " run=" + _run)}\n"); b.Append("Time_s,RPM," + (_fw.Block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS\n"); int mark = 0; var cal = _fw.Cal();
             foreach (var f in _log)
             {
                 int k = 0; while (mark < _marks.Count && _marks[mark] <= f.T) { mark++; k = mark; }
