@@ -1,0 +1,8 @@
+{
+  "base_sha256": "58b5d016dc92103dc69fae99a3d3b3059a1e875b0225a9b593bdbeffb1cbbcbb",
+  "status": "reference",
+  "raw_below_20": "0–1",
+  "raw_above_3000": "239–255",
+  "max_step": 55,
+  "coverage": "Лог отсутствует. Нет проверенных участков."
+}

@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>WpfPlantOnlyPreview</AssemblyName>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+  </PropertyGroup>
+  <ItemGroup>
+    <Page Include="../../wpf/ModelMapTrackingPanel.xaml" Link="ModelMapTrackingPanel.xaml" />
+    <Compile Include="../../wpf/ModelMapTrackingPanel.xaml.cs" Link="ModelMapTrackingPanel.xaml.cs" />
+    <Compile Include="../../wpf/Controls/ModelMapTrackingTable.cs" Link="ModelMapTrackingTable.cs" />
+    <Compile Include="../../wpf/Controls/Curve2DControl.cs" Link="Curve2DControl.cs" />
+    <Compile Include="../../wpf/Controls/Surface3DControl.cs" Link="Surface3DControl.cs" />
+    <Compile Include="../../wpf/Models/ModelMapTrailPresentation.cs" Link="ModelMapTrailPresentation.cs" />
+    <Compile Include="../../wpf/Models/CurveAxisLayout.cs" Link="CurveAxisLayout.cs" />
+    <Compile Include="../../wpf/Models/SurfacePlotLayout.cs" Link="SurfacePlotLayout.cs" />
+    <Page Include="../../wpf/EngineWindow.xaml" Link="EngineWindow.xaml" />
+    <Page Include="../../wpf/Themes/InstrumentPaper.xaml" Link="Themes/InstrumentPaper.xaml" />
+    <Compile Include="../../wpf/EngineWindow.xaml.cs" Link="EngineWindow.xaml.cs" />
+    <Compile Include="../../wpf/Controls/EngineTrendControl.cs" Link="EngineTrendControl.cs" />
+    <Compile Include="../../wpf/Controls/LogIntervalPanel.cs" Link="LogIntervalPanel.cs" />
+    <Compile Include="../../wpf/Controls/LogViewerControl.cs" Link="LogViewerControl.cs" />
+    <Compile Include="../../wpf/Models/EnginePanelSnapshot.cs" Link="EnginePanelSnapshot.cs" />
+    <Compile Include="../../wpf/Models/QualifiedSessionView.cs" Link="QualifiedSessionView.cs" />
+    <Compile Include="../../wpf/Models/QualifiedNamedDiagnosticsPresentation.cs" Link="QualifiedNamedDiagnosticsPresentation.cs" />
+    <Compile Include="../../wpf/Models/LogIntervalStatistics.cs" Link="LogIntervalStatistics.cs" />
+    <Compile Include="../../wpf/Models/SessionLogger.cs" Link="SessionLogger.cs" />
+    <Compile Include="../../wpf/Models/M50B25PlantSource.cs" Link="M50B25PlantSource.cs"/>
+    <Compile Include="../../wpf/Models/ModelThermalNodes.cs" Link="ModelThermalNodes.cs"/>
+    <Compile Include="../../wpf/Models/ModelManifoldAir.cs" Link="ModelManifoldAir.cs"/>
+    <Compile Include="../../wpf/Models/CalibrationMap.cs" Link="CalibrationMap.cs"/>
+    <Compile Include="../../wpf/Models/TelemetrySource.cs" Link="TelemetrySource.cs"/>
+    <Compile Include="../../wpf/Models/LocalModelAutoTuneScope.cs" Link="LocalModelAutoTuneScope.cs"/>
+    <Compile Include="../../wpf/Models/LocalModelPowerHistory.cs" Link="LocalModelPowerHistory.cs"/>
+    <Compile Include="../../wpf/ModelPowerWindow.cs" Link="ModelPowerWindow.cs"/>
+    <Compile Include="../../wpf/GaugeDashboard.cs" Link="GaugeDashboard.cs"/>
+  </ItemGroup>
+</Project>

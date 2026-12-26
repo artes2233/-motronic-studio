@@ -206,13 +206,15 @@ internal sealed class StudioHost : IDisposable {
 #if MOTRONIC_ACTUATOR_RECEIPTS && !SYNTHETIC
    if(monitor.Trial!=null)pair=monitor.Trial.View(false);
 #endif
+   long? diagnosticEpoch=null;
+   object diagnostics=b==null?(object)new Dme31Boundary(monitor.Id):EngineDtcRegistry12.ResolveForFrame(monitor.Id,b.Slot,b.End,out diagnosticEpoch);
    return Data.Json().Serialize(new{run=monitor.Id,pair=pair,state=v0.State,done=v0.Done&&worker.IsCompleted,source="B25_VM",timingProfile="B25_VM_COMPAT_12MHZ",timer1OscTicks=24,nativeClockHz=MapClock.NativeHz,uiTickHz=MapClock.UiHz,
     prestart=monitor.PrestartView(v0),
     iacEvidence=b==null||b.Iac==null?null:b.Iac.AsEvidence(monitor.Id,MapClock.NativeHz),
     loadEvidence=loadEvidence,
     logicalIoEvidence=b==null||b.LogicalIo==null?null:b.LogicalIo.AsEvidence(monitor.Id,MapClock.NativeHz),
-    frame=b==null?null:new{slot=b.Slot,tick=MapClock.UiTick(b.End),nativeTick=b.End,rpm=b.Rpm,ect=b.Ect,pedal=b.Pedal,load=b.Load,air=b.Intake,ram=b.Ram,model=b.Model,rpmEvidence=rpmEvidence,ioEvidence=ioEvidence},
-    mapEvidence=v0.MapEvidence,hits=hits,history=tail,totals=v0.Totals,diagnostics=new Dme31Boundary(monitor.Id)});
+    frame=b==null?null:new{slot=b.Slot,tick=MapClock.UiTick(b.End),nativeTick=b.End,rpm=b.Rpm,ect=b.Ect,pedal=b.Pedal,load=b.Load,air=b.Intake,ram=b.Ram,model=b.Model,rpmEvidence=rpmEvidence,ioEvidence=ioEvidence,diagnosticEpoch=diagnosticEpoch},
+    mapEvidence=v0.MapEvidence,hits=hits,history=tail,totals=v0.Totals,diagnostics=diagnostics});
   }
  }
  void Serve(TcpClient client){

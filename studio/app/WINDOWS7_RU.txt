@@ -1,0 +1,16 @@
+﻿Motronic Studio для Windows 7 SP1 (32 и 64 бита)
+
+Перед первым запуском:
+1. Service Pack 1. Проверить: Компьютер, правая кнопка, Свойства.
+2. Visual C++ 2015-2019, 32-битный: https://aka.ms/vs/16/release/vc_redist.x86.exe
+3. Обновление KB3063858.
+   32-битная Windows: https://www.microsoft.com/download/details.aspx?id=47409
+   64-битная Windows: https://www.microsoft.com/download/details.aspx?id=47442
+4. WebView2 (последняя версия для Windows 7 - 109), нужен интернет:
+   https://go.microsoft.com/fwlink/p/?LinkId=2124703
+   Без него программа предложит работать в обычном браузере: Chrome 109 или Firefox 115.
+
+Потом запустить MotronicStudio.exe. Установка не нужна.
+
+Сборка проверена на новой Windows, на самой Windows 7 ещё нет. Если не запускается, пришлите текст ошибки.
+Машина: только чтение, в ЭБУ ничего не записывается.

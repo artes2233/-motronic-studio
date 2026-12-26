@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../wpf/Models/SessionLogger.cs" Link="SessionLogger.cs" />
+    <Compile Include="../../wpf/Models/LogIntervalStatistics.cs" Link="LogIntervalStatistics.cs" />
+    <Compile Include="../WpfModelControlsSmoke/FixtureTelemetryFrame.cs" Link="FixtureTelemetryFrame.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Project>
+  <!-- -p:Win7=true: a separate 32-bit build for Windows 7 SP1. .NET 6 is the last version that starts there. -->
+  <PropertyGroup>
+    <Tfm>net8.0</Tfm>
+    <LangVersion>12</LangVersion>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;obj7/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Win7)'=='true'">
+    <Tfm>net6.0</Tfm>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <BaseIntermediateOutputPath>obj7/</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>obj7/</MSBuildProjectExtensionsPath>
+  </PropertyGroup>
+</Project>

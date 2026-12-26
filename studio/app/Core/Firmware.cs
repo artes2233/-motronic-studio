@@ -1,0 +1,153 @@
+using System.Security.Cryptography;
+
+namespace MotronicApp;
+
+/// <summary>The opened image: calibration window, checksums, undo history. Not thread-safe; Session locks it.</summary>
+public sealed class Firmware
+{
+    /// <summary>Calibration of 7951, for the parts of the app that know only this program: bench, AutoTune, car.</summary>
+    public const int CalStart = 0x6A00, CalEnd = 0x799C; // end exclusive, checksum follows
+    public static readonly byte[] Stock = Res.Bytes("block/7951.bin");
+
+    public sealed record Edit(int Addr, byte[] Before, byte[] After);
+
+    private byte[] _data = (byte[])Stock.Clone();
+    private byte[] _original = (byte[])Stock.Clone();
+    private readonly Stack<Edit[]> _undo = new(), _redo = new(); // one step may touch several tables
+    private object? _merge;
+
+    public Block Block { get; private set; } = Block.M7951;
+    public string Name { get; private set; } = "Сток 7951";
+    public int Revision { get; private set; }
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+    public bool CodeIsStock { get; private set; } = true;
+
+    public byte[] Cal() => _data[Block.Start..Block.End];
+    public byte[] OriginalCal() => _original[Block.Start..Block.End];
+    public byte[] RefCal() => Block.Ref[Block.Start..Block.End];
+
+    public void CheckRange(int addr, int length)
+    {
+        if (length < 1 || length > 512 || addr < Block.Start || addr + length > Block.End)
+            throw new InvalidOperationException("Адрес вне области калибровок.");
+    }
+
+    public byte[] Read(int addr, int length) { CheckRange(addr, length); return _data[addr..(addr + length)]; }
+
+    public Edit Prepare(int addr, byte[] expected, byte[] next)
+    {
+        CheckRange(addr, next.Length);
+        if (expected.Length != next.Length || !_data.AsSpan(addr, expected.Length).SequenceEqual(expected))
+            throw new InvalidOperationException("Карта уже изменилась. Обновите её и повторите правку.");
+        return new Edit(addr, expected, next);
+    }
+
+    private static Edit Back(Edit e) => new(e.Addr, e.After, e.Before);
+    public Edit[] PeekUndo() => _undo.TryPeek(out var e) ? e.Reverse().Select(Back).ToArray() : throw new InvalidOperationException("Отменять нечего.");
+    public Edit[] PeekRedo() => _redo.TryPeek(out var e) ? e : throw new InvalidOperationException("Повторять нечего.");
+
+    /// <summary>Consecutive steps with the same merge key and range become one undo step (an AutoTune run).</summary>
+    public void Commit(Edit[] e, object? merge = null)
+    {
+        foreach (var x in e) Put(x);
+        if (merge != null && ReferenceEquals(merge, _merge) && e.Length == 1 && _undo.TryPeek(out var top) && top.Length == 1 && top[0].Addr == e[0].Addr && top[0].After.Length == e[0].After.Length)
+        { _undo.Pop(); _undo.Push(new[] { new Edit(e[0].Addr, top[0].Before, e[0].After) }); }
+        else _undo.Push(e);
+        _merge = merge; _redo.Clear();
+    }
+    public void CommitUndo() { var e = _undo.Pop(); foreach (var x in e.Reverse()) Put(Back(x)); _redo.Push(e); _merge = null; }
+    public void CommitRedo() { var e = _redo.Pop(); foreach (var x in e) Put(x); _undo.Push(e); _merge = null; }
+    private void Put(Edit e) { e.After.CopyTo(_data, e.Addr); Revision++; }
+
+    public byte[] Original() => (byte[])_original.Clone();
+    /// <param name="cal">Calibration of a saved project; null: as in the file.</param>
+    public void Load(byte[] file, string name, byte[]? cal = null)
+    {
+        var (k, d) = Block.Detect(file); file = d;
+        if (cal != null && cal.Length != k.End - k.Start && !(k.Moved.Length > 0 && cal.Length == k.PlainSize)) throw new InvalidOperationException("Проект не подходит к своей прошивке: размер карт другой.");
+        Block = k;
+        _data = (byte[])file.Clone(); cal?.CopyTo(_data, k.Start);
+        _original = (byte[])file.Clone();
+        CodeIsStock = file.AsSpan(0, Block.Start).SequenceEqual(Block.Ref.AsSpan(0, Block.Start));
+        Name = name;
+        _undo.Clear(); _redo.Clear(); _merge = null; Revision++;
+    }
+
+    /// <summary>The same project with the owner's Zero Cal inside.</summary>
+    public byte[] ExportZeroCal(int baud) => Block.Fix(ZeroCal.With(Block, _data, baud));
+    /// <summary>The same project without Zero Cal, if it is one the app can take out.</summary>
+    public byte[] ExportFactory() => Block.Fix((byte[])ZeroCal.Without(Block, _data).Clone());
+    /// <summary>Displacement by the injector constant of the opened file: the 2.0 programs carry 46176 or 46296, the 2.5 ones 43478.</summary>
+    public (double Litres, double Injectors) Engine()
+    {
+        if (!Block.Full) return (Block.Id switch { "413m3" or "404ews" or "484" => 3.0, "404" => 4.0, "ms40_0" or "ms40_1" => 2.0, _ => 2.5 }, 1);
+        int k = _original[0x6A16] | _original[0x6A17] << 8;
+        return k is > 45500 and < 47000 ? (2.0, 43478.0 / k) : (2.5, 1);
+    }
+
+    /// <summary>Image for the chip: calibration checksums recalculated.</summary>
+    public byte[] Export() => Block.Fix((byte[])_data.Clone());
+
+    /// <summary>Breakpoints stored in front of a table: input register, count, steps. A point is 256 minus the steps from it to the end.</summary>
+    public static int[][] Axes(byte[] cal, int addr, params int[] counts)
+    {
+        int at = addr - CalStart - counts.Sum(n => n + 2);
+        return counts.Select(n =>
+        {
+            at += 2;
+            var x = new int[n];
+            for (int i = n - 1, sum = 0; i >= 0; i--) { sum += cal[at + i]; x[i] = (256 - sum) & 255; }
+            at += n;
+            return x;
+        }).ToArray();
+    }
+    public object Passport() => Passport(Block, _data);
+    /// <summary>Identification fields; the 32 KB layout is read the way DME Analyzer does.</summary>
+    public static object Passport(Block k, byte[] d)
+    {
+        string Text(int a, int n) => new(d[a..(a + n)].Reverse().Select(b => b is > 32 and < 127 ? (char)b : '?').ToArray());
+        string Num(int a) { int v = d[a] << 16 | d[a + 1] << 8 | d[a + 2]; return v is >= 1_000_000 and <= 1_999_999 ? v.ToString() : ""; }
+        // 17 characters, 6 bits each, after two leading zero bits
+        string Vin(int a)
+        {
+            var bits = string.Concat(d[a..(a + 13)].Select(b => Convert.ToString(b, 2).PadLeft(8, '0')))[2..];
+            string v = string.Concat(Enumerable.Range(0, 17).Select(i => Convert.ToInt32(bits.Substring(i * 6, 6), 2)).Select(x => x < 36 ? "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[x] : '?'));
+            return v.Contains('?') || v.Distinct().Count() < 3 ? "" : v;
+        }
+        bool m31 = d.Length == 32768;
+        string hw = "", sw = "", bmw = "", vin = "";
+        if (m31) { hw = Text(0x7DF6, 10); sw = Text(0x7E00, 10); bmw = Text(0x7E0A, 7); vin = Vin(0x7EBA); }
+        else if (!k.Id.StartsWith("ms40", StringComparison.Ordinal))
+        {
+            // 0261xxxxxx 1267xxxxxx and the BMW number in a row, written forwards or backwards
+            string tail = new(d[0xFD00..].Select(b => b is >= 32 and < 127 ? (char)b : '~').ToArray()), back = new(tail.Reverse().ToArray());
+            var m = System.Text.RegularExpressions.Regex.Match(tail, @"(0261\d{6})(1267\d{6})(\d{7})");
+            if (!m.Success)
+            {
+                // backwards every field is reversed on its own: hardware, software, BMW number
+                m = System.Text.RegularExpressions.Regex.Match(tail, @"(\d{6}1620)(\d{6}7621)(\d{7})");
+                if (m.Success) (hw, sw, bmw) = (Flip(m.Groups[1].Value), Flip(m.Groups[2].Value), Flip(m.Groups[3].Value));
+            }
+            else (hw, sw, bmw) = (m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value);
+            if (k.Id is "413" or "413m3" or "413_609" or "413_177") vin = Vin(0xFEBE);
+        }
+        int co = 0x7EB9; if (m31) while (co > 0x7E88 && d[co] == 0xFF) co--; // the firmware also takes the last programmed cell
+        var bad = k.Sums.Where(s => Block.Total(d, s) != Block.Stored(d, s)).ToArray(); var one = bad.FirstOrDefault() ?? k.Sums[0];
+        return new
+        {
+            block = k.Title, engine = k.Engine, program = k.Code, hw, sw, bmw, vin, full = m31,
+            zb = m31 ? Num(0x7ED5) : "", typ = m31 ? Num(0x7ED1) : "", swNr = m31 ? Num(0x7ECB) : "",
+            co = !m31 || d[co] == 0xFF ? (int?)null : d[co] - 128, dealer = m31 ? d[0x7DE2] << 8 | d[0x7DE3] : 0,
+            am = k.Id != "7951" || d.Skip(0x7996).Take(5).All(x => x == 0xFF) ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
+            update = k.Moved.Length, sums = k.Sums.Length, sumsBad = bad.Length, sumStored = Block.Stored(d, one).ToString("X4"), sumReal = Block.Total(d, one).ToString("X4"),
+            zc = ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
+            code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : (int?)null // Zero Cal itself is named above, not counted as a foreign change
+        };
+    }
+    private static string Flip(string s) => new(s.Reverse().ToArray());
+    /// <summary>Bytes of the program itself that differ from the reference image. What follows the calibration is numbers, VIN and adaptation cells.</summary>
+    private static int Changed(Block k, byte[] d) => Enumerable.Range(0, k.Start).Count(i => d[i] != k.Ref[i] && !k.Sums.Any(s => i >= s.A && i < s.At + 2));
+
+    public string Sha => Convert.ToHexString(SHA256.HashData(_data)).ToLowerInvariant();
+}

@@ -1,0 +1,624 @@
+// Synthetic-only console probe. Compile in an isolated net8.0 console project
+// alongside ../wpf/Models/CurveAxisLayout.cs, SurfacePlotLayout.cs and CalibrationMap.cs.
+// Does not reference WPF, a connector, a profile, or an engine.
+using System;
+using System.Linq;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MotronicStudio.Wpf.Models;
+
+internal static class Program
+{
+    static int _count;
+    private static void Check(bool ok, string name)
+    {
+        if (!ok) throw new InvalidOperationException(name);
+        _count++;
+        Console.WriteLine("PASS " + name);
+    }
+
+    private static void CheckMapNavigationShortcuts()
+    {
+        MapNavigationAction Decide(MapNavigationKey key, MapNavigationFocus focus, int count = 2,
+            bool maps = true, bool available = true, bool unmodified = true) =>
+            MapNavigationShortcuts.Decide(maps, available, unmodified, key, focus, count);
+        foreach (var focus in new[] { MapNavigationFocus.MapTable, MapNavigationFocus.MapCatalog, MapNavigationFocus.MapGroup })
+            Check(Decide(MapNavigationKey.SearchSlash, focus) == MapNavigationAction.FocusSearch,
+                "slash focuses visible search from " + focus);
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.MapTable, 0) == MapNavigationAction.FocusSearch,
+            "slash still works when filter found no maps");
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.SearchInput) == MapNavigationAction.None,
+            "slash can be typed into search");
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.Other) == MapNavigationAction.None,
+            "slash does not intercept editor fields, engine or other buttons");
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.MapTable, maps: false) == MapNavigationAction.None,
+            "hidden tuning workspace cannot steal keys");
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.MapTable, available: false) == MapNavigationAction.None,
+            "collapsed catalog cannot intercept slash");
+        Check(Decide(MapNavigationKey.SearchSlash, MapNavigationFocus.MapTable, unmodified: false) == MapNavigationAction.None,
+            "modified slash left to normal keyboard processing");
+        Check(Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 1) == MapNavigationAction.OpenSoleResult,
+            "Enter opens exactly one search result");
+        Check(Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 0) == MapNavigationAction.None &&
+            Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 2) == MapNavigationAction.None,
+            "Enter does not choose arbitrarily with zero or multiple results");
+        Check(Decide(MapNavigationKey.Enter, MapNavigationFocus.MapTable, 1) == MapNavigationAction.None &&
+            Decide(MapNavigationKey.Enter, MapNavigationFocus.Other, 1) == MapNavigationAction.None,
+            "Enter retains table and button behavior");
+        Check(Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 1, maps: false) == MapNavigationAction.None &&
+            Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 1, available: false) == MapNavigationAction.None &&
+            Decide(MapNavigationKey.Enter, MapNavigationFocus.SearchInput, 1, unmodified: false) == MapNavigationAction.None,
+            "Enter requires visible search and unmodified key");
+        Check(Decide(MapNavigationKey.Other, MapNavigationFocus.MapTable) == MapNavigationAction.None,
+            "ordinary table navigation remains independent");
+    }
+
+    private static void CheckMapEdgeNavigation()
+    {
+        var s = new LocalMapSelection(4, 6, 2, 3, 4, 6);
+        Check(s.MoveToEdge(12, 16, false, false, false) == new LocalMapSelection(4, 0, 4, 0, 4, 0),
+            "Home selects the first cell of the same row and collapses the old range");
+        Check(s.MoveToEdge(12, 16, true, false, false) == new LocalMapSelection(4, 15, 4, 15, 4, 15),
+            "End selects the last cell of the same row");
+        var far = s.MoveToEdge(12, 16, true, true, true);
+        Check(far == new LocalMapSelection(11, 15, 2, 3, 11, 15), "Ctrl+Shift+End extends to last table corner from original anchor");
+        Check(far.MoveToEdge(12, 16, false, true, true) == new LocalMapSelection(0, 0, 2, 3, 0, 0),
+            "Ctrl+Shift+Home reverses selection while retaining same anchor");
+        Check(far.MoveToEdge(12, 16, false, true, false) == default,
+            "Ctrl+Home collapses range at first table corner");
+        Check(s.MoveToEdge(1, 256, true, true, false) == new LocalMapSelection(0, 255, 0, 255, 0, 255),
+            "256-column vector End selects actual last cell");
+        Check(s.MoveToEdge(1, 1, false, false, true) == default, "1x1 map never has an out-of-range selection");
+        Check(s.MoveToEdge(0, 2, true, true, true) == s && s.MoveToEdge(2, 0, true, true, false) == s,
+            "an empty map does not invent an active cell");
+        var reversed = new LocalMapSelection(1, 3, 6, 8, 1, 3);
+        Check(reversed.MoveToEdge(12, 16, false, false, true) == new LocalMapSelection(1, 0, 6, 8, 1, 0),
+            "Shift+Home retains the anchor of a backward selection");
+    }
+
+    private static void CheckMapTableViewport()
+    {
+        const double left = 68, cell = 56, top = 26, row = 30;
+        Check(MapTableViewport.UnscaledPan(150, 1.5) == 100, "pinned header translation cancels scaled offset");
+        Check(MapTableViewport.UnscaledPan(double.NaN, 1.5) == 0 &&
+            MapTableViewport.UnscaledPan(50, 0) == 0, "invalid scroll offsets cannot move header");
+        Check(MapTableViewport.EffectivePinned(left, 1.5, 240) == left &&
+            MapTableViewport.EffectivePinned(left, 2, 160) == 0, "header yields to viewport at extreme zoom");
+        double last = left + 255 * cell, extent = (left + 256 * cell) * 1.5;
+        double off = MapTableViewport.RevealOffset(last, cell, left, 1.5, 0, 240, extent - 240);
+        Check(off == extent - 240, "256-cell vector last cell visible at scaled right edge");
+        Check(MapTableViewport.RevealOffset(left, cell, left, 1.5, off, 240, extent - 240) == 0,
+            "256-cell vector first cell restored from right edge");
+        double inside = MapTableViewport.RevealOffset(left + 5 * cell, cell, left, 1, 250, 260, 1000);
+        Check(inside == 250, "already visible cell does not jump");
+        Check(MapTableViewport.RevealOffset(left + 2 * cell, cell, left, 1, 200, 260, 1000) == 112,
+            "cell covered by pinned left header is revealed");
+        double lastRow = top + 15 * row, height = (top + 16 * row) * 1.25;
+        Check(MapTableViewport.RevealOffset(lastRow, row, top, 1.25, 0, 180, height - 180) == height - 180,
+            "16 by 24 table last row appears below pinned top header");
+        double lastCol = left + 23 * cell, width = left + 24 * cell;
+        Check(MapTableViewport.RevealOffset(lastCol, cell, left, 1, 0, 200, width - 200) == width - 200,
+            "16 by 24 table last column reached");
+        Check(MapTableViewport.RevealOffset(100, 300, 0, 1, 0, 140, 900) == 100,
+            "oversized numeric cell reveals its leading edge instead of clipping both ends");
+        Check(MapTableViewport.RevealOffset(left, cell, left, 1, 200, 260, 0) == 0,
+            "no scrollable range stays at origin");
+        var descending = CurveAxisLayout.Create(new[] { 3.25, 2.125, 1.0625 }, 3, true);
+        var indexed = CurveAxisLayout.Create(new[] { 3d }, 3, false);
+        Check(descending.LabelAt(0) == "3.25" && descending.LabelAt(2) == "1.0625" &&
+            indexed.LabelAt(2) == "#3", "display preserves descending labels and explicit unknown-axis indices");
+    }
+
+    private static void CheckOpenMapTabs()
+    {
+        var a = NeutralMap("duplicate"); var b = NeutralMap("duplicate"); var c = NeutralMap("third");
+        var tabs = new OpenMapTabs<CalibrationMap>();
+        var first = new LocalMapSelection(2, 3, 1, 2, 3, 4);
+        var second = new LocalMapSelection(5, 6, 4, 5, 5, 6);
+        Check(tabs.Open(a) == default && tabs.Items.Count == 1, "first editor tab opens at origin");
+        tabs.Remember(a, first);
+        Check(tabs.Open(b) == default && tabs.Items.Count == 2, "duplicate name is a different map object");
+        tabs.Remember(b, second);
+        Check(tabs.Open(a) == first && tabs.Items.Count == 2, "switch restores first map range without duplicates");
+        Check(tabs.Open(b) == second && ReferenceEquals(tabs.Items[1], b), "switch restores second map range");
+        tabs.Open(c);
+        Check(ReferenceEquals(tabs.Close(a, b), b) && tabs.Items.Count == 2, "closing inactive tab preserves active");
+        Check(ReferenceEquals(tabs.Close(b, b), c) && tabs.Items.Count == 1, "closing active selects adjacent tab");
+        Check(ReferenceEquals(tabs.Close(c, c), c) && tabs.Items.Count == 1, "last editor tab remains open");
+        Check(tabs.Open(a) == default, "reopened tab has fresh selection");
+        tabs.Remember(a, first);
+        var clamped = first.Clamp(2, 3);
+        Check(clamped == new LocalMapSelection(1, 2, 1, 2, 1, 2), "selection clamped to current dimensions");
+        tabs.Clear();
+        Check(tabs.Items.Count == 0 && tabs.Open(a) == default, "catalog replacement clears every old selection");
+        tabs.Remember(b, second);
+        Check(tabs.Open(b) == default, "closed and foreign selections ignored");
+        Check(a.Values[0, 0] == 1 && b.Values[0, 0] == 1, "tab state cannot edit map cells");
+    }
+
+    private static CalibrationMap NeutralMap(string id, bool imported = false,
+        string unit = "u", bool complete = true, string xLabel = "X") => new()
+    {
+        Id = id, Group = "neutral", Name = "neutral", Unit = unit, Step = 1,
+        Decimals = 2, Min = 0, Max = 10, Is1D = true, XLabel = xLabel, YLabel = "u",
+        XAxis = new[] { 0d }, YAxis = new[] { 0d },
+        BinOffset = imported ? 0 : null, XAxisLabelsComplete = complete,
+        Stock = new double[,] { { 1d } }, Values = new double[,] { { 1d } }
+    };
+
+    private static void CheckUnitProvenance()
+    {
+        var demo = NeutralMap("local");
+        Check(demo.ValueUnitCaption == "u (демо)" && demo.XAxisCaption == "X", "local demo units explicitly marked");
+        var imported = NeutralMap("imported", true);
+        Check(imported.ValueUnitCaption == "u (XDF: не подтверждено)", "declared imported units not physical proof");
+        Check(imported.XAxisCaption == "X (XDF: не подтверждено)" && imported.YAxisCaption == "u (XDF: не подтверждено)",
+            "complete imported axes not physical proof");
+        var incomplete = NeutralMap("incomplete", true, " ", false, "");
+        Check(incomplete.ValueUnitCaption == "единицы не указаны (XDF: не подтверждено)",
+            "absent imported unit explicitly unavailable");
+        Check(incomplete.XAxisCaption == "ось (индексы/неполный XDF)", "incomplete axis remains indexed");
+        Check(imported.Stock[0, 0] == 1d && imported.Values[0, 0] == 1d &&
+            imported.XAxis[0] == 0d && imported.YAxis[0] == 0d && imported.CountModified() == 0,
+            "provenance captions do not change existing numeric data");
+    }
+
+    private static void CheckLocalNumericSummary()
+    {
+        var local = NeutralMap("local");
+        string demo = local.LocalNumericSummary(true, true);
+        Check(demo.Contains("не показания ЭБУ") && demo.Contains("1.00 u (демо) (1/1)"),
+            "local readout shows real displayed demo number and origin");
+        Check(demo.Contains("X: X 0") && !demo.Contains(" · Y:"), "1D readout shows only X axis");
+
+        var table = new CalibrationMap
+        {
+            Id = "neutral-overview", Group = "neutral", Name = "neutral",
+            Unit = "unit", Step = 1, Decimals = 2, Min = -10, Max = 10,
+            Is1D = false, XLabel = "A", YLabel = "B",
+            XAxis = new[] { 4d, 1d }, YAxis = new[] { -1d, 2d },
+            Stock = new double[,] {{ -2d, 4d }, { 7d, 0d }},
+            Values = new double[,] {{ -2d, double.NaN }, { 7d, 0d }},
+            BinOffset = 0
+        };
+        string preview = table.LocalNumericSummary(true, true);
+        Check(preview.Contains("шкала автора не подтверждена") &&
+            preview.Contains("-2.00 … 7.00 unit (XDF: не подтверждено) (3/4)"),
+            "imported readout has observed finite range and missing count");
+        Check(preview.Contains("X: A 4 … 1") && preview.Contains("Y: B -1 … 2"),
+            "descending and ascending endpoint order preserved");
+        string indexed = table.LocalNumericSummary(false, true);
+        Check(indexed.Contains("X: #1 … #2 (физ. шкала неизвестна)") && !indexed.Contains("X: A 4"),
+            "unadmitted axis cannot display a numeric scale");
+        Check(table.Values[0, 0] == -2d && double.IsNaN(table.Values[0, 1]) &&
+            table.Stock[0, 1] == 4d && table.XAxis[0] == 4d,
+            "overview does not modify values or axes");
+        table.Values = new double[,] {{ double.NaN, double.PositiveInfinity },
+            { double.NegativeInfinity, double.NaN }};
+        Check(table.LocalNumericSummary(true, true).Contains("нет числовых значений"),
+            "all nonfinite values never become a finite range");
+        var missing = NeutralMap("missing-readout", true, "", false, "");
+        Check(missing.LocalNumericSummary(true, true).Contains("единицы не указаны") &&
+            missing.LocalNumericSummary(true, true).Contains("#1 (физ. шкала неизвестна)"),
+            "missing units and incomplete axes remain unknown");
+    }
+
+    private static LocalDraftDocument.Prepared ReadDraft(string json, CalibrationMap[] catalog,
+        string kind = LocalDraftDocument.DemoKind, string? source = null)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+        return LocalDraftDocument.Read(stream, catalog, kind, source);
+    }
+
+    private static bool RejectDraft(string json, CalibrationMap[] catalog,
+        string kind = LocalDraftDocument.DemoKind, string? source = null)
+    {
+        try { ReadDraft(json, catalog, kind, source); return false; }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException) { return true; }
+    }
+
+    private static void CheckSavedDraftPair()
+    {
+        var first = NeutralMap("pair-first");
+        var second = NeutralMap("pair-second");
+        var maps = new[] { first, second };
+        first.Values[0, 0] = 2;
+        second.Values[0, 0] = 0;
+        string aJson = LocalDraftDocument.Serialize(maps, LocalDraftDocument.DemoKind, null);
+        first.Values[0, 0] = 3;
+        second.Values[0, 0] = 5;
+        string bJson = LocalDraftDocument.Serialize(maps, LocalDraftDocument.DemoKind, null);
+        first.Values[0, 0] = 8;
+        second.Values[0, 0] = 9;
+        var a = ReadDraft(aJson, maps);
+        var b = ReadDraft(bJson, maps);
+        var changes = LocalSavedDraftCompare.Compare(a, b, maps, LocalDraftDocument.DemoKind, null);
+        Check(changes.Count == 2 && changes[0].Stock == 2 && changes[0].Current == 3 &&
+              changes[1].Stock == 0 && changes[1].Current == 5 && changes[1].PctDisplay == "—",
+            "saved A/B compares both saved values, not original or active project");
+        Check(first.Values[0, 0] == 8 && second.Values[0, 0] == 9 &&
+              first.Stock[0, 0] == 1 && second.Stock[0, 0] == 1,
+            "saved A/B does not replace active or original local values");
+        Check(LocalSavedDraftCompare.Compare(a, a, maps, LocalDraftDocument.DemoKind, null).Count == 0,
+            "identical saved documents have no differences");
+        var reversed = LocalSavedDraftCompare.Compare(b, a, maps, LocalDraftDocument.DemoKind, null);
+        Check(reversed[0].Delta == -1 && reversed[0].Stock == 3 && reversed[0].Current == 2,
+            "saved A/B direction is explicit");
+        var replacement = new[] { NeutralMap("pair-first"), NeutralMap("pair-second") };
+        bool rejected = false;
+        try { LocalSavedDraftCompare.Compare(a,b,replacement,LocalDraftDocument.DemoKind,null); }
+        catch (InvalidDataException) { rejected = true; }
+        Check(rejected && replacement.All(m => m.Values[0,0] == 1),
+            "replacement catalog does not reuse prepared comparison, even when labels match");
+        Check(a.TryApply(maps, LocalDraftDocument.DemoKind, null, out _) && first.Values[0,0] == 2,
+            "read-only compare does not consume separately prepared restore");
+        rejected = false;
+        try { LocalSavedDraftCompare.Compare(a,b,maps,LocalDraftDocument.DemoKind,null); }
+        catch (InvalidDataException) { rejected = true; }
+        Check(rejected && first.Values[0,0] == 2, "already consumed prepared document fails closed in comparison");
+    }
+
+    private static void CheckLocalDraftDocument()
+    {
+        // Neutral, unrelated local display data. No profile, image or device is needed.
+        var source = new[] { NeutralMap("neutral-A"), NeutralMap("neutral-B") };
+        source[0].Values[0, 0] = 2.5;
+        source[1].Values[0, 0] = 3.75;
+        string json = LocalDraftDocument.Serialize(source, LocalDraftDocument.DemoKind, null);
+        var dest = new[] { NeutralMap("neutral-A"), NeutralMap("neutral-B") };
+        var prepared = ReadDraft(json, dest);
+        Check(dest[0].Values[0, 0] == 1d && dest[1].Values[0, 0] == 1d,
+            "validated draft does not mutate destination before confirmation");
+        Check(prepared.TryApply(dest, LocalDraftDocument.DemoKind, null, out var baseline) &&
+            dest[0].Values[0, 0] == 2.5 && dest[1].Values[0, 0] == 3.75 &&
+            dest[0].Stock[0, 0] == 1d && dest[1].Stock[0, 0] == 1d,
+            "equivalent local catalog restores both matrices and preserves original values");
+        dest[0].Values[0, 0] = 6;
+        Check(baseline[0].Values[0, 0] == 2.5 && ReferenceEquals(baseline[0].Map, dest[0]) &&
+            !prepared.TryApply(dest, LocalDraftDocument.DemoKind, null, out _),
+            "saved baseline is separate and prepared restore is single-use");
+
+        var replacement = new[] { NeutralMap("neutral-A"), NeutralMap("neutral-B") };
+        var pending = ReadDraft(json, dest);
+        Check(!pending.TryApply(replacement, LocalDraftDocument.DemoKind, null, out _) &&
+            dest[0].Values[0, 0] == 6 && replacement[0].Values[0, 0] == 1,
+            "catalog replaced before confirmation is rejected atomically");
+        Check(RejectDraft(json, new[] { dest[1], dest[0] }),
+            "reordered catalog identity is not accepted");
+        replacement[0].XAxis[0] = 0.5;
+        Check(RejectDraft(json, replacement), "different axis labels reject same-named catalog");
+        replacement[0].XAxis[0] = 0;
+        replacement[1].Stock[0, 0] = 9;
+        Check(RejectDraft(json, replacement), "different original values reject same-named catalog");
+
+        string tagged = LocalDraftDocument.Serialize(source, LocalDraftDocument.XdfKind, new string('a', 64));
+        Check(RejectDraft(tagged, dest) && RejectDraft(tagged, dest, LocalDraftDocument.XdfKind, new string('b', 64)),
+            "different source kind or source hash cannot reopen local draft");
+        Check(RejectDraft("{\"neutral-A\":[[2.5]]}", dest),
+            "legacy unbound value-only JSON is not silently imported");
+
+        var badVersion = JsonNode.Parse(json)!.AsObject();
+        badVersion["version"] = 2;
+        Check(RejectDraft(badVersion.ToJsonString(), dest), "unknown version rejected");
+        var unknown = JsonNode.Parse(json)!.AsObject();
+        unknown["extra"] = true;
+        Check(RejectDraft(unknown.ToJsonString(), dest) &&
+              RejectDraft(json.Replace("\"version\": 1,", "\"version\": 1, \"version\": 1,"), dest),
+            "unknown or duplicate properties rejected");
+        var badShape = JsonNode.Parse(json)!.AsObject();
+        badShape["maps"]!.AsArray()[1]!["values"]!.AsArray().Clear();
+        Check(RejectDraft(badShape.ToJsonString(), dest) && dest[0].Values[0, 0] == 6 &&
+              dest[1].Values[0, 0] == 3.75,
+            "second-map shape mismatch cannot partially restore first map");
+        Check(RejectDraft(json.Replace("3.75", "1e400"), dest) &&
+              RejectDraft(json.Replace("3.75", "\"not-a-number\""), dest),
+            "nonfinite and nonnumeric values rejected");
+        source[1].Values[0, 0] = double.NaN;
+        bool rejectedSave = false;
+        try { LocalDraftDocument.Serialize(source, LocalDraftDocument.DemoKind, null); }
+        catch (InvalidDataException) { rejectedSave = true; }
+        Check(rejectedSave, "nonfinite current draft is not serialized");
+
+        string path = Path.GetTempFileName();
+        try
+        {
+            MotronicStudio.Wpf.LocalDraftBackup.SaveText(path, json);
+            var fromFile = LocalDraftDocument.Open(path, dest, LocalDraftDocument.DemoKind, null);
+            Check(fromFile.TryApply(dest, LocalDraftDocument.DemoKind, null, out _) &&
+                dest[0].Values[0, 0] == 2.5, "neutral local JSON file reopens through the file entry point");
+        }
+        finally { File.Delete(path); }
+
+        using (var oversized = new MemoryStream())
+        {
+            oversized.SetLength(LocalDraftDocument.MaxDocumentBytes + 1L);
+            bool rejectedSize = false;
+            try { LocalDraftDocument.Read(oversized, dest, LocalDraftDocument.DemoKind, null); }
+            catch (InvalidDataException) { rejectedSize = true; }
+            Check(rejectedSize, "oversized local JSON rejected before parsing");
+        }
+    }
+
+    private static void CheckModelMapTrail()
+    {
+        var expected = NeutralMap("same-map");
+        var editorCopy = NeutralMap("same-map");
+        var imported = NeutralMap("same-map", imported: true);
+        Check(ModelMapOwner.Matches(expected, expected), "exact local MODEL map owner admitted");
+        Check(!ModelMapOwner.Matches(expected, editorCopy) && expected.Id == editorCopy.Id &&
+            expected.Rows == editorCopy.Rows && expected.Cols == editorCopy.Cols,
+            "identical editor-map ID and dimensions cannot admit a MODEL trace");
+        Check(!ModelMapOwner.Matches(expected, imported) && !ModelMapOwner.Matches(imported, imported) &&
+            !ModelMapOwner.Matches(null, expected) && !ModelMapOwner.Matches(expected, null),
+            "imported map and missing owner rejected");
+        var exactTrail = new ModelMapTrailPresentation();
+        Guid expectedRun = Guid.NewGuid();
+        Check(exactTrail.ObserveOwnedMap(expected, expected, expectedRun, true, "MODEL", 0, 0, 0) ==
+            ModelMapObservation.NewSegment && exactTrail.View(3, true).Head is not null,
+            "owned local sample creates current cell");
+        Check(exactTrail.ObserveOwnedMap(expected, editorCopy, expectedRun, true, "MODEL", 0, 0, .1) ==
+            ModelMapObservation.Rejected && exactTrail.View(3, true).Head is null,
+            "object mismatch clears old trace even for identical map data");
+        Check(exactTrail.ObserveOwnedMap(imported, imported, expectedRun, true, "MODEL", 0, 0, .2) ==
+            ModelMapObservation.Rejected && exactTrail.View(3, true).Head is null,
+            "import cannot start an owned MODEL trail");
+        var trail = new ModelMapTrailPresentation();
+        var map = new object();
+        var other = new object();
+        Guid run = Guid.NewGuid();
+        Check(trail.View(3, true).Head == null, "local trail starts without a sample");
+        Check(trail.Observe(map, run, 4, 4, false, "MODEL", 0, 0, 0) == ModelMapObservation.Rejected &&
+            trail.Observe(map, run, 4, 4, true, "IMPORTED", 0, 0, 0) == ModelMapObservation.Rejected &&
+            trail.View(3, true).Head == null, "unaccepted or nonlocal source cannot seed model trace");
+        Check(trail.Observe(map, run, 4, 4, true, "MODEL", 0, 0, 0) == ModelMapObservation.NewSegment &&
+            trail.Observe(map, run, 4, 4, true, "MODEL", 1, 2, .1) == ModelMapObservation.Continued &&
+            trail.Observe(map, run, 4, 4, true, "MODEL", 2, 1, .2) == ModelMapObservation.Continued,
+            "admitted local samples connect across both table axes");
+        var diagonal = trail.View(3, true);
+        Check(diagonal.Head == new ModelMapPoint(2, 1, .2) && diagonal.Segments.Count == 2 &&
+            diagonal.Visits.Count == 3 && diagonal.Segments.All(s => s.From.Row != s.To.Row && s.From.Col != s.To.Col),
+            "diagonal trail contains actual sampled centers, without invented cells");
+        Check(diagonal.Segments[0].Opacity < diagonal.Segments[1].Opacity &&
+            diagonal.Segments[1].Opacity == 1, "older admitted segment fades by model time");
+        // A user can clear while the trail is hidden. Re-enabling must not
+        // recreate history (including 1D and 2D histories) or change the tick.
+        foreach (var (rows, cols) in new[] { (1, 1), (1, 3), (3, 1), (3, 3) })
+        {
+            var replay = new ModelMapTrailPresentation();
+            var last = new ModelMapPoint(rows - 1, cols - 1, .2);
+            replay.ClearHistoryKeepingHead();
+            Check(replay.View(5, true).Head is null && !replay.CanClearHistory, $"empty reset {rows}x{cols}");
+            replay.Observe(map, run, rows, cols, true, "MODEL", 0, 0, .1);
+            replay.Observe(map, run, rows, cols, true, "MODEL", last.Row, last.Col, .2);
+            Check(replay.CanClearHistory == (rows > 1 || cols > 1), $"clearable only after movement {rows}x{cols}");
+            _ = replay.View(3, false);
+            replay.ClearHistoryKeepingHead();
+            replay.ClearHistoryKeepingHead();
+            var cleared = replay.View(5, true);
+            Check(cleared.Head == last && cleared.Segments.Count == 0 && cleared.Visits.Count == 1 &&
+                cleared.Visits[0].Row == last.Row && cleared.Visits[0].Col == last.Col && !replay.CanClearHistory,
+                $"clear while hidden retains just the observed head {rows}x{cols}");
+            Check(replay.Observe(map, run, rows, cols, true, "MODEL", last.Row, last.Col, .2) ==
+                ModelMapObservation.Unchanged, $"same frame after clear does not restart path {rows}x{cols}");
+            replay.Observe(map, run, rows, cols, true, "MODEL", 0, 0, .3);
+            var moved = replay.View(3, true);
+            Check(moved.Segments.Count == (rows == 1 && cols == 1 ? 0 : 1) &&
+                moved.Segments.All(s => s.From == last && s.To.ModelSeconds == .3),
+                $"next movement starts only at retained head {rows}x{cols}");
+            replay.ClearHistoryKeepingHead();
+            Check(replay.Observe(map, run, rows, cols, true, "MODEL", 0, 0, .25) ==
+                ModelMapObservation.Rejected && replay.View(3, true).Head is null,
+                $"older frame cannot reseed after visual reset {rows}x{cols}");
+        }
+        var hidden = trail.View(3, false);
+        Check(hidden.Head == diagonal.Head && hidden.Segments.Count == 0 && hidden.Visits.Count == 0,
+            "trail switch hides history but keeps actual current cell");
+        Check(trail.Observe(map, run, 4, 4, true, "MODEL", 2, 1, .2) == ModelMapObservation.Unchanged &&
+            trail.View(3, true).Segments.Count == 2, "identical frame refresh is not counted twice");
+        Check(trail.Observe(map, run, 4, 4, true, "MODEL", 3, 1, .2) == ModelMapObservation.Rejected &&
+            trail.View(3, true).Head == null, "conflicting duplicate frame clears trail");
+        trail.Observe(map, run, 4, 4, true, "MODEL", 0, 0, .3);
+        Check(trail.Observe(map, run, 4, 4, true, "MODEL", 1, 1, 1.0) == ModelMapObservation.NewSegment &&
+            trail.View(3, true).Segments.Count == 0 && trail.View(3, true).Visits.Count == 1,
+            "gap starts a new segment instead of bridging missing time");
+        trail.Observe(map, run, 4, 4, true, "MODEL", 2, 2, 1.1);
+        Check(trail.Observe(map, Guid.NewGuid(), 4, 4, true, "MODEL", 3, 3, 1.2) == ModelMapObservation.NewSegment &&
+            trail.View(3, true).Segments.Count == 0, "new session does not reuse old trace");
+        trail.Observe(map, run, 4, 4, true, "MODEL", 0, 1, 0);
+        trail.Observe(map, run, 4, 4, true, "MODEL", 1, 2, .1);
+        Check(trail.Observe(other, run, 4, 4, true, "MODEL", 2, 3, .2) == ModelMapObservation.NewSegment &&
+            trail.View(3, true).Segments.Count == 0, "different map reference ends trace");
+        Check(trail.Observe(other, run, 4, 4, true, "MODEL", 2, 3, .1) == ModelMapObservation.Rejected &&
+            trail.View(3, true).Head == null, "time reversal cannot show a current trace");
+        Check(trail.Observe(map, run, 4, 4, true, "MODEL", 4, 0, .2) == ModelMapObservation.Rejected &&
+            trail.Observe(map, run, 4, 4, true, "MODEL", 0, 0, double.NaN) == ModelMapObservation.Rejected,
+            "invalid cell or model timestamp clears local trace");
+
+        trail.Clear();
+        for (int i = 0; i < 20; i++)
+            trail.Observe(map, run, 4, 4, true, "MODEL", i % 4, (i + 1) % 4, i * .2);
+        Check(trail.View(1, true).Segments.Count < trail.View(3, true).Segments.Count &&
+            trail.View(3, true).Segments.Count < trail.View(5, true).Segments.Count,
+            "adjustable model-time duration bounds visible segments");
+        trail.Clear();
+        for (int i = 0; i < 100; i++)
+            trail.Observe(map, run, 4, 4, true, "MODEL", i % 4, (i + 1) % 4, i * .03);
+        Check(trail.View(5, true).Segments.Count <= ModelMapTrailPresentation.Capacity - 1 &&
+            trail.View(5, true).Head?.ModelSeconds == 99 * .03, "dense sequence remains bounded and current");
+        trail.Clear();
+        Check(trail.View(3, true).Head == null && trail.View(3, true).Visits.Count == 0,
+            "explicit pause/stop/source reset removes all history and head");
+    }
+
+    public static void Main()
+    {
+        CheckUnitProvenance();
+        CheckLocalNumericSummary();
+        var ascending = CurveAxisLayout.Create(new[] { 0d, 1d, 10d }, 3, true);
+        Check(ascending.UsesCatalogValues && ascending.FractionAt(0) == 0 &&
+            Math.Abs(ascending.FractionAt(1) - .1) < 1e-9 && ascending.FractionAt(2) == 1,
+            "uneven ascending coordinates");
+        Check(ascending.Nearest(.12) == 1 && ascending.Nearest(.8) == 2, "pointer uses actual geometry");
+        var descending = CurveAxisLayout.Create(new[] { 10d, 1d, 0d }, 3, true);
+        Check(descending.UsesCatalogValues && Math.Abs(descending.FractionAt(1) - .9) < 1e-9 &&
+            descending.LabelAt(0) == "10" && descending.Nearest(.91) == 1, "uneven descending coordinates");
+        var single = CurveAxisLayout.Create(new[] { 42d }, 1, true);
+        Check(single.UsesCatalogValues && single.FractionAt(0) == .5 && single.Nearest(.91) == 0,
+            "one point centered");
+        var missing = CurveAxisLayout.Create(new[] { 0d, 1d, 10d }, 3, false);
+        Check(!missing.UsesCatalogValues && missing.LabelAt(1) == "#2" &&
+            missing.FractionAt(1) == .5 && !string.IsNullOrWhiteSpace(missing.FallbackReason), "incomplete explicit indices");
+        var duplicate = CurveAxisLayout.Create(new[] { 0d, 0d, 10d }, 3, true);
+        Check(!duplicate.UsesCatalogValues && duplicate.Nearest(.5) == 1, "duplicate axis falls back");
+        var unordered = CurveAxisLayout.Create(new[] { 0d, 11d, 10d }, 3, true);
+        Check(!unordered.UsesCatalogValues && unordered.LabelAt(2) == "#3", "unordered axis falls back");
+        var invalid = CurveAxisLayout.Create(new[] { double.NaN, 1d, 10d }, 3, true);
+        Check(!invalid.UsesCatalogValues && invalid.FractionAt(2) == 1, "nonfinite label is indexed, not blank");
+        var shortAxis = CurveAxisLayout.Create(new[] { 1d }, 3, true);
+        Check(!shortAxis.UsesCatalogValues && shortAxis.LabelAt(2) == "#3", "axis dimension mismatch");
+        var extreme = CurveAxisLayout.Create(new[] { -double.MaxValue, double.MaxValue }, 2, true);
+        Check(!extreme.UsesCatalogValues, "span overflow falls back");
+        var rounded = CurveAxisLayout.Create(new[] { 0d, double.Epsilon, 1e300 }, 3, true);
+        Check(!rounded.UsesCatalogValues, "collapsed normalized geometry falls back");
+        Check(ascending.Nearest(-1) == -1 && ascending.Nearest(2) == -1 &&
+            ascending.Nearest(double.NaN) == -1, "outside/nonfinite pointer rejected");
+        Check(CurveAxisLayout.Create(null, 0, false).Nearest(0) == -1, "empty has no point");
+        var tie = CurveAxisLayout.Create(new[] { 0d, 1d, 2d }, 3, true);
+        Check(tie.Nearest(.25) == 0, "stable nearest tie");
+        var unavailable = new DiffRow("lesson", "lesson", 0, 0, "A", 0, 2, 2, double.NaN, 1);
+        var relative = unavailable with { Stock = 2, Current = 3, Delta = 1, Pct = 50 };
+        Check(unavailable.PctDisplay == "—" && unavailable.Delta == 2, "undefined percent preserves absolute delta");
+        Check(relative.PctDisplay == "50.0%", "defined percent remains visible");
+        var importedDiff = NeutralMap("local-file", true, "u");
+        var demoDiff = NeutralMap("demo", false, "u", false);
+        importedDiff.Values[0,0] = 1.00000001;
+        demoDiff.Values[0,0] = double.NaN;
+        var changes = LocalDiffView.FromMaps(new[]{importedDiff, demoDiff, NeutralMap("untouched")});
+        Check(changes.Count == 2 && changes[0].UnitCaption == "u (XDF: не подтверждено)" &&
+            changes[1].UnitCaption == "u (демо)", "local comparison separates XDF declarations from demo units");
+        Check(changes[0].StockDisplay == "1" && changes[0].CurrentDisplay == "1.00000001" &&
+            changes[0].DeltaDisplay == "+1E-8" && changes[0].PctDisplay != "0.0%", "tiny exact local edit remains visible in all columns");
+        Check(changes[1].Point == "#1" && changes[1].CellLabel == "#1 / #1" &&
+            changes[1].CurrentDisplay == "—" && changes[1].DeltaDisplay == "—" && changes[1].PctDisplay == "—",
+            "missing value and absent physical axis use explicit empty/ordinal presentation");
+        Check(LocalDiffView.Filter(changes, "local-file XDF").Count == 1 &&
+            LocalDiffView.Filter(changes, "демо").Count == 1 && LocalDiffView.Filter(changes, "unknown").Count == 0 &&
+            LocalDiffView.Filter(changes, "").Count == 2, "filter composes terms and clears to full comparison");
+        importedDiff.Values[0,0] = 1;
+        Check(LocalDiffView.FromMaps(new[]{importedDiff,demoDiff}).Count == 1 &&
+            changes[0].Current == 1.00000001, "comparison is a snapshot; reopening rebuilds after local change");
+        Check(demoDiff.Stock[0,0] == 1d && double.IsNaN(demoDiff.Values[0,0]),
+            "comparison and filtering never mutate local maps");
+        Check(SurfacePlotLayout.TryCreate(new[] { 0d, 1d, 10d }, 3, true,
+            new[] { 10d, 1d, 0d }, 3, true, -2, 2, out var surface) && surface != null,
+            "finite neutral 3D surface");
+        Check(Math.Abs(surface!.XAt(1) + .8) < 1e-9 && Math.Abs(surface.YAt(1) - .8) < 1e-9,
+            "3D uses proportional X and descending Y geometry");
+        var edges = surface.GridEdges().ToArray();
+        Check(edges.Length == 12 && edges.Distinct().Count() == 12 &&
+            edges.Contains((1, 0, 1, 1)) && edges.Contains((0, 1, 1, 1)),
+            "3x3 original comparison grid has every adjacent edge in both directions");
+        Check(surface.Normalize(-2) == 0 && surface.Normalize(2) == 1 && surface.Normalize(0) == .5,
+            "finite values normalized at both endpoints and center");
+        Check(SurfacePlotLayout.TryCreate(new[] { 0d, 0d, 10d }, 3, true,
+            new[] { 5d }, 1, true, 4, 4, out var indexed) && indexed != null &&
+            !indexed.XAxis.UsesCatalogValues && indexed.XAt(1) == 0 &&
+            indexed.YAt(0) == 0 && indexed.Normalize(4) == .5,
+            "duplicate X uses explicit indices, singleton Y centered, flat surface finite");
+        Check(SurfacePlotLayout.DescribeAxis(indexed!.XAxis, "neutral label").Contains("индексы"),
+            "3D fallback explicitly labels indices");
+        Check(SurfacePlotLayout.TryCreate(new[] { 0d }, 1, true, new[] { 0d }, 1, true,
+            -double.MaxValue, double.MaxValue, out var huge) && huge != null &&
+            huge.Normalize(-double.MaxValue) == 0 && huge.Normalize(double.MaxValue) == 1 &&
+            double.IsFinite(huge.Normalize(0)) && Math.Abs(huge.Normalize(0) - .5) < 1e-9,
+            "finite extreme range is safely normalized");
+        Check(!SurfacePlotLayout.TryCreate(new[] { 0d }, 1, true, new[] { 0d }, 1, true,
+            double.NaN, 1, out _), "nonfinite range is unavailable");
+        Check(SurfacePlotLayout.TraceLegend(0, "нет совпадающего источника").Contains("UNAVAILABLE") &&
+            !SurfacePlotLayout.TraceLegend(0, "нет совпадающего источника").Contains("PLANT_ONLY") &&
+            SurfacePlotLayout.TraceLegend(2, "").Contains("PLANT_ONLY"),
+            "missing trace is unavailable; local trace is explicitly PLANT_ONLY");
+        var exactLabels = CurveAxisLayout.Create(new[] { .011, .012 }, 2, true);
+        Check(exactLabels.UsesCatalogValues && exactLabels.LabelAt(0) != exactLabels.LabelAt(1),
+            "small distinct axis labels do not round to the same text");
+        var gestureMap = NeutralMap("no-op history");
+        var gestureHistory = new LocalDraftHistory();
+        bool gesture = false;
+        Check(!gestureHistory.TryEditCell(gestureMap, 0, 0, 1, ref gesture) &&
+            !gesture && !gestureHistory.CanUndo, "same-value click consumes no history");
+        Check(gestureHistory.TryEditCell(gestureMap, 0, 0, 2, ref gesture) &&
+            gestureHistory.TryEditCell(gestureMap, 0, 0, 3, ref gesture) &&
+            gestureHistory.TryUndo(new[] { gestureMap }) && gestureMap.Values[0, 0] == 1 &&
+            !gestureHistory.CanUndo, "multiple movements are one undo");
+        gesture = false;
+        Check(!gestureHistory.TryEditCell(gestureMap, 0, 0, 1, ref gesture) && !gesture &&
+            gestureHistory.TryRedo(new[] { gestureMap }) && gestureMap.Values[0, 0] == 3,
+            "same-value gesture after undo does not destroy redo");
+        var first = NeutralMap("same-name"); var second = NeutralMap("same-name");
+        var history = new LocalDraftHistory();
+        history.Push(first);
+        first.Values[0, 0] = 3;
+        history.Push(second);
+        second.Values[0, 0] = 4;
+        Check(history.TryResetToStock(new[] { first, second }) && first.Values[0, 0] == 1 &&
+            second.Values[0, 0] == 1 && history.CanUndo && !history.CanRedo,
+            "all modified local maps reset in one history item");
+        Check(history.TryUndo(new[] { first, second }) && first.Values[0, 0] == 3 &&
+            second.Values[0, 0] == 4 && history.CanRedo,
+            "one undo restores both local maps by reference, not duplicate IDs");
+        Check(history.TryUndo(new[] { first, second }) && first.Values[0, 0] == 3 &&
+            second.Values[0, 0] == 1, "earlier single-map edit remains independently reversible");
+        Check(history.TryRedo(new[] { first, second }) && second.Values[0, 0] == 4,
+            "one redo restores earlier single-map edit");
+        Check(history.TryRedo(new[] { first, second }) && first.Values[0, 0] == 1 &&
+            second.Values[0, 0] == 1 && !history.CanRedo, "one redo repeats the full reset");
+        Check(!history.TryResetToStock(new[] { first, second }) &&
+            history.TryUndo(new[] { first, second }) && first.Values[0, 0] == 3 &&
+            second.Values[0, 0] == 4, "no-op reset does not consume undo or clear redo");
+        Check(!history.TryRedo(new[] { first }) && first.Values[0, 0] == 3 &&
+            second.Values[0, 0] == 4 && history.CanRedo, "missing map rejects entire group without partial mutation");
+        Check(!history.TryRedo(new[] { first, NeutralMap("same-name") }) &&
+            first.Values[0, 0] == 3 && second.Values[0, 0] == 4,
+            "replacement object with same identity label cannot restore other catalog");
+        history.Clear();
+        first.Values[0, 0] = 1.00000001;
+        Check(first.IsCellModified(0, 0) && first.CountModified() == 1 &&
+            CalibrationMap.FormatLocalDelta(first.Values[0, 0], 1, 2) == "+1E-8" &&
+            CalibrationMap.FormatLocalDelta(1, first.Values[0, 0], 2) == "−1E-8",
+            "one sub-display-precision change remains visible to diff, curve and rollback");
+        Check(CalibrationMap.FormatLocalValue(double.NaN, 2) == "—" &&
+            CalibrationMap.FormatLocalValue(double.PositiveInfinity, 2) == "—" &&
+            CalibrationMap.FormatLocalValue(double.NegativeInfinity, 2) == "—",
+            "missing current/stock never displayed as a number");
+        Check(CalibrationMap.FormatLocalValue(0, 2) == "0.00" &&
+            CalibrationMap.FormatLocalValue(-1.25, 2) == "-1.25",
+            "finite local numbers keep their precision and sign");
+        Check(CalibrationMap.FormatLocalDelta(double.NaN, double.NaN, 2) == "—" &&
+            CalibrationMap.FormatLocalDelta(double.PositiveInfinity, double.PositiveInfinity, 2) == "—" &&
+            CalibrationMap.FormatLocalDelta(double.MaxValue, -double.MaxValue, 2) == "—",
+            "missing pairs or overflow cannot look like zero change");
+        Check(CalibrationMap.FormatLocalDelta(1.25, 1, 2) == "+0.25" &&
+            CalibrationMap.FormatLocalDelta(1, 1, 2) == "0" &&
+            CalibrationMap.LocalRelativePercent(.00002, .00001) == 100 &&
+            double.IsNaN(CalibrationMap.LocalRelativePercent(1, 0)),
+            "display precision kept; small nonzero baseline valid, zero baseline undefined");
+        Check(LocalDraftHistory.HasDifferences(first) && history.TryResetToStock(new[] { first }) &&
+            history.TryUndo(new[] { first }) && first.Values[0, 0] == 1.00000001,
+            "sub-display precision local values survive reset undo exactly");
+        Check(first.CountModified() == 1 && history.TryRedo(new[] { first }) &&
+            first.CountModified() == 0 && !first.IsCellModified(0, 0),
+            "redo grouped reset removes the same difference counted by the UI");
+        history.Clear();
+        Check(!history.CanUndo && !history.CanRedo, "catalog replacement clears history");
+        CheckLocalDraftDocument();
+        CheckSavedDraftPair();
+        CheckModelMapTrail();
+        CheckOpenMapTabs();
+        CheckMapTableViewport();
+        CheckMapNavigationShortcuts();
+        CheckMapEdgeNavigation();
+        Console.WriteLine($"PASS {_count} synthetic presentation, local-history, local-draft and local-trace checks");
+    }
+}

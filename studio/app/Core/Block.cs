@@ -1,0 +1,204 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace MotronicApp;
+
+/// <summary>One ECU program the app can open: where its calibration lives, how it is recognised and which bytes prove that every table is where the catalogue says.</summary>
+public sealed class Block
+{
+    public sealed record Sum(int A, int B, int At, bool Hi);
+    public static readonly Block[] All = Load();
+    public static readonly Block M7951 = All.First(b => b.Id == "7951");
+
+    public string Id { get; private init; } = "";
+    public string Title { get; private init; } = "";
+    public string Engine { get; private init; } = "";
+    public string Code { get; private init; } = "";
+    public string RefTitle { get; private init; } = "";
+    /// <summary>False when the reference image has Zero Cal inside, so its program is not the factory one.</summary>
+    public bool RefCode { get; private init; }
+    public int Size { get; private init; }
+    public int Start { get; private init; }
+    public int End { get; private init; } // exclusive
+    public Sum[] Sums { get; private init; } = Array.Empty<Sum>();
+    public byte[] Ref { get; private init; } = Array.Empty<byte>();
+    public byte[] Json { get; private init; } = Array.Empty<byte>(); // the whole entry for the window
+    public (int Id, int Addr)[] Maps { get; private init; } = Array.Empty<(int, int)>();
+    /// <summary>Zero Cal of the 80C196KB programs: frames 3C/C3, a RAM copy of the table pointers and a window for tables. Null for the 32 KB programs.</summary>
+    public sealed record FrameProto(string Tele, int Ptr, int Last, int WinStart, int WinEnd, int Mode, (int A, int B, int Ram)[] Chunks) { public KnockCells? Knock { get; init; } }
+    public FrameProto? Proto { get; private init; }
+    /// <summary>Read-only connection to a real ECU. The factory image of 0800 is missing, its Zero Cal files are the owner's.</summary>
+    public string[] Marks => Proto == null ? new[] { Mark + "6", Mark + "5", Mark + "4", Mark + "3" } : Id == "413_0800" ? new[] { "ZCAL413-S1" } : ZeroCal.Kits.Where(k => k.Block == Id).Select(k => k.Mark).Distinct().ToArray();
+    /// <summary>The factory diagnostics of this block can be read on a car: the protocol was checked on its own code.</summary>
+    public bool StockCar => Proto == null && Id is "7951" or "403" or "400";
+    public int[] CarBauds => Proto == null ? new[] { 2400, 14400, 31250 } : Id == "413_0800" ? new[] { 2400, 10400, 18750, 31250 } : ZeroCal.Bauds(this);
+    /// <summary>What the window offers for a real ECU: 0 the factory diagnostics, 187500 the fast mode of the factory program, the rest Zero Cal.</summary>
+    public int[] CarWays => (StockCar ? new[] { 0 } : Array.Empty<int>()).Concat(FastLink.Fits(this) ? new[] { FastLink.LineBaud } : Array.Empty<int>()).Concat(CarBauds).ToArray();
+    /// <summary>Directory of tables in the image: the word at DirAt + number is the address of the table.</summary>
+    public int DirAt { get; private init; }
+    public IEnumerable<(int At, int Len)> Fixed => _same;
+    /// <summary>Where the five words stand that name the parts of the calibration; 0: this program has no such record or it was never studied.</summary>
+    public int Record { get; private init; }
+    /// <summary>Tables a dealer's update of BMW moved into the spare part of the chip; the ECU works from there. Empty on a plain chip.</summary>
+    public int[] Moved { get; private init; } = Array.Empty<int>();
+    /// <summary>Length of the calibration before that update: projects made before the app knew about updates have this one.</summary>
+    public int PlainSize { get; private init; }
+    private (int At, byte[] Bytes)[] _sign = Array.Empty<(int, byte[])>();
+    private (int At, int Len)[] _same = Array.Empty<(int, int)>();
+    private (string Name, int At, int Len)[] _axes = Array.Empty<(string, int, int)>(); // step-coded axes
+    /// <summary>The virtual ECU with an engine exists for these programs.</summary>
+    public bool Bench => Full || Proto != null;
+    /// <summary>And for these also AutoTune, the workshop functions and Zero Cal on the bench.</summary>
+    public bool Full => Id is "7951" or "400" or "403";
+    /// <summary>Siemens: three processors, loads in milligrams of air a stroke.</summary>
+    public bool Siemens => Proto is { Tele: "ms40" };
+    /// <summary>The air meter curve: 256 words, 4 to a kg/h on every Bosch block. Siemens keeps none in this file: another processor of the box hands the flow over ready-made. 0 = none.</summary>
+    public int Meter => Siemens ? 0 : Maps.First(m => m.Id == (Proto == null ? 100 : 1000)).Addr;
+    /// <summary>End of the writable calibration copy in RAM, exclusive: the map directory follows. 0x5000 is the start on all three.</summary>
+    public int RamEnd => _sign[0].At - 0x1A00;
+    public string Mark => Id == "7951" ? "ZCAL-R" : $"Z{Id}-R";
+
+    private static Block[] Load()
+    {
+        using var d = JsonDocument.Parse(Res.Bytes("blocks.json"));
+        return d.RootElement.EnumerateArray().Select(b =>
+        {
+            int I(JsonElement e, string k) => e.GetProperty(k).GetInt32();
+            string S(string k) => b.GetProperty(k).GetString()!;
+            var x = new Block
+            {
+                Id = S("id"), Title = S("title"), Engine = S("engine"), Code = S("code"), RefTitle = S("ref"), RefCode = b.GetProperty("refCode").GetBoolean(), Size = I(b, "size"), Start = I(b, "start"), End = I(b, "end"),
+                Sums = b.GetProperty("sums").EnumerateArray().Select(s => new Sum(I(s, "a"), I(s, "b"), I(s, "at"), s.GetProperty("hi").GetBoolean())).ToArray(),
+                Ref = Res.Bytes("block/" + S("id") + ".bin"), Json = System.Text.Encoding.UTF8.GetBytes(b.GetRawText()),
+                Maps = b.GetProperty("maps").EnumerateArray().Select(m => (I(m, "id"), I(m, "addr"))).ToArray(),
+                _sign = b.GetProperty("sign").EnumerateArray().Select(s => (I(s, "at"), Convert.FromHexString(s.GetProperty("hex").GetString()!))).ToArray(),
+                _same = b.GetProperty("same").EnumerateArray().Select(s => (s[0].GetInt32(), s[1].GetInt32())).ToArray(),
+                Proto = Pr(b.GetProperty("proto")), DirAt = I(b, "dir"), Record = I(b, "desc"), PlainSize = I(b, "end") - I(b, "start"),
+                _axes = b.GetProperty("maps").EnumerateArray().SelectMany(m => m.GetProperty("axes").EnumerateArray().Where(a => a.TryGetProperty("at", out _) && !a.TryGetProperty("enc", out _))
+                    .Select(a => (m.GetProperty("title").GetString()!, I(a, "at"), a.GetProperty("raw").GetArrayLength()))).ToArray()
+            };
+            return x;
+        }).ToArray();
+    }
+
+    private static FrameProto? Pr(JsonElement p)
+    {
+        if (p.GetProperty("kind").GetString() != "frame") return null;
+        int V(string k) => p.TryGetProperty(k, out var v) ? v.GetInt32() : 0;
+        var c = p.TryGetProperty("chunks", out var e) ? e.EnumerateArray().Select(x => (x[0].GetInt32(), x[1].GetInt32(), x[2].GetInt32())).ToArray() : Array.Empty<(int, int, int)>();
+        return new FrameProto(p.GetProperty("tele").GetString()!, V("ptr"), V("last"), V("start"), V("end"), V("mode"), c) { Knock = p.TryGetProperty("knock", out var k) ? new KnockCells(k[0].GetInt32(), k[1].GetInt32(), k[2].GetInt32()) : null };
+    }
+
+    /// <summary>The halves differ only between the stored checksum and the end of its page: nothing there is a table or a constant.</summary>
+    private static bool Leftovers(Block k, byte[] lo, byte[] hi)
+    {
+        int from = k.Sums.Max(s => Math.Max(s.B, s.At + 2)), to = 0x79A0;
+        for (int i = 0; i < lo.Length; i++) if (lo[i] != hi[i] && (i < from || i >= to)) return false;
+        return true;
+    }
+
+    private bool Known(byte[] f) => f.Length == Size && _sign.All(s => f.AsSpan(s.At, s.Bytes.Length).SequenceEqual(s.Bytes));
+
+    /// <summary>Recognise the program and refuse a file whose tables are not where the catalogue expects them.</summary>
+    public static (Block Block, byte[] File) Detect(byte[] file)
+    {
+        var b = All.FirstOrDefault(x => x.Known(file));
+        if (b == null && file.Length == 65536)
+        {
+            var lo = file[..32768]; var hi = file[32768..];
+            // 27C512 with a 32 KB program: the ECU sees one half. Both halves equal, or the unused half is blank.
+            // Leftovers past the last byte any checksum covers (a tuner's stray bytes there) are not a second firmware.
+            bool same = lo.AsSpan().SequenceEqual(hi) || All.FirstOrDefault(x => x.Known(lo) && x.Known(hi)) is { Sums.Length: > 0 } k && Leftovers(k, lo, hi);
+            var half = same || hi.All(v => v == 0xFF) ? lo : lo.All(v => v == 0xFF) ? hi : null;
+            if (half == null && All.Any(x => x.Known(lo) || x.Known(hi)))
+                throw new InvalidOperationException("В файле 64 КБ две разные прошивки. Откройте нужную половину отдельным файлом 32 КБ.");
+            if (half != null) { file = half; b = All.FirstOrDefault(x => x.Known(half)); }
+        }
+        if (file.Length is not (32768 or 65536)) throw new InvalidOperationException("Нужен файл прошивки 32 или 64 КБ.");
+        if (b == null) throw new InvalidOperationException("Эту прошивку программа пока не знает. Поддерживаются Bosch 400, 403, 404, 405, 413 (программы 177, 609, 623, 715), 484, 506 и Siemens MS40.0, MS40.1.");
+        b = b.Current(file); b.Check(file);
+        return (b, file);
+    }
+
+    private static readonly Dictionary<string, Block> Updated = new();
+    /// <summary>
+    /// A dealer could add an update of BMW to the chip through the diagnostic plug: new constants, new copies of some tables, a new list of tables and a new record of these places,
+    /// all written into blank bytes. The program looks for the lowest record that has a blank line of 16 bytes under it, and works only from what it names. The old tables stay in the
+    /// file, but nobody reads them. Here the block gets the addresses the ECU really uses.
+    /// </summary>
+    private Block Current(byte[] f)
+    {
+        if (Record == 0) return this;
+        int at = Record; for (int i = 0; i < 9 && f.Skip(at - 16).Take(16).Any(b => b != 0xFF); i++) at -= 16;
+        if (at == Record) return this;
+        int[] Words(byte[] d, int a) => Enumerable.Range(0, 5).Select(i => d[a + 2 * i] << 8 | d[a + 2 * i + 1]).ToArray();
+        int L(byte[] d, int a) => d[a] | d[a + 1] << 8;
+        int[] was = Words(f, Record), now = Words(f, at); string key = Id + string.Join(",", now) + Convert.ToHexString(f, now[3], Math.Min(400, f.Length - now[3]));
+        lock (Updated)
+        {
+            if (Updated.TryGetValue(key, out var known)) return known;
+            int count = Enumerable.Range(1, 200).TakeWhile(i => L(Ref, DirAt + 2 * i) is var x && x > was[2] && x < DirAt).Count();
+            if (was[0] != Start || was[3] != DirAt || now[4] <= was[4] || now[4] > at || now[3] <= was[4] || now[3] + 2 * count > now[4] || now[0] < Start || now[1] < Start || now[2] < Start)
+                throw new InvalidOperationException("В чипе есть запись заводского обновления, но она испорчена: непонятно, с какими картами работает ЭБУ. Файл не открыт.");
+            var t = Enumerable.Range(1, count).Select(i => (Old: L(Ref, DirAt + 2 * i), New: L(f, now[3] + 2 * i))).OrderBy(x => x.Old).ToArray();
+            if (t.Any(x => x.New < Start || x.New >= now[4])) throw new InvalidOperationException("В записи заводского обновления неверный адрес таблицы. Файл не открыт.");
+            // constants, the block after them, the air meter curve and every table move as a whole
+            int To(int a) => a >= t[0].Old ? a - t.Last(x => x.Old <= a).Old + t.Last(x => x.Old <= a).New : a >= was[2] ? a - was[2] + now[2] : a >= was[1] ? a - was[1] + now[1] : a - was[0] + now[0];
+            var r = (byte[])Ref.Clone();
+            for (int a = Start; a < DirAt; a++) r[To(a)] = Ref[a];
+            f.AsSpan(now[3], now[4] - 2 - now[3]).CopyTo(r.AsSpan(now[3])); f.AsSpan(at, Record - at).CopyTo(r.AsSpan(at));
+            var sums = Sums.Append(new Sum(Start, now[4] - 2, now[4] - 2, Sums[0].Hi)).ToArray();
+            var j = JsonNode.Parse(Json)!.AsObject();
+            foreach (var m in j["maps"]!.AsArray())
+            {
+                foreach (var a in m!["axes"]!.AsArray()) if (a!["at"] is { } p) a["at"] = To((int)p);
+                m["addr"] = To((int)m["addr"]!);
+            }
+            var maps = j["maps"]!.AsArray().Select(m => ((int)m!["id"]!, (int)m["addr"]!)).ToArray();
+            var moved = maps.Zip(Maps).Where(x => x.First.Item1 < 1000 && x.First.Item2 != x.Second.Addr).Select(x => x.First.Item1).ToArray();
+            j["end"] = now[4] - 2; j["dir"] = now[3]; j["moved"] = JsonSerializer.SerializeToNode(moved); j["sums"] = JsonSerializer.SerializeToNode(sums.Select(s => new { a = s.A, b = s.B, at = s.At, hi = s.Hi }));
+            return Updated[key] = new Block
+            {
+                Id = Id, Title = Title, Engine = Engine, Code = Code, RefTitle = RefTitle, RefCode = RefCode, Size = Size, Start = Start, End = now[4] - 2, Sums = sums, Ref = r, Proto = Proto, DirAt = now[3], Record = Record,
+                Moved = moved, PlainSize = PlainSize, Maps = maps, Json = System.Text.Encoding.UTF8.GetBytes(j.ToJsonString()), _sign = _sign,
+                _same = _same.Where(s => s.At != DirAt).Select(s => (To(s.At), s.Len)).ToArray(), _axes = _axes.Select(a => (a.Name, To(a.At), a.Len)).ToArray()
+            };
+        }
+    }
+
+    /// <summary>The calibration of another file laid out as in <paramref name="to"/>: one of the two chips may carry an update, the tables are the same.</summary>
+    public byte[] As(Block to, byte[] f)
+    {
+        if (this == to) return f[Start..End];
+        using var d = JsonDocument.Parse(Json); using var e = JsonDocument.Parse(to.Json); var o = (byte[])to.Ref.Clone();
+        foreach (var (a, b) in d.RootElement.GetProperty("maps").EnumerateArray().Zip(e.RootElement.GetProperty("maps").EnumerateArray()))
+        {
+            int I(JsonElement x, string k) => x.GetProperty(k).GetInt32();
+            Array.Copy(f, I(a, "addr"), o, I(b, "addr"), I(a, "rows") * I(a, "cols") * I(a, "bits") / 8);
+            foreach (var (p, q) in a.GetProperty("axes").EnumerateArray().Zip(b.GetProperty("axes").EnumerateArray()))
+                if (p.TryGetProperty("at", out var from)) Array.Copy(f, from.GetInt32() - 2, o, q.GetProperty("at").GetInt32() - 2, p.GetProperty("raw").GetArrayLength() + 2);
+        }
+        return o[to.Start..to.End];
+    }
+
+    private void Check(byte[] f)
+    {
+        foreach (var (at, n) in _same)
+            if (!f.AsSpan(at, n).SequenceEqual(Ref.AsSpan(at, n)))
+                throw new InvalidOperationException($"Похоже на {Title}, но карты лежат по другим адресам или другого размера. Программа показала бы их неверно, поэтому файл не открыт.");
+        foreach (var (name, at, n) in _axes)
+        {
+            int sum = 0;
+            for (int i = 0; i < n; i++) { if (i > 0 && f[at + i - 1] == 0) sum = 999; sum += f[at + i]; }
+            if (sum > 256) throw new InvalidOperationException($"В таблице «{name}» испорчена ось: точки идут не по порядку. Файл не открыт.");
+        }
+    }
+
+    public static int Total(byte[] d, Sum s) { int v = 0; for (int i = s.A; i < s.B; i++) v += d[i]; return v & 0xFFFF; }
+    public static int Stored(byte[] d, Sum s) => s.Hi ? d[s.At] << 8 | d[s.At + 1] : d[s.At] | d[s.At + 1] << 8;
+    public byte[] Fix(byte[] d)
+    {
+        foreach (var s in Sums) { int v = Total(d, s); d[s.At] = (byte)(s.Hi ? v >> 8 : v); d[s.At + 1] = (byte)(s.Hi ? v : v >> 8); }
+        return d;
+    }
+}
