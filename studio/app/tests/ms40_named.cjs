@@ -77,11 +77,11 @@ check('existing virtual app frame, explicitly preview only, no invented MAF volt
   assert.equal(N.getContext({...s,run:'other',ms40NamedContext:context}),null);
 });
 check('render entrypoint on actual app state shape, unavailable UI, disconnect clears',()=>{
-  class Element {constructor(){this.children=[];this.hidden=false;this.disabled=false;this.textContent='';}
+  class Element {constructor(){this.children=[];this.hidden=false;this.disabled=false;this.textContent='';this.classes=new Set();this.classList={toggle:(name,on)=>on?this.classes.add(name):this.classes.delete(name)};}
     append(...v){this.children.push(...v)}replaceChildren(...v){this.children=v}}
-  const ids=['ms40Named','ms40NamedState','ms40NamedRows','ms40NamedPreview','ms40NamedCsv'];
+  const ids=['log','ms40Named','ms40NamedState','ms40NamedRows','ms40NamedPreview','ms40NamedCsv'];
   const d={nodes:Object.fromEntries(ids.map(id=>[id,new Element()])),getElementById(id){return this.nodes[id]},createElement(){return new Element()}};
-  N.render(s,d,NOW);assert.equal(d.nodes.ms40Named.hidden,false);assert.match(d.nodes.ms40NamedState.textContent,/UNAVAILABLE/);
+  N.render(s,d,NOW);assert.equal(d.nodes.ms40Named.hidden,false);assert(d.nodes.log.classes.has('ms40-named'));assert.match(d.nodes.ms40NamedState.textContent,/UNAVAILABLE/);
   assert.match(d.nodes.ms40NamedPreview.textContent,/не штатный диагностический ответ/);
   assert.equal(d.nodes.ms40NamedCsv.disabled,true);
   const good={...s,ms40NamedContext:context,ms40NamedFrame:frame()};
@@ -89,6 +89,6 @@ check('render entrypoint on actual app state shape, unavailable UI, disconnect c
   assert.equal(d.nodes.ms40NamedCsv.disabled,false);
   N.render(good,d,NOW+2000);assert.equal(d.nodes.ms40NamedCsv.disabled,true);
   N.render({...s,source:'none'},d,NOW);assert.match(d.nodes.ms40NamedState.textContent,/пар ДМРВ в сеансе: 0/);
-  N.render({...s,file:{block:{id:'7951'}}},d,NOW);assert.equal(d.nodes.ms40Named.hidden,true);
+  N.render({...s,file:{block:{id:'7951'}}},d,NOW);assert.equal(d.nodes.ms40Named.hidden,true);assert(!d.nodes.log.classes.has('ms40-named'));
 });
 console.log('PASS total',passed);

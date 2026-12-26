@@ -136,6 +136,8 @@
     const box=doc?.getElementById('ms40Named');
     if (!box) return;
     const block=s?.file?.block?.id;
+    // The existing chart and map grid explicitly occupy row 3. Give the named panel its own row.
+    doc.getElementById('log')?.classList?.toggle('ms40-named',BLOCKS.has(block));
     if (!BLOCKS.has(block)) {recorder.reset();box.hidden=true;previousRender=null;return;}
     box.hidden=false;
     const state=doc.getElementById('ms40NamedState'),list=doc.getElementById('ms40NamedRows'),
