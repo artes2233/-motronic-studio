@@ -1,10 +1,12 @@
-// 403 and 400 on the bench with Zero Cal R4: their own program runs, every table can be written over the K-line, the workshop page answers,
+// 403 and 400 on the bench with Zero Cal R5: their own program runs, every table can be written over the K-line, the workshop page answers,
 // AutoTune finds the injectors, a file saved with Zero Cal opens again and gives the factory file back.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('child_process'),path=require('path'),fs=require('fs'),assert=require('assert/strict'),shots=process.env.SHOTS,ok=t=>console.log('PASS',t)
 const root=path.join(__dirname,'../../..'),kits=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/zerocal.json'))),blocks=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/blocks.json')))
 const image=id=>fs.readFileSync(path.join(root,id==='7951'?'firmware/7951/7951.bin':`firmware/blocks/${id}.bin`)),bin=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer})
+// "node m31.cjs stream": only the edits, while frames run in rows as they do on a car
+const stream=process.argv[2]==='stream'
 ;(async()=>{
- const srv=require('./server.cjs')({MOTRONIC_FAST:'1'}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
+ const srv=require('./server.cjs')({MOTRONIC_FAST:'1',...stream?{MOTRONIC_STREAM:'1'}:{}}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
  const b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
  const get=async e=>{const[d]=await Promise.all([p.waitForEvent('download'),e()]);return{name:d.suggestedFilename(),data:fs.readFileSync(await d.path())}}
  try{
@@ -12,7 +14,7 @@ const image=id=>fs.readFileSync(path.join(root,id==='7951'?'firmware/7951/7951.b
   for(const id of['403','400','7951'])for(const baud of id==='403'?[31250,2400]:[31250]){
    await p.setInputFiles('#openFile',bin(id+'.bin',image(id)));await p.waitForFunction(id=>document.body.dataset.block===id&&fileName.textContent===id+'.bin',id)
    await p.evaluate(b=>{fwMode.value=b},String(baud));await p.click('[data-src=bench]');await p.click('#start');await p.waitForFunction(()=>state.frame?.t>14&&state.frame.rpm>600,null,{timeout:60000})
-   const s=await p.evaluate(()=>state);assert.equal(s.link.mark,{403:'Z403-R4',400:'Z400-R4',7951:'ZCAL-R4'}[id]);assert(Math.abs(s.frame.rpm-s.frame.idleTarget)<120,JSON.stringify([s.frame.rpm,s.frame.idleTarget]));assert.equal(s.frame.resets,0)
+   const s=await p.evaluate(()=>state);assert.equal(s.link.mark,{403:'Z403-R5',400:'Z400-R5',7951:'ZCAL-R5'}[id]);assert(Math.abs(s.frame.rpm-s.frame.idleTarget)<120,JSON.stringify([s.frame.rpm,s.frame.idleTarget]));assert.equal(s.frame.resets,0)
    await p.evaluate(()=>pick(maps.find(m=>m.id===25)));await p.waitForFunction(()=>!!livePoint(),null,{timeout:20000}) // the dot sits on the idle fuel table
    if(baud===31250){ // every table of the block: write, read back inside the program, undo
     const r=await p.evaluate(async()=>{const k=maps.find(m=>m.group==='Служебные'&&!m.const);if(k){pick(k);let no='';try{work(v=>v+1)}catch(e){no=e.message}if(!no.includes('служебная'))throw Error('a service table can be changed')}
@@ -21,6 +23,7 @@ const image=id=>fs.readFileSync(path.join(root,id==='7951'?'firmware/7951/7951.b
    const t=await p.evaluate(async()=>{const m=maps.find(m=>m.id===27),o=m.addr-calStart,old=cal.slice(o,o+192),a=(await api('control',{what:'pause',value:1})).frame.t;takeCal(await api('write',{addr:m.addr,expected:hex(old),next:hex(old.map(v=>v+2))}));const b=(await api('state')).frame.t;await api('control',{what:'pause',value:0});takeCal(await api('undo',{}));return b-a});assert(t<(baud===2400?6:2),t);ok(`${id} at ${baud}: idle ${s.frame.rpm.toFixed(0)} for ${s.frame.idleTarget}, the fuel table written and checked in ${t.toFixed(1)} s`)
    await p.click('#stop');await p.waitForFunction(()=>state.source==='none')
   }
+  if(stream){assert.deepEqual(errors,[]);await b.close();srv.kill();process.exit(0)}
   // workshop page of a 403
   await p.setInputFiles('#openFile',bin('403.bin',image('403')));await p.waitForFunction(()=>document.body.dataset.block==='403');await p.click('[data-page=diag]');await p.click('#dgIgn');await p.waitForFunction(()=>state.source==='virtual'&&state.frame);
   const ident=await p.evaluate(async()=>(await api('job/1',{})).ident.join(' '));assert(ident.includes('0261200403'),ident)

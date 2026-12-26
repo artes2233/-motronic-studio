@@ -1,11 +1,31 @@
 #!/usr/bin/env python3
 """Make zerocal.json: Zero Cal as patches, taken from the owner's pairs "factory image, image with Zero Cal".
-Needs the owner's archives unpacked side by side (not in this repository): build_zerocal.py <folder>.
+Needs the owner's archives unpacked side by side (not in this repository): build_zerocal.py <folder>. Without a folder only R5 is made anew from the R4 in zerocal.json.
+R5 of 405, 403 and 400 is R4 with another list of cells in the frame AA 55; the code of the patch is the same to the byte. See r5().
 One place is corrected here. In the 18750 and 31250 images of 413 and M3 the telemetry list starts at an odd address (BEB3, BEC3).
 The 80C196 reads words from even addresses only, so the ECU answers command 06 with constant rubbish. The list is moved up by one byte."""
 import glob, json, os, pathlib, re, sys
-B = sys.argv[1].rstrip('/') + '/'
 here = pathlib.Path(__file__).parent; root = here.parents[2]
+
+LIST4 = '7244 7344 7c45 7d45 cc44 cd44 d844 d944 0248 d200 cb00 d400 d000 d500 c800 d900 ea44 eb44 0640 c200 0148 5b46 4046'
+# spark AE where C8 stood (always 70), the flags that choose the maps B6 and B7 for D9 and C2, the quick correction by the oxygen sensor 44DE for the second air reading
+LIST5 = '7244 7344 de44 df44 cc44 cd44 d844 d944 0248 d200 cb00 d400 d000 d500 ae00 b600 ea44 eb44 0640 b700 0148 5b46 4046'
+def r5(k):
+    """R4 with the 23 cells of the frame named anew and the version mark R5. Only addresses in a list are changed, and the ECU only reads by them."""
+    old, new = (x.replace(' ', '') for x in (LIST4, LIST5)); p = []
+    for a, o, n in k['patch']:
+        if a == 0x7EE2: assert n == old; n = new
+        if a == 0x7F9D: z = bytes.fromhex(n); assert z[6:7] == b'4'; n = (z[:6] + b'5' + z[7:]).hex()
+        p.append([a, o, n])
+    assert sum(x != y for x, y in zip(p, k['patch'])) == 2
+    return dict(k, rev='R5', mark=k['mark'][:-1] + '5', patch=p)
+def save(out):
+    out = [k for k in out if k['rev'] != 'R5']; new = []
+    for k in out: new += [r5(k), k] if k['rev'] == 'R4' else [k]
+    json.dump(new, open(here/'zerocal.json', 'w'), separators=(',', ':')); print(len(new), 'patches')
+if len(sys.argv) < 2: save(json.load(open(here/'zerocal.json'))); sys.exit()
+
+B = sys.argv[1].rstrip('/') + '/'
 R = B+'r4/zero-cal-r4/'
 rd=lambda p:open(p,'rb').read()
 def runs(s,z,skip):
@@ -62,4 +82,4 @@ for o in O:
         if all(a+i in sums for i in range(n) if old[2*i:2*i+2] != new[2*i:2*i+2]): continue
         assert a+n <= b['start'] or a >= b['end'], (o['block'], hex(a)); keep.append([a, old, new])
     out.append(dict(block=o['block'], rev=o['rev'], baud=o['baud'], mark=o['mark'], patch=keep))
-json.dump(out, open(here/'zerocal.json', 'w'), separators=(',', ':')); print(len(out), 'patches')
+save(out)

@@ -91,7 +91,7 @@ public sealed class VirtualEcu : IEcu
         var f = Parse(line);
         if (Link != null)
         {
-            Link.Tick(f.T, Sent(line));
+            Link.Tick(f.T, Sent(line)); Link.Points.Clear();
             f = f with { Track = Link.Snapshot(f.T) }; // from here on the tracker knows only what came over the wire
         }
         return f;
@@ -121,7 +121,7 @@ public sealed class VirtualEcu : IEcu
             int gap = link.SlowBytes ? 48_000 : 0;
             string r = Command($"KSEND {Convert.ToHexString(b).ToLowerInvariant()} {bit} {gap}");
             if (r != "KSENT") throw new IOException(r);
-        });
+        }) { Stream = Environment.GetEnvironmentVariable("MOTRONIC_STREAM") == "1" };
         link.Enter(Wait);
         Link = link;
     }

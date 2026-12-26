@@ -21,6 +21,7 @@ public sealed class CarEcu : IDisposable
     private readonly Block _block;
     private readonly StockLink? _stock;
     private readonly FastLink? _fast;
+    private readonly ZeroCalLink? _zero;
     private byte _permit; private int _orders; // used by the K-Line thread only
     private readonly System.Collections.Concurrent.ConcurrentQueue<(int Id, int A, int N, TaskCompletionSource<string> Done)> _jobs = new();
     private double _cleanFrom, _faultsRead = double.NegativeInfinity, _clicked = double.NegativeInfinity; private int _cleanFrames;
@@ -36,6 +37,8 @@ public sealed class CarEcu : IDisposable
     private Frame? _last;
     public string Port { get; }
     public bool Factory => _stock != null;
+    /// <summary>Frames in a row from Zero Cal: up to a hundred a second as well.</summary>
+    public bool Streams => _zero != null;
     /// <summary>A hundred frames a second.</summary>
     public bool Fast => _fast != null;
     public string[] Ident => _stock?.Ident ?? _fast?.Ident ?? Array.Empty<string>();
@@ -48,7 +51,7 @@ public sealed class CarEcu : IDisposable
         if (fast ? !FastLink.Fits(block) : stock ? !block.StockCar : !block.CarBauds.Contains(baud)) throw new InvalidOperationException(stock ? "Заводскую диагностику этого блока программа ещё не читает." : "Скорость K-Line для этого блока: " + string.Join(", ", block.CarBauds) + ".");
         Port = port; Baud = stock ? StockLink.LineBaud : baud; _onFrame = onFrame; _block = block;
         _wire = ComPort.Open(port, Baud, stock || fast);
-        _link = fast ? _fast = new FastLink(_wire, block, ApproveFast, () => _stop, knock, hold) : stock ? _stock = new StockLink(_wire, Approve, () => _stop) : block.Proto == null ? new ZeroCalLink(block, baud, Send) : new FrameLink(block, baud, Send);
+        _link = fast ? _fast = new FastLink(_wire, block, ApproveFast, () => _stop, knock, hold) : stock ? _stock = new StockLink(_wire, Approve, () => _stop) : block.Proto == null ? _zero = new ZeroCalLink(block, baud, Send) { Stream = true } : new FrameLink(block, baud, Send);
         _thread = new Thread(Work) { IsBackground = true, Name = "K-Line" };
         _thread.Start();
     }
@@ -74,6 +77,8 @@ public sealed class CarEcu : IDisposable
     private void Send(byte[] f)
     {
         bool allowed = f.Length == 1 && f[0] == 0xA5 || f.Length == 5 && f[0] == (byte)'R'
+            // "Send n frames" of R3 and later. In older versions the same letters clear the fault memory, so it leaves only after the ECU has named its version.
+            || f.Length == 4 && f[0] == (byte)'C' && f[1] == 3 && f[2] > 0 && f[3] == (byte)(f[0] ^ f[1] ^ f[2]) && _zero is { Online: true }
             || f.Length >= 5 && f[0] == 0x3C && f.Length == f[1] + 4 && f[2] is 1 or 2 or 6;
         if (!allowed) throw new InvalidOperationException("Запись в ЭБУ машины выключена.");
         _sent += f.Length;
@@ -106,6 +111,11 @@ public sealed class CarEcu : IDisposable
                 Thread.Sleep(4);
                 var (now, got) = Take();
                 _link.Tick(now, got);
+                if (_zero != null)
+                {
+                    seen = _link.Updates;
+                    while (_zero.Points.TryDequeue(out var p)) Show(Decode(p));
+                }
                 if (_link.Updates != seen)
                 {
                     seen = _link.Updates; var f = _block.Proto is { } pr ? DecodeFrame(_block.Siemens ? _block.Id : pr.Tele, _link.Snapshot(now), now) : Decode(_link.Snapshot(now), now);
@@ -296,6 +306,13 @@ public sealed class CarEcu : IDisposable
             Ign = rpm > 0 ? V(0xAE, -.75, 78) : double.NaN, Start = rpm > 0 && (f.Ram(0xB6) & 4) != 0, Cut = rpm > 0 && f.Ram(0xC5) is var c && c >= 0 && (c & 2) != 0, IdleTarget = target < 0 ? 0 : target * 10,
             IdleValve = rpm > 0 ? V(0x465B, .249, 25.9) : double.NaN, LambdaVolt = V(0x4640, .005)
         };
+    }
+
+    /// <summary>A frame of the stream: the same cells, and what only it has, the exact speed, the injection and the code of the air meter.</summary>
+    internal static Frame Decode(ZeroCalLink.Point p)
+    {
+        var f = Decode(p.Track, p.T); bool on = f.Ram(0xCD) > 0;
+        return on ? f with { Rpm = p.Word / 4.0, EcuRpm = p.Word / 4, FuelWord = f.Cut ? 0 : p.Ti, AirGs = p.Air / 14.4, Adc = new[] { p.Meter << 2 } } : f with { Adc = new[] { p.Meter << 2 } };
     }
 
     /// <summary>Which of the two sets of maps works: VANOS on. Bits 2 and 3 of E2 on the 413 family, C9.2 on MS40.1; the other engines have none. The same rule as in ui/app.js.</summary>

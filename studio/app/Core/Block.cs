@@ -28,7 +28,7 @@ public sealed class Block
     public sealed record FrameProto(string Tele, int Ptr, int Last, int WinStart, int WinEnd, int Mode, (int A, int B, int Ram)[] Chunks) { public KnockCells? Knock { get; init; } }
     public FrameProto? Proto { get; private init; }
     /// <summary>Read-only connection to a real ECU. The factory image of 0800 is missing, its Zero Cal files are the owner's.</summary>
-    public string[] Marks => Proto == null ? new[] { Mark + "4", Mark + "3" } : Id == "413_0800" ? new[] { "ZCAL413-S1" } : ZeroCal.Kits.Where(k => k.Block == Id).Select(k => k.Mark).Distinct().ToArray();
+    public string[] Marks => Proto == null ? new[] { Mark + "5", Mark + "4", Mark + "3" } : Id == "413_0800" ? new[] { "ZCAL413-S1" } : ZeroCal.Kits.Where(k => k.Block == Id).Select(k => k.Mark).Distinct().ToArray();
     /// <summary>The factory diagnostics of this block can be read on a car: the protocol was checked on its own code.</summary>
     public bool StockCar => Proto == null && Id is "7951" or "403" or "400";
     public int[] CarBauds => Proto == null ? new[] { 2400, 14400, 31250 } : Id == "413_0800" ? new[] { 2400, 10400, 18750, 31250 } : ZeroCal.Bauds(this);

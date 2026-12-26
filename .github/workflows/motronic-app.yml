@@ -40,6 +40,8 @@ jobs:
           node studio/app/tests/activity_frame.cjs tools/vm_frame; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/bench_frame.cjs $worker; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/bench_ms40.cjs $worker; if ($LASTEXITCODE) { exit 1 }
+          $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"; $env:BROWSER_CHANNEL = 'msedge'
+          node studio/app/tests/m31.cjs stream; if ($LASTEXITCODE) { exit 1 }
           python tools/worker12/test_zero_cal.py $worker
           if ($LASTEXITCODE) { exit 1 }
       - name: Publish one EXE

@@ -1,5 +1,5 @@
 // The tracker rules against ground truth: the emulator records which tables the running firmware really reads.
-// The ECU runs Zero Cal R4 and the rules see only what came over the wire. Usage: node activity.cjs <worker> [baud] [7951|400|403]
+// The ECU runs Zero Cal R5 and the rules see only what came over the wire. Usage: node activity.cjs <worker> [baud] [7951|400|403]
 const {spawn}=require('child_process'),path=require('path'),fs=require('fs'),os=require('os'),{activeMaps,trackRam,TRACK_BLOCKS}=require('../ui/activity.js')
 const root=path.join(__dirname,'../../..'),FW=path.join(root,'firmware/7951'),worker=process.argv[2]||path.join(root,'tools/worker12/worker.bin'),baud=+process.argv[3]||2400
 const id=process.argv[4]||'7951',data=n=>JSON.parse(fs.readFileSync(path.join(__dirname,'../data/'+n)))

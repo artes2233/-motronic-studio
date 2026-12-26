@@ -1,7 +1,7 @@
 namespace MotronicApp;
 
 /// <summary>
-/// Zero Cal R3 and R4 client for 405, 403 and 400: one wire, one question at a time. It does not know what carries the bytes: the bench passes them to
+/// Zero Cal R3, R4 and R5 client for 405, 403 and 400: one wire, one question at a time. It does not know what carries the bytes: the bench passes them to
 /// the emulated K-line, a COM port can do the same later. Times are seconds of the ECU's own life.
 /// Reads take any RAM address. Writes go only to the calibration copy, 0x5000 up to the map directory, and are always read back.
 /// </summary>
@@ -13,12 +13,12 @@ public sealed class ZeroCalLink : ILiveLink
     public static readonly (int Addr, int Len)[] Blocks = { (0xB6, 32), (0x9E, 17), (0x4006, 2), (0x448F, 13), (0x4640, 3), (0x465A, 2), (0x8C, 2), (0x44DE, 14), (0x4114, 2) };
     public const int MarkAddr = 0xFF9D;
     private readonly string _mark;
-    /// <summary>What the image calls itself, "ZCAL-R4" for example. Empty until online.</summary>
+    /// <summary>What the image calls itself, "ZCAL-R5" for example. Empty until online.</summary>
     public string Mark { get; private set; } = "";
     private readonly Action<byte[]> _send;
     private readonly double _byteTime;
     private double _tail;
-    /// <summary>R3 at 14400 needs 4 ms between bytes, R4 needs none. Until the mark is read the slow way is used.</summary>
+    /// <summary>R3 at 14400 needs 4 ms between bytes, later ones need none. Until the mark is read the slow way is used.</summary>
     public bool SlowBytes { get; private set; }
     private double _gap => SlowBytes ? .004 : 0;
     private readonly byte[][] _data = Blocks.Select(b => new byte[b.Len]).ToArray();
@@ -63,23 +63,79 @@ public sealed class ZeroCalLink : ILiveLink
         return null;
     }
 
+    // ---- the stream: "C 03 n" asks for n frames, AA 55, 23 cells, their sum. All that a recording needs comes in one frame: a hundred of them a second at 31250 baud, 52 at 14400 (32 on R3), 9 at 2400.
+    /// <summary>Set for the car: frames in a row, and between two rows the cells that are not in a frame. The bench writes edits at any moment and keeps to single questions.</summary>
+    public bool Stream { get; init; }
+    /// <summary>One frame: when, the tracker blocks with its cells put in, speed x4, injection in 2 us, the code of the air meter 0-255, air in 1/4 kg/h.</summary>
+    public readonly record struct Point(double T, string Track, int Word, int Ti, int Meter, int Air);
+    public Queue<Point> Points { get; } = new();
+    /// <summary>The cells of the frame in their order. R4 has C8 where the spark should be, a cell that never changes, so there the spark is read between the rows.</summary>
+    private static readonly int[]
+        Cells4 = { 0x4472, 0x4473, 0x457C, 0x457D, 0x8C, 0x8D, 0x44D8, 0x44D9, 0x4802, 0xD2, 0xCB, 0xD4, 0xD0, 0xD5, 0xC8, 0xD9, 0x44EA, 0x44EB, 0x4006, 0xC2, 0x4801, 0x465B, 0x4640 },
+        Cells5 = { 0x4472, 0x4473, 0x44DE, 0x44DF, 0x8C, 0x8D, 0x44D8, 0x44D9, 0x4802, 0xD2, 0xCB, 0xD4, 0xD0, 0xD5, 0xAE, 0xB6, 0x44EA, 0x44EB, 0x4006, 0xB7, 0x4801, 0x465B, 0x4640 };
+    private bool Whole => Mark.EndsWith('5');
+    private int _left, _reads, _step; private bool _first; private double _edited = double.NegativeInfinity, _frameAt = double.NegativeInfinity;
+    /// <summary>From frame to frame: 26 bytes and what the ECU needs to put them together. Seen on the virtual ECU.</summary>
+    private double Pace => 26 * _byteTime + (Mark.EndsWith('3') ? Baud <= 2400 ? .009 : .0127 : .0012);
+    private void Row(double now)
+    {
+        byte n = (byte)Math.Clamp(Math.Round((Whole && now - _edited > 5 ? .8 : .2) / Pace), 2, 200); _left = n; _first = true; _reads = Whole ? 1 : 2;
+        var f = Frame((byte)'C', 3, n); _rx.Clear(); _send(f); _until = now + Answer(f.Length, 26);
+    }
+    private void Frames(double now)
+    {
+        var got = new List<byte[]>();
+        for (int i = 0; _left > 0;)
+        {
+            while (i + 1 < _rx.Count && (_rx[i] != 0xAA || _rx[i + 1] != 0x55)) i++;
+            if (i + 26 > _rx.Count) { _rx.RemoveRange(0, Math.Min(i, _rx.Count)); break; }
+            int sum = 0; for (int k = i + 2; k < i + 25; k++) sum += _rx[k];
+            if ((byte)sum != _rx[i + 25]) { i++; continue; }
+            got.Add(_rx.GetRange(i + 2, 23).ToArray()); _rx.RemoveRange(0, i + 26); i = 0; _left--;
+        }
+        // Over USB the frames come in bunches: their moments follow the pace of the ECU and only lean towards the clock of the computer.
+        for (int k = 0; k < got.Count; k++)
+        {
+            double heard = now - (got.Count - 1 - k) * Pace, next = _frameAt + Pace; _frameAt = _first || Math.Abs(heard - next) > Pace + .04 ? Math.Max(heard, _frameAt + Pace / 2) : next + (heard - next) * .1;
+            _first = false; Put(got[k], _frameAt);
+        }
+        if (got.Count > 0) _until = now + .25 + 3 * Pace;
+        if (_left == 0) _quiet = now + Math.Max(_tail, .004);
+        else if (now > _until) { Lost++; _left = 0; _quiet = now + .3; }
+    }
+    private void Put(byte[] d, double at)
+    {
+        var cells = Whole ? Cells5 : Cells4; for (int i = 0; i < 23; i++) Set(cells[i], d[i]);
+        int word = d[0] | d[1] << 8; Set(0xCD, (byte)Math.Min(255, word / 160)); _at[Air] = at;
+        if (Whole) { foreach (int a in new[] { 0x9E, 0x44DE, 0x4640, 0x465A }) { int b = Array.FindIndex(Blocks, x => x.Addr == a); if (double.IsFinite(_at[b])) _at[b] = Math.Max(_at[b], at - 3); } }
+        _good.Enqueue(at); Updates++; Points.Enqueue(new Point(at, Snapshot(at), word, d[6] | d[7] << 8, d[8], d[4] | d[5] << 8));
+    }
+    private void Set(int addr, byte v) { for (int i = 0; i < Blocks.Length; i++) if (addr >= Blocks[i].Addr && addr < Blocks[i].Addr + Blocks[i].Len) { _data[i][addr - Blocks[i].Addr] = v; return; } }
+
     /// <summary>Background polling. Call with every piece of time and the bytes the ECU sent in it.</summary>
     public void Tick(double now, byte[] received)
     {
         _rx.AddRange(received);
+        while (_good.Count > 0 && _good.Peek() < now - 2) _good.Dequeue();
+        if (_left > 0) { Frames(now); return; }
         if (_ask >= 0)
         {
             var (a, n) = Blocks[_ask];
             var d = Find(_rx, a, n);
-            if (d != null) { _data[_ask] = d; _at[_ask] = now; if (_ask == 0) { _good.Enqueue(now); Updates++; } _ask = -1; _quiet = now + _tail; return; }
+            if (d != null) { _data[_ask] = d; _at[_ask] = now; if (_ask == 0 && !Stream) { _good.Enqueue(now); Updates++; } _ask = -1; _quiet = now + _tail; return; }
             else if (now > _until) { Lost++; _ask = -1; _quiet = now + .3; } // the ECU forgets an unfinished command after silence
             else return;
         }
-        while (_good.Count > 0 && _good.Peek() < now - 2) _good.Dequeue();
         if (!Online || now < _quiet) return;
         // Working point and flags most of the time; the slowly changing rest in between. At first everything once.
         int missing = Array.FindIndex(_at, double.IsNegativeInfinity);
         if (missing >= 0) _ask = missing;
+        else if (Stream)
+        {
+            if (_reads == 0) { Row(now); return; }
+            // R4: the spark every time; then the flags, and every third time one of the slow blocks
+            _reads--; if (_reads > 0) _ask = 1; else if (++_step % 3 != 0) _ask = 0; else { do _slow = _slow % (Blocks.Length - 1) + 1; while (_slow == Air || _slow == 1 && !Whole); _ask = _slow; }
+        }
         else if (Updates >= _airAt + 3) { _airAt = Updates; _ask = Air; }
         else if (++_turn % 3 != 0) _ask = 0;
         else if (_turn % 9 != 0) _ask = _watched ?? 1; // spark angle, or the lambda correction while tuning
@@ -97,7 +153,7 @@ public sealed class ZeroCalLink : ILiveLink
         {
             var (now, got) = wait();
             _rx.AddRange(got);
-            if (double.IsNaN(end)) end = now + (len == 0 && Mark.EndsWith('4') ? frame.Length * _byteTime + .03 : Answer(frame.Length, len + 5)); // a write has no reply; R4 takes it at once, R3 in its own time
+            if (double.IsNaN(end)) end = now + (len == 0 && Mark[^1] > '3' ? frame.Length * _byteTime + .03 : Answer(frame.Length, len + 5)); // a write has no reply; R4 and R5 take it at once, R3 in its own time
             if (len > 0 && Find(_rx, addr, len) is { } d) return d;
             if (now > end) return null;
         }
@@ -112,7 +168,8 @@ public sealed class ZeroCalLink : ILiveLink
 
     private void Finish(Func<(double, byte[])> wait) // let the poll in progress end: while the ECU talks it does not listen
     {
-        for (int i = 0; _ask >= 0 && i < 100; i++) { var (now, got) = wait(); bool on = Online; Online = false; Tick(now, got); Online = on; }
+        // An edit is on its way: whatever is being sent ends first, and for a while the rows stay short, so that the next edit waits less.
+        for (int i = 0; (_ask >= 0 || _left > 0) && i < 1000; i++) { var (now, got) = wait(); _edited = now; bool on = Online; Online = false; Tick(now, got); Online = on; }
     }
 
     public byte[] Read(int addr, int len, Func<(double, byte[])> wait)
@@ -121,14 +178,14 @@ public sealed class ZeroCalLink : ILiveLink
         for (int i = 0; i < 6; i++)
         {
             if (i > 0) { Lost++; for (int k = 0; k < 8; k++) wait(); }
-            if (Exchange(ReadFrame(addr, len), addr, len, wait) is { } d) return d;
+            if (Exchange(ReadFrame(addr, len), addr, len, wait) is { } d) { if (Baud <= 2400 && Mark.Length > 0 && Mark[^1] > '3') wait(); return d; } // the next question must not meet the end of this answer
         }
         throw new IOException("ЭБУ не ответил на чтение по K-Line.");
     }
 
     public void Enter(Func<(double, byte[])> wait)
     {
-        Online = false; _ask = -1; Refused = false; _rx.Clear();
+        Online = false; _ask = -1; _left = _reads = 0; Points.Clear(); Refused = false; _rx.Clear();
         Array.Fill(_at, double.NegativeInfinity);
         for (int i = 0; i < 40; i++)
         {
@@ -141,8 +198,8 @@ public sealed class ZeroCalLink : ILiveLink
                 byte[]? m = null;
                 for (int k = 0; k < 4 && m == null; k++) m = Exchange(ReadFrame(MarkAddr, 7), MarkAddr, 7, wait);
                 Mark = new string((m ?? Array.Empty<byte>()).Select(b => b is > 32 and < 127 ? (char)b : '?').ToArray());
-                if (Mark != _mark + "3" && Mark != _mark + "4" && (Refused = true)) throw new IOException(m == null ? "ЭБУ отвечает, но отметку версии не отдаёт." : $"В ЭБУ не та прошивка: отметка «{Mark}», а для открытого проекта нужна {_mark}4 или {_mark}3. Откройте прошивку этого блока.");
-                if (Mark.EndsWith('4')) { SlowBytes = false; _block = 32; _tail = Baud <= 2400 ? .01 : .002; } // right after an answer R4 still takes what it hears for its own echo
+                if (Mark != _mark + "3" && Mark != _mark + "4" && Mark != _mark + "5" && (Refused = true)) throw new IOException(m == null ? "ЭБУ отвечает, но отметку версии не отдаёт." : $"В ЭБУ не та прошивка: отметка «{Mark}», а для открытого проекта нужна {_mark}5, {_mark}4 или {_mark}3. Откройте прошивку этого блока.");
+                if (Mark[^1] > '3') { SlowBytes = false; _block = 32; _tail = Baud <= 2400 ? .01 : .004; } // right after an answer R4 still takes what it hears for its own echo
                 Online = true; return;
             }
         }
@@ -176,7 +233,8 @@ public sealed class ZeroCalLink : ILiveLink
     }
 
     /// <summary>All tracker blocks in one string; unknown or stale bytes are "--".</summary>
-    public string Snapshot(double now) => string.Concat(Blocks.Select((b, i) =>
-        now - _at[i] < (i == 0 ? 1.2 : i == _watched ? 2.5 : i == Air ? 3 : 15) ? Convert.ToHexString(_data[i]) : new string('-', b.Len * 2)));
+    public string Snapshot(double now) => string.Concat(Blocks.Select((b, i) => now - _at[i] < Fresh(i) ? Convert.ToHexString(_data[i]) : new string('-', b.Len * 2)));
+    /// <summary>How long a block is worth showing, s. In the stream the first one is mostly filled by the frames; the spark of R4 comes between the rows and grows old quickly.</summary>
+    private double Fresh(int i) => i == 0 ? Stream ? 4 : 1.2 : Stream && i == 1 && !Whole ? .6 : i == _watched ? 2.5 : i == Air ? 3 : 15;
     public object View(double now) => new { baud = Baud, mark = Mark, rate = Math.Round(_good.Count / 2.0, 1), age = double.IsFinite(_at[0]) ? Math.Round(now - _at[0], 2) : (double?)null, lost = Lost };
 }
