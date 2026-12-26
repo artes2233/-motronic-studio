@@ -263,8 +263,8 @@
 </section>
 <footer id="gauges" aria-label="Приборы" hidden></footer>
 <dialog id="partsBox" aria-labelledby="partsTitle"><h2 id="partsTitle">Другой ДМРВ и форсунки</h2>
-  <div class="paRow"><label>ДМРВ <select id="paMaf"><option value="keep">не менять</option><option value="zl01">ZL01, Denso 197400-2010 (Mazda)</option><option value="own">своя таблица</option></select></label>
-    <span id="paZl" hidden><label title="Труба, для которой снята кривая. У Mazda 3 2.0 по вашим данным 61 мм">Корпус Mazda, мм <input id="paD1" value="61" inputmode="decimal"></label><label>Ваш корпус, мм <input id="paD2" value="77" inputmode="decimal"></label></span></div>
+  <div class="paRow"><label>ДМРВ <select id="paMaf"><option value="keep">не менять</option><option value="rx8">ZL01, кривая Mazda RX-8</option><option value="zl01">ZL01, кривая Mazda 3 2.0</option><option value="own">своя таблица</option></select></label>
+    <span id="paZl" hidden><label title="Внутренний диаметр трубы, для которой снята кривая. У RX-8 86 мм по словам настройщика, у Mazda 3 2.0 по вашим данным 61 мм">Труба Mazda внутри, мм <input id="paD1" value="61" inputmode="decimal"></label><label title="Внутренний диаметр в том месте, где стоит датчик">Ваша внутри, мм <input id="paD2" value="77" inputmode="decimal"></label></span></div>
   <div id="paInBox" hidden><label>Вход ЭБУ <select id="paIn"><option value="direct">переделан: микросхема S254 снята, сигнал напрямую 0–5 В</option><option value="stock">заводской</option></select></label></div>
   <div id="paOwnBox" hidden><label for="paOwn">Вольты на датчике и кг/ч, по паре на строке</label><textarea id="paOwn" rows="6" placeholder="1.0  12&#10;2.0  63&#10;3.0  240&#10;4.0  590"></textarea></div>
   <div class="paRow"><label>Форсунки <select id="paInj"><option value="keep">не менять</option><option value="1.253">M52B28, на 25% больше штатных</option><option value="own">другие</option></select></label><label id="paRatioBox" hidden>во сколько раз больше штатных <input id="paRatio" value="1.25" inputmode="decimal"></label></div>
