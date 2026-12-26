@@ -90,9 +90,10 @@ python3 tools/calibration_audit/audit.py --out ../7951-full
 
 ```powershell
 git fetch origin refs/heads/feat/7951-calibration-audit
+$auditCommit = git rev-parse FETCH_HEAD
 git worktree add -b experiment/7951-audit ..\Motronic7951Experiment 2f5bc3e41aa87bce1127417f62e477b57b2b838f
 Set-Location ..\Motronic7951Experiment
-git restore --source=FETCH_HEAD --staged --worktree -- tools/calibration_audit
+git restore --source=$auditCommit --staged --worktree -- tools/calibration_audit
 git diff --cached --stat
 git commit -m "Add offline 7951 calibration audit"
 ```
