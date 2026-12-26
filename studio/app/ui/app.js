@@ -22,7 +22,11 @@ const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
 const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?src[o]|src[o+1]<<8:src[o]}
 // scale.per: the unit depends on the row axis (coil charge time is stored as a crank angle)
 const scaleOf=(m,i=0)=>rawMode||!m.scale?{k:1,b:0,unit:m.scale?'сырое число':'число ЭБУ',dec:0}:m.scale.per?{...m.scale,k:m.scale.k/m.axes[0].raw[Math.floor(i/m.cols)]}:m.scale
-const show=(m,v,i)=>{const s=scaleOf(m,i);return(v*s.k+s.b).toFixed(s.dec)}
+// scale.sgn: the program reads the number as a signed one. scale.ntc: the code of a Siemens temperature input, no straight line.
+const signed=(m,v)=>scaleOf(m).sgn&&v>limit(m)/2?v-limit(m)-1:v
+const inUnits=(m,v,i)=>{const s=scaleOf(m,i);return s.ntc?ntcAt(v):signed(m,v)*s.k+s.b}
+const toStored=(m,x,i)=>{const s=scaleOf(m,i);if(!s.ntc)return(x-s.b)/s.k;let b=0;for(let v=1;v<256;v++)if(Math.abs(ntcAt(v)-x)<Math.abs(ntcAt(b)-x))b=v;return b}
+const show=(m,v,i)=>inUnits(m,v,i).toFixed(scaleOf(m,i).dec)
 const num=t=>Number(String(t).trim().replace(',','.').replace('−','-'))
 // How the sensor signal gets to the ADC, remembered per project: the factory input takes 1.9 V off, a reworked board passes it straight through.
 const mafDirect=()=>store.get('mafin-'+(state.file?.project||''),'')==='direct',mafVolt=x=>mafDirect()?(4*x+2)/1023*5:1.899+x*4*.003175
@@ -39,7 +43,8 @@ const AX={ // axis variable -> label, conversion, live value from the ECU's own 
   MAF:{t:'Напряжение на датчике ДМРВ, В',f:x=>mafVolt(x).toFixed(2)},'+':{t:'прибавить, В',f:x=>'+'+(x*4*(mafDirect()?5/1023:.003175)).toFixed(2)},'-':{t:'',f:()=>''},'=':{t:'',f:()=>scaleOf(map).unit}}
 // Siemens: the usual 2.5 kOhm sensor on a 1 kOhm pull-up, 0-255. The program's own density table has exactly these temperatures at its codes.
 const NTC=[[26114,-30],[15462,-20],[9397,-10],[5896,0],[3792,10],[2500,20],[1707,30],[1175,40],[834,50],[596,60],[436,70],[323,80],[243,90],[187,100],[144,110],[113,120],[89,130]]
-function ntc(x){const r=1000*x/(256-Math.min(255,x));if(!(r>0))return 130;let i=1;while(i<NTC.length-1&&r<NTC[i][0])i++;const[a,t]=NTC[i-1],[b,u]=NTC[i];return Math.max(-40,Math.min(130,Math.round(t+(u-t)*Math.log(r/a)/Math.log(b/a))))}
+function ntcAt(x){const r=1000*x/(256-Math.min(255,x));if(!(r>0))return 130;let i=1;while(i<NTC.length-1&&r<NTC[i][0])i++;const[a,t]=NTC[i-1],[b,u]=NTC[i];return Math.max(-40,Math.min(130,t+(u-t)*Math.log(r/a)/Math.log(b/a)))}
+const ntc=x=>Math.round(ntcAt(x))
 const siemens=()=>block.proto.tele==='ms40'
 const ax=a=>AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
@@ -80,8 +85,8 @@ function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefin
 async function useBlock(id,layout){if(block.id===id&&(layout===undefined||block.dir===layout))return;const b=await api('catalog');block=b;maps=b.maps;toPane(0);map=null;for(const p of panes.slice(1))p.map=null;past.length=next.length=0;openGroups.clear();try{fav=new Set(JSON.parse(store.get('fav-'+id,'[]')))}catch{fav=new Set};store.set('block',id);document.body.dataset.block=id
   const f=b.proto.kind==='frame'&&b.proto.tele!=='ms40',sh=frameShift(b.id);rules=f?frameRules(b.proto.tele,sh):b.proto.kind==='frame'?siemensRules(id==='ms40_1'):null
   const mg=siemens(),L=mg?['мг/ход',0,[0,600]]:['мс',2,[0,10]];[G[1][1],G[1][3],G[1][4]]=L;[CH[1][1],CH[1][3]]=L;document.querySelectorAll('#gauges small')[1].textContent=L[0]
-  TURNS=!f?b.proto.kind==='r'?TURNS7:id==='ms40_1'?[[204,205]]:[]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
-  MAINS=!f?b.proto.kind==='r'?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]:id==='ms40_1'?[[202],[204,205]]:[[203],[205]]:TURNS.slice(0,2);$('cmpStock').textContent='образцом: '+b.ref
+  TURNS=!f?b.proto.kind==='r'?TURNS7:id==='ms40_1'?[[204,205,521],[500,501,502,505]]:[[205,522]]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
+  MAINS=!f?b.proto.kind==='r'?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]:id==='ms40_1'?[[202],[204,205,521]]:[[203],[205,522]]:TURNS.slice(0,2);$('cmpStock').textContent='образцом: '+b.ref
   $('refProof').replaceChildren($('refProof').options[0],...Object.keys(PROOF).filter(p=>maps.some(m=>m.proof===p)).map(p=>el('option',{value:p,textContent:PROOF[p][0][0].toUpperCase()+PROOF[p][0].slice(1)})));$('refProof').value=''}
 async function openCal(c){await useBlock(c.block,c.layout);takeCal(c);if(block.moved?.length&&!openCal.told){openCal.told=true;toast(`В чипе есть заводское обновление BMW: ${block.moved.length} таблиц перенесены. Показаны те, с которыми ЭБУ работает.`)}if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
 let guardFor=''
@@ -135,13 +140,13 @@ const difference=B=>diffMode&&B?i=>+show(map,rd(cal,map,i),i)-+show(map,rd(B,map
 /** The cells of the current pane. */
 function fill(grid){
   const s=scaleOf(map),D=difference(base()[1])
-  let lo=1/0,hi=-1/0;for(let i=0;i<cells(map);i++){const v=rd(cal,map,i);lo=Math.min(lo,v);hi=Math.max(hi,v)}
+  let lo=1/0,hi=-1/0;for(let i=0;i<cells(map);i++){const v=signed(map,rd(cal,map,i));lo=Math.min(lo,v);hi=Math.max(hi,v)}
   let far=0;if(D)for(let i=0;i<cells(map);i++)far=Math.max(far,Math.abs(D(i)))
   const head=el('tr',{},el('th',{className:'corner',textContent:V.row?`${shortUnit(V.row)} ${V.up?'↑':'↓'}`:''})),body=el('tbody'),q=range()
   for(let c=0;c<V.C;c++)head.append(el('th',{scope:'col',textContent:ax(V.col).f(V.col.raw[c])}))
   for(let r=0;r<V.R;r++){const tr=el('tr',{},el('th',{scope:'row',textContent:V.row?ax(V.row).f(V.rowRaw(r)):''}))
     for(let c=0;c<V.C;c++){const i=V.idx(r,c),v=rd(cal,map,i),td=el('td',{textContent:show(map,v,i)});td.dataset.r=r;td.dataset.c=c
-      if(D){const x=D(i);td.textContent=Math.abs(x)<1e-9?'·':(x>0?'+':'−')+Math.abs(x).toFixed(s.dec);td.style.background=heat(far?.5+x/far/2:.5)}else td.style.background=heat(hi>lo?(v-lo)/(hi-lo):.5);if(v!==rd(orig,map,i))td.classList.add('chg');edge(td,q);tr.append(td)}
+      if(D){const x=D(i);td.textContent=Math.abs(x)<1e-9?'·':(x>0?'+':'−')+Math.abs(x).toFixed(s.dec);td.style.background=heat(far?.5+x/far/2:.5)}else td.style.background=heat(hi>lo?(signed(map,v)-lo)/(hi-lo):.5);if(v!==rd(orig,map,i))td.classList.add('chg');edge(td,q);tr.append(td)}
     body.append(tr)}
   grid.replaceChildren(el('thead',{},head),body);grid.style.maxWidth=V.C<8?V.C*110+64+'px':''
 }
@@ -169,20 +174,21 @@ function write(fn){ // edits are serialized; each one compares the bytes it was 
 const locked=m=>m.group==='Служебные'&&/Не менять|не читает/.test(m.note)
 function work(fn){
   if(locked(map))throw Error('Это служебная запись блока, её не меняют.')
-    const m=map,q=range(),n=step(m),o=m.addr-calStart,next=cal.slice(o,o+cells(m)*n);let a=1/0,b=-1
-    for(let r=q.a;r<=q.b;r++)for(let c=q.c;c<=q.d;c++){const i=V.idx(r,c),v=Math.max(0,Math.min(limit(m),Math.round(fn(rd(cal,m,i),r,c,i))));if(!Number.isFinite(v))throw Error('Введите число.')
+    const m=map,q=range(),n=step(m),half=scaleOf(m).sgn?(limit(m)+1)/2:0,o=m.addr-calStart,next=cal.slice(o,o+cells(m)*n);let a=1/0,b=-1
+    for(let r=q.a;r<=q.b;r++)for(let c=q.c;c<=q.d;c++){const i=V.idx(r,c);let v=Math.max(-half,Math.min(limit(m)-half,Math.round(fn(signed(m,rd(cal,m,i)),r,c,i))));if(!Number.isFinite(v))throw Error('Введите число.')
+      if(v<0)v+=2*half
       if(v===rd(cal,m,i))continue;next[i*n]=v&255;if(n===2)next[i*n+1]=v>>8;a=Math.min(a,i);b=Math.max(b,i)}
     return b<0?null:{addr:m.addr+a*n,expected:hex(cal.slice(o+a*n,o+(b+1)*n)),next:hex(next.slice(a*n,(b+1)*n))}
 }
-const at=(r,c)=>rd(cal,map,V.idx(r,c))
+const at=(r,c)=>signed(map,rd(cal,map,V.idx(r,c)))
 const OPS={
   inc:()=>write(v=>v+1),dec:()=>write(v=>v-1),
   // A signed-offset scale has no meaningful percent, so percent always acts on the stored number.
   'pct+':()=>write(v=>Math.max(v+1,v*1.02)),'pct-':()=>write(v=>Math.min(v-1,v*.98)),
   // As in ECUMaster: "5%" and "-5%" change by a percentage, "2+" and "2-" add and subtract, "1.05*" multiplies; a plain number sets the value.
   set:()=>{const t=$('setValue').value.replace(/\s/g,''),op=/[%*+-]$/.test(t)?t.slice(-1):'',x=num(op?t.slice(0,-1):t),m=map;if(!t||t===op||!Number.isFinite(x))return toast('Введите число. Можно 5%, 2+, 2- или 1.05*.')
-    write((v,r,c,i)=>{const s=scaleOf(m,i);return op==='%'?v*(1+x/100):op==='*'?v*x:op?v+(op==='+'?x:-x)/s.k:(x-s.b)/s.k})},
-  revert:()=>write((v,r,c,i)=>rd(orig,map,i)),
+    write((v,r,c,i)=>op==='%'?v*(1+x/100):op==='*'?v*x:toStored(m,op?inUnits(m,v,i)+(op==='+'?x:-x):x,i))},
+  revert:()=>write((v,r,c,i)=>signed(map,rd(orig,map,i))),
   smooth:()=>{const q=range();if(q.a===q.b&&q.c===q.d)return toast('Выделите несколько ячеек.');write((v,r,c)=>{let s=v*2,w=2;for(const[y,x]of[[r-1,c],[r+1,c],[r,c-1],[r,c+1]])if(y>=q.a&&y<=q.b&&x>=q.c&&x<=q.d){s+=at(y,x);w++}return s/w})},
   // Rows or columns only, for the keys H and V.
   lineH:()=>{const q=range();if(q.c===q.d)return;write((v,r,c)=>at(r,q.c)+(at(r,q.d)-at(r,q.c))*(c-q.c)/(q.d-q.c))},lineV:()=>{const q=range();if(q.a===q.b)return;write((v,r,c)=>at(q.a,c)+(at(q.b,c)-at(q.a,c))*(r-q.a)/(q.b-q.a))},
@@ -211,7 +217,7 @@ wrap.addEventListener('copy',e=>{const q=range(),t=[];for(let r=q.a;r<=q.b;r++){
 wrap.addEventListener('paste',e=>{e.preventDefault();const rows=e.clipboardData.getData('text/plain').replace(/\r/g,'').replace(/\n+$/,'').split('\n').map(l=>l.split('\t').map(num)),q=range(),one=rows.length===1&&rows[0].length===1,m=map
   if(!rows[0].length||rows.some(l=>l.length!==rows[0].length||l.some(x=>!Number.isFinite(x))))return toast('В буфере не таблица чисел.')
   if(!one){if(q.a+rows.length>V.R||q.c+rows[0].length>V.C)return toast(`Не помещается: в буфере ${rows.length}×${rows[0].length}. Выделите левую верхнюю ячейку.`);sel={r0:q.a,c0:q.c,r1:q.a+rows.length-1,c1:q.c+rows[0].length-1};paintSel()}
-  write((v,r,c,i)=>{const s=scaleOf(m,i);return((one?rows[0][0]:rows[r-q.a][c-q.c])-s.b)/s.k})})
+  write((v,r,c,i)=>toStored(m,one?rows[0][0]:rows[r-q.a][c-q.c],i))})
 grid.onpointerdown=e=>{const t=cellOf(e);if(!t)return;toPane(k);drag=k+1;sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;if(!e.shiftKey){sel.r0=sel.r1;sel.c0=sel.c1}paintSel();wrap.focus({preventScroll:true});e.preventDefault()}
 grid.onpointerover=e=>{const t=cellOf(e);if(drag===k+1&&t){sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;paintSel()}}
 grid.ondblclick=e=>{if(cellOf(e)){$('setValue').value=show(map,at(sel.r1,sel.c1),V.idx(sel.r1,sel.c1));$('setValue').select()}}
@@ -276,7 +282,7 @@ function track(s){
   $('liveUse').replaceChildren(...(main.length?[el('span',{textContent:'Также в работе'}),...main.map(go)]:[]))
 }
 /** Spark on a map and spark on the plug: the ECU adds its own corrections, and right after a start they are large. */
-const atPoint=p=>{let v=0;const r0=Math.floor(p.r),c0=Math.floor(p.c);for(const r of[r0,r0+1])for(const c of[c0,c0+1]){const k=(1-Math.abs(p.r-r))*(1-Math.abs(p.c-c));if(k>0&&r<V.R&&c<V.C){const i=V.idx(r,c),s=scaleOf(map,i);v+=k*(rd(cal,map,i)*s.k+s.b)}}return v}
+const atPoint=p=>{let v=0;const r0=Math.floor(p.r),c0=Math.floor(p.c);for(const r of[r0,r0+1])for(const c of[c0,c0+1]){const k=(1-Math.abs(p.r-r))*(1-Math.abs(p.c-c));if(k>0&&r<V.R&&c<V.C){const i=V.idx(r,c);v+=k*inUnits(map,rd(cal,map,i),i)}}return v}
 let whyAt=0
 /** What the ECU does against knock at this moment. Only blocks with sensors have it; over the fast mode the numbers of the cylinders are not known. */
 const KNOCK6=['5','3','6','2','4','1'],KNOCK8=['5','4','8','6','3','7','2','1'],KNOCK40=['1','5','3','6','2','4']
@@ -323,7 +329,7 @@ function trace(){
 let yaw=-.65,tilt=.95
 function surface(){
   const cv=$('surface'),w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(!map||w<50||h<50)return;const g=fit(cv,w,h)
-  let lo=1/0,hi=-1/0;for(let i=0;i<cells(map);i++){const v=rd(cal,map,i);lo=Math.min(lo,v);hi=Math.max(hi,v)}
+  let lo=1/0,hi=-1/0;for(let i=0;i<cells(map);i++){const v=signed(map,rd(cal,map,i));lo=Math.min(lo,v);hi=Math.max(hi,v)}
   const R=V.R,C=V.C,z=(r,c)=>hi>lo?(at(r,c)-lo)/(hi-lo):.5,css=getComputedStyle(document.documentElement),line=css.getPropertyValue('--ink')
   if(C<2&&R<2)return
   if(R<2||C<2){const n=Math.max(R,C),zz=i=>R<2?z(0,i):z(i,0),m=14;g.strokeStyle=css.getPropertyValue('--acc');g.lineWidth=2;g.beginPath();for(let c=0;c<n;c++)g[c?'lineTo':'moveTo'](m+c/(n-1)*(w-2*m),h-m-zz(c)*(h-2*m));g.stroke();const p=livePoint();if(p){const x=R<2?p.c:p.r,a=Math.floor(x),b=Math.min(n-1,a+1),v=zz(a)+(zz(b)-zz(a))*(x-a);g.beginPath();g.arc(m+x/(n-1)*(w-2*m),h-m-v*(h-2*m),5,0,7);g.fillStyle=line;g.fill()}return}

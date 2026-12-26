@@ -11,7 +11,7 @@ Addresses, sizes and axes come from the owner's map lists (docs/blocks) and are 
   none  - purpose unknown: shown as "Таблица" with its axes, never guessed.
 """
 import json, pathlib, re
-import names33 as N33
+import names33 as N33, names40 as N40
 root = pathlib.Path(__file__).resolve().parents[3]
 here = pathlib.Path(__file__).parent
 base = {m['id']: m for m in json.load(open(here/'maps.json', encoding='utf-8'))}
@@ -288,7 +288,6 @@ def LATE(timer, coolant): return [
 # BMW's own diagnostic description of MS40.1 (EDIABAS, 1996); it also ties the knock averages 0276.. to cylinders 1, 5, 3, 6, 2, 4.
 def names40(v):
     late = v == '1'; L = S(2.71285 if late else 5.4257, 'мг', 0); T = lambda q: S(.004, 'мс', q); A = S(.375, '°', 1, -23.625); D = S(.375, '°', 1, -48)
-    I4 = 'Таких таблиц четыре, ЭБУ выбирает по двум своим входам (похоже, кондиционер и АКПП).'
     FU = 'Без задержки форсунки. Одна единица ЭБУ = 4 мкс: вывод из круглых чисел пусковых таблиц.'
     AN = ' Градусы по шкале диагностики BMW для MS40.1.'
     t = {} # address: title, group, main, proof, scale, note
@@ -305,10 +304,7 @@ def names40(v):
     put(0xDA0E, 0xE970, 'Пуск: время впрыска', 'Пуск и прогрев', 1, 'vm', T(1), FU)
     put(0xDA3C, 0xE99E, 'Пуск: самый первый впрыск', 'Пуск и прогрев', 0, 'vm', T(1), 'Одна порция до первой вспышки.')
     put(0xD9EA, 0xE938, 'Пуск: как убывает впрыск', 'Пуск и прогрев', 0, 'vm', S(1/256, '×', 2), 'Множитель к времени впрыска при пуске.')
-    put(0xDADC, 0xEA44, 'Обороты холостого хода', IDLE, 1, 'vm', S(8, 'об/мин'), I4 + ' Эта работает на стенде.')
-    put(0xDAD4 if late else 0, 0xEA1E, 'Обороты холостого хода, другой режим 1', IDLE, 0, 'code', S(8, 'об/мин'), I4)
-    put(0xDAE4, 0xEA26, 'Обороты холостого хода, другой режим 2', IDLE, 0, 'code', S(8, 'об/мин'), I4)
-    put(0xDAFA, 0xEA2E, 'Обороты холостого хода, другой режим 3', IDLE, 0, 'code', S(8, 'об/мин'), I4)
+    put(0xDAFA, 0xEA44, 'Обороты холостого хода', IDLE, 1, 'vm', S(8, 'об/мин'), 'Механическая коробка или P и N, кондиционер выключен.')
     put(0xD090, 0xE0EE, 'Клапан холостого хода: открытие по нужному воздуху', IDLE, 0, 'vm', S(100/65536, '%', 1), '')
     put(0xD0AA, 0xE100, 'Клапан холостого хода: поправка на напряжение', IDLE, 0, 'vm', MUL, '')
     put(0xCFB2, 0xDFDA, 'Если отказал ДМРВ: нагрузка по дросселю и оборотам', SENS, 0, 'vm', L, 'Запасная нагрузка вместо расходомера, мг воздуха на ход.')
@@ -334,24 +330,37 @@ def names40(v):
     if late: c += [(0xCDA6, 'Вариант зонда: 7 = без зонда, 3 = с зондом', FUEL, 0, None, 'Со значением 7 ЭБУ зонд не опрашивает. Кроме этого байта нужен порог оборотов лямбда-регулирования. Проверено на стенде: с обеими правками смесь держится у 14,7.')]
     if late: c += [(0xCEAA, 'VANOS на полном газу: включать с оборотов', VAN, 0, S(32, 'об/мин'), ''), (0xCEA4, 'VANOS на полном газу: выключать с оборотов', VAN, 0, S(32, 'об/мин'), '')]
     return t, c
+R40 = json.load(open(here/'rest40.json')) # MS40.1 -> MS40.0
 def ms40(name, rpm):
-    d, out = img(name), []; J = lst(name)['tables']; var = lst40[name]; named, const = names40(name[-1])
+    d, out = img(name), []; J = lst(name)['tables']; v = name[-1]; named, const = names40(v); L = S(2.71285 if v == '1' else 5.4257, 'мг', 0)
+    var = lst40[name] | N40.axes(v, L); wide40 = {int(x, 16) for x in N40.WIDE[v].split()}; T1, T0 = N40.tables(L), N40.tables0(L)
     assert set(named) <= {t['rom'] for t in J}, [hex(a) for a in set(named) - {t['rom'] for t in J}]
-    first = sorted({t[k] for t in J for k in ('axis1', 'axis2') if t[k]} | {t['rom'] - 4 for t in J})
     def ax(a):
-        n = d[a]; nxt = next((x for x in first if x > a), a + 99)
-        wide = nxt - a == 2 + 2*n and d[a+1] == 0
+        n = d[a]; wide = a in wide40; k = 'M32' if a == rpm else var['%04X' % a]
         raw = [w(d, a+2+2*i) for i in range(n)] if wide else list(d[a+1:a+1+n])
-        return dict(var='M32' if a == rpm else var.get('%04X' % a, 'M'), at=a + (2 if wide else 1), enc='word' if wide else 'byte', raw=raw, no='%04X' % a)
+        return dict(var=k) | (dict(k) if isinstance(k, dict) else {}) | dict(at=a + (2 if wide else 1), enc='word' if wide else 'byte', raw=raw, no='%04X' % a)
     for t in J:
         # the first axis runs fastest: the other order gives torn surfaces in 72 of 75 two-axis tables
         axes = [ax(t[k]) for k in ('axis2', 'axis1') if t[k]]
         n, m = t['cols'], t['rows'] if len(axes) > 1 else 1
         assert len(axes[0]['raw']) == n and (m == 1 or len(axes[1]['raw']) == m), t
         no = f"{t['group']}.{t['index']}"
-        ti, g, main, proof, scale, note = named.get(t['rom'], (f'Таблица {no}', f"Группа {t['group']}", 0, 'none', None, ''))
-        out.append(entry(t['group']*100 + t['index'], t['rom'], n, m, 8*t['width'], axes, ti, g, main, proof, scale, note, no=no))
+        i = t['group']*100 + t['index']
+        if t['rom'] in named: ti, g, main, proof, scale, note = named[t['rom']]
+        else: ti, g, scale, note = T0.get(i) or T1[N40.T0[i]] if v == '0' else T1[i]; main, proof = int(ti.startswith('Угол зажигания: холостой')), 'vm' if ti in N40.PROVED[v] else 'code'
+        out.append(entry(i, t['rom'], n, m, 8 if i in N40.NARROW[v] else 8*t['width'], axes, ti, g, main, proof, scale, note, no=no))
     for k, (a, ti, g, main, scale, note) in enumerate(const): out.append(entry(2001 + k, a, 1, 1, 8, ONE(), ti, g, main, 'vm', scale, note, no='', **({} if main else dict(const=True))))
+    def put(i, a, bits, n, ti, g, scale, note): out.append(entry(i, a, n, 1, bits, ONE() if n == 1 else [dict(var='N', t='Строка списка', k=1, b=1, raw=list(range(n)))], ti, g, 0, 'vm' if ti in N40.PROVED[v] else 'code', scale, note, no='', **(dict(const=True) if n == 1 else {})))
+    for k, (a, *x) in enumerate(N40.numbers(L)):
+        if v == '1': put(2101 + k, a, *x)
+        elif '%04X' % a in R40: put(2101 + k, int(R40['%04X' % a], 16), *x)
+    if v == '0':
+        for k, (a, *x) in enumerate(N40.numbers0(L)): put(2601 + k, a, *x)
+    at = 0xFC90 if v == '1' else 0xFBE0; V = [w(d, at + 2*i) for i in range(16)]; lo, hi = V[0], V[14]
+    for k, a in enumerate(V[4:14]): put(2801 + k, a, 16, 1 + w(d, a), f'Оглавление: таблицы группы {k}', N40.SRV, N40.N, N40.NO + 'Первое число: сколько таблиц, дальше их адреса.')
+    sums = [r['at'] for r in ranges40(d, int(v)) if lo <= r['at'] < hi]
+    for k, a in enumerate(sums): put(2821 + k, a, 16, 1, 'Контрольная сумма раздела', N40.SRV, S(1, 'число ЭБУ'), N40.NO + 'Программа пересчитывает её сама.')
+    text = 0xCDAC if v == '1' else 0xDDDA; put(2851, text, 8, 6, 'Номер калибровки, буквами', N40.SRV, N40.N, N40.NO); put(2852, text + 6, 8, 12 if v == '0' else 12, 'Метка калибровки', N40.SRV, N40.N, N40.NO)
     first = []
     for m in sorted(out, key=lambda m: m['id']):
         if m['main'] and m['group'] not in first: first.append(m['group'])
@@ -456,6 +465,20 @@ def block(id, title, engine, code, start, end, sums, sign, same, ref, maps, shif
             for a in m['axes']:
                 if 'at' in a: seen[a['at']-2-start:a['at']-start+len(a['raw'])] = b'\1'*(len(a['raw']) + 2)
         assert all(seen), (id, 'without a name', [hex(start+i) for i, q in enumerate(seen) if not q][:20])
+    if id.startswith('ms40'):
+        seen = bytearray(end - start)
+        def mark(a, n): assert start <= a and a + n <= end; seen[a-start:a-start+n] = b'\1'*n
+        for m in maps:
+            n = m['rows']*m['cols']*m['bits']//8; assert not any(seen[m['addr']-start:m['addr']-start+n]), (id, m['id'], 'two names'); mark(m['addr'], n)
+        for a, n in same:
+            if start <= a < end: mark(a, n) # the addresses of the axes in front of each table, the counts of the axes
+        for m in maps:
+            for a in m['axes']:
+                if 'at' in a: mark(a['at'] - (2 if a['enc'] == 'word' else 1), len(a['raw'])*(2 if a['enc'] == 'word' else 1) + (2 if a['enc'] == 'word' else 1))
+        if id == 'ms40_1':
+            for r in sums: mark(r['a'], 2) if start <= r['a'] < end else None # where the section ends
+        left = [start+i for i, q in enumerate(seen) if not q]
+        assert all(d[a] in (0, 255) for a in left), (id, 'without a name', [hex(a) for a in left if d[a] not in (0, 255)][:20]) # what is left only fills the space up to an even address
     return dict(id=id, title=title, engine=engine, code=code, size=len(d), base=shift, start=start, end=end, sums=sums, sign=sign, same=same, ref=ref, refCode=id != '413_0800', dir=dirat, proto=proto(id), cells=CELL if len(d) == 65536 and not id.startswith('ms40') else {}, desc=desc, maps=maps)
 def stock():
     d, out = I['7951'], []

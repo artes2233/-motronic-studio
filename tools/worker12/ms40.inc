@@ -94,6 +94,7 @@ struct Owner {
         emu_adc(e, 2, static_cast<int>(p.noEct ? 1023 : ntc(p.ectC)));
         emu_adc(e, 3, static_cast<int>(p.noLambda ? 512.0 : 512.0 + 450.0 * tanh((14.7 - p.lambdaAfr) * 8.0)));
         m[0x1AE] = static_cast<u8>(clamp_d(p.vbatt * 10.0 + 0.5, 0, 255));
+        m[0x1E9] = m[at.flags - 3]; // gearbox in D, a shift request, air conditioning: the level the coding of the file calls "off". Zero here meant a gearbox that asks for a shift for ever
     }
     void segment() {
         double rpm = plant.noCrank ? 0.0 : crankRpm;
@@ -124,7 +125,8 @@ struct Owner {
         if (cut) ++silent;
         if (broken) return;
         if (!cut || m[0x1D3] >= 6) ++c.liveFrames; // some of the six silent: the others burn as before
-        if (!cut) c.deliveredCounts += word + (start ? 0 : extra);
+        unsigned t = 0x1B5 + 5 * (stream % 6); int trim = static_cast<int16_t>(w(t + 1 + 2 * (m[t] & 1))); // the correction of this cylinder comes apart, with its sign
+        if (!cut) c.deliveredCounts += max(0, static_cast<int>(word) + (word ? trim : 0)) + (start ? 0 : extra);
     }
     void begin() {
         inputs();

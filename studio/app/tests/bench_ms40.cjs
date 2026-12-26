@@ -1,6 +1,6 @@
 // The Siemens benches without the window: the factory program must start hot and cold, idle, regulate the mixture (MS40.0 has its oxygen sensor on, the MS40.1 file has it off), use VANOS (MS40.1),
 // limit the speed and cut fuel on overrun by itself, live through broken sensors, and the tracker must name the tables the running program read. Usage: node bench_ms40.cjs <worker>
-const {spawn}=require('child_process'),path=require('path'),fs=require('fs'),assert=require('assert/strict'),{siemensRules,activeSiemens,trackMs40}=require('../ui/activity.js')
+const {spawn}=require('child_process'),path=require('path'),fs=require('fs'),assert=require('assert/strict'),{siemensRules,SIEMENS0,activeSiemens,trackMs40}=require('../ui/activity.js')
 const root=path.join(__dirname,'../../..'),worker=path.resolve(process.argv[2]||path.join(root,'tools/worker12/worker.bin')),blocks=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/blocks.json'))),ok=t=>console.log('PASS',t)
 class Ecu{constructor(rom){this.p=spawn(worker,['--rom',rom,'--ms40']);this.q=[];let b='';this.p.stdout.on('data',d=>{b+=d;let i;while((i=b.indexOf('\n'))>=0){this.q.shift()(b.slice(0,i).trim());b=b.slice(i+1)}})}
  c(x){return new Promise(r=>{this.q.push(r);this.p.stdin.write(x+'\n')})}
@@ -38,10 +38,13 @@ class Ecu{constructor(rom){this.p=spawn(worker,['--rom',rom,'--ms40']);this.q=[]
   const word=async q=>{const e=await start(82,async e=>{await e.change(by('Константа форсунок'),x=>x*q)}),f=(await e.f(8)).ecu_fuel_word;await e.hold(3000,100);const w=e.last.ecu_fuel_word;e.close();return w},r=await word(1.2)/await word(1);assert(Math.abs(r-1.1)<.03,`${id} injectors ${r}`)
   const spare=await start(82,e=>e.c('SET_FAULT maf 1'));await spare.f(600);assert(spare.last.rpm>550&&spare.last.ecu_load_ms===0,`${id} without a meter ${spare.last.rpm}`);spare.close()
   // the tracker against the tables really read
-  const rules=siemensRules(late),maps=k.maps.filter(m=>rules[m.id]&&!/^Обороты|Задержка|напряжение/.test(m.title));let right=0,wrong=0,bad={},rnd=7919;const pick=a=>a[(rnd=rnd*48271%2147483647)%a.length]
+  // read in turns, once in one to eight seconds, whatever the engine does
+  const slow=new Set([102,106,207,208,310,314,315,316,509,510,511,517,518,522,524].map(i=>late?i:SIEMENS0[i]).concat(late?[]:522)),spark=late?[204,205,211,212]:[205,211]
+  const rules=siemensRules(late),maps=k.maps.filter(m=>rules[m.id]&&!/^Обороты|Задержка|напряжение/.test(m.title)&&!slow.has(m.id));let right=0,wrong=0,bad={},rnd=7919;const pick=a=>a[(rnd=rnd*48271%2147483647)%a.length]
+  const idles=t=>trackMs40.reader(t)(late?0xB8:0xB6)>>3&1 // the driving map is read at idle too, then the idle spark takes its place
   for(const t of[20,85]){const e=await start(t);await e.f(300);let i=0
    for(let n=0;n<70;n++){const rpm=pick([900,1500,2200,3000,3800,4500,5500,6300]),pedal=pick([0,0,6,12,20,40,70,100,100]);await e.hold(rpm,pedal,pick([5,12,25]));const A=activeSiemens(trackMs40.reader(e.last.trk),rules,late);await e.c('ROM_READS');const f=await e.f(5),B=activeSiemens(trackMs40.reader(f.trk),rules,late),read=(await e.c('ROM_READS')).split(' ').slice(1).map(x=>x.split('-').map(y=>parseInt(y,16)));if(f.ecu_rpm<300||[...A].join()!==[...B].join())continue
-    for(const m of maps){const real=read.some(([x,y])=>x<m.addr+m.rows*m.cols*m.bits/8&&y>=m.addr);if(real===A.has(m.id))right++;else{wrong++;bad[m.id]=(bad[m.id]||0)+1}}}e.close()}
+    for(const m of maps){if(idles(f.trk)&&spark.includes(m.id))continue;const real=read.some(([x,y])=>x<m.addr+m.rows*m.cols*m.bits/8&&y>=m.addr);if(real===A.has(m.id))right++;else{wrong++;bad[m.id]=(bad[m.id]||0)+1}}}e.close()}
   const share=right/(right+wrong)*100;assert(share>99,JSON.stringify(bad));ok(`${id}: idle ${idle.rpm|0} for ${idle.idle_target}, ${Math.max(nm.net,mid.net)|0} Nm, ${P|0} kW, limit ${value} held at ${p0|0}, tracker ${share.toFixed(2)} % of ${right+wrong}`)}
  process.exit(0)
 })().catch(e=>{console.error('FAIL',e.message);process.exit(1)})

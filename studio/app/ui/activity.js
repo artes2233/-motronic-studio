@@ -68,16 +68,25 @@ function frameRules(tele,shift){ // table id -> condition
   }
   R[1000]=()=>true;return R
 }
-/** Siemens. Flags of B8 (B6 on MS40.0): 7 cranking, 2 full throttle, 3 idle regulation, 0 not turning; C9.2 the camshaft is early. */
+/** Siemens. The numbers are those of MS40.1; SIEMENS0 gives the same table of MS40.0, whose flags stand two bytes lower.
+ B8: 7 cranking, 2 full throttle, 3 idle regulation, 5 warming up, 6 the first moments after the start. B9: 7 opening, 6 closing, 5 trailing throttle, 2 no fuel, 1 spark after the start.
+ BB: 5 the time after the start, 3 its beginning for the air. C4.6 the gearbox asks for less spark. C9.2 the camshaft is early. */
+const SIEMENS0={102:101,103:0,104:102,105:103,106:517,107:104,109:106,110:107,200:201,201:202,202:203,203:204,204:0,205:205,206:206,207:207,208:208,211:0,212:211,301:0,302:200,305:301,306:302,307:303,308:304,309:305,310:0,311:306,312:307,313:308,314:0,315:309,316:310,317:311,319:313,328:320,330:0,
+  400:400,402:402,403:403,404:404,405:405,406:406,409:409,410:0,500:500,501:501,502:502,505:505,509:509,510:510,511:511,518:519,514:514,515:515,516:516,517:518,519:520,521:522,522:523,523:524,524:0,600:600,601:601,602:602,800:801,801:5}
 function siemensRules(late){
-  const R={},put=(ids,c)=>ids.forEach(i=>R[i]=c)
-  if(late){put([203],s=>s.wot);put([202,211,212],s=>!s.start);put([204],s=>!s.start&&s.vanos);put([205],s=>!s.start&&!s.vanos);put([403,405],s=>s.start);put([105,107,109,501],()=>true)}
-  else{put([204],s=>s.wot);put([203,205,211],s=>!s.start);put([403,405],s=>s.start);put([103,104,106,505],()=>true)}
+  const R={},put=(ids,c)=>ids.forEach(i=>{const k=late?i:SIEMENS0[i];if(k||i===k)R[k]=c}),run=s=>!s.start
+  put([102,104,105,106,107,109,110,517],()=>true);put([200],s=>s.first);put([201],s=>!s.first)
+  put([202],run);put([203],s=>s.wot);put([204],s=>run(s)&&!s.idle&&s.vanos);put([205],s=>run(s)&&!s.idle&&!(late&&s.vanos));put([208,211,212],s=>run(s)&&!s.idle);put([301],s=>run(s)&&s.vanos);put([302],s=>run(s)&&!s.vanos&&(late||!s.opening));if(!late)R[300]=s=>run(s)&&s.opening
+  put([521,522,523,524,519,514,515,516],s=>run(s)&&s.idle);put([305],s=>run(s)&&!s.closing&&!s.back&&(!late||!s.idle&&!s.over));put([306],s=>run(s)&&s.closing)
+  put([307,308,311,328],s=>run(s)&&s.opening);put([309,312,330],s=>s.closing);put([313],s=>s.fresh&&s.warm);put([314],s=>s.fresh&&s.idle&&s.warm);put([315],s=>s.fresh&&(!s.idle||!late)&&s.warm);put([316,317],s=>!s.fresh&&s.warm);put([310],s=>s.fresh)
+  put([319],s=>s.cut);put([206,207],s=>run(s)&&s.late);put([400,403,405,406,409,410],s=>s.start);put([402,404],s=>s.after);put([600,601,602],s=>s.shift);put([800,801],run)
+  for(const[ids,d,a]of[[[505,518],0,0],[[501,510],1,0],[[502,511],0,1],[[500,509],1,1]])put(ids,s=>s.gear===d&&s.ac===a)
   return R
 }
 function activeSiemens(ram,rules,late){
-  const b=ram(late?0xB8:0xB6),c=ram(0xC9);if(b===null||c===null)return null
-  const s={start:b>>7&1,wot:b>>2&1,idle:b>>3&1,vanos:c>>2&1};return new Set(Object.keys(rules).map(Number).filter(i=>rules[i](s)))
+  const o=late?0:-2,b=ram(0xB8+o),e=ram(0xB9+o),f=ram(0xBB+o),g=ram(late?0xC4:0xC0),c=ram(0xC9),i=late?ram(0xB1):0;if(b===null||c===null||e===null||f===null||g===null)return null
+  const s={start:b>>7&1,wot:b>>2&1,idle:b>>3&1,warm:b>>5&1,after:b>>6&1,opening:e>>7&1,closing:e>>6&1,over:e>>5&1,back:e>>3&3,cut:e>>2&1,late:e>>1&1,fresh:f>>5&1,first:f>>3&1,shift:g>>6&1,vanos:late?c>>2&1:0,gear:i>>4&1,ac:i>>2&1}
+  return new Set(Object.keys(rules).map(Number).filter(i=>rules[i](s)))
 }
 function activeFrame(ram,rules){
   const a=ram(0xB6),b=ram(0xB7),e=ram(0xE2),c=ram(0xC7);if(a===null)return null
@@ -89,4 +98,4 @@ function activeFrame(ram,rules){
 }
 // Not decidable from RAM: 86 depends on a value that exists only inside one calculation; 5, 6, 67, 68 are read once at power-up.
 const NOT_TRACKED={86:'По данным K-Line не видно, работает ли эта карта сейчас.',5:'Читается один раз при включении зажигания.',6:'Читается один раз при включении зажигания.',67:'Читается один раз при первом обороте стартера.',68:'Читается один раз при включении зажигания.',7:'Работает только с потенциометром CO, в штатной настройке не используется.'}
-if(typeof module!=='undefined')module.exports={fewMaps,frameShift,siemensRules,activeSiemens,trackMs40,frameRules,activeFrame,trackFrame,TRACK_FRAME,activeMaps,trackRam,TRACK_BLOCKS,NOT_TRACKED}
+if(typeof module!=='undefined')module.exports={fewMaps,frameShift,siemensRules,SIEMENS0,activeSiemens,trackMs40,frameRules,activeFrame,trackFrame,TRACK_FRAME,activeMaps,trackRam,TRACK_BLOCKS,NOT_TRACKED}

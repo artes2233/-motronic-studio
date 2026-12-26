@@ -22,6 +22,12 @@ const total=(d,s)=>d.subarray(s.a,s.b).reduce((x,y)=>x+y,0)&65535,stored=(d,s)=>
     await p.click('[data-op=inc]');await p.waitForFunction(()=>fileEdits.textContent.includes('1'));const d=await save(),m=k.maps[0],diff=[];assert.equal(d.length,k.size)
     for(let i=0;i<d.length;i++)if(d[i]!==src[i]&&!k.sums.some(s=>i===s.at||i===s.at+1))diff.push(i);assert.deepEqual(diff,[m.addr],k.id)
     for(const s of k.sums)assert.equal(stored(d,s),total(d,s),k.id+' checksum')
+    // Siemens: numbers with a sign and temperature codes go both ways, in the unit the user sees
+    if(k.id.startsWith('ms40')){
+      const put=(t,v)=>p.evaluate(async([t,v])=>{pick(maps.find(m=>m.title===t));setValue.value=v;OPS.set();await chain;const i=map.addr-calStart,r=[cal[i],cell(map)];await api('undo',{});takeCal(await api('cal'));return r;function cell(m){return show(m,rd(cal,m,0),0)}},[t,v])
+      assert.deepEqual(await put('Подстройка: воздух холостого хода','-1,1'),[252,'-1.1'],k.id);assert.deepEqual(await put('Угол зажигания: поправка цилиндра 3','-3'),[248,'-3.0'],k.id);assert.deepEqual(await put('Угол зажигания: поправка цилиндра 3','1,5'),[4,'1.5'],k.id)
+      const[raw,seen]=await put('Детонация: слушать, если мотор теплее','60');assert(raw>90&&raw<100&&seen==='60',raw+' '+seen);assert(!k.maps.some(m=>/^Таблица \d/.test(m.title)),'a table without a name')
+    }
     await p.click('[data-page=file]');await p.waitForSelector('#cmpTable tr');const t=await p.locator('#cmpTable').innerText();assert(t.includes(m.title),t);assert((await p.locator('#cmpSum').innerText()).includes(k.maps[0].cols*k.maps[0].rows>1?'таблиц 1, констант 0':''),k.id)
     await p.waitForFunction(t=>document.getElementById('passport').innerText.includes(t),k.title);if(shots&&k.id==='413')await p.screenshot({path:shots+'/block_file.png'})
     await p.click('[data-page=tune]');await p.click('#undo');await p.waitForFunction(()=>!fileEdits.textContent)
