@@ -1,7 +1,7 @@
 // The looks of the window: every one is chosen from the menu, its letters can be read on every ground and on every table colour, nothing sticks out, the choice survives a restart.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('assert/strict'),ok=t=>console.log('PASS',t),shots=process.env.SHOTS
 ;(async()=>{
- const srv=require('./server.cjs')(),url=await new Promise(r=>srv.stdout.once('data',d=>r(String(d).trim()))),b=await chromium.launch(process.env.CHANNEL?{channel:process.env.CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
+ const srv=require('./server.cjs')(),url=await new Promise(r=>srv.stdout.once('data',d=>r(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
  const wait=t=>p.waitForTimeout(t),wide=()=>p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('header').scrollWidth<=innerWidth&&document.querySelector('footer').scrollWidth<=innerWidth)
  try{
   await p.goto(url);await p.waitForSelector('#grid td');await p.evaluate(()=>go('tune'));const ids=await p.evaluate(()=>Object.keys(LOOKS));assert.equal(ids.length,8)
@@ -28,4 +28,4 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
   await p.evaluate(()=>go('home'));await p.click('[data-src=bench]');await p.click('#start');await p.waitForFunction(()=>state.source==='virtual'&&state.frame?.rpm>600&&!state.frame.cranking,null,{timeout:60000});await wait(500);const v=await p.evaluate(()=>[+document.querySelector('.g').style.getPropertyValue('--v'),state.frame.rpm/7000]);assert(Math.abs(v[0]-v[1])<.03,v.join());ok('the marks follow the readings')
   assert.deepEqual(errors,[])
  }finally{await b.close();srv.kill()}
-})().catch(e=>{console.error('FAIL',e);process.exitCode=1})
+})().catch(e=>{console.error('FAIL',e);process.exit(1)})
