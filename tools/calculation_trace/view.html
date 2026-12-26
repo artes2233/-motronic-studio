@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7951 · Разбор расчётов</title>
+<style>
+:root{color-scheme:dark;--bg:#0c121a;--line:#293647;--muted:#a6b7ca;--blue:#66dafb;--green:#6ee6b9;--gold:#ffca77}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e9eff8;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1410px;margin:auto;padding:28px clamp(12px,3vw,48px)}header,.bar,.keys,.top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,3vw,33px);font-weight:650;letter-spacing:-.6px}h2{font-size:17px}
+label,small,.hint{color:var(--muted);font-size:13px}header small{letter-spacing:2px;color:var(--blue);font-weight:650}header{margin-bottom:20px}
+.panel{background:#121c28;border:1px solid var(--line);border-radius:12px;overflow:hidden}#nav{padding:18px 20px}
+button,select{font:inherit;color:#edf2f8;padding:7px 11px;border:1px solid #37485c;border-radius:6px;background:#192637;cursor:pointer}
+button:hover,select:hover{border-color:var(--blue)}button:disabled{opacity:.4;cursor:default}button.active{background:#183d52;border-color:#4cc2ed;color:#c0f3ff}
+.keys{justify-content:flex-start;gap:6px}#phases{display:flex;gap:6px;flex-wrap:wrap}#phases button{font-size:13px}.legend{display:flex;gap:15px}
+#chart{display:block;width:100%;height:116px;cursor:crosshair;margin-top:12px}input{margin:0;width:100%;accent-color:#6cd8fd;cursor:pointer}
+#time{min-width:130px;font-weight:600;text-align:center}#readings{color:#c1cfdf}.bar{margin-top:10px}
+#cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}article{min-width:0;align-self:start}
+.top{padding:16px 18px 8px}.summary{padding:0 18px 14px}.summary strong{display:block;font-size:30px;line-height:1.4;letter-spacing:-.8px}
+.blue,#ign strong{color:var(--blue)}.green,#inj strong{color:var(--green)}.gold,#inj strong.gold{color:var(--gold)}
+.step{display:grid;grid-template-columns:25px 1fr auto;gap:10px;padding:12px 18px;border-top:1px solid var(--line);align-items:start}
+.step:hover{background:#1a2737}.step b{font-size:14px;font-weight:600}.step p{font-size:13px;color:#b8c6d8;margin-top:3px;overflow-wrap:anywhere}
+.num{color:var(--muted);font:12px monospace;padding-top:5px}.step:last-child{background:#142b34}.step.gap{background:#32291c}
+.gap b{color:var(--gold)}code{font:12px/1.6 monospace;color:#a5bbd0;white-space:nowrap;text-align:right}
+select{max-width:100%}.top select{font-size:13px}.top label{display:flex;gap:8px;align-items:center}
+details{color:var(--muted);padding:12px 0}summary{cursor:pointer;color:#e0e7f0}details p{margin-top:8px;max-width:90ch}footer{padding:16px 0;color:var(--muted)}
+@media(max-width:900px){#cards{grid-template-columns:1fr}.step{padding:10px 12px;grid-template-columns:20px 1fr}.step code{grid-column:2;text-align:left}.step code br{display:none}.step code br+span{margin-left:12px}#nav{padding:14px}.bar{font-size:13px}}
+</style></head>
+<body><main>
+<header><div><small>MOTRONIC 3.1 · 405 / 7951</small><h1>Как ЭБУ рассчитал угол и впрыск</h1></div>
+<label>Сценарий <select id="run"><option value="warm">Прогретый · +82 °C</option><option value="cold">Холодный · −20 °C</option></select></label></header>
+<section class="panel" id="nav">
+<div class="topline keys"><div id="phases"></div><button id="cut">К отсечке</button><button id="gap">К неполному расчёту</button></div>
+<div class="bar"><div class="legend"><small class="blue">Фактический 0xAE</small><small class="gold">Целевой 0xAD</small></div><small>Угол, ° · последнее событие за 40 мс</small></div>
+<svg id="chart" viewBox="0 0 1100 120" preserveAspectRatio="none" aria-label="Изменение угла зажигания"></svg>
+<input type="range" aria-label="Момент прогона" min="0" value="113" id="slider">
+<div class="bar"><div class="keys"><button id="prev" aria-label="Назад на 40 мс">←</button><span id="time"></span><button id="next" aria-label="Вперёд на 40 мс">→</button></div><div id="readings"></div></div>
+</section>
+<section id="cards">
+<article id="ign" class="panel"><div class="top"><h2>Зажигание</h2><label>Запись<select id="spark"></select></label></div><div id="is"></div></article>
+<article id="inj" class="panel"><div class="top"><h2>Впрыск</h2><label>Кадр<select id="fuel"></select></label></div><div id="fs"></div></article>
+</section>
+<details><summary>Как читать расчёт</summary>
+<p>Каждая колонка имеет свой список событий за 40 мс. Время и номер канала позволяют сопоставить их. Угол и впрыск вычисляются в разные моменты. Часы работают на частоте 12 МГц. PC указывает на инструкцию, рядом приведён такт после её исполнения.</p>
+<p>Вклад карт в градусах складывается до цели 0xAD. Промежуточный 0xAF может отставать от неё. Итог 0xAE берётся после поправок и ограничителей. Расчётное значение не измеряет физический момент искры.</p>
+<p>Номера и названия взяты из каталога 7951. Адреса чтения даны в шестнадцатеричном виде, данные после знака равенства — в десятичном. Чтение за границей тела само по себе не означает влияния соседней карты. Скобки ⌊ ⌋ обозначают округление вниз.</p>
+<p>Слово топлива RAW и подача в модели различаются. При отсечке модель даёт ноль, при стартовом флаге без отсечки умножает слово на четыре. Время открытия физической форсунки здесь не измеряется. Янтарным выделены участки, для которых не хватает данных.</p>
+</details><footer id="note"></footer>
+</main>
+<script>
+const data=/*TRACE*/null;
+const el=id=>document.getElementById(id);
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const fmt=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:3});
+const angle=x=>fmt(78-.75*x)+'°';
+const gap=e=>e.rows.some(r=>r[4]);
+let slots, pos, paths;
+function lines(){
+ let html='';
+ for(const y of [15,60,105])html+='<path stroke="#293747" d="M0 '+y+'H1100"/>';
+ for(const [key,color] of [['target','#ffca77'],['raw','#66dafb']]){
+  let d='', start=true;
+  slots.forEach((s,i)=>{
+   const e=s.spark.at(-1);
+   if(!e){start=true;return}
+   d+=(start?'M':'L')+i*1100/(slots.length-1)+' '+(90-(78-.75*e[key])*1.45)+' ';
+   start=false;
+  });
+  html+='<path d="'+d+'" stroke="'+color+'" fill="none" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+ }
+ return html;
+}
+function selectEvent(kind){
+ const v=slots[pos][kind], sel=el(kind), event=v[Number(sel.value)];
+ const out=el(kind==='spark'?'is':'fs');
+ if(!event){out.innerHTML='<div class="summary hint">В этом интервале нет нового события.</div>';return}
+ const e=event;
+ let head='<div class="summary">';
+ if(kind==='spark'){
+  head+='<strong>'+angle(e.raw)+'</strong>Цель '+angle(e.target)+' · ЭБУ '+fmt(e.rpm)+' об/мин · нагрузка '+fmt(e.load)+' мс';
+ }else{
+  head+='<strong class="'+(e.cut?'gold':'')+'">'+(e.cut?'Отсечка':fmt(e.raw)+' RAW')+'</strong>Слово '+fmt(e.raw)+' · модель '+fmt(e.delivered)+' отсч.'+(e.start?' · пуск':'');
+ }
+ head+='<br><small>'+fmt(e.t/12000)+' мс · канал '+e.channel+(gap(e)?' · <span class="gold">есть пробелы</span>':'')+'</small></div>';
+ out.innerHTML=head+e.rows.map(([name,desc,pc,t,miss],i)=>'<div class="step '+(miss?'gap':'')+'"><span class="num">'+String(i+1).padStart(2,'0')+'</span><div><b>'+esc(name)+'</b><p>'+esc(desc)+'</p></div><code>PC '+pc+'<br><span>'+t+'</span></code></div>').join('');
+}
+function show(i,match){
+ pos=Math.min(slots.length-1,Math.max(0,i));
+ const s=slots[pos];
+ el('slider').value=pos;
+ el('time').textContent=fmt(pos*40)+'–'+fmt((pos+1)*40)+' мс';
+ el('chart').innerHTML=paths+'<path stroke="#fff" d="M'+1100*pos/(slots.length-1)+' 0v120"/>';
+ el('readings').textContent='Модель '+fmt(s.rpm)+' об/мин · ОЖ '+fmt(s.ect)+' °C · педаль '+s.pedal+'% · тормоз '+s.brake+' Н·м';
+ el('prev').disabled=!pos;el('next').disabled=pos===slots.length-1;
+ for(const b of el('phases').children)b.classList.toggle('active',s.phase===b.textContent);
+ for(const k of ['spark','fuel']){
+  const list=s[k],sel=el(k);
+  sel.innerHTML=list.map((e,j)=>'<option value="'+j+'">'+(e.seq?'№'+e.seq:(j+1)+' / '+list.length)+' · '+fmt(e.t/12000)+' мс</option>').join('');
+  sel.disabled=!list.length;
+  const found=match?list.findIndex(match):-1;
+  sel.value=String(found<0?list.length-1:found);
+  selectEvent(k);
+ }
+}
+function jump(fn){
+ for(let j=1;j<=slots.length;j++){
+  const i=(pos+j)%slots.length;
+  if(slots[i].fuel.some(fn)||slots[i].spark.some(fn)){show(i,fn);return}
+ }
+}
+function loadRun(){
+ slots=data.sessions[el('run').value];paths=lines();
+ el('slider').max=slots.length-1;
+ el('phases').replaceChildren();
+ for(const phase of new Set(slots.map(s=>s.phase))){
+  const b=document.createElement('button');b.textContent=phase;
+  b.onclick=()=>{const a=slots.map((s,i)=>s.phase===phase?i:-1).filter(i=>i>=0);show(a[Math.floor(a.length/2)])};
+  el('phases').append(b);
+ }
+ const all=slots.flatMap(s=>[...s.fuel,...s.spark]);
+ el('gap').disabled=!all.some(gap);el('cut').disabled=!all.some(e=>e.cut);
+ el('note').textContent='Виртуальный M50B25 · '+slots.length+' интервалов · '+fmt(all.length)+' событий · с пробелами '+all.filter(gap).length;
+ show(slots.length===270?113:68);
+}
+el('prev').onclick=()=>show(pos-1);el('next').onclick=()=>show(pos+1);
+el('slider').oninput=e=>show(Number(e.target.value));
+el('run').onchange=loadRun;
+el('cut').onclick=()=>jump(e=>e.cut);el('gap').onclick=()=>jump(gap);
+el('chart').onclick=e=>{const r=el('chart').getBoundingClientRect();show(Math.round((e.clientX-r.left)/r.width*(slots.length-1)))};
+for(const k of ['spark','fuel'])el(k).onchange=()=>selectEvent(k);
+loadRun();
+</script>
+</body></html>
