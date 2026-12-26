@@ -74,20 +74,21 @@ function idles(d){
 function opening(d){
   const v=d.map(r=>r[8]).filter(is),o={volts:v.length?[part(v,.02),part(v,.98)]:null};if(!o.volts)return{...o,why:'volt'}
   // By the correction of the ECU; when it does not listen to its sensor, by the wideband one.
-  const loop=d.filter(r=>is(r[15])).length>=d.length*.1;if(!loop&&d.filter(r=>air(r)!==null).length<d.length*.3)return{...o,why:'loop'}
+  const flow=d.filter(r=>is(r[10])&&r[10]>0).length>=d.length*.6,loop=d.filter(r=>is(r[15])).length>=d.length*.1;if(!loop&&d.filter(r=>air(r)!==null).length<d.length*.3)return{...o,why:'loop'}
   const w=[];let a=0;while(a<d.length){let b=a;while(b<d.length&&d[b][0]<d[a][0]+4)b++;const q=d.slice(a,b),s=k=>{const x=q.map(r=>r[k]);return Math.max(...x)-Math.min(...x)};a=b
-    if(q.length<4||q.at(-1)[0]-q[0][0]<2.5||q.some(r=>(loop?!is(r[15]):air(r)===null)||!is(r[8])||off(r)||floor(r)||!(r[6]>=70)||!(r[1]>400))||s(1)>Math.max(140,mean(q.map(r=>r[1]))*.07)||s(2)>.36||s(8)>.35||new Set(q.map(shut)).size>1)continue
+    if(q.length<4||q.at(-1)[0]-q[0][0]<2.5||flow&&q.some(r=>!(r[10]>0))||q.some(r=>(loop?!is(r[15]):air(r)===null)||!is(r[8])||off(r)||floor(r)||!(r[6]>=70)||!(r[1]>400))||s(1)>Math.max(140,mean(q.map(r=>r[1]))*.07)||s(2)>.36||s(8)>.35||new Set(q.map(shut)).size>1)continue
     const h=q.length>>1,tr=q.map(r=>loop?r[15]:(air(r)/14.7-1)*100);if(Math.abs(mean(tr.slice(0,h))-mean(tr.slice(h)))>1.6)continue
-    const rpm=mean(q.map(r=>r[1])),load=mean(q.map(r=>r[2])),B=load*look(shut(q[0])?25:27,rpm/40,load/.05)/128,own=q.map(r=>r[13]).filter(is);w.push({t:q[0][0],v:mean(q.map(r=>r[8])),inj:own.length===q.length?loop?mean(own):mean(own)*(1+mean(tr)/100):2.09*B*(1+mean(tr)/100),B,k:[+shut(q[0]),Math.round(rpm/500),Math.round(load/.6)].join()})}
+    const rpm=mean(q.map(r=>r[1])),load=mean(q.map(r=>r[2])),B=load*look(shut(q[0])?25:27,rpm/40,load/.05)/128,own=q.map(r=>r[13]).filter(is);w.push({t:q[0][0],v:mean(q.map(r=>r[8])),inj:own.length===q.length?loop?mean(own):mean(own)*(1+mean(tr)/100):2.09*B*(1+mean(tr)/100),B:flow?mean(q.map(r=>r[10]/r[1])):B,k:[+shut(q[0]),Math.round(rpm/500),Math.round(load/.6)].join()})}
   const g=new Map;for(const x of w)g.set(x.k,[...g.get(x.k)||[],x]);const use=[...g.values()].filter(l=>l.length>=3&&Math.max(...l.map(x=>x.v))-Math.min(...l.map(x=>x.v))>=.5);o.count=use.flat().length;o.span=use.length?Math.max(...use.map(l=>Math.max(...l.map(x=>x.v))-Math.min(...l.map(x=>x.v)))):0
   if(o.volts[1]-o.volts[0]<.8||o.span<.8)return{...o,why:'range'};if(o.count<8)return{...o,why:'few'}
-  // Unknown: the volts, the load and a slow drift with time (a warming engine), after each group is brought to its own middle. Without the correction of the ECU the load goes hand in hand with the volts:
-  // there it is taken in proportion. Tried on nine recordings with a known answer: the first way is right within 0.004 ms, the second within 0.015.
-  const cols=loop?['v','t','B']:['v','t'],rows=[];for(const l of use){const m=k=>mean(l.map(x=>x[k])),c=cols.map(m),y=m('inj'),b=m('B');for(const x of l)rows.push({x:cols.map((k,i)=>x[k]-c[i]),y:x.inj-y-(loop?0:y/b*(x.B-b)),v:x.v})}
+  // Unknown: the volts and a slow drift with time (a warming engine), after each group is brought to its own middle and, in proportion, to its own air. The load the ECU reports is rounded to 0.05 ms,
+  // 2 % at small loads, so the air flow is taken when the recording has it: ten recordings with a known answer come out within 0.005 ms. Without it the load is a third unknown,
+  // and with the ECU not listening to its sensor even that fails, because the load goes hand in hand with the volts: 0.02.
+  const free=loop&&!flow,cols=free?['v','t','B']:['v','t'],rows=[];for(const l of use){const m=k=>mean(l.map(x=>x[k])),c=cols.map(m),y=m('inj'),b=m('B');for(const x of l)rows.push({x:cols.map((k,i)=>x[k]-c[i]),y:x.inj-y-(free?0:y/b*(x.B-b)),v:x.v})}
   const size=cols.map((_,i)=>Math.sqrt(mean(rows.map(r=>r.x[i]**2)))),on=cols.map((_,i)=>i).filter(i=>size[i]>[.05,20,.02][i]),fit=()=>solve(rows.map(r=>on.map(i=>r.x[i]/size[i])),rows.map(r=>r.y));let f=fit();if(!f)return{...o,why:'few'}
   const usual=1.48*med(f.rest.map(Math.abs)),odd=f.rest.map(e=>Math.abs(e)>3*Math.max(usual,.004));if(odd.some(x=>x)&&odd.filter(x=>x).length<rows.length*.25){for(let i=rows.length-1;i>=0;i--)if(odd[i])rows.splice(i,1);f=fit()} // a stretch or two that stand apart from all the others
   const at=on.indexOf(0),left=f.rest.reduce((t,e)=>t+e*e,0)/Math.max(1,rows.length-use.length-on.length),stays=w.reduce((n,x,i)=>n+(!i||w[i-1].k!==x.k||Math.abs(w[i-1].v-x.v)>.2),0),err=Math.sqrt(left*f.inv[at]*Math.max(1,rows.length/Math.max(1,stays)))/size[0] // stretches in a row are one measurement
-  const slope=-f.c[at]/size[0];return{...o,slope,err:Math.hypot(err,!loop?.012:rate(d)<4?.007:.003),dots:rows.map((r,i)=>[r.v,f.rest[i]]),usual:Math.min(13.9,Math.max(13,o.volts[1]))}}
+  const slope=-f.c[at]/size[0];return{...o,slope,err:Math.hypot(err,!flow&&!loop?.02:rate(d)<4?.008:.003),dots:rows.map((r,i)=>[r.v,f.rest[i]]),usual:Math.min(13.9,Math.max(13,o.volts[1]))}}
 /** Least squares: the coefficients, what is left over, and the diagonal of the inverse for their errors. */
 function solve(X,y){const n=X[0].length,A=Array.from({length:n},(_,i)=>[...Array.from({length:n},(_,j)=>X.reduce((s,r)=>s+r[i]*r[j],0)),...Array.from({length:n},(_,j)=>+(i===j)),X.reduce((s,r,k)=>s+r[i]*y[k],0)])
   for(let i=0;i<n;i++){let b=i;for(let k=i+1;k<n;k++)if(Math.abs(A[k][i])>Math.abs(A[b][i]))b=k;if(Math.abs(A[b][i])<1e-6)return null;[A[i],A[b]]=[A[b],A[i]];const d=A[i][i];A[i]=A[i].map(v=>v/d);for(let k=0;k<n;k++)if(k!==i){const g=A[k][i];A[k]=A[k].map((v,j)=>v-g*A[i][j])}}
