@@ -10,7 +10,7 @@ const PAGE=id=>$(id),MODS=Object.fromEntries([...document.querySelectorAll('.mod
 const P={home:['Подключение','Работа',PAGE('home')],file:['Файл и проект','Работа',PAGE('file')],
   maps:['Список карт','Карты',MODS.maps],editor:['Карта','Карты',MODS.editor],second:['Карта 2','Карты',MODS.second],third:['Карта 3','Карты',MODS.third],fourth:['Карта 4','Карты',MODS.fourth],surface:['Форма карты','Карты',MODS.surface],cell:['Ячейка','Карты',MODS.cell],live:['Рабочая точка','Карты',MODS.live],ref:['Справочник','Карты',PAGE('ref')],
   dials:['Приборы','Наблюдение',MODS.dials],chart:['График сейчас','Наблюдение',MODS.chart],engine:['Двигатель','Наблюдение',PAGE('engine')],why:['Расчёт ЭБУ','Наблюдение',PAGE('why')],
-  log:['Журнал','Запись',PAGE('log')],study:['Разбор записи','Запись',PAGE('study')],
+  log:['Журнал','Запись',PAGE('log')],study:['Разбор записи','Запись',PAGE('study')],analyze:['Пуск, прогрев, холостой','Запись',PAGE('analyze')],
   trim:['Живая настройка','Настройка',PAGE('trim')],auto:['Настройка по смеси','Настройка',PAGE('auto')],diag:['Диагностика','Блок',PAGE('diag')]}
 for(const id in P)if(!P[id][2])delete P[id]
 const PRE={
@@ -18,12 +18,12 @@ const PRE={
   maps:['Карты',()=>R(1,T(240,'maps'),T(1,'editor'),C(290,T(190,'live'),T(170,'cell'),T(1,'surface')))],
   four:['Несколько карт',()=>R(1,T(230,'maps'),C(1.25,T(1.5,'editor'),T(1,'chart')),C(1,T(1,'second'),T(1,'third')))],
   record:['Запись',()=>R(1,T(1.6,'log'),C(1,T(1.25,'editor'),T(1,'dials')))],
-  study:['Разбор',()=>R(1,T(1.35,'study'),C(1,T(1,'log'),T(1.1,'editor','ref')))],
+  study:['Разбор',()=>R(1,T(1.35,'study','analyze'),C(1,T(1,'log'),T(1.1,'editor','ref')))],
   trim:['Живая настройка',()=>R(1,T(380,'trim'),C(1,T(1.5,'editor'),T(1,'chart')),C(300,T(1,'dials'),T(1,'surface')))],
   mix:['Смесь',()=>R(1,T(1,'auto'),T(280,'dials','live'))],
   block:['Блок',()=>T(1,'diag','engine','file','ref')],
   why:['Расчёт',()=>R(1,C(1.15,T(1.35,'editor'),T(1,'log')),T(1,'why'))]}
-const HOME={home:'start',maps:'maps',editor:'maps',log:'record',study:'study',trim:'trim',why:'why',auto:'mix',engine:'block',diag:'block',file:'block',ref:'block'}
+const HOME={home:'start',maps:'maps',editor:'maps',log:'record',study:'study',analyze:'study',trim:'trim',why:'why',auto:'mix',engine:'block',diag:'block',file:'block',ref:'block'}
 const copy=x=>JSON.parse(JSON.stringify(x)),each=(n,f,up=null)=>{f(n,up);n.k?.forEach(c=>each(c,f,n))},leaves=t=>{const l=[];each(t,n=>n.p&&l.push(n));return l}
 /** Empty places go, a branch with one child becomes that child, a row in a row becomes one row. */
 function tidy(n){
@@ -69,7 +69,7 @@ function render(){
   if(pane&&!seen(SIDES[pane-1][0]))toPane(0);gateKey='';barKey='';save();deskBar();panelMenu();viewMenu();if(state.source)pageGate();if(map){table();surface()}
   const now=[...seenNow].filter(id=>fresh||!was.has(id));fresh=false;for(const id of now)shownHook(id)}
 /** What a panel needs when it comes into sight. */
-function shownHook(id){if(!state.file||gateOf(id))return;({home:homeShown,ref:reference,engine:()=>engineView.update(),diag:diagShown,file:fileShown,auto:()=>{tuneLists();auto()}})[id]?.()}
+function shownHook(id){if(!state.file||gateOf(id))return;({home:homeShown,ref:reference,engine:()=>engineView.update(),diag:diagShown,file:fileShown,auto:()=>{tuneLists();auto()},analyze:analyzeTick})[id]?.()}
 
 // ---- moving
 function size(e,n,i,box0){

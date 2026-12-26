@@ -47,6 +47,7 @@ public sealed class Server : IAsyncDisposable
         });
         _app.MapGet("/app.js", () => Results.Bytes(Res.Bytes("ui/app.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/notes.js", () => Results.Bytes(Res.Bytes("ui/notes.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/analyze.js", () => Results.Bytes(Res.Bytes("ui/analyze.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/sound.js", () => Results.Bytes(Res.Bytes("ui/sound.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/activity.js", () => Results.Bytes(Res.Bytes("ui/activity.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/diag.js", () => Results.Bytes(Res.Bytes("ui/diag.js"), "text/javascript; charset=utf-8"));

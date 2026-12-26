@@ -5,6 +5,7 @@ template <class Size> static bool plant_command(const string& cmd, istringstream
     else if (cmd == "SET_LOAD") { s >> v; p.brakeNm = clamp_d(v, 0, 600); cout << "SET_OK brake_nm=" << p.brakeNm << "\n"; }
     else if (cmd == "SET_COOLANT") { s >> v; p.ectC = clamp_d(v, -30, 110); cout << "SET_OK coolant=" << p.ectC << "\n"; }
     else if (cmd == "SET_AIR") { s >> v; p.iatC = clamp_d(v, -30, 90); cout << "SET_OK air=" << p.iatC << "\n"; }
+    else if (cmd == "SET_VOLT") { s >> v; p.volt = v > 0 ? clamp_d(v, 9, 16) : 0; cout << "SET_OK volt=" << p.volt << "\n"; }
     else if (cmd == "START_ENGINE") { p.start_engine(); cout << "SET_OK engine=CRANKING\n"; }
     else if (cmd == "STOP_ENGINE") { p.stalled = true; p.crankSeconds = p.starterNm = p.pedalPct = p.brakeNm = 0; cout << "SET_OK engine=STOPPED\n"; }
     else if (cmd == "SET_HARDWARE") {

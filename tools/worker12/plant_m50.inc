@@ -75,6 +75,7 @@ struct M50B25CoupledPlant {
     double ectC = 82.0;
     double iatC = 28.0;
     double vbatt = 13.8;
+    double volt = 0.0;         // what the generator holds, 0 = 13.85
     double pedalPct = 0.0;
     double brakeNm = 0.0;
     double starterNm = 0.0;
@@ -100,6 +101,13 @@ struct M50B25CoupledPlant {
     bool noMaf = false, noTps = false, noEct = false, noIat = false, noLambda = false, noCam = false, noCrank = false;
     double silent = 0.0;        // share of cylinders the ECU itself left without fuel (MS40 limits the speed cylinder by cylinder)
     unsigned deadInjectors = 0; // bit per command index 0..5
+    /// How long the fitted injectors take to open, ms by volts. Empty: exactly as long as the ECU allows for. The firmware is not told, its own table 9 may be right or wrong.
+    vector<pair<double, double>> opening;
+    double open_ms() const {
+        for (size_t i = 1; i < opening.size(); ++i)
+            if (auto [v, ms] = opening[i - 1]; vbatt <= opening[i].first) return ms + (opening[i].second - ms) * clamp_d((vbatt - v) / (opening[i].first - v), 0.0, 1.0);
+        return opening.empty() ? 0.0 : opening.back().second;
+    }
     vector<double> mafCurve;   // stock sensor transfer (256 points), captured once from the ROM
 
     // The physical sensor does not change when the user edits the ECU's own MAF table.
@@ -272,7 +280,7 @@ struct M50B25CoupledPlant {
         double heatRate = torqueNm > 0.0 ? 0.05 + 0.0030 * powerW / 1000.0 : 0.0;
         double coolRate = (ectC - 25.0) * (ectC > 88.0 ? 0.0008 + 0.0012 * (ectC - 88.0) : 0.0004);
         ectC = clamp_d(ectC + (heatRate - coolRate) * dt, -30.0, 125.0);
-        vbatt = (rpm > 500.0) ? 13.85 : 12.15;
+        vbatt = (rpm > 500.0) ? volt > 0.0 ? volt : 13.85 : 12.15;
     }
 
     // Map physical M50B25 state -> exact 10-bit ADC channels matching stock 7951.bin + Kw71Scales.cs

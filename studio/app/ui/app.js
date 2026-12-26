@@ -16,7 +16,7 @@ const when=t=>{const d=new Date(t),n=new Date(),day=new Date(n.getFullYear(),n.g
 
 // ---- firmware model
 let wasRec=false,logNew=false,tape=[] // tape: the frames of the recording that is being made
-let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},studyTick=()=>{},trimTick=()=>{},whyTick=()=>{},stepsAt=()=>{},autoSide=()=>{},storyOf=()=>[],parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // filled in by the files after this one
+let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},studyTick=()=>{},trimTick=()=>{},whyTick=()=>{},stepsAt=()=>{},autoSide=()=>{},analyzeTick=()=>{},storyOf=()=>[],parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // filled in by the files after this one
 let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
@@ -402,7 +402,7 @@ $('vol').value=store.get('volume','35');$('vol').oninput=()=>{volLabel();hear()}
 // Browsers allow audio only after a click, so the engine is built on the first "start" or volume change.
 function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext());sound.ctx.resume()}catch{sound=null}}
 let cutAt=-1e9 // on the limiter the fuel goes on and off many times a second: the word stays
-async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'||state.source==='replay'?null:state.frame,volume());if(map&&seen('editor'))inPane(0,trace);if(map&&seen('surface')&&state.frame&&frames++%2===0)surface();deskTick();if(seen('log'))await logTick();replay.tick();if(seen('auto')&&!gateOf('auto'))await auto();if(seen('engine')&&!gateOf('engine'))engineView.update();studyTick();trimTick();await whyTick()}catch(e){if(!(e instanceof TypeError&&/fetch/i.test(e.message)))console.error(e);sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
+async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'||state.source==='replay'?null:state.frame,volume());if(map&&seen('editor'))inPane(0,trace);if(map&&seen('surface')&&state.frame&&frames++%2===0)surface();deskTick();if(seen('log'))await logTick();replay.tick();if(seen('auto')&&!gateOf('auto'))await auto();if(seen('engine')&&!gateOf('engine'))engineView.update();studyTick();trimTick();analyzeTick();await whyTick()}catch(e){if(!(e instanceof TypeError&&/fetch/i.test(e.message)))console.error(e);sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
 $('fwMode').value=store.get('fwMode','31250');$('fwMode').onchange=()=>store.set('fwMode',$('fwMode').value)
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value+'&baud='+$('fwMode').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
@@ -419,17 +419,19 @@ const bench=(what,value)=>api('bench',{what,value}).then(apply)
 let breaking=0 // a frame on its way must not turn a fresh click back
 $('breaks').replaceChildren(...Object.entries(BREAK).map(([k,t])=>{const i=el('input',{type:'checkbox',id:'brk-'+k});i.onchange=act(()=>{breaking=Date.now();return bench(k,i.checked?1:0)});return el('label',{},i,t)}))
 $('litres').onchange=act(()=>bench('litres',+$('litres').value))
+$('volt').onchange=act(()=>bench('volt',+$('volt').value))
 $('fuel').onchange=act(()=>bench('fuel',+$('fuel').value))
 $('lambda').onchange=act(()=>bench('lambda',$('lambda').checked?0:1))
 let sliding=0
-for(const[id,what]of[['injectors','injectors'],['maf','maf-scale'],['shape','maf-shape']]){$(id).oninput=()=>{sliding=Date.now();$(id+'Out').textContent=$(id).value+'%'};$(id).onchange=act(async()=>{await bench(what,+$(id).value/100);sliding=0})}
-$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);await bench('lambda',0);await bench('litres',0);if(block.proto.knock)await bench('fuel',0);apply(await api('bench/sensor',{name:'',curve:null}))})
+for(const[id,what]of[['injectors','injectors'],['opening','opening'],['maf','maf-scale'],['shape','maf-shape']]){$(id).oninput=()=>{sliding=Date.now();$(id+'Out').textContent=$(id).value+'%'};$(id).onchange=act(async()=>{await bench(what,+$(id).value/100);sliding=0})}
+$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);if(state.file.block.full)await bench('opening',1);await bench('volt',0);await bench('lambda',0);await bench('litres',0);if(block.proto.knock)await bench('fuel',0);apply(await api('bench/sensor',{name:'',curve:null}))})
 function hardware(b){
   if(Date.now()-breaking>1000)for(const k in BREAK)$('brk-'+k).checked=b.broken.includes(k)
   const off=b.broken.includes('lambda');$('lambda').checked=!off
-  if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['maf',b.maf],['shape',b.shape]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
+  if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['opening',b.opening],['maf',b.maf],['shape',b.shape]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
+  $('openBox').hidden=!state.file?.block.full;if(document.activeElement!==$('volt'))$('volt').value=String(b.volt)
   $('fuelBox').hidden=!block.proto.knock;if(document.activeElement!==$('fuel'))$('fuel').value=String(b.fuel)
-  if(document.activeElement!==$('litres'))$('litres').value=String(b.litres);const n=[block.proto.knock&&b.fuel>0&&(b.fuel>3?'плохой бензин':'бензин похуже'),b.litres&&`мотор ${String(b.litres).replace('.',',')} л`,b.sensor&&'ДМРВ: '+b.sensor.replace(/,.*/,''),b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
+  if(document.activeElement!==$('litres'))$('litres').value=String(b.litres);const n=[block.proto.knock&&b.fuel>0&&(b.fuel>3?'плохой бензин':'бензин похуже'),b.litres&&`мотор ${String(b.litres).replace('.',',')} л`,b.sensor&&'ДМРВ: '+b.sensor.replace(/,.*/,''),b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.opening!==1&&`открытие ${Math.round(b.opening*100)}%`,b.volt>0&&`${String(b.volt).replace('.',',')} В`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
 }
 
 // ---- AutoTune

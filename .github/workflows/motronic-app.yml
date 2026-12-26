@@ -30,7 +30,7 @@ jobs:
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
-          foreach ($t in 'home', 'layout', 'desk', 'why', 'notes', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'tune', 'diag', 'm31', 'm50tu', 'knock', 'ms40', 'logtune') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($t in 'home', 'layout', 'desk', 'why', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'diag', 'm31', 'm50tu', 'knock', 'ms40') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
       - name: Zero Cal and the map tracker against the running code
         run: |
           $worker = (Resolve-Path tools/worker12/worker.exe).Path
@@ -68,6 +68,27 @@ jobs:
         with: { name: MotronicStudio-smoke, path: '${{ runner.temp }}/smoke', if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         with: { name: MotronicStudio-win-x64, path: out, if-no-files-found: error }
+
+  # The long drives of the tuning, next to the other tests instead of after them.
+  tuning:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Tuning, its notes and the analyses of a recording (Edge)
+        run: |
+          g++ -O2 -std=c++17 -static -o tools/worker12/worker.exe tools/worker12/worker_12mhz_coupled_m50.cpp
+          if ($LASTEXITCODE) { exit 1 }
+          $worker = (Resolve-Path tools/worker12/worker.exe).Path
+          dotnet build studio/app/Headless -c Release -p:WorkerPath=$worker
+          if ($LASTEXITCODE) { exit 1 }
+          npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
+          $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
+          $env:BROWSER_CHANNEL = 'msedge'
+          foreach ($t in 'notes', 'analyze', 'tune', 'logtune') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
 
   # Separate build for Windows 7 SP1, 32 bit: .NET 6, WebView2 109. No Windows 7 machine exists here, so the exe
   # is tested on a current Windows (32-bit process) and the page in Chromium 109, the last engine for Windows 7.
@@ -111,7 +132,7 @@ jobs:
           $env:PLAYWRIGHT109 = "$env:RUNNER_TEMP/pw/node_modules/playwright"
           $env:PLAYWRIGHT = "./chromium109.cjs"
           $env:HEADLESS = (Resolve-Path headless7/MotronicApp.Headless.exe).Path
-          foreach ($t in 'home', 'layout', 'desk', 'why', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'diag', 'm50tu', 'ms40') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($t in 'home', 'layout', 'desk', 'why', 'notes', 'analyze', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'diag', 'm50tu', 'ms40') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
       - name: Publish one EXE and run it
         run: |
           $worker = (Resolve-Path w32/worker32.exe).Path

@@ -213,7 +213,12 @@ struct CoupledOwner {
             bool dead = plant.deadInjectors >> (now.cmd & 7) & 1;
             if (!dead) now.liveFrames++;
             if (!now.fuelCut())
-                now.deliveredCounts += (dead ? 0u : now.fuelWord) * (now.startMode() ? M50B25CoupledPlant::StartWordGain : 1u);
+            {
+                // Table 9 goes to the injector stage apart from the word (cell 4649, hundredths of a ms by the XDF). Injectors that open later than it says give less.
+                double word = now.fuelWord;
+                if (!plant.opening.empty() && !now.startMode()) word = max(0.0, word + (c.mem[0x4649] * 0.01 - plant.open_ms()) * 500.0);
+                now.deliveredCounts += static_cast<decltype(now.deliveredCounts)>(dead ? 0.0 : word + 0.5) * (now.startMode() ? M50B25CoupledPlant::StartWordGain : 1u);
+            }
         }
         if (c.cycles < slotBegin + slot_cycles) return;
         slotOpen = false;
@@ -863,6 +868,16 @@ int main(int argc, char** argv) {
             iss >> v;
             owner.plant.iatC = clamp_d(v, -30.0, 90.0);
             cout << "SET_OK air=" << owner.plant.iatC << "\n";
+        } else if (cmd == "SET_VOLT") {
+            double v = 0.0;
+            iss >> v;
+            owner.plant.volt = v > 0.0 ? clamp_d(v, 9.0, 16.0) : 0.0;
+            cout << "SET_OK volt=" << owner.plant.volt << "\n";
+        } else if (cmd == "SET_OPENING") { // pairs: volts, ms; nothing = the ECU's own idea is right
+            vector<pair<double, double>> o; double v = 0.0, ms = 0.0;
+            while (iss >> v >> ms) if (o.empty() || v > o.back().first) o.push_back({v, clamp_d(ms, 0.0, 5.0)});
+            owner.plant.opening = o;
+            cout << "SET_OK opening=" << o.size() << "\n";
         } else if (cmd == "SET_HARDWARE") {
             // SET_HARDWARE <injector flow ratio> <MAF reading ratio>
             double inj = 1.0, maf = 1.0;

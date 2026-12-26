@@ -18,8 +18,8 @@ PINS = {
     "studio/app/data/maps.json": "88c23d60ccd1d5d7370e2194cd88ebf3f8af5ec1244e0f5d3110eef5133aedbd",
     "tools/worker12/core58.inc": "11894fafef34b5bbb57c89b4cbc3ff10a7cc95b7d29050e21552ec3bb09d9cb1",
     "tools/worker12/board.inc": "25324fa3fdbd1bbd3e1788c09d4e6c97f46f621adee5f8da040cd97550dbd5ff",
-    "tools/worker12/plant_m50.inc": "e03a6dafd7b44c57b0a59b8b72315eae78347ee89bee1c6a5cdfbee2838bf245",
-    "tools/worker12/worker_12mhz_coupled_m50.cpp": "0c04fa8f9e5cc6ea6aea2cdb21be449c5fc215638c1a348c430b1dba5e212f1d",
+    "tools/worker12/plant_m50.inc": "4562a39ef2e44c08eb86b4a6e3f54d31392b450c3b4c48fecf98181d71dbc542",
+    "tools/worker12/worker_12mhz_coupled_m50.cpp": "601f963d3ce2561e79da718e218302c488c05a9724be1f4cc0ef7c070ff0837e",
     "tools/worker12/why.inc": "15cf5e7a567f360f825c15f75d16589c71ca368a1e3f9c8cf972990f9638456a",
 }
 

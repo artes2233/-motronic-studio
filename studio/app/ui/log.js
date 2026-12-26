@@ -20,7 +20,8 @@ const reset=()=>{win=null;sel=null;cur=null;busy=''}
 $('logA').onchange=act(async()=>{logNew&&='keep';A=await load($('logA').value);reset();if(A.id===LIVE){B=null;$('logB').value=''}});$('logB').onchange=act(async()=>{B=await load($('logB').value);shift=0;if(B)align(true);busy=''})
 $('logOpen').onclick=()=>$('logFile').click()
 $('logTune').onclick=act(async()=>{if(A.id===LIVE)throw Error('Сначала выберите запись в списке «Показать» или откройте файл.');if(A.id.startsWith('file:')){tuneFiles.set(A.name,A.text);tuneFrom='f:'+A.name}else tuneFrom=A.id;tuneRange=sel?[...sel]:[0,1e9];go('auto');await tuneLists();await tuneByLog()})
-$('logFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>40<<20)throw Error('Файл слишком большой.');const x={id:'file:'+f.name,...parse(await f.text(),f.name)};files=files.filter(y=>y.id!==x.id);files.push(x);logNew&&='keep';if(A.id===LIVE){A=x;reset()}else{B=x;shift=0;align(true)}await lists();if(x.block!==block.id)toast(`Журнал от другого блока: ${x.block}.`)})
+async function openLog(f,first){if(!f)return;if(f.size>40<<20)throw Error('Файл слишком большой.');const x={id:'file:'+f.name,...parse(await f.text(),f.name)};files=files.filter(y=>y.id!==x.id);files.push(x);logNew&&='keep';if(first||A.id===LIVE){A=x;if(first){B=null;shift=0}reset()}else{B=x;shift=0;align(true)}await lists();if(x.block!==block.id)toast(`Журнал от другого блока: ${x.block}.`)}
+$('logFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';await openLog(f)})
 /** Put two runs together by the moment the pedal goes down. */
 function align(quiet){const t=d=>d.find((r,i)=>i>3&&r[5]>70&&d[i-1][5]<=70)?.[0],a=t(A.d),b=B&&t(B.d);if(a===undefined||b===undefined||b===null){if(!quiet)toast('В одном из журналов нет полного газа.');return}shift=a-b;busy=''}
 const data=()=>A.id===LIVE?roll.map(f=>{const r=full(f);r[0]-=roll[0].t;return r}):A.d
@@ -70,7 +71,7 @@ function side(d){
   kids.push(el('p',{className:'muted',textContent:'Колесо приближает. Протяните мышью, чтобы сдвинуть, с Shift: чтобы выделить участок. Щелчок закрепляет точку.'}));s.replaceChildren(...kids)
 }
 /** For the replay and the study: what is shown now, the cursor, the chosen stretch. */
-window.journal={get:()=>A,live:()=>A.id===LIVE,data,sel:()=>sel,mark:t=>{cur=t;pinned=t!==null},usable:()=>usable(),axisOf:m=>axisOf(m),cellOf:(...a)=>cellOf(...a),fits:(m,r)=>fits(m,r),showCell:(m,c)=>showCell(m,c),toLive:act(async()=>{$('logA').value=LIVE;await $('logA').onchange()})}
+window.journal={full,open:f=>openLog(f,true),show:(a,b)=>{win=[a,b];sel=null;clamp();busy=''},get:()=>A,live:()=>A.id===LIVE,data,sel:()=>sel,mark:t=>{cur=t;pinned=t!==null},usable:()=>usable(),axisOf:m=>axisOf(m),cellOf:(...a)=>cellOf(...a),fits:(m,r)=>fits(m,r),showCell:(m,c)=>showCell(m,c),toLive:act(async()=>{$('logA').value=LIVE;await $('logA').onchange()})}
 const cv=$('chart'),clamp=()=>{const e=data().at(-1)?.[0]||0;if(!win)return;const l=Math.min(e,Math.max(.5,win[1]-win[0]));win[0]=Math.max(0,Math.min(e-l,win[0]));win[1]=win[0]+l;if(l>=e)win=null}
 cv.addEventListener('wheel',e=>{if(!T||A.id===LIVE)return;e.preventDefault();const t=T(e.offsetX),end=data().at(-1)[0],[a,b]=win||[0,end],k=e.deltaY>0?1.25:.8;win=[t-(t-a)*k,t+(b-t)*k];clamp()},{passive:false})
 cv.onpointerdown=e=>{if(!T)return;cv.setPointerCapture(e.pointerId);drag={x:e.offsetX,t:T(e.offsetX),win:win?[...win]:null,sel:e.shiftKey,moved:false}}

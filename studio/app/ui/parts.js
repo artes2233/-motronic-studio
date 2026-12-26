@@ -36,5 +36,6 @@ $('paGo').onclick=act(async()=>{await write();$('partsBox').close();pick(byId($(
 $('paBench').onclick=act(async()=>{const p=await write();if(p.curve)await api('bench/sensor',{name:$('paMaf').selectedOptions[0].textContent,curve:p.curve});if(p.ratio)await api('bench',{what:'injectors',value:p.ratio});$('partsBox').close();if(source!=='bench')await choose('bench');go('engine');toast('Карты записаны, такое же железо стоит на стенде. Запустите двигатель.')})
 $('paClose').onclick=()=>$('partsBox').close();$('partsBox').oninput=show
 parts=()=>{if(!block.bench&&!byId(100))return toast('Для этого блока мастер пока не сделан.');if(!byId(100)||!byId(204)||!byId(243))return toast('Для этого блока масштаб кривой ДМРВ не проверен, мастер работает на 405, 403 и 400.');show();$('partsBox').showModal()}
+window.meterZL01=()=>{const was=$('paMaf').value;$('paMaf').value='zl01';try{return words(flow())}finally{$('paMaf').value=was}}
 $('partsGo').onclick=$('partsGo2').onclick=()=>parts()
 })()

@@ -193,3 +193,9 @@ dialog{max-width:620px;background:var(--panel);color:var(--ink);border:1px solid
 @container panel (max-width:900px){.autoMain{grid-template-columns:minmax(0,1fr);flex:none}#aSide{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:12px;overflow:visible}}
 #aCause p{flex:1 1 300px}#auto .autoTabs{flex-wrap:wrap;gap:4px 4px}#aLegend{flex-basis:100%;margin:0;font-size:12.5px}
 #desks button{padding:6px 9px;font-size:14px}#open:disabled{display:none}
+/* start, warm-up, pedal, idle, injectors, air meters */
+#analyze{padding:12px 16px;display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px}#analyze[hidden]{display:none}#anSource{display:flex;gap:8px;align-items:center;margin-left:auto}#anSource[hidden]{display:none}#anFrom{max-width:240px}
+#anBox{overflow:auto;display:flex;flex-direction:column;gap:10px;align-items:stretch}#anBox>*{flex:none}#anBox h2{font-size:18px;margin-top:4px}#anBox h3{font-size:14px;margin:8px 0 0}#anBox>p{max-width:80ch}.anPlot{display:block}
+.anFacts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 18px;margin:0}.anFacts dt{color:var(--soft);font-size:13px}.anFacts dd{margin:0;font-size:16px;font-weight:600}
+.anTable{overflow-x:auto}.anTable table{border-collapse:collapse;min-width:min(100%,460px)}.anTable th,.anTable td{padding:6px 14px 6px 0;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.anTable th{color:var(--soft);font-weight:500;font-size:13px}
+.anFix{margin:0;padding:0;list-style:none;display:grid;gap:6px}.anFix li{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}.anWant input{width:58px}
