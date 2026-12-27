@@ -27,7 +27,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
     const bad=await p.evaluate(()=>[...document.querySelectorAll('#dock .grp')].map(g=>g.getBoundingClientRect()).filter(r=>r.width<140||r.height<60||r.right>innerWidth+1||r.bottom>innerHeight+1).length);assert.equal(bad,0,`a panel is cut on the desk ${d} in ${v}`)}
    await p.evaluate(()=>dock.use('maps'));await wait(200);if(v!=='classic')await shot('view_'+v);ok(`${v}: same file, same edits, engine running, all controls and panels in sight`)}
   // «По шагам»: every step opens its desk, the file for the chip is the last one
-  await choose('path');assert(await p.locator('#pathBar').isVisible());assert.equal(await p.locator('#pathBar .step').count(),6)
+  await choose('path');assert(await p.locator('#pathBar').isVisible());assert.equal(await p.locator('#pathBar .pstep').count(),6)
   for(const d of['start','maps','record','study','mix']){await p.click(`#pathBar [data-step=${d}]`);await wait(150);assert.equal(await p.evaluate(()=>dock.desk()),d);assert.equal(await p.locator(`#pathBar [data-step=${d}]`).getAttribute('aria-current'),'step')}
   assert(await p.locator('#pathBar [data-step=save]').isVisible());await p.click('#pathBar [data-step=maps]');await wait(300);await shot('view_path');ok('the steps open their desks')
   await choose('classic');assert.equal(await p.locator('#pathBar').isVisible(),false)

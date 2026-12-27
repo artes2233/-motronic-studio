@@ -45,8 +45,9 @@
 [data-view=path] header{grid-row:1}[data-view=path] #pathBar{grid-row:2}[data-view=path] #source{grid-row:3}[data-view=path] :is(#dock,#road){grid-row:4}[data-view=path] #replay{grid-row:5}[data-view=path] #gauges{grid-row:6}
 [data-view=path] #desks button{font-size:13px;padding:4px 9px;color:var(--soft)}[data-view=path] #desks button[aria-selected=true]{color:var(--accInk)}
 #pathBar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--line)}
-#pathBar .step{display:flex;align-items:center;gap:10px;text-align:left;padding:7px 12px;border-radius:10px;background:var(--panel);min-width:0}
-#pathBar .step>b{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:13px;background:var(--btn);border:1px solid var(--line);font-size:13px}
-#pathBar .step>span{display:grid;min-width:0}#pathBar .step strong{font-size:14.5px;font-weight:600}#pathBar .step small{color:var(--soft);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#pathBar .step[aria-current=step]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}#pathBar .step[aria-current=step]>b,#pathBar [data-step=save]>b{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+#pathBar .pstep{display:flex;align-items:center;gap:10px;text-align:left;padding:7px 12px;border-radius:10px;background:var(--panel);min-width:0}
+#pathBar .pstep>b{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:13px;background:var(--btn);border:1px solid var(--line);font-size:13px}
+#pathBar .pstep>span{display:grid;min-width:0}#pathBar .pstep strong{font-size:14.5px;font-weight:600}#pathBar .pstep small{color:var(--soft);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pathBar .pstep[aria-current=step]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}#pathBar .pstep[aria-current=step]>b,#pathBar [data-step=save]>b{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 [data-view=path] #dock{gap:8px;padding:8px;background:var(--bg)}[data-view=path] .grp{border:1px solid var(--line);border-radius:10px}[data-view=path] .split{gap:8px}[data-view=path] .sash{background:none}
+[data-view=big] header{flex-wrap:wrap}[data-view=big] #desks{flex:1 0 100%;order:-1}

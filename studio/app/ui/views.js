@@ -36,7 +36,7 @@ document.querySelector('header').after(pathBar)
 let pathKey=''
 function pathDraw(){
   if(winView!=='path')return;const cur=typeof dock?.desk==='function'?dock.desk():'',k=PATH.map(x=>x.hint()).join('|')+cur;if(k===pathKey)return;pathKey=k
-  pathBar.replaceChildren(...PATH.map((x,i)=>{const b=el('button',{className:'step',onclick:()=>{if(x.save)$('save').click();else{dock.use(x.desk);pathKey='';pathDraw();pathBar.querySelector(`[data-step=${x.desk}]`)?.focus()}}},el('b',{textContent:i+1}),el('span',{},el('strong',{textContent:x.t}),el('small',{textContent:x.hint()})))
+  pathBar.replaceChildren(...PATH.map((x,i)=>{const b=el('button',{className:'pstep',onclick:()=>{if(x.save)$('save').click();else{dock.use(x.desk);pathKey='';pathDraw();pathBar.querySelector(`[data-step=${x.desk}]`)?.focus()}}},el('b',{textContent:i+1}),el('span',{},el('strong',{textContent:x.t}),el('small',{textContent:x.hint()})))
     if(x.desk){b.dataset.step=x.desk;if(x.desk===cur)b.setAttribute('aria-current','step')}else b.dataset.step='save';return b}))}
 function pathShow(){pathBar.hidden=winView!=='path';pathKey='';pathDraw()}
 setInterval(pathDraw,700)
