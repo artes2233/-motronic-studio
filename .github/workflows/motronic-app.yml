@@ -1,7 +1,7 @@
 name: Motronic Studio (app)
 on:
   push:
-    branches: [main, feat/studio-app]
+    branches: [main, feat/studio-app, feat/ui-views]
     paths: ['studio/app/**', 'tools/worker12/**', 'tools/vm_frame/**', 'tools/calculation_trace/**', 'tools/calibration_audit/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-app.yml']
   workflow_dispatch:
 permissions:
@@ -30,7 +30,7 @@ jobs:
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
-          foreach ($t in 'home', 'layout', 'desk', 'why', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'diag', 'm31', 'm50tu', 'knock', 'ms40') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($t in 'home', 'layout', 'desk', 'why', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'diag', 'm31', 'm50tu', 'knock', 'ms40', 'views') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
       - name: Zero Cal and the map tracker against the running code
         run: |
           $worker = (Resolve-Path tools/worker12/worker.exe).Path
@@ -93,6 +93,42 @@ jobs:
           $env:BROWSER_CHANNEL = 'msedge'
           foreach ($t in 'tune_frame', 'notes', 'analyze', 'tune', 'logtune') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
 
+  # Pictures of every view of the window, kept on the branch feat/ui-views-shots so that they can be looked at without downloading an artifact.
+  view-shots:
+    if: github.ref == 'refs/heads/feat/ui-views'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Pictures of the views (Edge)
+        run: |
+          g++ -O2 -std=c++17 -static -o tools/worker12/worker.exe tools/worker12/worker_12mhz_coupled_m50.cpp
+          if ($LASTEXITCODE) { exit 1 }
+          $worker = (Resolve-Path tools/worker12/worker.exe).Path
+          dotnet build studio/app/Headless -c Release -p:WorkerPath=$worker
+          if ($LASTEXITCODE) { exit 1 }
+          npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
+          $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
+          $env:BROWSER_CHANNEL = 'msedge'
+          $shots = Join-Path $env:RUNNER_TEMP 'shots'; New-Item -ItemType Directory -Force $shots | Out-Null; $env:SHOTS = $shots
+          node studio/app/tests/views.cjs; if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem $shots | Format-Table Name, Length
+      - name: Keep the pictures on feat/ui-views-shots
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'pub'; New-Item -ItemType Directory -Force "$d/shots" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/shots/*.png" "$d/shots/"
+          "commit=$env:GITHUB_SHA" | Set-Content "$d/shots/BUILD_INFO.txt"
+          git -C $d init -q -b shots
+          git -C $d -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com add shots
+          git -C $d -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -q -m "Pictures of the views from $env:GITHUB_SHA"
+          git -C $d push -f -q "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" HEAD:refs/heads/feat/ui-views-shots
+
   # Separate build for Windows 7 SP1, 32 bit: .NET 6, WebView2 109. No Windows 7 machine exists here, so the exe
   # is tested on a current Windows (32-bit process) and the page in Chromium 109, the last engine for Windows 7.
   worker32:
@@ -135,7 +171,7 @@ jobs:
           $env:PLAYWRIGHT109 = "$env:RUNNER_TEMP/pw/node_modules/playwright"
           $env:PLAYWRIGHT = "./chromium109.cjs"
           $env:HEADLESS = (Resolve-Path headless7/MotronicApp.Headless.exe).Path
-          foreach ($t in 'home', 'layout', 'desk', 'why', 'notes', 'analyze', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'diag', 'm50tu', 'ms40') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($t in 'home', 'layout', 'desk', 'why', 'notes', 'analyze', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'diag', 'm50tu', 'ms40', 'views') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
       - name: Publish one EXE and run it
         run: |
           $worker = (Resolve-Path w32/worker32.exe).Path
