@@ -12,7 +12,7 @@ function viewSet(v){
   if(!VIEWS[v])return;winView=v;store.set('view',v);const h=document.documentElement
   if(v==='classic')delete h.dataset.view;else h.dataset.view=v
   // the panels measure themselves: the 3D shape and the rows of a table follow the new size
-  if(typeof dock!=='undefined'){dock.render();dispatchEvent(new Event('resize'))}}
+  if(typeof dock?.render==='function'){dock.render();dispatchEvent(new Event('resize'))}}
 /** The buttons of the menu «Вид». */
 function viewChoices(){
   const b=id=>{const x=el('button',{textContent:VIEWS[id][0],title:VIEWS[id][1],onclick:()=>{viewSet(id);if(typeof viewLabel==='function')viewLabel()}});x.dataset.viewKind=id;x.setAttribute('aria-pressed',winView===id);return x}
