@@ -14,7 +14,7 @@ public sealed class StockLink : ILiveLink
     public const int LineBaud = 9600;
     /// <summary>The 80C196KB programs load 18 where the 7951 has 19: 9868 baud. Three percent from 9600 is too much for eleven bits in a row.</summary>
     public const int FrameBaud = 9868;
-    public static int BaudOf(Block b) => Workshop.Fits(b) ? FrameBaud : LineBaud;
+    public static int BaudOf(Block b) => Workshop.Fits(b) && !b.Siemens ? FrameBaud : LineBaud;
     private readonly Block _block; private readonly bool _frame;
     private readonly IWire _wire; private bool _rts = true;
     private readonly Action<byte[]> _approve; // sees every block before its first byte leaves
@@ -143,6 +143,13 @@ public sealed class StockLink : ILiveLink
         if (!_awake) return; // the caller notices the silence and wakes the ECU again
         try
         {
+            if (_block.Siemens)
+            {
+                // command 12 tells most of it at once, in this order; load, spark and the flags are asked for apart, the oxygen loop and the knock control in turn
+                if (Ask(0x12) is not { Length: 17 } all) throw Gone("ЭБУ не отдал живые данные"); double t = Now; for (int i = 0; i < 17; i++) _ram[Live12[i]] = (all[i], t);
+                Read(0x9E, 2); Read(Spark, 1); Read(0xB6, 4); if (++_turn % 3 == 0) Read(0x236, 1); else if (_turn % 3 == 1) Read(0xBA, 16); else if (_turn % 6 == 2) Read(_block.Id == "ms40_1" ? 0x301 : 0x2FB, 6);
+                Done(); return;
+            }
             if (_frame)
             {
                 // one byte takes the ECU ten milliseconds: throttle, exact speed, load, temperatures and supply every time, the flags, the air and the knock control in turn
@@ -163,10 +170,13 @@ public sealed class StockLink : ILiveLink
     }
     private static readonly (int, int)[] Rest = { (0xB6, 20), (0x4114, 2), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x9E, 16), (0xB6, 20), (0x4006, 2), (0xB6, 20), (0x465A, 2), (0xB6, 20), (0x448F, 13), (0xB6, 20), (0x8C, 2), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x44DE, 14) }; // the flags most often
 
+    private int Spark => _block.Id == "ms40_1" ? 0x2D9 : 0x2D3;
+    private static readonly int[] Live12 = { 0x9A, 0x9B, 0x23E, 0x23D, 0x247, 0x296, 0x297, 0x21E, 0x21F, 0x240, 0x2A6, 0x26E, 0x23F, 0x243, 0x1EC, 0x26F, 0x270 };
     private static readonly (int, int)[] RestFrame = { (0xB6, 2), (0x8A, 2), (0xE2, 1), (0xB6, 2), (0x8A, 2), (0xB6, 24), (0xB6, 2), (0x8A, 2), (0xDC, 18) };
 
     // The learned correction comes round once in 18 slow turns: 25 s with a quick adapter, 45 s with one that waits 16 ms. It changes over minutes.
-    public string Snapshot(double now) => _frame ? Row(0xAE, 64) + Row(0x14CC, 2) + Row(0x8A, 2) : string.Concat(ZeroCalLink.Blocks.Select(b => string.Concat(Enumerable.Range(b.Addr, b.Len).Select(a =>
+    public string Snapshot(double now) => _block.Siemens ? Row(0x9A, 2) + Row(0x9E, 2) + Row(0x296, 2) + Row(0x21E, 2) + Row(Spark - 1, 2) + Row(0x23C, 2) + Row(0x23E, 2) + Row(0x240, 2) + Row(0x242, 2) + Row(0x2A6, 2) + Row(0x8A, 2) // in the order of FrameLink
+        + "0000" + Row(0xB0, 32) + Row(_block.Id == "ms40_1" ? 0x301 : 0x2FB, 8) + Row(0x236, 1) : _frame ? Row(0xAE, 64) + Row(0x14CC, 2) + Row(0x8A, 2) : string.Concat(ZeroCalLink.Blocks.Select(b => string.Concat(Enumerable.Range(b.Addr, b.Len).Select(a =>
         _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCA and <= 0xD5 or 0xAE ? 2 : a is 0x4114 or 0x4115 ? 150 : 30) ? v.B.ToString("X2") : "--"))));
     private string Row(int from, int n) => string.Concat(Enumerable.Range(from, n).Select(a => _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCC and <= 0xD8 or 0xAE or 0x14CC or 0x14CD ? 3 : 20) ? v.B.ToString("X2") : "--"));
     public object View(double now) => new { baud = Baud, mark = Mark, rate = Math.Round(_good.Count / 5.0, 1), age = double.IsFinite(_pointAt) ? Math.Round(Now - _pointAt, 2) : (double?)null, lost = Lost };

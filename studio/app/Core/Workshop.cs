@@ -14,7 +14,13 @@ public static class Workshop
         ["413"] = new(0x1886, 0x187B), ["413_609"] = new(0x1885, 0x187A), ["413_177"] = new(0x1885, 0x187A), ["413_0800"] = new(0x1886, 0x187B), ["413m3"] = new(0x1886, 0x187B),
         ["404"] = new(0x18AA, 0), ["404ews"] = new(0x18EF, 0), ["484"] = new(0x18EF, 0)
     };
-    public static bool Fits(Block b) => Known.ContainsKey(b.Id);
+    public static bool Fits(Block b) => Known.ContainsKey(b.Id) || b.Siemens;
+    /// <summary>The last function number of a block. 37-40 are ours too, for Siemens: fuel pump, compressor clutch, VANOS, air flow.</summary>
+    public static int Last(Block b) => b.Siemens ? 40 : Fits(b) ? 36 : 34;
+    /// <summary>Functions that move something in the car.</summary>
+    public static bool Moves(int id) => id is >= 9 and <= 17 or >= 35 and <= 39;
+    /// <summary>The command byte that carries an output test.</summary>
+    public static byte Mover(Block b) => (byte)(b.Siemens ? 0x25 : 4);
     public static bool V8(Block b) => b.Proto?.Tele == "404";
     /// <summary>Codes of command 04 by cylinder. They are pins of the plug, so they are the fault codes too. The order in the program is the firing order, 1-5-3-6-2-4 and 1-5-4-8-6-3-7-2.</summary>
     private static readonly byte[] Six = { 3, 5, 4, 33, 31, 32 }, Eight = { 3, 35, 33, 4, 31, 5, 7, 32 };
@@ -29,6 +35,7 @@ public static class Workshop
     /// <param name="ask">Sends the body of one block and returns the whole answer: length, number, title, data, 03.</param>
     public static string Run(Block b, int id, int a, int n, Func<byte[], byte[]> ask)
     {
+        if (b.Siemens) return RunSiemens(b, id, a, n, ask);
         var at = Known[b.Id];
         string Hex(IEnumerable<byte> x) => Convert.ToHexString(x.ToArray()).ToLowerInvariant();
         string Raw(byte[] f) => " raw=" + Hex(f);
@@ -71,10 +78,68 @@ public static class Workshop
             default: throw new InvalidOperationException("Для этого блока такой функции нет.");
         }
     }
-    /// <summary>The names the ECU gives itself. Most programs keep them written backwards, 404 EWS and 484 forwards.</summary>
+    /// <summary>
+    /// MS40.0 and MS40.1 speak the same KW71 with the same commands for memory, faults and the converter; the outputs have a command of their own, 25: pin of the plug, then two numbers.
+    /// It answers F5, pin, result: 0 done, 1 not fitted, 2 not now. Codes, cells and conditions were read in both programs and tried on the bench.
+    /// </summary>
+    private static string RunSiemens(Block b, int id, int a, int n, Func<byte[], byte[]> ask)
+    {
+        bool late = b.Id == "ms40_1";
+        string Hex(IEnumerable<byte> x) => Convert.ToHexString(x.ToArray()).ToLowerInvariant();
+        string Raw(byte[] f) => " raw=" + Hex(f);
+        string Num(double x) => x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        byte[] Ram(int addr, int len) => ask(new byte[] { 1, (byte)len, (byte)(addr >> 8), (byte)addr });
+        string Told(byte[] f, Func<byte[], double> scaled) => f[2] is 0x0A || f.Length < 5 ? "status=NAK_0x0A" + Raw(f) : "status=READ scaled=" + Num(scaled(f)) + Raw(f);
+        string Cell(int addr, double k, double z = 0) => Told(Ram(addr, 1), f => f[3] * k + z);
+        string Word(int addr, double k) => Told(Ram(addr, 2), f => (f[3] | f[4] << 8) * k);
+        int Adc(byte[] f) => (f[3] << 8 | f[4]) >> 6;
+        string Move(byte pin, int x, int y)
+        {
+            var f = ask(new byte[] { 0x25, pin, (byte)x, (byte)y }); if (f[2] == 0xF5 && f.Length > 5 && f[4] == 1) throw new InvalidOperationException("В этой прошивке такого выхода нет или он выключен комплектацией.");
+            return "status=" + (f[2] == 0xF5 && f.Length > 5 && f[4] == 0 ? "ACK" : "NAK_0x0A") + Raw(f);
+        }
+        byte[] g;
+        switch (id)
+        {
+            case 1 or 6: return "status=OK";
+            case 2: return "status=STATIC_INFO";
+            case 3 or 4: g = ask(new[] { (byte)(id == 3 ? 1 : 3), (byte)n, (byte)(a >> 8), (byte)a }); return $"status={(g[2] == 0x0A ? "NAK_0x0A" : "READ")} addr=0x{a:x4} data={Hex(g[3..^1])}" + Raw(g);
+            case 5: g = ask(new byte[] { 8, (byte)a }); return g[2] == 0xFB && g.Length > 5 ? $"status=READ ch={a} raw10={Adc(g)}" + Raw(g) : "status=NAK_0x0A" + Raw(g);
+            case 7:
+                g = ask(new byte[] { 7 }); var all = new List<byte>();
+                for (int i = 0; i < 40 && g[2] == 0xFC; i++) { if ((g.Length - 4) % 5 == 0) all.AddRange(g[3..^1]); g = ask(new byte[] { 9 }); } // up to five faults a block; an empty memory answers with a single zero
+                return g[2] == 9 ? "status=READ payload=" + Hex(all) + Raw(g) : "status=UNAVAILABLE reason=INCOMPLETE" + Raw(g);
+            case 8: g = ask(new byte[] { 5 }); return "status=" + (g[2] == 0x0A ? "NAK_0x0A" : "OK") + Raw(g);
+            case >= 9 and <= 14: return Move(SixSiemens[id - 9], 1, 1); // the smallest numbers it takes; how long the pulse lasts is known to another processor of the box
+            case 15: return Move(51, 0x80, 0); // the duty of the valve, 0x80 = half
+            case 16: return Move(27, 0x80, 0); // open and closed for equal times
+            case 37: return Move(52, 1, 1); // on all the time
+            case 38: return Move(24, 5, 10); // on for five of ten
+            case 39: return late ? Move(25, 0, 0) : throw new InvalidOperationException("У этого мотора нет VANOS.");
+            case 19: return Told(ask(new byte[] { 8, 0 }), f => Adc(f) * 5.0 / 1023);
+            case 21: return Told(ask(new byte[] { 8, 3 }), f => Adc(f) * 5.0 / 1023);
+            case 20: return Cell(late ? 0x2D9 : 0x2D3, .375, -23.625);
+            case 22: return Word(0x9A, 1);
+            case 23: return Told(Ram(0x23E, 1), f => CarEcu.Ntc(f[3]));
+            case 24: return Told(Ram(0x23D, 1), f => CarEcu.Ntc(f[3]));
+            case 25: return Cell(0x23F, .1);
+            case 26: return Cell(0x243, 1);
+            case 34: return Word(0x9E, (late ? 2.71285 : 5.4257) / 256);
+            case 40: return Word(0x296, .25);
+            case 27:
+                int v = Ram(late ? 0xB8 : 0xB6, 1)[3]; int B(int q, int m) => (q & m) != 0 ? 1 : 0; string more = "";
+                if (late) { int w = Ram(0xB1, 1)[3], x = Ram(0xC9, 1)[3]; more = $" S_AC={B(w, 4)} S_FS={B(w, 0x10)} S_VANOS={B(x, 4)}"; }
+                return $"status=READ S_LL={B(v, 8)} S_VL={B(v, 4)}" + more;
+            default: throw new InvalidOperationException("Для этого блока такой функции нет.");
+        }
+    }
+    /// <summary>Injectors by cylinder as command 25 names them: pins 23, 50, 22, 6, 33, 5, the same numbers as in the list of faults.</summary>
+    private static readonly byte[] SixSiemens = { 23, 50, 22, 6, 33, 5 };
+
+    /// <summary>The names the ECU gives itself. Most programs keep them written backwards, 404 EWS, 484 and Siemens forwards.</summary>
     public static string[] Names(IEnumerable<byte[]> blocks)
     {
         var s = blocks.Select(b => new string(b.Where(x => x is > 32 and < 127).Select(x => (char)x).ToArray())).Where(x => x != "").ToArray();
-        return s.Length > 0 && s[0].StartsWith("0261", StringComparison.Ordinal) ? s : s.Select(x => new string(x.Reverse().ToArray())).ToArray();
+        return s.Length > 0 && (s[0].StartsWith("0261", StringComparison.Ordinal) || s.Any(x => x.EndsWith("MS40", StringComparison.Ordinal))) ? s : s.Select(x => new string(x.Reverse().ToArray())).ToArray();
     }
 }

@@ -615,13 +615,13 @@ public sealed class Session : IDisposable
     /// <param name="a">RAM or ROM address, ADC channel, or CO value.</param><param name="n">Bytes to read.</param>
     public object Job(int id, int? a = null, int? n = null)
     {
-        if (id < 1 || id > (Workshop.Fits(_fw.Block) ? 36 : 34)) throw new InvalidOperationException("Нет такой функции.");
+        if (id < 1 || id > Workshop.Last(_fw.Block)) throw new InvalidOperationException("Нет такой функции.");
         if (!_fw.Block.Diag) throw new InvalidOperationException($"Диагностика для {_fw.Block.Title} ещё не сделана.");
-        bool frame = Workshop.Fits(_fw.Block);
+        bool frame = Workshop.Fits(_fw.Block); int last = _fw.Block.Siemens ? 3 : frame ? 7 : 14;
         string arg = "";
         if (id is 3 or 4)
         {
-            int addr = a ?? (id == 3 ? frame ? 0xD0 : 0xCD : frame ? 0xFFBE : 0x8068), len = n ?? (id == 3 ? 2 : 4);
+            int addr = a ?? (id == 3 ? frame ? _fw.Block.Siemens ? 0x9A : 0xD0 : 0xCD : frame ? _fw.Block.Siemens ? 0xFD63 : 0xFFBE : 0x8068), len = n ?? (id == 3 ? 2 : 4);
             // The 7951 adds 3E00 to every address above 00FF, so its external RAM 4000..5FFF is asked for as 0200..21FF.
             bool ok = frame ? id == 4 ? addr >= 0x2000 && addr + len <= 0x10000 : addr >= 0x18 && addr + len <= 0x2000 : id == 4 ? addr >= 0x2000 && addr + len <= 0x10000 && (addr < 0x4000 ? addr + len <= 0x4000 : addr >= 0x8000)
                 : addr >= 0 && (addr + len <= 0x100 || addr >= 0x4000 && addr + len <= 0x6000);
@@ -630,7 +630,7 @@ public sealed class Session : IDisposable
             (a, n) = (addr, len);
             arg = FormattableString.Invariant($" {(id == 3 && addr >= 0x4000 ? addr - 0x3E00 : addr):X4} {len}");
         }
-        else if (id == 5) arg = a is null or >= 0 && a <= (frame ? 7 : 14) ? " " + (a ?? 0) : throw new InvalidOperationException($"Каналы АЦП: от 0 до {(frame ? 7 : 14)}.");
+        else if (id == 5) arg = a is null or >= 0 && a <= last ? " " + (a ?? 0) : throw new InvalidOperationException($"Каналы АЦП: от 0 до {last}.");
         else if (id == 31) arg = a is >= 0 and <= 254 ? " " + a : throw new InvalidOperationException("Поправка CO: от 0 до 254, 128 = без поправки.");
         CarEcu? car; lock (_gate) car = _car;
         if (car != null)

@@ -62,7 +62,7 @@ public sealed class CarEcu : IDisposable
     /// </summary>
     private void Approve(byte[] f)
     {
-        bool allowed = f.Length >= 4 && f[0] == f.Length - 1 && f[^1] == 3 && (f[2] is 1 or 3 && f.Length == 7 || f[2] == 8 && f.Length == 5 || f[2] == 0x21 && f.Length == 5 && f[3] == 1 || f[2] is 6 or 7 or 9 && f.Length == 4);
+        bool allowed = f.Length >= 4 && f[0] == f.Length - 1 && f[^1] == 3 && (f[2] is 1 or 3 && f.Length == 7 || f[2] == 8 && f.Length == 5 || f[2] == 0x21 && f.Length == 5 && f[3] == 1 || f[2] is 6 or 7 or 9 or 0x12 && f.Length == 4);
         if (!allowed && _permit != 0 && f.Length >= 4 && f[2] == _permit && f[^1] == 3 && f.Length == f[0] + 1) { allowed = true; _permit = 0; _orders++; }
         if (!allowed) throw new InvalidOperationException("Запись в ЭБУ машины выключена.");
         _sent += f.Length;
@@ -225,7 +225,7 @@ public sealed class CarEcu : IDisposable
                     _testUntil = 0; Say("live", "На связи по заводской диагностике, карты только читаются", 1);
                 }
                 int seen = k.Updates; k.Tick(0, Array.Empty<byte>()); if (k.Updates == seen) continue;
-                double now = _clock.Elapsed.TotalSeconds; var f = (_block.Proto is { } pr ? DecodeFrame(pr.Tele, k.Snapshot(now), now) : Decode(k.Snapshot(now), now)) with { Adc = new[] { k.Maf } };
+                double now = _clock.Elapsed.TotalSeconds; var f = (_block.Proto is { } pr ? DecodeFrame(_block.Siemens ? _block.Id : pr.Tele, k.Snapshot(now), now) : Decode(k.Snapshot(now), now)) with { Adc = new[] { k.Maf } };
                 Show(f);
                 if (!_trusted && ++_cleanFrames >= 30 && now - _cleanFrom >= CleanSeconds) Trust();
             }
@@ -250,17 +250,17 @@ public sealed class CarEcu : IDisposable
             double now = _clock.Elapsed.TotalSeconds;
             if (_testUntil > 0) _testUntil = double.Epsilon; // any other order ends the test
             if (j.Id == 33) { j.Done.SetResult("status=OK"); return; } // the next question does it
-            if (j.Id is 8 or >= 9 and <= 17 or 31 or 35 or 36)
+            if (j.Id is 8 or 31 || Workshop.Moves(j.Id))
             {
                 if (!_trusted) throw new InvalidOperationException($"Сначала прогон только на чтение: {CleanSeconds:0} секунд связи без единой потери. Осталось {Math.Max(1, CleanSeconds - (now - _cleanFrom)):0} с.");
                 if (j.Id == 8 && now - _faultsRead > 300) throw new InvalidOperationException("Сначала прочитайте ошибки: программа сохранит их в проекте.");
-                if (j.Id is >= 9 and <= 17 or 35 or 36 && _last is not { Rpm: 0 }) throw new InvalidOperationException("Заглушите мотор, зажигание оставьте включённым.");
+                if (Workshop.Moves(j.Id) && j.Id != 39 && _last is not { Rpm: 0 }) throw new InvalidOperationException("Заглушите мотор, зажигание оставьте включённым.");
                 if (Workshop.Clicks(j.Id) && now - _clicked < 5) throw new InvalidOperationException("Каждый щелчок даёт топливо в цилиндр. Подождите пять секунд.");
                 if (Workshop.Clicks(j.Id)) _clicked = now;
-                _permit = (byte)(j.Id == 8 ? 5 : j.Id == 31 ? 0x22 : 4);
+                _permit = (byte)(j.Id == 8 ? 5 : j.Id == 31 ? 0x22 : Workshop.Mover(_block));
             }
             string r = k.Job(j.Id, j.A, j.N); if (j.Id == 7) _faultsRead = _clock.Elapsed.TotalSeconds;
-            if (j.Id is >= 15 and <= 17 && r.StartsWith("status=ACK")) { _testUntil = _clock.Elapsed.TotalSeconds + TestSeconds; Say("live", "Идёт проверка узла, живых данных пока нет. Через минуту она остановится сама", 1); }
+            if (j.Id is >= 15 and <= 17 or >= 37 and <= 39 && r.StartsWith("status=ACK")) { _testUntil = _clock.Elapsed.TotalSeconds + TestSeconds; Say("live", "Идёт проверка узла, живых данных пока нет. Через минуту она остановится сама", 1); }
             j.Done.SetResult(r);
         }
         catch (IOException e) { j.Done.SetException(new InvalidOperationException(e.Message)); }
