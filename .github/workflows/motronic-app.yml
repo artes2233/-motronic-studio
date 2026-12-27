@@ -110,13 +110,16 @@ jobs:
           g++ -O2 -std=c++17 -static -o tools/worker12/worker.exe tools/worker12/worker_12mhz_coupled_m50.cpp
           if ($LASTEXITCODE) { exit 1 }
           $worker = (Resolve-Path tools/worker12/worker.exe).Path
-          dotnet build studio/app/Headless -c Release -p:WorkerPath=$worker
-          if ($LASTEXITCODE) { exit 1 }
+          # the end of a failed command goes into an annotation: it can be read without the log
+          function Tell($what, $out) { $t = (($out | Select-Object -Last 25) -join ' / ') -replace '[\r\n]', ' '; Write-Output "::error title=$what::$t" }
+          $o = dotnet build studio/app/Headless -c Release -p:WorkerPath=$worker 2>&1
+          if ($LASTEXITCODE) { Tell 'build' ($o | Select-String 'error'); exit 1 }
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
           $shots = Join-Path $env:RUNNER_TEMP 'shots'; New-Item -ItemType Directory -Force $shots | Out-Null; $env:SHOTS = $shots
-          node studio/app/tests/views.cjs; if ($LASTEXITCODE) { exit 1 }
+          $o = node studio/app/tests/views.cjs 2>&1; $o
+          if ($LASTEXITCODE) { Tell 'views' $o; exit 1 }
           Get-ChildItem $shots | Format-Table Name, Length
       - name: Keep the pictures on feat/ui-views-shots
         env: { GH_TOKEN: '${{ github.token }}' }
