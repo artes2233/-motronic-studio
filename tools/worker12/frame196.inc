@@ -36,6 +36,7 @@ struct Owner {
     vector<unsigned> speedSince;
     bool open = false;
     u8 coils = 0; u64 coilOn[8]{}; double dwellMs = 0; // coil outputs are the bits of 0441
+    int otherBank = 0; double corrected = 0; unsigned correctedOf = 0; // the correction by the oxygen sensor the output chip was told, over one answer
     size_t lineSeen = 0;
     deque<pair<u64, u8>> lineIn;
     function<void(mcs96_device&)> crank;
@@ -102,7 +103,9 @@ struct Owner {
         c.analog[3] = static_cast<u16>(clamp_d(p.vbatt / 0.017025, 300.0, 950.0));
         c.analog[5] = static_cast<u16>(p.noEct ? 1023 : ntc(p.ectC));
         double nb = 0.45 + 0.37 * tanh((14.7 - p.lambdaAfr) * 20.0);
-        c.analog[6] = static_cast<u16>(p.noLambda ? 360.0 : clamp_d(nb / 0.00125, 20.0, 980.0));
+        // Unplugged: these programs take 104 to 160 of 255 for a sensor that says nothing (1127, 1128 in the list) and then leave the loop open. 90, the rest level of 405, was a lean
+        // exhaust to them: they went to the limit of the correction and drove 37 % too rich.
+        c.analog[6] = static_cast<u16>(p.noLambda ? 504.0 : clamp_d(nb / 0.00125, 20.0, 980.0));
     }
     /// The program works out the spark of cylinder 8E + B0 ahead, and keeps the number of the one it listens to in 90. Order of firing, not the numbers on the engine.
     unsigned firing = 99, listens = 0; double sparkOf[8]{}, loud = 1.0;
@@ -154,7 +157,11 @@ struct Owner {
                 if (!dead) ++e.liveFrames;
                 // The chip itself multiplies the word: byte 1 is the trim of this cylinder, 80 = none, bytes 4-5 the correction by the oxygen sensor, 8000 = none, 65536 = 100 %
                 // (the program doubles its own number, 32768 = 1.00, for it). In a start the first is FF and the word is another one.
-                double k = e.startMode() ? (FRAME_V8 ? 5.0 : M50B25CoupledPlant::StartWordGain) : (1.0 + (b[1] - 0x80) / 256.0) * (1.0 + ((b[4] | b[5] << 8) - 0x8000) / 65536.0);
+                // Packets take turns in bytes 3-5: one carries the first bank, the next one the second. The V8 has a sensor on each. A six has one, its second bank always says 8000, and the
+                // correction of the first is for the whole engine: given to every other cylinder only, the loop had to ask for twice as much and ran into its limit of 25 %.
+                int bank = (b[4] | b[5] << 8) - 0x8000; double lambda = (FRAME_V8 ? bank : bank + otherBank) / 65536.0; otherBank = bank;
+                corrected += lambda; ++correctedOf;
+                double k = e.startMode() ? (FRAME_V8 ? 5.0 : M50B25CoupledPlant::StartWordGain) : (1.0 + (b[1] - 0x80) / 256.0) * (1.0 + lambda);
                 if (!e.fuelCut() && !dead) e.deliveredCounts += static_cast<decltype(e.deliveredCounts)>(e.fuelWord * k + 0.5);
             }
         }
@@ -192,7 +199,8 @@ struct Owner {
              << " lambda_afr=" << p.lambdaAfr << " iac=" << p.iacPct << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm
              << " adc=" << c.analog[0] << "," << c.analog[2] << "," << c.analog[6] << "," << c.analog[1] << "," << c.analog[5] << " iat=" << p.iatC
              << " idle_share=" << p.ecu.idleOpenShare * 100.0 << " idle_target=" << c.mem[0xAB] * 10 << " purge_raw=" << (FRAME_V8 ? 0 : int(c.mem[0x18A2])) << " dwell_raw=" << static_cast<int>(dwellMs * p.rpm / 125.0 + 0.5) << " vanos=" << int(p.vanosOpen) << " trk=" << hexOf({{0xAE, 64}, {0x14CC, 2}, {0x8A, 2}}) << retard() << " line=" << line()
-             << " kw=0 out=" << int(p.ecu.idleOpenShare * 100.0 + 0.5) << ",0,1,0,0,0 cmd=" << to_hex({p.ecu.cmd}) << " resets=" << c.resets + traps << " wd_resets=" << c.wd_resets << "\n";
+             << " fuel_corr=" << (correctedOf ? corrected / correctedOf * 100.0 : 0.0) << " listens=" << (c.mem[FRAME_V8 ? 0x1282 : 0x1283] >> 3 & 1) << " kw=0 out=" << int(p.ecu.idleOpenShare * 100.0 + 0.5) << ",0,1,0,0,0 cmd=" << to_hex({p.ecu.cmd}) << " resets=" << c.resets + traps << " wd_resets=" << c.wd_resets << "\n";
+        corrected = 0; correctedOf = 0;
     }
 };
 
@@ -219,7 +227,7 @@ int run(const string& rom, unsigned meter, unsigned calFrom, unsigned calTo, uns
         }
         else if (cmd == "WRITE_CAL") { // compare, write, read back; between two instructions, so the program never sees half a cell
             string a, was, now; s >> a >> was >> now; unsigned long at = strtoul(a.c_str(), nullptr, 16), n = now.size() / 2;
-            if (now.empty() || now.size() % 2 || was.size() != now.size() || (was + now).find_first_not_of("0123456789abcdef") != string::npos || at < calFrom || n > 512 || at + n > calTo) cout << "ERR write_format_or_range\n";
+            if (now.empty() || now.size() % 2 || was.size() != now.size() || (was + now).find_first_not_of("0123456789abcdef") != string::npos || at < calFrom || n > 1024 || at + n > calTo) cout << "ERR write_format_or_range\n";
             else {
                 auto m = o.c.mem.begin() + at; string is = to_hex(vector<u8>(m, m + n));
                 if (is != was) cout << "ERR stale_expected current=" << is << "\n";

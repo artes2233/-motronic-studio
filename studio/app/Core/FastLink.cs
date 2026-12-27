@@ -293,7 +293,8 @@ public sealed class FastLink : ILiveLink
             if (!_m31)
             {
                 int state = Cell(v8 ? 0x1282 : 0x1283), one = Pair(v8 ? 0x1572 : 0x155E), two = v8 ? Pair(0x1574) : one, valve = Pair(0x84); bool? listens = state < 0 ? null : (state & 8) != 0;
-                f = f with { Listens = listens, Loop = listens == true && one >= 0 && two >= 0 ? ((one + two) / 2.0 - 0x8000) / 655.36 : double.NaN, LambdaVolt = !v8 && Cell(0x12A8) is >= 0 and var volt ? volt * .005 : double.NaN, IdleValve = valve > 0 ? Math.Clamp(valve * .018 - 12, 0, 100) : double.NaN };
+                double corr = one >= 0 && two >= 0 ? ((one + two) / 2.0 - 0x8000) / 655.36 : double.NaN;
+                f = f with { Listens = listens, Corr = corr, Loop = listens == true ? corr : double.NaN, LambdaVolt = !v8 && Cell(0x12A8) is >= 0 and var volt ? volt * .005 : double.NaN, IdleValve = valve > 0 ? Math.Clamp(valve * .018 - 12, 0, 100) : double.NaN };
             }
         }
         return f with { Rpm = on ? _word / 4.0 : 0, EcuRpm = on ? _word / 4 : 0, AirGs = on && air >= 0 ? air / 14.4 : double.NaN, Knock = Behind(), Cut = _word > 1600 * 4 && _ram.TryGetValue(0xB6, out var g) && (g & 2) != 0 };

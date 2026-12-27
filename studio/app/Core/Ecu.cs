@@ -21,6 +21,10 @@ public sealed record Frame(double T, double Rpm, double Tps, double AirGs, doubl
     /// <summary>Of the blocks without the tracker of 405: the correction by the oxygen sensor in percent, and whether the ECU follows the sensor now; null when it was not read.</summary>
     public double Loop { get; init; } = double.NaN;
     public bool? Listens { get; init; }
+    /// <summary>What the output chip of M3.3.1 multiplies the injection by because of that sensor, percent, also while the loop is open.</summary>
+    public double Corr { get; init; } = double.NaN;
+    /// <summary>The working point when it does not come from the cells of the ECU but from a recording.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public TuneSet.Point? Seen { get; init; }
     /// <summary>The last reading of the air meter of 405 after its table, 4 to a kg/h: the table is known, so it tells the code of the converter. -1: not read.</summary>
     public int AirNow { get; init; } = -1;
     /// <summary>The steps of the calculation in this piece of time, as the bench wrote them down. Core/Why.cs reads them.</summary>
@@ -143,7 +147,7 @@ public sealed class VirtualEcu : IEcu
             N("ecu_load_ms"), I("ecu_rpm"), I("ecu_fuel_word"), I("ecu_cut") == 1, I("ecu_start") == 1, I("starter") == 1,
             N("pedal"), N("brake"), I("resets"), f.GetValueOrDefault("vars", ""), N("lambda_afr"), N("net"), I("idle_target"), N("iac"),
             f.GetValueOrDefault("adc", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray(), N("iat"), I("dwell_raw"), I("purge_raw"), f.GetValueOrDefault("trk", ""),
-            I("kw") == 1, f.GetValueOrDefault("out", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray()) { Notes = f.GetValueOrDefault("why", "") };
+            I("kw") == 1, f.GetValueOrDefault("out", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray()) { Notes = f.GetValueOrDefault("why", ""), Corr = N("fuel_corr"), Listens = f.ContainsKey("listens") ? I("listens") == 1 : null, Loop = I("listens") == 1 ? N("fuel_corr") : double.NaN };
     }
 
     public void Dispose()

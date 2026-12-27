@@ -50,6 +50,8 @@ public sealed class Block
     public bool Bench => Full || Proto != null;
     /// <summary>And for these also AutoTune, the workshop functions and Zero Cal on the bench.</summary>
     public bool Full => Id is "7951" or "400" or "403";
+    /// <summary>AutoTune works for these: all Bosch programs with a bench. Siemens computes its injection in another way.</summary>
+    public bool Tunes => Full || Proto is { Tele: "413" or "404" };
     /// <summary>Siemens: three processors, loads in milligrams of air a stroke.</summary>
     public bool Siemens => Proto is { Tele: "ms40" };
     /// <summary>The air meter curve: 256 words, 4 to a kg/h on every Bosch block. Siemens keeps none in this file: another processor of the box hands the flow over ready-made. 0 = none.</summary>

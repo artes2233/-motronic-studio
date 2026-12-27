@@ -350,11 +350,14 @@ public sealed class CarEcu : IDisposable
         double V(int a, double k, double b = 0) => R(a) < 0 ? double.NaN : R(a) * k + b;
         // the register D0 is zero with the engine stopped, the exact counter is not always
         double rpm = R(0xD0) <= 0 ? 0 : W(64) > 0 ? W(64) / 4.0 : R(0xD0) * 40; bool on = rpm > 0;
+        // Behind the registers and the knock control of the 413 family (96 bytes) stand the correction by the oxygen sensor and the state of its loop, see FrameLink.
+        double corr = on && tele == "413" && W(96) >= 0 ? (W(96) - 0x8000) / 655.36 : double.NaN; bool? listens = on && tele == "413" && B(98) >= 0 ? (B(98) & 8) != 0 : null;
         return f with
         {
+            Corr = corr, Listens = listens, Loop = listens == true ? corr : double.NaN,
             Rpm = rpm, EcuRpm = (int)rpm, LoadMs = on ? V(0xD5, .05) : double.NaN, AirGs = on && W(66) >= 0 ? W(66) * .25 / 3.6 : double.NaN, Tps = on ? V(0xCC, .392) : double.NaN,
             Ect = V(0xD7, .75, -48), Iat = V(0xD3, .75, -48), Vbat = R(0xD8) > 0 ? V(0xD8, .0681) : double.NaN, Ign = on ? V(0xAE, -.75, tele == "404" ? 54 : 78) : double.NaN,
-            Start = on && (R(0xB6) & 4) != 0
+            Start = on && (R(0xB6) & 4) != 0, Cut = on && R(0xB6) >= 0 && (R(0xB6) & 8) != 0 // on the bench this flag and the packets without fuel come and go together
         };
     }
 
@@ -363,7 +366,7 @@ public sealed class CarEcu : IDisposable
     {
         lock (_gate)
         {
-            double now = _clock.Elapsed.TotalSeconds, trim = _last is { } l ? AutoTune.LoopPercent(l, project) : double.NaN; int b7 = _last?.Ram(0xB7) ?? -1;
+            double now = _clock.Elapsed.TotalSeconds, trim = _last is { } l ? TuneSet.LoopPercent(_block, l, project) : double.NaN; int b7 = _last?.Ram(0xB7) ?? -1;
             // the correction comes only every second or so in some ways of reading: the last one stands in the line of text for a few seconds
             if (double.IsFinite(trim)) (_loop, _loopAt) = (trim, now); bool? listens = double.IsFinite(trim) ? true : _last?.Listens ?? (_block.Proto == null && b7 >= 0 ? (b7 & 0x40) != 0 : null);
             return new { listens = now - _loopAt < 4 ? true : listens, trim = now - _loopAt < 4 ? Math.Round(_loop, 1) : (double?)null, port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, stock = _stock != null, fast = _fast != null, trusted = _trusted, clean = _stage == "live" && !_trusted ? Math.Round(Math.Max(0, CleanSeconds - (now - _cleanFrom))) : 0, ident = _stock?.Ident ?? _fast?.Ident, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,

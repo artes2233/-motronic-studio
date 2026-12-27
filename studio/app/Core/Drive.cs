@@ -12,14 +12,16 @@ public sealed class Drive
     private int _at, _frame, _from;
     private double _trim;
     private double _ramp; // pulls: the speed the road would allow now
-    private int _pulls;
+    private int _pulls; private readonly double _brake;
     /// <summary>Three pulls with the pedal on the floor from 1600 to 6000 at about 650 rpm a second: third gear on the road.</summary>
-    public static Drive Pulls() => new() { _pulls = 3 };
+    public static Drive Pulls(double brake = 390) => new(brake: brake) { _pulls = 3 };
 
     /// <param name="goal">What AutoTune looks for: one number needs a handful of points, the MAF curve every air flow once, the tables every cell. Null: just drive.</param>
     /// <param name="narrow">Stock sensor: no full throttle, and longer averaging, because the ECU's correction swings around the right value.</param>
-    public Drive(string? goal = null, bool narrow = false)
+    /// <param name="brake">The strongest the brake may pull, Nm.</param>
+    public Drive(string? goal = null, bool narrow = false, double brake = 390)
     {
+        _brake = brake;
         _points = (goal switch { "injectors" => Few, "maf" => Flow, _ => All }).Where(p => !narrow || p.Pedal < 100).ToArray();
         _enough = goal == null ? int.MaxValue : (goal == "injectors" ? 14 : 24) * (narrow ? 2 : 1);
         _longest = narrow ? Longest * 3 : Longest;
@@ -52,12 +54,12 @@ public sealed class Drive
             {
                 double d = last.Rpm - 1600; _trim = Math.Clamp(_trim + d * .01, -40, 40);
                 if (_frame > 45) { _ramp = 1600; _trim = 0; }
-                return (14, Math.Clamp(last.Net + d * .3 + _trim * .3, 0, 390));
+                return (14, Math.Clamp(last.Net + d * .3 + _trim * .3, 0, _brake));
             }
             _ramp += _frame < 60 ? 0 : 650 * .08; double e1 = last.Rpm - _ramp;
             if (_ramp > 6000) { _at++; _frame = 0; _ramp = 0; _trim = 0; return (0, 0); }
             _trim = Math.Clamp(_trim + e1 * .01, -60, 60);
-            return (100, Math.Clamp(last.Net + e1 * .3 + _trim * .3 - 15, 0, 390));
+            return (100, Math.Clamp(last.Net + e1 * .3 + _trim * .3 - 15, 0, _brake));
         }
         if (_frame == 0) { _trim = 0; _from = accepted; }
         else if (_frame >= _longest || accepted - _from >= _enough) { _at++; _frame = 0; _trim = 0; _from = accepted; }
@@ -66,6 +68,6 @@ public sealed class Drive
         if (rpm == 0 || last == null) return (0, 0);
         double e = last.Rpm - rpm;
         _trim = Math.Clamp(_trim + e * .01, -40, 40);
-        return (pedal, Math.Clamp(last.Net + e * .3 + _trim * .3, 0, 390));
+        return (pedal, Math.Clamp(last.Net + e * .3 + _trim * .3, 0, _brake));
     }
 }
