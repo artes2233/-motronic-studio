@@ -5,23 +5,31 @@ namespace MotronicApp;
 /// <summary>
 /// What AutoTune must know about a program: which tables carry the mixture and when each of them works, where the air meter curve and the common multiplier stand,
 /// and how to read from a frame what the engine was doing. M3.1 has three tables; the 413 family keeps a second pair for VANOS; the V8 has three again.
+/// Siemens MS40 is another world: one table gives the injection itself, a word for every speed and load, idle included; at full throttle a second one adds a share by speed.
+/// Its air meter curve is in another processor, and its injector constant counts from the next ignition, so only the tables can be tuned.
 /// </summary>
 public sealed class TuneSet
 {
     public const int Idle = 0, Part = 1, Full = 2;
+    /// <param name="Size">Bytes of a cell.</param> <param name="Base">Fuel follows Base + cell: 0 where the cell multiplies or is the injection, 256 where it is what full throttle adds.</param>
     /// <param name="Vanos">Null: the engine has no VANOS or the table serves both. Otherwise the table works only in this state of the camshaft.</param>
-    public sealed record Table(int Id, int Mode, bool? Vanos, string Name, int Addr, int Rows, int Cols) { public int Cells => Rows * Cols; }
-    /// <summary>One moment of the engine as the tables see it: speed / 40 and load / 0.05 ms, the numbers of the ECU itself.</summary>
+    public sealed record Table(int Id, int Mode, bool? Vanos, string Name, int Addr, int Rows, int Cols, int Size = 1, int Base = 0) { public int Cells => Rows * Cols; }
+    /// <summary>One moment of the engine as the tables see it: speed / 40 and load / 0.05 ms, the numbers of the ECU itself; on Siemens speed / 32 and the upper byte of the load, with their fractions.</summary>
     /// <param name="Loop">The ECU follows its oxygen sensor now.</param>
     /// <param name="Trim">What the ECU multiplies its fuel by because of that sensor, 1 = nothing. NaN: not known.</param>
-    public sealed record Point(bool Idle, bool Full, bool Loop, bool? Vanos, int Rpm, int Load, double Trim);
+    public sealed record Point(bool Idle, bool Full, bool Loop, bool? Vanos, double Rpm, double Load, double Trim);
 
     private static readonly Dictionary<string, TuneSet> Known = Block.All.Where(b => b.Tunes).ToDictionary(b => b.Id, b => new TuneSet(b));
     public static TuneSet For(Block b) => Known.TryGetValue(b.Id, out var s) ? s : throw new InvalidOperationException($"Автонастройка для {b.Title} ещё не сделана.");
 
-    private readonly bool _m31;
+    private readonly bool _m31, _ms;
     private readonly int _base, _const;
+    private readonly bool _late; private readonly Dictionary<int, int[]> _breaks = new(); private readonly (int Addr, int Volts) _dead;
     public Table[] Tables { get; }
+    /// <summary>What can be corrected: the tables, the curve of the air meter, one number for the injectors.</summary>
+    public string[] Goals => _ms ? new[] { "tables" } : new[] { "tables", "maf", "injectors" };
+    /// <summary>The least change of load that counts as another load, in the units of the block.</summary>
+    public double Calm => _ms ? 12 : .21;
     /// <summary>From the first of these tables to the end of the last one. What stands between them is never changed.</summary>
     public (int Addr, int Len) Range { get; }
     /// <summary>The air meter curve, 256 words, 4 to a kg/h.</summary>
@@ -34,12 +42,19 @@ public sealed class TuneSet
 
     private TuneSet(Block b)
     {
-        _m31 = b.Proto == null; _base = b.Start; bool v8 = b.Proto?.Tele == "404"; using var d = JsonDocument.Parse(b.Json);
+        _m31 = b.Proto == null; _ms = b.Siemens; _base = b.Start; bool v8 = b.Proto?.Tele == "404"; using var d = JsonDocument.Parse(b.Json);
         var maps = d.RootElement.GetProperty("maps").EnumerateArray().ToDictionary(m => m.GetProperty("id").GetInt32());
         Table T(int id, int mode, string name, bool? vanos = null) { var m = maps[id]; return new Table(id, mode, vanos, name, m.GetProperty("addr").GetInt32(), m.GetProperty("rows").GetInt32(), m.GetProperty("cols").GetInt32()); }
-        Tables = _m31 ? new[] { T(25, Idle, "Холостой ход"), T(27, Part, "Обычная езда"), T(26, Full, "Полный газ") }
+        Tables = _ms ? Array.Empty<Table>() : _m31 ? new[] { T(25, Idle, "Холостой ход"), T(27, Part, "Обычная езда"), T(26, Full, "Полный газ") }
             : v8 ? new[] { T(58, Idle, "Холостой ход"), T(62, Part, "Обычная езда"), T(60, Full, "Полный газ") }
             : new[] { T(92, Idle, "Холостой ход"), T(98, Part, "Езда", false), T(100, Part, "Езда, VANOS", true), T(94, Full, "Полный газ", false), T(96, Full, "Полный газ, VANOS", true) };
+        if (_ms)
+        {
+            int Id(string title) => maps.Values.First(m => m.GetProperty("title").GetString() == title).GetProperty("id").GetInt32(); int[] At(int id) => maps[id].GetProperty("axes").EnumerateArray().Select(a => a.GetProperty("at").GetInt32()).ToArray();
+            int main = Id("Топливо: время впрыска"), full = Id("Обогащение на полном газу"), dead = Id("Задержка форсунки от напряжения"), one = Id("Константа форсунок");
+            Tables = new[] { T(main, Part, "Топливо") with { Size = 2 }, T(full, Full, "Полный газ") with { Base = 256 } }; _breaks = new() { [main] = At(main), [full] = At(full) }; _dead = (maps[dead].GetProperty("addr").GetInt32(), At(dead)[0]);
+            int first = Tables.Min(t => t.Addr); Range = (first, Tables.Max(t => t.Addr + t.Cells * t.Size) - first); Fuel = (maps[one].GetProperty("addr").GetInt32(), 1); One = 0x80; Brake = 390; _late = b.Id == "ms40_1"; return;
+        }
         int from = Tables.Min(t => t.Addr); Range = (from, Tables.Max(t => t.Addr + t.Cells) - from); Maf = (b.Meter, 512);
         Fuel = _m31 ? (0x6A1C, 2) : (maps.Values.First(m => m.GetProperty("title").GetString() == "Топливо: общий множитель").GetProperty("addr").GetInt32(), 1); One = _m31 ? 0x8000 : 0x80;
         _const = _m31 ? 0x6A16 : maps[1001].GetProperty("addr").GetInt32(); Brake = v8 || b.Id == "413m3" ? 520 : 390;
@@ -47,9 +62,14 @@ public sealed class TuneSet
 
     /// <summary>What the window needs before anything runs.</summary>
     public object View => Tables.Select(t => new { id = t.Id, name = t.Name, mode = t.Mode, vanos = t.Vanos });
-    public int[][] Axes(byte[] cal, Table t) => Firmware.Axes(cal, t.Addr - _base, t.Cols > 1 ? new[] { t.Rows, t.Cols } : new[] { t.Rows });
+    public int[][] Axes(byte[] cal, Table t) => _ms ? _breaks[t.Id].Select((a, i) => cal.AsSpan(a - _base, i == 0 ? t.Rows : t.Cols).ToArray().Select(x => (int)x).ToArray()).ToArray() : Firmware.Axes(cal, t.Addr - _base, t.Cols > 1 ? new[] { t.Rows, t.Cols } : new[] { t.Rows });
     public int Word(byte[] cal, int addr) => cal[addr - _base] | cal[addr - _base + 1] << 8;
     public int Byte(byte[] cal, int addr) => cal[addr - _base];
+    public int Cell(byte[] cal, Table t, int i) => t.Size == 2 ? Word(cal, t.Addr + 2 * i) : Byte(cal, t.Addr + i);
+    /// <summary>The number of a cell in AutoTune, in the notes and in the window: where its table begins, counted from the first one, plus its place in the table. For tables of bytes that is the offset itself.</summary>
+    public int Number(Table t, int i) => t.Addr - Range.Addr + i;
+    /// <summary>The number of the cell this address belongs to, -1 when it is in none of the tables.</summary>
+    public int Number(int addr) { foreach (var t in Tables) if (addr >= t.Addr && addr < t.Addr + t.Cells * t.Size) return Number(t, (addr - t.Addr) / t.Size); return -1; }
     public byte[] Bytes(byte[] cal, (int Addr, int Len) a) => cal.AsSpan(a.Addr - _base, a.Len).ToArray();
     public int Raw(byte[] cal) => Fuel.Len == 2 ? Word(cal, Fuel.Addr) : Byte(cal, Fuel.Addr);
     public double Mult(byte[] cal) => Raw(cal) / (double)One;
@@ -74,17 +94,55 @@ public sealed class TuneSet
             int b6 = f.Ram(0xB6), b7 = f.Ram(0xB7); if (b6 < 0) return null; bool loop = (b7 & 0x40) != 0;
             return new Point((b6 & 2) != 0, (b6 & 1) != 0, loop, null, f.Ram(0xCD), f.Ram(0xD2), loop ? Trim(f, cal) : 1);
         }
+        if (_ms)
+        {
+            int B(int i) => f.Track.Length >= i * 2 + 2 && f.Track[i * 2] != '-' ? Convert.ToInt32(f.Track.Substring(i * 2, 2), 16) : -1; int mode = B(_late ? 32 : 30); if (mode < 0 || B(0) < 0 || cal.Length == 0) return null;
+            return Siemens(cal, (B(0) | B(1) << 8) / 32.0, (B(2) | B(3) << 8) / 256.0, f.NetUs, (mode & 4) != 0, (mode & 8) != 0, f.Listens == true, f.Cut);
+        }
         int flags = Reg(f, 0xB6), rpm = Reg(f, 0xD0), load = Reg(f, 0xD5); if (flags < 0 || rpm < 0 || load < 0) return null;
         // the output chip multiplies the injection by itself, also when the loop is open and only what was learnt is left
         return new Point((flags & 2) != 0, (flags & 1) != 0, f.Listens == true, f.Vanos is { } v ? v == 1 : null, rpm, load, double.IsFinite(f.Corr) ? 1 + f.Corr / 100 : f.Listens == false ? 1 : double.NaN);
     }
 
+    private Point Siemens(byte[] cal, double speed, double air, double us, bool full, bool idle, bool loop, bool cut)
+    {
+        double said = Between(cal, Tables[0], speed, air) * Mult(cal) * (full ? 1 + Between(cal, Tables[1], speed, 0) / 256 : 1);
+        // Table x constant x full throttle is within 1 % of the injection of a warm engine, on the bench of both programs. What is left over is the correction by the oxygen sensor.
+        return new Point(idle, full, loop, null, speed, air, us > 0 && said > 0 && !cut ? us / 4 / said : double.NaN);
+    }
+    /// <summary>Siemens: the same from a recording, which has the load in milligrams.</summary>
+    public Point Work(byte[] cal, double rpm, double mg, double us, bool full, bool idle, bool loop, bool cut) => Siemens(cal, rpm / 32, mg / (_late ? 2.71285 : 5.4257), us, full, idle, loop, cut);
+
     /// <summary>The table that works at this point. Null: nobody knows whether VANOS is on.</summary>
     public Table? At(Point p)
     {
         int mode = p.Idle ? Idle : p.Full ? Full : Part;
+        if (_ms && mode == Idle) mode = Part;
         foreach (var t in Tables) if (t.Mode == mode && (t.Vanos == null || t.Vanos == p.Vanos)) return t;
         return null;
+    }
+
+    private static (int I, double F) Pos(ReadOnlySpan<byte> a, double x) { if (x <= a[0]) return (0, 0); for (int i = 1; i < a.Length; i++) if (x <= a[i]) return (i - 1, (x - a[i - 1]) / Math.Max(1, a[i] - a[i - 1])); return (Math.Max(0, a.Length - 2), 1); }
+    /// <summary>Siemens: the number the program takes from a table between four cells.</summary>
+    private double Between(byte[] cal, Table t, double rpm, double load)
+    {
+        var (r, fr) = Pos(cal.AsSpan(_breaks[t.Id][0] - _base, t.Rows), rpm); var (c, fc) = t.Cols > 1 ? Pos(cal.AsSpan(_breaks[t.Id][1] - _base, t.Cols), load) : (0, 0); double s = 0;
+        for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) if ((a == 0 ? 1 - fr : fr) * (b == 0 ? 1 - fc : fc) is > 0 and var w) s += w * Cell(cal, t, (r + a) * t.Cols + c + b);
+        return s;
+    }
+    /// <summary>The same from a piece of the calibration that begins at the address <paramref name="from"/>, between breakpoints already read.</summary>
+    public double Between(byte[] piece, int from, Table t, int[] rows, int[] cols, double rpm, double load)
+    {
+        static (int I, double F) P(int[] a, double x) { if (x <= a[0]) return (0, 0); for (int i = 1; i < a.Length; i++) if (x <= a[i]) return (i - 1, (x - a[i - 1]) / Math.Max(1, a[i] - a[i - 1])); return (a.Length - 2, 1); }
+        var (r, fr) = P(rows, rpm); var (c, fc) = P(cols, load); double s = 0;
+        for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) { int at = t.Addr - from + 2 * ((r + a) * t.Cols + c + b); s += (a == 0 ? 1 - fr : fr) * (b == 0 ? 1 - fc : fc) * (piece[at] | piece[at + 1] << 8); }
+        return s;
+    }
+    /// <summary>Siemens over the wire: the injection it reports has the opening time of the injector in it, by its own table of the supply voltage in steps of 32 us.</summary>
+    public double Net(byte[] cal, double us, double volt)
+    {
+        if (!_ms || !(us > 0) || !double.IsFinite(volt)) return double.NaN; var (i, k) = Pos(cal.AsSpan(_dead.Volts - _base, 8), volt * 10); int A(int n) => Byte(cal, _dead.Addr + n);
+        return Math.Max(0, us - 32 * (A(i) + (A(i + 1) - A(i)) * k));
     }
 
     /// <summary>M3.1: the quick, the slow and the learnt correction stand in three cells, and the common multiplier is among them.</summary>
@@ -97,13 +155,15 @@ public sealed class TuneSet
     /// <summary>The correction by the oxygen sensor in percent, only while the ECU really listens to it. NaN otherwise.</summary>
     public static double LoopPercent(Block b, Frame f, byte[] cal)
     {
-        if (double.IsFinite(f.Loop)) return f.Loop; if (b.Proto != null || !(f.Rpm > 0)) return double.NaN;
+        if (double.IsFinite(f.Loop)) return f.Loop; if (b.Proto != null && !b.Siemens || !(f.Rpm > 0)) return double.NaN;
         return For(b).See(f with { Seen = null }, cal) is { Loop: true } p ? (p.Trim - 1) * 100 : double.NaN;
     }
     /// <summary>The two bytes of flags B6 and B7 for the recording, -1 while they are not known. In B6 bits 0 full throttle, 1 closed and 2 starting mean the same in all Bosch programs; bit 6 of B7, the loop is closed, only at M3.1.</summary>
     public static int Flags(Block b, Frame f)
     {
         if (b.Proto == null) return f.Ram(0xB6) is var lo && f.Ram(0xB7) is var hi && lo >= 0 && hi >= 0 ? lo | hi << 8 : -1;
-        return b.Tunes && Reg(f, 0xB6) is >= 0 and var x && Reg(f, 0xB7) is >= 0 and var y ? x | y << 8 : -1;
+        return b.Tunes && !b.Siemens && Reg(f, 0xB6) is >= 0 and var x && Reg(f, 0xB7) is >= 0 and var y ? x | y << 8 : -1;
     }
+    /// <summary>Siemens keeps its modes in other places, so its recordings have a column of their own: 1 full throttle, 2 closed, 4 starting, 8 the ECU follows its sensor. -1: not known.</summary>
+    public static int Mode(Block b, Frame f, byte[] cal) => b.Siemens && f.Listens != null && For(b).See(f, cal) is { } p ? (p.Full ? 1 : 0) | (p.Idle ? 2 : 0) | (f.Start ? 4 : 0) | (p.Loop ? 8 : 0) : -1;
 }

@@ -343,7 +343,7 @@ public sealed class CarEcu : IDisposable
             return f with
             {
                 Rpm = Math.Max(0, W(0)), EcuRpm = Math.Max(0, W(0)), LoadMs = run ? W(2) / 256.0 * (late ? 2.71285 : 5.4257) : double.NaN, AirGs = run ? W(4) * .25 / 3.6 : double.NaN,
-                FuelWord = run ? W(6) * 4 : 0, Ign = run ? O(9, .375, -23.625) : double.NaN, Iat = Ntc(B(11)), Ect = Ntc(B(12)), Vbat = B(13) > 0 ? O(13, .1) : double.NaN, Tps = O(14, 100 / 193.0), Start = run && flags >= 0 && (flags & 0x80) != 0
+                FuelWord = run ? W(6) * 4 : 0, Ign = run ? O(9, .375, -23.625) : double.NaN, Iat = Ntc(B(11)), Ect = Ntc(B(12)), Vbat = B(13) > 0 ? O(13, .1) : double.NaN, Tps = O(14, 100 / 193.0), Start = run && flags >= 0 && (flags & 0x80) != 0, Listens = run && B(64) >= 0 ? (B(64) & 4) != 0 : null
             };
         }
         int R(int a) => B(a - 0xAE); // AE..ED in a row

@@ -11,7 +11,8 @@ public static class TuneNotes
     /// <param name="I">Tables: offset from the first fuel table. Curve and injectors: point by air flow, 0..16.</param>
     /// <param name="Old">Value before, <paramref name="Now"/> after; equal when the place was measured but not touched.</param>
     /// <param name="Err">How much more fuel the place asked for, percent; <paramref name="Pm"/> one standard deviation, <paramref name="Sure"/> percent.</param>
-    public sealed record Item(int I, double Old, double Now, double Err, double Pm, int Sure, int Visits);
+    /// <param name="Base">Fuel follows Base + value, see TuneSet.</param>
+    public sealed record Item(int I, double Old, double Now, double Err, double Pm, int Sure, int Visits, int Base = 0);
     public sealed record Seen(int I, double Err, double Pm, int Sure);
     public sealed record Check(DateTime Time, string Source, string Log, int Of, int Done, double Was, double Expected, double Left, string Verdict, List<Seen> Places);
     public sealed class Entry
@@ -28,7 +29,7 @@ public static class TuneNotes
         public int Addr { get; set; } public List<Item> Items { get; set; } = new(); public Check? Checked { get; set; }
         [JsonIgnore] public IEnumerable<Item> Touched => Goal == "tables" ? Items.Where(x => x.Old != x.Now) : Items;
         /// <summary>The error that is left in this place when the correction does what it promised.</summary>
-        public static double Expect(Item x) => x.Now > 0 ? ((1 + x.Err / 100) * x.Old / x.Now - 1) * 100 : x.Err;
+        public static double Expect(Item x) => x.Base + x.Now > 0 ? ((1 + x.Err / 100) * (x.Base + x.Old) / (x.Base + x.Now) - 1) * 100 : x.Err;
     }
 
     /// <summary>The automatic mode writes in small steps, many times: one entry for the run, the first error and the first value stay.</summary>

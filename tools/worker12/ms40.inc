@@ -194,7 +194,7 @@ struct Owner {
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100.0 << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm
              << " adc=0," << e->adc[0] << "," << e->adc[3] << "," << e->adc[1] << "," << e->adc[2] << " iat=" << p.iatC
              << " idle_share=" << open * 100.0 << " idle_target=" << m[0x28F] * 8 << " purge_raw=0 dwell_raw=0 vanos=" << int(p.vanosOpen) << " trk=" << watch() << " line=" << line()
-             << " kw=0 out=" << int(open * 100.0 + 0.5) << ",0,1," << int(p.vanosOpen) << ",0,0 cmd=" << to_hex({c.cmd}) << " resets=" << resets << " wd_resets=0\n";
+             << " fuel_net=" << c.fuelWord * 4 << " listens=" << (m[0x236] >> 2 & 1) << " kw=0 out=" << int(open * 100.0 + 0.5) << ",0,1," << int(p.vanosOpen) << ",0,0 cmd=" << to_hex({c.cmd}) << " resets=" << resets << " wd_resets=0\n";
     }
     string line() { string s; int n = emu_txn(e); vector<u8> b; for (; sent < n; ++sent) b.push_back(static_cast<u8>(emu_txb(e, sent))); if (n > 1000000) { emu_txclr(e); sent = 0; } return to_hex(b); }
 };

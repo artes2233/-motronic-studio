@@ -12,16 +12,17 @@ public sealed class Drive
     private int _at, _frame, _from;
     private double _trim;
     private double _ramp; // pulls: the speed the road would allow now
-    private int _pulls; private readonly double _brake;
+    private int _pulls; private readonly double _brake; private readonly bool _gentle; private double _foot;
     /// <summary>Three pulls with the pedal on the floor from 1600 to 6000 at about 650 rpm a second: third gear on the road.</summary>
     public static Drive Pulls(double brake = 390) => new(brake: brake) { _pulls = 3 };
 
     /// <param name="goal">What AutoTune looks for: one number needs a handful of points, the MAF curve every air flow once, the tables every cell. Null: just drive.</param>
     /// <param name="narrow">Stock sensor: no full throttle, and longer averaging, because the ECU's correction swings around the right value.</param>
+    /// <param name="gentle">Leave idle with a slow foot: with its sensor unplugged MS40.0 idles so lean that a kick of the pedal stalls it.</param>
     /// <param name="brake">The strongest the brake may pull, Nm.</param>
-    public Drive(string? goal = null, bool narrow = false, double brake = 390)
+    public Drive(string? goal = null, bool narrow = false, double brake = 390, bool gentle = false)
     {
-        _brake = brake;
+        _brake = brake; _gentle = gentle;
         _points = (goal switch { "injectors" => Few, "maf" => Flow, _ => All }).Where(p => !narrow || p.Pedal < 100).ToArray();
         _enough = goal == null ? int.MaxValue : (goal == "injectors" ? 14 : 24) * (narrow ? 2 : 1);
         _longest = narrow ? Longest * 3 : Longest;
@@ -65,9 +66,10 @@ public sealed class Drive
         else if (_frame >= _longest || accepted - _from >= _enough) { _at++; _frame = 0; _trim = 0; _from = accepted; }
         var (rpm, pedal) = Point;
         _frame++;
-        if (rpm == 0 || last == null) return (0, 0);
+        if (rpm == 0 || last == null) { _foot = 0; return (0, 0); }
         double e = last.Rpm - rpm;
         _trim = Math.Clamp(_trim + e * .01, -40, 40);
-        return (pedal, Math.Clamp(last.Net + e * .3 + _trim * .3, 0, _brake));
+        _foot = _gentle && last.Rpm < 1200 ? Math.Min(pedal, _foot + .8) : pedal;
+        return (_foot, Math.Clamp(last.Net + e * .3 + _trim * .3, 0, _brake));
     }
 }

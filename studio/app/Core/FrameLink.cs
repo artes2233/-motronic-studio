@@ -55,6 +55,8 @@ public sealed class FrameLink : ILiveLink
         var k = block.Proto.Knock!;
         _ask = ms ? new[] { new byte[] { 6 }, Read(0xB0, 32), Read(k.Zone, 8) } : new[] { Read(0xAE, 32), Read(0xCE, 32), Read(0x14CC, 2), Read(0x8A, 2), Read(k.Zone, 4), Read(k.Jump, 16), Read(KnockCells.Memory, 8) };
         _len = ms ? new[] { 24, 32, 8 } : new[] { 32, 32, 2, 2, 4, 16, 8 }; _order = ms ? new[] { 0, 0, 1, 0, 0, 2 } : new[] { 0, 1, 2, 0, 5, 4, 0, 1, 2, 0, 6, 3 };
+        // Siemens: bit 2 of 236 says that the mixture follows the oxygen sensor. Found on the bench of both programs: on at idle and part load, off at full throttle, with the sensor unplugged and in the MS40.1 file that has it switched off.
+        if (ms) { _ask = _ask.Append(Read(0x236, 1)).ToArray(); _len = _len.Append(1).ToArray(); _order = new[] { 0, 0, 1, 0, 0, 2, 0, 3 }; }
         // The 413 family: 155E the correction by the oxygen sensor as the output chip gets it, bit 3 of 1283 the loop is closed. Without them a recording says only half of the fuel. Known for these programs only.
         if (block.Proto.Tele == "413") { _ask = _ask.Append(Read(0x155E, 2)).Append(Read(0x1283, 1)).ToArray(); _len = _len.Append(2).Append(1).ToArray(); _order = new[] { 0, 1, 2, 0, 5, 7, 4, 0, 1, 2, 0, 6, 8, 3 }; }
         _data = _len.Select(n => new byte[n]).ToArray(); _at = _len.Select(_ => double.NegativeInfinity).ToArray();

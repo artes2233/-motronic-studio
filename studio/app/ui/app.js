@@ -440,6 +440,7 @@ let tab=27,tuneState={on:false},autoPick=-1 // autoPick: the chosen cell, counte
 const tuneSet=()=>state.file?.block.tune||[]
 function tuneTabs(){
   const box=document.querySelector('.autoTabs'),key=block.id+tuneSet().length;if(box.dataset.k===key)return;box.dataset.k=key;autoPick=-1;tab=(tuneSet().find(t=>t.mode===1&&t.vanos!==false)||tuneSet()[0])?.id??27
+  const goals=state.file.block.goals||[];document.querySelectorAll('[name=goal]').forEach(r=>r.parentElement.hidden=!goals.includes(r.value));if(!goals.includes(radio('goal')))setRadio('goal','tables')
   box.replaceChildren(...tuneSet().map(t=>{const b=el('button',{textContent:t.name,onclick:act(()=>{tab=t.id;return auto()})});b.dataset.t=t.id;b.setAttribute('role','tab');return b}),$('aLegend'))}
 // Tuning from a finished recording: '' live engine, '?' nothing chosen yet, otherwise a saved recording or an opened file.
 let tuneFrom='',tuneFiles=new Map,tuneRange=[0,1e9]
