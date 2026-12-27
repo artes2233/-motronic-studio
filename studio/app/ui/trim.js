@@ -25,7 +25,7 @@ const KIND={spark:/^Угол зажигания: /,fuel:/^Топливо: (об�
 // A frame program has no sign for its idle table; the engine of the bench has no gearbox in D, and its own table is the one without a second name.
 const now=k=>maps.find(m=>KIND[k].test(m.title)&&using(m))||(k==='idle'&&block.proto?.kind==='frame'&&state.frame?.rpm>0&&!state.frame.start?maps.find(m=>m.title==='Обороты ХХ'):undefined)
 /** The cells the number is mixed from at this moment, by the same arithmetic as the ring on the table. */
-function under(m){const was={map,V};try{map=m;V=view(m);const p=livePoint();if(!p)return[];const r0=Math.floor(p.r),c0=Math.floor(p.c),o=[];for(const r of[r0,r0+1])for(const c of[c0,c0+1])if((1-Math.abs(p.r-r))*(1-Math.abs(p.c-c))>.08&&r<V.R&&c<V.C)o.push(V.idx(r,c));return o}finally{({map,V}=was)}}
+function under(m){const was={map,V,live};try{map=m;if(!using(m))live=new Set([...live||[],m.id]);V=view(m);const p=livePoint();if(!p)return[];const r0=Math.floor(p.r),c0=Math.floor(p.c),o=[];for(const r of[r0,r0+1])for(const c of[c0,c0+1])if((1-Math.abs(p.r-r))*(1-Math.abs(p.c-c))>.08&&r<V.R&&c<V.C)o.push(V.idx(r,c));return o}finally{({map,V,live}=was)}}
 function chosen(m){if(map!==m)throw Error(`Сначала откройте «${m.title}» и выделите ячейки.`);const q=range(),o=[];for(let r=q.a;r<=q.b;r++)for(let c=q.c;c<=q.d;c++)o.push(V.idx(r,c));return o}
 /** One edit of the table; the ECU gets the table and loses the correction, so the engine hardly notices. */
 const keep=(k,i)=>act(async()=>{
