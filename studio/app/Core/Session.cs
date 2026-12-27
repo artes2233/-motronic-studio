@@ -43,7 +43,7 @@ public sealed class Session : IDisposable
             {
                 seq = _seq, run = _run, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, opening = _opening, volt = _volt, sensor = _sensorName, litres = _litres, fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
-                diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = _trim?.Values.Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
+                diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = _trim?.Values.Select(v => (int)v).ToArray(), trimZero = (LiveTrim.Fits(_fw) ? LiveTrim.Neutral(_fw.Block) : Array.Empty<byte>()).Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
                 file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.CarWays } }
             };
@@ -490,12 +490,12 @@ public sealed class Session : IDisposable
         {
             if (values == null) { _trim?.Off(); _trim = null; _seq++; return State(); }
             if (_car != null) throw new InvalidOperationException("Живая настройка работает только на стенде: в машину программа ничего не пишет.");
-            if (!LiveTrim.Fits(_fw.Block)) throw new InvalidOperationException($"Для {_fw.Block.Title} живая настройка не проверена.");
+            if (!LiveTrim.Fits(_fw)) throw new InvalidOperationException($"Для {_fw.Block.Title} живая настройка не проверена.");
             if (_ecu == null) throw new InvalidOperationException("Сначала запустите двигатель на стенде.");
             if (_ecu.Link != null) throw new InvalidOperationException("Живая настройка есть только в заводской программе. Запустите стенд с ней.");
             if (_diagOpen) throw new InvalidOperationException("Сейчас открыта диагностика, она занимает ту же линию. Закройте её.");
-            if (values.Length != LiveTrim.Count || values.Any(v => v is < 0 or > 255)) throw new InvalidOperationException("Поправок должно быть десять, каждая от 0 до 255.");
-            _trim ??= new LiveTrim(_ecu); _trim.Set(values.Select(v => (byte)v).ToArray()); _seq++; return State();
+            int n = LiveTrim.Neutral(_fw.Block).Length; if (values.Length != n || values.Any(v => v is < 0 or > 255)) throw new InvalidOperationException($"Поправок должно быть {n}, каждая от 0 до 255.");
+            _trim ??= new LiveTrim(_ecu, _fw.Block); _trim.Set(values.Select(v => (byte)v).ToArray()); _seq++; return State();
         }
     }
     private void Unlive() { _trim?.Off(); _trim = null; }
@@ -504,7 +504,7 @@ public sealed class Session : IDisposable
     private void Apply(Firmware.Edit[] edits, Action commit, string kind = "edit")
     {
         int done = 0;
-        if (edits.Any(e => e.Addr <= LiveTrim.Lock && e.Addr + e.After.Length > LiveTrim.Lock)) Unlive(); // that byte differs in the ECU while the corrections are on
+        if (LiveTrim.Lock(_fw.Block) is var locked && edits.Any(e => e.Addr <= locked && e.Addr + e.After.Length > locked)) Unlive(); // that byte differs in the ECU while the corrections are on
         if (_ecu != null)
             try { foreach (var e in edits) { _ecu.Write(e.Addr, e.Before, e.After); done++; } }
             catch { while (done-- > 0) _ecu.Write(edits[done].Addr, edits[done].After, edits[done].Before); throw; }

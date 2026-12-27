@@ -25,6 +25,7 @@ public sealed class Firmware
 
     public byte[] Cal() => _data[Block.Start..Block.End];
     public byte[] OriginalCal() => _original[Block.Start..Block.End];
+    public byte At(int addr) => _data[addr];
     public byte[] RefCal() => Block.Ref[Block.Start..Block.End];
 
     public void CheckRange(int addr, int length)
