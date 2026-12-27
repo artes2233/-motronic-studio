@@ -12,6 +12,7 @@ namespace f413 {
 #include "../vm_frame/core413.inc"
 static constexpr unsigned CalBase = 0xD000;
 #endif
+#include "why196.inc"
 
 /// Sensor volts for a temperature, from the program's own table (006 in the list): RAM D7 for every input code.
 static int ntc(double tempC) {
@@ -27,6 +28,7 @@ struct Owner {
     static inline vector<u8> sent; // what the ECU put on its serial line
     static void wire(u64, u16, u8 reg, u8 v, u8, u16, bool, u64) { if (reg == 7) sent.push_back(v); }
     mcs96_device c;
+    Why why;
     M50B25CoupledPlant plant;
     static constexpr u64 Slot = 480000; // 40 ms
     static constexpr int Sweeps = 20, Cylinders = FRAME_V8 ? 8 : 6;
@@ -57,6 +59,7 @@ struct Owner {
     void init(const string& path, unsigned meter) {
         auto rom = load_file(path, 65536);
         copy(rom.begin() + 0x2000, rom.end(), c.mem.begin() + 0x2000);
+        why.find(c);
         plant.build.topRpm = 7400.0;
         if (FRAME_V8) v8(litres = 4.0); else { plant.vanosFitted = true; plant.build.sparkLater = 6.0; plant.build.fillHigh = 0.94; }
         plant.mafCurve.resize(256);
@@ -133,6 +136,7 @@ struct Owner {
         }
         if (sweep < static_cast<unsigned>(Sweeps) && c.cycles >= slotBegin + Slot * sweep / Sweeps) { ++sweep; speed(crankRpm + (plant.rpm - crankRpm) * sweep / Sweeps); }
         step(c);
+        if (why.on) why.look();
         if (FRAME_V8 && c.cycles >= ews) { ews = c.cycles + 60000; c.mem[0xE3] = (c.mem[0xE3] & ~1) | 16; } // the immobiliser is not modelled: taken as answered, as in the owner's vm404
         if (!lineIn.empty() && c.cycles >= lineIn.front().first) { c.receive9(lineIn.front().second, false); lineIn.pop_front(); }
         if (c.ios0 & 4) hso2High += c.cycles - last;
@@ -234,7 +238,9 @@ struct Owner {
              << " lambda_afr=" << p.lambdaAfr << " iac=" << p.iacPct << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm
              << " adc=" << c.analog[0] << "," << c.analog[2] << "," << c.analog[6] << "," << c.analog[1] << "," << c.analog[5] << " iat=" << p.iatC
              << " idle_share=" << p.ecu.idleOpenShare * 100.0 << " idle_target=" << c.mem[0xAB] * 10 << " purge_raw=" << (FRAME_V8 ? 0 : int(c.mem[0x18A2])) << " dwell_raw=" << static_cast<int>(dwellMs * p.rpm / 125.0 + 0.5) << " vanos=" << int(p.vanosOpen) << " trk=" << hexOf({{0xAE, 64}, {0x14CC, 2}, {0x8A, 2}}) << retard() << " line=" << line()
-             << " fuel_corr=" << (correctedOf ? corrected / correctedOf * 100.0 : 0.0) << " listens=" << (c.mem[FRAME_V8 ? 0x1282 : 0x1283] >> 3 & 1) << " kw=" << int(talking) << " out=" << int(p.ecu.idleOpenShare * 100.0 + 0.5) << "," << (~c.mem[0x0421] & 1) << "," << (c.mem[FRAME_V8 ? 0x08FF : 0x08FE] >> 1 & 1) << "," << clicks << "," << clicked << ",0 cmd=" << to_hex({p.ecu.cmd}) << " resets=" << c.resets + traps << " wd_resets=" << c.wd_resets << "\n";
+             << " fuel_corr=" << (correctedOf ? corrected / correctedOf * 100.0 : 0.0) << " listens=" << (c.mem[FRAME_V8 ? 0x1282 : 0x1283] >> 3 & 1) << " kw=" << int(talking) << " out=" << int(p.ecu.idleOpenShare * 100.0 + 0.5) << "," << (~c.mem[0x0421] & 1) << "," << (c.mem[FRAME_V8 ? 0x08FF : 0x08FE] >> 1 & 1) << "," << clicks << "," << clicked << ",0 cmd=" << to_hex({p.ecu.cmd}) << " resets=" << c.resets + traps << " wd_resets=" << c.wd_resets;
+        if (why.on) { cout << " why=" << why.notes; why.notes.clear(); }
+        cout << "\n";
         corrected = 0; correctedOf = 0;
     }
 };
@@ -268,6 +274,9 @@ int run(const string& rom, unsigned meter, unsigned calFrom, unsigned calTo, uns
                 if (is != was) cout << "ERR stale_expected current=" << is << "\n";
                 else { for (size_t i = 0; i < n; ++i) m[i] = static_cast<u8>(stoul(now.substr(2 * i, 2), nullptr, 16)); cout << "WROTE " << to_hex(vector<u8>(m, m + n)) << "\n"; }
             }
+        }
+        else if (cmd == "WHY") { // WHY 1|0: the steps of the calculation come in the "why" field of every frame
+            int v = 0; s >> v; o.why.on = v && o.why.known; o.why.notes.clear(); o.why.read.clear(); cout << (o.why.known ? "SET_OK why=" : "ERR why_program=") << v << "\n";
         }
         else if (cmd == "PEEK") { string a; unsigned n = 1; s >> a >> n; unsigned at = static_cast<unsigned>(strtoul(a.c_str(), nullptr, 16)); cout << "RAM " << (n < 1 || at + n > 0x2000 ? string("range") : to_hex(vector<u8>(o.c.mem.begin() + at, o.c.mem.begin() + at + n))) << "\n"; } // tests only
         else if (cmd == "ROM_READS") { // test ground truth: calibration bytes read since the last call, hex ranges

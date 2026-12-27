@@ -28,7 +28,7 @@ public sealed class Session : IDisposable
     private CarEcu? _car;
     private Drive? _drive;
     private AutoTune? _tune;
-    private Why? _why;
+    private IWhy? _why;
     private string _run = ""; // this run of the bench: its recordings can be asked how every spark came about
     private readonly List<(string Run, double T, byte[] Json)> _steps = new();
     private const int MaxSteps = 18000; // about twenty minutes
@@ -70,7 +70,7 @@ public sealed class Session : IDisposable
                 var l = _steps.Where(s => s.Run == (run ?? _run) && Math.Abs(s.T - at) < .3).ToArray();
                 return l.Length == 0 ? No("old") : l.MinBy(s => Math.Abs(s.T - at)).Json;
             }
-            if (!_fw.Block.Full) return No("block");
+            if (_fw.Block.Siemens) return No("block");
             if (_ecu == null) return No("off");
             if (_why == null) return No("code");
             return _steps.Count > 0 && _steps[^1].Run == _run && _last is { } f && f.T - _steps[^1].T < 1 ? _steps[^1].Json : No("still");
@@ -115,7 +115,7 @@ public sealed class Session : IDisposable
                 Fit(ecu); FitSensor(ecu); FitOpening(ecu); if (_volt > 0) FitVolt(ecu);
                 foreach (var x in _broken) ecu.Command($"SET_FAULT {x} 1");
                 if (_fw.Block.Proto?.Knock != null) Pour(ecu);
-                _run = Guid.NewGuid().ToString("N")[..8]; _why = _fw.Block.Full && ecu.Explain() ? new Why(_fw.Block) : null;
+                _run = Guid.NewGuid().ToString("N")[..8]; _why = Why.For(_fw.Block) is { } steps && ecu.Explain() ? steps : null;
                 if (_why != null) ecu.OnNotes = f => { if (_why?.Feed(f.Notes, f.T) is { } w) { _steps.Add((_run, f.T, Why.Pack(w))); if (_steps.Count > MaxSteps + 2000) _steps.RemoveRange(0, 2000); } };
                 ecu.Run(10); // power up before cranking
                 if (baud != 0) ecu.GoOnline(_fw.Block, baud); // ignition on, engine still off, as on the car
@@ -630,7 +630,7 @@ public sealed class Session : IDisposable
             (a, n) = (addr, len);
             arg = FormattableString.Invariant($" {(id == 3 && addr >= 0x4000 ? addr - 0x3E00 : addr):X4} {len}");
         }
-        else if (id == 5) arg = a is null or >= 0 && a <= last ? " " + (a ?? 0) : throw new InvalidOperationException($"Каналы АЦП: от 0 до {last}.");
+        else if (id == 5) arg = a is null || a >= 0 && a <= last ? " " + (a ?? 0) : throw new InvalidOperationException($"Каналы АЦП: от 0 до {last}.");
         else if (id == 31) arg = a is >= 0 and <= 254 ? " " + a : throw new InvalidOperationException("Поправка CO: от 0 до 254, 128 = без поправки.");
         CarEcu? car; lock (_gate) car = _car;
         if (car != null)
