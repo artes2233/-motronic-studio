@@ -7,16 +7,16 @@ const VIEWS={
   dense:['Плотный','Приборы сверху, строки ниже, числа ровными столбцами. Больше карты на экране'],
   guide:['Понятный','Разделы слева с подсказкой, что в каждом. Крупнее шрифт и кнопки'],
   big:['Крупный','Большие кнопки, вкладки и ячейки для планшета или ноутбука в машине']}
-let view=VIEWS[store.get('view','classic')]?store.get('view','classic'):'classic'
+let winView=VIEWS[store.get('view','classic')]?store.get('view','classic'):'classic'
 function viewSet(v){
-  if(!VIEWS[v])return;view=v;store.set('view',v);const h=document.documentElement
+  if(!VIEWS[v])return;winView=v;store.set('view',v);const h=document.documentElement
   if(v==='classic')delete h.dataset.view;else h.dataset.view=v
   // the panels measure themselves: the 3D shape and the rows of a table follow the new size
   if(typeof dock!=='undefined'){dock.render();dispatchEvent(new Event('resize'))}}
 /** The buttons of the menu «Вид». */
 function viewChoices(){
-  const b=id=>{const x=el('button',{textContent:VIEWS[id][0],title:VIEWS[id][1],onclick:()=>{viewSet(id);if(typeof viewLabel==='function')viewLabel()}});x.dataset.viewKind=id;x.setAttribute('aria-pressed',view===id);return x}
-  return[el('h3',{textContent:'Вид окна'}),el('div',{className:'viewKinds'},...Object.keys(VIEWS).map(b)),el('p',{className:'muted viewNote',textContent:VIEWS[view][1]+'. Файл, правки и связь с блоком при смене вида не теряются.'})]}
+  const b=id=>{const x=el('button',{textContent:VIEWS[id][0],title:VIEWS[id][1],onclick:()=>{viewSet(id);if(typeof viewLabel==='function')viewLabel()}});x.dataset.viewKind=id;x.setAttribute('aria-pressed',winView===id);return x}
+  return[el('h3',{textContent:'Вид окна'}),el('div',{className:'viewKinds'},...Object.keys(VIEWS).map(b)),el('p',{className:'muted viewNote',textContent:VIEWS[winView][1]+'. Файл, правки и связь с блоком при смене вида не теряются.'})]}
 /** For Ctrl+K. */
 const viewCommands=()=>Object.entries(VIEWS).map(([id,v])=>({t:'Вид окна: '+v[0],g:'Вид',f:()=>viewSet(id)}))
-viewSet(view)
+viewSet(winView)
