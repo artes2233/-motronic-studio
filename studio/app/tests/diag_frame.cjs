@@ -16,13 +16,15 @@ async function bosch(id){
     const was=(await state()).frame.out[3],masks=[];for(const n of[9,10,11,12,13,14,...v8?[35,36]:[]]){assert.equal((await job(n)).status,'ACK');await until(async()=>(await state()).frame.out[3]===was+masks.length+1,4000);masks.push(255-(await state()).frame.out[4])}
     assert.deepEqual(masks.map(m=>Math.log2(m)),v8?[0,7,5,2,1,4,6,3]:[0,4,2,5,1,3],'each injector is another one, in the firing order: '+masks);if(!v8)await assert.rejects(job(35),/цилиндра/);await job(33)
     // running: readings against the model, and an output test is refused
-    await api('control',{what:'start',value:0});await up();await wait(1500);const near=(a,b,d,t)=>assert(Math.abs(a-b)<=d,`${t}: the ECU says ${a}, the model ${b}`)
+    await api('control',{what:'start',value:0});await up();
+    // after the injectors were clicked the program of the V8 restarts itself once at the first turn of the crankshaft (RST at A605 in 484) and may note 200 for it
+    const again=(await state()).frame.resets;assert(again<=(v8?1:0),'restarts '+again);await wait(1500);const near=(a,b,d,t)=>assert(Math.abs(a-b)<=d,`${t}: the ECU says ${a}, the model ${b}`)
     const f=(await state()).frame;near(await num(22),f.rpm,200,'rpm');near(await num(23),f.ect,3,'coolant');near(await num(24),f.iat,3,'air');near(await num(25),f.vbat,.3,'supply');near(await num(34),f.loadMs,.35,'load');near(await num(20),f.ign,8,'spark');assert(await num(18)<2.5);if(!v8)assert.equal(await num(26),0);else await assert.rejects(job(26),/не найдено/)
     r=await job(27);assert.match(r.raw,/S_LL=1 S_VL=0/);assert.equal((await job(15)).status,'NAK_0x0A');r=await job(4,'?a=65470&n=10');assert.equal(Buffer.from(r.raw.match(/data=(\w+)/)[1],'hex').equals(fs.readFileSync(path.join(root,`firmware/blocks/${id}.bin`)).subarray(65470,65480)),true)
     // broken sensors: the program itself names them
     const want={maf:41,tps:73,ect:78,cam:17};for(const k in want)await bench(k,1);const got=await until(async()=>{const l=await faults();return Object.values(want).every(c=>l.some(b=>b[0]===c))&&l},40000);assert(got.every(b=>b[1]&0x40),'present');for(const k in want)await bench(k,0)
-    assert.deepEqual(got.map(b=>b[0]).filter(c=>!Object.values(want).includes(c)),[],'nothing else is named');await until(async()=>(await faults()).some(b=>b[1]&0x80),40000);assert.equal((await job(8)).status,'OK');const left=(await faults()).map(b=>b[0]);assert(left.length<got.length,left.join())
-    await assert.rejects(job(32),/нет/);await assert.rejects(job(3,'?a=8192&n=4'),/ОЗУ/);assert.equal((await state()).frame.resets,0);console.log(`PASS ${id}: ${r.ident.slice(0,3).join(' ')}; outputs ${masks.length+3}; faults ${got.map(b=>b[0]+':'+b[1].toString(16)).join(' ')}, erased`)
+    assert.deepEqual(got.map(b=>b[0]).filter(c=>!Object.values(want).includes(c)&&!(again&&c===200)),[],'nothing else is named');await until(async()=>(await faults()).some(b=>b[1]&0x80),40000);assert.equal((await job(8)).status,'OK');const left=(await faults()).map(b=>b[0]);assert(left.length<got.length,left.join())
+    await assert.rejects(job(32),/нет/);await assert.rejects(job(3,'?a=8192&n=4'),/ОЗУ/);assert.equal((await state()).frame.resets,again);console.log(`PASS ${id}: ${r.ident.slice(0,3).join(' ')}; outputs ${masks.length+3}; faults ${got.map(b=>b[0]+':'+b[1].toString(16)).join(' ')}, erased`)
   }finally{srv.kill()}}
 /** MS40: the same questions, its own outputs (command 25) and faults. MS40.1 names its meter only by the other processor, so not here. */
 async function siemens(id){
@@ -43,7 +45,7 @@ async function siemens(id){
     r=await job(27);assert.match(r.raw,/S_LL=1 S_VL=0/);assert.equal((await job(15)).status,'NAK_0x0A');if(late){assert.equal((await job(39)).status,'ACK');await until(async()=>(await out())[5]===1,4000);await job(33);await until(async()=>(await out())[5]===0,4000)}else await assert.rejects(job(39),/VANOS/)
     r=await job(4,'?a=64867&n=7');assert.equal(Buffer.from(r.raw.match(/data=(\w+)/)[1],'hex').equals(image.subarray(64867,64874)),true)
     const want=late?{tps:77,ect:81,iat:85}:{maf:68,tps:77,ect:81,iat:85};for(const k in want)await bench(k,1);const got=await until(async()=>{const l=await faults();return Object.values(want).every(c=>l.some(b=>b[0]===c))&&l},60000);assert(got.every(b=>b[1]&0x40),'present');for(const k in want)await bench(k,0)
-    assert.deepEqual(got.map(b=>b[0]).filter(c=>!Object.values(want).includes(c)),[],'nothing else is named');await until(async()=>(await faults()).some(b=>b[1]&0x80),40000);assert.equal((await job(8)).status,'OK');const left=(await faults()).map(b=>b[0]);assert(left.length<got.length,left.join())
+    assert.deepEqual(got.map(b=>b[0]).filter(c=>!Object.values(want).includes(c)&&!(again&&c===200)),[],'nothing else is named');await until(async()=>(await faults()).some(b=>b[1]&0x80),40000);assert.equal((await job(8)).status,'OK');const left=(await faults()).map(b=>b[0]);assert(left.length<got.length,left.join())
     assert.equal((await state()).frame.resets,0);console.log(`PASS ${id}: ${r.ident[5]}; outputs ${masks.length+3}, compressor ${fitted}; faults ${got.map(b=>b[0]+':'+b[1].toString(16)).join(' ')}, erased`)
   }finally{srv.kill()}}
 const one=id=>id.startsWith('ms40')?siemens(id):bosch(id)
