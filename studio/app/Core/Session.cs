@@ -45,7 +45,7 @@ public sealed class Session : IDisposable
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, opening = _opening, volt = _volt, sensor = _sensorName, litres = _litres, fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = _trim?.Values.Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
-                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.CarWays } }
+                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.CarWays } }
             };
     }
 
@@ -615,20 +615,22 @@ public sealed class Session : IDisposable
     /// <param name="a">RAM or ROM address, ADC channel, or CO value.</param><param name="n">Bytes to read.</param>
     public object Job(int id, int? a = null, int? n = null)
     {
-        if (id < 1 || id > 34) throw new InvalidOperationException("Нет такой функции.");
-        NeedFull("Диагностика");
+        if (id < 1 || id > (Workshop.Fits(_fw.Block) ? 36 : 34)) throw new InvalidOperationException("Нет такой функции.");
+        if (!_fw.Block.Diag) throw new InvalidOperationException($"Диагностика для {_fw.Block.Title} ещё не сделана.");
+        bool frame = Workshop.Fits(_fw.Block);
         string arg = "";
         if (id is 3 or 4)
         {
-            int addr = a ?? (id == 3 ? 0xCD : 0x8068), len = n ?? (id == 3 ? 2 : 4);
+            int addr = a ?? (id == 3 ? frame ? 0xD0 : 0xCD : frame ? 0xFFBE : 0x8068), len = n ?? (id == 3 ? 2 : 4);
             // The 7951 adds 3E00 to every address above 00FF, so its external RAM 4000..5FFF is asked for as 0200..21FF.
-            bool ok = id == 4 ? addr >= 0x2000 && addr + len <= 0x10000 && (addr < 0x4000 ? addr + len <= 0x4000 : addr >= 0x8000)
+            bool ok = frame ? id == 4 ? addr >= 0x2000 && addr + len <= 0x10000 : addr >= 0x18 && addr + len <= 0x2000 : id == 4 ? addr >= 0x2000 && addr + len <= 0x10000 && (addr < 0x4000 ? addr + len <= 0x4000 : addr >= 0x8000)
                 : addr >= 0 && (addr + len <= 0x100 || addr >= 0x4000 && addr + len <= 0x6000);
             if (len is < 1 or > 24 || !ok) throw new InvalidOperationException(id == 3
-                ? "ОЗУ этого ЭБУ: 0000–00FF и 4000–5FFF. За один раз не больше 24 байт." : "ПЗУ этого ЭБУ: 2000–3FFF и 8000–FFFF. За один раз не больше 24 байт.");
+                ? $"ОЗУ этого ЭБУ: {(frame ? "0018–1FFF" : "0000–00FF и 4000–5FFF")}. За один раз не больше 24 байт." : $"ПЗУ этого ЭБУ: {(frame ? "2000–FFFF" : "2000–3FFF и 8000–FFFF")}. За один раз не больше 24 байт.");
+            (a, n) = (addr, len);
             arg = FormattableString.Invariant($" {(id == 3 && addr >= 0x4000 ? addr - 0x3E00 : addr):X4} {len}");
         }
-        else if (id == 5) arg = a is null or (>= 0 and <= 14) ? " " + (a ?? 0) : throw new InvalidOperationException("Каналы АЦП: от 0 до 14.");
+        else if (id == 5) arg = a is null or >= 0 && a <= (frame ? 7 : 14) ? " " + (a ?? 0) : throw new InvalidOperationException($"Каналы АЦП: от 0 до {(frame ? 7 : 14)}.");
         else if (id == 31) arg = a is >= 0 and <= 254 ? " " + a : throw new InvalidOperationException("Поправка CO: от 0 до 254, 128 = без поправки.");
         CarEcu? car; lock (_gate) car = _car;
         if (car != null)
@@ -648,26 +650,40 @@ public sealed class Session : IDisposable
             if (!_diagOpen || id == 1)
             {
                 bool live = _trim != null; if (live) { Unlive(); e.Run(50); } // one line for both; the ECU listens for a slow address again only some time after the stop byte
-                if (_diagOpen) { e.Command("KW71_JOB 33"); e.Run(25); } // the ECU hears a new wake-up only after it has hung up
+                if (_diagOpen) { e.Command(frame ? "KW71_RAW 06" : "KW71_JOB 33"); e.Run(25); } // the ECU hears a new wake-up only after it has hung up
                 string open = e.Command("KW71_OPEN"); for (int k = 0; live && k < 4 && !open.Contains("status=OK", StringComparison.Ordinal); k++) { e.Run(50); open = e.Command("KW71_OPEN"); }
                 _diagOpen = open.Contains("status=OK", StringComparison.Ordinal);
                 if (!_diagOpen) return new { id, status = "UNAVAILABLE", raw = open, ident = _ident };
                 _ident = Ident(open);
                 if (id == 1) return new { id, status = "OK", raw = open, ident = _ident };
             }
-            string raw = e.Command("KW71_JOB " + id.ToString("D2", CultureInfo.InvariantCulture) + arg);
+            string raw = frame ? Framed(e, id, a ?? (id == 31 ? 128 : 0), n ?? 0) : e.Command("KW71_JOB " + id.ToString("D2", CultureInfo.InvariantCulture) + arg);
             if (id == 33) _diagOpen = false;
             string status = raw.Split(' ').FirstOrDefault(x => x.StartsWith("status=", StringComparison.Ordinal))?[7..] ?? "UNKNOWN";
             if (status == "UNAVAILABLE") _diagOpen = false; // reopen next time; silence is not "no faults"
             return new { id, status, raw, ident = _ident };
         }
     }
+    /// <summary>The blocks of 413, the M3 and the V8: the bench only carries the bytes, what they mean is told by Workshop, the same for a car.</summary>
+    private string Framed(VirtualEcu e, int id, int a, int n)
+    {
+        if (id == 33) { e.Command("KW71_RAW 06"); return "status=OK"; }
+        try
+        {
+            return Workshop.Run(_fw.Block, id, a, n, body =>
+            {
+                string r = e.Command("KW71_RAW " + Convert.ToHexString(body)); int i = r.IndexOf("raw=", StringComparison.Ordinal);
+                return i > 0 ? Convert.FromHexString(r[(i + 4)..]) : throw new IOException(r);
+            });
+        }
+        catch (IOException x) { return x.Message; }
+    }
     private string[] _ident = Array.Empty<string>();
     /// <summary>The wake-up answer: blocks F6 with ASCII written backwards (Bosch part, Bosch software, BMW part, change index).</summary>
     private static string[] Ident(string open)
     {
         string hex = open.Split(' ').FirstOrDefault(x => x.StartsWith("ident=", StringComparison.Ordinal))?[6..] ?? "";
-        return hex.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => new string(Convert.FromHexString(x)[1..].Where(b => b is > 32 and < 127).Select(b => (char)b).Reverse().ToArray())).Where(x => x != "").ToArray();
+        return Workshop.Names(hex.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => Convert.FromHexString(x)[1..]));
     }
 
     public void Dispose() { StopVirtual(); CarStop(); lock (_gate) _projects.Dispose(); }

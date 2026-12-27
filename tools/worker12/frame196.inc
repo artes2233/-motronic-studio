@@ -46,7 +46,7 @@ struct Owner {
         auto& b = plant.build; bool big = litres > 3.5;
         b.cylinders = 8; b.airPerCylinder = 1.176 * litres / 8.0; b.inertia = big ? 0.34 : 0.30; b.friction = big ? 27.0 : 22.0; b.frictionPerRpm = big ? 0.0056 : 0.0046; b.pumping = 5.6 * litres; b.starterNm = 105.0;
         b.breathing = litres / 2.5; b.injectors = InjectorsV8; b.sparkZero = 54.0; b.sparkLater = big ? -8.0 : 0.0; b.maxNm = 520.0; b.manifold = 2.5; // fitted: with it the load smoothing maps of 404 and 484 keep the mixture when the throttle opens
-       
+        if (!big) b.wet = 0.7; // fitted: the 484 gives a third of the start fuel of a 404 at 20 degrees and has to start with it. So it does from -25 to 100
         if (big) plant.ownFilling = {{0, 0.75}, {1000, 0.82}, {2000, 0.90}, {3000, 0.96}, {4500, 1.04}, {5200, 1.01}, {5800, 0.955}, {6500, 0.85}, {7000, 0.77}};
         else plant.ownFilling = {{0, 0.75}, {1000, 0.82}, {2000, 0.90}, {3000, 0.96}, {4500, 1.02}, {5200, 1.02}, {5800, 0.99}, {6500, 0.88}, {7000, 0.80}};
         plant.displacement = 1.0;
@@ -108,6 +108,7 @@ struct Owner {
         c.analog[6] = static_cast<u16>(p.noLambda ? 504.0 : clamp_d(nb / 0.00125, 20.0, 980.0));
     }
     /// The program works out the spark of cylinder 8E + B0 ahead, and keeps the number of the one it listens to in 90. Order of firing, not the numbers on the engine.
+    unsigned clicks = 0, clicked = 255;
     unsigned firing = 99, listens = 0; double sparkOf[8]{}, loud = 1.0;
     /// The knock chip on ADC 7. The program sets it through 08FF: bits 4-6 the gain, one step = twice as much; every 995th time bit 0 = a test pulse, then bit 7 = nothing to listen to.
     /// At rest it gives 24h. The even hum of the engine, and a knock on top only when the driver of the bench asks for it. A chip that always gave the same number was taken for a broken one and cost 8 to 20 degrees of spark.
@@ -143,13 +144,14 @@ struct Owner {
         if (u8 now = c.mem[0x08FF]; now != knockMode) { knockMode = now; c.analog[7] = knock(now); }
         last = c.cycles;
         if (u8 now = c.mem[0x0441], ch = now ^ coils; ch) {
-            for (int i = 0; i < Cylinders; ++i) if (ch >> i & 1) { if (now >> i & 1) coilOn[i] = c.cycles; else dwellMs = static_cast<double>(c.cycles - coilOn[i]) / 12000.0; }
+            for (int i = 0; i < Cylinders; ++i) if (ch >> i & 1) { if (now >> i & 1) coilOn[i] = c.cycles; else { dwellMs = static_cast<double>(c.cycles - coilOn[i]) / 12000.0; c.pending_irq |= 16; } } // the ignition stage reports every spark on pin HSI.0, which the program polls (INT_PEND.4). Without the answer it stores fault 15, no coil at all
             coils = now;
         }
         c.board.advance(c.cycles);
         if (c.board.frames != seen) {
             seen = c.board.frames;
             const auto& b = c.board.log.back();
+            if (b.size() == 6 && b[0] == 0x88 && b[1] == 0x77) { ++clicks; clicked = b[2]; } // one pulse of one injector, ordered by the workshop
             if (b.size() == 10) {
                 ++stream; ++e.frames;
                 e.cmd = b[6]; e.fuelWord = static_cast<u16>(b[8] | b[9] << 8);
@@ -178,6 +180,8 @@ struct Owner {
         if (fullLoadTimer && plant.ectC > 60.0 && plant.runSeconds > 3.0) c.mem[fullLoadTimer] = c.mem[fullLoadTimer + 1] = 0;
         if (learned[0] && plant.rpm < 1.0) c.mem[learned[0]] = c.mem[learned[1]] = 25;
         for (unsigned a : speedSince) c.mem[a] = c.mem[0x7A];
+        // The program has just cleared the battery RAM it found empty. A box from a car keeps a list of faults there, also when it is empty; without one the first start notes fault 202, the battery was off.
+        if (slots == 0 && !(c.mem[0x11DC] | c.mem[0x11DD])) { c.mem[0x11DC] = 0x38; c.mem[0x11DD] = 0x10; }
         ++slots;
     }
     void run_slot() {
@@ -191,6 +195,37 @@ struct Owner {
     unsigned knockZone = 0, knockJump = 0;
     string retard() { return knockZone ? hexOf({{knockZone, 4}, {knockJump, 16}, {0x11EC + min<unsigned>(c.mem[knockZone], 0xA0), 8}}) : string(); }
     string line() { vector<u8> b(sent.begin() + static_cast<long>(lineSeen), sent.end()); lineSeen = sent.size(); return to_hex(b); }
+    /// The workshop tester at the other end of the line: the wake-up at 5 baud on K and L together, then blocks in which every byte but the last is answered by its complement.
+    /// The program is the factory one, it asks and answers by itself: 9868 baud, 8E1.
+    bool talking = false; u8 seq = 0; size_t heard = 0;
+    void pass(u64 cycles) { u64 end = c.cycles + cycles; while (c.cycles < end) tick(); }
+    int hear(u64 within) { u64 end = c.cycles + within; while (heard >= sent.size()) { if (c.cycles >= end) return -1; tick(); } return sent[heard++]; }
+    void say(u8 b) { pass(20000); c.receive9(b, false); }
+    void lines(bool high) { c.board.in0 = static_cast<u8>(high ? c.board.in0 | 2 : c.board.in0 & ~2); c.board.in1 = static_cast<u8>(high ? c.board.in1 | 2 : c.board.in1 & ~2); }
+    bool block(vector<u8>& b, u64 within = 12000000) {
+        b.clear(); int n = hear(within); if (n < 3 || n > 64) return false;
+        b.push_back(static_cast<u8>(n)); say(static_cast<u8>(~n));
+        for (int i = 1; i <= n; ++i) { int x = hear(6000000); if (x < 0) return false; b.push_back(static_cast<u8>(x)); if (i < n) say(static_cast<u8>(~x)); }
+        seq = b[1]; return b.back() == 3;
+    }
+    bool tell(const vector<u8>& body) {
+        vector<u8> q{static_cast<u8>(body.size() + 2), ++seq}; q.insert(q.end(), body.begin(), body.end()); q.push_back(3);
+        for (size_t i = 0; i < q.size(); ++i) { say(q[i]); if (i + 1 < q.size() && hear(6000000) != static_cast<u8>(~q[i])) return false; }
+        return true;
+    }
+    string wake(u8 address) {
+        c.echo = false; talking = false; lines(true); pass(3600000); heard = sent.size();
+        for (int i = 0; i < 10; ++i) { lines(i == 9 || (i > 0 && (address >> (i - 1) & 1))); pass(2400000); }
+        int a = hear(24000000), b = hear(6000000), k = hear(6000000); if (a != 0x55 || b < 0 || k < 0) return "status=UNAVAILABLE reason=INIT_TIMEOUT";
+        say(static_cast<u8>(~k)); string names; vector<u8> f;
+        for (int i = 0; i < 10; ++i) { if (!block(f)) return "status=UNAVAILABLE reason=IDENT"; if (f[2] == 9) { talking = true; break; } names += (names.empty() ? "" : ",") + to_hex(vector<u8>(f.begin() + 2, f.end() - 1)); if (!tell({9})) break; }
+        return talking ? "status=OK ident=" + names : "status=UNAVAILABLE reason=IDENT";
+    }
+    string ask(const vector<u8>& body) {
+        if (!talking) return "status=UNAVAILABLE reason=NOT_OPEN";
+        heard = sent.size(); vector<u8> f; if (tell(body) && block(f)) return "status=REPLY raw=" + to_hex(f);
+        talking = false; return "status=UNAVAILABLE reason=NO_REPLY";
+    }
     void frame() {
         auto& p = plant;
         cout << fixed << setprecision(2) << "FRAME idx=" << slots << " t=" << c.cycles << " rpm=" << p.rpm << " tps=" << p.tpsPct << " air_gs=" << p.airGs << " fuel_gs=" << p.fuelGs
@@ -199,7 +234,7 @@ struct Owner {
              << " lambda_afr=" << p.lambdaAfr << " iac=" << p.iacPct << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm
              << " adc=" << c.analog[0] << "," << c.analog[2] << "," << c.analog[6] << "," << c.analog[1] << "," << c.analog[5] << " iat=" << p.iatC
              << " idle_share=" << p.ecu.idleOpenShare * 100.0 << " idle_target=" << c.mem[0xAB] * 10 << " purge_raw=" << (FRAME_V8 ? 0 : int(c.mem[0x18A2])) << " dwell_raw=" << static_cast<int>(dwellMs * p.rpm / 125.0 + 0.5) << " vanos=" << int(p.vanosOpen) << " trk=" << hexOf({{0xAE, 64}, {0x14CC, 2}, {0x8A, 2}}) << retard() << " line=" << line()
-             << " fuel_corr=" << (correctedOf ? corrected / correctedOf * 100.0 : 0.0) << " listens=" << (c.mem[FRAME_V8 ? 0x1282 : 0x1283] >> 3 & 1) << " kw=0 out=" << int(p.ecu.idleOpenShare * 100.0 + 0.5) << ",0,1,0,0,0 cmd=" << to_hex({p.ecu.cmd}) << " resets=" << c.resets + traps << " wd_resets=" << c.wd_resets << "\n";
+             << " fuel_corr=" << (correctedOf ? corrected / correctedOf * 100.0 : 0.0) << " listens=" << (c.mem[FRAME_V8 ? 0x1282 : 0x1283] >> 3 & 1) << " kw=" << int(talking) << " out=" << int(p.ecu.idleOpenShare * 100.0 + 0.5) << "," << (~c.mem[0x0421] & 1) << "," << (c.mem[FRAME_V8 ? 0x08FF : 0x08FE] >> 1 & 1) << "," << clicks << "," << clicked << ",0 cmd=" << to_hex({p.ecu.cmd}) << " resets=" << c.resets + traps << " wd_resets=" << c.wd_resets << "\n";
         corrected = 0; correctedOf = 0;
     }
 };
@@ -211,8 +246,8 @@ int run(const string& rom, unsigned meter, unsigned calFrom, unsigned calTo, uns
         istringstream s(text); string cmd; if (!(s >> cmd)) continue;
         if (cmd == "SLOT" || cmd == "RUN_SLOTS") { int n = 1; s >> n; for (int i = max(1, min(n, 500)); i--;) o.run_slot(); o.frame(); }
         else if (cmd == "RUN_US") { // fine steps for a serial line in real time
-            unsigned n = 1000; s >> n; u64 end = o.c.cycles + 12ULL * max(50u, min(n, 200000u));
-            try { while (o.c.cycles < end) o.tick(); } catch (exception&) { ++o.traps; o.c.device_reset(); }
+            unsigned n = 1000, at; s >> n; int level; u64 from = o.c.cycles, end = from + 12ULL * max(50u, min(n, 200000u)); // then pairs: level of K and L, from this microsecond on
+            try { while (s >> level >> at) { while (o.c.cycles < from + 12ULL * at) o.tick(); o.lines(level != 0); } while (o.c.cycles < end) o.tick(); } catch (exception&) { ++o.traps; o.c.device_reset(); }
             cout << "RUN rpm=" << p.rpm << " line=" << o.line() << "\n";
         }
         else if (plant_command(cmd, s, p, [&](double litres) { if (FRAME_V8) o.v8(clamp_d(litres, 2.5, 5.0)); else p.displacement = clamp_d(litres / 2.5, 0.6, 1.4); })) {}
@@ -241,6 +276,17 @@ int run(const string& rom, unsigned meter, unsigned calFrom, unsigned calTo, uns
         else if (cmd == "KSEND") {
             string h; u64 each = 0, gap = 0; s >> h >> each >> gap; o.c.echo = true; u64 at = max<u64>(o.c.cycles, o.lineIn.empty() ? 0 : o.lineIn.back().first + gap);
             for (size_t i = 0; i + 1 < h.size(); i += 2) { at += each; o.lineIn.push_back({at, static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16))}); at += gap; } cout << "KSENT\n";
+        }
+        else if (cmd == "KW71_HOLD") { // time passes with the session open: the tester acknowledges all the while, or the program hangs up
+            int n = 2; s >> n; u64 end = o.c.cycles + Owner::Slot * max(1, min(n, 50));
+            while (o.talking && o.c.cycles < end) o.ask({9});
+            while (o.c.cycles < end) o.run_slot();
+            o.frame();
+        }
+        else if (cmd == "KW71_OPEN" || cmd == "KW71_RAW") {
+            string h, r; s >> h; vector<u8> b; for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back(static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16)));
+            try { r = cmd == "KW71_OPEN" ? o.wake(b.empty() ? 0x10 : b[0]) : o.ask(b); } catch (exception&) { ++o.traps; o.c.device_reset(); o.talking = false; r = "status=UNAVAILABLE reason=TRAP"; }
+            cout << cmd << " " << r << "\n";
         }
         else if (cmd == "BYE" || cmd == "OFF") { cout << "BYE\n"; break; }
         else cout << "ERR unknown_cmd=" << cmd << "\n";

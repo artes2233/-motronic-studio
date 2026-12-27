@@ -49,9 +49,9 @@ public sealed class CarEcu : IDisposable
         _trustFile = trustFile;
         bool stock = baud == 0, fast = baud == FastLink.LineBaud;
         if (fast ? !FastLink.Fits(block) : stock ? !block.StockCar : !block.CarBauds.Contains(baud)) throw new InvalidOperationException(stock ? "Заводскую диагностику этого блока программа ещё не читает." : "Скорость K-Line для этого блока: " + string.Join(", ", block.CarBauds) + ".");
-        Port = port; Baud = stock ? StockLink.LineBaud : baud; _onFrame = onFrame; _block = block;
+        Port = port; Baud = stock ? StockLink.BaudOf(block) : baud; _onFrame = onFrame; _block = block;
         _wire = ComPort.Open(port, Baud, stock || fast);
-        _link = fast ? _fast = new FastLink(_wire, block, ApproveFast, () => _stop, knock, hold) : stock ? _stock = new StockLink(_wire, Approve, () => _stop) : block.Proto == null ? _zero = new ZeroCalLink(block, baud, Send) { Stream = true } : new FrameLink(block, baud, Send);
+        _link = fast ? _fast = new FastLink(_wire, block, ApproveFast, () => _stop, knock, hold) : stock ? _stock = new StockLink(_wire, block, Approve, () => _stop) : block.Proto == null ? _zero = new ZeroCalLink(block, baud, Send) { Stream = true } : new FrameLink(block, baud, Send);
         _thread = new Thread(Work) { IsBackground = true, Name = "K-Line" };
         _thread.Start();
     }
@@ -225,7 +225,7 @@ public sealed class CarEcu : IDisposable
                     _testUntil = 0; Say("live", "На связи по заводской диагностике, карты только читаются", 1);
                 }
                 int seen = k.Updates; k.Tick(0, Array.Empty<byte>()); if (k.Updates == seen) continue;
-                double now = _clock.Elapsed.TotalSeconds; var f = Decode(k.Snapshot(now), now) with { Adc = new[] { k.Maf } };
+                double now = _clock.Elapsed.TotalSeconds; var f = (_block.Proto is { } pr ? DecodeFrame(pr.Tele, k.Snapshot(now), now) : Decode(k.Snapshot(now), now)) with { Adc = new[] { k.Maf } };
                 Show(f);
                 if (!_trusted && ++_cleanFrames >= 30 && now - _cleanFrom >= CleanSeconds) Trust();
             }
@@ -250,13 +250,13 @@ public sealed class CarEcu : IDisposable
             double now = _clock.Elapsed.TotalSeconds;
             if (_testUntil > 0) _testUntil = double.Epsilon; // any other order ends the test
             if (j.Id == 33) { j.Done.SetResult("status=OK"); return; } // the next question does it
-            if (j.Id is 8 or >= 9 and <= 17 or 31)
+            if (j.Id is 8 or >= 9 and <= 17 or 31 or 35 or 36)
             {
                 if (!_trusted) throw new InvalidOperationException($"Сначала прогон только на чтение: {CleanSeconds:0} секунд связи без единой потери. Осталось {Math.Max(1, CleanSeconds - (now - _cleanFrom)):0} с.");
                 if (j.Id == 8 && now - _faultsRead > 300) throw new InvalidOperationException("Сначала прочитайте ошибки: программа сохранит их в проекте.");
-                if (j.Id is >= 9 and <= 17 && _last is not { Rpm: 0 }) throw new InvalidOperationException("Заглушите мотор, зажигание оставьте включённым.");
-                if (j.Id is >= 9 and <= 14 && now - _clicked < 5) throw new InvalidOperationException("Каждый щелчок даёт топливо в цилиндр. Подождите пять секунд.");
-                if (j.Id is >= 9 and <= 14) _clicked = now;
+                if (j.Id is >= 9 and <= 17 or 35 or 36 && _last is not { Rpm: 0 }) throw new InvalidOperationException("Заглушите мотор, зажигание оставьте включённым.");
+                if (Workshop.Clicks(j.Id) && now - _clicked < 5) throw new InvalidOperationException("Каждый щелчок даёт топливо в цилиндр. Подождите пять секунд.");
+                if (Workshop.Clicks(j.Id)) _clicked = now;
                 _permit = (byte)(j.Id == 8 ? 5 : j.Id == 31 ? 0x22 : 4);
             }
             string r = k.Job(j.Id, j.A, j.N); if (j.Id == 7) _faultsRead = _clock.Elapsed.TotalSeconds;

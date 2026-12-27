@@ -258,6 +258,12 @@ public sealed class FastLink : ILiveLink
     public byte[] Faults()
     {
         var o = new List<byte>();
+        if (!_m31) // 413, the M3, the V8: from 1038 to the word at 11DC, six bytes to a record as well
+        {
+            var end = Many(0x11DC, 2); int stop = Math.Clamp(end[0] | end[1] << 8, 0x1038, 0x11DC), len = (stop - 0x1038) / 6 * 6;
+            if (len > 0) { var d = Many(0x1038, len); for (int i = 0; i < len; i += 6) if ((d[i + 1] & 0x20) != 0) o.AddRange(d.Skip(i).Take(5)); } // the workshop command shows only those with this bit
+            Live(); return o.ToArray();
+        }
         for (int at = 0; at < 24; at += 4) { var d = Many(0x4012 + at * 6, 24); for (int i = 0; i < 24; i += 6) { if (d[i] == 0) { Live(); return o.ToArray(); } o.AddRange(d.Skip(i).Take(5)); } }
         Live(); return o.ToArray();
     }

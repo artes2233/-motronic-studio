@@ -90,7 +90,7 @@ const engineView=(()=>{
     const p=P[sel],key=p.k||sel,bad=broken(key),can=!car()&&(FAULT[sel]||p.k),id=sel+bad+car()
     if(shown!==block.id+id){shown=block.id+id
       const b=el('button',{id:'partToggle',textContent:bad?'Подключить обратно':p.kt||'Отключить датчик',className:bad?'primary':''});b.onclick=act(async()=>{await bench(key,broken(key)?0:1);update()})
-      $('part').replaceChildren(el('h2',{textContent:p.t}),el('p',{className:'muted',textContent:p.d}),el('table',{id:'partRows'}),...(can?[b]:[]),...(bad?[el('p',{className:'muted',textContent:'ЭБУ работает по запасным значениям. '+(state.file.block.full?'Код ошибки можно прочитать в разделе «Диагностика».':'')})]:[]),...(p.m.length?[el('div',{className:'partMaps'},el('span',{className:'muted',textContent:'Связанные карты'}),...linked(p.m).map(m=>el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}})))]:[]))}
+      $('part').replaceChildren(el('h2',{textContent:p.t}),el('p',{className:'muted',textContent:p.d}),el('table',{id:'partRows'}),...(can?[b]:[]),...(bad?[el('p',{className:'muted',textContent:'ЭБУ работает по запасным значениям. '+(state.file.block.diag?'Код ошибки можно прочитать в разделе «Диагностика».':'')})]:[]),...(p.m.length?[el('div',{className:'partMaps'},el('span',{className:'muted',textContent:'Связанные карты'}),...linked(p.m).map(m=>el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}})))]:[]))}
     $('partRows').replaceChildren(...(f?p.r(f):p.r&&[]).map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b}))))
   }
   return{update,parts:P,select:k=>{sel=k;update()}}
