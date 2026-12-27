@@ -7,7 +7,8 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
  p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>m.type()==='error'&&!/400/.test(m.text())&&errors.push(m.text()))
  const ok=t=>console.log('PASS',t),wait=t=>p.waitForTimeout(t),shot=n=>shots&&p.screenshot({path:`${shots}/${n}.png`})
  const choose=async v=>{await p.click('#viewBox summary');await p.click(`#viewMenu [data-view-kind=${v}]`);await p.keyboard.press('Escape');await wait(250)}
- const CONTROLS=['#open','#save','#findGo','#addBox summary','#viewBox summary','#theme','[data-src=file]','[data-src=bench]','[data-src=car]','#desks [data-desk=maps]']
+ const ALL=['#open','#save','#findGo','#addBox summary','#viewBox summary','#theme','[data-src=file]','[data-src=bench]','[data-src=car]','#desks [data-desk=maps]','#desks [data-desk=why]','#deskAdd','#stop','#pedal','#hw summary','#rec']
+ let CONTROLS=ALL // what the usual view shows now; every other view has to show it too (Открыть is hidden in all of them while the engine runs)
  try{
   await p.goto(url);await p.waitForSelector('#grid td');await p.waitForFunction(()=>state.source)
   assert.equal(await p.evaluate(()=>document.documentElement.dataset.view),undefined);ok('the usual view is the one a new user gets')
@@ -16,7 +17,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
   await p.waitForFunction(()=>state.source==='virtual'&&state.frame?.rpm>600&&!state.frame.start,null,{timeout:30000})
   await p.keyboard.press('Control+2');await p.evaluate(()=>pick(maps.find(m=>m.id===27)));await p.click('[data-op=inc]');await p.waitForFunction(()=>fileEdits.textContent.trim()!=='');await wait(300)
   const before=await p.evaluate(()=>({rev:fileEdits.textContent,undo:!$('undo').disabled,map:map.id,name:state.file.name}));assert(before.rev&&before.undo,JSON.stringify(before))
-  await shot('view_classic')
+  CONTROLS=[];for(const s of ALL)if(await p.locator(s).first().isVisible())CONTROLS.push(s);assert(CONTROLS.length>=10,CONTROLS.join());await shot('view_classic')
   for(const v of['dense','guide','big','classic']){
    await choose(v);const now=await p.evaluate(()=>({view:document.documentElement.dataset.view,rev:fileEdits.textContent,undo:!$('undo').disabled,map:map.id,name:state.file.name,run:state.source==='virtual'&&state.frame?.rpm>600,wide:document.documentElement.scrollWidth-innerWidth}))
    assert.equal(now.view,v==='classic'?undefined:v);assert.deepEqual([now.rev,now.undo,now.map,now.name],[before.rev,before.undo,before.map,before.name]);assert(now.run,'engine stopped in '+v);assert(now.wide<=0,'wider than the window in '+v)
