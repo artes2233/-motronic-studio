@@ -7,7 +7,7 @@
 [data-view=dense] #source{grid-row:3;min-height:40px;padding-block:4px}[data-view=dense] :is(#dock,#road){grid-row:4}[data-view=dense] #replay{grid-row:5}
 [data-view=dense] #desks button{padding:4px 10px;font-size:14px}[data-view=dense] #desks button[aria-selected=true]{background:none!important;color:var(--ink)!important;box-shadow:inset 0 -2px var(--acc);border-radius:0}
 [data-view=dense] :is(#grid td,.sideGrid td,.g b,#gauges b){font-family:"Cascadia Mono",Consolas,"JetBrains Mono",ui-monospace,monospace}
-[data-view=dense] #grid td{height:var(--rh,24px);font-size:13px}[data-view=dense] .g{padding:3px 10px 4px}[data-view=dense] .g b{font-size:19px}[data-view=dense] .g span{font-size:11.5px}
+[data-view=dense] #grid td{height:var(--rh,22px);font-size:13px}[data-view=dense] #mapNote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}[data-view=dense] #hint{display:none}[data-view=dense] .editor{gap:4px;padding-top:6px}[data-view=dense] .g{padding:3px 10px 4px}[data-view=dense] .g b{font-size:19px}[data-view=dense] .g span{font-size:11.5px}
 [data-view=dense] .pbar button{line-height:23px;font-size:13px}[data-view=dense] button,[data-view=dense] .pop summary{padding:3px 9px}
 
 /* ---- Понятный: the desks become a list on the left, each with a line on what it is for */
@@ -35,19 +35,20 @@
 [data-view=big] body{font-size:16px}
 [data-view=big] :is(button,.btn,.pop summary,select,input:not([type=range]):not([type=checkbox])){min-height:44px;padding:8px 14px}
 [data-view=big] #desks button{font-size:16px;padding:10px 14px}
-[data-view=big] .pbar button{line-height:44px;font-size:15px}[data-view=big] .ptabs .ptab{font-size:15px;padding:0 16px}
-[data-view=big] #grid td{height:var(--rh,40px);font-size:16px;min-width:50px}[data-view=big] .g b{font-size:30px}
+[data-view=big] .pbar button{line-height:36px;min-height:36px;padding-block:0;font-size:15px}[data-view=big] .ptabs .ptab{font-size:15px;padding:0 16px}
+[data-view=big] #grid td{height:var(--rh,40px);font-size:17px;min-width:54px}[data-view=big] #grid th{font-size:14px}[data-view=big] #mapNote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}[data-view=big] #hint{display:none}[data-view=big] .g b{font-size:30px}
 [data-view=big] input[type=range]{height:32px}[data-view=big] input[type=checkbox]{width:22px;height:22px}
 
 /* ---- По шагам: a row of steps under the header, the desks as a small row above, rounder and airier panels */
 #pathBar[hidden]{display:none}
 [data-view=path] body{grid-template-rows:auto auto auto minmax(0,1fr) auto auto}
 [data-view=path] header{grid-row:1}[data-view=path] #pathBar{grid-row:2}[data-view=path] #source{grid-row:3}[data-view=path] :is(#dock,#road){grid-row:4}[data-view=path] #replay{grid-row:5}[data-view=path] #gauges{grid-row:6}
-[data-view=path] #desks button{font-size:13px;padding:4px 9px;color:var(--soft)}[data-view=path] #desks button[aria-selected=true]{color:var(--accInk)}
-#pathBar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--line)}
+[data-view=path] #desks{display:none}
+#pathBar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) auto;align-items:stretch;gap:8px;padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--line)}
 #pathBar .pstep{display:flex;align-items:center;gap:10px;text-align:left;padding:7px 12px;border-radius:10px;background:var(--panel);min-width:0}
 #pathBar .pstep>b{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:13px;background:var(--btn);border:1px solid var(--line);font-size:13px}
 #pathBar .pstep>span{display:grid;min-width:0}#pathBar .pstep strong{font-size:14.5px;font-weight:600}#pathBar .pstep small{color:var(--soft);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pathBar .pstep[aria-current=step]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}#pathBar .pstep[aria-current=step]>b,#pathBar [data-step=save]>b{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 [data-view=path] #dock{gap:8px;padding:8px;background:var(--bg)}[data-view=path] .grp{border:1px solid var(--line);border-radius:10px}[data-view=path] .split{gap:8px}[data-view=path] .sash{background:none}
-[data-view=big] header{flex-wrap:wrap}[data-view=big] #desks{flex:1 0 100%;order:-1}
+[data-view=big] header{flex-wrap:wrap;row-gap:4px;padding-block:4px}[data-view=big] #desks{flex:1 0 100%;order:-1}[data-view=big] #desks button{min-height:40px;padding-block:6px}[data-view=big] #source{padding-block:4px}
+#pathMore{position:relative;display:flex}#pathMore>summary{height:100%;display:flex;align-items:center;max-width:none}#pathMore>div{width:240px;right:0;grid-template-columns:minmax(0,1fr);gap:4px}#pathMore>div button{text-align:left}#pathMore>div button[aria-current=page]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}

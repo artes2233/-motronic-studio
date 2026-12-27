@@ -23,21 +23,23 @@ function viewChoices(){
 const viewCommands=()=>Object.entries(VIEWS).map(([id,v])=>({t:'Вид окна: '+v[0],g:'Вид',f:()=>viewSet(id)}))
 
 // ---- «По шагам». The usual way of work as a row of steps on top; every step opens the desk made for it, the last one saves the file for the chip.
-// The other desks stay in the row above, and Ctrl+K finds everything: nothing of the program is out of reach in this view.
+// The row of desks gives way to the steps: every desk, own ones too, is in «Все столы» at the end of the row, and Ctrl+K finds everything.
 const PATH=[
   {desk:'start',t:'Прошивка',hint:()=>state.file?(state.file.name||'файл открыт'):'откройте файл или подключитесь'},
   {desk:'maps',t:'Карты',hint:()=>typeof map!=='undefined'&&map?map.title:'выберите карту слева'},
-  {desk:'record',t:'Запись',hint:()=>state.recording?'идёт запись':state.source&&state.source!=='none'?'мотор работает, можно писать':'запустите стенд или машину'},
+  {desk:'record',t:'Запись',hint:()=>state.recording?'идёт запись':state.source&&state.source!=='none'?'можно писать':'стенд или машина'},
   {desk:'study',t:'Разбор',hint:()=>'что показала запись'},
-  {desk:'mix',t:'Смесь',hint:()=>'автонастройка по записи или вживую'},
+  {desk:'mix',t:'Смесь',hint:()=>'автонастройка'},
   {save:true,t:'Файл для чипа',hint:()=>{const n=($('fileEdits')?.textContent||'').trim();return n?'правок: '+n.replace(/\D+/g,' ').trim():'правок пока нет'}}]
 const pathBar=el('nav',{id:'pathBar',hidden:true});pathBar.setAttribute('aria-label','Шаги работы')
 document.querySelector('header').after(pathBar)
 let pathKey=''
 function pathDraw(){
-  if(winView!=='path')return;const cur=typeof dock?.desk==='function'?dock.desk():'',k=PATH.map(x=>x.hint()).join('|')+cur;if(k===pathKey)return;pathKey=k
+  if(winView!=='path')return;if($('pathMore')?.open)return;const cur=typeof dock?.desk==='function'?dock.desk():'',k=PATH.map(x=>x.hint()).join('|')+cur+dock.desks().length;if(k===pathKey)return;pathKey=k
+  // every desk, the own ones too, stays one click away in «Все столы»
+  const more=el('details',{id:'pathMore',className:'pop'},el('summary',{textContent:'Все столы'}),el('div',{},...dock.desks().map(d=>{const b=el('button',{textContent:d.name,onclick:()=>{more.open=false;dock.use(d.id);pathKey='';pathDraw()}});b.dataset.desk=d.id;if(d.id===cur)b.setAttribute('aria-current','page');return b})))
   pathBar.replaceChildren(...PATH.map((x,i)=>{const b=el('button',{className:'pstep',onclick:()=>{if(x.save)$('save').click();else{dock.use(x.desk);pathKey='';pathDraw();pathBar.querySelector(`[data-step=${x.desk}]`)?.focus()}}},el('b',{textContent:i+1}),el('span',{},el('strong',{textContent:x.t}),el('small',{textContent:x.hint()})))
-    if(x.desk){b.dataset.step=x.desk;if(x.desk===cur)b.setAttribute('aria-current','step')}else b.dataset.step='save';return b}))}
+    if(x.desk){b.dataset.step=x.desk;if(x.desk===cur)b.setAttribute('aria-current','step')}else b.dataset.step='save';return b}),more)}
 function pathShow(){pathBar.hidden=winView!=='path';pathKey='';pathDraw()}
 setInterval(pathDraw,700)
 viewSet(winView)
