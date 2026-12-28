@@ -3,6 +3,8 @@
 Needs the owner's archives unpacked side by side (not in this repository): build_zerocal.py <folder>. Without a folder only R5 is made anew from the R4 in zerocal.json.
 R5 of 405, 403 and 400 is R4 with another list of cells in the frame AA 55; the code of the patch is the same to the byte. See r5().
 R6 has a frame of its own, 23 bytes with a place that goes round the slow cells, and answers a write by what then stands in the memory. See r6().
+R7 is R6 with the measured air in the frame and six more slow pairs. R3 to R6 send 44CC as air: that is the air the program works out from the throttle and
+wants for the case that the air meter fails (C356, E0B6), up to twice the measured one at idle. The measured one is 8C.
 One place is corrected here. In the 18750 and 31250 images of 413 and M3 the telemetry list starts at an odd address (BEB3, BEC3).
 The 80C196 reads words from even addresses only, so the ECU answers command 06 with constant rubbish. The list is moved up by one byte."""
 import glob, json, os, pathlib, re, sys
@@ -23,7 +25,11 @@ def r5(k):
 MAIN6 = (0x4472, 0x4473, 0x44CC, 0x44CD, 0x44D8, 0x44D9, 0x4802, 0xD2, 0xCB, 0xAE, 0xB6, 0xB7, 0x44DE, 0x44DF, 0x4640, 0xC5, 0x4801)
 # two cells at a time, this one and the next: temperatures, supply, valve, the rest of the correction by the oxygen sensor, the flags and values that tell which maps work
 PAGES6 = (0xD4, 0xD0, 0x465A, 0x44EA, 0xBB, 0x4114, 0xBF, 0x9E, 0xA7, 0xAB, 0x4006, 0x448F, 0x4498, 0x449A, 0x4642, 0xC9, 0xCF, 0xD3)
-def r6(k):
+# 4116, 4118 what the ECU has learnt to add to every injection; 46CF the phase of the tank vent (bit 1: venting, the ECU learns only in between), 46D1 how far its valve is open;
+# 410E the whole correction at idle, 410A the learnt air of the idle valve
+MAIN7 = tuple({0x44CC: 0x8C, 0x44CD: 0x8D}.get(c, c) for c in MAIN6)
+PAGES7 = PAGES6 + (0x4116, 0x4118, 0x46CF, 0x46D1, 0x410E, 0x410A)
+def r6(k, MAIN6=MAIN6, PAGES6=PAGES6, rev='6'):
     """R4 whose frame is put together by new code in the free place FF10-FF9C, the same in all three programs. Calls and jumps are the 80C196's own; the page counter is 4815, a cell no program touches.
     TELE replaces the start of the frame builder FC9B, ACK the end of the write command FC3C."""
     code, at = bytearray(), {}; BASE = 0xFEE2; w = lambda v: (v & 255, v >> 8 & 255); pc = lambda: BASE + len(code)
@@ -51,15 +57,15 @@ def r6(k):
     put(BASE, None, code)
     d = at['tele'] - 0xFC9E & 0xFFFF; put(0xFC9B, bytes.fromhex('ef4800'), (0xE7, d & 255, d >> 8))
     d = at['ack'] - 0xFC3E; assert 0 <= d <= 1023; put(0xFC3C, bytes.fromhex('2025'), (0x20 | d >> 8, d & 255))
-    assert z[0x7F9D+6][1] == ord('4'); z[0x7F9D+6] = (0xFF, ord('6'))
+    assert z[0x7F9D+6][1] == ord('4'); z[0x7F9D+6] = (0xFF, ord(rev))
     r = []
     for a in sorted(z):
         if r and a == r[-1][0] + len(r[-1][1])//2: r[-1][1] += '%02x' % z[a][0]; r[-1][2] += '%02x' % z[a][1]
         else: r.append([a, '%02x' % z[a][0], '%02x' % z[a][1]])
-    return dict(k, rev='R6', mark=k['mark'][:-1] + '6', patch=r)
+    return dict(k, rev='R'+rev, mark=k['mark'][:-1] + rev, patch=r)
 def save(out):
-    out = [k for k in out if k['rev'] not in ('R5', 'R6')]; new = []
-    for k in out: new += [r6(k), r5(k), k] if k['rev'] == 'R4' else [k]
+    out = [k for k in out if k['rev'] not in ('R5', 'R6', 'R7')]; new = []
+    for k in out: new += [r6(k, MAIN7, PAGES7, '7'), r6(k), r5(k), k] if k['rev'] == 'R4' else [k]
     json.dump(new, open(here/'zerocal.json', 'w'), separators=(',', ':')); print(len(new), 'patches')
 if len(sys.argv) < 2: save(json.load(open(here/'zerocal.json'))); sys.exit()
 

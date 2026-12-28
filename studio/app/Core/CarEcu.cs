@@ -400,7 +400,7 @@ public sealed class CarEcu : IDisposable
     internal static Frame Decode(ZeroCalLink.Point p)
     {
         var f = Decode(p.Track, p.T); bool on = f.Ram(0xCD) > 0;
-        return on ? f with { Rpm = p.Word / 4.0, EcuRpm = p.Word / 4, FuelWord = f.Cut ? 0 : p.Ti, AirGs = p.Air / 14.4, Adc = new[] { p.Meter << 2 } } : f with { Adc = new[] { p.Meter << 2 } };
+        return on ? f with { Rpm = p.Word / 4.0, EcuRpm = p.Word / 4, FuelWord = f.Cut ? 0 : p.Ti, AirGs = p.Air >= 0 ? p.Air / 14.4 : double.NaN, Vent = p.Vent, Adc = new[] { p.Meter << 2 } } : f with { Adc = new[] { p.Meter << 2 } };
     }
 
     private const double Drive31 = .249, Rest31 = 25.9;

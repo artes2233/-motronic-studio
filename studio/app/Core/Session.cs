@@ -746,13 +746,13 @@ public sealed class Session : IDisposable
     private string Text(List<Frame> log, List<double> marks, string head, Block block, byte[] cal, bool fromCar)
     {
         {
-            var b = new StringBuilder(head); b.Append("Time_s,RPM," + (block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS,Fuel_corr_pct,Fuel_net_us,ECU_mode,Air_temp_C,Idle_valve_pct,Speed_kmh,Loop_closed,Learnt_add_ms,Live_spark_deg,Live_fuel_pct,Gear\n"); int mark = 0;
+            var b = new StringBuilder(head); b.Append("Time_s,RPM," + (block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS,Fuel_corr_pct,Fuel_net_us,ECU_mode,Air_temp_C,Idle_valve_pct,Speed_kmh,Loop_closed,Learnt_add_ms,Live_spark_deg,Live_fuel_pct,Gear,Tank_vent_pct\n"); int mark = 0;
             foreach (var f in log)
             {
                 int k = 0; while (mark < marks.Count && marks[mark] <= f.T) { mark++; k = mark; }
                 b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord > 0 || !fromCar ? f.FuelWord : double.NaN, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(TuneSet.LoopPercent(block, f, cal), 1), k > 0 ? k : double.NaN, TuneSet.Flags(block, f) is >= 0 and var fl ? fl : double.NaN,
                     f.Knock?.Max() ?? double.NaN, f.Knock is { } kn && kn.Max() > 0 && !(fromCar && _logStock) ? int.Parse(block.Proto!.Knock!.Names[Array.IndexOf(kn, kn.Max())], CultureInfo.InvariantCulture) : double.NaN, f.Vanos ?? double.NaN, Math.Round(f.Corr, 2), f.NetUs, TuneSet.Mode(block, f, cal) is >= 0 and var md ? md : double.NaN,
-                    Math.Round(f.Iat, 1), Math.Round(!fromCar && block.Full && f.Ram(0x465B) is >= 0 and var drive ? CarEcu.Valve31(drive) : f.IdleValve, 1), Math.Round(f.Speed, 1), f.Listens is { } li ? li ? 1 : 0 : double.NaN, Math.Round(TuneSet.PlusMs(block, f), 3), Math.Round(f.LiveSpark, 2), Math.Round(f.LiveFuel, 1), f.Gear > 0 ? f.Gear : double.NaN }
+                    Math.Round(f.Iat, 1), Math.Round(!fromCar && block.Full && f.Ram(0x465B) is >= 0 and var drive ? CarEcu.Valve31(drive) : f.IdleValve, 1), Math.Round(f.Speed, 1), f.Listens is { } li ? li ? 1 : 0 : double.NaN, Math.Round(TuneSet.PlusMs(block, f), 3), Math.Round(f.LiveSpark, 2), Math.Round(f.LiveFuel, 1), f.Gear > 0 ? f.Gear : double.NaN, Math.Round(f.Vent, 1) }
                     .Select(x => double.IsFinite(x) ? x.ToString("0.###", CultureInfo.InvariantCulture) : ""))).Append('\n');
             }
             return b.ToString();

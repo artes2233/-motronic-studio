@@ -34,9 +34,9 @@ public sealed class FastLink : ILiveLink
     /// <param name="Here">It belongs to the working point it was read at and is dropped when the engine leaves that point.</param>
     private sealed record Turn(int Addr, double Every, double Keep, bool Here = true);
     private static readonly Turn[]
-        // 44D8 the injection, 2 us; 46 the last reading of the air meter, already turned into air by its table; 44DE, 44EA, 4114 the correction by the oxygen sensor: quick, slow, learnt; 4116, 4118 what it had learnt to add to every injection; 4640 the sensor itself; 465A the idle valve; 463F the throttle and 463C the two temperature sensors as the converter gave them; D0 air, D4 coolant and battery; the rest are the flags that choose the maps.
+        // 44D8 the injection, 2 us; 46 the last reading of the air meter, already turned into air by its table; 44DE, 44EA, 4114 the correction by the oxygen sensor: quick, slow, learnt; 4116, 4118 what it had learnt to add to every injection; 46D1 how far the valve of the tank vent is open; 4640 the sensor itself; 465A the idle valve; 463F the throttle and 463C the two temperature sensors as the converter gave them; D0 air, D4 coolant and battery; the rest are the flags that choose the maps.
         Turns31 = { new(0x44D8, 1.2, 6), new(0x46, 1.5, 6), new(0x8C, 1.5, .5), new(0xB7, 1.5, 10), new(0x44DE, 1.2, 7), new(0x44EA, 2.5, 20, false), new(0x4116, 15, 90, false), new(0x4118, 60, 200, false), new(0x4114, 8, 90, false), new(0x4640, 1.5, 7), new(0xC5, 2.5, 12), new(0xBB, 4, 25), new(0xBF, 4, 25), new(0x465A, 2.5, 12),
-            new(0x9E, 5, 25), new(0xA7, 5, 25), new(0xAB, 5, 25), new(0x4006, 5, 25), new(0x448F, 5, 25), new(0x4498, 5, 25), new(0x449A, 5, 25), new(0x4642, 5, 25), new(0x463F, 6, 25), new(0x463C, 20, 120, false), new(0xD4, 10, 120, false), new(0xD0, 30, 120, false) },
+            new(0x9E, 5, 25), new(0xA7, 5, 25), new(0xAB, 5, 25), new(0x4006, 5, 25), new(0x448F, 5, 25), new(0x4498, 5, 25), new(0x449A, 5, 25), new(0x4642, 5, 25), new(0x463F, 6, 25), new(0x463C, 20, 120, false), new(0xD4, 10, 120, false), new(0xD0, 30, 120, false), new(0x46D1, 4, 15, false) },
         // E2 the camshaft: it stays while the engine moves. 155E the whole correction by the sensor as the output chip gets it, 1283.3 the loop is closed, 12A8 the sensor itself, 84 the pulse of the idle valve, 187C the converter's code of the air meter (187B in 609 and 177), 1454 of the throttle, 1450 of the two temperature sensors.
         Turns33 = { new(0xE2, 1, 10), new(0x1568, .8, 3), new(0x187C, 1.5, 3), new(0x8A, 1.5, .5), new(0x155E, 1, 5), new(0x1283, 1.5, 8), new(0x12A8, 1.2, 4), new(0xB7, 1.5, 8), new(0xC7, 1.5, 8), new(0x84, 2.5, 8), new(0x1454, 6, 15), new(0x1450, 20, 120, false), new(0xD7, 10, 120, false), new(0xD3, 30, 120, false) },
         // The two banks of the V8 have a correction each.
@@ -355,6 +355,7 @@ public sealed class FastLink : ILiveLink
         {
             bool v8 = block.Proto?.Tele == "404"; int ti = Pair(_m31 ? 0x44D8 : v8 ? 0x157A : 0x1568); int Code(int a) => Cell(a) is >= 0 and var c ? c * 4 : -1;
             f = f with { FuelWord = Math.Max(0, ti), AirNow = _m31 ? Pair(_maf) : -1, Adc = new[] { _m31 ? -1 : Code(_maf), Code(_m31 ? 0x463F : 0x1454), Code(_m31 ? 0x4640 : v8 ? -1 : 0x12A8), Code(_m31 ? 0x463C : 0x1450), Code(_m31 ? 0x463D : 0x1451) } };
+            if (_m31) f = f with { Vent = Cell(0x46D1) is >= 0 and var vent ? vent / 2.55 : double.NaN };
             if (!_m31)
             {
                 int state = Cell(v8 ? 0x1282 : 0x1283), one = Pair(v8 ? 0x1572 : 0x155E), two = v8 ? Pair(0x1574) : one, valve = Pair(0x84); bool? listens = state < 0 ? null : (state & 8) != 0;

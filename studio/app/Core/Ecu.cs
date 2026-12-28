@@ -27,6 +27,8 @@ public sealed record Frame(double T, double Rpm, double Tps, double AirGs, doubl
     public double NetUs { get; init; } = double.NaN;
     /// <summary>Road speed, km/h, as the ECU of the 405 counts it for its limiter.</summary>
     public double Speed { get; init; } = double.NaN;
+    /// <summary>M3.1: how far the ECU opens the valve of the tank vent, percent. While it is open vapour comes with the air, and the ECU does not learn.</summary>
+    public double Vent { get; init; } = double.NaN;
     /// <summary>The gear at the moment the road speed was read, 0 when it cannot be told.</summary>
     public int Gear { get; init; }
     /// <summary>The live corrections that were on at this moment: spark of all cylinders in degrees, earlier is plus, and fuel in percent.</summary>

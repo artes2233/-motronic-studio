@@ -36,7 +36,7 @@ async function trims(){
      const v=[...w.subarray(i+7,i+17)];assert(v[0]>=10&&v[0]<=34&&v[1]>=122&&v[1]<=160&&v[2]===128&&v[3]>=108&&v[3]<=148&&v.slice(4).every(x=>x<=8),v.join());n.live++;i+=18}else i++}
     assert(n.live>=5&&n.live<40&&n.ask>100,JSON.stringify(n));ok(`on the wire: ${n.ask} questions, ${n.live} corrections, every one within the limits`)})}
 async function maps(){
-  const kits=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/zerocal.json'))),chip=fs.readFileSync(path.join(FW,'7951/7951.bin')),img=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'zc-')),'r6.bin');for(const[a,,n]of kits.find(k=>k.block==='7951'&&k.baud===31250&&k.rev==='R6'&&k.patch.every(([a,o])=>chip.subarray(a,a+o.length/2).toString('hex')===o)).patch)Buffer.from(n,'hex').copy(chip,a);fs.writeFileSync(img,chip)
+  const kits=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/zerocal.json'))),chip=fs.readFileSync(path.join(FW,'7951/7951.bin')),img=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'zc-')),'r7.bin');for(const[a,,n]of kits.find(k=>k.block==='7951'&&k.baud===31250&&k.rev==='R7'&&k.patch.every(([a,o])=>chip.subarray(a,a+o.length/2).toString('hex')===o)).patch)Buffer.from(n,'hex').copy(chip,a);fs.writeFileSync(img,chip)
   const br=new Bridge('kline_bridge.py','31250',img);await page(br,31250,async({p,wait,until,no,shot,connect})=>{
     await br.run();await connect();await until(()=>state.car.differs===0,30000,'maps');const m=await p.evaluate(()=>{const x=maps.find(m=>m.id===57);return{addr:x.addr,now:hex(cal.slice(x.addr-calStart,x.addr-calStart+8))}}),next=Buffer.from(m.now,'hex').map(x=>x+4).toString('hex')
     assert.equal(await p.evaluate(()=>carArm.disabled),true);assert.match(await no('car/arm',{on:true}),/прогон только на чтение/)
