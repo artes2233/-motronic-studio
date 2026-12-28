@@ -56,7 +56,7 @@ public sealed class Session : IDisposable
             return new
             {
                 block = _fw.Block.Id, layout = _fw.Block.DirAt, start = _fw.Block.Start, revision = _fw.Revision, name = _projects.Cur?.Name ?? _fw.Name,
-                data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal())
+                data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal()), air40 = Ms40Air.View(_fw)
             };
     }
 
@@ -71,7 +71,6 @@ public sealed class Session : IDisposable
                 var l = _steps.Where(s => s.Run == (run ?? _run) && Math.Abs(s.T - at) < .3).ToArray();
                 return l.Length == 0 ? No("old") : l.MinBy(s => Math.Abs(s.T - at)).Json;
             }
-            if (_fw.Block.Siemens) return No("block");
             if (_ecu == null) return No("off");
             if (_why == null) return No("code");
             return _steps.Count > 0 && _steps[^1].Run == _run && _last is { } f && f.T - _steps[^1].T < 1 ? _steps[^1].Json : No("still");
@@ -213,11 +212,16 @@ public sealed class Session : IDisposable
     private void Pour(VirtualEcu e) => e.Command(_fuel == 0 ? "SET_KNOCK off" : FormattableString.Invariant($"SET_KNOCK {-_fuel:F1}"));
     /// <summary>How much longer than the opened file says the injectors take to open, 1 = as it says. And what the generator holds, 0 = 13.85 V.</summary>
     private double _opening = 1, _volt;
+    /// <summary>The table of the opening time of the injectors by voltage: 9 in the 32 KB programs, found by name in 413, the M3 and the V8. Siemens has its own and no bench for it.</summary>
+    private static (int Id, int Addr)? OpeningMap(Block b) => b.Siemens ? null : (b.Full ? 9 : b.Proto?.Tele == "413" ? 40 : b.Proto?.Tele == "404" ? 22 : -1) is var id && b.Maps.Any(x => x.Id == id) ? b.Maps.First(x => x.Id == id) : null;
     private void FitOpening(VirtualEcu e)
     {
-        if (!_fw.Block.Full) return; var m = _fw.Block.Maps.First(x => x.Id == 9); int at = m.Addr - _fw.Block.Start; var (was, now) = (_fw.OriginalCal(), _fw.Cal());
+        if (OpeningMap(_fw.Block) is not { } m) return; int at = m.Addr - _fw.Block.Start; var (was, now) = (_fw.OriginalCal(), _fw.Cal());
         var volts = Firmware.Axes(was, at, new[] { 5 })[0]; bool same = _opening == 1 && was.AsSpan(at, 5).SequenceEqual(now.AsSpan(at, 5));
-        e.Command("SET_OPENING" + (same ? "" : string.Concat(Enumerable.Range(0, 5).Select(i => FormattableString.Invariant($" {volts[i] * .0681:F3} {was[at + i] * .01 * _opening:F4}")))));
+        string Pairs(byte[] c, double k) => string.Concat(Enumerable.Range(0, 5).Select(i => FormattableString.Invariant($" {volts[i] * .0681:F3} {c[at + i] * .01 * k:F4}")));
+        e.Command("SET_OPENING" + (same ? "" : Pairs(was, _opening)));
+        // the 7951 shows in RAM what it allowed for; the frame programs do not, the bench is told their table
+        if (!_fw.Block.Full) e.Command("SET_OPENING_ECU" + (same ? "" : Pairs(now, 1)));
     }
     private void FitVolt(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_VOLT {(_volt > 0 ? _volt : Own?.Volt ?? 0):F2}"));
     private (double Litres, double Injectors) Motor() => Own is { } o ? (2.5, o.Injectors) : _litres > 0 ? (_litres, 1) : _fw.Engine();
@@ -405,7 +409,7 @@ public sealed class Session : IDisposable
             }
             else if (what == "opening")
             {
-                if (!_fw.Block.Full) throw new InvalidOperationException("Время открытия форсунок на стенде есть только у M3.1.");
+                if (OpeningMap(_fw.Block) == null) throw new InvalidOperationException("Время открытия форсунок на стенде есть у блоков Bosch, у MS40 нет.");
                 if (!(value is >= .5 and <= 2)) throw new InvalidOperationException("Допустимо от 50 до 200% от штатного.");
                 _opening = value; if (_ecu != null) FitOpening(_ecu);
             }
@@ -633,10 +637,26 @@ public sealed class Session : IDisposable
         }
     }
 
+    /// <summary>MS40 with another air meter: the addition in the program, its factors, or null to take it out. The program of the ECU changes, not its calibration, so the bench is stopped first.</summary>
+    public object Air40(double[]? factors)
+    {
+        lock (_gate)
+        {
+            if (!Ms40Air.Fits(_fw.Block)) throw new InvalidOperationException("Вставка для другого ДМРВ есть только у MS40.0 и MS40.1.");
+            var e = Ms40Air.Edits(_fw, factors); if (e.Length > 0) Apply(e, () => _fw.Commit(e)); return Cal();
+        }
+    }
+
     /// <summary>ECU first (compare, write, read back), then the project. A refused write changes nothing.</summary>
     private void Apply(Firmware.Edit[] edits, Action commit, string kind = "edit")
     {
         int done = 0;
+        // outside the calibration only the addition for another air meter of MS40 is written; the bench took the program when it started
+        if (edits.Any(e => e.Addr < _fw.Block.Start || e.Addr + e.After.Length > _fw.Block.End))
+        {
+            if (!edits.All(e => e.Addr >= _fw.Block.Start && e.Addr + e.After.Length <= _fw.Block.End || Ms40Air.Covers(_fw.Block, e.Addr, e.After.Length))) throw new InvalidOperationException("Адрес вне области калибровок.");
+            if (_ecu != null) throw new InvalidOperationException("Остановите стенд: вставка для другого ДМРВ меняет программу ЭБУ, стенд возьмёт её при следующем пуске.");
+        }
         if (LiveTrim.Lock(_fw.Block) is var locked && edits.Any(e => e.Addr <= locked && e.Addr + e.After.Length > locked)) Unlive(); // that byte differs in the ECU while the corrections are on
         if (_ecu != null)
             try { foreach (var e in edits) { _ecu.Write(e.Addr, e.Before, e.After); done++; } }
@@ -645,7 +665,7 @@ public sealed class Session : IDisposable
             try { foreach (var e in edits) Sober(c, e); foreach (var e in edits) { c.Write(e.Addr, e.Before, e.After); done++; } }
             catch { while (done-- > 0) try { c.Write(edits[done].Addr, edits[done].After, edits[done].Before); } catch (IOException) { } throw; }
         commit(); _projects.Touch(_fw, kind); _seq++;
-        if (_ecu != null && _fw.Block.Full && _fw.Block.Maps.First(m => m.Id == 9).Addr is var nine && edits.Any(e => e.Addr < nine + 5 && e.Addr + e.After.Length > nine)) FitOpening(_ecu);
+        if (_ecu != null && OpeningMap(_fw.Block) is { } om && om.Addr is var nine && edits.Any(e => e.Addr < nine + 5 && e.Addr + e.After.Length > nine)) FitOpening(_ecu);
         if (_fw.Block.Tunes && _projects.Tunes() is { Count: > 0 } l && TuneNotes.Follow(l, AutoTune.Key(_fw.Block, _fw.Cal()))) _projects.SaveTunes();
         if (_check != null && (_check.Undone || _tuneLog == null && _check.After != AutoTune.Key(_fw.Block, _fw.Cal()))) _check = null;
     }

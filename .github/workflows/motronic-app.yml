@@ -1,15 +1,30 @@
 name: Motronic Studio (app)
 on:
   push:
-    branches: [main, feat/studio-app, feat/ui-views, feat/view-workshop]
+    branches: [main, feat/studio-app, feat/ui-views, feat/view-workshop, feat/blocks-all]
     paths: ['studio/app/**', 'tools/worker12/**', 'tools/vm_frame/**', 'tools/calculation_trace/**', 'tools/calibration_audit/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-app.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  # The correction by the oxygen sensor over Zero Cal, from the owner's virtual 413 and V8 behind a pseudo-terminal: Linux only, no window.
+  car-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Lambda correction of 413, 404, 404 EWS and 484 read from the running program; MS40 tuned from a recording over its factory line
+        run: |
+          g++ -O2 -std=c++17 -static -o tools/worker12/worker tools/worker12/worker_12mhz_coupled_m50.cpp
+          dotnet build studio/app/Headless -c Release -p:WorkerPath=$PWD/tools/worker12/worker
+          mkdir -p $RUNNER_TEMP/vm && for v in vm413 vm404; do g++ -O2 -std=c++17 -w -o $RUNNER_TEMP/vm/$v tools/vm_frame/$v.cpp; done
+          node studio/app/tests/car_corr.cjs $RUNNER_TEMP/vm
+          node studio/app/tests/car_tune40.cjs $PWD/tools/worker12/worker ms40_0
   windows:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/checkout@v4
@@ -43,8 +58,11 @@ jobs:
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"; $env:BROWSER_CHANNEL = 'msedge'
           node studio/app/tests/diag_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/warm_frame.cjs; if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/open_frame.cjs; if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/air40.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/trim_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/why_frame.cjs; if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/why_ms40.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/m31.cjs stream; if ($LASTEXITCODE) { exit 1 }
           python tools/worker12/test_zero_cal.py $worker
           if ($LASTEXITCODE) { exit 1 }
@@ -149,7 +167,7 @@ jobs:
   windows7:
     needs: worker32
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/checkout@v4
