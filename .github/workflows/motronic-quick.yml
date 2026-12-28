@@ -1,4 +1,4 @@
-# The program for Windows 10 and 11 in a few minutes and without the tests, for a try. The tested build is motronic-app.yml.
+# The program for Windows 7, 10 and 11 in a few minutes and without the tests, for a try. The tested build is motronic-app.yml.
 name: 'Motronic Studio (quick, not tested)'
 on:
   push:
@@ -28,3 +28,35 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v4
         with: { name: MotronicStudio-quick-win-x64, path: out, if-no-files-found: error }
+  worker32:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q g++-mingw-w64-i686
+          i686-w64-mingw32-g++-posix -O2 -std=c++17 -static -msse2 -mfpmath=sse tools/worker12/worker_12mhz_coupled_m50.cpp -o worker32.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: worker32, path: worker32.exe, if-no-files-found: error }
+  quick7:
+    needs: worker32
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - uses: actions/download-artifact@v4
+        with: { name: worker32, path: w32 }
+      - name: The program for Windows 7, started once
+        run: |
+          $worker = (Resolve-Path w32/worker32.exe).Path
+          dotnet publish studio/app/Desktop -c Release -r win-x86 --self-contained true -p:Win7=true -p:WorkerPath=$worker -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out7
+          if ($LASTEXITCODE) { exit 1 }
+          $p = Start-Process out7/MotronicStudio.exe -ArgumentList "--smoke=$env:RUNNER_TEMP\smoke7" -PassThru
+          if (-not $p.WaitForExit(150000)) { $p.Kill($true); Write-Host 'timeout' }
+          if (Test-Path $env:RUNNER_TEMP/smoke7/error.txt) { Get-Content $env:RUNNER_TEMP/smoke7/error.txt }
+          if (-not (Test-Path $env:RUNNER_TEMP/smoke7/ok.txt)) { exit 1 }
+          Copy-Item studio/app/WINDOWS7_RU.txt out7
+      - uses: actions/upload-artifact@v4
+        with: { name: MotronicStudio-quick-win7-x86, path: out7, if-no-files-found: error }
