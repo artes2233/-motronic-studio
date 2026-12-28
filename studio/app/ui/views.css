@@ -42,7 +42,7 @@
 /* ---- По шагам: a row of steps under the header, the desks as a small row above, rounder and airier panels */
 #pathBar[hidden]{display:none}
 [data-view=path] body{grid-template-rows:auto auto auto minmax(0,1fr) auto auto}
-[data-view=path] header{grid-row:1}[data-view=path] #pathBar{grid-row:2}[data-view=path] #source{grid-row:3}[data-view=path] :is(#dock,#road){grid-row:4}[data-view=path] #replay{grid-row:5}[data-view=path] #gauges{grid-row:6}
+[data-view=path] header{grid-row:1}[data-view=path] #pathBar{grid-row:2;position:relative;z-index:6}[data-view=path] header{z-index:7}[data-view=path] #source{grid-row:3}[data-view=path] :is(#dock,#road){grid-row:4}[data-view=path] #replay{grid-row:5}[data-view=path] #gauges{grid-row:6}
 [data-view=path] #desks{display:none}
 #pathBar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) auto;align-items:stretch;gap:8px;padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--line)}
 #pathBar .pstep{display:flex;align-items:center;gap:10px;text-align:left;padding:7px 12px;border-radius:10px;background:var(--panel);min-width:0}
