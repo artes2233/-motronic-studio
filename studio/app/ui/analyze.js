@@ -43,7 +43,7 @@ function starts(d){
 const WANT=[[-20,11.5],[0,12.3],[20,13],[40,13.8],[60,14.4],[75,14.7]] // what a cold engine usually likes; the user changes it
 const want=t=>{const w=wants();if(t<=w[0][0])return w[0][1];for(let i=1;i<w.length;i++)if(t<=w[i][0])return w[i-1][1]+(w[i][1]-w[i-1][1])*(t-w[i-1][0])/(w[i][0]-w[i-1][0]);return w.at(-1)[1]}
 const wants=()=>{try{const w=JSON.parse(store.get('warmWant','null'));if(Array.isArray(w)&&w.length===WANT.length)return WANT.map(([t],i)=>[t,Math.max(10,Math.min(16,+w[i]||WANT[i][1]))])}catch{}return WANT}
-function steady(d,span=1.2){let a=0;return d.map((r,i)=>{while(d[a][0]<r[0]-span)a++;const q=d.slice(Math.min(a,Math.max(0,i-1)),i+1);if(r[0]-q[0][0]>span*1.6||i<1)return false;const s=k=>{let lo=1/0,hi=-1/0;for(const x of q){if(!is(x[k]))return 0;lo=Math.min(lo,x[k]);hi=Math.max(hi,x[k])}return hi-lo};return s(1)<Math.max(100,r[1]*.07)&&s(2)<.3&&s(5)<2.5&&!q.some(off)})}
+function steady(d,span=1.2){let a=0;return d.map((r,i)=>{while(d[a][0]<r[0]-span)a++;const q=d.slice(Math.min(a,Math.max(0,i-1)),i+1);if(r[0]-q[0][0]>span*1.6||i<1)return false;const s=k=>{let lo=1/0,hi=-1/0;for(const x of q){if(!is(x[k]))return 0;lo=Math.min(lo,x[k]);hi=Math.max(hi,x[k])}return hi-lo};return s(1)<Math.max(100,r[1]*.07)&&s(2)<(sie()?Math.max(8,r[2]*.05):.3)&&s(5)<2.5&&!q.some(off)})} // MS40 gives its load in mg of air a stroke, not in ms
 /** The usual warm-up: how much of the table acts at this point. Table 17 when driving, 20 or 21 at idle. */
 const share=r=>{if(sie())return look(17,r[1]/32,r[2]/(state.file.block.id==='ms40_1'?2.71285:5.4257))/128 // MS40: one multiplier by speed and load, at idle too
   const x=cold(r[6]);if(shut(r)){if(!byId(20))return 1;/* the V8 has no share at idle */const diff=(r[1]-look(91,x)*10)/10;return(diff<0?look(20,-diff):look(21,diff))/256}return look(17,r[1]/40,r[2]/.05)/256}
@@ -117,7 +117,7 @@ function solve(X,y){const n=X[0].length,A=Array.from({length:n},(_,i)=>[...Array
 const openMap=()=>byId(9)
 function openPlan(o){const m=openMap(),next=m.axes[0].raw.map((x,i)=>{const v=x*.0681,at=Math.max(o.volts[0]-.3,Math.min(o.volts[1]+.3,v));return Math.max(0,Math.min(255,Math.round(rd(cal,m,i)+o.slope*(o.usual-at)*100)))});return next.some((v,i)=>v!==rd(cal,m,i))?[{m,next}]:[]}
 
-window.analyse={share,heats,starts,warm,warmPlan,tips,idles,opening,openPlan,look,rate,openMap,curve:()=>{const m=byId(100);return m&&{title:m.title,direct:frame()||mafDirect(),kg:i=>rd(cal,m,i)/4}}} // curve: the air meter's table, for tests without a window
+window.analyse={share,heats,starts,warm,warmPlan,tips,idles,opening,openPlan,look,rate,openMap,airPlan,curve:()=>{const m=byId(100);return m&&{title:m.title,direct:frame()||mafDirect(),kg:i=>rd(cal,m,i)/4}}} // curve: the air meter's table, for tests without a window
 
 // ---- the page
 const KINDS=[['start','Пуск'],['warm','Прогрев'],['tip','Нажатие газа'],['idle','Холостой ход'],['open','Форсунки'],['meter','ДМРВ']];let kind=store.get('anKind','start'),key='',late=0;if(!KINDS.some(k=>k[0]===kind))kind='start'
@@ -192,8 +192,25 @@ function goals(){const w=wants();return[el('h3',{textContent:'Какую сме�
 
 // ---- air meters
 let more=[]
+/** The factors of the addition from a recording: where the ECU had to add fuel at a flow, the sensor read that much too little air there. Steady stretches of a warm engine. */
+function airPlan(d,k){const ok=steady(d),n=k.map(()=>0),s=k.map(()=>0)
+  d.forEach((r,i)=>{if(!ok[i]||!is(r[10])||!(r[10]>0)||!(r[6]>=75)||off(r)||floor(r))return;const loop=is(r[15]),a=air(r);if(!loop&&a===null)return;const need=loop?1+r[15]/100:a/14.7,w=Math.min(1,r[0]-d[i-1][0]),x=Math.min(16,r[10]/64),j=Math.min(15,Math.floor(x)),f=x-j
+    for(const[q,g]of[[j,1-f],[j+1,f]])if(g>0){n[q]+=w*g;s[q]+=w*g*need}})
+  return k.map((v,i)=>n[i]>=4?Math.max(.5,Math.min(2,Math.round(v*s[i]/n[i]*100)/100)):null)}
+/** MS40: the curve is in the other processor; another sensor is put right by a factor on the air word, by flow. */
+function air40Page(){
+  const out=[head('Другой ДМРВ на MS40'),p('Кривая датчика лежит в другом процессоре блока, 87C51GB, и в этот файл не попадает. Программа может дописать в программу ЭБУ поправку: воздух от датчика умножается на число из таблицы, 17 точек через 64 кг/ч, между ними по прямой. Нагрузка, впрыск и всё, что ЭБУ считает по воздуху, идут за ним.'),
+    p('Проверено на стенде MS40.0 и MS40.1: датчик, который показывает на 20 % меньше, с поправкой 1,25 даёт ту же нагрузку и тот же впрыск, что штатный. На машине не проверено: неизвестно, сверяет ли настоящий ЭБУ байты своей программы, поэтому сохраните исходный файл. Карты топлива сначала настройте со штатным датчиком.','muted')]
+  const go=k=>act(async()=>{takeCal(await api('air40',{k}));key='';tick();toast(k?'Поправка расхода записана. Стенд возьмёт её при следующем пуске. Отмена: Ctrl+Z.':'Вставка убрана.')})
+  if(!air40?.on){out.push(air40?.free===false?p('В этом файле место для вставки занято: файл уже кем-то изменён.','warnText'):el('div',{className:'tools'},el('button',{className:'primary',id:'anAir40',textContent:'Встроить поправку расхода',onclick:go(Array(17).fill(1))})));return out}
+  const k=air40.k,plan=airPlan(whole(),k),pct=v=>v===null?'—':n1((v-1)*100,0,true)+' %',boxes=k.map((v,i)=>{const b=el('input',{type:'number',step:'1',min:'-50',max:'100',value:String(Math.round((v-1)*100))});b.setAttribute('aria-label',`Поправка при ${i*64} кг/ч, %`);return b})
+  out.push(el('h3',{textContent:'Поправка по расходу'}),grid(['Расход, кг/ч',...k.map((_,i)=>String(i*64))],[['сейчас',...k.map(pct)],['по записи',...plan.map(pct)],['новая, %',...boxes]]),
+    p(plan.some(v=>v!==null)?'«По записи»: сколько топлива ЭБУ добавлял по лямбде на этом расходе, прогретый мотор, ровная езда. «+» значит: датчик показывает меньше, чем идёт.':'Чтобы программа предложила числа, нужна запись прогретого мотора на разных расходах со штатной лямбдой или широкополосным зондом.','muted'),
+    el('div',{className:'tools'},...plan.some(v=>v!==null)?[el('button',{textContent:'Взять из записи',onclick:()=>plan.forEach((v,i)=>{if(v!==null)boxes[i].value=String(Math.round((v-1)*100))})})]:[],
+      el('button',{className:'primary',id:'anAir40Put',textContent:'Записать в программу ЭБУ',onclick:()=>go(boxes.map(b=>Math.max(.5,Math.min(2,1+(+b.value||0)/100))))()}),el('button',{id:'anAir40Off',textContent:'Убрать вставку',onclick:go(null)})))
+  return out}
 function meters(){
-  const m=byId(100);if(!known()||!m)return[head('У MS40 кривой ДМРВ в прошивке нет'),p('Она лежит в другом процессоре блока, 87C51GB, и в файл главной программы не попадает. Сравнить кривые можно у блоков Bosch: 405, 403, 400, 413, M3 и V8.')]
+  const m=byId(100);if(sie())return air40Page();if(!known()||!m)return[head('Кривой ДМРВ у этого блока в прошивке нет')]
   // 413, the M3 and the V8 read the sensor straight, 0 to 5 V; the 32 KB programs only above 1.9 V unless the input was changed
   const wire=()=>frame()||mafDirect()
   // A curve of a program is known at 256 codes of the ADC; what voltage a code is depends on the input of that ECU. A sensor from the wizard is known in volts.

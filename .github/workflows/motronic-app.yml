@@ -24,7 +24,7 @@ jobs:
           node studio/app/tests/car_tune40.cjs $PWD/tools/worker12/worker ms40_0
   windows:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +59,7 @@ jobs:
           node studio/app/tests/diag_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/warm_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/open_frame.cjs; if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/air40.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/trim_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/why_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/m31.cjs stream; if ($LASTEXITCODE) { exit 1 }
@@ -165,7 +166,7 @@ jobs:
   windows7:
     needs: worker32
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/checkout@v4

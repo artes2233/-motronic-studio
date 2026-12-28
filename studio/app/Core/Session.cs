@@ -55,7 +55,7 @@ public sealed class Session : IDisposable
             return new
             {
                 block = _fw.Block.Id, layout = _fw.Block.DirAt, start = _fw.Block.Start, revision = _fw.Revision, name = _projects.Cur?.Name ?? _fw.Name,
-                data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal())
+                data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal()), air40 = Ms40Air.View(_fw)
             };
     }
 
@@ -505,10 +505,26 @@ public sealed class Session : IDisposable
     }
     private void Unlive() { _trim?.Off(); _trim = null; }
 
+    /// <summary>MS40 with another air meter: the addition in the program, its factors, or null to take it out. The program of the ECU changes, not its calibration, so the bench is stopped first.</summary>
+    public object Air40(double[]? factors)
+    {
+        lock (_gate)
+        {
+            if (!Ms40Air.Fits(_fw.Block)) throw new InvalidOperationException("Вставка для другого ДМРВ есть только у MS40.0 и MS40.1.");
+            var e = Ms40Air.Edits(_fw, factors); if (e.Length > 0) Apply(e, () => _fw.Commit(e)); return Cal();
+        }
+    }
+
     /// <summary>ECU first (compare, write, read back), then the project. A refused write changes nothing.</summary>
     private void Apply(Firmware.Edit[] edits, Action commit, string kind = "edit")
     {
         int done = 0;
+        // outside the calibration only the addition for another air meter of MS40 is written; the bench took the program when it started
+        if (edits.Any(e => e.Addr < _fw.Block.Start || e.Addr + e.After.Length > _fw.Block.End))
+        {
+            if (!edits.All(e => e.Addr >= _fw.Block.Start && e.Addr + e.After.Length <= _fw.Block.End || Ms40Air.Covers(_fw.Block, e.Addr, e.After.Length))) throw new InvalidOperationException("Адрес вне области калибровок.");
+            if (_ecu != null) throw new InvalidOperationException("Остановите стенд: вставка для другого ДМРВ меняет программу ЭБУ, стенд возьмёт её при следующем пуске.");
+        }
         if (LiveTrim.Lock(_fw.Block) is var locked && edits.Any(e => e.Addr <= locked && e.Addr + e.After.Length > locked)) Unlive(); // that byte differs in the ECU while the corrections are on
         if (_ecu != null)
             try { foreach (var e in edits) { _ecu.Write(e.Addr, e.Before, e.After); done++; } }
