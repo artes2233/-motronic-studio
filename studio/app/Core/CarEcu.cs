@@ -351,7 +351,9 @@ public sealed class CarEcu : IDisposable
         // the register D0 is zero with the engine stopped, the exact counter is not always
         double rpm = R(0xD0) <= 0 ? 0 : W(64) > 0 ? W(64) / 4.0 : R(0xD0) * 40; bool on = rpm > 0;
         // Behind the registers and the knock control of the 413 family (96 bytes) stand the correction by the oxygen sensor and the state of its loop, see FrameLink.
-        double corr = on && tele == "413" && W(96) >= 0 ? (W(96) - 0x8000) / 655.36 : double.NaN; bool? listens = on && tele == "413" && B(98) >= 0 ? (B(98) & 8) != 0 : null;
+        // The V8 has two banks there, then the state of the loop.
+        bool v8 = tele == "404"; double corr = !on ? double.NaN : tele == "413" && W(96) >= 0 ? (W(96) - 0x8000) / 655.36 : v8 && W(96) >= 0 && W(98) >= 0 ? ((W(96) + W(98)) / 2.0 - 0x8000) / 655.36 : double.NaN;
+        bool? listens = !on ? null : tele == "413" && B(98) >= 0 ? (B(98) & 8) != 0 : v8 && B(100) >= 0 ? (B(100) & 8) != 0 : null;
         return f with
         {
             Corr = corr, Listens = listens, Loop = listens == true ? corr : double.NaN,

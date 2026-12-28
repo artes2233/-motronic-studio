@@ -168,7 +168,9 @@ struct Owner {
                 int bank = (b[4] | b[5] << 8) - 0x8000; double lambda = (FRAME_V8 ? bank : bank + otherBank) / 65536.0; otherBank = bank;
                 corrected += lambda; ++correctedOf;
                 double k = e.startMode() ? (FRAME_V8 ? 5.0 : M50B25CoupledPlant::StartWordGain) : (1.0 + (b[1] - 0x80) / 256.0) * (1.0 + lambda);
-                if (!e.fuelCut() && !dead) e.deliveredCounts += static_cast<decltype(e.deliveredCounts)>(e.fuelWord * k + 0.5);
+                // Injectors that open slower or faster than the table of the ECU says: the word holds the ECU's allowance, the fuel is what flows after the real opening.
+                double word = e.fuelWord; if (!plant.opening.empty() && !plant.ecuOpening.empty() && !e.startMode()) word = max(0.0, word + (plant.ecu_open_ms() - plant.open_ms()) * 500.0);
+                if (!e.fuelCut() && !dead) e.deliveredCounts += static_cast<decltype(e.deliveredCounts)>(word * k + 0.5);
             }
         }
         if (c.cycles < slotBegin + Slot) return;

@@ -103,11 +103,15 @@ struct M50B25CoupledPlant {
     unsigned deadInjectors = 0; // bit per command index 0..5
     /// How long the fitted injectors take to open, ms by volts. Empty: exactly as long as the ECU allows for. The firmware is not told, its own table 9 may be right or wrong.
     vector<pair<double, double>> opening;
-    double open_ms() const {
-        for (size_t i = 1; i < opening.size(); ++i)
-            if (auto [v, ms] = opening[i - 1]; vbatt <= opening[i].first) return ms + (opening[i].second - ms) * clamp_d((vbatt - v) / (opening[i].first - v), 0.0, 1.0);
-        return opening.empty() ? 0.0 : opening.back().second;
+    /// The same table as the ECU of a frame program (413, the V8) holds it now: those programs do not show in RAM what they allowed for, the 7951 does (4649).
+    vector<pair<double, double>> ecuOpening;
+    static double by_volts(const vector<pair<double, double>>& o, double vb) {
+        for (size_t i = 1; i < o.size(); ++i)
+            if (auto [v, ms] = o[i - 1]; vb <= o[i].first) return ms + (o[i].second - ms) * clamp_d((vb - v) / (o[i].first - v), 0.0, 1.0);
+        return o.empty() ? 0.0 : o.back().second;
     }
+    double open_ms() const { return by_volts(opening, vbatt); }
+    double ecu_open_ms() const { return by_volts(ecuOpening, vbatt); }
     vector<double> mafCurve;   // stock sensor transfer (256 points), captured once from the ROM
 
     // The physical sensor does not change when the user edits the ECU's own MAF table.

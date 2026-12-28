@@ -8,6 +8,11 @@ template <class Size> static bool plant_command(const string& cmd, istringstream
     else if (cmd == "SET_VOLT") { s >> v; p.volt = v > 0 ? clamp_d(v, 9, 16) : 0; cout << "SET_OK volt=" << p.volt << "\n"; }
     else if (cmd == "START_ENGINE") { p.start_engine(); cout << "SET_OK engine=CRANKING\n"; }
     else if (cmd == "STOP_ENGINE") { p.stalled = true; p.crankSeconds = p.starterNm = p.pedalPct = p.brakeNm = 0; cout << "SET_OK engine=STOPPED\n"; }
+    else if (cmd == "SET_OPENING" || cmd == "SET_OPENING_ECU") { // pairs: volts, ms; the injectors of the engine, or what the ECU's table says of them (frame programs)
+        vector<pair<double, double>> o; double ms = 0;
+        while (s >> v >> ms) if (o.empty() || v > o.back().first) o.push_back({v, clamp_d(ms, 0, 5)});
+        (cmd == "SET_OPENING" ? p.opening : p.ecuOpening) = o; cout << "SET_OK " << (cmd == "SET_OPENING" ? "opening=" : "ecu_opening=") << o.size() << "\n";
+    }
     else if (cmd == "SET_HARDWARE") {
         double inj = 1, maf = 1, shape = 0, litres = 0; s >> inj >> maf >> shape >> litres;
         p.mafShape = clamp_d(shape, -0.3, 0.3); if (litres > 1) size(litres);

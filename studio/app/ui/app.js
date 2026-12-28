@@ -425,12 +425,12 @@ $('fuel').onchange=act(()=>bench('fuel',+$('fuel').value))
 $('lambda').onchange=act(()=>bench('lambda',$('lambda').checked?0:1))
 let sliding=0
 for(const[id,what]of[['injectors','injectors'],['opening','opening'],['maf','maf-scale'],['shape','maf-shape']]){$(id).oninput=()=>{sliding=Date.now();$(id+'Out').textContent=$(id).value+'%'};$(id).onchange=act(async()=>{await bench(what,+$(id).value/100);sliding=0})}
-$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);if(state.file.block.full)await bench('opening',1);await bench('volt',0);await bench('lambda',0);await bench('litres',0);if(block.proto.knock)await bench('fuel',0);apply(await api('bench/sensor',{name:'',curve:null}))})
+$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);if(state.file.block.family!=='ms40')await bench('opening',1);await bench('volt',0);await bench('lambda',0);await bench('litres',0);if(block.proto.knock)await bench('fuel',0);apply(await api('bench/sensor',{name:'',curve:null}))})
 function hardware(b){
   if(Date.now()-breaking>1000)for(const k in BREAK)$('brk-'+k).checked=b.broken.includes(k)
   const off=b.broken.includes('lambda');$('lambda').checked=!off
   if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['opening',b.opening],['maf',b.maf],['shape',b.shape]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
-  $('openBox').hidden=!state.file?.block.full;if(document.activeElement!==$('volt'))$('volt').value=String(b.volt)
+  $('openBox').hidden=state.file?.block.family==='ms40';if(document.activeElement!==$('volt'))$('volt').value=String(b.volt)
   $('fuelBox').hidden=!block.proto.knock;if(document.activeElement!==$('fuel'))$('fuel').value=String(b.fuel)
   if(document.activeElement!==$('litres'))$('litres').value=String(b.litres);const n=[block.proto.knock&&b.fuel>0&&(b.fuel>3?'плохой бензин':'бензин похуже'),b.litres&&`мотор ${String(b.litres).replace('.',',')} л`,b.sensor&&'ДМРВ: '+b.sensor.replace(/,.*/,''),b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.opening!==1&&`открытие ${Math.round(b.opening*100)}%`,b.volt>0&&`${String(b.volt).replace('.',',')} В`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
 }

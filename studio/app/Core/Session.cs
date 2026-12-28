@@ -197,11 +197,16 @@ public sealed class Session : IDisposable
     private void Pour(VirtualEcu e) => e.Command(_fuel == 0 ? "SET_KNOCK off" : FormattableString.Invariant($"SET_KNOCK {-_fuel:F1}"));
     /// <summary>How much longer than the opened file says the injectors take to open, 1 = as it says. And what the generator holds, 0 = 13.85 V.</summary>
     private double _opening = 1, _volt;
+    /// <summary>The table of the opening time of the injectors by voltage: 9 in the 32 KB programs, found by name in 413, the M3 and the V8. Siemens has its own and no bench for it.</summary>
+    private static (int Id, int Addr)? OpeningMap(Block b) => b.Siemens ? null : (b.Full ? 9 : b.Proto?.Tele == "413" ? 40 : b.Proto?.Tele == "404" ? 22 : -1) is var id && b.Maps.Any(x => x.Id == id) ? b.Maps.First(x => x.Id == id) : null;
     private void FitOpening(VirtualEcu e)
     {
-        if (!_fw.Block.Full) return; var m = _fw.Block.Maps.First(x => x.Id == 9); int at = m.Addr - _fw.Block.Start; var (was, now) = (_fw.OriginalCal(), _fw.Cal());
+        if (OpeningMap(_fw.Block) is not { } m) return; int at = m.Addr - _fw.Block.Start; var (was, now) = (_fw.OriginalCal(), _fw.Cal());
         var volts = Firmware.Axes(was, at, new[] { 5 })[0]; bool same = _opening == 1 && was.AsSpan(at, 5).SequenceEqual(now.AsSpan(at, 5));
-        e.Command("SET_OPENING" + (same ? "" : string.Concat(Enumerable.Range(0, 5).Select(i => FormattableString.Invariant($" {volts[i] * .0681:F3} {was[at + i] * .01 * _opening:F4}")))));
+        string Pairs(byte[] c, double k) => string.Concat(Enumerable.Range(0, 5).Select(i => FormattableString.Invariant($" {volts[i] * .0681:F3} {c[at + i] * .01 * k:F4}")));
+        e.Command("SET_OPENING" + (same ? "" : Pairs(was, _opening)));
+        // the 7951 shows in RAM what it allowed for; the frame programs do not, the bench is told their table
+        if (!_fw.Block.Full) e.Command("SET_OPENING_ECU" + (same ? "" : Pairs(now, 1)));
     }
     private void FitVolt(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_VOLT {_volt:F2}"));
     private (double Litres, double Injectors) Motor() => _litres > 0 ? (_litres, 1) : _fw.Engine();
@@ -318,7 +323,7 @@ public sealed class Session : IDisposable
             }
             else if (what == "opening")
             {
-                if (!_fw.Block.Full) throw new InvalidOperationException("Время открытия форсунок на стенде есть только у M3.1.");
+                if (OpeningMap(_fw.Block) == null) throw new InvalidOperationException("Время открытия форсунок на стенде есть у блоков Bosch, у MS40 нет.");
                 if (!(value is >= .5 and <= 2)) throw new InvalidOperationException("Допустимо от 50 до 200% от штатного.");
                 _opening = value; if (_ecu != null) FitOpening(_ecu);
             }
@@ -509,7 +514,7 @@ public sealed class Session : IDisposable
             try { foreach (var e in edits) { _ecu.Write(e.Addr, e.Before, e.After); done++; } }
             catch { while (done-- > 0) _ecu.Write(edits[done].Addr, edits[done].After, edits[done].Before); throw; }
         commit(); _projects.Touch(_fw, kind); _seq++;
-        if (_ecu != null && _fw.Block.Full && _fw.Block.Maps.First(m => m.Id == 9).Addr is var nine && edits.Any(e => e.Addr < nine + 5 && e.Addr + e.After.Length > nine)) FitOpening(_ecu);
+        if (_ecu != null && OpeningMap(_fw.Block) is { } om && om.Addr is var nine && edits.Any(e => e.Addr < nine + 5 && e.Addr + e.After.Length > nine)) FitOpening(_ecu);
         if (_fw.Block.Tunes && _projects.Tunes() is { Count: > 0 } l && TuneNotes.Follow(l, AutoTune.Key(_fw.Block, _fw.Cal()))) _projects.SaveTunes();
         if (_check != null && (_check.Undone || _tuneLog == null && _check.After != AutoTune.Key(_fw.Block, _fw.Cal()))) _check = null;
     }

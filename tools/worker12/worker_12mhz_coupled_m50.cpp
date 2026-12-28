@@ -873,11 +873,8 @@ int main(int argc, char** argv) {
             iss >> v;
             owner.plant.volt = v > 0.0 ? clamp_d(v, 9.0, 16.0) : 0.0;
             cout << "SET_OK volt=" << owner.plant.volt << "\n";
-        } else if (cmd == "SET_OPENING") { // pairs: volts, ms; nothing = the ECU's own idea is right
-            vector<pair<double, double>> o; double v = 0.0, ms = 0.0;
-            while (iss >> v >> ms) if (o.empty() || v > o.back().first) o.push_back({v, clamp_d(ms, 0.0, 5.0)});
-            owner.plant.opening = o;
-            cout << "SET_OK opening=" << o.size() << "\n";
+        } else if (cmd == "SET_OPENING" || cmd == "SET_OPENING_ECU") { // in commands.inc, the same for every bench
+            plant_command(cmd, iss, owner.plant, [](double) {});
         } else if (cmd == "SET_HARDWARE") {
             // SET_HARDWARE <injector flow ratio> <MAF reading ratio>
             double inj = 1.0, maf = 1.0;

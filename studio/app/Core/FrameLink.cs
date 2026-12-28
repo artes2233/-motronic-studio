@@ -59,8 +59,14 @@ public sealed class FrameLink : ILiveLink
         if (ms) { _ask = _ask.Append(Read(0x236, 1)).ToArray(); _len = _len.Append(1).ToArray(); _order = new[] { 0, 0, 1, 0, 0, 2, 0, 3 }; }
         // The 413 family: 155E the correction by the oxygen sensor as the output chip gets it, bit 3 of 1283 the loop is closed. Without them a recording says only half of the fuel. Known for these programs only.
         if (block.Proto.Tele == "413") { _ask = _ask.Append(Read(0x155E, 2)).Append(Read(0x1283, 1)).ToArray(); _len = _len.Append(2).Append(1).ToArray(); _order = new[] { 0, 1, 2, 0, 5, 7, 4, 0, 1, 2, 0, 6, 8, 3 }; }
+        // The V8: the correction of each bank as the output chip gets it, two words, and bit 3 of 1282 the loop is closed. 1572 and 1574 in the 404; the programs with EWS (404 EWS, 484) keep them at 16FC and 16FE,
+        // found on the owner's virtual ECU: what is written into the packets to the output chip stands there, and 1572 stays empty. The loop bit is the same in all three.
+        else if (block.Proto.Tele == "404") { _ask = _ask.Append(Read(V8Corr(block), 4)).Append(Read(0x1282, 1)).ToArray(); _len = _len.Append(4).Append(1).ToArray(); _order = new[] { 0, 1, 2, 0, 5, 7, 4, 0, 1, 2, 0, 6, 8, 3 }; }
         _data = _len.Select(n => new byte[n]).ToArray(); _at = _len.Select(_ => double.NegativeInfinity).ToArray();
     }
+
+    /// <summary>Where a V8 program keeps the correction by its two oxygen sensors.</summary>
+    internal static int V8Corr(Block b) => b.Id is "404ews" or "484" ? 0x16FC : 0x1572;
 
     private static byte[] Frame(byte[] p)
     {

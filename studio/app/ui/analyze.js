@@ -10,7 +10,7 @@ const n1=(v,d=1,sign)=>(v<0?'−':sign&&v>0?'+':'')+Math.abs(v).toFixed(d).repla
 const NAMED={6:'Прогрев катализатора: сколько секунд, смесь',15:/^Прогрев: добавка топлива(, набор 1)?$/,16:'Прогрев катализатора: топливо по температуре',17:/^Прогрев: доля по оборотам и нагрузке(, набор 1)?$/,18:'Прогрев катализатора: топливо, доля по оборотам',19:/^Прогрев: добавка топлива на холостом ходу(, механика или P\/N)?$/,
   20:'Прогрев на ХХ: доля, если обороты ниже цели',21:'Прогрев на ХХ: доля, если обороты выше цели',22:'После пуска: добавка топлива',25:'Топливо: холостой ход',27:/^Топливо: обычная езда(, VANOS выключен)?$/,28:'Пуск: доза топлива',29:'Пуск: спад дозы по циклам',31:'Горячий пуск: доза топлива',
   34:/^Резкое нажатие газа: (внеочередной впрыск|добавка по оборотам и нагрузке)$/,36:'Разгон: добавка топлива',37:'Разгон: поправка на температуру',38:'Разгон: скорость спада добавки',91:'Обороты ХХ',487:'ХХ держать углом: обороты ниже цели',488:'ХХ держать углом: обороты выше цели',489:'Разгон: добавка топлива от скорости изменения воздуха',
-  490:'После пуска: множитель впрыска по вспышкам',491:'После пуска: множитель впрыска по вспышкам, холодный',497:'Регулятор ХХ: накопление, обороты ниже цели',498:'Регулятор ХХ: накопление, обороты выше цели',499:'Регулятор ХХ: быстрый отклик'}
+  9:'Время открытия форсунок',100:'Характеристика ДМРВ',242:'ДМРВ: ошибка, если расход больше',243:'ДМРВ: ошибка, если расход меньше',490:'После пуска: множитель впрыска по вспышкам',491:'После пуска: множитель впрыска по вспышкам, холодный',497:'Регулятор ХХ: накопление, обороты ниже цели',498:'Регулятор ХХ: накопление, обороты выше цели',499:'Регулятор ХХ: быстрый отклик'}
 const byId=i=>{if(!frame()&&!sie())return maps.find(m=>m.id===i);const n=(sie()?NAMED40:NAMED)[i];return n&&maps.find(m=>typeof n==='string'?m.title===n:n.test(m.title))}
 /** The tables of the start and the warm-up are known. */
 const known=()=>bosch()||frame()
@@ -84,10 +84,13 @@ function idles(d){
 function opening(d){
   const v=d.map(r=>r[8]).filter(is),o={volts:v.length?[part(v,.02),part(v,.98)]:null};if(!o.volts)return{...o,why:'volt'}
   // By the correction of the ECU; when it does not listen to its sensor, by the wideband one.
-  const flow=d.filter(r=>is(r[10])&&r[10]>0).length>=d.length*.6,loop=d.filter(r=>is(r[15])).length>=d.length*.1;if(!loop&&d.filter(r=>air(r)!==null).length<d.length*.3)return{...o,why:'loop'}
+  // 413, the M3 and the V8: when the loop is closed (a correction other than exactly none), the correction stands apart from the injection word, the output chip multiplies them, so it is taken as a measured error of the mixture
+  const flow=d.filter(r=>is(r[10])&&r[10]>0).length>=d.length*.6,viaCorr=frame()&&d.filter(r=>is(r[18])).length>=d.length*.6&&d.some(r=>Math.abs(r[18])>.05),loop=!viaCorr&&d.filter(r=>is(r[15])).length>=d.length*.1;if(!loop&&!viaCorr&&d.filter(r=>air(r)!==null).length<d.length*.3)return{...o,why:'loop'}
+  // With a wideband sensor in the recording too, what is left of the error after the correction is added: the M3's loop swings by 10 % and lags, the sensor sees the rest
+  const both=viaCorr&&d.filter(r=>air(r)!==null).length>=d.length*.9,mix=r=>loop?r[15]:both&&air(r)!==null?((1+r[18]/100)*air(r)/14.7-1)*100:viaCorr?r[18]:(air(r)/14.7-1)*100
   const w=[];let a=0;while(a<d.length){let b=a;while(b<d.length&&d[b][0]<d[a][0]+4)b++;const q=d.slice(a,b),s=k=>{const x=q.map(r=>r[k]);return Math.max(...x)-Math.min(...x)};a=b
-    if(q.length<4||q.at(-1)[0]-q[0][0]<2.5||flow&&q.some(r=>!(r[10]>0))||q.some(r=>(loop?!is(r[15]):air(r)===null)||!is(r[8])||off(r)||floor(r)||!(r[6]>=70)||!(r[1]>400))||s(1)>Math.max(140,mean(q.map(r=>r[1]))*.07)||s(2)>.36||s(8)>.35||new Set(q.map(shut)).size>1)continue
-    const h=q.length>>1,tr=q.map(r=>loop?r[15]:(air(r)/14.7-1)*100);if(Math.abs(mean(tr.slice(0,h))-mean(tr.slice(h)))>1.6)continue
+    if(q.length<4||q.at(-1)[0]-q[0][0]<2.5||flow&&q.some(r=>!(r[10]>0))||q.some(r=>(loop?!is(r[15]):viaCorr?!is(r[18]):air(r)===null)||!is(r[8])||off(r)||floor(r)||!(r[6]>=70)||!(r[1]>400))||s(1)>Math.max(140,mean(q.map(r=>r[1]))*.07)||s(2)>.36||s(8)>.35||new Set(q.map(shut)).size>1)continue
+    const h=q.length>>1,tr=q.map(mix);if(Math.abs(mean(tr.slice(0,h))-mean(tr.slice(h)))>1.6)continue
     const rpm=mean(q.map(r=>r[1])),load=mean(q.map(r=>r[2])),B=load*look(shut(q[0])?25:27,rpm/40,load/.05)/128,own=q.map(r=>r[13]).filter(is);w.push({t:q[0][0],v:mean(q.map(r=>r[8])),inj:own.length===q.length?loop?mean(own):mean(own)*(1+mean(tr)/100):2.09*B*(1+mean(tr)/100),B:flow?mean(q.map(r=>r[10]/r[1])):B,k:[+shut(q[0]),Math.round(rpm/500),Math.round(load/.6)].join()})}
   const g=new Map;for(const x of w)g.set(x.k,[...g.get(x.k)||[],x]);const use=[...g.values()].filter(l=>l.length>=3&&Math.max(...l.map(x=>x.v))-Math.min(...l.map(x=>x.v))>=.5);o.count=use.flat().length;o.span=use.length?Math.max(...use.map(l=>Math.max(...l.map(x=>x.v))-Math.min(...l.map(x=>x.v)))):0
   if(o.volts[1]-o.volts[0]<.8||o.span<.8)return{...o,why:'range'};if(o.count<8)return{...o,why:'few'}
@@ -104,9 +107,11 @@ function solve(X,y){const n=X[0].length,A=Array.from({length:n},(_,i)=>[...Array
   for(let i=0;i<n;i++){let b=i;for(let k=i+1;k<n;k++)if(Math.abs(A[k][i])>Math.abs(A[b][i]))b=k;if(Math.abs(A[b][i])<1e-6)return null;[A[i],A[b]]=[A[b],A[i]];const d=A[i][i];A[i]=A[i].map(v=>v/d);for(let k=0;k<n;k++)if(k!==i){const g=A[k][i];A[k]=A[k].map((v,j)=>v-g*A[i][j])}}
   const c=A.map(r=>r[2*n]);return{c,inv:A.map((r,i)=>r[n+i]),rest:X.map((r,k)=>y[k]-r.reduce((s,v,i)=>s+v*c[i],0))}}
 /** Table 9 with the found slope: at the usual voltage it stays as it is, outside the measured voltages it goes on level. */
-function openPlan(o){const m=byId(9),next=m.axes[0].raw.map((x,i)=>{const v=x*.0681,at=Math.max(o.volts[0]-.3,Math.min(o.volts[1]+.3,v));return Math.max(0,Math.min(255,Math.round(rd(cal,m,i)+o.slope*(o.usual-at)*100)))});return next.some((v,i)=>v!==rd(cal,m,i))?[{m,next}]:[]}
+/** The table of the opening time: number 9 in the M3.1, found by its title in the other programs (40 in the 413 and the M3, 22 in the V8). The same axis and scale everywhere. */
+const openMap=()=>byId(9)
+function openPlan(o){const m=openMap(),next=m.axes[0].raw.map((x,i)=>{const v=x*.0681,at=Math.max(o.volts[0]-.3,Math.min(o.volts[1]+.3,v));return Math.max(0,Math.min(255,Math.round(rd(cal,m,i)+o.slope*(o.usual-at)*100)))});return next.some((v,i)=>v!==rd(cal,m,i))?[{m,next}]:[]}
 
-window.analyse={share,heats,starts,warm,warmPlan,tips,idles,opening,openPlan,look,rate}
+window.analyse={share,heats,starts,warm,warmPlan,tips,idles,opening,openPlan,look,rate,openMap,curve:()=>{const m=byId(100);return m&&{title:m.title,direct:frame()||mafDirect(),kg:i=>rd(cal,m,i)/4}}} // curve: the air meter's table, for tests without a window
 
 // ---- the page
 const KINDS=[['start','Пуск'],['warm','Прогрев'],['tip','Нажатие газа'],['idle','Холостой ход'],['open','Форсунки'],['meter','ДМРВ']];let kind=store.get('anKind','start'),key='',late=0;if(!KINDS.some(k=>k[0]===kind))kind='start'
@@ -167,7 +172,7 @@ const PAGE={
       out.push(...why.map(t=>p(t)),facts([['Обороты',s.rpm.toFixed(0)+' об/мин'],['Цель ЭБУ',s.aim&&s.aim.toFixed(0)+' об/мин'],['Разброс','± '+s.dev.toFixed(0)],['От и до',`${s.low.toFixed(0)}–${s.high.toFixed(0)}`],['Двигатель',s.ect.toFixed(0)+' °C'],['Смесь',s.afr&&`${n1(s.afr)} ± ${n1(s.afrDev)}`],['Угол',is(s.spark)?`${n1(s.spark)}° ± ${n1(s.sparkDev)}`:null],['Поправка по лямбде',is(s.trim)?n1(s.trim,1,true)+' %':null],['Напряжение',s.volt&&n1(s.volt)+' В']]),
         plot([{pts:s.q.filter(x=>x[0]<=s.t+40).map(x=>[x[0]-s.t,x[1]]),color:'--acc',name:'обороты'},...s.aim?[{pts:[[0,s.aim],[Math.min(40,s.T),s.aim]],color:'--soft',dash:[5,5],name:'цель'}]:[]],{x:'секунд',y:'об/мин'}),...level&&s.period?fix([[499,'попробуйте меньше'],[497,'попробуйте меньше'],[498,'попробуйте меньше'],[487,'меньше градусов: искра перестанет раскачивать'],[488,'то же вниз']]):s.aim&&Math.abs(s.rpm-s.aim)>70?fix([[91,'какие обороты держать']]):[])}
     if(worst.length>1)out.push(grid(['Когда','°C','Обороты','Разброс','Ритм, с'],worst.map(s=>[moment(s.t,`${n1(s.t,0)} с, ${s.T.toFixed(0)} с подряд`),s.ect.toFixed(0),s.rpm.toFixed(0),'± '+s.dev.toFixed(0),s.period?n1(s.period):'нет'])));out.push(p(RULE,'muted'));return out},
-  open(q){if(!bosch())return[head('Для этого блока пока не сделано'),p('Разбор времени открытия есть для 405, 403 и 400.')]
+  open(q){if(!known()||!openMap())return[head('У MS40 разбора форсунок нет'),p('Siemens берёт время открытия из своей таблицы по напряжению, а сколько он прибавил, по проводу не видно. Разбор есть для блоков Bosch: 405, 403, 400, 413, M3 и V8.')]
     const o=opening(q.d),how=p('Прогретый мотор на холостом или на ровных оборотах, штатная лямбда подключена и включена в прошивке, либо широкополосный зонд. По 20–30 секунд: без нагрузки, потом с фарами, печкой и обогревом стекла, и так три раза. Чем больше разница напряжений, тем точнее.'),v=o.volts?`${n1(o.volts[0])}–${n1(o.volts[1])} В`:''
     if(o.why)return[head({volt:'В записи нет напряжения',loop:'В записи нет ни поправки по лямбде, ни широкополосного зонда',range:`Напряжение почти не менялось: ${v}`,few:'Ровных участков мало'}[o.why]),p('Время открытия форсунок видно только по тому, как меняется смесь при разном напряжении. Нужна разница хотя бы 0,8 В на одном и том же режиме.'),how]
     const sure=Math.abs(o.slope)>2*o.err,big=sure&&Math.abs(o.slope)>=.008,plan=big?openPlan(o):[]
@@ -182,10 +187,12 @@ function goals(){const w=wants();return[el('h3',{textContent:'Какую сме�
 // ---- air meters
 let more=[]
 function meters(){
-  const m=byId(100);if(!bosch()||!m)return[head('Для этого блока пока не сделано'),p('Масштаб кривой ДМРВ проверен у 405, 403 и 400.')]
+  const m=byId(100);if(!known()||!m)return[head('У MS40 кривой ДМРВ в прошивке нет'),p('Она лежит в другом процессоре блока, 87C51GB, и в файл главной программы не попадает. Сравнить кривые можно у блоков Bosch: 405, 403, 400, 413, M3 и V8.')]
+  // 413, the M3 and the V8 read the sensor straight, 0 to 5 V; the 32 KB programs only above 1.9 V unless the input was changed
+  const wire=()=>frame()||mafDirect()
   // A curve of a program is known at 256 codes of the ADC; what voltage a code is depends on the input of that ECU. A sensor from the wizard is known in volts.
   const volts=direct=>i=>direct?(4*i+2)/1023*5:1.899+(4*i+2)*.003175,table=(v,direct)=>{const u=volts(direct);return{v,direct,pts:v.map((y,i)=>[u(i),y]),at:x=>x<u(0)-.02||x>u(255)+.02?null:v[Math.max(0,Math.min(255,Math.round(direct?(x*1023/5-2)/4:((x-1.899)/.003175-2)/4)))]}}
-  const from=(c,name,color)=>({name,color,...table(Array.from({length:256},(_,i)=>rd(c,m,i)/4),mafDirect())}),same=(a,b)=>a.v.every((x,i)=>x===b.v[i]),stock={...from(stockCal,'заводской','--soft'),...table(Array.from({length:256},(_,i)=>rd(stockCal,m,i)/4),false)},now=from(cal,'в проекте','--acc'),list=[stock];const file=from(orig,'в открытом файле','--warn');if(!same(file,stock))list.push(file);if(!list.some(c=>same(c,now)))list.push(now)
+  const from=(c,name,color)=>({name,color,...table(Array.from({length:256},(_,i)=>rd(c,m,i)/4),wire())}),same=(a,b)=>a.v.every((x,i)=>x===b.v[i]),stock={...from(stockCal,'заводской','--soft'),...table(Array.from({length:256},(_,i)=>rd(stockCal,m,i)/4),frame())},now=from(cal,'в проекте','--acc'),list=[stock];const file=from(orig,'в открытом файле','--warn');if(!same(file,stock))list.push(file);if(!list.some(c=>same(c,now)))list.push(now)
   const COLOR=['#2fa866','#b06be0','#d9822b','#2b9fb8'];for(const[i,x]of more.entries())list.push({...x,...x.flow?{at:x.flow,pts:Array.from({length:246},(_,k)=>[.1+k*.02,x.flow(.1+k*.02)]),limit:x.flow(5)}:table(x.v,x.direct),color:COLOR[i%4]});const V=[1,1.25,1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5,3.75,4,4.25,4.5,4.75],kg=x=>x===null?'—':x<10?n1(x):x.toFixed(0),top=c=>c.limit??c.v[255]
   const need=Math.max(...journalNow().map(r=>is(r[10])?r[10]:0),0),out=[head(list.length>1?'Датчики рядом':'В проекте заводская кривая'),plot(list.map(c=>({pts:c.pts,color:c.color,name:c.name})),{x:'вольты на датчике',y:'воздух, кг/ч',zero:true,h:260}),
     grid(['Датчик',...V.map(v=>n1(v,2).replace(/0$/,'')+' В')],list.flatMap((c,k)=>{const like=list.slice(0,k).find(x=>!!(x.flow||x.direct||x.limit)===!!(c.flow||c.direct||c.limit));return[[c.name,...V.map(v=>kg(c.at(v)))],...like?[[`к «${like.name}»`,...V.map(v=>{const a=like.at(v),b=c.at(v);return a>4&&b!==null?n1((b/a-1)*100,0,true)+' %':'—'})]]:[]]})),
