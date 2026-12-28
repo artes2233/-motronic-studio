@@ -34,8 +34,8 @@ public sealed class FastLink : ILiveLink
     /// <param name="Here">It belongs to the working point it was read at and is dropped when the engine leaves that point.</param>
     private sealed record Turn(int Addr, double Every, double Keep, bool Here = true);
     private static readonly Turn[]
-        // 44D8 the injection, 2 us; 46 the last reading of the air meter, already turned into air by its table; 44DE, 44EA, 4114 the correction by the oxygen sensor: quick, slow, learnt; 4640 the sensor itself; 465A the idle valve; 463F the throttle and 463C the two temperature sensors as the converter gave them; D0 air, D4 coolant and battery; the rest are the flags that choose the maps.
-        Turns31 = { new(0x44D8, 1.2, 6), new(0x46, 1.5, 6), new(0x8C, 1.5, .5), new(0xB7, 1.5, 10), new(0x44DE, 1.2, 7), new(0x44EA, 2.5, 20, false), new(0x4114, 8, 90, false), new(0x4640, 1.5, 7), new(0xC5, 2.5, 12), new(0xBB, 4, 25), new(0xBF, 4, 25), new(0x465A, 2.5, 12),
+        // 44D8 the injection, 2 us; 46 the last reading of the air meter, already turned into air by its table; 44DE, 44EA, 4114 the correction by the oxygen sensor: quick, slow, learnt; 4116, 4118 what it had learnt to add to every injection; 4640 the sensor itself; 465A the idle valve; 463F the throttle and 463C the two temperature sensors as the converter gave them; D0 air, D4 coolant and battery; the rest are the flags that choose the maps.
+        Turns31 = { new(0x44D8, 1.2, 6), new(0x46, 1.5, 6), new(0x8C, 1.5, .5), new(0xB7, 1.5, 10), new(0x44DE, 1.2, 7), new(0x44EA, 2.5, 20, false), new(0x4116, 8, 90, false), new(0x4118, 20, 150, false), new(0x4114, 8, 90, false), new(0x4640, 1.5, 7), new(0xC5, 2.5, 12), new(0xBB, 4, 25), new(0xBF, 4, 25), new(0x465A, 2.5, 12),
             new(0x9E, 5, 25), new(0xA7, 5, 25), new(0xAB, 5, 25), new(0x4006, 5, 25), new(0x448F, 5, 25), new(0x4498, 5, 25), new(0x449A, 5, 25), new(0x4642, 5, 25), new(0x463F, 6, 25), new(0x463C, 20, 120, false), new(0xD4, 10, 120, false), new(0xD0, 30, 120, false) },
         // E2 the camshaft: it stays while the engine moves. 155E the whole correction by the sensor as the output chip gets it, 1283.3 the loop is closed, 12A8 the sensor itself, 84 the pulse of the idle valve, 187C the converter's code of the air meter (187B in 609 and 177), 1454 of the throttle, 1450 of the two temperature sensors.
         Turns33 = { new(0xE2, 1, 10), new(0x1568, .8, 3), new(0x187C, 1.5, 3), new(0x8A, 1.5, .5), new(0x155E, 1, 5), new(0x1283, 1.5, 8), new(0x12A8, 1.2, 4), new(0xB7, 1.5, 8), new(0xC7, 1.5, 8), new(0x84, 2.5, 8), new(0x1454, 6, 15), new(0x1450, 20, 120, false), new(0xD7, 10, 120, false), new(0xD3, 30, 120, false) },
@@ -62,7 +62,7 @@ public sealed class FastLink : ILiveLink
     private bool _echo, _leaving, _known, _checked;
     private double _slowAt, _start, _at = double.NegativeInfinity; private long _count;
     /// <summary>Taking turns: when each pair was read last, which one is on the line and since when, what a change costs, and the last half second of the engine.</summary>
-    private readonly Turn[]? _turns; private readonly double[] _read = Array.Empty<double>(); private readonly int _home, _maf; private int _now; private double _since, _cost = .12, _flow;
+    private readonly Turn[]? _turns; private readonly double[] _read = Array.Empty<double>(); private readonly int _home, _maf; private int _now; private bool _ran; private double _since, _cost = .12, _flow;
     private readonly Dictionary<int, (double At, int Word, int Load, int Flags)> _when = new(); private readonly Queue<(double T, int Word, int Load, int Pedal)> _way = new();
     public int Baud => LineBaud;
     public string Mark => string.Join(" ", Ident.Take(2));
@@ -192,9 +192,15 @@ public sealed class FastLink : ILiveLink
     private void Follow()
     {
         double t = Now; int air = _m31 ? 0x8C : 0x8A, load = Load;
+        if (_word < 160) _ran = false;
+        else if (!_ran)
+        {
+            // The engine has just begun to turn. What was read while it stood, zeros mostly, says nothing any more; only the temperatures stay.
+            _ran = true; _flow = 0; for (int i = 0; i < _turns!.Length; i++) { _read[i] = t - 60; if (_turns[i].Addr is not (0xD4 or 0xD0 or 0xD7 or 0xD3 or 0x463C or 0x1450)) { _when.Remove(_turns[i].Addr); _when.Remove(_turns[i].Addr + 1); } }
+        }
         for (int i = 0; i < 8; i++) if (_cells[i] >= 0) _when[_cells[i]] = (t, _word, load, Mode);
         _way.Enqueue((t, _word, load, Pedal)); while (_way.Peek().T < t - .6) _way.Dequeue();
-        if (_cells.Contains(-1) || _word < 160 || load < 5) return;
+        if (_cells.Contains(-1) || _word < 160 || load < 5 || _m31 && (Mode & 4) != 0) return; // while it starts, the load is a number of the tables, not the air
         double stroke = (load + .5) * _word;
         if (_cells.Contains(air)) { double k = (_ram[air] | _ram[air + 1] << 8) / stroke; _flow = _flow == 0 ? k : _flow + (k - _flow) * .1; }
         else if (_flow > 0) { int a = (int)Math.Min(65535, _flow * stroke); (_ram[air], _ram[air + 1]) = ((byte)a, (byte)(a >> 8)); _when[air] = _when[air + 1] = (t, _word, load, Mode); }

@@ -61,6 +61,20 @@ struct M50B25CoupledPlant {
         for (int i = 1; i < 8; ++i) if (pct <= At[i]) return More[i - 1] + (More[i] - More[i - 1]) * (pct - At[i - 1]) / (At[i] - At[i - 1]);
         return 1.0;
     }
+    /// One engine out of a recording of the car (SET_ENGINE), in place of the illustrative numbers. Air is what its own meter showed.
+    struct Own {
+        bool on = false;
+        vector<pair<double, double>> valve;            // opening past the closed throttle, g/s, by the drive of the idle valve, %
+        vector<pair<double, double>> throttle;         // opening of the throttle alone: %, g/s
+        double leak = 0.0;                             // air that gets in behind the meter, as an opening too: the ECU does not know of it
+        double sensorFrom = -100.0;                    // the lambda sensor is dead below this coolant temperature
+    } own;
+    double follow = 0.0; // the speed is that of a recording, not of the model: SET_RPM. With the pedal up at idle speed the model turns by itself, or the idle control would have nothing to control
+    static double line(const vector<pair<double, double>>& v, double x) {
+        for (size_t i = 1; i < v.size(); ++i)
+            if (x <= v[i].first) return v[i - 1].second + (v[i].second - v[i - 1].second) * clamp_d((x - v[i - 1].first) / (v[i].first - v[i - 1].first), 0.0, 1.0);
+        return v.empty() ? 0.0 : v.back().second;
+    }
     double chargeGs = 0.0;     // air into the cylinders
     double idleGs = -1.0, idleNow = 0.0; // air past a closed throttle when the ECU's own idle valve curve is known (MS40); negative = by the bench line below
     Build build;
@@ -79,7 +93,8 @@ struct M50B25CoupledPlant {
     double pedalPct = 0.0;
     double brakeNm = 0.0;
     double starterNm = 0.0;
-    double airGs = 0.0;
+    unsigned flutter = 104729;
+    double airGs = 0.0, meterGs = 0.0; // all the air, and the part the meter sees
     double fuelGs = 0.0;
     double afr = 0.0;
     double lambdaAfr = 14.7;   // delayed exhaust mixture seen by the narrowband sensor
@@ -118,7 +133,7 @@ struct M50B25CoupledPlant {
 
     double maf_adc() const {
         // g/s -> firmware MAF counts: airPerCyl = airGs*20/rpm, load = airPerCyl/AirGPerLoadCount.
-        double want = airGs * mafScale * (1.0 + mafShape * (2.0 * sqrt(clamp_d(airGs / 140.0, 0.0, 1.0)) - 1.0)) * 20.0 / AirGPerLoadCount / LoadRpmPerMaf; // the same as 4 x kg/h, on every engine
+        double want = meterGs * mafScale * (1.0 + mafShape * (2.0 * sqrt(clamp_d(meterGs / 140.0, 0.0, 1.0)) - 1.0)) * 20.0 / AirGPerLoadCount / LoadRpmPerMaf; // the same as 4 x kg/h, on every engine
         if (mafCurve.empty() || want <= mafCurve.front()) return 0.0;
         for (int i = 1; i < 256; ++i)
             if (want <= mafCurve[i]) {
@@ -189,10 +204,10 @@ struct M50B25CoupledPlant {
         ecu = now;
         if (crankSeconds > 0.0) {
             crankSeconds = rpm > 480.0 ? 0.0 : crankSeconds - dt;
-            starterNm = crankSeconds > 0.0 ? max(0.0, build.starterNm * (1.0 - rpm / StarterFreeRpm)) : 0.0;
+            starterNm = crankSeconds > 0.0 ? max(0.0, build.starterNm * (own.on ? max(1.0, build.inertia / 0.22) : 1.0) * (1.0 - rpm / StarterFreeRpm)) : 0.0;
         }
         bool cranking = crankSeconds > 0.0;
-        tpsPct += (pedalPct - tpsPct) * min(1.0, dt * 14.0);
+        tpsPct += (pedalPct - tpsPct) * (follow > 0.0 ? 1.0 : min(1.0, dt * 14.0)); // a recording already has the throttle, not the pedal
         // Idle valve: driven only by the firmware. HSO2/HSO3 are complementary; the HSO2 share rises when
         // speed is below the target in RAM AB and when the engine is cold, so it is the opening winding.
         // The share->opening line and lag are bench parameters.
@@ -200,7 +215,7 @@ struct M50B25CoupledPlant {
         iacPct += (valve - iacPct) * min(1.0, dt * 8.0);
 
         if (rpm < 20.0 && starterNm < 1.0 && !cranking) {
-            rpm = airGs = chargeGs = fuelGs = afr = torqueNm = netNm = residualJ = 0.0;
+            rpm = airGs = meterGs = chargeGs = fuelGs = afr = torqueNm = netNm = residualJ = 0.0;
             ignDeg = NAN;
             vbatt = 12.15;
             return;
@@ -211,10 +226,18 @@ struct M50B25CoupledPlant {
         camAdvance += ((vanosOpen ? 1.0 : 0.0) - camAdvance) * min(1.0, dt * 8.0);
         double ve = filling(rpm);
         double capacity = build.airPerCylinder * displacement * ve * strokesPerS;
-        idleNow += (idleGs - idleNow) * min(1.0, dt * 8.0);
+        if (!own.on) idleNow += (idleGs - idleNow) * min(1.0, dt * 8.0);
         double opening = (idleGs >= 0.0 ? idleNow : build.breathing * (0.6 + 0.11 * iacPct)) + build.breathing * 420.0 * pow(tpsPct / 100.0, 1.7) * (build.plantThrottle ? small_throttle(tpsPct) : 1.0);
+        if (own.on) {
+            idleNow += (max(0.3, line(own.valve, now.idleOpenShare * 100.0)) - idleNow) * min(1.0, dt * 8.0);
+            opening = idleNow + line(own.throttle, tpsPct);
+        }
+        const double seenShare = own.on ? opening / (opening + own.leak + 1e-9) : 1.0; // of all the air, what went through the meter
+        if (own.on) opening += own.leak;
         double airflowTarget = capacity * opening / sqrt(capacity * capacity + opening * opening + 1e-9);
-        airGs += (airflowTarget - airGs) * min(1.0, dt * 10.0);
+        airGs += (airflowTarget - airGs) * min(1.0, dt * (own.on ? 20.0 : 10.0));
+        meterGs = airGs * seenShare;
+        if (own.on) { flutter = static_cast<unsigned>(flutter * 48271ull % 2147483647ull); meterGs *= 1.0 + (flutter % 2001 / 1000.0 - 1.0) * 0.015; } // the strokes of the cylinders: the load in the recording trembles by a cell or two at a steady speed
         chargeGs += (airGs - chargeGs) * (build.manifold > 0.0 ? min(1.0, dt * rpm * ve / 120.0 / build.manifold) : 1.0);
         double fill = capacity > 0 ? clamp_d(chargeGs / capacity, 0.0, 1.0) : 0.0;
         charge = fill;
@@ -255,7 +278,7 @@ struct M50B25CoupledPlant {
         double w = max(0.0, rpm * RadPerRpm);
         double burnedGs = w > 1.0 ? min(vapourGs, chargeGs / Stoich) : 0.0;
         double powerW = burnedGs * LhvJg * Eta * (1.0 - 0.30 * (1.0 - fill)) * sparkEff * mixEff * firing * (stalled ? 0.0 : 1.0);
-        double frictionNm = build.friction + build.frictionPerRpm * rpm + build.thickOil * cold + build.idleNm * clamp_d((1600.0 - rpm) / 700.0, 0.0, 1.0) * clamp_d(rpm / 400.0, 0.0, 1.0) * clamp_d(1.0 - cold / 40.0, 0.0, 1.0);
+        double frictionNm = build.friction + build.frictionPerRpm * rpm + build.thickOil * cold + build.idleNm * clamp_d((1600.0 - rpm) / 700.0, 0.0, 1.0) * clamp_d(rpm / 400.0, 0.0, 1.0) * (own.on ? clamp_d((runSeconds - 1.0) / 4.0, 0.0, 1.0) : clamp_d(1.0 - cold / 40.0, 0.0, 1.0)) /* most of it is poor burning, the starter does not feel it */;
         if (rpm < 1.0) frictionNm = min(frictionNm, starterNm); // static, cannot drive the shaft
         double pumpingNm = build.pumping * (1.0 - fill);
         // Water brake: cannot hold the shaft at idle, reaches the requested torque by 1500 rpm.
@@ -274,7 +297,7 @@ struct M50B25CoupledPlant {
         double theta = 0.5 * (w + w1) * dt;
         double shaftDeltaJ = 0.5 * build.inertia * (w1 * w1 - w * w);
         residualJ = accelNm * theta - shaftDeltaJ;
-        rpm = w1 / RadPerRpm;
+        rpm = follow > 0.0 && !(pedalPct < 0.3 && follow < 1000.0) ? follow : w1 / RadPerRpm;
 
         // Thermal & electrical state
         double heatRate = torqueNm > 0.0 ? 0.05 + 0.0030 * powerW / 1000.0 : 0.0;
@@ -289,7 +312,7 @@ struct M50B25CoupledPlant {
         dev.analog[2] = static_cast<u16>(noTps ? 0.0 : clamp_d(100.0 + tpsPct * 8.0, 60.0, 960.0));     // ch 2: TPS
         dev.analog[3] = static_cast<u16>(clamp_d(vbatt / 0.017025, 300.0, 950.0));        // ch 3: VBATT
         double nbV = 0.45 + 0.37 * tanh((14.7 - lambdaAfr) * 20.0);
-        dev.analog[6] = static_cast<u16>(noLambda ? 360.0 : clamp_d(nbV / 0.00125, 20.0, 980.0)); // unplugged: 0.45 V bias            // ch 6: Narrowband O2
+        dev.analog[6] = static_cast<u16>(noLambda || ectC < own.sensorFrom ? 360.0 : clamp_d(nbV / 0.00125, 20.0, 980.0)); // unplugged: 0.45 V bias            // ch 6: Narrowband O2
         int iatRaw = noIat ? 1023 : ntc_temp_to_raw10(iatC); // open circuit reads full scale
         int ectRaw = noEct ? 1023 : ntc_temp_to_raw10(ectC);
         dev.analog[7] = static_cast<u16>(iatRaw);                                         // ch 7: IAT NTC

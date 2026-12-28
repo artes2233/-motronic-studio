@@ -10,7 +10,7 @@ public sealed class ZeroCalLink : ILiveLink
     public const int Window = 0x5000;
     private readonly int _end; // exclusive; table pointers follow and must never be written
     /// <summary>What the map tracker needs; ui/activity.js uses the same list. The first block carries the working point and flags.</summary>
-    public static readonly (int Addr, int Len)[] Blocks = { (0xB6, 32), (0x9E, 17), (0x4006, 2), (0x448F, 13), (0x4640, 3), (0x465A, 2), (0x8C, 2), (0x44DE, 14), (0x4114, 2) };
+    public static readonly (int Addr, int Len)[] Blocks = { (0xB6, 32), (0x9E, 17), (0x4006, 2), (0x448F, 13), (0x4640, 3), (0x465A, 2), (0x8C, 2), (0x44DE, 14), (0x4114, 6) };
     public const int MarkAddr = 0xFF9D;
     private readonly string _mark;
     /// <summary>What the image calls itself, "ZCAL-R6" for example. Empty until online.</summary>

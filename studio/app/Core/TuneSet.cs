@@ -146,12 +146,25 @@ public sealed class TuneSet
         return Math.Max(0, us - 32 * (A(i) + (A(i + 1) - A(i)) * k));
     }
 
+    /// <summary>M3.1: the time the ECU learnt to add to every injection, counts of 2 us with a sign. NaN: not read. CCA3 makes it of two numbers: 4116 stands for air that came past the meter
+    /// and counts the less the faster the engine turns, 4118 is the same at any speed.</summary>
+    private static double Plus(Frame f)
+    {
+        double S(int a) { int l = f.Ram(a), h = f.Ram(a + 1); return l < 0 || h < 0 ? double.NaN : (short)(l | h << 8); }
+        return f.Rpm > 300 ? Math.Clamp(S(0x4116) * 1000 / f.Rpm + S(0x4118), -32767, 32767) * 1023 / 65536 : double.NaN;
+    }
+    /// <summary>The same in milliseconds, only for M3.1.</summary>
+    public static double PlusMs(Block b, Frame f) => b.Full ? Plus(f) / 500 : double.NaN;
     /// <summary>M3.1: the quick, the slow and the learnt correction stand in three cells, and the common multiplier is among them.</summary>
     private double Trim(Frame f, byte[] cal)
     {
         int W(int a) { int l = f.Ram(a), h = f.Ram(a + 1); return l < 0 || h < 0 ? -1 : l | h << 8; }
         int reg = W(0x44DE), slow = W(0x44EA), learnt = W(0x4114);
-        return reg < 0 || slow < 0 || learnt < 0 ? double.NaN : (reg + (slow - 32768) + (short)learnt) / 32768.0 / Mult(cal);
+        if (reg < 0 || slow < 0 || learnt < 0) return double.NaN; double k = (reg + (slow - 32768) + (short)learnt) / 32768.0 / Mult(cal);
+        // Besides the share the ECU keeps a time it adds to every injection (411A, E49F). On the first car it was +0.38 ms, a tenth of the injection at idle,
+        // and hid behind a correction of -12 %. What the map lacks is both together. A line that cannot read the cell gives the share alone.
+        double plus = Plus(f), all = f.FuelWord > 0 && !f.Cut ? f.FuelWord : f.LoadMs * 1000; if (double.IsFinite(plus) && all > 0) k *= Math.Clamp(all / Math.Max(1, all - plus), .5, 2);
+        return k is > .4 and < 1.6 ? k : double.NaN; // the ECU itself goes no further than a third; more is a cell not filled yet
     }
     /// <summary>The correction by the oxygen sensor in percent, only while the ECU really listens to it. NaN otherwise.</summary>
     public static double LoopPercent(Block b, Frame f, byte[] cal)

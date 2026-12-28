@@ -201,3 +201,4 @@ dialog{max-width:620px;background:var(--panel);color:var(--ink);border:1px solid
 .anFix{margin:0;padding:0;list-style:none;display:grid;gap:6px}.anFix li{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}.anWant input{width:58px}
 
 #dpBox{margin-top:12px}#dpBox>summary{cursor:pointer}#dpBox .srcRow{margin-top:10px}#dpSay{margin:10px 0 0;line-height:1.5}
+#logBench{padding:8px 12px;border-bottom:1px solid var(--line);max-height:34vh;overflow:auto}#logBench ul{margin:4px 0 8px;padding-left:18px}#logBench li{margin:2px 0}#logBench progress{width:180px}

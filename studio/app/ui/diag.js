@@ -155,11 +155,14 @@ const PANELS={
   }],
   breaks:['Сломать датчик (стенд)',box=>box.append(p('Отключите датчик, подождите полминуты и прочитайте ошибки. Реакцию и код выдаёт сама прошивка, программа их не рисует. У 413, M3 и V8 обрыв датчика воздуха ЭБУ замечает только после нескольких минут холостого хода.','muted'),$('breaks'))]
 }
+// 7951, B63E: after the ignition is off the program adds up three pieces of memory and leaves the name of the wrong one in the first value.
+const SUMS={0xEA:'Не сходится контрольная сумма карт: файл правили и сумму не пересчитали. На работу мотора не влияет. Сохраните файл этой программой, она пересчитает сумму, и запишите его в чип.',0x80:'Не сходится контрольная сумма программы в чипе: изменён код или чип читается с ошибками.',0x20:'Не сходится контрольная сумма ПЗУ процессора.'}
 function faultCard(b){
   const[c,s,u1,u2,n]=b,f=fault(c),env=f?.[1]||[1,2],old=s&0x80&&!(s&0x40),val=[u1,u2].map((v,i)=>ENV[env[i]]?.(v)).filter(Boolean)
   return el('div',{className:'fault'},el('b',{textContent:f?.[0]||'Неизвестная ошибка'}),...old||s&0x40?[el('span',{className:'badge '+(old?'old':'now'),textContent:old?'была раньше':'есть сейчас'})]:[],
     el('div',{textContent:[KIND[s&15],val.length?'в момент записи: '+val.map(x=>x.join(' ')).join(', '):''].filter(Boolean).join('; ')||'Без подробностей'}),
     el('div',{className:'muted',textContent:`Код ${c.toString(16).toUpperCase().padStart(2,'0')} (${c}), состояние ${s.toString(16).toUpperCase()}, счётчик ${n}`}),
+    ...c===200&&!frame()&&!sie()&&SUMS[u1]?[p(SUMS[u1])]:[],
     ...c===26&&state.source==='virtual'?[p('На виртуальном ЭБУ эта запись появляется при каждом включении.','muted')]:[])
 }
 async function coVersion(lambda){const was=cal[coByte()-calStart],now=lambda?was|CO_BIT:was&~CO_BIT;takeCal(await api('write',{addr:coByte(),expected:hex([was]),next:hex([now])}));diagState()}

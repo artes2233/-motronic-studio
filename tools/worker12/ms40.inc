@@ -102,7 +102,7 @@ struct Owner {
         unsigned tooth = static_cast<unsigned>(clamp_d(1e6 / rpm + 0.5, 1, 65535));
         put(0x128, tooth); put(0x12A, tooth); m[0x127] ^= 1;
         cylinder = (cylinder + 1) % 6; m[0x1A6] = static_cast<u8>(cylinder); m[0x1A7] ^= 1;
-        double kgh = plant.airGs * 3.6 * plant.mafScale * (1.0 + plant.mafShape * (2.0 * sqrt(clamp_d(plant.airGs / 140.0, 0.0, 1.0)) - 1.0));
+        double kgh = plant.meterGs * 3.6 * plant.mafScale * (1.0 + plant.mafShape * (2.0 * sqrt(clamp_d(plant.meterGs / 140.0, 0.0, 1.0)) - 1.0));
         unsigned flow = plant.noMaf ? 0 : static_cast<unsigned>(clamp_d(kgh * 4.0 + 0.5, 0, 65535));
         for (unsigned a : {0x1A8u, 0x1ABu}) { m[a] = 1; put(a + 1, flow); }
         for (unsigned i = 0; i < 6; ++i) m[0x13F + i] = static_cast<u8>(min(250, m[at.burn] ? m[at.burn] + 60 : 100)); // how long each spark burnt: in the middle of what the program expects. Zero = no spark, and MS40.1 then drops the lambda control

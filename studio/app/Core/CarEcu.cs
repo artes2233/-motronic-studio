@@ -325,7 +325,7 @@ public sealed class CarEcu : IDisposable
         {
             Rpm = rpm, EcuRpm = rpm, LoadMs = rpm > 0 ? V(0xD2, .05) : double.NaN, Tps = rpm > 0 ? V(0xCB, .5) : double.NaN, Ect = V(0xD4, .75, -48), Iat = V(0xD0, .75, -48), Vbat = f.Ram(0xD5) > 0 ? V(0xD5, .0681) : double.NaN, // the 7951 fills these only once the engine turns
             Ign = rpm > 0 ? V(0xAE, -.75, 78) : double.NaN, Start = rpm > 0 && (f.Ram(0xB6) & 4) != 0, Cut = rpm > 0 && f.Ram(0xC5) is var c && c >= 0 && (c & 2) != 0, IdleTarget = target < 0 ? 0 : target * 10,
-            IdleValve = rpm > 0 ? V(0x465B, .249, 25.9) : double.NaN, LambdaVolt = V(0x4640, .005), Speed = V(0x4642, 1.156), Listens = rpm > 0 && f.Ram(0xB7) is >= 0 and var b7 ? (b7 & 0x40) != 0 : null
+            IdleValve = rpm > 0 ? V(0x465B, Drive31, Rest31) : double.NaN, LambdaVolt = V(0x4640, .005), Speed = V(0x4642, 1.156), Listens = rpm > 0 && f.Ram(0xB7) is >= 0 and var b7 ? (b7 & 0x40) != 0 : null
         };
     }
 
@@ -336,6 +336,9 @@ public sealed class CarEcu : IDisposable
         return on ? f with { Rpm = p.Word / 4.0, EcuRpm = p.Word / 4, FuelWord = f.Cut ? 0 : p.Ti, AirGs = p.Air / 14.4, Adc = new[] { p.Meter << 2 } } : f with { Adc = new[] { p.Meter << 2 } };
     }
 
+    private const double Drive31 = .249, Rest31 = 25.9;
+    /// <summary>M3.1: the cell of the idle valve in percent of its drive. The bench writes the same into a recording, not how far its model valve is open.</summary>
+    public static double Valve31(int cell) => cell * Drive31 + Rest31;
     /// <summary>Which of the two sets of maps works: VANOS on. Bits 2 and 3 of E2 on the 413 family, C9.2 on MS40.1; the other engines have none. The same rule as in ui/app.js.</summary>
     internal static bool? Vanos(Block block, string track)
     {

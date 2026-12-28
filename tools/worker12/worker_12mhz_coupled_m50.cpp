@@ -84,7 +84,7 @@ struct MapReads {
     }
 };
 // RAM the tracker needs, the same blocks a Zero Cal R2 client reads over the K-line.
-static constexpr pair<unsigned, unsigned> TrackBlocks[] = {{0xB6, 32}, {0x9E, 17}, {0x4006, 2}, {0x448F, 13}, {0x4640, 3}, {0x465A, 2}, {0x8C, 2}, {0x44DE, 14}, {0x4114, 2}};
+static constexpr pair<unsigned, unsigned> TrackBlocks[] = {{0xB6, 32}, {0x9E, 17}, {0x4006, 2}, {0x448F, 13}, {0x4640, 3}, {0x465A, 2}, {0x8C, 2}, {0x44DE, 14}, {0x4114, 6}};
 
 #include "why.inc"
 
@@ -888,6 +888,30 @@ int main(int argc, char** argv) {
             owner.plant.injectorScale = clamp_d(inj, 0.5, 2.0);
             owner.plant.mafScale = clamp_d(maf, 0.5, 2.0);
             cout << "SET_OK injectors=" << owner.plant.injectorScale << " maf=" << owner.plant.mafScale << "\n";
+        } else if (cmd == "SET_RPM") { // the shaft turns as in a recording; 0 = by its own torque
+            double v = 0.0; iss >> v; owner.plant.follow = v > 0.0 ? clamp_d(v, 0.0, 7500.0) : 0.0;
+            cout << "SET_OK rpm=" << owner.plant.follow << "\n";
+        } else if (cmd == "SET_LEARNT") { // what the ECU of the car had learnt from its sensor: 4114, the share of every injection (/32768), 4116, air past the meter (its part falls with speed), 4118, a time of every injection. Signed.
+            int share = 0, leak = 0, each = 0; iss >> share >> leak >> each; auto put = [&](unsigned a, int v) { owner.c.mem[a] = v & 255; owner.c.mem[a + 1] = v >> 8 & 255; };
+            share = max(-6000, min(share, 6000)); put(0x4114, share); put(0x410E, share); put(0x4116, max(-32000, min(leak, 32000))); put(0x4118, max(-32000, min(each, 32000)));
+            cout << "SET_OK learnt=" << share << "," << leak << "," << each << "\n";
+        } else if (cmd == "SET_ENGINE") {
+            // An engine measured on the car: name=value ... , lists as x:y,x:y. "off" = the illustrative one again.
+            auto& e = owner.plant; string word; bool good = true;
+            auto list = [](const string& t) { vector<pair<double, double>> v; istringstream q(t); double x, y; char a, b; while (q >> x >> a >> y) { if (a != ':' || (!v.empty() && x <= v.back().first)) return vector<pair<double, double>>{}; v.push_back({x, y}); if (!(q >> b)) break; } return v; };
+            auto plain = [&] { e.own = {}; e.ownFilling.clear(); e.build = {}; e.build.plantThrottle = true; }; plain();
+            while (iss >> word && word != "off") {
+                auto at = word.find('='); string k = word.substr(0, at), t = at == string::npos ? "" : word.substr(at + 1); double v = atof(t.c_str());
+                e.own.on = true;
+                if (k == "leak") e.own.leak = clamp_d(v, 0.0, 6.0); else if (k == "sensor") e.own.sensorFrom = clamp_d(v, -100.0, 90.0);
+                else if (k == "friction") e.build.friction = clamp_d(v, 5.0, 60.0); else if (k == "friction_rpm") e.build.frictionPerRpm = clamp_d(v, 0.0, 0.02);
+                else if (k == "inertia") e.build.inertia = clamp_d(v, 0.05, 1.0); else if (k == "idle_nm") e.build.idleNm = clamp_d(v, -20.0, 60.0); else if (k == "thick_oil") e.build.thickOil = clamp_d(v, 0.0, 2.0);
+                else if (k == "valve") good &= (e.own.valve = list(t)).size() > 1; else if (k == "throttle") good &= (e.own.throttle = list(t)).size() > 1; else if (k == "filling") good &= (e.ownFilling = list(t)).size() > 1;
+                else good = false;
+            }
+            if (e.own.on && (e.own.valve.empty() || e.own.throttle.empty())) good = false;
+            if (!good) plain();
+            cout << (good ? "SET_OK engine=" : "ERR engine=") << e.own.on << "\n";
         } else if (cmd == "SET_MAF_CURVE") {
             // The sensor that is bolted on: 256 words, what air (firmware counts) gives every ADC step. The ECU table is not touched.
             string hex; iss >> hex;

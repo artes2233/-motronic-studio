@@ -37,7 +37,7 @@
       <label title="Обычно генератор держит 13,85 В. Ниже бывает на холостом с включёнными фарами и печкой">Напряжение<select id="volt"><option value="0">обычное</option><option value="12">12,0 В</option><option value="12.7">12,7 В</option><option value="13.3">13,3 В</option><option value="14.5">14,5 В</option></select></label>
       <label>ДМРВ показывает <output id="mafOut"></output><input id="maf" type="range" min="70" max="130" value="100"></label>
       <label>Форма кривой ДМРВ <output id="shapeOut"></output><input id="shape" type="range" min="-20" max="20" value="0"></label>
-      <label>Мотор<select id="litres"><option value="0">по прошивке</option><option value="2.5">2,5 литра</option><option value="2">2,0 литра</option></select></label>
+      <label>Мотор<select id="litres"><option value="0">по прошивке</option><option value="2.5">2,5 литра</option><option value="2">2,0 литра</option><option value="own" hidden>по записи с машины</option></select></label>
       <label id="fuelBox" title="На бензине похуже мотор модели начинает детонировать, и видно, как ЭБУ убирает угол">Бензин<select id="fuel"><option value="0">хороший</option><option value="3">похуже</option><option value="8">плохой</option></select></label>
       <label class="check"><input id="lambda" type="checkbox" checked> Лямбда-зонд подключён</label>
       <button id="hwStock">Вернуть заводское</button>
@@ -187,7 +187,8 @@
 
 <section id="log" class="page" hidden>
   <div class="tools"><button id="rec" class="primary">Начать запись</button><span class="sep"></span>
-    <label>Показать <select id="logA"></select></label><label>и поверх <select id="logB"></select></label><button id="logOpen">Открыть файл…</button><button id="logTune" title="Топливо, кривая ДМРВ или форсунки по показанной записи. Если выделен участок, то только по нему">Настроить по записи</button><input id="logFile" type="file" accept=".csv,.CSV" hidden><a id="csv" class="btn" download hidden>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
+    <label>Показать <select id="logA"></select></label><label>и поверх <select id="logB"></select></label><button id="logOpen">Открыть файл…</button><button id="logTune" title="Топливо, кривая ДМРВ или форсунки по показанной записи. Если выделен участок, то только по нему">Настроить по записи</button><button id="logEngine" hidden title="Воздух, холостой ход, наполнение, форсунки и маховик стенда берутся из этой записи с машины">Мотор по записи</button><button id="logRide" hidden title="Газ, обороты и температуры из записи, а угол, впрыск и нагрузку считает открытая прошивка. Если выделен участок, то только он, иначе пять минут, где больше всего езды">Проехать на стенде</button><input id="logFile" type="file" accept=".csv,.CSV" hidden><a id="csv" class="btn" download hidden>Скачать CSV</a><span id="logInfo" class="muted"></span></div>
+  <div id="logBench" hidden></div>
   <div class="tools"><div class="seg" role="group" aria-label="Вид журнала"><button data-lv="time">По времени</button><button data-lv="map">По карте</button></div><div id="logCh"></div>
     <div id="logMapBox" class="tools" hidden><label>Карта <select id="logMap"></select></label><label>Показать <select id="logWhat"><option value="3">смесь, AFR</option><option value="4">угол зажигания</option><option value="5">откат по детонации</option><option value="n">сколько замеров</option></select></label></div></div>
   <div id="logTime"><div class="draw"><canvas id="chart" role="img" aria-label="Графики журнала. Колесо приближает, протягивание с Shift выделяет участок"></canvas></div><aside id="logSide"></aside></div>

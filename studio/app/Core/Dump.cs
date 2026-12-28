@@ -80,8 +80,10 @@ public sealed class Dump
             var far = Of("ozu_proba"); static bool Same(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b) { int n = 0; for (int i = 0; i < a.Length; i++) if (a[i] == b[i]) n++; return n > a.Length * .85; }
             var busy = ram.Data.AsSpan(0x400, 0x200); int full = 0; foreach (byte x in busy) if (x is not (0 or 0xFF)) full++; bool told = far.Whole && full > 100, small = told && (Same(busy, ram.Data.AsSpan(0xC00, 0x200)) || Same(busy, far.Data)); // 4400 is where the 7951 keeps most of its working cells
             o.Add(!told ? "Размер ОЗУ по этому чтению не понять." : small ? "ОЗУ блока меньше 8 КБ: по адресу 5400 отвечают те же ячейки, что и по 4400. Zero Cal в такой блок ставить нельзя." : "ОЗУ блока: по адресу 5400 свои ячейки, места для Zero Cal хватает.");
-            int learnt = (short)(ram.Data[0x114] | ram.Data[0x115] << 8); o.Add($"Накопленная поправка лямбды: {(learnt / 327.68).ToString("0.0", c)} %.");
+            int learnt = (short)(ram.Data[0x114] | ram.Data[0x115] << 8); int past = (short)(ram.Data[0x116] | ram.Data[0x117] << 8), each = (short)(ram.Data[0x118] | ram.Data[0x119] << 8); string Ms(double rpm) => ((past * 1000 / rpm + each) * 1023 / 65536 / 500).ToString("+0.00;-0.00;0.00", c); // CCA3
+            o.Add($"ЭБУ запомнил по лямбде: {(learnt / 327.68).ToString("+0.0;-0.0;0.0", c)} % ко всему топливу и время к каждому впрыску, {Ms(700)} мс при 700 об/мин и {Ms(2500)} мс при 2500. Плюс у времени бывает, когда часть воздуха идёт мимо ДМРВ.");
             int faults = 0; while (faults < 24 && ram.Data[0x12 + faults * 6] != 0) faults++; o.Add(faults == 0 ? "Память ошибок пустая." : $"В памяти ошибок записей: {faults}, коды {string.Join(", ", Enumerable.Range(0, faults).Select(i => ram.Data[0x12 + i * 6].ToString("X2")))}. Что они значат, скажет «Прочитать ошибки».");
+            for (int i = 0; i < faults; i++) if (ram.Data[0x12 + i * 6] == 0xC8 && ram.Data[0x14 + i * 6] == 0xEA) { o.Add("Код C8 здесь: не сходится контрольная сумма карт. На работу мотора не влияет. Файл, сохранённый этой программой, её исправит."); break; }
         }
         return o.ToArray();
     }

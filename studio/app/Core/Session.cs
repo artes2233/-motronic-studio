@@ -7,7 +7,8 @@ namespace MotronicApp;
 /// <summary>The only owner of the ECU, the firmware image and the log. Every screen reads this one session.</summary>
 public sealed class Session : IDisposable
 {
-    public const int SlotMs = 40, SlotsPerFrame = 2, MaxLog = 45000, MaxFastLog = 120000; // one hour at 12.5 Hz, twenty minutes at 100
+    public const int SlotMs = 40, SlotsPerFrame = 2, MaxLog = 45000; // one hour at 12.5 Hz
+    private static readonly int MaxFastLog = int.TryParse(Environment.GetEnvironmentVariable("MOTRONIC_MAXLOG"), out var max) ? max : 120000; // half an hour from a car, then the next part begins; the tests take less
     private readonly object _gate = new();
     private readonly Firmware _fw = new();
     private readonly List<Frame> _log = new();
@@ -42,7 +43,7 @@ public sealed class Session : IDisposable
             return new
             {
                 seq = _seq, run = _run, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
-                bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, opening = _opening, volt = _volt, sensor = _sensorName, litres = _litres, fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
+                bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, opening = _opening, volt = _volt, sensor = _sensorName, litres = _litres, own = Own is { } own ? new { from = own.From, say = own.Say } : null, ride = _ride is { } rd ? new { running = rd.Running, done = Math.Round(rd.Done, 3), name = rd.Name, error = rd.Error, from = rd.From, say = rd.Say } : null, fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = _trim?.Values.Select(v => (int)v).ToArray(), trimZero = (LiveTrim.Fits(_fw) ? LiveTrim.Neutral(_fw.Block) : Array.Empty<byte>()).Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
                 file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.CarWays } }
@@ -112,7 +113,7 @@ public sealed class Session : IDisposable
             try
             {
                 ecu.Command(FormattableString.Invariant($"SET_COOLANT {Math.Clamp(coolant, -30, 110):F1}"));
-                Fit(ecu); FitSensor(ecu); FitOpening(ecu); if (_volt > 0) FitVolt(ecu);
+                FitOwn(ecu); Fit(ecu); FitSensor(ecu); FitOpening(ecu); if (_volt > 0 || Own != null) FitVolt(ecu);
                 foreach (var x in _broken) ecu.Command($"SET_FAULT {x} 1");
                 if (_fw.Block.Proto?.Knock != null) Pour(ecu);
                 _run = Guid.NewGuid().ToString("N")[..8]; _why = Why.For(_fw.Block) is { } steps && ecu.Explain() ? steps : null;
@@ -180,7 +181,8 @@ public sealed class Session : IDisposable
         int at = (_fw.Block.Id == "400" ? 0x6BF8 : 0x6BFC) - Firmware.CalStart, lo = -1, hi = -1; for (int i = 0; i < 256; i++) if ((cal[at + 2 * i] | cal[at + 2 * i + 1] << 8) == air) { if (lo < 0) lo = i; hi = i; }
         return lo < 0 ? -1 : (lo + hi) / 2 * 4;
     }
-    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; f = Held(Weigh(f)); if (f.AirNow >= 0 && f.Adc.Length > 0) f.Adc[0] = MafCode(f.AirNow, _car.Window ?? _fw.Cal()); _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= (_car.Fast || _car.Streams ? MaxFastLog : MaxLog)) StopLog(); } } }
+    private void Heard(Frame f) { lock (_gate) { if (_car == null) return; f = Held(Weigh(f)); if (f.AirNow >= 0 && f.Adc.Length > 0) f.Adc[0] = MafCode(f.AirNow, _car.Window ?? _fw.Cal()); _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= (_car.Fast || _car.Streams ? MaxFastLog : MaxLog)) { StopLog(); _log.Clear(); _marks.Clear(); _recording = true; } } // a long drive goes on in the next file: nobody at the wheel sees a recording end by itself
+        } }
     public object CarStop()
     {
         CarEcu? c; Wideband? w; lock (_gate) { c = _car; _car = null; w = _wide; _wide = null; _last = null; Idle(); _seq++; }
@@ -214,8 +216,77 @@ public sealed class Session : IDisposable
         var volts = Firmware.Axes(was, at, new[] { 5 })[0]; bool same = _opening == 1 && was.AsSpan(at, 5).SequenceEqual(now.AsSpan(at, 5));
         e.Command("SET_OPENING" + (same ? "" : string.Concat(Enumerable.Range(0, 5).Select(i => FormattableString.Invariant($" {volts[i] * .0681:F3} {was[at + i] * .01 * _opening:F4}")))));
     }
-    private void FitVolt(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_VOLT {_volt:F2}"));
-    private (double Litres, double Injectors) Motor() => _litres > 0 ? (_litres, 1) : _fw.Engine();
+    private void FitVolt(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_VOLT {(_volt > 0 ? _volt : Own?.Volt ?? 0):F2}"));
+    private (double Litres, double Injectors) Motor() => Own is { } o ? (2.5, o.Injectors) : _litres > 0 ? (_litres, 1) : _fw.Engine();
+    /// <summary>The engine of the car, made out of its recording. It belongs to the project.</summary>
+    private EngineFit? Own => _fw.Block.Full ? _projects.Engine() : null;
+    private void FitOwn(VirtualEcu e) { if (_fw.Block.Full && !e.Command("SET_ENGINE " + (Own?.Set ?? "off")).StartsWith("SET_OK", StringComparison.Ordinal)) throw new InvalidOperationException("Стенд не принял мотор из записи."); }
+    /// <param name="csv">Empty: back to the usual engine.</param>
+    public object Engine(string csv, string name)
+    {
+        lock (_gate)
+        {
+            NeedBench(); if (_ride is { Running: true }) throw new InvalidOperationException("Дождитесь конца поездки на стенде.");
+            if (!_fw.Block.Full) throw new InvalidOperationException("Мотор по записи умеют только 405, 403 и 400.");
+            _projects.Engine(_fw, csv == "" ? null : EngineFit.Of(name, csv, Meter(_fw.Cal())));
+            if (_ecu != null) { FitOwn(_ecu); Fit(_ecu); FitVolt(_ecu); } _tune?.Forget(); _seq++; return State();
+        }
+    }
+    private int[] Meter(byte[] cal) { int at = _fw.Block.Meter - _fw.Block.Start; return Enumerable.Range(0, 256).Select(i => cal[at + 2 * i] | cal[at + 2 * i + 1] << 8).ToArray(); }
+
+    /// <summary>A trip of the car once more, on the bench and with the maps that are open now: the throttle, the speed and the temperatures are those of the recording, all the rest the ECU decides itself.</summary>
+    private sealed class Trip { public bool Running = true, Stop; public double Done; public string Name = "", Error = "", From = ""; public string[] Say = Array.Empty<string>(); }
+    private Trip? _ride;
+    public object RideStop() { lock (_gate) { if (_ride != null) _ride.Stop = true; return State(); } }
+    public object Ride(string csv, string name, double from, double to)
+    {
+        lock (_gate)
+        {
+            NeedBench(); if (_ride is { Running: true }) throw new InvalidOperationException("Поездка на стенде уже идёт.");
+            if (Own == null) throw new InvalidOperationException("Сначала сделайте мотор стенда по записи.");
+            var d = EngineFit.Columns(csv, out _); double[] C(string n) => d.TryGetValue(n, out var v) ? v : throw new InvalidOperationException("В записи нет нужных колонок.");
+            foreach (var n in new[] { "RPM", "TPS_pct", "Coolant_C", "Load_ms", "Spark_deg", "FuelWord", "FuelCut", "Air_temp_C", "Air_kgh" }) Fill(C(n));
+            double[] t = C("Time_s"), p = C("TPS_pct"); double t0 = t[0], a = t0 + Math.Max(0, from), b = Math.Min(t[^1], t0 + to);
+            if (b - a > 300 && from <= 0 && to >= t[^1] - t0) // the whole recording was asked for: the five minutes with most driving in them
+            {
+                int best = -1, j = 0, sum = 0; for (int i = 0; i < t.Length; i++) { if (p[i] > 3) sum++; while (t[i] - t[j] > 300) { if (p[j] > 3) sum--; j++; } if (sum > best) { best = sum; b = t[i]; } }
+                a = Math.Max(t0, b - 300); b = Math.Min(t[^1], a + 300);
+            }
+            if (b - a < 5) throw new InvalidOperationException("Участок слишком короткий."); int at = Math.Max(0, Array.FindIndex(t, x => x >= a));
+            var ecu = new VirtualEcu(_fw.ExportFactory(), _fw.Block); var ride = _ride = new Trip { From = name };
+            try
+            {
+                ecu.Command(FormattableString.Invariant($"SET_COOLANT {C("Coolant_C")[at]:F1}")); ecu.Command(FormattableString.Invariant($"SET_AIR {C("Air_temp_C")[at]:F1}"));
+                FitOwn(ecu); Fit(ecu); FitSensor(ecu); FitOpening(ecu); FitVolt(ecu); ecu.Command("START_ENGINE");
+            }
+            catch { ecu.Dispose(); _ride = null; throw; }
+            string head = $"source=VIRTUAL_12MHZ_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())} ride=1\n"; var block = _fw.Block; var cal = _fw.Cal(); string? project = _projects.Cur?.Id;
+            new Thread(() => Go(ecu, ride, d, at, a, b, head, block, cal, project)) { IsBackground = true, Name = "Ride" }.Start(); _seq++; return State();
+        }
+    }
+    private static void Fill(double[] v) { double x = v.FirstOrDefault(double.IsFinite); for (int i = 0; i < v.Length; i++) if (double.IsFinite(v[i])) x = v[i]; else v[i] = x; }
+    private void Go(VirtualEcu ecu, Trip ride, Dictionary<string, double[]> d, int at, double a, double b, string head, Block block, byte[] cal, string? project)
+    {
+        var o = new List<Frame>(); var pairs = new List<(int Row, Frame F)>();
+        try
+        {
+            double[] t = d["Time_s"], rpm = d["RPM"], tps = d["TPS_pct"], ect = d["Coolant_C"], iat = d["Air_temp_C"]; double was = -1; ecu.Run(200); int n = (int)((b - a) / .04);
+            for (int k = 0, i = at; k < n && !ride.Stop; k++)
+            {
+                double now = a + k * .04; while (i + 1 < t.Length && t[i + 1] <= now) i++;
+                if (tps[i] != was) ecu.Command(FormattableString.Invariant($"SET_PEDAL {was = tps[i]:F1}")); ecu.Command(FormattableString.Invariant($"SET_RPM {rpm[i]:F0}"));
+                if (k % 25 == 0) { ecu.Command(FormattableString.Invariant($"SET_COOLANT {ect[i]:F1}")); ecu.Command(FormattableString.Invariant($"SET_AIR {iat[i]:F1}")); }
+                var f = ecu.Run(1) with { T = now }; o.Add(f); pairs.Add((i, f)); if (k % 25 == 0) { ride.Done = (double)k / n; _seq++; }
+            }
+            lock (_gate)
+            {
+                if (o.Count > 100 && _projects.Cur?.Id == project) { _projects.SaveLog(_fw, Text(o, new List<double>(), head, block, cal, false)); ride.Name = _projects.Logs().FirstOrDefault() ?? ""; }
+                ride.Say = EngineFit.Compare(pairs, d);
+            }
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException) { ride.Error = e.Message; }
+        finally { ecu.Dispose(); ride.Done = 1; ride.Running = false; _seq++; }
+    }
     /// <summary>The MAF that is bolted on. Default: the one the opened file is made for, so an edited table shows its effect at once.</summary>
     private int[]? _sensor; private string _sensorName = "";
     private void FitSensor(VirtualEcu e)
@@ -595,13 +666,19 @@ public sealed class Session : IDisposable
     {
         lock (_gate)
         {
-            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}{(_logCar ? "" : " run=" + _run)}\n"); b.Append("Time_s,RPM," + (_fw.Block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS,Fuel_corr_pct,Fuel_net_us,ECU_mode,Air_temp_C,Idle_valve_pct,Speed_kmh,Loop_closed\n"); int mark = 0; var cal = _fw.Cal();
-            foreach (var f in _log)
+            return Text(_log, _marks, $"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}{(_logCar ? "" : " run=" + _run)}\n", _fw.Block, _fw.Cal(), _logCar);
+        }
+    }
+    private string Text(List<Frame> log, List<double> marks, string head, Block block, byte[] cal, bool fromCar)
+    {
+        {
+            var b = new StringBuilder(head); b.Append("Time_s,RPM," + (block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS,Fuel_corr_pct,Fuel_net_us,ECU_mode,Air_temp_C,Idle_valve_pct,Speed_kmh,Loop_closed,Learnt_add_ms\n"); int mark = 0;
+            foreach (var f in log)
             {
-                int k = 0; while (mark < _marks.Count && _marks[mark] <= f.T) { mark++; k = mark; }
-                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord > 0 || !_logCar ? f.FuelWord : double.NaN, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(TuneSet.LoopPercent(_fw.Block, f, cal), 1), k > 0 ? k : double.NaN, TuneSet.Flags(_fw.Block, f) is >= 0 and var fl ? fl : double.NaN,
-                    f.Knock?.Max() ?? double.NaN, f.Knock is { } kn && kn.Max() > 0 && !(_logCar && _logStock) ? int.Parse(_fw.Block.Proto!.Knock!.Names[Array.IndexOf(kn, kn.Max())], CultureInfo.InvariantCulture) : double.NaN, f.Vanos ?? double.NaN, Math.Round(f.Corr, 2), f.NetUs, TuneSet.Mode(_fw.Block, f, cal) is >= 0 and var md ? md : double.NaN,
-                    Math.Round(f.Iat, 1), Math.Round(f.IdleValve, 1), Math.Round(f.Speed, 1), f.Listens is { } li ? li ? 1 : 0 : double.NaN }
+                int k = 0; while (mark < marks.Count && marks[mark] <= f.T) { mark++; k = mark; }
+                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord > 0 || !fromCar ? f.FuelWord : double.NaN, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(TuneSet.LoopPercent(block, f, cal), 1), k > 0 ? k : double.NaN, TuneSet.Flags(block, f) is >= 0 and var fl ? fl : double.NaN,
+                    f.Knock?.Max() ?? double.NaN, f.Knock is { } kn && kn.Max() > 0 && !(fromCar && _logStock) ? int.Parse(block.Proto!.Knock!.Names[Array.IndexOf(kn, kn.Max())], CultureInfo.InvariantCulture) : double.NaN, f.Vanos ?? double.NaN, Math.Round(f.Corr, 2), f.NetUs, TuneSet.Mode(block, f, cal) is >= 0 and var md ? md : double.NaN,
+                    Math.Round(f.Iat, 1), Math.Round(!fromCar && block.Full && f.Ram(0x465B) is >= 0 and var drive ? CarEcu.Valve31(drive) : f.IdleValve, 1), Math.Round(f.Speed, 1), f.Listens is { } li ? li ? 1 : 0 : double.NaN, Math.Round(TuneSet.PlusMs(block, f), 3) }
                     .Select(x => double.IsFinite(x) ? x.ToString("0.###", CultureInfo.InvariantCulture) : ""))).Append('\n');
             }
             return b.ToString();
