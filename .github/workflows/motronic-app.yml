@@ -92,7 +92,7 @@ jobs:
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
-          foreach ($t in 'tune_frame', 'notes', 'analyze', 'tune', 'logtune') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($t in 'tune_frame', 'notes', 'analyze', 'tune', 'logtune', 'own_engine') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
 
   # Pictures of every view of the window, kept on the branch <branch>-shots so that they can be looked at without downloading an artifact.
   view-shots:

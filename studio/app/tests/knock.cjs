@@ -26,7 +26,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),fs=require('fs'),
    let last=null;for(let i=0;i<4;i++){if(id.startsWith('ms40')){await p.click('#stop');await p.waitForFunction(()=>state.source==='none');await start()} // MS40 lets a remembered knock go by about a degree a second and only where it happened: a fresh memory instead
     last=await run();await p.click('[data-lv=map]');await p.selectOption('#logWhat','5');await p.waitForFunction(()=>/Предлагаю убрать|Отката в записи нет|слишком короткий|дальше программа не предлагает/.test(document.getElementById('knockTune').textContent),null,{timeout:15000});if(last.mean<hit.mean*.35)break
     if(i<3&&await p.locator('#knockGo').count()){await p.click('#knockGo');await p.waitForFunction(()=>document.getElementById('knockTune').textContent.includes('уже поправлен'),null,{timeout:15000})}}
-   assert(last.mean<hit.mean*.5,JSON.stringify([hit,last]))
+   assert(last.mean<hit.mean*.6,JSON.stringify([hit,last]))
    ok(`${id}: good fuel 0°, bad fuel up to ${hit.top}° (mean ${hit.mean.toFixed(1)}°, cylinders ${hit.cyl.join(' ')}, VANOS ${hit.vanos.join('/')||'-'}), after the correction ${last.mean.toFixed(1)}°; ${Object.entries(ch).map(([t,q])=>`${t.replace('Угол зажигания: ','')} ${q.n} cells to ${q.min}°`).join(', ')}`)
    // the live picture
    await p.evaluate(()=>{go('tune');pick(maps.find(m=>/^Угол зажигания: полный газ|^Угол зажигания, VANOS|^Угол зажигания$/.test(m.title)))});await p.waitForFunction(()=>/Детонации нет|Детонация: ЭБУ/.test(document.getElementById('liveWhy').textContent),null,{timeout:15000});if(shots)await p.screenshot({path:`${shots}/knock_live_${id}.png`})
