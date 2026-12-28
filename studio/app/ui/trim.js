@@ -4,16 +4,25 @@
 let ZERO=[30,128,128,128,0,0,0,0,0,0] // what is nothing for this block, the program says it
 const byte=x=>x&255,sg=x=>x>127?x-256:x
 // id, name, unit, how many steps each way, one step, digits, to and from the number of the ECU
-const ROWS=[['spark','Зажигание, все цилиндры','°',20,.75,2,'раньше','позже'],['fuel','Топливо','%',32,.78125,1,'больше','меньше'],['end','Конец впрыска','',40,1,0,'',''],['idle','Обороты холостого хода','об/мин',30,10,0,'выше','ниже'],...[1,2,3,4,5,6,7,8].map(n=>['c'+n,String(n),'°',16,.75,2,'раньше','позже'])]
+const BOSCH=[['spark','Зажигание, все цилиндры','°',20,.75,2,'раньше','позже'],['fuel','Топливо','%',32,.78125,1,'больше','меньше'],['end','Конец впрыска','',40,1,0,'',''],['idle','Обороты холостого хода','об/мин',30,10,0,'выше','ниже'],...[1,2,3,4,5,6,7,8].map(n=>['c'+n,String(n),'°',16,.75,2,'раньше','позже'])]
+// MS40: the 17 adjustments of the file in RAM. Cylinders in the order of the file, which is the firing order; spark .375° a step, fuel 1/256 a step of a factor 128 = one.
+const CYL=[1,5,3,6,2,4],SIE=[['spark','Зажигание, все цилиндры','°',16,.375,2,'раньше','позже'],['fuel','Топливо, все цилиндры','%',32,100/256,1,'больше','меньше'],['idle','Воздух холостого хода','кг/ч',16,.2754,1,'больше','меньше'],
+  ...CYL.map(n=>['c'+n,'Угол, цилиндр '+n,'°',16,.375,2,'раньше','позже']),...CYL.map(n=>['f'+n,'Топливо, цилиндр '+n,'%',32,100/256,1,'больше','меньше']),['inj','Момент впрыска','° коленвала',10,6,0,'',''],['dwell','Накопление катушки','',20,1,0,'больше','меньше']]
+let S40=false,ROWS=BOSCH
 let want=ROWS.map(()=>0),sent='',busy=false,quiet=false,wasOn=false
-const raw=()=>ZERO.map((z,i)=>i<4?z+want[i]:byte(-want[i])),off=()=>want.every(x=>!x),txt=(r,k)=>{const v=k*r[4];return(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(v?r[5]:0).replace('.',',')+(r[2]?' '+r[2]:'').replace(' °','°')}
+const cs=x=>byte(Math.max(-128,Math.min(127,x))),cu=x=>Math.max(0,Math.min(255,x))
+const raw=()=>S40?ZERO.map((z,i)=>i===0?cs(sg(z)+want[15]):i===1?cs(sg(z)+want[16]):i===2?cs(sg(z)+want[2]):i>=5&&i<11?cu(z+want[1]+want[9+i-5]):i>=11?cs(sg(z)+want[0]+want[3+i-11]):z):ZERO.map((z,i)=>i<4?z+want[i]:byte(-want[i])),off=()=>want.every(x=>!x),txt=(r,k)=>{const v=k*r[4];return(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(v?r[5]:0).replace('.',',')+(r[2]?' '+r[2]:'').replace(' °','°')}
 /** The last wish goes out, those in between are skipped. Nothing is sent before the first movement: the ECU stays as it is. */
 const send=act(async()=>{if(busy)return;const v=quiet?ZERO:raw(),k=v.join();if(k===sent)return;busy=true;try{apply(await api('trim',v));sent=k}catch(e){want=ROWS.map(()=>0);sent=ZERO.join();paint();throw e}finally{busy=false}if((quiet?ZERO:raw()).join()!==k)send()})
-const row=(r,i)=>{
-  const s=el('input',{type:'range',min:-r[3],max:r[3],step:1,value:0,id:'tr_'+r[0]}),o=el('output',{textContent:'0'}),set=k=>{want[i]=Math.max(-r[3],Math.min(r[3],k));paint();send()},b=(t,d,l)=>{const x=el('button',{textContent:t,onclick:()=>set(want[i]+d)});x.setAttribute('aria-label',`${r[1]}: ${l}`);return x}
-  s.setAttribute('aria-label',i>3?`Зажигание, ${r[1]}-й по счёту ЭБУ`:r[1]);s.oninput=()=>set(+s.value);s.ondblclick=()=>set(0)
+const row=(r,i,R)=>{
+  const s=el('input',{type:'range',min:-r[3],max:r[3],step:1,value:0,id:(R===BOSCH?'tr_':'ts_')+r[0]}),o=el('output',{textContent:'0'}),set=k=>{want[i]=Math.max(-r[3],Math.min(r[3],k));paint();send()},b=(t,d,l)=>{const x=el('button',{textContent:t,onclick:()=>set(want[i]+d)});x.setAttribute('aria-label',`${r[1]}: ${l}`);return x}
+  s.setAttribute('aria-label',R===BOSCH&&i>3?`Зажигание, ${r[1]}-й по счёту ЭБУ`:r[1]);s.oninput=()=>set(+s.value);s.ondblclick=()=>set(0)
   return el('div',{className:'trRow',title:'Двойной щелчок по ползунку: ноль'},el('span',{textContent:r[1]}),o,el('div',{},b('−',-1,'на шаг '+(r[7]||'меньше')),s,b('+',1,'на шаг '+(r[6]||'больше'))))}
-const nodes=ROWS.map(row);$('trMain').append(...nodes.slice(0,2),nodes[3]);$('trCyl').append(...nodes.slice(4));$('trEnd').append(nodes[2])
+const NB=BOSCH.map((r,i)=>row(r,i,BOSCH)),NS=SIE.map((r,i)=>row(r,i,SIE));let nodes=NB
+$('trMain').append(...NB.slice(0,2),NB[3],...NS.slice(0,3));$('trCyl').append(...NB.slice(4),...NS.slice(3,15));$('trEnd').append(NB[2],...NS.slice(15))
+const TXT={cyl:['Угол каждого цилиндра отдельно. Номера по счёту ЭБУ. Какой это цилиндр на моторе, ещё не проверено.','Угол и топливо каждого цилиндра отдельно, по номерам цилиндров мотора. Общие ползунки прибавляются к ним.'],end:['Момент, когда заканчивается впрыск, в числах ЭБУ. ЭБУ число принимает, но как оно влияет на мотор, стенд не показывает.','Момент впрыска и накопление катушки. ЭБУ их принимает, но как они влияют на мотор, стенд не показывает.']}
+/** Bosch or MS40: other sliders, the same window. */
+function mode(s){S40=s;ROWS=s?SIE:BOSCH;nodes=s?NS:NB;want=ROWS.map(()=>0);sent='';NB.forEach((n,i)=>n.hidden=s||i>=ZERO.length);NS.forEach(n=>n.hidden=!s);$('trCyl').previousElementSibling.textContent=TXT.cyl[+s];$('trEnd').previousElementSibling.textContent=TXT.end[+s];$('trWhere').parentElement.hidden=s;keeps.forEach(x=>x[2].hidden=true);k40.hidden=true;said=''}
 function paint(){ROWS.forEach((r,i)=>{const n=nodes[i],s=n.querySelector('input'),k=want[i];if(+s.value!==k)s.value=k;s.style.setProperty('--a',50+50*Math.min(0,k)/r[3]+'%');s.style.setProperty('--b',50+50*Math.max(0,k)/r[3]+'%');n.querySelector('output').textContent=txt(r,k);n.classList.toggle('on',!!k)});$('trZero').disabled=$('trHold').disabled=off();$('trimBox').classList.toggle('live',!off());saveBox()}
 $('trZero').onclick=()=>{want=want.map(()=>0);paint();send()}
 const hold=on=>{if(quiet!==on){quiet=on;$('trHold').classList.toggle('down',on);send()}};$('trHold').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);hold(true)};$('trHold').onpointerup=$('trHold').onpointercancel=$('trHold').onblur=()=>hold(false)
@@ -34,23 +43,26 @@ const keep=(k,i)=>act(async()=>{
   takeCal(await api('patch',[{addr:m.addr,expected:hex(cal.slice(o,o+next.length)),next:hex(next)}]));want[i]=0;paint();await send();if(map!==m){reveal(m)}toast(`${txt(ROWS[i],Math.round(d/ROWS[i][4]))} вписано: «${m.title}», ячеек ${list.length}.`+(cut?` У ${cut} кончился запас числа.`:'')+' Отменить: Ctrl+Z.')})
 const reveal=m=>{if(seen('editor'))pick(m)}
 const keeps=[['spark',0],['fuel',1],['idle',3]].map(([k,i])=>{const b=el('button',{onclick:()=>keep(k,i)()});b.dataset.keep=k;return[k,i,b]});$('trKeep').append(...keeps.map(x=>x[2]))
+/** MS40: the 17 bytes go into the file where the program takes them from at every start; then the sliders stand at nothing again and the engine runs on as it did. */
+const k40=el('button',{onclick:()=>act(async()=>{const at=(state.file.block.id==='ms40_0'?0xDDEC:0xCDC2)-calStart,next=raw();takeCal(await api('patch',[{addr:at+calStart,expected:hex(cal.slice(at,at+17)),next:hex(next)}]));want=ROWS.map(()=>0);paint();await send();toast('Поправки вписаны в «Подстройки» и поправки цилиндров. Отменить: Ctrl+Z.')})()},el('b',{textContent:'Вписать в файл'}),el('span',{textContent:'в поправки цилиндров и подстройки, их ЭБУ берёт при каждом запуске'}));k40.hidden=true;$('trKeep').append(k40)
 let said='';function saveBox(){
+  if(S40){$('trSave').hidden=off();k40.hidden=off();return}
   const l=keeps.map(([k,i])=>{const m=state.file&&want[i]?now(k):null;return want[i]?[txt(ROWS[i],want[i]),m?.title||'']:null}),key=JSON.stringify(l);if(key===said)return;said=key;$('trSave').hidden=!l.some(Boolean)
   keeps.forEach(([,,b],j)=>{b.hidden=!l[j];if(l[j]){b.disabled=!l[j][1];b.replaceChildren(el('b',{textContent:l[j][0]}),el('span',{textContent:l[j][1]?'в «'+l[j][1]+'»':'сейчас такая карта не работает'}))}})}
 
 trimGateFor.f=()=>{
-  const b=state.file.block;if(!state.trimZero?.length)return !siemens()?['Нужна заводская прошивка','В этом файле линия связи переделана под Zero Cal на 2400 бод, а живая настройка держится на заводской скорости. Карты можно править и на работающем стенде.']:[`Для ${b.title} такого нет`,'Живая настройка держится на скрытом режиме программ Bosch: он меняет угол, топливо и холостой ход по картам. У Siemens скрытый режим тоже есть, но карты он не трогает: только 17 подстроек (поправки топлива и угла цилиндров, момент впрыска, накопление катушки, воздух ХХ, подогрев зонда, вентиляция бака) и выученные числа. В программу он пока не встроен. На работающем стенде правка ячейки карты действует сразу, так и пробуйте.']
+  const b=state.file.block,s4=siemens();if(!state.trimZero?.length)return !siemens()?['Нужна заводская прошивка','В этом файле линия связи переделана под Zero Cal на 2400 бод, а живая настройка держится на заводской скорости. Карты можно править и на работающем стенде.']:[`Для ${b.title} такого нет`,'Живая настройка держится на скрытом режиме заводских программ Bosch и MS40, у этого блока он не найден. На работающем стенде правка ячейки карты действует сразу, так и пробуйте.']
   const start=stock=>async()=>{await choose('bench');if(stock)$('fwMode').value='0';if(state.source!=='none'){await api('ecu/stop',{});for(let i=0;i<40&&state.source!=='none';i++)await new Promise(r=>setTimeout(r,100))}$('start').click()}
-  if(source==='car'||state.source==='car')return['Пока только на стенде','В заводской программе есть скрытый режим: угол, топливо и холостой ход меняются на ходу, без записи в чип. С машиной программа сейчас только читает, поэтому пробуйте на виртуальном моторе.','На стенд',()=>choose('bench')]
+  if(source==='car'||state.source==='car')return['Пока только на стенде',s4?'В заводской программе Siemens есть скрытый режим: угол и топливо цилиндров и воздух холостого хода меняются на ходу, без записи в чип. С машиной программа сейчас только читает, поэтому пробуйте на виртуальном моторе.':'В заводской программе есть скрытый режим: угол, топливо и холостой ход меняются на ходу, без записи в чип. С машиной программа сейчас только читает, поэтому пробуйте на виртуальном моторе.','На стенд',()=>choose('bench')]
   if(state.source==='replay')return['Сейчас идёт повтор записи','Вернитесь к живым данным, чтобы крутить поправки.','К живым данным',()=>$('rpLive').click()]
-  if(state.source!=='virtual')return['Крутите поправки прямо на ходу','Угол, топливо, обороты холостого хода и каждый цилиндр отдельно, на работающем моторе стенда. Удачное вписывается в карты одной кнопкой.','Запустить на стенде',start(true)]
+  if(state.source!=='virtual')return['Крутите поправки прямо на ходу',s4?'Угол и топливо всех цилиндров и каждого отдельно, воздух холостого хода, на работающем моторе стенда. Удачное вписывается в файл одной кнопкой.':'Угол, топливо, обороты холостого хода и каждый цилиндр отдельно, на работающем моторе стенда. Удачное вписывается в карты одной кнопкой.','Запустить на стенде',start(true)]
   if(state.link)return['Нужна заводская прошивка','Этот режим спрятан в программе Bosch, а стенд сейчас работает с Zero Cal. Двигатель перезапустится, правки карт останутся.','Перезапустить с заводской',start(true)]
   if(state.diag)return['Сейчас открыта диагностика','Она занимает ту же линию.','Закрыть диагностику',async()=>{await api('job/33',{})}]
   return null}
 trimTick=()=>{
-  if(state.trimZero?.length&&state.trimZero.join()!==ZERO.join()){ZERO=state.trimZero;want=ROWS.map(()=>0);sent='';nodes.forEach((n,i)=>n.hidden=i>=ZERO.length);paint()}
+  if(state.trimZero?.length&&state.trimZero.join()!==ZERO.join()){ZERO=state.trimZero;mode(ZERO.length===17);paint()}
   const t=state.source==='virtual'?state.trim:null
   if(!t&&wasOn&&!busy){want=ROWS.map(()=>0);sent='';paint()}wasOn=!!t // the engine was switched off, or the diagnosis took the line
-  if(seen('trim')){saveBox();const c=state.frame,lam=c&&c.rpm>0&&want[1]&&c.tps<70;$('trNote').textContent=quiet?'Сейчас всё как в картах.':lam?'На обычной езде лямбда сама возвращает смесь к 14,7. Поправку топлива видно первые секунды и на полном газу.':off()?'Двигайте ползунок: мотор ответит сразу. Файл при этом не меняется.':'Действует только сейчас. Выключите двигатель, и поправки пропадут.'}}
-nodes.forEach((n,i)=>n.hidden=i>=ZERO.length);paint()
+  if(seen('trim')){saveBox();const c=state.frame,lam=c&&c.rpm>0&&want[1]&&c.tps<70;$('trNote').textContent=quiet?'Сейчас всё как в картах.':lam?'На обычной езде лямбда сама возвращает смесь к 14,7. Поправку топлива видно первые секунды и на полном газу.':off()?'Двигайте ползунок: мотор ответит сразу. Файл при этом не меняется.':S40?'Действует только сейчас. При новом запуске ЭБУ снова возьмёт числа из файла.':'Действует только сейчас. Выключите двигатель, и поправки пропадут.'}}
+mode(false);paint()
 })()
