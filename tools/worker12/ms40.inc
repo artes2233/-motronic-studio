@@ -188,8 +188,10 @@ struct Owner {
     /// What the program has just ordered for one cylinder.
     void order() {
         EcuCommand& c = plant.ecu;
-        unsigned slot = 0x1B1 + 2 * (m[0x1B0] & 1), dead = w(at.dead), word = w(slot), extra = w(0x1D5 + 2 * (m[0x1D4] & 1));
-        word = word > dead ? word - dead : 0;
+        unsigned slot = 0x1B1 + 2 * (m[0x1B0] & 1), dead = w(at.dead), total = w(slot), extra = w(0x1D5 + 2 * (m[0x1D4] & 1));
+        unsigned word = total > dead ? total - dead : 0; // what the program ordered beyond its allowance for the opening of the injector
+        // Injectors that open slower or faster than the program's table says: the fuel is what flows after their real opening. The program's own allowance stands in RAM.
+        int flows = static_cast<int>(word); if (!plant.opening.empty() && !(m[at.flags + 2] >> 7 & 1)) flows = max(0, static_cast<int>(lround(total - plant.open_ms() * 250.0)));
         c.fuelWord = static_cast<u16>(min(65535u, word)); ++stream; ++c.frames;
         bool cut = stream % 6 < m[0x1D3], start = m[at.flags + 2] >> 7 & 1, broken = plant.deadInjectors >> (stream % 6) & 1;
         c.cmd = static_cast<u8>((m[0x1D3] >= 6 ? 0x40 : 0) | (start ? 0x80 : 0));
@@ -197,7 +199,7 @@ struct Owner {
         if (broken) return;
         if (!cut || m[0x1D3] >= 6) ++c.liveFrames; // some of the six silent: the others burn as before
         unsigned t = 0x1B5 + 5 * (stream % 6); int trim = static_cast<int16_t>(w(t + 1 + 2 * (m[t] & 1))); // the correction of this cylinder comes apart, with its sign
-        if (!cut) c.deliveredCounts += max(0, static_cast<int>(word) + (word ? trim : 0)) + (start ? 0 : extra);
+        if (!cut) c.deliveredCounts += max(0, flows + (word ? trim : 0)) + (start ? 0 : extra);
     }
     void begin() {
         inputs();
