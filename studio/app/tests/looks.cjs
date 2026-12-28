@@ -2,6 +2,8 @@
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('assert/strict'),ok=t=>console.log('PASS',t),shots=process.env.SHOTS
 ;(async()=>{
  const srv=require('./server.cjs')(),url=await new Promise(r=>srv.stdout.once('data',d=>r(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
+ // what sticks out, named in a failed check
+ const why=()=>p.evaluate(()=>JSON.stringify({w:innerWidth,doc:document.documentElement.scrollWidth,head:document.querySelector('header').scrollWidth,foot:document.querySelector('footer').scrollWidth,out:[...document.querySelectorAll('header *,footer *,body>*')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&e.getClientRects().length).slice(0,6).map(e=>(e.id||e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().right))}))
  const wait=t=>p.waitForTimeout(t),wide=()=>p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('header').scrollWidth<=innerWidth&&document.querySelector('footer').scrollWidth<=innerWidth)
  try{
   await p.goto(url);await p.waitForSelector('#grid td');await p.evaluate(()=>go('tune'));const ids=await p.evaluate(()=>Object.keys(LOOKS));assert.equal(ids.length,9)
@@ -15,7 +17,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
     for(const g of['--bg','--panel'])for(const t of['--ink','--soft','--ok','--warn','--bad'])need(t+' on '+g,C(t),C(g),t==='--ink'?7:4.4);need('--ink on a button',C('--ink'),C('--btn'),7);need('on the accent',C('--accInk'),C('--acc'),3.5)
     for(const k of['look',...Object.keys(HEAT)])for(let t=0;t<=1;t+=.05)need(`table ${k} at ${t.toFixed(2)}`,rgb(getComputedStyle(document.querySelector('#grid td')).color),blend(stops(id,k),t),4.4)
     if(css.getPropertyValue('--h1').trim())for(let i=0;i<13;i++)need('--h'+i,C('--h'+i),C('--panel'),4.5);return bad},id))
-   for(const pg of['tune','home','log','auto','diag','engine','file']){await p.evaluate(pg=>go(pg),pg);await wait(60);assert(await wide(),`${id}: ${pg} sticks out`)}
+   for(const pg of['tune','home','log','auto','diag','engine','file']){await p.evaluate(pg=>go(pg),pg);await wait(60);assert(await wide(),`${id}: ${pg} sticks out `+await why())}
    await p.setViewportSize({width:1100,height:680});await p.evaluate(()=>go('tune'));await wait(80);assert(await wide(),id+': narrow window');await p.setViewportSize({width:1440,height:860});await p.evaluate(()=>go('tune'));if(shots)await p.screenshot({path:`${shots}/look_${id}.png`})
    if(!await p.locator('#lookMenu').isVisible())await p.click('#theme')}
   assert.deepEqual(poor,[]);ok('nine looks: text and every table colour can be read, no page sticks out')
