@@ -3,7 +3,8 @@ const {spawn}=require('child_process'),path=require('path'),fs=require('fs'),os=
 module.exports=(env={})=>spawn(exe||'dotnet',exe?[]:[path.join(__dirname,'../Headless/bin/Release/net8.0/MotronicApp.Headless.dll')],{env:{...process.env,MOTRONIC_PORTS:'none',MOTRONIC_PROJECTS:fs.mkdtempSync(path.join(os.tmpdir(),'mstudio-')),...env}})
 // The window is a desk with panels. The older tests press controls of any panel: [data-page=x] is not a button any more, it brings the panel into sight, as Ctrl+K does.
 // A control of the panel "Подключение" is pressed there and the desk comes back. tests/home.cjs and tests/layout.cjs walk through the desks by hand.
-const web=require(process.env.PLAYWRIGHT||'playwright').chromium
+// Only the tests with a window need playwright; the ones without (car_corr, car_tune40) run where it is not installed
+const web=(()=>{try{return require(process.env.PLAYWRIGHT||'playwright').chromium}catch{return{guided:true}}})()
 if(!web.guided){web.guided=true;const launch=web.launch.bind(web);web.launch=async o=>{const b=await launch(o),make=b.newPage.bind(b);b.newPage=async x=>{
   const p=await make(x);await p.addInitScript(()=>{try{for(const[k,v]of[['first','tune'],['level','master']])if(!localStorage.getItem(k))localStorage.setItem(k,v)}catch{}})
   const led=f=>async(s,...a)=>{

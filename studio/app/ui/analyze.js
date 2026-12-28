@@ -59,7 +59,7 @@ function warm(d){
 // MS40 measured on its bench: the same form, 1 + table x multiplier, one table (0.39 % a step) for idle and driving, the multiplier by speed and load (1/128)
 function warmPlan(q){
   const out=[],u=sie()?.00390625:1/128;for(const[id,idle]of sie()?[[15,null]]:[[15,false],[19,true]]){const m=byId(id),ax0=m.axes[0].raw,n=ax0.map(()=>0),s=n.slice()
-    for(const{r,need,w,cat}of q.rows){if(cat||idle!==null&&shut(r)!==idle||r[6]>=76)continue;const x=cold(r[6]),part=share(r);if(part<.12)continue;const e=((1+look(id,x)*u*part)*need-1)/part/u;for(let i=1;i<ax0.length;i++)if(x<=ax0[i]||i===ax0.length-1){const f=Math.max(0,Math.min(1,(x-ax0[i-1])/(ax0[i]-ax0[i-1])));for(const[j,g]of[[i-1,1-f],[i,f]])if(g>.15&&degOf(ax0[j])<76){n[j]+=w*g;s[j]+=w*g*e}break}}
+    for(const{r,need,w,cat}of q.rows){if(cat||idle!==null&&shut(r)!==idle||r[6]>=76)continue;const x=cold(r[6]),part=share(r);if(part<.12)continue;const e=((1+look(id,x)*u*part)*need-1)/part/u;for(let i=1;i<ax0.length;i++)if(x<=ax0[i]||i===ax0.length-1){const f=Math.max(0,Math.min(1,(x-ax0[i-1])/(ax0[i]-ax0[i-1])));for(const[j,g]of[[i-1,1-f],[i,f]])if(g>.15&&(sie()?degOf(ax0[j])<76:ax0[j]<165)){n[j]+=w*g;s[j]+=w*g*e}break}}
     const next=n.map((k,i)=>k>=5?Math.max(0,Math.min(255,Math.round(s[i]/k))):null).map((v,i)=>v===null?null:Math.max(Math.round(rd(cal,m,i)*.5),Math.min(Math.max(8,Math.round(rd(cal,m,i)*2)),v)));if(next.some((v,i)=>v!==null&&Math.abs(v-rd(cal,m,i))>=2))out.push({m,next})}
   return out}
 
