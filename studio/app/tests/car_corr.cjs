@@ -19,8 +19,10 @@ class Bridge{constructor(exe,baud,image){this.p=spawn('python3',[path.join(__dir
    // the virtual 404 never closes its loop, its words stay at 8000
    let f;for(const end=Date.now()+40000;;){f=(await api('state')).frame;if(f?.rpm>2300&&(id==='404'?f.listens===false&&Number.isFinite(f.corr):f.listens===true&&Number.isFinite(f.corr)&&Math.abs(f.corr)>1))break;assert(Date.now()<end,'no correction: '+JSON.stringify({rpm:f?.rpm,corr:f?.corr,listens:f?.listens}));await wait(300)}
    // the same number stands in the RAM of the virtual ECU: the bank words as the program keeps them
-   const at=id==='413'||k.proto.tele==='413'?0x155E:id==='404'?0x1572:0x16FC,n=k.proto.tele==='413'?2:4,h=(await br.cmd(`vm r ${at.toString(16)} ${n}`)),w=i=>parseInt(h.slice(i*4+2,i*4+4)+h.slice(i*4,i*4+2),16),ram=((n===4?(w(0)+w(1))/2:w(0))-0x8000)/655.36
-   assert(Math.abs(ram-f.corr)<1.5,`${f.corr} on the wire, ${ram} in the RAM`)
+   // the correction moves while the frame travels: the RAM is read before and after the frame, and the frame must lie between the two
+   const at=id==='413'||k.proto.tele==='413'?0x155E:id==='404'?0x1572:0x16FC,n=k.proto.tele==='413'?2:4,read=async()=>{const h=await br.cmd(`vm r ${at.toString(16)} ${n}`),w=i=>parseInt(h.slice(i*4+2,i*4+4)+h.slice(i*4,i*4+2),16);return((n===4?(w(0)+w(1))/2:w(0))-0x8000)/655.36}
+   let ram,ram2,hit=false;for(let i=0;i<6&&!hit;i++){ram=await read();f=(await api('state')).frame;ram2=await read();hit=f.corr>=Math.min(ram,ram2)-1.5&&f.corr<=Math.max(ram,ram2)+1.5;if(!hit)await wait(200)}
+   assert(hit,`${f.corr} on the wire, ${ram} to ${ram2} in the RAM`)
    // and it goes into the recording, the column the tuning takes the fuel from
    await api('record?on=true',{});await wait(5000);const csv=await(await fetch(url+'/api/log.csv',{headers:{'X-Key':key}})).text();await api('record?on=false',{});const L=csv.trim().split('\n'),c=L[1].split(',').indexOf('Fuel_corr_pct'),v=L.slice(2).map(r=>r.split(',')[c]).filter(x=>x!==''&&x!=='NaN')
    assert(c>0&&v.length>=3&&v.every(x=>Number.isFinite(+x)&&Math.abs(+x)<=40)&&Math.abs(+v[0]-f.corr)<4,`Fuel_corr_pct: ${[...new Set(v)].slice(0,12)} of ${L.length-2} rows, ${f.corr} live`)
