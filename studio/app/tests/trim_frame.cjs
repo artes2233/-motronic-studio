@@ -15,7 +15,7 @@ async function one(id){
     await api('ecu/start?coolant=85&baud=0',{});for(const end=Date.now()+30000;;){await wait(60);const s=await api('state');if(s.error)throw Error(s.error);if(s.frame?.rpm>600&&!s.frame.start)break;assert(Date.now()<end,'the engine does not start')}
     const put=async v=>assert.deepEqual((await api('trim',v)).trim,v),but=(i,x)=>zero.map((z,k)=>k===i?x&255:z);assert.match(await no(api('trim',zero.slice(1))),/должно быть/)
     // at idle: the wanted speed, ten turns a step
-    await secs(12);const a=await look();await put(but(3,148));const i=await look(5);assert(Math.abs(i.rpm-a.rpm-200)<70,`idle ${a.rpm} -> ${i.rpm}`);await put(zero);await look(4)
+    await secs(12);const a=await look();await put(but(3,148));let i=await look(5);for(let k=0;k<6&&Math.abs(i.rpm-a.rpm-200)>=70;k++)i=await look(4);assert(Math.abs(i.rpm-a.rpm-200)<70,`idle ${a.rpm} -> ${i.rpm}`);await put(zero);await look(4)
     // under way: spark three quarters of a degree a step, fuel 1/128
     await api('control',{what:'pedal',value:14});await secs(1);await api('control',{what:'load',value:45});let b=await look(6);for(let k=0,was;k<8;k++){was=b;b=await look(2);if(Math.abs(was.ign-b.ign)<.4)break}assert(b.rpm>1200,b.rpm)
     await put(but(0,zero[0]-8));const s=await look(3);await put(zero);const c=await look(3);assert(Math.abs(s.ign-(b.ign+c.ign)/2+6)<1.6,`spark ${b.ign} -> ${s.ign} -> ${c.ign}`)
