@@ -78,7 +78,8 @@ let wsKey='',wsEdit=false
 function wsDraw(){
   if(winView!=='ws'||typeof dock?.desk!=='function')return
   const b=state.file?.block,cur=dock.desk(),j=wsJobs(),can=wsCan(),src={file:'Только файл',bench:'Стенд',car:'Машина',virtual:'Стенд работает'}[state.source]||'Не подключено'
-  const k=JSON.stringify([b?.id,cur,j,wsEdit,src,$('ecuState')?.textContent,dock.desks().map(d=>d.id+d.name),$('wsCan')?.open]);if(k===wsKey)return;wsKey=k
+  // drawn again only when something in it changes: a rail drawn anew under the pointer would lose clicks
+  const k=JSON.stringify([b?.id,cur,j,wsEdit,src,dock.desks().map(d=>d.id+d.name),$('wsCan')?.open]);if(k===wsKey)return;wsKey=k
   const card=b?el('section',{className:'wsBlock'},el('small',{textContent:'Открытый блок'}),el('b',{textContent:b.title}),el('span',{className:'muted',textContent:[FAMILY[b.family]||'',b.engine,block.size?block.size/1024+' КБ':''].filter(Boolean).join(' · ')}),
       el('div',{className:'wsChips'},el('span',{className:'wsOn',textContent:src}),el('span',{textContent:can.filter(c=>c[1]).length+' из '+can.length+' работ'})),
       el('details',{id:'wsCan'},el('summary',{textContent:'Что доступно этому блоку'}),el('ul',{},...can.map(([t,x,n])=>el('li',{className:x?'':'off'},el('i',{textContent:x===1?'✓':x===2?'◐':'—'}),el('span',{},t,n?el('small',{textContent:n}):'')))))):
