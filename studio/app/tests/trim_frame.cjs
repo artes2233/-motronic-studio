@@ -20,7 +20,7 @@ async function one(id){
     await api('control',{what:'pedal',value:14});await secs(1);await api('control',{what:'load',value:45});let b=await look(6);for(let k=0,was;k<8;k++){was=b;b=await look(2);if(Math.abs(was.ign-b.ign)<.4)break}assert(b.rpm>1200,b.rpm)
     await put(but(0,zero[0]-8));const s=await look(3);await put(zero);const c=await look(3);assert(Math.abs(s.ign-(b.ign+c.ign)/2+6)<1.6,`spark ${b.ign} -> ${s.ign} -> ${c.ign}`)
     await put(but(1,144));const f=await look(3);await put(zero);const d=await look(3),r=f.fuel/((c.fuel+d.fuel)/2);assert(Math.abs(r-1.125)<.03,'fuel x'+r)
-    let more=0;for(let k=0,was=await look(.3);k<6;k++){await put(but(zero.length-1,-8));const y=await look(.3);await put(zero);const e=await look(.3);more+=(y.ign-(was.ign+e.ign)/2)/6;was=e}assert(more>.1&&more<3,'one cylinder '+more)
+    let more=0;for(let k=0,was=await look(.3);k<16;k++){/* the spark of one cylinder in six moves the mean little, and the speed swings: many short looks */await put(but(zero.length-1,-8));const y=await look(.3);await put(zero);const e=await look(.3);more+=(y.ign-(was.ign+e.ign)/2)/16;was=e}assert(more>.1&&more<3,'one cylinder '+more)
     // the diagnosis needs the same line, and the corrections give way to it; afterwards they come back
     await put(but(0,zero[0]-8));await api('control',{what:'load',value:0});await api('control',{what:'pedal',value:0});await secs(5);const j=await api('job/7',{});assert(j.status==='READ',JSON.stringify(j).slice(0,200));let q=await api('state');assert.equal(q.trim,null);assert.equal(q.diag,true)
     assert.match(await no(api('trim',zero)),/диагностика/);await api('job/33',{});await secs(3);await put(but(0,zero[0]-4));await api('trim',[]);assert.equal((await api('state')).trim,null)
