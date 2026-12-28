@@ -67,7 +67,7 @@ function say(n,r){
   if(n===3||n===4)return 'Адрес '+(n===3?phys(field(r.raw,'addr')):field(r.raw,'addr').slice(2).toUpperCase())+': '+(field(r.raw,'data').match(/../g)||[]).join(' ').toUpperCase()
   if(n===5)return `Канал ${field(r.raw,'ch')}: ${field(r.raw,'raw10')} из 1023`
   if(n===6)return(sie()?[ident[5],ident[2]]:ident.slice(0,3)).join(', ')
-  if(n===7){const c=faults(r).length;return c?'Ошибок: '+c:'Ошибок нет'}
+  if(n===7){const c=faults(r)?.length;return c?'Ошибок: '+c:c===0?'Ошибок нет':'Ответ ЭБУ не разобран, это не «ошибок нет»'}
   if(n===8)return 'Память ошибок стёрта'
   if(CLICK(n))return 'Форсунка щёлкнула один раз'
   if(n===37)return 'Насос работает, пока идёт проверка'
@@ -88,7 +88,8 @@ const bytesOf=r=>(field(r.raw,'raw')||'').match(/../g)?.map(x=>parseInt(x,16))||
 const coAnswer=r=>{const b=bytesOf(r);return b[2]===0xEB?{value:b[4],free:b[5]}:null}
 const coBurnt=r=>{const b=bytesOf(r);return b[2]===0xF9&&b[6]===1}
 const coLocked=()=>!!(cal[coByte()-calStart]&CO_BIT)
-const faults=r=>(field(r.raw,'payload')||'').match(/.{10}/g)?.map(x=>x.match(/../g).map(y=>parseInt(y,16)))||[]
+/** The stored faults, or null when the answer is not a whole list. An empty memory is a list without records: nothing at all or one zero after a finished reading. */
+const faults=r=>{const x=r.raw.match(/(?:^| )payload=([0-9a-f]*)(?= |$)/i)?.[1];return r.status!=='READ'||x===undefined?null:x===''||x==='00'?[]:/^(?:.{10})+$/.test(x)?x.match(/.{10}/g).map(y=>y.match(/../g).map(z=>parseInt(z,16))):null}
 const onCar=()=>state.source==='car'
 const running=()=>state.source!=='none'&&state.frame?.rpm>50
 
@@ -101,18 +102,19 @@ function confirmBtn(text,again,fn){const b=btn(text);let t=0;b.onclick=()=>{if(D
 const PANELS={
   faults:['Память ошибок',box=>{
     const list=el('div',{id:'dtc',className:'muted',textContent:'Нажмите «Прочитать ошибки».'+(onCar()?' Каждое чтение сохраняется в проекте.':'')})
-    const read=async()=>{const r=await job(7);list.className='';if(r.status!=='READ'){list.replaceChildren(p('ЭБУ не ответил. Это не значит, что ошибок нет.'));return}const f=faults(r);list.replaceChildren(...f.length?f.map(faultCard):[p('Ошибок нет: ЭБУ ответил, память пуста.','good')])}
+    const read=async()=>{const r=await job(7);list.className='';const f=faults(r);if(!f){list.replaceChildren(p((r.status==='NAK_0x0A'?'ЭБУ отказался показать ошибки.':/reason=(INCOMPLETE|UNKNOWN)/.test(r.raw)||r.status==='READ'?'Список ошибок пришёл не целиком. Прочитайте ещё раз.':'ЭБУ не ответил.')+' Это не значит, что ошибок нет.','warnText'));return}list.replaceChildren(...f.length?f.map(faultCard):[p('Ошибок нет: ЭБУ ответил, память пуста.','good')])}
     const wipe=confirmBtn('Стереть ошибки','Точно стереть?',diag(async()=>{const r=await job(8);if(r.status!=='OK')throw Error('ЭБУ не подтвердил стирание.');await read()}));wipe.id='clearDtc';wipe.dataset.job=8
     box.append(el('div',{className:'tools'},Object.assign(btn('Прочитать ошибки',diag(read),'primary'),{id:'check'}),wipe),list)
   }],
   live:['Показания',box=>{
-    const t=el('table',{id:'live'}),on=el('input',{type:'checkbox',id:'livePoll',checked:true}),rows=READINGS.filter(n=>JOBS().includes(n)).map(n=>{const v=el('td',{textContent:'—'});t.append(el('tr',{},el('td',{textContent:J[n][0]}),v));return[n,v]})
+    const t=el('table',{id:'live'}),on=el('input',{type:'checkbox',id:'livePoll',checked:true}),rows=READINGS.filter(n=>JOBS().includes(n)).map(n=>{const v=el('td',{textContent:'—'}),old=el('td',{className:'muted'});t.append(el('tr',{},el('td',{textContent:J[n][0]}),v,old));return[n,v,old,0]})
+    const ages=()=>{for(const r of rows){const s=Math.round((Date.now()-r[3])/1000),late=r[3]&&s>20;r[2].textContent=late?s<120?s+' с назад':'больше '+Math.floor(s/60)+' мин назад':'';if(late)r[1].className='muted'}} // a value nobody has read again is no longer the present one
     box.append(el('div',{className:'tools'},el('label',{className:'check'},on,' Обновлять постоянно')),t)
-    const my=++dpoll;(async()=>{let i=0,sleep=ms=>new Promise(r=>setTimeout(r,ms));while(my===dpoll){if($('diag').hidden||!on.checked||busy||state.source==='none'||state.link&&!onCar()||onCar()&&state.car.stage!=='live'||state.paused){await sleep(300);continue}
-      const[n,v]=rows[i++%rows.length];busy=true;try{const r=await job(n);v.textContent=r.status==='READ'?say(n,r):'нет ответа';v.className=''}catch(e){v.textContent='нет ответа';$('diagInfo').textContent=e.message;await sleep(1200)}finally{busy=false}await sleep(onCar()?500:30)}})()
+    const my=++dpoll;(async()=>{let i=0,sleep=ms=>new Promise(r=>setTimeout(r,ms));while(my===dpoll){ages();if($('diag').hidden||!on.checked||busy||state.source==='none'||state.link&&!onCar()||onCar()&&state.car.stage!=='live'||state.paused){await sleep(300);continue}
+      const row=rows[i++%rows.length],[n,v]=row;busy=true;try{const r=await job(n);v.textContent=r.status==='READ'?say(n,r):'нет ответа';v.className='';row[3]=Date.now()}catch(e){v.textContent='нет ответа';$('diagInfo').textContent=e.message;await sleep(1200)}finally{busy=false}await sleep(onCar()?500:30)}})()
   }],
   inputs:['Входы и состояния',box=>{
-    const t=el('table',{id:'inputs'}),read=diag(async()=>{const r=await job(27);t.replaceChildren(...INPUTS.filter(([k])=>field(r.raw,k)!==undefined||!own()).filter(([k])=>k!=='S_VANOS'||own()).map(([k,n])=>{const v=field(r.raw,k)==='1';return el('tr',{},el('td',{textContent:n}),el('td',{className:v?'good':'muted',textContent:r.status==='READ'?v?'да':'нет':'нет ответа'}))}))})
+    const t=el('table',{id:'inputs'}),read=diag(async()=>{const r=await job(27);t.replaceChildren(...INPUTS.filter(([k])=>field(r.raw,k)!==undefined||!own()).filter(([k])=>k!=='S_VANOS'||own()).map(([k,n])=>{const v=field(r.raw,k);return el('tr',{},el('td',{textContent:n}),el('td',{className:v==='1'?'good':'muted',textContent:r.status!=='READ'?'нет ответа':v==='1'?'да':v==='0'?'нет':'ЭБУ не сообщил'}))}))})
     box.append(el('div',{className:'tools'},btn('Прочитать состояния',read,'primary')),t)
   }],
   parts:['Проверка узлов',box=>{

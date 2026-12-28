@@ -29,6 +29,21 @@ public static class Workshop
         15 => 0x24, 16 => 0x1D, 17 => (byte)(V8(b) ? 0x25 : 0x26),
         _ => (id >= 35 ? id - 29 : id - 9) is var k && k < (V8(b) ? 8 : 6) ? (V8(b) ? Eight : Six)[k] : throw new InvalidOperationException("Такого цилиндра у мотора нет.")
     };
+    /// <summary>The stored faults: blocks FC, each asked for with 09, until the ECU answers 09 itself. Five bytes a fault, one or several to a block; an empty memory
+    /// answers with a single zero. Anything else is not an empty memory, and the answer says so: "no faults" may only come from a list that was read to its end.</summary>
+    public static string Stored(Func<byte[], byte[]> ask)
+    {
+        string Hex(IEnumerable<byte> x) => Convert.ToHexString(x.ToArray()).ToLowerInvariant();
+        var g = ask(new byte[] { 7 }); var all = new List<byte>();
+        if (g[2] == 0x0A) return "status=NAK_0x0A raw=" + Hex(g);
+        for (int i = 0; i < 40 && g[2] == 0xFC; i++)
+        {
+            var d = g[3..^1]; bool none = d.Length == 0 || d.Length == 1 && d[0] == 0;
+            if (!none && d.Length % 5 != 0) return "status=UNAVAILABLE reason=UNKNOWN_RECORD raw=" + Hex(g);
+            if (!none) all.AddRange(d); g = ask(new byte[] { 9 });
+        }
+        return g[2] == 9 ? "status=READ payload=" + Hex(all) + " raw=" + Hex(g) : "status=UNAVAILABLE reason=INCOMPLETE raw=" + Hex(g);
+    }
     /// <summary>Functions that click an injector.</summary>
     public static bool Clicks(int id) => id is >= 9 and <= 14 or 35 or 36;
 
@@ -53,10 +68,7 @@ public static class Workshop
             case 2: return "status=STATIC_INFO";
             case 3 or 4: g = ask(new[] { (byte)(id == 3 ? 1 : 3), (byte)n, (byte)(a >> 8), (byte)a }); return $"status={(g[2] == 0x0A ? "NAK_0x0A" : "READ")} addr=0x{a:x4} data={Hex(g[3..^1])}" + Raw(g);
             case 5: g = ask(new byte[] { 8, (byte)a }); return g.Length > 5 ? $"status=READ ch={a} raw10={Adc(g)}" + Raw(g) : "status=NAK_0x0A" + Raw(g);
-            case 7:
-                g = ask(new byte[] { 7 }); var all = new List<byte>();
-                for (int i = 0; i < 30 && g[2] == 0xFC; i++) { if (g.Length == 9) all.AddRange(g[3..^1]); g = ask(new byte[] { 9 }); } // one block a fault; an empty memory answers with a single zero
-                return g[2] == 9 ? "status=READ payload=" + Hex(all) + Raw(g) : "status=UNAVAILABLE reason=INCOMPLETE" + Raw(g);
+            case 7: return Stored(ask);
             case 8: g = ask(new byte[] { 5 }); return "status=" + (g[2] == 0x0A ? "NAK_0x0A" : "OK") + Raw(g);
             case >= 9 and <= 17 or 35 or 36: return Order(ask(new byte[] { 4, Output(b, id) }));
             // the numbers of the inputs are places in the program's own list at 40D7: air meter, throttle, supply, coolant, oxygen sensor
@@ -105,10 +117,7 @@ public static class Workshop
             case 2: return "status=STATIC_INFO";
             case 3 or 4: g = ask(new[] { (byte)(id == 3 ? 1 : 3), (byte)n, (byte)(a >> 8), (byte)a }); return $"status={(g[2] == 0x0A ? "NAK_0x0A" : "READ")} addr=0x{a:x4} data={Hex(g[3..^1])}" + Raw(g);
             case 5: g = ask(new byte[] { 8, (byte)a }); return g[2] == 0xFB && g.Length > 5 ? $"status=READ ch={a} raw10={Adc(g)}" + Raw(g) : "status=NAK_0x0A" + Raw(g);
-            case 7:
-                g = ask(new byte[] { 7 }); var all = new List<byte>();
-                for (int i = 0; i < 40 && g[2] == 0xFC; i++) { if ((g.Length - 4) % 5 == 0) all.AddRange(g[3..^1]); g = ask(new byte[] { 9 }); } // up to five faults a block; an empty memory answers with a single zero
-                return g[2] == 9 ? "status=READ payload=" + Hex(all) + Raw(g) : "status=UNAVAILABLE reason=INCOMPLETE" + Raw(g);
+            case 7: return Stored(ask);
             case 8: g = ask(new byte[] { 5 }); return "status=" + (g[2] == 0x0A ? "NAK_0x0A" : "OK") + Raw(g);
             case >= 9 and <= 14: return Move(SixSiemens[id - 9], 1, 1); // the smallest numbers it takes; how long the pulse lasts is known to another processor of the box
             case 15: return Move(51, 0x80, 0); // the duty of the valve, 0x80 = half

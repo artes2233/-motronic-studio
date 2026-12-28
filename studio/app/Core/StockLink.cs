@@ -213,10 +213,7 @@ public sealed class StockLink : ILiveLink
             case 2: return "status=STATIC_INFO";
             case 3 or 4: g = Talk((byte)(id == 3 ? 1 : 3), (byte)n, (byte)(a >> 8), (byte)a); return $"status={(g[2] == 0x0A ? "NAK_0x0A" : "READ")} addr=0x{a:x4} data={Hex(g[3..^1])}" + Raw(g);
             case 5: g = Talk(8, (byte)a); return g.Length > 5 ? $"status=READ ch={a} raw10={Adc(g)}" + Raw(g) : "status=UNAVAILABLE";
-            case 7:
-                g = Talk(7); var all = new List<byte>(g[3..^1]);
-                for (int i = 0; i < 24 && g[2] == 0xFC; i++) { g = Talk(9); if (g[2] == 0xFC) all.AddRange(g[3..^1]); }
-                return "status=READ payload=" + Hex(all) + Raw(g);
+            case 7: return Workshop.Stored(body => Talk(body));
             case 8: g = Talk(5); return "status=" + (g[2] == 0x0A ? "NAK_0x0A" : "OK") + Raw(g);
             case >= 9 and <= 17: return Order(Talk(4, Actuators[id - 9]));
             case 18: g = Talk(8, 0); return Told(g, Adc(g) * .003175 + 1.899);

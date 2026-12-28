@@ -801,7 +801,7 @@ public sealed class Session : IDisposable
             if (id is 28 or 29 or 32) throw new InvalidOperationException("На машине программирование закрыто: обычный адаптер не даёт для него напряжения, а ячейки ПЗУ не стереть.");
             int addr = a ?? (id == 3 ? 0xCD : id == 4 ? 0x8068 : id == 31 ? 128 : 0); if (id == 3 && addr >= 0x4000) addr -= 0x3E00;
             string said = car.Job(id, addr, n ?? (id == 3 ? 2 : 4)); // the line thread takes the lock for every frame, so no lock here
-            if (id == 7) lock (_gate) _projects.SaveFaults(_fw, said);
+            if (id == 7 && said.StartsWith("status=READ", StringComparison.Ordinal)) lock (_gate) _projects.SaveFaults(_fw, said);
             return new { id, status = said.Split(' ')[0][7..], raw = said, ident = car.Ident };
         }
         lock (_gate)

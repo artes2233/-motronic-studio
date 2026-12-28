@@ -347,7 +347,7 @@ public sealed class CarEcu : IDisposable
                 if (Workshop.Clicks(j.Id)) _clicked = now;
                 _permit = (byte)(j.Id == 8 ? 5 : j.Id == 31 ? 0x22 : Workshop.Mover(_block));
             }
-            string r = k.Job(j.Id, j.A, j.N); if (j.Id == 7) _faultsRead = _clock.Elapsed.TotalSeconds;
+            string r = k.Job(j.Id, j.A, j.N); if (j.Id == 7) _faultsRead = r.StartsWith("status=READ", StringComparison.Ordinal) ? _clock.Elapsed.TotalSeconds : double.NegativeInfinity; // a list that was cut short opens no erasing
             if (j.Id is >= 15 and <= 17 or >= 37 and <= 39 && r.StartsWith("status=ACK")) { _testUntil = _clock.Elapsed.TotalSeconds + TestSeconds; Say("live", "Идёт проверка узла, живых данных пока нет. Через минуту она остановится сама", 1); }
             j.Done.SetResult(r);
         }
