@@ -152,8 +152,9 @@ function fill(grid){
 }
 // Fill the free height, but keep short tables looking like tables.
 // rows as high as the place allows; a table that would miss by a little is pressed to fit whole, in a low panel the rows are the lowest
-function fitRows(){const w=$('gridWrap'),d=document.documentElement.classList.contains('dense'),low=w.closest('.panel')?.clientHeight<=580,h=Math.floor((w.clientHeight-($('grid').tHead?.offsetHeight||28)-2)/V.R)-1
-  $('grid').style.setProperty('--rh',(d?Math.max(17,Math.min(22,h)):h>=17?Math.min(44,h):low?17:23)+'px')}
+function fitRows(){const w=$('gridWrap'),vw=document.documentElement.dataset.view,d=document.documentElement.classList.contains('dense')||vw==='dense',low=w.closest('.panel')?.clientHeight<=580,h=Math.floor((w.clientHeight-($('grid').tHead?.offsetHeight||28)-2)/V.R)-1
+  // the view «Крупный» keeps rows big for a finger and lets the table scroll; «Плотный» keeps them low like a dense look
+  $('grid').style.setProperty('--rh',(vw==='big'?Math.max(38,Math.min(48,h)):d?Math.max(17,Math.min(22,h)):h>=17?Math.min(44,h):low?17:23)+'px')}
 // One outline around the whole selection, a light veil inside.
 function edge(td,q){const r=+td.dataset.r,c=+td.dataset.c,on=r>=q.a&&r<=q.b&&c>=q.c&&c<=q.d;td.classList.toggle('sel',on)
   td.style.boxShadow=on?[r===q.a&&'inset 0 2px',r===q.b&&'inset 0 -2px',c===q.c&&'inset 2px 0',c===q.d&&'inset -2px 0'].filter(Boolean).map(x=>x+' var(--sel)').concat('inset 0 0 0 99px var(--veil)').join(','):''}

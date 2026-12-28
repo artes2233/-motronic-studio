@@ -131,7 +131,7 @@ function panelMenu(){
 function viewMenu(){
   const check=(t,on,f)=>{const i=el('input',{type:'checkbox',checked:on});i.onchange=f;return el('label',{className:'check'},i,t)},own=S.own.some(o=>o.id===S.cur)
   const lv=(id,t,note)=>{const b=el('button',{textContent:t,title:note,onclick:()=>{levelSet(id);viewMenu()}});b.dataset.level=id;b.setAttribute('aria-pressed',level===id);return b}
-  $('viewMenu').replaceChildren(el('h3',{textContent:'Сколько показывать'}),el('div',{className:'seg'},lv('novice','Простой вид','Только главные карты и объяснение, что будет, если прибавить или убавить'),lv('master','Подробный вид','Все карты, адреса и сырые числа')),
+  $('viewMenu').replaceChildren(...viewChoices(),el('h3',{textContent:'Сколько показывать'}),el('div',{className:'seg'},lv('novice','Простой вид','Только главные карты и объяснение, что будет, если прибавить или убавить'),lv('master','Подробный вид','Все карты, адреса и сырые числа')),
     el('button',{id:'roadGo',textContent:'Экран для поездки: крупные приборы',onclick:()=>{$('viewBox').open=false;road()}}),
     el('h3',{textContent:'Этот стол'}),el('div',{className:'viewButtons'},el('button',{id:'viewReset',textContent:'Вернуть как был',title:'Панели встанут так, как стояли сначала',onclick:()=>{delete S.trees[S.cur];full='';render()}}),el('button',{textContent:'Скопировать',onclick:()=>{$('viewBox').open=false;addDesk()}}),...own?[el('button',{textContent:'Переименовать',onclick:()=>{$('viewBox').open=false;rename(S.cur)}}),el('button',{id:'viewDrop',textContent:'Удалить',onclick:removeDesk})]:[]),
     el('h3',{textContent:'Показания внизу и на приборах'}),el('div',{className:'checks'},...G.map((g,i)=>check(g[0],gaugeOn.has(i),()=>{gaugeOn.has(i)?gaugeOn.delete(i):gaugeOn.add(i);store.set('gauges',JSON.stringify([...gaugeOn]));gaugeShow();viewMenu()}))))}
@@ -141,7 +141,7 @@ viewLabel=viewMenu
 let found=[],at=0
 function commands(){
   const run=(t,g,f)=>({t,g,f}),on=state.source!=='none',btn=(id,t)=>$(id)&&!$(id).disabled?[run(t,'Команда',()=>$(id).click())]:[]
-  return[...maps.filter(m=>level==='master'||m.main).map(m=>run(m.title,m.group,()=>{if(seen('editor'))pick(m);else{reveal('editor');pick(m)}})),...Object.entries(P).map(([id,p])=>run(p[0],'Панель',()=>go(id==='editor'?'tune':id))),...desks().map(d=>run(d.name,'Стол',()=>use(d.id))),
+  return[...maps.filter(m=>level==='master'||m.main).map(m=>run(m.title,m.group,()=>{if(seen('editor'))pick(m);else{reveal('editor');pick(m)}})),...Object.entries(P).map(([id,p])=>run(p[0],'Панель',()=>go(id==='editor'?'tune':id))),...viewCommands(),...desks().map(d=>run(d.name,'Стол',()=>use(d.id))),
     ...btn('rec',state.recording?'Остановить запись':'Начать запись'),...btn('save','Сохранить файл для чипа'),...btn('open','Открыть файл прошивки'),...btn('undo','Отменить правку'),...on?[]:source==='bench'?[run('Запустить двигатель','Команда',()=>$('start').click())]:[],run('Экран для поездки','Команда',()=>road()),...block.size===32768?[run('Стоит другой ДМРВ или форсунки','Команда',()=>parts())]:[],...Object.entries(LOOKS).map(([id,l])=>run('Оформление: '+l.t,'Вид',()=>theme(id)))]}
 function find(){
   const w=$('findText').value.toLowerCase().split(/\s+/).filter(Boolean),all=commands();found=(w.length?all.filter(c=>w.every(x=>(c.t+' '+c.g).toLowerCase().includes(x))).sort((a,b)=>b.t.toLowerCase().startsWith(w[0])-a.t.toLowerCase().startsWith(w[0])):all.filter(c=>['Стол','Команда'].includes(c.g))).slice(0,40);at=Math.min(at,Math.max(0,found.length-1))
