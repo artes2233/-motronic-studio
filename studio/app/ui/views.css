@@ -52,3 +52,33 @@
 [data-view=path] #dock{gap:8px;padding:8px;background:var(--bg)}[data-view=path] .grp{border:1px solid var(--line);border-radius:10px}[data-view=path] .split{gap:8px}[data-view=path] .sash{background:none}
 [data-view=big] header{flex-wrap:wrap;row-gap:4px;padding-block:4px}[data-view=big] #desks{flex:1 0 100%;order:-1}[data-view=big] #desks button{min-height:40px;padding-block:6px}[data-view=big] #source{padding-block:4px}
 #pathMore{position:relative;display:flex}#pathMore>summary{height:100%;display:flex;align-items:center;max-width:none}#pathMore>div{width:240px;right:0;grid-template-columns:minmax(0,1fr);gap:4px}#pathMore>div button{text-align:left}#pathMore>div button[aria-current=page]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+
+/* ---- Светлая мастерская: the jobs in a rail on the left with the open block above them, the panels as cards on a quiet ground.
+   The row of desks gives way to the rail; every desk of this view is a job in it, own desks stand under «Мои столы». */
+[data-view=ws] body{grid-template-columns:248px minmax(0,1fr)}[data-view=ws] body>:not(#wsRail){grid-column:2}
+#wsRail{grid-column:1;grid-row:1/-1;display:flex;flex-direction:column;gap:12px;padding:14px 12px;background:var(--panel);border-right:1px solid var(--line);overflow:auto;min-height:0;z-index:6}
+[data-view=ws] :is(.brand,#desks){display:none}
+[data-view=ws] header{gap:10px;padding:10px 18px;border-bottom:1px solid var(--line)}
+[data-view=ws] :is(header,#source) :is(button,.pop summary){border-radius:9px;padding:7px 14px}[data-view=ws] :is(input,select){border-radius:8px}
+[data-view=ws] #source{background:var(--bg);border:0;padding:12px 18px 0;min-height:0}[data-view=ws] #source .seg button{border-radius:0}[data-view=ws] #source .seg button:first-child{border-radius:9px 0 0 9px}[data-view=ws] #source .seg button:last-child{border-radius:0 9px 9px 0}
+[data-view=ws] #dock{background:var(--bg);padding:12px 18px 14px}
+[data-view=ws] #dock .sash{background:transparent}[data-view=ws] #dock .across>.sash{width:12px}[data-view=ws] #dock .down>.sash{height:12px}[data-view=ws] #dock .sash:hover,[data-view=ws] #dock .sash.on{background:var(--veil);border-radius:6px}
+[data-view=ws] #dock .grp{border:1px solid var(--line);border-radius:14px}
+[data-view=ws] .pbar{background:var(--panel);padding:4px 6px 0}[data-view=ws] .pbar>button{border:0;background:none;border-radius:8px}
+[data-view=ws] .ptabs .ptab{border:0;background:none;border-radius:8px 8px 0 0;padding:6px 12px;font-size:13.5px}
+[data-view=ws] .ptab[aria-selected=true]{background:none!important;color:var(--acc)!important;box-shadow:inset 0 -2px var(--acc)}
+[data-view=ws] #gauges{border-top:1px solid var(--line)}
+.wsBrand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;padding:2px 4px}.wsBrand i{width:24px;height:24px;border-radius:7px;background:var(--acc)}
+.wsBlock{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:4px;background:var(--bg)}
+.wsBlock>small{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--acc);font-weight:700}.wsBlock>b{font-size:17px;line-height:1.25}.wsBlock>.muted{font-size:12.5px}
+.wsChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.wsChips span{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line)}.wsChips .wsOn{background:var(--acc);color:var(--accInk);border-color:var(--acc);font-weight:600}
+#wsCan summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:13px;margin-top:4px}#wsCan ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px;font-size:13px}
+#wsCan li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:6px}#wsCan li i{font-style:normal;color:var(--acc);font-weight:700}#wsCan li.off,#wsCan li.off i{color:var(--soft)}#wsCan li small{display:block;color:var(--soft);font-size:11.5px}
+.wsJobs{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+.wsJob{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:none;border-radius:10px;padding:8px 10px;white-space:normal;min-height:48px}
+.wsJob:hover:not(:disabled){background:var(--veil)}.wsJob[aria-current=page],.wsJob[aria-current=page]:hover{background:var(--veil);color:var(--acc)}
+.wsJob em{font-style:normal;font-size:12px;color:var(--soft);width:14px;flex:none}.wsJob span{display:grid}.wsJob strong{font-size:15px;font-weight:600}.wsJob small{font-size:12px;color:var(--soft)}
+.wsJob[aria-current=page] em,.wsJob[aria-current=page] small:not(.warnText){color:var(--acc)}.wsJob small.warnText{color:var(--warn)}
+.wsEditing li{display:flex;align-items:center;gap:4px}.wsEditing label{flex:1;display:flex;gap:8px;align-items:center;min-height:36px}.wsEditing button{padding:3px 9px}
+.wsOwn{display:grid;gap:3px}.wsOwn small{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft);padding:4px 10px 0}.wsOwn .wsJob{min-height:40px}
+.wsGap{flex:1}.wsTools{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}.wsTools p{font-size:12.5px}.wsHint{font-size:12px}
