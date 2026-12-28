@@ -62,6 +62,7 @@ jobs:
           node studio/app/tests/air40.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/trim_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/why_frame.cjs; if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/why_ms40.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/m31.cjs stream; if ($LASTEXITCODE) { exit 1 }
           python tools/worker12/test_zero_cal.py $worker
           if ($LASTEXITCODE) { exit 1 }

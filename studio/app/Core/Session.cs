@@ -70,7 +70,6 @@ public sealed class Session : IDisposable
                 var l = _steps.Where(s => s.Run == (run ?? _run) && Math.Abs(s.T - at) < .3).ToArray();
                 return l.Length == 0 ? No("old") : l.MinBy(s => Math.Abs(s.T - at)).Json;
             }
-            if (_fw.Block.Siemens) return No("block");
             if (_ecu == null) return No("off");
             if (_why == null) return No("code");
             return _steps.Count > 0 && _steps[^1].Run == _run && _last is { } f && f.T - _steps[^1].T < 1 ? _steps[^1].Json : No("still");

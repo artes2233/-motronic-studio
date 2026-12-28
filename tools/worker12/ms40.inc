@@ -34,6 +34,38 @@ struct Cells {
 static const Cells Ms400{0x2000, 0x1FFF, 0xDDD0, 0xF3A0, 0x2D3, 0x2B8, 0x380, 0x30A, 0xB4, 0x6FF, 0x2FB, 5.4257, false, {{0xDDFE, 0xECC4, 0x0E00}, {0xF29E, 0xF39E, 0x1CC6}}};
 static const Cells Ms401{0x1C00, 0x1BFF, 0xCDA2, 0xE2DE, 0x2D9, 0x2BA, 0x388, 0x312, 0xB6, 0x722, 0x301, 2.71285, true, {{0xCDD8, 0xDBB8, 0x0E00}}};
 
+
+/// «Расчёт ЭБУ»: where the two programs work out one injection and one spark, read in their code. A mark is the place of an instruction; when the program comes there,
+/// the bench writes down a running value (the time of the injection, the factor of the mixture or the spark) and what goes with it. A step is the difference to the mark before;
+/// Core/WhyMs40.cs knows what each step is. The program itself is not changed: the bench only looks.
+enum Src : u8 { None, R6E, R68, R69, R6C, R99, RA2, R70, R80, R81, R83, Flags, Trim, At84, At86, Word };
+struct Mark { u16 pc; u8 code; array<pair<Src, u16>, 4> v; };
+/// The code the marks were read in: if a file has other code there, the marks would read the wrong places, and the bench says so in place of steps.
+struct Code { vector<pair<u16, u16>> ranges; uint32_t fnv; };
+static const Code Code400{{{0x5A78, 0x5E4D}, {0x5F05, 0x61D7}, {0xBA86, 0xBADE}}, 0xa7d129aa}, Code401{{{0x5EE5, 0x62F3}, {0x63AB, 0x671C}, {0xC340, 0xC396}}, 0xa73d20cf};
+using V = array<pair<Src, u16>, 4>;
+static V of(Src a, u16 x = 0) { return {{{a, x}, {None, 0}, {None, 0}, {None, 0}}}; }
+static V of(Src a, Src b, u16 y = 0) { return {{{a, 0}, {b, y}, {None, 0}, {None, 0}}}; }
+static V cells() { return {{{R6E, 0}, {R80, 0}, {R81, 0}, {R83, 0}}}; }
+// Codes: 1-27 the injection, 50-71 the spark, 90 and 91 the cells of the fuel and the spark map. MS40.0: injection 5A78-5E48, spark 5F05-61D2, maps BA86-BAD9.
+static const vector<Mark> Marks400{
+    {0x5A7D, 1, of(R6E, Flags)}, {0x5A9C, 2, of(R6E)}, {0x5AB6, 3, of(R6E)}, {0x5AC9, 10, of(R68, RA2)}, {0x5AE9, 11, of(R68)}, {0x5AF1, 12, of(R68)}, {0x5AFF, 13, of(R68)},
+    {0x5C43, 14, of(R68)}, {0x5C46, 15, of(R68)}, {0x5C54, 16, of(R68)}, {0x5C59, 17, of(R68)}, {0x5C66, 18, of(R6E)}, {0x5C80, 19, of(R6E)}, {0x5CAA, 21, of(R6E, At84, 0x8E)},
+    {0x5DA8, 22, of(R6E, Word, 0x4BC)}, {0x5DC3, 23, of(Trim)}, {0x5DDB, 24, of(R70)}, {0x5E1C, 25, of(R6E)}, {0x5E28, 26, of(R6E, At86, 0x34)}, {0x5E3D, 27, of(R6E, R99)},
+    {0x5F14, 50, of(R69, Flags)}, {0x5F2E, 51, of(R69)}, {0x5F56, 52, of(R69)}, {0x5F75, 53, of(R69)}, {0x5F94, 54, of(R69)}, {0x5FF1, 55, of(R69)}, {0x5FFE, 56, of(R69)},
+    {0x603E, 57, of(R69)}, {0x605E, 58, of(R69)}, {0x6119, 70, of(R69)}, {0x618F, 71, of(R69, R6C)},
+    {0xBAD9, 90, cells()}, {0xBAAC, 91, cells()}};
+// MS40.1: injection 5EE5-62EE, spark 63AB-6717, maps C340-C391. More steps than in MS40.0, in places of their own.
+static const vector<Mark> Marks401{
+    {0x5EEA, 1, of(R6E, Flags)}, {0x5F12, 2, of(R6E)}, {0x5F2C, 3, of(R6E)}, {0x5F40, 10, of(R68, RA2)}, {0x5F68, 11, of(R68)}, {0x5F70, 12, of(R68)}, {0x5F81, 13, of(R68)},
+    {0x60CB, 14, of(R68)}, {0x60CE, 15, of(R68)}, {0x60DC, 16, of(R68)}, {0x60E7, 17, of(R68)}, {0x60F4, 18, of(R6E)}, {0x610E, 19, of(R6E)}, {0x6126, 20, of(R6E, At84, 0x9D)},
+    {0x6150, 21, of(R6E, At84, 0x99)}, {0x624E, 22, of(R6E, Word, 0x4EA)}, {0x6269, 23, of(Trim)}, {0x6281, 24, of(R70)}, {0x62C2, 25, of(R6E)}, {0x62CE, 26, of(R6E, At86, 0x3C)},
+    {0x62E3, 27, of(R6E, R99)},
+    {0x63B0, 50, of(R69, Flags)}, {0x63CD, 60, of(R69)}, {0x63EC, 61, of(R69)}, {0x6408, 62, of(R69)}, {0x6432, 63, of(R69)}, {0x6451, 64, of(R69)}, {0x6477, 65, of(R69)},
+    {0x64BA, 66, of(R69)}, {0x64D9, 67, of(R69)}, {0x64E6, 68, of(R69)}, {0x6529, 69, of(R69)}, {0x6550, 72, of(R69, At84, 0xDD)}, {0x6647, 73, of(R69)}, {0x657A, 74, of(R69)},
+    {0x6687, 70, of(R69)}, {0x66D4, 71, of(R69, R6C)},
+    {0xC391, 90, cells()}, {0xC384, 91, cells()}};
+
 struct Owner {
     unique_ptr<E, void (*)(E*)> holder{emu_new(), emu_free};
     E* e = holder.get();
@@ -49,6 +81,11 @@ struct Owner {
     unsigned cylinder = 0, stream = 0, resets = 0, sweep = 0, silent = 0;
     int sent = 0;
     deque<pair<u64, u8>> lineIn;
+    // «Расчёт ЭБУ»: the notes of the injection and the spark being worked out, and of the last ones finished
+    const vector<Mark>* marks = &Marks400;
+    vector<u8> markAt = vector<u8>(65536, 0);
+    bool why = false, known = false;
+    string fuelCells, sparkCells, fuelNow, sparkNow, fuelDone, sparkDone;
 
     unsigned w(unsigned a) const { return m[a] | m[a + 1] << 8; }
     void put(unsigned a, unsigned v) { m[a] = static_cast<u8>(v); m[a + 1] = static_cast<u8>(v >> 8); }
@@ -62,7 +99,10 @@ struct Owner {
     }
     void init(const string& path) {
         rom = load_file(path, 65536);
-        bool late = rom[0x2000] == 0x92; at = late ? Ms401 : Ms400;
+        bool late = rom[0x2000] == 0x92; at = late ? Ms401 : Ms400; marks = late ? &Marks401 : &Marks400;
+        for (size_t i = 0; i < marks->size(); ++i) markAt[(*marks)[i].pc] = static_cast<u8>(i + 1);
+        uint32_t h = 2166136261u; for (auto [a, b] : (late ? Code401 : Code400).ranges) for (unsigned x = a; x < b; ++x) h = (h ^ rom[x]) * 16777619u;
+        known = h == (late ? Code401 : Code400).fnv;
         u8* kind = emu_kind(e);
         for (unsigned a = at.romFrom; a < 65536; ++a) { m[a] = rom[a]; kind[a] = 2; }
         for (unsigned a = 0x200; a <= at.ramTo; ++a) { kind[a] = 1; m[a] = static_cast<u8>(a * 37 + 11); } // battery RAM of a box that lay on a shelf: the program finds rubbish and sets itself up
@@ -114,6 +154,37 @@ struct Owner {
         emu_extint(e);
         nextSegment = emu_now(e) + static_cast<u64>(20e6 / rpm * 6.0);
     }
+    /// The emulator's own loop, with a look at the marks before each instruction while «Расчёт ЭБУ» is on.
+    int go(u64 until) {
+        if (!why) return emu_run(e, until, 0);
+        while (e->st < until) { if (e->stop) return e->stop; periph(e); irq(e); if (markAt[e->pc]) look(); step(e); }
+        return e->stop;
+    }
+    /// A map's cell may be read from the working copy Zero Cal keeps in RAM: the note names its place in the file.
+    unsigned file(unsigned a) const { for (const auto& c : at.copies) if (a >= c[2] && a < c[2] + c[1] - c[0]) return a - c[2] + c[0]; return a; }
+    int value(Src s, unsigned x, bool cell) const {
+        switch (s) {
+            case R6E: return static_cast<int>(cell ? file(w(0x6E)) : w(0x6E));
+            case R68: return static_cast<int>(w(0x68)); case R69: return m[0x69]; case R6C: return m[0x6C]; case R99: return m[0x99]; case RA2: return static_cast<int>(w(0xA2));
+            case R70: return static_cast<int16_t>(w(0x70)); case R80: return m[0x80]; case R81: return m[0x81]; case R83: return m[0x83]; case Flags: return m[at.flags + 2];
+            case Trim: return static_cast<int>(file(w(0x76) + 5)); case At84: return static_cast<int>(file(w(0x84) + x)); case At86: return static_cast<int>(file(w(0x86) + x));
+            case Word: return static_cast<int>(w(x)); default: return 0;
+        }
+    }
+    /// One mark: a note. The notes of one injection and of one spark are kept together; the frame carries the last finished ones.
+    void look() {
+        const Mark& k = (*marks)[markAt[e->pc] - 1];
+        string n = "n" + to_string(k.code);
+        for (const auto& [s, x] : k.v) if (s != None) n += "," + to_string(value(s, x, k.code >= 90));
+        n += ";";
+        auto add = [&](string& now, string& done, const string& cells, int first, int last) {
+            if (k.code == first) now = cells + n; else if (!now.empty()) now += n;
+            if (now.size() > 2000) now.clear(); // a run that never ended
+            if (k.code == last && !now.empty()) { done = now; now.clear(); }
+        };
+        if (k.code == 90) fuelCells = n; else if (k.code == 91) sparkCells = n;
+        else if (k.code < 50) add(fuelNow, fuelDone, fuelCells, 1, 27); else add(sparkNow, sparkDone, sparkCells, 50, 71);
+    }
     /// What the program has just ordered for one cylinder.
     void order() {
         EcuCommand& c = plant.ecu;
@@ -152,7 +223,7 @@ struct Owner {
             // while a test of the workshop is on, the two other processors look often
             u64 until = min({end, nextSegment, m[0x18A] != m[0x198] || m[0x10A] != m[0x118] || m[0x18A] ? now + Ms / 10 : UINT64_MAX, wheels > 2.0 ? nextPulse : UINT64_MAX, slotBegin + Slot * min<u64>(sweep, Sweeps) / Sweeps + (sweep >= Sweeps ? Slot : 0)});
             if (!lineIn.empty()) { if (now >= lineIn.front().first) { emu_rx(e, lineIn.front().second); lineIn.pop_front(); continue; } until = min(until, lineIn.front().first); }
-            if (int why = emu_run(e, max(until, now + 1), 0)) { (void)why; ++resets; reset(); talking = false; } // it waits for the watchdog, or ran away
+            if (int why = go(max(until, now + 1))) { (void)why; ++resets; reset(); talking = false; } // it waits for the watchdog, or ran away
         }
     }
     /// The orders of a workshop test go to the two other processors through 018A-0190 and 010A-010C. They repeat the number of the order when it is done; 13 = one injector pulse, the cylinder is the zero bit of 018C.
@@ -251,7 +322,8 @@ struct Owner {
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100.0 << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm
              << " adc=0," << e->adc[0] << "," << e->adc[3] << "," << e->adc[1] << "," << e->adc[2] << " iat=" << p.iatC
              << " idle_share=" << open * 100.0 << " idle_target=" << m[0x28F] * 8 << " purge_raw=0 dwell_raw=0 vanos=" << int(p.vanosOpen) << " trk=" << watch() << " line=" << line()
-             << " fuel_net=" << c.fuelWord * 4 << " listens=" << (m[0x236] >> 2 & 1) << " kw=" << int(talking) << " out=" << int(open * 100.0 + 0.5) << "," << int(m[0x2A3]) << ",1," << clicks << "," << clicked << "," << int(p.vanosOpen) << "," << int(!(e->p1out >> 2 & 1)) << "," << int(!(e->p2out >> 7 & 1)) << " cmd=" << to_hex({c.cmd}) << " resets=" << resets << " wd_resets=0\n";
+             << " fuel_net=" << c.fuelWord * 4 << " listens=" << (m[0x236] >> 2 & 1) << " kw=" << int(talking) << " out=" << int(open * 100.0 + 0.5) << "," << int(m[0x2A3]) << ",1," << clicks << "," << clicked << "," << int(p.vanosOpen) << "," << int(!(e->p1out >> 2 & 1)) << "," << int(!(e->p2out >> 7 & 1)) << (why ? " why=" + fuelDone + sparkDone : string()) << " cmd=" << to_hex({c.cmd}) << " resets=" << resets << " wd_resets=0\n";
+        fuelDone.clear(); sparkDone.clear();
     }
     string line() { string s; int n = emu_txn(e); vector<u8> b; for (; sent < n; ++sent) b.push_back(static_cast<u8>(emu_txb(e, sent))); if (n > 1000000) { emu_txclr(e); sent = heard = 0; } return to_hex(b); }
 };
@@ -274,6 +346,11 @@ int run(const string& path) {
             else { for (size_t i = 0; i < n; ++i) o.write(from + i, static_cast<u8>(stoul(now.substr(2 * i, 2), nullptr, 16))); cout << "WROTE " << to_hex(o.read(from, n)) << "\n"; }
         }
         else if (cmd == "PEEK") { string a; unsigned n = 1; s >> a >> n; unsigned from = static_cast<unsigned>(strtoul(a.c_str(), nullptr, 16)); cout << "RAM " << (n < 1 || from + n > 0x2000 ? string("range") : to_hex(vector<u8>(o.m + from, o.m + from + n))) << "\n"; }
+        else if (cmd == "WLOG") { // research: every write of the program to lo..hi with the place of the instruction; WLOG off, WLOG lo hi, WLOG dump
+            string a, b; s >> a >> b; if (a == "dump") { cout << "WLOG"; for (u32 i = 0; i < o.e->logn; ++i) cout << " " << hex << o.e->la[i] << "=" << int(o.e->lv[i]) << "@" << o.e->lp[i] << dec; cout << "\n"; emu_logclr(o.e); }
+            else if (a == "off") { emu_log(o.e, 0, 0, 0); cout << "WLOG off\n"; }
+            else { emu_logclr(o.e); emu_log(o.e, 1, static_cast<int>(strtoul(a.c_str(), nullptr, 16)), static_cast<int>(strtoul(b.c_str(), nullptr, 16))); cout << "WLOG on\n"; }
+        }
         else if (cmd == "ROM_READS") { // test ground truth: calibration bytes read since the last call, hex ranges
             u8* r = emu_rd(o.e); cout << "ROM_READS" << hex;
             for (unsigned i = o.at.calFrom; i < o.at.calTo;) { if (!r[o.place(i)]) { ++i; continue; } unsigned from = i; while (i < o.at.calTo && r[o.place(i)]) ++i; cout << " " << from << "-" << i - 1; }
@@ -297,6 +374,9 @@ int run(const string& path) {
         else if (cmd == "KSEND") {
             string h; u64 each = 0, gap = 0; s >> h >> each >> gap; emu_echo(o.e, 1); u64 t = max<u64>(emu_now(o.e), o.lineIn.empty() ? 0 : o.lineIn.back().first + gap / 2);
             for (size_t i = 0; i + 1 < h.size(); i += 2) { t += each / 2; o.lineIn.push_back({t, static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16))}); t += gap / 2; } cout << "KSENT\n";
+        }
+        else if (cmd == "WHY") { // WHY 1|0: the steps of the calculation come in the "why" field of every frame
+            int v = 0; s >> v; o.why = v != 0 && o.known; o.fuelNow.clear(); o.sparkNow.clear(); o.fuelDone.clear(); o.sparkDone.clear(); cout << (o.known ? "SET_OK why=" : "ERR why_program=") << v << "\n";
         }
         else if (cmd == "SET_MAF_CURVE") cout << "SET_OK none\n"; // this program gets the air ready-made from another processor
         else if (cmd == "BYE" || cmd == "OFF") { cout << "BYE\n"; break; }
