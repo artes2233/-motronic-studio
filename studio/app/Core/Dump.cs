@@ -80,8 +80,24 @@ public sealed class Dump
             var far = Of("ozu_proba"); static bool Same(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b) { int n = 0; for (int i = 0; i < a.Length; i++) if (a[i] == b[i]) n++; return n > a.Length * .85; }
             var busy = ram.Data.AsSpan(0x400, 0x200); int full = 0; foreach (byte x in busy) if (x is not (0 or 0xFF)) full++; bool told = far.Whole && full > 100, small = told && (Same(busy, ram.Data.AsSpan(0xC00, 0x200)) || Same(busy, far.Data)); // 4400 is where the 7951 keeps most of its working cells
             o.Add(!told ? "Размер ОЗУ по этому чтению не понять." : small ? "ОЗУ блока меньше 8 КБ: по адресу 5400 отвечают те же ячейки, что и по 4400. Zero Cal в такой блок ставить нельзя." : "ОЗУ блока: по адресу 5400 свои ячейки, места для Zero Cal хватает.");
-            int learnt = (short)(ram.Data[0x114] | ram.Data[0x115] << 8); int past = (short)(ram.Data[0x116] | ram.Data[0x117] << 8), each = (short)(ram.Data[0x118] | ram.Data[0x119] << 8); string Ms(double rpm) => ((past * 1000 / rpm + each) * 1023 / 65536 / 500).ToString("+0.00;-0.00;0.00", c); // CCA3
-            o.Add($"ЭБУ запомнил по лямбде: {(learnt / 327.68).ToString("+0.0;-0.0;0.0", c)} % ко всему топливу и время к каждому впрыску, {Ms(700)} мс при 700 об/мин и {Ms(2500)} мс при 2500. Плюс у времени бывает, когда часть воздуха идёт мимо ДМРВ.");
+            byte[] b = ram.Data; int W(int a) => b[a] | b[a + 1] << 8; int I(int a) => (short)W(a);
+            // What lives while the battery is connected, 4000-430F, read out of the program and seen moving on the bench: docs/verification/RAM_7951_RU.md. Three marks say that it is whole.
+            if (W(0) != 0xCCCC || W(0x19C) != 0xCCCC || W(0x300) != 0xCCCC) o.Add("Долгая память ЭБУ обнулена или не прочиталась: выученного в ней нет.");
+            else
+            {
+                byte[] m = Maps ?? _block.Ref[_block.Start.._block.End]; int M(int a) => m[a - _block.Start];
+                int learnt = I(0x114), past = I(0x116), each = I(0x118); string Ms(double rpm) => ((past * 1000 / rpm + each) * 1023 / 65536 / 500).ToString("+0.00;-0.00;0.00", c); // CCA3
+                o.Add($"ЭБУ запомнил по лямбде: {(learnt / 327.68).ToString("+0.0;-0.0;0.0", c)} % ко всему топливу и время к каждому впрыску, {Ms(700)} мс при 700 об/мин и {Ms(2500)} мс при 2500. Плюс у времени бывает, когда часть воздуха идёт мимо ДМРВ.");
+                // 410E: the whole correction at idle. The time above moves until both are equal (CC58-CC9E), only on a warm engine and only while the tank valve rests.
+                double open = (I(0x10E) - learnt) / 327.68; if (Math.Abs(open) >= 4) o.Add($"Обучение на холостом не закончено: лямбда {(open < 0 ? "убавляет" : "добавляет")} там ещё {Math.Abs(open).ToString("0.0", c)} %, и время к впрыску пока старое. По нему одному подсос не искать. ЭБУ учится, когда мотор теплее {M(0x6AD2) * .75 - 48:0} °C, и только в паузах вентиляции бака. Дайте прогретому мотору минут 15 холостого хода и прочитайте память ещё раз.");
+                double air = (b[0x10B] - 128) * .5, less = M(0x6AAF) / 2 * -.5, more = M(0x6AAE) / 2 * .5; // 9F3C, 9FDF: a step is half a kilogram an hour
+                o.Add($"Закрытый дроссель: {(b[0x107] * 5 / 256.0).ToString("0.00", c)} В. Воздух на холостом против карт: {air.ToString("+0.0;-0.0;0.0", c)} кг/ч, ЭБУ может сдвинуть от {less.ToString("0.0", c)} до {more.ToString("+0.0", c)}.");
+                int coil = Enumerable.Range(0, 6).Max(i => b[0x1AA + i]), bad = W(0x1B2); var own = new List<string> { coil == 0 ? "искра по цилиндрам без пропусков" : $"искра: у одного из цилиндров счётчик пропусков {coil}, форсунку ЭБУ отключит на {M(0x6BF6)}" };
+                // 41B2: a cleared bit is an output that did not answer, one byte for a break and one for a short, in the order of the faults 3, 31, 4, 32, 5, 33 (A985-AA48)
+                var inj = new[] { 1, 5, 3, 6, 2, 4 }.Where((_, i) => ((bad & bad >> 8) >> i & 1) == 0).ToArray(); own.Add(inj.Length == 0 ? "выходы форсунок без замечаний" : "выходы форсунок: замечание, цилиндры " + string.Join(", ", inj)); if (b[0x30F] + b[0x310] > 0) own.Add($"прожиг нити ДМРВ удался {b[0x30F]} раз, сорвался {b[0x310]}");
+                if (W(0x1B4) + W(0x1B6) > 0) { var r = _block.Ref; own.Add(W(0x1B4) == (r[0x7FFA] | r[0x7FFB] << 8) && W(0x1B6) == (r[0x7FFC] | r[0x7FFD] << 8) ? "сумма программы заводская" : "сумма программы не заводская"); }
+                o.Add("Проверки самого ЭБУ: " + string.Join("; ", own) + ".");
+            }
             int faults = 0; while (faults < 24 && ram.Data[0x12 + faults * 6] != 0) faults++; o.Add(faults == 0 ? "Память ошибок пустая." : $"В памяти ошибок записей: {faults}, коды {string.Join(", ", Enumerable.Range(0, faults).Select(i => ram.Data[0x12 + i * 6].ToString("X2")))}. Что они значат, скажет «Прочитать ошибки».");
             for (int i = 0; i < faults; i++) if (ram.Data[0x12 + i * 6] == 0xC8 && ram.Data[0x14 + i * 6] == 0xEA) { o.Add("Код C8 здесь: не сходится контрольная сумма карт. На работу мотора не влияет. Файл, сохранённый этой программой, её исправит."); break; }
         }

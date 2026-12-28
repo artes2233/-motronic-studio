@@ -3,7 +3,8 @@
    and the knock integral of Douaud and Eyzat over the unburnt gas, for octane number 100. See spark.py. */
 #include <math.h>
 #define PI 3.14159265358979
-static const double B=.084,S=.075,LR=.135,CR=10.,RG=283.;
+static const double RG=283.;static double B=.084,S=.075,LR=.135,CR=10.; /* the M50B25; size() makes it another engine of the family */
+void size(double bore,double stroke,double rod,double ratio){B=bore;S=stroke;LR=rod;CR=ratio;}
 static double AP,VD,VC,RK;
 static double vol(double th){double t=th*PI/180;return VC+AP*(RK*(1-cos(t))+LR-sqrt(LR*LR-RK*RK*sin(t)*sin(t)));}
 static double fvol(double r,double h){double b=B/2,zl=r>b?sqrt(r*r-b*b):0,zh=r<h?r:h;if(zl>zh)zl=zh;return PI*b*b*zl+PI*(r*r*(zh-zl)-(zh*zh*zh-zl*zl*zl)/3);}
@@ -14,7 +15,7 @@ void run(int n,const double*rpm,const double*load,const double*adv,const double*
  AP=PI*B*B/4;VD=AP*S;VC=VD/(CR-1);RK=S/2;
  #pragma omp parallel for schedule(dynamic,32)
  for(int i=0;i<n;i++){
-  double N=rpm[i],ph=1/lam[i],ma=load[i]*20./86.5/3600.,mf=ma*ph/14.7,Sp=2*S*N/60; /* 1 ms of load is 1/86.5 kg/h per rpm */
+  double N=rpm[i],ph=1/lam[i],ma=load[i]*20./86.5/3600.*B*B*S/(.084*.084*.075),mf=ma*ph/14.7,Sp=2*S*N/60; /* 1 ms of load is 1/86.5 kg/h per rpm; with another stroke "load" means the same filling as in the 2.5 */
   double pi=load[i]/7.4*.98;if(pi>1)pi=1;if(pi<.2)pi=.2;double pe=1.02+.15*pow(N/6000,2)*fmin(1,load[i]/7.4);
   double xr=1.266*P[6]/(N/60)*pow(pi/pe,-.87)*sqrt(fabs(pe-pi))+.632*fmin(ph,1.2)/CR*pow(pi/pe,-.74);xr=fmin(.4,fmax(.03,xr));
   double m=(ma+mf)/(1-xr),T=((1-xr)*P[4]*1.03+xr*1050*1.18)/((1-xr)*1.03+xr*1.18);
