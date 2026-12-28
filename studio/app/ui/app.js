@@ -356,6 +356,7 @@ function gaugeShow(){document.querySelectorAll('.g').forEach((g,i)=>g.hidden=!ga
 const roll=[]
 let lastSeq=-1,prevSource='none'
 function apply(s){
+  if(!s?.file)return // an answer without the file: the program was restarting (seen once on Windows 7)
   if(s.source&&replay.on())s=replay.over(s)
   if(s.seq<lastSeq)return // an answer that was overtaken by a newer one
   const fresh=s.seq!==lastSeq;lastSeq=s.seq;state=s;track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
