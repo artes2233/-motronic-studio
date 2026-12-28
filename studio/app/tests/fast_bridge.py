@@ -1,6 +1,6 @@
 """The virtual ECU with its factory program behind a pseudo-terminal, for the fast mode (187500 baud). For tests/car_fast.cjs only.
 Real time in steps of 1 ms, the echo of a single-wire K-Line, and a USB adapter that hands over what it heard only every DELAY ms or 62 bytes, as an FTDI chip does.
-Usage: fast_bridge.py worker image meter|- DELAY [--v8]. Commands on stdin: start, kill, pedal N, load N, off, on, echo 0/1, noise N, deaf N, truth, forget, fault PART 0/1, rpm, sent, stop."""
+Usage: fast_bridge.py worker image meter|- DELAY [--v8]. Commands on stdin: start, kill, pedal N, load N, hold RPM, off, on, echo 0/1, noise N, deaf N, truth, forget, fault PART 0/1, rpm, sent, stop."""
 import os, pathlib, random, select, subprocess, sys, time, tty
 FW = pathlib.Path(__file__).resolve().parents[3]/'firmware'
 worker, image, meter, delay = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])/1000
@@ -26,6 +26,7 @@ while True:
         if w[0] == 'start': c('START_ENGINE')
         elif w[0] == 'kill': c('STOP_ENGINE')
         elif w[0] in ('pedal', 'load'): c(f'SET_{w[0].upper()} {w[1]}')
+        elif w[0] == 'hold': c(f'SET_RPM {w[1]}') # a dyno that keeps the speed, 0 = lets go
         elif w[0] == 'fault': c(f'SET_FAULT {w[1]} {w[2]}')
         elif w[0] == 'fuel': c(f'SET_KNOCK {w[1]}')
         elif w[0] in ('off', 'on'): on = w[0] == 'on'

@@ -348,7 +348,7 @@ $('surface').onpointermove=e=>{if(e.buttons&1){yaw+=e.movementX*.01;tilt=Math.ma
 // ---- live state, gauges, engine
 // name, unit, value, decimals, scale of the dial, start of the red zone
 const G=[['Обороты','об/мин',f=>f.rpm,0,[0,7000],6400],['Нагрузка','мс',f=>f.loadMs,2,[0,10]],['Смесь','AFR',f=>f.rpm>300&&f.wide<25?f.wide:null,1,[10,20]],['Угол зажигания','°',f=>f.rpm>0?f.ign:null,1,[-10,50]],['Дроссель','%',f=>f.tps,0,[0,100]],['Двигатель','°C',f=>f.ect,0,[-20,130],105],['Момент','Н·м',f=>f.net,0,[-50,260]],['Напряжение','В',f=>f.vbat,1,[8,16]],
-  ['Воздух на впуске','°C',f=>f.iat,0,[-20,80]],['Расход воздуха','кг/ч',f=>f.airGs*3.6,0,[0,700]],['Лямбда-зонд','В',f=>f.lambdaVolt,2,[0,1]],['Клапан ХХ','%',f=>f.idleValve,0,[0,100]]]
+  ['Воздух на впуске','°C',f=>f.iat,0,[-20,80]],['Расход воздуха','кг/ч',f=>f.airGs*3.6,0,[0,700]],['Лямбда-зонд','В',f=>f.lambdaVolt,2,[0,1]],['Клапан ХХ','%',f=>f.idleValve,0,[0,100]],['Скорость','км/ч',f=>f.speed,0,[0,240]],['Передача','',f=>f.gear||null,0,[0,5]]]
 let gaugeOn=new Set([0,1,2,3,4,5,6,7]);try{const l=JSON.parse(store.get('gauges','null'));if(Array.isArray(l)&&l.length)gaugeOn=new Set(l.filter(i=>G[i]))}catch{}
 const BENCH_ONLY=[2,6] // mixture and torque: the ECU does not know them, only the bench does
 $('gauges').replaceChildren(...G.map(([n,u])=>el('div',{className:'g'},el('span',{textContent:n}),el('b',{textContent:'—'}),el('small',{textContent:u}))));document.querySelectorAll('.g').forEach((g,i)=>{const[n,,,,[lo,hi],red]=G[i];g.style.setProperty('--hue',`var(${hueName(n)},var(--ink))`);g.style.setProperty('--r',red?(red-lo)/(hi-lo):1)}) // --v: where the reading stands on its scale, --r: where the red begins

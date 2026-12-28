@@ -27,6 +27,11 @@ public sealed record Frame(double T, double Rpm, double Tps, double AirGs, doubl
     public double NetUs { get; init; } = double.NaN;
     /// <summary>Road speed, km/h, as the ECU of the 405 counts it for its limiter.</summary>
     public double Speed { get; init; } = double.NaN;
+    /// <summary>The gear at the moment the road speed was read, 0 when it cannot be told.</summary>
+    public int Gear { get; init; }
+    /// <summary>The live corrections that were on at this moment: spark of all cylinders in degrees, earlier is plus, and fuel in percent.</summary>
+    public double LiveSpark { get; init; }
+    public double LiveFuel { get; init; }
     /// <summary>The working point when it does not come from the cells of the ECU but from a recording.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public TuneSet.Point? Seen { get; init; }
     /// <summary>The last reading of the air meter of 405 after its table, 4 to a kg/h: the table is known, so it tells the code of the converter. -1: not read.</summary>

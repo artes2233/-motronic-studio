@@ -56,6 +56,7 @@ dotnet publish studio/app/Desktop -c Release -r win-x64 --self-contained true -p
 | --- | --- |
 | [studio/app](studio/app/) | само приложение, [подробное описание](studio/app/README_RU.md) |
 | [tools/worker12](tools/worker12/) | виртуальный ЭБУ и модель мотора |
+| [tools/engine_model](tools/engine_model/) | расчёт горения в цилиндре M50B25: угол лучшей тяги и сдвиг для бензина 92 |
 | [tools/vm_frame](tools/vm_frame/) | эмуляторы блоков 413, V8 и MS40 |
 | [tools/calculation_trace](tools/calculation_trace/), [tools/calibration_audit](tools/calibration_audit/) | разбор расчёта 7951 и проверка каждой калибровки |
 | [firmware](firmware/) | образцы прошивок, по которым всё проверяется |

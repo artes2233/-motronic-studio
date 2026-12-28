@@ -3,7 +3,7 @@ namespace MotronicApp;
 /// <summary>
 /// The factory programs of Bosch can be corrected while the engine runs: in their fast mode they take ten numbers, twelve on a V8, the spark of all cylinders, the fuel, the end of the injection,
 /// the idle speed and the spark of each cylinder, and add them to what their tables say. A lock in the calibration, bit 7 of one byte, keeps it off in every stock file.
-/// BENCH ONLY. This class knows nothing but the virtual ECU: there is no way from it to a serial port, and FastLink, the reader for the car, has no such command.
+/// This class is the bench: it knows nothing but the virtual ECU, there is no way from it to a serial port. On the car the same numbers go through FastLink.Correct, behind the permit of CarEcu.Arm and within CarLimits.
 /// The lock is opened in the memory of the virtual ECU alone, the file of the project keeps its byte.
 /// </summary>
 public sealed class LiveTrim
@@ -24,6 +24,11 @@ public sealed class LiveTrim
     public static int Lock(Block b) => Of(b)?.Lock ?? -1;
     /// <summary>In the order of the ECU: spark of all, fuel (128 is one), end of injection (128), idle speed (128), then the spark of the cylinders, signed, later is more.</summary>
     public static byte[] Neutral(Block b) => Of(b) is { } p ? new byte[] { p.Spark, 128, 128, 128 }.Concat(new byte[p.Cylinders]).ToArray() : Array.Empty<byte>();
+
+    /// <summary>The car takes less than the bench: spark of all from 15 degrees later to 3 earlier, fuel from -5 to +25 %, idle speed 200 rpm either way, the end of the injection untouched, one cylinder only later, 6 degrees.
+    /// A number that stays in the ECU because the computer died must not harm the engine.</summary>
+    public static readonly (int Low, int High)[] CarLimits = new[] { (30 - 20, 30 + 4), (128 - 6, 128 + 32), (128, 128), (128 - 20, 128 + 20) }.Concat(Enumerable.Repeat((0, 8), 6)).ToArray();
+    public static bool Safe(ReadOnlySpan<byte> v) { if (v.Length != 10) return false; for (int i = 0; i < 10; i++) if (v[i] < CarLimits[i].Low || v[i] > CarLimits[i].High) return false; return true; }
 
     private readonly VirtualEcu _ecu; private readonly Place _at; private readonly byte[] _zero; private readonly byte _was;
     private bool _open;

@@ -25,14 +25,15 @@ public static class LogTune
         if (l.Length < 3 || !l[0].StartsWith("source=", StringComparison.Ordinal) || !l[1].StartsWith("Time_s,RPM,Load_ms,AFR_model", StringComparison.Ordinal) && !l[1].StartsWith("Time_s,RPM,Load_mg,AFR_model", StringComparison.Ordinal)) throw new InvalidOperationException("Это не журнал Motronic Studio.");
         var head = l[0].Split(' '); string source = head[0][7..], cal = head.FirstOrDefault(x => x.StartsWith("cal=", StringComparison.Ordinal))?[4..] ?? "";
         string block = new[] { "CAR_ZERO_CAL_KLINE_", "CAR_FACTORY_KLINE_", "VIRTUAL_12MHZ_" }.Where(p => source.StartsWith(p, StringComparison.Ordinal)).Select(p => source[p.Length..]).FirstOrDefault() ?? "";
-        var h = l[1].Split(','); int At(string n) => Array.IndexOf(h, n); int cut = At("FuelCut"), trim = At("Lambda_trim_pct"), flags = At("ECU_flags"), corr = At("Fuel_corr_pct"), vanos = At("VANOS"), net = At("Fuel_net_us"), mode = At("ECU_mode");
+        var h = l[1].Split(','); int At(string n) => Array.IndexOf(h, n); int cut = At("FuelCut"), trim = At("Lambda_trim_pct"), flags = At("ECU_flags"), corr = At("Fuel_corr_pct"), vanos = At("VANOS"), net = At("Fuel_net_us"), mode = At("ECU_mode"), live = At("Live_fuel_pct");
         var rows = new List<Row>(); bool turns = flags >= 0 && source.StartsWith("CAR_FACTORY_KLINE_", StringComparison.Ordinal) && Block.All.FirstOrDefault(b => b.Id == block) is { Proto: null }; // there the flags come in turns, and a row without them does not tell whether the loop was closed
         bool half = turns && trim >= 0 && At("Learnt_add_ms") < 0; // before 28.12.2026 the time the ECU adds to every injection was not recorded: such a correction is a tenth too low at idle
         foreach (var s in l.Skip(2))
         {
             var c = s.Split(','); double V(int i) => i >= 0 && i < c.Length && double.TryParse(c[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : double.NaN;
             if (!double.IsFinite(V(0)) || !double.IsFinite(V(1))) continue;
-            rows.Add(new Row(V(0), V(1), V(2), V(3), V(5), V(6), V(cut) == 1, half || turns && !double.IsFinite(V(flags)) ? double.NaN : V(trim), double.IsFinite(V(flags)) ? (int)V(flags) : turns ? -2 : -1, V(corr), double.IsFinite(V(vanos)) ? V(vanos) == 1 : null, V(net), double.IsFinite(V(mode)) ? (int)V(mode) : -1));
+            bool off = Math.Abs(V(live)) > .1; // a live correction of the fuel was on: this mixture is not the work of the table
+            rows.Add(new Row(V(0), V(1), V(2), V(3), off ? double.NaN : V(5), V(6), V(cut) == 1, off || half || turns && !double.IsFinite(V(flags)) ? double.NaN : V(trim), double.IsFinite(V(flags)) ? (int)V(flags) : turns ? -2 : -1, V(corr), double.IsFinite(V(vanos)) ? V(vanos) == 1 : null, V(net), double.IsFinite(V(mode)) ? (int)V(mode) : -1));
         }
         if (rows.Count < 10) throw new InvalidOperationException("В записи слишком мало точек.");
         if (half && !rows.Any(r => r.Afr is > 0 and < 25)) throw new InvalidOperationException("Запись сделана прежней версией программы. В ней нет времени, которое ЭБУ сам добавил к каждому впрыску, и поправка по лямбде вышла бы неверной. Сделайте новую запись.");

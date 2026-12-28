@@ -1,21 +1,27 @@
 'use strict'
-// Live corrections: the factory programs of Bosch add ten numbers, twelve on a V8, to what their tables say while the engine runs. Only on the bench. What turned out well is then written into the tables.
+// Live corrections: the factory programs of Bosch add ten numbers, twelve on a V8, to what their tables say while the engine runs. On the bench, and on the car of a 405, 403 or 400 within limits and after the owner's permit. What turned out well is then written into the tables.
 ;(()=>{
 let ZERO=[30,128,128,128,0,0,0,0,0,0] // what is nothing for this block, the program says it
 const byte=x=>x&255,sg=x=>x>127?x-256:x
 // id, name, unit, how many steps each way, one step, digits, to and from the number of the ECU
 const ROWS=[['spark','Зажигание, все цилиндры','°',20,.75,2,'раньше','позже'],['fuel','Топливо','%',32,.78125,1,'больше','меньше'],['end','Конец впрыска','',40,1,0,'',''],['idle','Обороты холостого хода','об/мин',30,10,0,'выше','ниже'],...[1,2,3,4,5,6,7,8].map(n=>['c'+n,String(n),'°',16,.75,2,'раньше','позже'])]
+/** On the car the program allows less, see LiveTrim.CarLimits; the limits come in the numbers of the ECU. */
+const lim=i=>{const l=state.source==='car'&&state.trimLimits?.[i];return l?i<4?[l[0]-ZERO[i],l[1]-ZERO[i]]:[-l[1],-l[0]]:[-ROWS[i][3],ROWS[i][3]]},car=()=>state.source==='car'
+/** Bit 7 of 6AF8 lets the program of 405, 403 and 400 look at the corrections. In the bench the program opens it by itself, in a chip it must stand in the file. */
+const LOCK=0x6AF8,locked=()=>!(cal[LOCK-calStart]&128),openLock=async()=>{const v=cal[LOCK-calStart];takeCal(await api('write',{addr:LOCK,expected:hex([v]),next:hex([v|128])}));toast('Замок открыт в проекте. Сохраните файл и прошейте чип.')}
+const lockTick=()=>{const on=!!state.file?.block.full;$('lockBox').hidden=!on;if(on){const c=locked();$('lockSay').textContent=c?'Живые поправки в машине: замок закрыт, как на заводе.':'Живые поправки в машине: замок открыт. Без кабеля мотор работает как раньше.';$('lockGo').hidden=!c}}
+$('lockGo').onclick=act(openLock)
 let want=ROWS.map(()=>0),sent='',busy=false,quiet=false,wasOn=false
 const raw=()=>ZERO.map((z,i)=>i<4?z+want[i]:byte(-want[i])),off=()=>want.every(x=>!x),txt=(r,k)=>{const v=k*r[4];return(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(v?r[5]:0).replace('.',',')+(r[2]?' '+r[2]:'').replace(' °','°')}
 /** The last wish goes out, those in between are skipped. Nothing is sent before the first movement: the ECU stays as it is. */
 const send=act(async()=>{if(busy)return;const v=quiet?ZERO:raw(),k=v.join();if(k===sent)return;busy=true;try{apply(await api('trim',v));sent=k}catch(e){want=ROWS.map(()=>0);sent=ZERO.join();paint();throw e}finally{busy=false}if((quiet?ZERO:raw()).join()!==k)send()})
 const row=(r,i)=>{
-  const s=el('input',{type:'range',min:-r[3],max:r[3],step:1,value:0,id:'tr_'+r[0]}),o=el('output',{textContent:'0'}),set=k=>{want[i]=Math.max(-r[3],Math.min(r[3],k));paint();send()},b=(t,d,l)=>{const x=el('button',{textContent:t,onclick:()=>set(want[i]+d)});x.setAttribute('aria-label',`${r[1]}: ${l}`);return x}
+  const s=el('input',{type:'range',min:-r[3],max:r[3],step:1,value:0,id:'tr_'+r[0]}),o=el('output',{textContent:'0'}),set=k=>{const[a,b]=lim(i);want[i]=Math.max(a,Math.min(b,k));paint();send()},b=(t,d,l)=>{const x=el('button',{textContent:t,onclick:()=>set(want[i]+d)});x.setAttribute('aria-label',`${r[1]}: ${l}`);return x}
   s.setAttribute('aria-label',i>3?`Зажигание, ${r[1]}-й по счёту ЭБУ`:r[1]);s.oninput=()=>set(+s.value);s.ondblclick=()=>set(0)
   return el('div',{className:'trRow',title:'Двойной щелчок по ползунку: ноль'},el('span',{textContent:r[1]}),o,el('div',{},b('−',-1,'на шаг '+(r[7]||'меньше')),s,b('+',1,'на шаг '+(r[6]||'больше'))))}
 const nodes=ROWS.map(row);$('trMain').append(...nodes.slice(0,2),nodes[3]);$('trCyl').append(...nodes.slice(4));$('trEnd').append(nodes[2])
 function paint(){ROWS.forEach((r,i)=>{const n=nodes[i],s=n.querySelector('input'),k=want[i];if(+s.value!==k)s.value=k;s.style.setProperty('--a',50+50*Math.min(0,k)/r[3]+'%');s.style.setProperty('--b',50+50*Math.max(0,k)/r[3]+'%');n.querySelector('output').textContent=txt(r,k);n.classList.toggle('on',!!k)});$('trZero').disabled=$('trHold').disabled=off();$('trimBox').classList.toggle('live',!off());saveBox()}
-$('trZero').onclick=()=>{want=want.map(()=>0);paint();send()}
+$('trStop').onclick=act(async()=>apply(await api('car/arm',{on:false})));$('trZero').onclick=()=>{want=want.map(()=>0);paint();send()}
 const hold=on=>{if(quiet!==on){quiet=on;$('trHold').classList.toggle('down',on);send()}};$('trHold').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);hold(true)};$('trHold').onpointerup=$('trHold').onpointercancel=$('trHold').onblur=()=>hold(false)
 $('trHold').onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();hold(true)}};$('trHold').onkeyup=()=>hold(false)
 
@@ -31,7 +37,7 @@ function chosen(m){if(map!==m)throw Error(`Сначала откройте «${m
 const keep=(k,i)=>act(async()=>{
   const m=now(k);if(!m)throw Error('ЭБУ сейчас не читает такую карту.');const how=$('trWhere').value,list=how==='all'?[...Array(cells(m)).keys()]:how==='sel'?chosen(m):under(m),n=step(m),o=m.addr-calStart,next=cal.slice(o,o+cells(m)*n),d=want[i]*ROWS[i][4],half=scaleOf(m).sgn?(limit(m)+1)/2:0;if(!list.length)throw Error('Рабочей точки на этой карте сейчас нет.')
   let cut=0;for(const c of list){const old=inUnits(m,signed(m,rd(cal,m,c)),c);let v=Math.round(k==='fuel'?signed(m,rd(cal,m,c))*(1+d/100):toStored(m,old+d,c));const lim=Math.max(-half,Math.min(limit(m)-half,v));if(lim!==v)cut++;v=lim<0?lim+2*half:lim;next[c*n]=v&255;if(n===2)next[c*n+1]=v>>8}
-  takeCal(await api('patch',[{addr:m.addr,expected:hex(cal.slice(o,o+next.length)),next:hex(next)}]));want[i]=0;paint();await send();if(map!==m){reveal(m)}toast(`${txt(ROWS[i],Math.round(d/ROWS[i][4]))} вписано: «${m.title}», ячеек ${list.length}.`+(cut?` У ${cut} кончился запас числа.`:'')+' Отменить: Ctrl+Z.')})
+  takeCal(await api('patch',[{addr:m.addr,expected:hex(cal.slice(o,o+next.length)),next:hex(next)}]));want[i]=0;paint();await send();if(map!==m){reveal(m)}toast(`${txt(ROWS[i],Math.round(d/ROWS[i][4]))} вписано${car()?' в проект':''}: «${m.title}», ячеек ${list.length}.${car()?' В машине эта поправка снята, карта заработает после прошивки чипа.':''}`+(cut?` У ${cut} кончился запас числа.`:'')+' Отменить: Ctrl+Z.')})
 const reveal=m=>{if(seen('editor'))pick(m)}
 const keeps=[['spark',0],['fuel',1],['idle',3]].map(([k,i])=>{const b=el('button',{onclick:()=>keep(k,i)()});b.dataset.keep=k;return[k,i,b]});$('trKeep').append(...keeps.map(x=>x[2]))
 let said='';function saveBox(){
@@ -41,7 +47,14 @@ let said='';function saveBox(){
 trimGateFor.f=()=>{
   const b=state.file.block;if(!state.trimZero?.length)return !siemens()?['Нужна заводская прошивка','В этом файле линия связи переделана под Zero Cal на 2400 бод, а живая настройка держится на заводской скорости. Карты можно править и на работающем стенде.']:[`Для ${b.title} такого нет`,'Живая настройка держится на скрытом режиме программ Bosch. У этого блока программа Siemens, похожего режима в ней не нашлось. Карты можно править и на работающем стенде.']
   const start=stock=>async()=>{await choose('bench');if(stock)$('fwMode').value='0';if(state.source!=='none'){await api('ecu/stop',{});for(let i=0;i<40&&state.source!=='none';i++)await new Promise(r=>setTimeout(r,100))}$('start').click()}
-  if(source==='car'||state.source==='car')return['Пока только на стенде','В заводской программе есть скрытый режим: угол, топливо и холостой ход меняются на ходу, без записи в чип. С машиной программа сейчас только читает, поэтому пробуйте на виртуальном моторе.','На стенд',()=>choose('bench')]
+  if(source==='car'||state.source==='car'){
+    const c=state.car;if(state.source!=='car'||c?.stage!=='live')return['Поправки на ходу в машине','Угол, топливо и обороты холостого хода меняются на работающем моторе, без записи в чип. Подключитесь в режиме «заводская, 100 раз в секунду».','К подключению',()=>go('home')]
+    if(!c.writes)return['С этим подключением поправок нет','В машине они есть у 405, 403 и 400 в режиме «заводская, 100 раз в секунду».']
+    if(!c.fast)return['С Zero Cal правятся сами карты',c.armed?'Меняйте ячейки в таблице: ЭБУ получает их сразу.':'Сначала разрешите правку карт в разделе «Подключение».',c.armed?'К карте':'К подключению',()=>go(c.armed?'tune':'home')]
+    if(!c.unlocked)return locked()?['Замок в чипе закрыт','Завод закрыл живые поправки одним битом в картах. Откройте замок в проекте, сохраните файл и прошейте чип. Без кабеля мотор от этого работает как раньше.','Открыть замок в проекте',openLock]:['Замок в чипе закрыт','В проекте он уже открыт. Сохраните файл и прошейте чип, тогда поправки заработают и в машине.','Сохранить файл для чипа',()=>$('save').click()]
+    if(!c.trusted)return['Сначала минута чтения',`Программа проверяет, что связь не рвётся. Осталось ${c.clean} с.`]
+    if(!c.armed)return['Поправки в машине','Они сразу действуют на работающий мотор. За рулём не крутите, пусть это делает пассажир. Пределы: угол от 15° позже до 3° раньше, топливо от −5 до +25 %, холостой ход ±200 об/мин. Если ноутбук зависнет или кабель выпадет, поправка останется, пока не выключите зажигание.','Разрешить поправки',async()=>apply(await api('car/arm',{on:true}))]
+    return null}
   if(state.source==='replay')return['Сейчас идёт повтор записи','Вернитесь к живым данным, чтобы крутить поправки.','К живым данным',()=>$('rpLive').click()]
   if(state.source!=='virtual')return['Крутите поправки прямо на ходу','Угол, топливо, обороты холостого хода и каждый цилиндр отдельно, на работающем моторе стенда. Удачное вписывается в карты одной кнопкой.','Запустить на стенде',start(true)]
   if(state.link)return['Нужна заводская прошивка','Этот режим спрятан в программе Bosch, а стенд сейчас работает с Zero Cal. Двигатель перезапустится, правки карт останутся.','Перезапустить с заводской',start(true)]
@@ -49,8 +62,8 @@ trimGateFor.f=()=>{
   return null}
 trimTick=()=>{
   if(state.trimZero?.length&&state.trimZero.join()!==ZERO.join()){ZERO=state.trimZero;want=ROWS.map(()=>0);sent='';nodes.forEach((n,i)=>n.hidden=i>=ZERO.length);paint()}
-  const t=state.source==='virtual'?state.trim:null
+  const t=state.source==='virtual'||car()&&state.car?.armed?state.trim:null;$('trStop').hidden=!car();$('trEnd').parentElement.hidden=car();lockTick()
   if(!t&&wasOn&&!busy){want=ROWS.map(()=>0);sent='';paint()}wasOn=!!t // the engine was switched off, or the diagnosis took the line
-  if(seen('trim')){saveBox();const c=state.frame,lam=c&&c.rpm>0&&want[1]&&c.tps<70;$('trNote').textContent=quiet?'Сейчас всё как в картах.':lam?'На обычной езде лямбда сама возвращает смесь к 14,7. Поправку топлива видно первые секунды и на полном газу.':off()?'Двигайте ползунок: мотор ответит сразу. Файл при этом не меняется.':'Действует только сейчас. Выключите двигатель, и поправки пропадут.'}}
+  if(seen('trim')){saveBox();const c=state.frame,lam=c&&c.rpm>0&&want[1]&&c.tps<70;$('trNote').textContent=quiet?'Сейчас всё как в картах.':lam?'На обычной езде лямбда сама возвращает смесь к 14,7. Поправку топлива видно первые секунды и на полном газу.':off()?'Двигайте ползунок: мотор ответит сразу. Файл при этом не меняется.':car()?(state.trim?.join()===(quiet?ZERO:raw()).join()?'ЭБУ подтвердил. ':'Передаю… ')+'Действует, пока вы не отключитесь или не выключите зажигание.':'Действует только сейчас. Выключите двигатель, и поправки пропадут.'}}
 nodes.forEach((n,i)=>n.hidden=i>=ZERO.length);paint()
 })()

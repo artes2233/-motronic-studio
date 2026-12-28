@@ -17,6 +17,7 @@ public sealed class Server : IAsyncDisposable
 {
     public sealed record WriteBody(int Addr, string Expected, string Next);
     public sealed record LogBody(string Csv, string Name, double From, double To, AutoTune.Options Options);
+    public sealed record ArmBody(bool On, bool Push);
     public sealed record ControlBody(string What, double Value);
     public sealed record SensorBody(string Name, int[]? Curve);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -102,6 +103,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/tune/revert", () => Ok(_session.TuneRevert()));
         _app.MapPost("/api/tune/goal", (string goal) => Ok(_session.TuneGoal(goal)));
         _app.MapPost("/api/write", (WriteBody x) => Ok(_session.Write(x.Addr, Convert.FromHexString(x.Expected), Convert.FromHexString(x.Next))));
+        _app.MapPost("/api/car/arm", (ArmBody x) => Ok(_session.CarArm(x.On, x.Push)));
         _app.MapPost("/api/trim", (int[] x) => Ok(_session.Trim(x.Length == 0 ? null : x)));
         _app.MapPost("/api/undo", () => Ok(_session.Undo()));
         _app.MapPost("/api/redo", () => Ok(_session.Redo()));
@@ -119,7 +121,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/meter", async (HttpRequest r, string name) => Ok(Session.MeterOf(await File(r), name)));
         _app.MapGet("/api/ports", () => Ok(ComPort.List()));
         _app.MapPost("/api/car/cable", (string port) => Ok(_session.CarCable(port)));
-        _app.MapPost("/api/car/start", (string port, int baud, string? wide, bool? knock, string? hold) => Ok(_session.CarStart(port, baud, wide, knock == true, hold)));
+        _app.MapPost("/api/car/start", (string port, int baud, string? wide, bool? knock, string? hold, double? final) => Ok(_session.CarStart(port, baud, wide, knock == true, hold, final ?? Gears.Final)));
         _app.MapPost("/api/car/stop", () => Ok(_session.CarStop()));
         _app.MapPost("/api/car/maps", () => Ok(_session.CarMaps()));
         _app.MapPost("/api/car/dump", (string parts) => Ok(_session.CarDump(parts)));

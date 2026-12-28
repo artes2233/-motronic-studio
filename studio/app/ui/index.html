@@ -85,10 +85,11 @@
         <label title="AEM 30-0300 и такие же: 9600, одна цифра в строке. Синий провод прибора через отдельный адаптер USB–RS-232">Широкополосный зонд <select id="carWide"></select></label>
         <label id="carKnockBox" class="check" hidden title="Вместо расхода воздуха ЭБУ будет сообщать, какой цилиндр сейчас в работе. По нему видно, кому из цилиндров он сделал искру позже"><input type="checkbox" id="carKnock"> следить за детонацией</label>
         <label id="carHoldBox" hidden title="ЭБУ присылает восемь ячеек сто раз в секунду. Обороты, угол, дроссель, нагрузка и режим идут всегда, а два места по очереди отдаются остальному: впрыску, лямбде и её поправке, АЦП датчиков, клапану холостого хода, температурам, признакам режимов. При разгоне очередь останавливается на том, что выбрано здесь">Остальные данные <select id="carHold"></select></label>
+        <label id="carFinalBox" hidden title="Передаточное число редуктора заднего моста, стоит на его бирке. По нему, оборотам и скорости программа узнаёт передачу. У 525i с механикой обычно 3,23">Редуктор <input id="carFinal" type="number" min="2" max="5" step="0.01" value="3.23"></label>
         <button id="carGo" class="main">Подключиться</button></div><p id="carErr" class="warnText" role="alert"></p></div>
         <div id="carOn" hidden><span id="carText"></span> <progress id="carBar" max="1"></progress> <span id="carInfo" class="muted"></span></div></li>
       <li class="step" id="stFaults"><h2>Прочитайте ошибки</h2><div class="srcRow"><button id="carFaults" class="main">Прочитать ошибки</button></div></li>
-      <li class="step" id="stMaps"><h2>Сверьте карты с проектом</h2><p id="mapsSay" class="muted">Полторы минуты, живых данных в это время нет.</p><div class="srcRow"><button id="carMaps" class="main">Прочитать карты</button><button id="carCmp" hidden>Сравнить карты</button><a id="carReport" class="btn" download hidden>Сохранить отчёт</a></div>
+      <li class="step" id="stMaps"><h2>Сверьте карты с проектом</h2><p id="mapsSay" class="muted">Полторы минуты, живых данных в это время нет.</p><div class="srcRow"><button id="carMaps" class="main">Прочитать карты</button><button id="carCmp" hidden>Сравнить карты</button><button id="carArm" hidden title="Правки таблиц пойдут в ОЗУ работающего ЭБУ. Чип не меняется: после выключения зажигания вернутся карты из него"></button><button id="carPush" hidden title="Мотор заглушен, зажигание включено">Записать карты проекта в ОЗУ</button><a id="carReport" class="btn" download hidden>Сохранить отчёт</a></div>
         <details id="dpBox" hidden><summary>Считать память блока: карты, ОЗУ, ошибки</summary>
           <p class="muted">Только чтение. Зажигание включено, мотор лучше заглушить. Живых данных в это время нет. Если связь оборвётся, чтение продолжится с того же места.</p>
           <div class="srcRow"><label class="check"><input type="checkbox" id="dpCal" checked> карты, 1 минута</label><label class="check"><input type="checkbox" id="dpRam" checked> ОЗУ и ошибки, 1,5 минуты</label><label class="check" title="Программа вместе с картами. Одинаковая у всех заводских 7951, хватит считать один раз"><input type="checkbox" id="dpChip"> чип целиком, 10 минут</label><label class="check" title="Программа внутри процессора. Одинаковая у всех таких блоков, но это ещё никто не сверял на вашем"><input type="checkbox" id="dpMask"> ПЗУ процессора, 3 минуты</label></div>
@@ -212,7 +213,7 @@
 <section id="trim" class="page" hidden><div id="trimBox">
   <p id="trNote" class="muted" role="status"></p>
   <div id="trMain"></div>
-  <div class="tools"><button id="trHold" title="Пока держите, мотор работает как в картах">Сравнить: держите</button><button id="trZero">Всё по нулям</button></div>
+  <div class="tools"><button id="trHold" title="Пока держите, мотор работает как в картах">Сравнить: держите</button><button id="trZero">Всё по нулям</button><button id="trStop" hidden>Запретить поправки</button></div>
   <div id="trSave" hidden><h2>Вписать в карту</h2><label>Куда <select id="trWhere"><option value="here">в ячейки, где сейчас мотор</option><option value="sel">в выделенные ячейки</option><option value="all">во всю карту</option></select></label><div id="trKeep"></div></div>
   <details><summary>По цилиндрам</summary><p class="muted">Угол каждого цилиндра отдельно. Номера по счёту ЭБУ. Какой это цилиндр на моторе, ещё не проверено.</p><div id="trCyl"></div></details>
   <details><summary>Ещё</summary><p class="muted">Момент, когда заканчивается впрыск, в числах ЭБУ. ЭБУ число принимает, но как оно влияет на мотор, стенд не показывает.</p><div id="trEnd"></div></details>
@@ -236,6 +237,7 @@
     <div class="tools"><button id="prExport" title="Один файл с прошивкой и всей историей: для другого компьютера или копии">Сохранить проект файлом</button><button id="prImport">Открыть проект из файла</button><input id="prFile" type="file" accept=".mstudio" hidden><button id="prNew">Новый с заводской 7951</button></div>
     <details><summary>Другие проекты</summary><ul id="projects"></ul></details></section>
   <section><h2>Паспорт</h2><table id="passport"></table>
+    <div id="lockBox" class="tools" hidden><span id="lockSay"></span> <button id="lockGo" title="Один бит в картах, 6AF8. Нужен, чтобы менять угол и топливо на ходу через заводской быстрый режим">Открыть замок</button></div>
     <div id="zcSave" class="tools" hidden><label>Собрать с Zero Cal, скорость <select id="zcBaud"></select></label><button id="zcGo">Сохранить с Zero Cal</button></div>
     <p id="zcNote" class="muted" hidden>Прошивка для настройки по K-Line: ваши карты и номера остаются, добавляется Zero Cal. Проверено только на виртуальном ЭБУ.</p></section></div>
   <div class="fileCol">
