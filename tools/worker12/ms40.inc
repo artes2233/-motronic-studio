@@ -133,20 +133,77 @@ struct Owner {
         auto& c = plant.ecu; c.frames = c.liveFrames = 0; c.deliveredCounts = 0; sweep = silent = 0;
         slotBegin = emu_now(e); emu_hclr(e);
     }
-    void run_slot() {
-        begin();
-        while (emu_now(e) < slotBegin + Slot) {
+    /// Runs to this moment, over as many slots as it takes. A question of the tester may end in the middle of one; the next call goes on from there.
+    void upto(u64 end) {
+        while (emu_now(e) < end) { if (!inSlot) { begin(); inSlot = true; } work(min(end, slotBegin + Slot)); if (emu_now(e) >= slotBegin + Slot) { close(); inSlot = false; } }
+    }
+    void run_slot() { u64 was = slots; while (slots == was) upto(inSlot ? slotBegin + Slot : emu_now(e) + Slot); }
+    bool inSlot = false;
+    void work(u64 end) {
+        while (emu_now(e) < end) {
             u64 now = emu_now(e);
+            answer();
             if (sweep < static_cast<unsigned>(Sweeps) && now >= slotBegin + Slot * sweep / Sweeps) { ++sweep; crankRpm += (plant.rpm - crankRpm) / (Sweeps - sweep + 1); }
             if (now >= nextSegment) { if (plant.ecu.frames || crankRpm >= 40.0) order(); segment(); }
             if (wheels > 2.0 && now >= nextPulse) { // 4535 pulses a kilometre, the number in both programs. MS40.1 counts them for a second; MS40.0 times one from low to low and takes it only if it stays low for 1.75-3.1 ms, else the speed sensor is broken for it
                 level = !level; double whole = 6e6 * 3600.0 / 4535.0 / wheels, low = min(14400.0, whole / 2.0);
                 nextPulse = now + static_cast<u64>(at.vanos ? whole : level ? whole - low : low); emu_hsi(e, at.vanos || level ? 0x0C : 0x04);
             }
-            u64 until = min({slotBegin + Slot, nextSegment, wheels > 2.0 ? nextPulse : UINT64_MAX, slotBegin + Slot * min<u64>(sweep, Sweeps) / Sweeps + (sweep >= Sweeps ? Slot : 0)});
+            // while a test of the workshop is on, the two other processors look often
+            u64 until = min({end, nextSegment, m[0x18A] != m[0x198] || m[0x10A] != m[0x118] || m[0x18A] ? now + Ms / 10 : UINT64_MAX, wheels > 2.0 ? nextPulse : UINT64_MAX, slotBegin + Slot * min<u64>(sweep, Sweeps) / Sweeps + (sweep >= Sweeps ? Slot : 0)});
             if (!lineIn.empty()) { if (now >= lineIn.front().first) { emu_rx(e, lineIn.front().second); lineIn.pop_front(); continue; } until = min(until, lineIn.front().first); }
-            if (int why = emu_run(e, max(until, now + 1), 0)) { (void)why; ++resets; reset(); } // it waits for the watchdog, or ran away
+            if (int why = emu_run(e, max(until, now + 1), 0)) { (void)why; ++resets; reset(); talking = false; } // it waits for the watchdog, or ran away
         }
+    }
+    /// The orders of a workshop test go to the two other processors through 018A-0190 and 010A-010C. They repeat the number of the order when it is done; 13 = one injector pulse, the cylinder is the zero bit of 018C.
+    unsigned clicks = 0, clicked = 255;
+    void answer() {
+        if (m[0x198] != m[0x18A]) { if (m[0x18A] == 13) { ++clicks; clicked = m[0x18C]; } m[0x198] = m[0x18A]; }
+        m[0x118] = m[0x10A];
+    }
+    /// The workshop tester at the other end of the line: 5 baud on K, then blocks in which every byte but the last is answered by its complement. The program is the factory one: 9615 baud, 8 data bits.
+    bool talking = false, lineHigh = true; u8 seq = 0; int heard = 0;
+    static constexpr u64 Bit = 78 * 8;
+    void pass(u64 states) { upto(emu_now(e) + states); }
+    int hear(u64 within) {
+        u64 end = emu_now(e) + within;
+        for (;;) {
+            if (heard < emu_txn(e)) { u8 b = static_cast<u8>(emu_txb(e, heard)); u64 done = emu_txt(e, heard) + Bit * 11; ++heard; if (done > emu_now(e)) upto(done); return b; }
+            if (emu_now(e) >= end) return -1; pass(Ms / 5);
+        }
+    }
+    void say(u8 b) { pass(Ms + Bit * 10); for (int i = 0; i < 40 && !emu_rxd(e, b, 77, 0); ++i) pass(Ms / 4); }
+    void level5(bool high) { emu_port2(e, high ? 0xFF : 0xEF); }
+    bool block(vector<u8>& b, u64 within = 1000 * Ms) {
+        b.clear(); int n = hear(within); if (n < 3 || n > 80) return false;
+        b.push_back(static_cast<u8>(n)); say(static_cast<u8>(~n));
+        for (int i = 1; i <= n; ++i) { int x = hear(300 * Ms); if (x < 0) return false; b.push_back(static_cast<u8>(x)); if (i < n) say(static_cast<u8>(~x)); }
+        seq = b[1]; return b.back() == 3;
+    }
+    bool tell(const vector<u8>& body) {
+        vector<u8> q{static_cast<u8>(body.size() + 2), ++seq}; q.insert(q.end(), body.begin(), body.end()); q.push_back(3); pass(5 * Ms);
+        for (size_t i = 0; i < q.size(); ++i) { say(q[i]); if (i + 1 < q.size() && hear(300 * Ms) != static_cast<u8>(~q[i])) return false; }
+        return true;
+    }
+    string wake(u8 address) {
+        emu_echo(e, 0); talking = false; level5(true); pass(300 * Ms); heard = emu_txn(e);
+        bool was = true, odd = true; for (int i = 0; i < 7; ++i) odd ^= address >> i & 1; // seven bits and odd parity
+        for (int i = 0; i < 10; ++i) {
+            bool now = i == 9 || (i == 8 ? odd : i > 0 && (address >> (i - 1) & 1)); level5(now);
+            if (!now && was) { pass(Ms); emu_rxd(e, 0, 77, 1); pass(199 * Ms); } else pass(200 * Ms); // the receiver takes the long low for a zero with a broken stop bit
+            was = now;
+        }
+        int a = hear(3000 * Ms), b = hear(300 * Ms), k = hear(300 * Ms); if (a != 0x55 || b < 0 || k < 0) return "status=UNAVAILABLE reason=INIT_TIMEOUT";
+        pass(25 * Ms); say(static_cast<u8>(~k)); string names; vector<u8> f;
+        for (int i = 0; i < 12; ++i) { if (!block(f)) return "status=UNAVAILABLE reason=IDENT"; if (f[2] == 9) { talking = true; break; } names += (names.empty() ? "" : ",") + to_hex(vector<u8>(f.begin() + 2, f.end() - 1)); if (!tell({9})) break; }
+        return talking ? "status=OK ident=" + names : "status=UNAVAILABLE reason=IDENT";
+    }
+    string ask(const vector<u8>& body) {
+        if (!talking) return "status=UNAVAILABLE reason=NOT_OPEN";
+        heard = emu_txn(e); vector<u8> f; if (tell(body) && block(f)) return "status=REPLY raw=" + to_hex(f);
+        talking = false; return "status=UNAVAILABLE reason=NO_REPLY";
+    }
+    void close() {
         // idle valve: the share of the slot with the pin low
         u64 from = slotBegin, high = 0, end = emu_now(e);
         for (u32 i = 0; i < emu_hn(e); ++i) { if (pin) high += emu_ht(e)[i] - from; from = emu_ht(e)[i]; pin = emu_hv(e)[i] >> 2 & 1; }
@@ -194,9 +251,9 @@ struct Owner {
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100.0 << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm
              << " adc=0," << e->adc[0] << "," << e->adc[3] << "," << e->adc[1] << "," << e->adc[2] << " iat=" << p.iatC
              << " idle_share=" << open * 100.0 << " idle_target=" << m[0x28F] * 8 << " purge_raw=0 dwell_raw=0 vanos=" << int(p.vanosOpen) << " trk=" << watch() << " line=" << line()
-             << " kw=0 out=" << int(open * 100.0 + 0.5) << ",0,1," << int(p.vanosOpen) << ",0,0 cmd=" << to_hex({c.cmd}) << " resets=" << resets << " wd_resets=0\n";
+             << " fuel_net=" << c.fuelWord * 4 << " listens=" << (m[0x236] >> 2 & 1) << " kw=" << int(talking) << " out=" << int(open * 100.0 + 0.5) << "," << int(m[0x2A3]) << ",1," << clicks << "," << clicked << "," << int(p.vanosOpen) << "," << int(!(e->p1out >> 2 & 1)) << "," << int(!(e->p2out >> 7 & 1)) << " cmd=" << to_hex({c.cmd}) << " resets=" << resets << " wd_resets=0\n";
     }
-    string line() { string s; int n = emu_txn(e); vector<u8> b; for (; sent < n; ++sent) b.push_back(static_cast<u8>(emu_txb(e, sent))); if (n > 1000000) { emu_txclr(e); sent = 0; } return to_hex(b); }
+    string line() { string s; int n = emu_txn(e); vector<u8> b; for (; sent < n; ++sent) b.push_back(static_cast<u8>(emu_txb(e, sent))); if (n > 1000000) { emu_txclr(e); sent = heard = 0; } return to_hex(b); }
 };
 
 int run(const string& path) {
@@ -221,6 +278,21 @@ int run(const string& path) {
             u8* r = emu_rd(o.e); cout << "ROM_READS" << hex;
             for (unsigned i = o.at.calFrom; i < o.at.calTo;) { if (!r[o.place(i)]) { ++i; continue; } unsigned from = i; while (i < o.at.calTo && r[o.place(i)]) ++i; cout << " " << from << "-" << i - 1; }
             cout << dec << "\n"; fill(r, r + 65536, static_cast<u8>(0));
+        }
+        else if (cmd == "RUN_US") { // for a serial port in real time: so many microseconds, then pairs: level of the K line, from this microsecond on
+            unsigned n = 1000, at; s >> n; int high; u64 from = emu_now(o.e), end = from + 6ULL * max(50u, min(n, 200000u));
+            while (s >> high >> at) { o.upto(from + 6ULL * at); if (!high && o.lineHigh) emu_rxd(o.e, 0, 77, 1); o.lineHigh = high; o.level5(high); }
+            o.upto(end); o.frame();
+        }
+        else if (cmd == "KW71_HOLD") { // time passes with the session open: the tester acknowledges all the while, or the program hangs up
+            int n = 2; s >> n; u64 end = emu_now(o.e) + Owner::Slot * max(1, min(n, 50));
+            while (o.talking && emu_now(o.e) < end) o.ask({9});
+            while (emu_now(o.e) < end) o.run_slot();
+            o.frame();
+        }
+        else if (cmd == "KW71_OPEN" || cmd == "KW71_RAW") {
+            string h; s >> h; vector<u8> b; for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back(static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16)));
+            cout << cmd << " " << (cmd == "KW71_OPEN" ? o.wake(b.empty() ? 0x10 : b[0]) : o.ask(b)) << "\n";
         }
         else if (cmd == "KSEND") {
             string h; u64 each = 0, gap = 0; s >> h >> each >> gap; emu_echo(o.e, 1); u64 t = max<u64>(emu_now(o.e), o.lineIn.empty() ? 0 : o.lineIn.back().first + gap / 2);

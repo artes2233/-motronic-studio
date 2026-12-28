@@ -152,8 +152,9 @@ function fill(grid){
 }
 // Fill the free height, but keep short tables looking like tables.
 // rows as high as the place allows; a table that would miss by a little is pressed to fit whole, in a low panel the rows are the lowest
-function fitRows(){const w=$('gridWrap'),d=document.documentElement.classList.contains('dense'),low=w.closest('.panel')?.clientHeight<=580,h=Math.floor((w.clientHeight-($('grid').tHead?.offsetHeight||28)-2)/V.R)-1
-  $('grid').style.setProperty('--rh',(d?Math.max(17,Math.min(22,h)):h>=17?Math.min(44,h):low?17:23)+'px')}
+function fitRows(){const w=$('gridWrap'),vw=document.documentElement.dataset.view,d=document.documentElement.classList.contains('dense')||vw==='dense',low=w.closest('.panel')?.clientHeight<=580,h=Math.floor((w.clientHeight-($('grid').tHead?.offsetHeight||28)-2)/V.R)-1
+  // the view «Крупный» keeps rows big for a finger and lets the table scroll; «Плотный» keeps them low like a dense look
+  $('grid').style.setProperty('--rh',(vw==='big'?Math.max(38,Math.min(48,h)):d?Math.max(17,Math.min(22,h)):h>=17?Math.min(44,h):low?17:23)+'px')}
 // One outline around the whole selection, a light veil inside.
 function edge(td,q){const r=+td.dataset.r,c=+td.dataset.c,on=r>=q.a&&r<=q.b&&c>=q.c&&c<=q.d;td.classList.toggle('sel',on)
   td.style.boxShadow=on?[r===q.a&&'inset 0 2px',r===q.b&&'inset 0 -2px',c===q.c&&'inset 2px 0',c===q.d&&'inset -2px 0'].filter(Boolean).map(x=>x+' var(--sel)').concat('inset 0 0 0 99px var(--veil)').join(','):''}
@@ -436,6 +437,12 @@ function hardware(b){
 
 // ---- AutoTune
 let tab=27,tuneState={on:false},autoPick=-1 // autoPick: the chosen cell, counted from the first fuel table
+/** The fuel tables of this ECU that the tuning knows, with the names of their tabs: three on M3.1 and the V8, five with VANOS. */
+const tuneSet=()=>state.file?.block.tune||[]
+function tuneTabs(){
+  const box=document.querySelector('.autoTabs'),key=block.id+tuneSet().length;if(box.dataset.k===key)return;box.dataset.k=key;autoPick=-1;tab=(tuneSet().find(t=>t.mode===1&&t.vanos!==false)||tuneSet()[0])?.id??27
+  const goals=state.file.block.goals||[];document.querySelectorAll('[name=goal]').forEach(r=>r.parentElement.hidden=!goals.includes(r.value));if(!goals.includes(radio('goal')))setRadio('goal','tables')
+  box.replaceChildren(...tuneSet().map(t=>{const b=el('button',{textContent:t.name,onclick:act(()=>{tab=t.id;return auto()})});b.dataset.t=t.id;b.setAttribute('role','tab');return b}),$('aLegend'))}
 // Tuning from a finished recording: '' live engine, '?' nothing chosen yet, otherwise a saved recording or an opened file.
 let tuneFrom='',tuneFiles=new Map,tuneRange=[0,1e9]
 async function tuneLists(){
@@ -447,14 +454,13 @@ async function tuneByLog(){
   if(tuneFrom.startsWith('f:'))csv=tuneFiles.get(tuneFrom.slice(2));else{const r=await fetch('/api/logs/get?name='+encodeURIComponent(tuneFrom),{headers:{'X-Key':KEY}});if(!r.ok)throw Error('Запись не читается.');csv=await r.text()}
   const t=await api('tune/log',{csv,name:$('aLog').selectedOptions[0].textContent,from:tuneRange[0],to:tuneRange[1],options:tuneOptions()});setRadio('sensor',t.options.sensor)
   if(t.cause&&t.cause!=='none'&&t.cause!==t.options.goal){const g=t.cause;await api('tune/goal?goal='+g,{});setRadio('goal',g)}
-  if(t.tables&&!t.tables.find(x=>x.id===tab).data.some(x=>x>=1))tab=t.tables.map(x=>[x.id,x.data.filter(y=>y>=1).length]).sort((a,b)=>b[1]-a[1])[0][0]
+  tuneTabs();if(t.tables&&!t.tables.find(x=>x.id===tab).data.some(x=>x>=1))tab=t.tables.map(x=>[x.id,x.data.filter(y=>y>=1).length]).sort((a,b)=>b[1]-a[1])[0][0]
   gateKey='';pageGate();await auto()}
 $('aLog').onchange=act(async()=>{const v=$('aLog').value;if(v==='open'){$('aLog').value=tuneFrom;$('aLogFile').click();return}tuneFrom=v;tuneRange=[0,1e9];await tuneLists();await tuneByLog();await auto()})
 $('aLogFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>25<<20)throw Error('Файл слишком большой.');tuneFiles.set(f.name,await f.text());tuneFrom='f:'+f.name;tuneRange=[0,1e9];await tuneLists();await tuneByLog()})
 const radio=n=>document.querySelector(`[name=${n}]:checked`).value,setRadio=(n,v)=>{document.querySelector(`[name=${n}][value="${v}"]`).checked=true},autoOn=()=>radio('mode')==='1'
 const GOAL={tables:'карты топлива',maf:'кривую ДМРВ',injectors:'форсунки'}
 for(const n of['mode','sensor','goal'])document.querySelectorAll(`[name=${n}]`).forEach(r=>r.onchange=act(async()=>{if(n==='goal'&&(tuneState.on||tuneState.log))await api('tune/goal?goal='+radio('goal'),{});else if(n==='sensor'&&tuneFrom)await tuneByLog();await auto()}))
-document.querySelectorAll('.autoTabs [data-t]').forEach(b=>b.onclick=act(()=>{tab=+b.dataset.t;return auto()}))
 $('aGo').onclick=act(async()=>{
   if(tuneState.on)await api('tune/stop',{})
   else if(tuneFrom)return tuneByLog()
@@ -465,7 +471,7 @@ $('aApply').onclick=act(async()=>{takeCal(await api('tune/apply',{}));toast(tune
 $('aHalf').onclick=act(async()=>{takeCal(await api('tune/apply?part=0.5',{}));toast('Записана половина поправки. Проедьте ещё раз.');await auto()})
 $('aPulls').onclick=act(async()=>apply(await api('control',{what:'drive',value:state.bench?.drive?0:2})))
 // Locked cells: kept per ECU in the browser, sent with the start and on every change.
-const locks=()=>{try{return new Set(JSON.parse(store.get('lock-'+block.id,'[]')))}catch{return new Set}},lockBase=()=>Math.min(...maps.filter(m=>m.id>=25&&m.id<=27).map(m=>m.addr))
+const locks=()=>{try{return new Set(JSON.parse(store.get('lock-'+block.id,'[]')))}catch{return new Set}},lockBase=()=>Math.min(...maps.filter(m=>tuneSet().some(t=>t.id===m.id)).map(m=>m.addr))
 $('aRevert').onclick=act(async()=>{$('aLogInfo').dataset.k='';takeCal(await api('tune/revert',{}));await auto()})
 $('aCause').querySelector('button').onclick=act(async()=>{const g=$('aCause').dataset.goal;await api('tune/goal?goal='+g,{});setRadio('goal',g);await auto()})
 const HELP={
@@ -478,6 +484,7 @@ function logSummary(t){const l=t.log,k=t.accepted+'|'+l.name+l.note+t.ready;if($
   $('aLogInfo').replaceChildren(el('p',{},el('b',{textContent:`${l.name}: из ${mm(l.seconds)} для настройки подошло ${mm(l.used)}.`}),' ',l.why.length?'Остальное: '+l.why.map(x=>`${x.text} ${mm(x.seconds)}`).join(', ')+'.':''),
     ...l.note?[el('p',{className:'warnText',textContent:l.note})]:[],...l.used<20?[el('p',{className:'warnText',textContent:'Этого мало. Для записи держите ровно газ и обороты по 5–10 секунд на разных нагрузках, мотор прогрет.'})]:big<.1&&l.rate<3?[el('p',{className:'muted',textContent:`В записи ${String(l.rate).replace('.',',')} точки в секунду, поэтому в счёт идут только ровные участки.`})]:[])}
 async function auto(){
+  if(!tuneSet().length)return;tuneTabs();$('partsGo2').hidden=block.size!==32768
   const t=tuneState=await api('tune'),lock=!!t.on,done=!t.on&&t.log&&tuneFrom,m=maps.find(x=>x.id===tab),v=view(m),T=t.tables?.find(x=>x.id===tab),sg=x=>Math.round(x)?(x>0?'+':'−')+Math.abs(x).toFixed(0):'0'
   const goal=t.on||done?t.options.goal:radio('goal'),narrow=(t.on||done?t.options.sensor:radio('sensor'))==='narrow'
   if(t.changed!==undefined&&t.options.auto&&t.on&&frames++%6===0)takeCal(await api('cal'))
@@ -499,7 +506,7 @@ async function auto(){
   await autoSide(t)
   if(goal==='maf')return curve(t.maf,t.options?.sure??50)
   if(goal==='injectors'){const f=t.fuel;$('aInjBox').replaceChildren(...!f?[el('p',{className:'muted',textContent:'После пуска здесь появится найденный множитель.'})]:[el('table',{id:'aInjTable'},...[['Множитель топлива в начале',f.was.toFixed(3)],['Сейчас',f.now.toFixed(3)],['Нужно',f.next?f.next.toFixed(3):o?'уже верно':'мало данных'],['Проверено участков по расходу',o?o.points:0],['Разброс между участками',o?'±'+(o.spread*100).toFixed(1).replace('.',',')+'%':'—'],['Достоверность',o?o.sure+'%':'—']].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b})))),...o&&o.spread>.035?[el('p',{className:'warnText',textContent:'Участки просят разного. Одним числом это не исправить, смотрите подсказку выше.'})]:[],...(f.next||f.now)>1.4?[el('p',{className:'warnText',textContent:'Выше 1,4 с подключённым лямбда-зондом ЭБУ на стенде записал ошибку зонда.'})]:[],el('p',{className:'muted',textContent:'Время открытия новых форсунок этот режим не находит. Его берут из их паспорта: карта «Время открытия форсунок».'})]);return}
-  document.querySelectorAll('.autoTabs [data-t]').forEach(b=>{const q=t.tables?.find(x=>x.id==b.dataset.t);b.setAttribute('aria-selected',+b.dataset.t===tab);b.textContent={25:'Холостой ход',27:'Обычная езда',26:'Полный газ'}[b.dataset.t]+(q?` (${q.data.filter(x=>x>=1).length} из ${q.data.length})`:'')})
+  document.querySelectorAll('.autoTabs [data-t]').forEach(b=>{const q=t.tables?.find(x=>x.id==b.dataset.t);b.setAttribute('aria-selected',+b.dataset.t===tab);b.textContent=tuneSet().find(x=>x.id==b.dataset.t)?.name+(q?` (${q.data.filter(x=>x>=1).length} из ${q.data.length})`:'')})
   $('aLegend').textContent=`${ax(v.col).t} →${v.row?', '+(v.up?'↑ ':'↓ ')+ax(v.row).t.toLowerCase():''}. Процент: сколько топлива добавить. Полоска: достоверность, «?» ниже порога`
   const cur=using(m),pc=cur?pos(v.col):null,pr=cur?(v.row?pos(v.row):0):null,nr=pr===null?-1:Math.round(v.up?v.R-1-pr:pr),nc=pc===null?-1:Math.round(pc)
   const L=locks(),off=m.addr-lockBase()
@@ -515,9 +522,9 @@ async function auto(){
 /** MAF curve: start, now, proposed, and above it the measured error at every visited air flow. */
 function curve(d,need=0){
   const cv=$('aCurve'),box=cv.parentElement,w=box.clientWidth,h=Math.max(260,box.clientHeight),g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n)
-  g.font='13px '+face();const m=maps.find(x=>x.id===100),D=d||{was:[...Array(256).keys()].map(i=>rd(cal,m,i)),now:[],next:null,error:[],data:[]},L=54,B=26,T=74,X=i=>L+i/255*(w-L-10),kg=x=>x/4,top=Math.max(...D.was,...D.next||[])*1.02,Y=v=>h-B-v/top*(h-B-T)
+  g.font='13px '+face();const m=maps.find(x=>x.id===100&&cells(x)===256||x.id===1000),D=d||{was:[...Array(256).keys()].map(i=>rd(cal,m,i)),now:[],next:null,error:[],data:[]},L=54,B=26,T=74,X=i=>L+i/255*(w-L-10),kg=x=>x/4,top=Math.max(...D.was,...D.next||[])*1.02,Y=v=>h-B-v/top*(h-B-T)
   g.strokeStyle=C('--line');g.fillStyle=C('--soft');g.lineWidth=1;g.textAlign='right';for(let k=0;k<=kg(top);k+=200){g.beginPath();g.moveTo(L,Y(k*4));g.lineTo(w-10,Y(k*4));g.stroke();g.fillText(k,L-6,Y(k*4)+4)}
-  g.textAlign='center';for(let v=mafDirect()?.5:2;v<=5;v+=.5){const i=mafDirect()?v*1023/20:(v-1.899)/.003175/4;if(i>=0&&i<256)g.fillText(v.toFixed(1).replace('.',',')+' В',X(i),h-8)}
+  g.textAlign='center';const straight=mafDirect()||block.proto.kind==='frame';for(let v=straight?.5:2;v<=5;v+=.5){const i=straight?v*1023/20:(v-1.899)/.003175/4;if(i>=0&&i<256)g.fillText(v.toFixed(1).replace('.',',')+' В',X(i),h-8)}
   g.textAlign='left';g.fillText('Воздух, кг/ч',L,T-6);g.fillText('Ошибка топлива по расходу',L,14)
   const line=(a,c,wd,dash=[])=>{if(!a?.length)return;g.strokeStyle=c;g.lineWidth=wd;g.setLineDash(dash);g.beginPath();a.forEach((v,i)=>g[i?'lineTo':'moveTo'](X(i),Y(v)));g.stroke();g.setLineDash([])}
   line(D.was,C('--soft'),1.5,[4,4]);line(D.now,C('--ink'),2);line(D.next,C('--ok'),2.5)
@@ -570,7 +577,7 @@ function gateOf(page){
   if(!['engine','auto','diag'].includes(page)||!state.file)return page==='trim'?trimGate():null
   const b=state.file.block,what={engine:'Рисунок двигателя показывает датчики живьём.',auto:'Автонастройка ездит на разных режимах, измеряет смесь и предлагает правки карт.',diag:'Диагностика читает ошибки и показания, проверяет узлы.'}[page]
   if(b.family==='404'&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор V8. Работают карты, стенд, журнал, приборы и чтение из машины.`]
-  if(!b.full&&b.bench&&page!=='engine')return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, ${b.family==='404'?'':'рисунок двигателя, '}журнал и чтение из машины.`]
+  if(b.bench&&page!=='engine'&&!(page==='auto'?b.tune:b.diag))return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, ${b.family==='404'?'':'рисунок двигателя, '}журнал и чтение из машины.`]
   if(!b.bench)return['Для этого блока пока нет стенда',what+` Для ${b.title} этот раздел ещё не сделан. Работают карты, файл, журнал и чтение из машины.`]
   if(page==='diag'&&source==='car')return state.car?.stock||state.car?.fast?null:state.car?['Подключение идёт через Zero Cal','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Раздел «Подключение» проведёт по шагам. Или переключитесь на стенд.','К подключению',()=>go('home')]
   if(page==='auto'&&(tuneFrom||state.source!=='virtual'&&tuneState.log))return null
@@ -598,4 +605,4 @@ const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))
 theme(store.get('theme','dark'),store.get('paint','look'),store.get('dense',''))
-act(async()=>{await openCal(await api('cal'));hint();await loop();for(const id of seenNow)dock.wake(id)})() // a panel that stood on the desk before the first answer of the program is filled now
+act(async()=>{const c=await api('cal');if(document.readyState==='loading')await new Promise(o=>addEventListener('DOMContentLoaded',o,{once:true}));await openCal(c);hint();await loop();for(const id of seenNow)dock.wake(id)})() // the program may answer before the scripts below this one are there; a panel that stood on the desk before that answer is filled now

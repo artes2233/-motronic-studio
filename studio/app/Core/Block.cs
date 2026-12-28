@@ -30,7 +30,7 @@ public sealed class Block
     /// <summary>Read-only connection to a real ECU. The factory image of 0800 is missing, its Zero Cal files are the owner's.</summary>
     public string[] Marks => Proto == null ? new[] { Mark + "6", Mark + "5", Mark + "4", Mark + "3" } : Id == "413_0800" ? new[] { "ZCAL413-S1" } : ZeroCal.Kits.Where(k => k.Block == Id).Select(k => k.Mark).Distinct().ToArray();
     /// <summary>The factory diagnostics of this block can be read on a car: the protocol was checked on its own code.</summary>
-    public bool StockCar => Proto == null && Id is "7951" or "403" or "400";
+    public bool StockCar => Proto == null && Id is "7951" or "403" or "400" || Workshop.Fits(this);
     public int[] CarBauds => Proto == null ? new[] { 2400, 14400, 31250 } : Id == "413_0800" ? new[] { 2400, 10400, 18750, 31250 } : ZeroCal.Bauds(this);
     /// <summary>What the window offers for a real ECU: 0 the factory diagnostics, 187500 the fast mode of the factory program, the rest Zero Cal.</summary>
     public int[] CarWays => (StockCar ? new[] { 0 } : Array.Empty<int>()).Concat(FastLink.Fits(this) ? new[] { FastLink.LineBaud } : Array.Empty<int>()).Concat(CarBauds).ToArray();
@@ -50,6 +50,10 @@ public sealed class Block
     public bool Bench => Full || Proto != null;
     /// <summary>And for these also AutoTune, the workshop functions and Zero Cal on the bench.</summary>
     public bool Full => Id is "7951" or "400" or "403";
+    /// <summary>AutoTune works for these: every program with a bench. What can be tuned there is told by TuneSet.</summary>
+    public bool Tunes => Bench;
+    /// <summary>The factory diagnostics of the program are understood: faults, readings, output tests.</summary>
+    public bool Diag => Full || Workshop.Fits(this);
     /// <summary>Siemens: three processors, loads in milligrams of air a stroke.</summary>
     public bool Siemens => Proto is { Tele: "ms40" };
     /// <summary>The air meter curve: 256 words, 4 to a kg/h on every Bosch block. Siemens keeps none in this file: another processor of the box hands the flow over ready-made. 0 = none.</summary>

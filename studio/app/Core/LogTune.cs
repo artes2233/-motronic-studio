@@ -11,7 +11,7 @@ namespace MotronicApp;
 public static class LogTune
 {
     private const double Frame = .08, Gap = 1.7; // a longer hole breaks the recording: nothing is known about the time inside it
-    public sealed record Row(double T, double Rpm, double Load, double Afr, double Tps, double Ect, bool Cut, double Trim, int Flags);
+    public sealed record Row(double T, double Rpm, double Load, double Afr, double Tps, double Ect, bool Cut, double Trim, int Flags, double Corr = double.NaN, bool? Vanos = null, double Net = double.NaN, int Mode = -1);
     public sealed record Input(string Source, string Block, string Cal, List<Row> Rows)
     {
         public bool Wide => Rows.Count(r => r.Afr is > 9 and < 20) > Rows.Count / 10;
@@ -22,16 +22,16 @@ public static class LogTune
     public static Input Read(string csv)
     {
         var l = csv.TrimStart('\uFEFF').Trim().Split('\n').Select(x => x.TrimEnd('\r')).ToArray();
-        if (l.Length < 3 || !l[0].StartsWith("source=", StringComparison.Ordinal) || !l[1].StartsWith("Time_s,RPM,Load_ms,AFR_model", StringComparison.Ordinal)) throw new InvalidOperationException("Это не журнал Motronic Studio.");
+        if (l.Length < 3 || !l[0].StartsWith("source=", StringComparison.Ordinal) || !l[1].StartsWith("Time_s,RPM,Load_ms,AFR_model", StringComparison.Ordinal) && !l[1].StartsWith("Time_s,RPM,Load_mg,AFR_model", StringComparison.Ordinal)) throw new InvalidOperationException("Это не журнал Motronic Studio.");
         var head = l[0].Split(' '); string source = head[0][7..], cal = head.FirstOrDefault(x => x.StartsWith("cal=", StringComparison.Ordinal))?[4..] ?? "";
         string block = new[] { "CAR_ZERO_CAL_KLINE_", "CAR_FACTORY_KLINE_", "VIRTUAL_12MHZ_" }.Where(p => source.StartsWith(p, StringComparison.Ordinal)).Select(p => source[p.Length..]).FirstOrDefault() ?? "";
-        var h = l[1].Split(','); int At(string n) => Array.IndexOf(h, n); int cut = At("FuelCut"), trim = At("Lambda_trim_pct"), flags = At("ECU_flags");
+        var h = l[1].Split(','); int At(string n) => Array.IndexOf(h, n); int cut = At("FuelCut"), trim = At("Lambda_trim_pct"), flags = At("ECU_flags"), corr = At("Fuel_corr_pct"), vanos = At("VANOS"), net = At("Fuel_net_us"), mode = At("ECU_mode");
         var rows = new List<Row>();
         foreach (var s in l.Skip(2))
         {
             var c = s.Split(','); double V(int i) => i >= 0 && i < c.Length && double.TryParse(c[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : double.NaN;
             if (!double.IsFinite(V(0)) || !double.IsFinite(V(1))) continue;
-            rows.Add(new Row(V(0), V(1), V(2), V(3), V(5), V(6), V(cut) == 1, V(trim), double.IsFinite(V(flags)) ? (int)V(flags) : -1));
+            rows.Add(new Row(V(0), V(1), V(2), V(3), V(5), V(6), V(cut) == 1, V(trim), double.IsFinite(V(flags)) ? (int)V(flags) : -1, V(corr), double.IsFinite(V(vanos)) ? V(vanos) == 1 : null, V(net), double.IsFinite(V(mode)) ? (int)V(mode) : -1));
         }
         if (rows.Count < 10) throw new InvalidOperationException("В записи слишком мало точек.");
         return new Input(source, block, cal, rows);
@@ -40,20 +40,24 @@ public static class LogTune
     /// <summary>The flags of the program at this row: recorded, or worked out from the throttle in older recordings. Bit 0 full throttle, 1 closed, 14 the ECU listens to its sensor.</summary>
     private static int Flags(Row r) => r.Flags >= 0 ? r.Flags : (r.Tps < 1.5 ? 2 : r.Tps > 65 ? 1 : 0) | (double.IsFinite(r.Trim) ? 0x4000 : 0);
 
-    private static Frame At(Row a, Row b, double t, byte[] cal, double mult)
+    private static Frame At(Row a, Row b, double t, Block block, byte[] cal)
     {
         double k = b.T > a.T ? (t - a.T) / (b.T - a.T) : 0; double Mix(double x, double y) => double.IsFinite(x) && double.IsFinite(y) ? x + (y - x) * k : x;
         double rpm = Mix(a.Rpm, b.Rpm), load = Mix(a.Load, b.Load); int f = Flags(a), g = Flags(b);
-        var ram = new Dictionary<int, int> { [0xB6] = f & 255, [0xB7] = f >> 8 & 255, [0xCD] = Math.Clamp((int)Math.Round(rpm / 40), 0, 255), [0xD2] = double.IsFinite(load) ? Math.Clamp((int)Math.Round(load / .05), 0, 255) : 0 };
-        if (double.IsFinite(a.Trim))
+        bool m31 = block.Proto == null;
+        if (block.Siemens)
         {
-            int reg = Math.Clamp((int)Math.Round((1 + Mix(a.Trim, b.Trim) / 100) * mult * 32768), 0, 65535);
-            (ram[0x44DE], ram[0x44DF], ram[0x44EA], ram[0x44EB], ram[0x4114], ram[0x4115]) = (reg & 255, reg >> 8, 0, 0x80, 0, 0);
+            // its injection against its own tables tells the correction, so the recording needs the injection and the mode of the program
+            f = a.Mode; g = b.Mode; var p = f < 0 ? null : TuneSet.For(block).Work(cal, rpm, load, Mix(a.Net, b.Net), (f & 1) != 0, (f & 2) != 0, (f & 8) != 0, a.Cut || b.Cut);
+            return Made(p ?? new TuneSet.Point(false, false, false, null, 0, 0, double.NaN));
         }
-        string track = string.Concat(ZeroCalLink.Blocks.Select(q => string.Concat(Enumerable.Range(q.Addr, q.Len).Select(x => ram.TryGetValue(x, out var v) ? v.ToString("X2") : "--"))));
-        bool moved = ((f ^ g) & 3) != 0; // the pedal crossed a switch between the two points: when exactly is not known
-        return new Frame(t, rpm, Mix(a.Tps, b.Tps), double.NaN, double.NaN, double.NaN, double.NaN, Mix(a.Ect, b.Ect), double.NaN, load, (int)rpm, 0, a.Cut || b.Cut || moved, (f & 4) != 0, false,
-            double.NaN, double.NaN, 0, "", Mix(a.Afr, b.Afr), double.NaN, 0, double.NaN, Array.Empty<int>(), double.NaN, 0, 0, track, false, Array.Empty<int>());
+        // M3.1 has no correction while its loop is open. The chip of M3.3.1 may still apply what was learnt, and a recording without it tells only half of the fuel.
+        bool loop = m31 ? (f & 0x4000) != 0 : double.IsFinite(a.Trim); double trim = double.IsFinite(a.Corr) ? 1 + Mix(a.Corr, b.Corr) / 100 : double.IsFinite(a.Trim) ? 1 + Mix(a.Trim, b.Trim) / 100 : m31 && !loop ? 1 : double.NaN;
+        var seen = new TuneSet.Point((f & 2) != 0, (f & 1) != 0, loop, a.Vanos == b.Vanos ? a.Vanos : null, Math.Clamp((int)Math.Round(rpm / 40), 0, 255), double.IsFinite(load) ? Math.Clamp((int)Math.Round(load / .05), 0, 255) : 0, trim);
+        return Made(seen);
+        // The pedal crossed a switch between the two points: when exactly is not known.
+        Frame Made(TuneSet.Point seen) => new Frame(t, rpm, Mix(a.Tps, b.Tps), double.NaN, double.NaN, double.NaN, double.NaN, Mix(a.Ect, b.Ect), double.NaN, load, (int)rpm, 0, a.Cut || b.Cut || ((f ^ g) & 3) != 0, (f & 4) != 0, false,
+            double.NaN, double.NaN, 0, "", Mix(a.Afr, b.Afr), double.NaN, 0, double.NaN, Array.Empty<int>(), double.NaN, 0, 0, "", false, Array.Empty<int>()) { Seen = seen };
     }
 
     public sealed record Result(string Name, double Seconds, double Used, double Rate, object[] Why, bool Wide, bool Narrow, string Note);
@@ -61,7 +65,7 @@ public static class LogTune
     /// <summary>Plays the recording. The calibration is the one the ECU had then: the correction belongs to those tables.</summary>
     public static Result Play(AutoTune t, Input x, byte[] cal, string name, string note, double from, double to)
     {
-        double mult = t.Multiplier(cal), first = x.Rows[0].T, used = 0, total = 0; var why = new Dictionary<string, double>();
+        double first = x.Rows[0].T, used = 0, total = 0; var block = Block.All.First(b => b.Id == x.Block); var why = new Dictionary<string, double>();
         var rows = x.Rows.Where(r => r.T - first >= from && r.T - first <= to).ToList(); if (rows.Count < 5) throw new InvalidOperationException("В выделенном участке слишком мало точек.");
         rows = Thin(rows);
         var steps = rows.Zip(rows.Skip(1), (a, b) => b.T - a.T).Where(d => d > 0).OrderBy(d => d).ToArray(); double usual = steps.Length > 0 ? steps[steps.Length / 2] : 1;
@@ -72,7 +76,7 @@ public static class LogTune
             int n = Math.Max(1, (int)Math.Round(d / Frame));
             for (int k = 0; k < n; k++)
             {
-                int was = t.Accepted; t.Feed(At(a, b, a.T + d * k / n, cal, mult), cal); double dt = d / n; total += dt;
+                int was = t.Accepted; t.Feed(At(a, b, a.T + d * k / n, block, cal), cal); double dt = d / n; total += dt;
                 if (t.Accepted > was) used += dt; else { string s = Short(t.Status); why[s] = why.GetValueOrDefault(s) + dt; }
             }
         }
@@ -94,6 +98,8 @@ public static class LogTune
         s.StartsWith("Жду, пока ЭБУ подберёт", StringComparison.Ordinal) || s.StartsWith("Жду лямбда-поправку", StringComparison.Ordinal) ? "поправка по лямбде ещё не установилась" :
         s.StartsWith("ЭБУ сам держит", StringComparison.Ordinal) ? "ЭБУ сам держит 14,7 по штатной лямбде" :
         s.StartsWith("Смесь вне", StringComparison.Ordinal) ? "нет показаний широкополосного зонда" :
+        s.StartsWith("Неизвестно, сколько топлива", StringComparison.Ordinal) ? "в записи нет поправки ЭБУ по лямбде" :
+        s.StartsWith("VANOS", StringComparison.Ordinal) ? "VANOS переключался" : s.StartsWith("Не видно, включён ли VANOS", StringComparison.Ordinal) ? "в записи нет состояния VANOS" :
         s.StartsWith("Разгон", StringComparison.Ordinal) ? "разгон слишком короткий или быстрый" :
         s.StartsWith("Жду, пока двигатель", StringComparison.Ordinal) ? "мотор стоит или пускается" : s;
 }

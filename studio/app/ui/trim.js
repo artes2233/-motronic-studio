@@ -1,9 +1,10 @@
 'use strict'
-// Live corrections: the factory program of the 405, 403 and 400 adds ten numbers to what its tables say while the engine runs. Only on the bench. What turned out well is then written into the tables.
+// Live corrections: the factory programs of Bosch add ten numbers, twelve on a V8, to what their tables say while the engine runs. Only on the bench. What turned out well is then written into the tables.
 ;(()=>{
-const ZERO=[30,128,128,128,0,0,0,0,0,0],byte=x=>x&255,sg=x=>x>127?x-256:x
+let ZERO=[30,128,128,128,0,0,0,0,0,0] // what is nothing for this block, the program says it
+const byte=x=>x&255,sg=x=>x>127?x-256:x
 // id, name, unit, how many steps each way, one step, digits, to and from the number of the ECU
-const ROWS=[['spark','Зажигание, все цилиндры','°',20,.75,2,'раньше','позже'],['fuel','Топливо','%',32,.78125,1,'больше','меньше'],['end','Конец впрыска','',40,1,0,'',''],['idle','Обороты холостого хода','об/мин',30,10,0,'выше','ниже'],...[1,2,3,4,5,6].map(n=>['c'+n,String(n),'°',16,.75,2,'раньше','позже'])]
+const ROWS=[['spark','Зажигание, все цилиндры','°',20,.75,2,'раньше','позже'],['fuel','Топливо','%',32,.78125,1,'больше','меньше'],['end','Конец впрыска','',40,1,0,'',''],['idle','Обороты холостого хода','об/мин',30,10,0,'выше','ниже'],...[1,2,3,4,5,6,7,8].map(n=>['c'+n,String(n),'°',16,.75,2,'раньше','позже'])]
 let want=ROWS.map(()=>0),sent='',busy=false,quiet=false,wasOn=false
 const raw=()=>ZERO.map((z,i)=>i<4?z+want[i]:byte(-want[i])),off=()=>want.every(x=>!x),txt=(r,k)=>{const v=k*r[4];return(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(v?r[5]:0).replace('.',',')+(r[2]?' '+r[2]:'').replace(' °','°')}
 /** The last wish goes out, those in between are skipped. Nothing is sent before the first movement: the ECU stays as it is. */
@@ -21,9 +22,10 @@ $('trHold').onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();ho
 // ---- into the tables
 /** The table of this kind the ECU reads now: by its group and the mode of the engine. */
 const KIND={spark:/^Угол зажигания: /,fuel:/^Топливо: (обычная|полный|холостой)/,idle:/^Обороты ХХ/}
-const now=k=>maps.find(m=>KIND[k].test(m.title)&&using(m))
+// A frame program has no sign for its idle table; the engine of the bench has no gearbox in D, and its own table is the one without a second name.
+const now=k=>maps.find(m=>KIND[k].test(m.title)&&using(m))||(k==='idle'&&block.proto?.kind==='frame'&&state.frame?.rpm>0&&!state.frame.start?maps.find(m=>m.title==='Обороты ХХ'):undefined)
 /** The cells the number is mixed from at this moment, by the same arithmetic as the ring on the table. */
-function under(m){const was={map,V};try{map=m;V=view(m);const p=livePoint();if(!p)return[];const r0=Math.floor(p.r),c0=Math.floor(p.c),o=[];for(const r of[r0,r0+1])for(const c of[c0,c0+1])if((1-Math.abs(p.r-r))*(1-Math.abs(p.c-c))>.08&&r<V.R&&c<V.C)o.push(V.idx(r,c));return o}finally{({map,V}=was)}}
+function under(m){const was={map,V,live};try{map=m;if(!using(m))live=new Set([...live||[],m.id]);V=view(m);const p=livePoint();if(!p)return[];const r0=Math.floor(p.r),c0=Math.floor(p.c),o=[];for(const r of[r0,r0+1])for(const c of[c0,c0+1])if((1-Math.abs(p.r-r))*(1-Math.abs(p.c-c))>.08&&r<V.R&&c<V.C)o.push(V.idx(r,c));return o}finally{({map,V,live}=was)}}
 function chosen(m){if(map!==m)throw Error(`Сначала откройте «${m.title}» и выделите ячейки.`);const q=range(),o=[];for(let r=q.a;r<=q.b;r++)for(let c=q.c;c<=q.d;c++)o.push(V.idx(r,c));return o}
 /** One edit of the table; the ECU gets the table and loses the correction, so the engine hardly notices. */
 const keep=(k,i)=>act(async()=>{
@@ -37,8 +39,8 @@ let said='';function saveBox(){
   keeps.forEach(([,,b],j)=>{b.hidden=!l[j];if(l[j]){b.disabled=!l[j][1];b.replaceChildren(el('b',{textContent:l[j][0]}),el('span',{textContent:l[j][1]?'в «'+l[j][1]+'»':'сейчас такая карта не работает'}))}})}
 
 trimGateFor.f=()=>{
-  const b=state.file.block;if(!['7951','403','400'].includes(b.id))return[`Для ${b.title} не проверено`,'Живая настройка на ходу найдена и проверена у блоков 405, 403 и 400. Карты этого блока тоже можно править на работающем стенде.']
-  const start=stock=>async()=>{await choose('bench');if(stock)$('fwMode').value='0';const on=state.source!=='none';if(on)await api('stop',{});if(on)await new Promise(r=>setTimeout(r,250));$('start').click()}
+  const b=state.file.block;if(!state.trimZero?.length)return !siemens()?['Нужна заводская прошивка','В этом файле линия связи переделана под Zero Cal на 2400 бод, а живая настройка держится на заводской скорости. Карты можно править и на работающем стенде.']:[`Для ${b.title} такого нет`,'Живая настройка держится на скрытом режиме программ Bosch. У этого блока программа Siemens, похожего режима в ней не нашлось. Карты можно править и на работающем стенде.']
+  const start=stock=>async()=>{await choose('bench');if(stock)$('fwMode').value='0';if(state.source!=='none'){await api('ecu/stop',{});for(let i=0;i<40&&state.source!=='none';i++)await new Promise(r=>setTimeout(r,100))}$('start').click()}
   if(source==='car'||state.source==='car')return['Пока только на стенде','В заводской программе есть скрытый режим: угол, топливо и холостой ход меняются на ходу, без записи в чип. С машиной программа сейчас только читает, поэтому пробуйте на виртуальном моторе.','На стенд',()=>choose('bench')]
   if(state.source==='replay')return['Сейчас идёт повтор записи','Вернитесь к живым данным, чтобы крутить поправки.','К живым данным',()=>$('rpLive').click()]
   if(state.source!=='virtual')return['Крутите поправки прямо на ходу','Угол, топливо, обороты холостого хода и каждый цилиндр отдельно, на работающем моторе стенда. Удачное вписывается в карты одной кнопкой.','Запустить на стенде',start(true)]
@@ -46,8 +48,9 @@ trimGateFor.f=()=>{
   if(state.diag)return['Сейчас открыта диагностика','Она занимает ту же линию.','Закрыть диагностику',async()=>{await api('job/33',{})}]
   return null}
 trimTick=()=>{
+  if(state.trimZero?.length&&state.trimZero.join()!==ZERO.join()){ZERO=state.trimZero;want=ROWS.map(()=>0);sent='';nodes.forEach((n,i)=>n.hidden=i>=ZERO.length);paint()}
   const t=state.source==='virtual'?state.trim:null
   if(!t&&wasOn&&!busy){want=ROWS.map(()=>0);sent='';paint()}wasOn=!!t // the engine was switched off, or the diagnosis took the line
   if(seen('trim')){saveBox();const c=state.frame,lam=c&&c.rpm>0&&want[1]&&c.tps<70;$('trNote').textContent=quiet?'Сейчас всё как в картах.':lam?'На обычной езде лямбда сама возвращает смесь к 14,7. Поправку топлива видно первые секунды и на полном газу.':off()?'Двигайте ползунок: мотор ответит сразу. Файл при этом не меняется.':'Действует только сейчас. Выключите двигатель, и поправки пропадут.'}}
-paint()
+nodes.forEach((n,i)=>n.hidden=i>=ZERO.length);paint()
 })()

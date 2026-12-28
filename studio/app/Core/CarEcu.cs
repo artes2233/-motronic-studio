@@ -49,9 +49,9 @@ public sealed class CarEcu : IDisposable
         _trustFile = trustFile;
         bool stock = baud == 0, fast = baud == FastLink.LineBaud;
         if (fast ? !FastLink.Fits(block) : stock ? !block.StockCar : !block.CarBauds.Contains(baud)) throw new InvalidOperationException(stock ? "Заводскую диагностику этого блока программа ещё не читает." : "Скорость K-Line для этого блока: " + string.Join(", ", block.CarBauds) + ".");
-        Port = port; Baud = stock ? StockLink.LineBaud : baud; _onFrame = onFrame; _block = block;
+        Port = port; Baud = stock ? StockLink.BaudOf(block) : baud; _onFrame = onFrame; _block = block;
         _wire = ComPort.Open(port, Baud, stock || fast);
-        _link = fast ? _fast = new FastLink(_wire, block, ApproveFast, () => _stop, knock, hold) : stock ? _stock = new StockLink(_wire, Approve, () => _stop) : block.Proto == null ? _zero = new ZeroCalLink(block, baud, Send) { Stream = true } : new FrameLink(block, baud, Send);
+        _link = fast ? _fast = new FastLink(_wire, block, ApproveFast, () => _stop, knock, hold) : stock ? _stock = new StockLink(_wire, block, Approve, () => _stop) : block.Proto == null ? _zero = new ZeroCalLink(block, baud, Send) { Stream = true } : new FrameLink(block, baud, Send);
         _thread = new Thread(Work) { IsBackground = true, Name = "K-Line" };
         _thread.Start();
     }
@@ -62,7 +62,7 @@ public sealed class CarEcu : IDisposable
     /// </summary>
     private void Approve(byte[] f)
     {
-        bool allowed = f.Length >= 4 && f[0] == f.Length - 1 && f[^1] == 3 && (f[2] is 1 or 3 && f.Length == 7 || f[2] == 8 && f.Length == 5 || f[2] == 0x21 && f.Length == 5 && f[3] == 1 || f[2] is 6 or 7 or 9 && f.Length == 4);
+        bool allowed = f.Length >= 4 && f[0] == f.Length - 1 && f[^1] == 3 && (f[2] is 1 or 3 && f.Length == 7 || f[2] == 8 && f.Length == 5 || f[2] == 0x21 && f.Length == 5 && f[3] == 1 || f[2] is 6 or 7 or 9 or 0x12 && f.Length == 4);
         if (!allowed && _permit != 0 && f.Length >= 4 && f[2] == _permit && f[^1] == 3 && f.Length == f[0] + 1) { allowed = true; _permit = 0; _orders++; }
         if (!allowed) throw new InvalidOperationException("Запись в ЭБУ машины выключена.");
         _sent += f.Length;
@@ -225,7 +225,7 @@ public sealed class CarEcu : IDisposable
                     _testUntil = 0; Say("live", "На связи по заводской диагностике, карты только читаются", 1);
                 }
                 int seen = k.Updates; k.Tick(0, Array.Empty<byte>()); if (k.Updates == seen) continue;
-                double now = _clock.Elapsed.TotalSeconds; var f = Decode(k.Snapshot(now), now) with { Adc = new[] { k.Maf } };
+                double now = _clock.Elapsed.TotalSeconds; var f = (_block.Proto is { } pr ? DecodeFrame(_block.Siemens ? _block.Id : pr.Tele, k.Snapshot(now), now) : Decode(k.Snapshot(now), now)) with { Adc = new[] { k.Maf } };
                 Show(f);
                 if (!_trusted && ++_cleanFrames >= 30 && now - _cleanFrom >= CleanSeconds) Trust();
             }
@@ -250,17 +250,17 @@ public sealed class CarEcu : IDisposable
             double now = _clock.Elapsed.TotalSeconds;
             if (_testUntil > 0) _testUntil = double.Epsilon; // any other order ends the test
             if (j.Id == 33) { j.Done.SetResult("status=OK"); return; } // the next question does it
-            if (j.Id is 8 or >= 9 and <= 17 or 31)
+            if (j.Id is 8 or 31 || Workshop.Moves(j.Id))
             {
                 if (!_trusted) throw new InvalidOperationException($"Сначала прогон только на чтение: {CleanSeconds:0} секунд связи без единой потери. Осталось {Math.Max(1, CleanSeconds - (now - _cleanFrom)):0} с.");
                 if (j.Id == 8 && now - _faultsRead > 300) throw new InvalidOperationException("Сначала прочитайте ошибки: программа сохранит их в проекте.");
-                if (j.Id is >= 9 and <= 17 && _last is not { Rpm: 0 }) throw new InvalidOperationException("Заглушите мотор, зажигание оставьте включённым.");
-                if (j.Id is >= 9 and <= 14 && now - _clicked < 5) throw new InvalidOperationException("Каждый щелчок даёт топливо в цилиндр. Подождите пять секунд.");
-                if (j.Id is >= 9 and <= 14) _clicked = now;
-                _permit = (byte)(j.Id == 8 ? 5 : j.Id == 31 ? 0x22 : 4);
+                if (Workshop.Moves(j.Id) && j.Id != 39 && _last is not { Rpm: 0 }) throw new InvalidOperationException("Заглушите мотор, зажигание оставьте включённым.");
+                if (Workshop.Clicks(j.Id) && now - _clicked < 5) throw new InvalidOperationException("Каждый щелчок даёт топливо в цилиндр. Подождите пять секунд.");
+                if (Workshop.Clicks(j.Id)) _clicked = now;
+                _permit = (byte)(j.Id == 8 ? 5 : j.Id == 31 ? 0x22 : Workshop.Mover(_block));
             }
             string r = k.Job(j.Id, j.A, j.N); if (j.Id == 7) _faultsRead = _clock.Elapsed.TotalSeconds;
-            if (j.Id is >= 15 and <= 17 && r.StartsWith("status=ACK")) { _testUntil = _clock.Elapsed.TotalSeconds + TestSeconds; Say("live", "Идёт проверка узла, живых данных пока нет. Через минуту она остановится сама", 1); }
+            if (j.Id is >= 15 and <= 17 or >= 37 and <= 39 && r.StartsWith("status=ACK")) { _testUntil = _clock.Elapsed.TotalSeconds + TestSeconds; Say("live", "Идёт проверка узла, живых данных пока нет. Через минуту она остановится сама", 1); }
             j.Done.SetResult(r);
         }
         catch (IOException e) { j.Done.SetException(new InvalidOperationException(e.Message)); }
@@ -343,18 +343,21 @@ public sealed class CarEcu : IDisposable
             return f with
             {
                 Rpm = Math.Max(0, W(0)), EcuRpm = Math.Max(0, W(0)), LoadMs = run ? W(2) / 256.0 * (late ? 2.71285 : 5.4257) : double.NaN, AirGs = run ? W(4) * .25 / 3.6 : double.NaN,
-                FuelWord = run ? W(6) * 4 : 0, Ign = run ? O(9, .375, -23.625) : double.NaN, Iat = Ntc(B(11)), Ect = Ntc(B(12)), Vbat = B(13) > 0 ? O(13, .1) : double.NaN, Tps = O(14, 100 / 193.0), Start = run && flags >= 0 && (flags & 0x80) != 0
+                FuelWord = run ? W(6) * 4 : 0, Ign = run ? O(9, .375, -23.625) : double.NaN, Iat = Ntc(B(11)), Ect = Ntc(B(12)), Vbat = B(13) > 0 ? O(13, .1) : double.NaN, Tps = O(14, 100 / 193.0), Start = run && flags >= 0 && (flags & 0x80) != 0, Listens = run && B(64) >= 0 ? (B(64) & 4) != 0 : null
             };
         }
         int R(int a) => B(a - 0xAE); // AE..ED in a row
         double V(int a, double k, double b = 0) => R(a) < 0 ? double.NaN : R(a) * k + b;
         // the register D0 is zero with the engine stopped, the exact counter is not always
         double rpm = R(0xD0) <= 0 ? 0 : W(64) > 0 ? W(64) / 4.0 : R(0xD0) * 40; bool on = rpm > 0;
+        // Behind the registers and the knock control of the 413 family (96 bytes) stand the correction by the oxygen sensor and the state of its loop, see FrameLink.
+        double corr = on && tele == "413" && W(96) >= 0 ? (W(96) - 0x8000) / 655.36 : double.NaN; bool? listens = on && tele == "413" && B(98) >= 0 ? (B(98) & 8) != 0 : null;
         return f with
         {
+            Corr = corr, Listens = listens, Loop = listens == true ? corr : double.NaN,
             Rpm = rpm, EcuRpm = (int)rpm, LoadMs = on ? V(0xD5, .05) : double.NaN, AirGs = on && W(66) >= 0 ? W(66) * .25 / 3.6 : double.NaN, Tps = on ? V(0xCC, .392) : double.NaN,
             Ect = V(0xD7, .75, -48), Iat = V(0xD3, .75, -48), Vbat = R(0xD8) > 0 ? V(0xD8, .0681) : double.NaN, Ign = on ? V(0xAE, -.75, tele == "404" ? 54 : 78) : double.NaN,
-            Start = on && (R(0xB6) & 4) != 0
+            Start = on && (R(0xB6) & 4) != 0, Cut = on && R(0xB6) >= 0 && (R(0xB6) & 8) != 0 // on the bench this flag and the packets without fuel come and go together
         };
     }
 
@@ -363,7 +366,7 @@ public sealed class CarEcu : IDisposable
     {
         lock (_gate)
         {
-            double now = _clock.Elapsed.TotalSeconds, trim = _last is { } l ? AutoTune.LoopPercent(l, project) : double.NaN; int b7 = _last?.Ram(0xB7) ?? -1;
+            double now = _clock.Elapsed.TotalSeconds, trim = _last is { } l ? TuneSet.LoopPercent(_block, l, project) : double.NaN; int b7 = _last?.Ram(0xB7) ?? -1;
             // the correction comes only every second or so in some ways of reading: the last one stands in the line of text for a few seconds
             if (double.IsFinite(trim)) (_loop, _loopAt) = (trim, now); bool? listens = double.IsFinite(trim) ? true : _last?.Listens ?? (_block.Proto == null && b7 >= 0 ? (b7 & 0x40) != 0 : null);
             return new { listens = now - _loopAt < 4 ? true : listens, trim = now - _loopAt < 4 ? Math.Round(_loop, 1) : (double?)null, port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, stock = _stock != null, fast = _fast != null, trusted = _trusted, clean = _stage == "live" && !_trusted ? Math.Round(Math.Max(0, CleanSeconds - (now - _cleanFrom))) : 0, ident = _stock?.Ident ?? _fast?.Ident, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,

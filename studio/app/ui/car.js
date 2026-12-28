@@ -22,7 +22,7 @@ $('carCmp').onclick=act(()=>compareCar());$('carReport').href='/api/car/report?k
 let closing=false
 carTick=s=>{
   speeds(s.file.block.carBauds);watch();const c=s.car,on=c?.stage==='live',way=$('carBaud').value;if(!c)faultsRead=false;$('carOn').hidden=!c
-  $('stFaults').hidden=!(s.file.block.full&&(c?c.stock||c.fast:way==='0'||way==='187500'));for(const b of['carPort','carScan','carTest'])$(b).disabled=!!c;$('carFaults').disabled=!on;$('homeRoad').disabled=!on
+  $('stFaults').hidden=!(s.file.block.diag&&(c?c.stock||c.fast:way==='0'||way==='187500'));for(const b of['carPort','carScan','carTest'])$(b).disabled=!!c;$('carFaults').disabled=!on;$('homeRoad').disabled=!on
   const maps=c&&c.differs!==null,f=$('stFaults').hidden||faultsRead;mark('stCable',on||cableOk,!c);mark('stLink',on,cableOk||c);$('stCable').classList.toggle('short',on);mark('stFaults',faultsRead,on);mark('stMaps',maps,on&&f);mark('stRide',on&&s.frame?.rpm>300&&maps,on&&f&&maps)
   $('mapsSay').textContent=maps?c.differs?`Отличаются от проекта: ${c.differs} байт.`:'Карты в ЭБУ такие же, как в проекте.':c?.stage==='read'?c.text+'.':way!=='0'&&way!=='187500'?'С Zero Cal карты читаются сами при подключении.':'Одна-две минуты, живых данных в это время нет.'
   if(!c)$('carReport').hidden=$('carCmp').hidden=true;$('carMaps').hidden=c?false:way!=='0'&&way!=='187500';$('carMaps').disabled=!on;if(!c)return

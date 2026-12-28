@@ -258,6 +258,12 @@ public sealed class FastLink : ILiveLink
     public byte[] Faults()
     {
         var o = new List<byte>();
+        if (!_m31) // 413, the M3, the V8: from 1038 to the word at 11DC, six bytes to a record as well
+        {
+            var end = Many(0x11DC, 2); int stop = Math.Clamp(end[0] | end[1] << 8, 0x1038, 0x11DC), len = (stop - 0x1038) / 6 * 6;
+            if (len > 0) { var d = Many(0x1038, len); for (int i = 0; i < len; i += 6) if ((d[i + 1] & 0x20) != 0) o.AddRange(d.Skip(i).Take(5)); } // the workshop command shows only those with this bit
+            Live(); return o.ToArray();
+        }
         for (int at = 0; at < 24; at += 4) { var d = Many(0x4012 + at * 6, 24); for (int i = 0; i < 24; i += 6) { if (d[i] == 0) { Live(); return o.ToArray(); } o.AddRange(d.Skip(i).Take(5)); } }
         Live(); return o.ToArray();
     }
@@ -293,7 +299,8 @@ public sealed class FastLink : ILiveLink
             if (!_m31)
             {
                 int state = Cell(v8 ? 0x1282 : 0x1283), one = Pair(v8 ? 0x1572 : 0x155E), two = v8 ? Pair(0x1574) : one, valve = Pair(0x84); bool? listens = state < 0 ? null : (state & 8) != 0;
-                f = f with { Listens = listens, Loop = listens == true && one >= 0 && two >= 0 ? ((one + two) / 2.0 - 0x8000) / 655.36 : double.NaN, LambdaVolt = !v8 && Cell(0x12A8) is >= 0 and var volt ? volt * .005 : double.NaN, IdleValve = valve > 0 ? Math.Clamp(valve * .018 - 12, 0, 100) : double.NaN };
+                double corr = one >= 0 && two >= 0 ? ((one + two) / 2.0 - 0x8000) / 655.36 : double.NaN;
+                f = f with { Listens = listens, Corr = corr, Loop = listens == true ? corr : double.NaN, LambdaVolt = !v8 && Cell(0x12A8) is >= 0 and var volt ? volt * .005 : double.NaN, IdleValve = valve > 0 ? Math.Clamp(valve * .018 - 12, 0, 100) : double.NaN };
             }
         }
         return f with { Rpm = on ? _word / 4.0 : 0, EcuRpm = on ? _word / 4 : 0, AirGs = on && air >= 0 ? air / 14.4 : double.NaN, Knock = Behind(), Cut = _word > 1600 * 4 && _ram.TryGetValue(0xB6, out var g) && (g & 2) != 0 };

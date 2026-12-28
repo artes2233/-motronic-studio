@@ -7,7 +7,7 @@ namespace MotronicApp;
 
 /// <summary>Puts together the notes of tools/worker12/why.inc: which tables and corrections made the last spark and the last injection of 405, 403 and 400.
 /// Every step is the arithmetic of the factory program. What does not add up is shown as such and never filled in.</summary>
-public sealed class Why
+public sealed class Why : IWhy
 {
     /// <param name="K">What it is: map, retard, smooth, gap... The window has the words for it.</param>
     /// <param name="D">Degrees this step adds to the spark.</param><param name="X">How many times it changes the injection.</param><param name="Ms">Milliseconds it adds.</param>
@@ -21,6 +21,7 @@ public sealed class Why
     private readonly List<Map> _maps = new();
     private static readonly JsonSerializerOptions Plain = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
+    public static IWhy? For(Block b) => b.Full ? new Why(b) : b.Proto is { Tele: "413" or "404" } ? new WhyFrame(b) : null;
     public Why(Block block)
     {
         using var d = JsonDocument.Parse(block.Json);

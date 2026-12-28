@@ -1,11 +1,9 @@
-using System.Text.Json;
-
 namespace MotronicApp;
 
 /// <summary>
 /// Fuel correction from a wideband sensor or from the ECU's own closed loop on the stock narrowband sensor.
 /// Every steady, warm, uncut sample says: "here the engine needs this many times the fuel the ECU gives before its lambda correction".
-/// The same samples feed three answers, and the user picks one: the fuel tables 25/26/27, the MAF curve, or one number for all injectors.
+/// The same samples feed three answers, and the user picks one: the fuel tables, the MAF curve, or one number for all injectors. Where they stand is told by TuneSet.
 /// Fuel is proportional to each of them (checked on the bench).
 /// </summary>
 public sealed class AutoTune
@@ -15,23 +13,24 @@ public sealed class AutoTune
     private const int Settle = 14;   // frames (80 ms) that must be steady; also longer than the exhaust-to-sensor delay above idle
     private const double Stoich = 14.7, EnoughFlow = 6; // a curve point is shared by many samples, so less weight is enough
     public const int Nodes = 17; // MAF curve correction points, every 16 of 256
-    /// <summary>EA1C multiplies all fuel and nothing else: load and spark stay as they were, unlike the injector constant EA16.</summary>
-    public static readonly (int Addr, int Len) Fuel = (0x6A1C, 2);
-    private readonly (int Addr, int Len) Maf;
+    private (int Addr, int Len) Fuel => Set.Fuel;
+    private (int Addr, int Len) Maf => Set.Maf;
 
-    private sealed record Table(int Id, int Addr, int Rows, int Cols, int[] R, int[] C) { public int Cells => Rows * Cols; }
-    private static readonly Table[] Stock = Load();
-    private readonly Table[] Tables; // same places, breakpoints of the opened file
-    private readonly int Start; // the 400 keeps its tables 4 bytes lower than 7951
-    public static readonly int Length = Stock.Max(t => t.Addr + t.Cells) - Stock.Min(t => t.Addr);
+    private sealed record Table(TuneSet.Table Of, int[] R, int[] C) { public int Id => Of.Id; public int Mode => Of.Mode; public int Addr => Of.Addr; public int Cols => Of.Cols; public int Cells => Of.Cells; public int From; }
+    private readonly Table[] Tables; // with the breakpoints of the opened file
+    private readonly TuneSet Set;
     private readonly (int Addr, int Len)[] Areas;
+    private int Start => Set.Range.Addr;
+    private int Length => Set.Range.Len;
+    /// <summary>How long a correction by the stock sensor must stand still. M3.3.1 moves it at idle by half a percent a second, for half a minute: a short look takes that for settled.</summary>
+    private readonly int _still; private readonly double _creep; private readonly bool _m31, _ms;
 
     private readonly Queue<Frame> _recent = new();
     private readonly List<Frame> _past = new(); // about two seconds, to look up where the engine was when the gas now at the sensor was burnt
     private bool _owed; // automatic mode writes after a pull, not in the middle of it
     private readonly Queue<double> _trims = new(); // the correction starts from zero and creeps: only its settled swing counts
     private readonly Stat[] _cell, _node; // by cell of the tables, and by air flow
-    private readonly bool[] _is = new bool[Length];
+    private readonly bool[] _is;
     private byte[] _seen;
     private readonly byte[] _baseCal;
     private int _hold, _leanFrames, _sinceApply;
@@ -45,12 +44,12 @@ public sealed class AutoTune
 
     public AutoTune(Block block, byte[] cal, Options o)
     {
-        int Place(int id) => block.Maps.First(m => m.Id == id).Addr;
-        Start = Stock.Min(t => Place(t.Id)); Maf = (Place(100), 512); Areas = new[] { (Start, Length), Maf, Fuel };
-        Tables = Stock.Select(t => t with { Addr = Place(t.Id) }).Select(t => { var a = Firmware.Axes(cal, t.Addr, t.C.Length > 1 ? new[] { t.R.Length, t.C.Length } : new[] { t.R.Length }); return t with { R = a[0], C = a.Length > 1 ? a[1] : t.C }; }).ToArray();
-        _baseCal = (byte[])cal.Clone(); _seen = Watch(cal); Opt = Check(o);
+        Set = TuneSet.For(block); Areas = new[] { Set.Range, Maf, Fuel }.Where(a => a.Len > 0).ToArray(); _is = new bool[Length];
+        Tables = Set.Tables.Select(t => { var a = Set.Axes(cal, t); return new Table(t, a[0], a.Length > 1 ? a[1] : new[] { 0 }) { From = Set.Number(t, 0) }; }).ToArray();
+        _m31 = block.Proto == null; _ms = block.Siemens; (_still, _creep) = _m31 || o.Sensor != "narrow" ? (Settle, .012) : (28, .005);
+        _baseCal = (byte[])cal.Clone(); _seen = Watch(cal); Opt = Check(o); if (!Set.Goals.Contains(Opt.Goal)) throw new InvalidOperationException(Refused);
         _cell = Enumerable.Range(0, Length).Select(_ => new Stat(Math.Max(40, 1.3 * Enough))).ToArray(); _node = Enumerable.Range(0, Nodes).Select(_ => new Stat(60)).ToArray();
-        foreach (var t in Tables) for (int i = 0; i < t.Cells; i++) _is[t.Addr - Start + i] = true;
+        foreach (var t in Tables) for (int i = 0; i < t.Cells; i++) _is[t.From + i] = true;
     }
 
     private static Options Check(Options o)
@@ -65,7 +64,8 @@ public sealed class AutoTune
         return o;
     }
     /// <summary>The samples answer all three questions at once, so the goal may change without collecting again.</summary>
-    public void SetGoal(string goal) => Opt = Check(Opt with { Goal = goal });
+    public void SetGoal(string goal) { if (!Set.Goals.Contains(goal)) throw new InvalidOperationException(Refused); Opt = Check(Opt with { Goal = goal }); }
+    private const string Refused = "У MS40 правятся только карты топлива: кривая ДМРВ лежит в другом процессоре блока, а константа форсунок читается при включении зажигания.";
     /// <summary>Cells the user does not want to be touched, offsets from the first fuel table.</summary>
     public void SetLock(int[] cells) => Opt = Opt with { Lock = cells.Where(i => i >= 0 && i < Length).Distinct().ToArray() };
 
@@ -79,14 +79,15 @@ public sealed class AutoTune
     /// A pull with the pedal on the floor: revolutions climb, load hardly changes. On the road the full-throttle table is filled in no other way.
     /// Returns the frame the gas at the sensor comes from. Null with a reason while it cannot be used: right after the pedal the ECU adds fuel of its own.
     /// </summary>
-    private Frame? Pull(Frame f, out string why)
+    private Frame? Pull(Frame f, byte[] cal, out string why)
     {
         why = "Режим меняется. Подержите обороты и педаль ровно";
-        if (!Opt.Pull || Opt.Sensor != "wide" || (f.Ram(0xB6) & 1) == 0) return null;
+        bool Floor(Frame x) => Set.See(x, cal) is { Full: true };
+        if (!Opt.Pull || Opt.Sensor != "wide" || !Floor(f)) return null;
         double lag = SensorDelay(f.Rpm) * Opt.Lag; why = "Разгон: жду, пока закончится обогащение от педали";
         var from = _past.FindIndex(x => x.T >= f.T - lag - .7);
         if (from < 0 || _past.Count == 0 || _past[0].T > f.T - lag - .7) return null;
-        for (int i = from; i < _past.Count; i++) { var x = _past[i]; if ((x.Ram(0xB6) & 1) == 0 || x.Cut || x.Start) return null; }
+        for (int i = from; i < _past.Count; i++) { var x = _past[i]; if (!Floor(x) || x.Cut || x.Start) return null; }
         double lo = _past.Skip(from).Min(x => x.LoadMs), hi = _past.Skip(from).Max(x => x.LoadMs), rate = (f.Rpm - _past[from].Rpm) / Math.Max(.1, f.T - _past[from].T);
         if (hi - lo > .14 * hi) { why = "Разгон: нагрузка меняется слишком быстро"; return null; }
         if (rate is > 2200 or < -300) { why = "Разгон слишком быстрый: включите передачу выше"; return null; }
@@ -94,41 +95,17 @@ public sealed class AutoTune
         return _past.MinBy(x => Math.Abs(x.T - (f.T - lag)));
     }
 
-    private static Table[] Load()
-    {
-        using var d = JsonDocument.Parse(Res.Bytes("maps.json"));
-        int[] Raw(JsonElement a) => a.GetProperty("raw").EnumerateArray().Select(x => x.GetInt32()).ToArray();
-        return d.RootElement.EnumerateArray().Where(m => m.GetProperty("id").GetInt32() is 25 or 26 or 27).Select(m =>
-        {
-            var ax = m.GetProperty("axes");
-            return new Table(m.GetProperty("id").GetInt32(), m.GetProperty("addr").GetInt32(), m.GetProperty("rows").GetInt32(),
-                m.GetProperty("cols").GetInt32(), Raw(ax[0]), ax.GetArrayLength() > 1 ? Raw(ax[1]) : new[] { 0 });
-        }).ToArray();
-    }
-
-    private IEnumerable<T> Of<T>(Table t, Func<Stat, T> f) => _cell.Skip(t.Addr - Start).Take(t.Cells).Select(f);
-    private static byte[] Part(byte[] cal, (int Addr, int Len) a) => cal.AsSpan(a.Addr - Firmware.CalStart, a.Len).ToArray();
+    private IEnumerable<T> Of<T>(Table t, Func<Stat, T> f) => _cell.Skip(t.From).Take(t.Cells).Select(f);
+    private byte[] Part(byte[] cal, (int Addr, int Len) a) => Set.Bytes(cal, a);
     private byte[] Watch(byte[] cal) => Areas.SelectMany(a => Part(cal, a)).ToArray();
-    private static int Word(byte[] cal, int addr) => cal[addr - Firmware.CalStart] | cal[addr - Firmware.CalStart + 1] << 8;
-    private static double Mult(byte[] cal) => Word(cal, Fuel.Addr) / 32768.0;
+    private int Word(byte[] cal, int addr) => Set.Word(cal, addr);
 
-    private static (int I, double F) Pos(int[] a, int x)
+    private static (int I, double F) Pos(int[] a, double x)
     {
         if (a.Length == 1 || x <= a[0]) return (0, 0);
         for (int i = 1; i < a.Length; i++) if (x <= a[i]) return (i - 1, (x - a[i - 1]) / (double)(a[i] - a[i - 1]));
         return (a.Length - 2, 1);
     }
-
-    /// <summary>What the ECU's lambda control multiplies the fuel by, 1 = nothing. NaN when its cells are not known.</summary>
-    internal static double Trim(Frame f, byte[] cal)
-    {
-        int W(int a) { int l = f.Ram(a), h = f.Ram(a + 1); return l < 0 || h < 0 ? -1 : l | h << 8; }
-        int reg = W(0x44DE), slow = W(0x44EA), learnt = W(0x4114);
-        return reg < 0 || slow < 0 || learnt < 0 ? double.NaN : (reg + (slow - 32768) + (short)learnt) / 32768.0 / Mult(cal);
-    }
-
-    /// <summary>The same in percent, only while the ECU really listens to its sensor (bit 6 of B7). NaN otherwise.</summary>
-    internal static double LoopPercent(Frame f, byte[] cal) => double.IsFinite(f.Loop) ? f.Loop : f.Rpm > 0 && f.Ram(0xB7) is var b && b >= 0 && (b & 0x40) != 0 ? (Trim(f, cal) - 1) * 100 : double.NaN;
 
     private string? Reject(Frame f, bool idle, bool wot, bool loop, double trim)
     {
@@ -146,11 +123,11 @@ public sealed class AutoTune
             if (!double.IsFinite(f.Wide) || f.Wide < 9 || f.Wide > 20) return "Смесь вне рабочего диапазона датчика";
             if (loop && !wot && Opt.Goal == "tables" && Math.Abs((idle ? Opt.Idle : Opt.Part) - Stoich) > .25) return "ЭБУ сам держит 14,7 по лямбда-зонду. Для другой цели отключите зонд";
         }
-        if (loop && !double.IsFinite(trim)) return "Жду лямбда-поправку от ЭБУ";
-        if (loop && (_trims.Count < 2 * Settle || Math.Abs(_trims.Take(Settle).Average() - _trims.Skip(Settle).Average()) > .012)) return "Жду, пока ЭБУ подберёт поправку по лямбде";
+        if (!double.IsFinite(trim)) return loop || _m31 ? "Жду лямбда-поправку от ЭБУ" : "Неизвестно, сколько топлива ЭБУ сам добавил по лямбде: без этого карту не проверить";
+        if (loop && (_trims.Count < 2 * _still || Math.Abs(_trims.Take(_still).Average() - _trims.Skip(_still).Average()) > _creep)) return "Жду, пока ЭБУ подберёт поправку по лямбде";
         if (_recent.Count < Settle) return "Жду ровный режим";
         double Span(Func<Frame, double> k) => _recent.Max(k) - _recent.Min(k);
-        if (_recent.Any(x => x.Cut || x.Start) || Span(x => x.Rpm) > Math.Max(90, f.Rpm * .05) || Span(x => x.LoadMs) > Math.Max(.21, f.LoadMs * .06)
+        if (_recent.Any(x => x.Cut || x.Start) || Span(x => x.Rpm) > Math.Max(90, f.Rpm * .05) || Span(x => x.LoadMs) > Math.Max(Set.Calm, f.LoadMs * .06)
             || double.IsFinite(f.Pedal) && Span(x => x.Pedal) > 1.5 || Opt.Sensor == "wide" && !loop && Span(x => x.Wide) > (idle ? 1.2 : .8)) return "Режим меняется. Подержите обороты и педаль ровно";
         return null;
     }
@@ -162,7 +139,8 @@ public sealed class AutoTune
         if (!now.AsSpan().SequenceEqual(_seen)) // edited by hand, undo or us: old samples describe the old fuel
         {
             bool all = !now.AsSpan(Length).SequenceEqual(_seen.AsSpan(Length));
-            for (int i = 0; i < Length; i++) if (all || now[i] != _seen[i]) _cell[i].Clear();
+            foreach (var t0 in Tables) for (int i = 0; i < t0.Cells; i++) { int at0 = t0.Addr - Start + i * t0.Of.Size; if (all || now[at0] != _seen[at0] || t0.Of.Size > 1 && now[at0 + 1] != _seen[at0 + 1]) _cell[t0.From + i].Clear(); }
+            if (_ms && !now.AsSpan(0, Tables[0].Cells * 2).SequenceEqual(_seen.AsSpan(0, Tables[0].Cells * 2))) for (int i = 0; i < Tables[1].Cells; i++) _cell[Tables[1].From + i].Clear(); // full throttle stands on the common table
             if (all) foreach (var o in _node) o.Clear();
             _hold = Settle; _seen = now;
         }
@@ -170,8 +148,8 @@ public sealed class AutoTune
         _sinceApply++;
         if (_past.Count > 0 && f.T < _past[^1].T) _past.Clear();
         _past.Add(f); while (_past[0].T < f.T - 3.5) _past.RemoveAt(0);
-        if (f.Ram(0xB6) < 0) { Collecting = false; Status = "Жду данные по K-Line"; return null; }
-        bool idle = (f.Ram(0xB6) & 2) != 0, wot = (f.Ram(0xB6) & 1) != 0, loop = (f.Ram(0xB7) & 0x40) != 0;
+        if (Set.See(f, cal) is not { } here) { Collecting = false; Status = "Жду данные по K-Line"; return null; }
+        bool idle = here.Idle, wot = here.Full, loop = here.Loop;
 
         _leanFrames = Opt.Sensor == "wide" && wot && !f.Cut && f.Wide > Opt.Wot + 1.5 && f.Rpm > 1500 ? _leanFrames + 1 : 0;
         if (_leanFrames > 6) Alarm = $"Бедная смесь на полном газе: {f.Wide:F1}. Отпустите педаль.";
@@ -179,24 +157,29 @@ public sealed class AutoTune
 
         Collecting = false;
         if (_hold > 0) { _hold--; Status = "Записано, жду, пока смесь установится"; return null; }
-        double trim = loop ? Trim(f, cal) : 1;
-        if (!loop || !double.IsFinite(trim)) _trims.Clear(); else { _trims.Enqueue(trim); if (_trims.Count > 2 * Settle) _trims.Dequeue(); }
+        double trim = here.Trim;
+        // With its sensor unplugged M3.3.1 goes on "listening" and stops at the limit of its correction. A correction that does not move at all holds no 14.7: the loop is as good as open.
+        if (loop && !_m31 && _recent.Count == Settle && _recent.All(x => Set.See(x, cal) is { } q && Math.Abs(q.Trim - trim) < .0002)) loop = false;
+        if (!loop || !double.IsFinite(trim)) _trims.Clear(); else { _trims.Enqueue(trim); if (_trims.Count > 2 * _still) _trims.Dequeue(); }
         string? why = Reject(f, idle, wot, loop, trim);
         var at = f; // where the engine was when this mixture was burnt
         if (_owed && !wot) { _owed = false; _sinceApply = 0; if (Proposal(cal, true) is { } late) return late; }
         if (why != null)
         {
-            if (!wot || !why.StartsWith("Режим меняется", StringComparison.Ordinal) || Pull(f, out why) is not { } p) { Status = why; Skipped++; return null; }
-            at = p;
+            if (!wot || !why.StartsWith("Режим меняется", StringComparison.Ordinal) || Pull(f, cal, out why) is not { } p) { Status = why; Skipped++; return null; }
+            at = p; here = Set.See(p, cal)!;
         }
 
-        var t = Tables.First(x => x.Id == (idle ? 25 : wot ? 26 : 27));
-        var (r, fr) = Pos(t.R, at.Ram(0xCD)); var (c, fc) = Pos(t.C, at.Ram(0xD2));
+        if (Set.At(here) is not { } place) { Status = "Не видно, включён ли VANOS: какая из двух карт работает, неизвестно"; Skipped++; return null; }
+        // The camshaft needs a moment to turn, and the mixture burnt before it did belongs to the other table.
+        if (place.Vanos != null && _past.Any(x => x.T > at.T - .6 && x.T <= f.T && Set.See(x, cal)?.Vanos != here.Vanos)) { Status = "VANOS переключился, жду"; Skipped++; return null; }
+        var t = Tables.First(x => x.Id == place.Id);
+        var (r, fr) = Pos(t.R, here.Rpm); var (c, fc) = Pos(t.C, here.Load);
         double asked = 0; // the multiplier the tables give at this point: 1.10 means the ECU wants 14.7 / 1.10
         for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++)
         {
             double w = (a == 0 ? 1 - fr : fr) * (b == 0 ? 1 - fc : fc);
-            if (w > 0) asked += w * cal[t.Addr - Firmware.CalStart + (r + a) * t.Cols + c + b] / 128.0;
+            if (w > 0 && !_ms) asked += w * Set.Byte(cal, t.Addr + (r + a) * t.Cols + c + b) / 128.0;
         }
         bool narrow = Opt.Sensor == "narrow";
         double seen = narrow ? 1 : f.Wide / Stoich, target = (idle ? Opt.Idle : wot ? Opt.Wot : Opt.Part) / Stoich;
@@ -206,14 +189,17 @@ public sealed class AutoTune
         {
             double w = (a == 0 ? 1 - fr : fr) * (b == 0 ? 1 - fc : fc);
             if (w < .12) continue; // a far neighbour says little about itself
-            int i = t.Addr - Start + (r + a) * t.Cols + c + b;
-            _cell[i].Add(f.T, byTable, w);
+            int i = t.From + (r + a) * t.Cols + c + b;
+            _cell[i].Add(f.T, byTable, w); if (_ms && wot && b == 0) _air[r + a] = _air[r + a] > 0 ? _air[r + a] * .9 + here.Load * .1 : here.Load;
         }
-        double x = MafIndex(at, cal) / 16; int n = Math.Clamp((int)x, 0, Nodes - 2); double fx = Math.Clamp(x - n, 0, 1);
+        if (!_ms) // what mixture its table was written for is not known there, so nothing can be said about meter and injectors
+        {
+        double x = MafIndex(here, at.EcuRpm, cal) / 16; int n = Math.Clamp((int)x, 0, Nodes - 2); double fx = Math.Clamp(x - n, 0, 1);
         foreach (var (k, w) in new[] { (n, 1 - fx), (n + 1, fx) })
         {
             if (w < .12) continue;
             _node[k].Add(f.T, byHardware, w);
+        }
         }
         Accepted++; Collecting = true; Status = why ?? "Коплю данные";
         if (at != f) { _owed = Opt.Auto; return null; }
@@ -225,9 +211,9 @@ public sealed class AutoTune
     }
 
     /// <summary>Where on the MAF curve the engine runs, 0..255. Worked out from load and speed, which every source has.</summary>
-    private double MafIndex(Frame f, byte[] cal)
+    private double MafIndex(TuneSet.Point p, double rpm, byte[] cal)
     {
-        double raw = f.Ram(0xD2) * .05 * f.EcuRpm * 4 / 87 * 43478 / Math.Max(1, Word(cal, 0x6A16));
+        double raw = Set.Air(p, rpm, cal);
         for (int i = 1; i < 256; i++) { int v = Word(cal, Maf.Addr + 2 * i); if (raw <= v) { int u = Word(cal, Maf.Addr + 2 * i - 2); return i - 1 + (v > u ? Math.Clamp((raw - u) / (v - u), 0, 1) : 1); } }
         return 255;
     }
@@ -246,24 +232,25 @@ public sealed class AutoTune
         if (Opt.Goal == "tables")
         {
             var now = Part(cal, (Start, Length)); var was = Part(_baseCal, (Start, Length)); var src = Part(from, (Start, Length)); var o = (byte[])now.Clone();
-            var wot = Tables.First(x => x.Id == 26);
-            for (int i = 0; i < Length; i++)
+            foreach (var t in Tables) for (int j = 0; j < t.Cells; j++)
             {
-                if (!_is[i] || !Good(_cell[i], Enough) || Opt.Lock != null && Array.IndexOf(Opt.Lock, i) >= 0) continue;
-                double k = _cell[i].Mean;
-                if (i >= wot.Addr - Start && i < wot.Addr - Start + wot.Cells && k < 1) k = Math.Min(1, k + .02); // lean out full throttle less boldly than enrich it
+                int i = t.From + j, at = t.Addr - Start + j * t.Of.Size; bool wide = t.Of.Size > 1; double Val(byte[] b) => t.Of.Base + (wide ? b[at] | b[at + 1] << 8 : b[at]);
+                double shift = _ms && t.Mode == TuneSet.Full ? Moved(o, src, t, j) : 1;
+                if (!Good(_cell[i], Enough) && Math.Abs(shift - 1) < .012 || Opt.Lock != null && Array.IndexOf(Opt.Lock, i) >= 0) continue;
+                double k = Good(_cell[i], Enough) ? _cell[i].Mean : 1;
+                if (t.Mode == TuneSet.Full && k < 1) k = Math.Min(1, k + .02); // lean out full throttle less boldly than enrich it
+                k = Step(k) / shift;
                 if (Math.Abs(k - 1) < .012) continue; // finer than one table unit
-                double min = Math.Max(1, was[i] * lo), max = Math.Min(255, was[i] * hi);
-                o[i] = (byte)Math.Round(Math.Clamp(src[i] * Step(k), min, Math.Max(min, max)));
+                double min = Math.Max(t.Of.Base > 0 ? t.Of.Base : 1, Val(was) * lo), max = Math.Min(t.Of.Base + (wide ? 65535 : 255), Val(was) * hi);
+                int v = (int)Math.Round(Math.Clamp(Val(src) * k, min, Math.Max(min, max)) - t.Of.Base); o[at] = (byte)v; if (wide) o[at + 1] = (byte)(v >> 8);
             }
             return o.AsSpan().SequenceEqual(now) ? null : (Start, o);
         }
         if (Opt.Goal == "injectors")
         {
             if (Overall() is not { } g || Math.Abs(g.Factor - 1) < .01 || g.Sure < Opt.Sure / 100) return null;
-            // From stock both ways the whole range is allowed: twice the injectors is a legitimate change, unlike a cell off by half.
-            int v = (int)Math.Round(Math.Clamp(Word(from, Fuel.Addr) * (stepwise ? Math.Clamp(g.Factor, .9, 1.1) : 1 + (g.Factor - 1) * part), .4 * 32768, 65000));
-            return v == Word(cal, Fuel.Addr) ? null : (Fuel.Addr, new[] { (byte)v, (byte)(v >> 8) });
+            var v = Set.Multiplier(Set.Raw(from) * (stepwise ? Math.Clamp(g.Factor, .9, 1.1) : 1 + (g.Factor - 1) * part));
+            return v.AsSpan().SequenceEqual(Part(cal, Fuel)) ? null : (Fuel.Addr, v);
         }
         var c = MafFactors();
         if (c == null || c.All(k => Math.Abs(k - 1) < .012)) return null;
@@ -277,6 +264,18 @@ public sealed class AutoTune
         }
         return m.AsSpan().SequenceEqual(Part(cal, Maf)) ? null : (Maf.Addr, m);
     }
+
+    /// <summary>
+    /// Siemens: full throttle takes the injection from the common table and adds its share. When part load corrects the cells it stands on, full throttle would move with them,
+    /// also where nobody measured it, so the share gives that change back. The load of full throttle is the measured one, or the mean of the neighbours' until there is one.
+    /// </summary>
+    private double Moved(byte[] next, byte[] was, Table t, int row)
+    {
+        double air = _air[row]; if (!(air > 0)) { var known = _air.Where(x => x > 0).ToArray(); if (known.Length == 0) return 1; air = known.Average(); }
+        double a = Set.Between(was, Start, Tables[0].Of, Tables[0].R, Tables[0].C, t.R[row], air), b = Set.Between(next, Start, Tables[0].Of, Tables[0].R, Tables[0].C, t.R[row], air);
+        return a > 0 ? b / a : 1;
+    }
+    private readonly double[] _air = new double[16];
 
     /// <summary>Smoothed factor for every curve point. Between visited points it is interpolated, outside them the nearest one holds.</summary>
     private double[]? MafFactors()
@@ -313,17 +312,14 @@ public sealed class AutoTune
 
     /// <summary>A hole in a recording: what was before it says nothing about what comes after. The samples stay.</summary>
     public void Break() { _recent.Clear(); _past.Clear(); _trims.Clear(); _owed = false; }
-    public double Multiplier(byte[] cal) => Mult(cal);
-    public void Forget() { foreach (var x in _cell.Concat(_node)) x.Clear(); _recent.Clear(); _past.Clear(); _trims.Clear(); _hold = Settle; _owed = false; }
+        public void Forget() { foreach (var x in _cell.Concat(_node)) x.Clear(); _recent.Clear(); _past.Clear(); _trims.Clear(); _hold = Settle; _owed = false; }
     /// <summary>Everything this run changed, back to the values at its start.</summary>
     public IEnumerable<(int Addr, byte[] Bytes)> Undone(byte[] cal) => Areas.Where(a => !Part(cal, a).AsSpan().SequenceEqual(Part(_home ?? _before ?? _baseCal, a))).Select(a => (a.Addr, Part(_home ?? _before ?? _baseCal, a)));
     private bool Good(Stat x, double enough) => x.W >= enough && x.Sure >= Opt.Sure / 100;
 
     /// <summary>A short name for the bytes this tuning reads and writes: the spark maps may change without making a correction another one.</summary>
     public string Key(byte[] cal) => LogTune.Hash(Watch(cal));
-    public static string Key(Block b, byte[] cal) => LogTune.Hash(new[] { (First(b), Length), (b.Maps.First(m => m.Id == 100).Addr, 512), Fuel }.SelectMany(a => Part(cal, a)).ToArray());
-    /// <summary>Address of the first fuel table.</summary>
-    public static int First(Block b) => Stock.Min(t => b.Maps.First(m => m.Id == t.Id).Addr);
+    public static string Key(Block b, byte[] cal) { var s = TuneSet.For(b); return LogTune.Hash(new[] { s.Range, s.Maf, s.Fuel }.Where(a => a.Len > 0).SelectMany(a => s.Bytes(cal, a)).ToArray()); }
     /// <summary>A new run after an old one: "back" still returns to where the old one began.</summary>
     public void BackTo(AutoTune old, byte[] cal) { if (old.Start == Start && old.Undone(cal).Any()) _home = (byte[])(old._home ?? old._before ?? old._baseCal).Clone(); }
     private byte[]? _home;
@@ -333,12 +329,11 @@ public sealed class AutoTune
     /// </summary>
     public (int Addr, List<TuneNotes.Item> Items) Explain((int Addr, byte[] Next) p, byte[] cal)
     {
-        var o = new List<TuneNotes.Item>(); int from = p.Addr - Firmware.CalStart;
-        TuneNotes.Item Of(int i, Stat x, double old, double now) => new(i, old, now, Math.Round((x.Mean - 1) * 100, 1), Math.Round(x.Error * 100, 1), (int)Math.Round(x.Sure * 100), x.Visits);
-        if (Opt.Goal == "tables") { for (int i = 0; i < Length; i++) if (_is[i] && _cell[i].W >= Enough || p.Next[i] != cal[from + i]) o.Add(Of(i, _cell[i], cal[from + i], p.Next[i])); return (p.Addr, o); }
-        int W(byte[] b, int at) => b[at] | b[at + 1] << 8;
+        var o = new List<TuneNotes.Item>(); var now = Part(cal, (p.Addr, p.Next.Length)); double Read(byte[] b, int at) => p.Next.Length < 2 ? b[at] : b[at] | b[at + 1] << 8;
+        TuneNotes.Item Of(int i, Stat x, double old, double next) => new(i, old, next, Math.Round((x.Mean - 1) * 100, 1), Math.Round(x.Error * 100, 1), (int)Math.Round(x.Sure * 100), x.Visits);
+        if (Opt.Goal == "tables") { foreach (var t in Tables) for (int j = 0; j < t.Cells; j++) { int i = t.From + j, at = t.Addr - Start + j * t.Of.Size; double V(byte[] b) => t.Of.Size > 1 ? b[at] | b[at + 1] << 8 : b[at]; if (_cell[i].W >= Enough || V(now) != V(p.Next)) o.Add(Of(i, _cell[i], V(now), V(p.Next)) with { Base = t.Of.Base }); } return (p.Addr, o); }
         for (int i = 0; i < Nodes; i++)
-            if (_node[i].W >= EnoughFlow) { int a = Opt.Goal == "maf" ? 2 * Math.Min(255, 16 * i) : 0; o.Add(Of(i, _node[i], W(cal, from + a), W(p.Next, a))); }
+            if (_node[i].W >= EnoughFlow) { int a = Opt.Goal == "maf" ? 2 * Math.Min(255, 16 * i) : 0; o.Add(Of(i, _node[i], Read(now, a), Read(p.Next, a))); }
         return (p.Addr, o);
     }
     /// <summary>What is measured now in the places of a correction made before. Null: not enough data there yet.</summary>
@@ -348,15 +343,16 @@ public sealed class AutoTune
     public object View(byte[] cal, LogTune.Result? log = null, object? check = null)
     {
         var p = Proposal(cal, false); var now = Part(cal, (Start, Length)); var was = Part(_baseCal, (Start, Length));
-        int ready = p == null ? 0 : Opt.Goal == "tables" ? Enumerable.Range(0, Length).Count(i => p.Value.Next[i] != now[i]) : 1;
+        int ready = p == null ? 0 : Opt.Goal == "tables" ? Tables.Sum(t => Enumerable.Range(0, t.Cells).Count(j => { int at = t.Addr - Start + j * t.Of.Size; return p.Value.Next[at] != now[at] || t.Of.Size > 1 && p.Value.Next[at + 1] != now[at + 1]; })) : 1;
         var g = Overall(); var next = Opt.Goal == "maf" && p is { } q ? q.Next : null;
         return new
         {
             on = On, log, check, status = Status, collecting = Collecting, alarm = Alarm, accepted = Accepted, skipped = Skipped, options = Opt, ready,
             changed = Undone(cal).Any(), cause = Cause(),
             overall = g is { } x ? new { factor = Math.Round(x.Factor, 4), spread = Math.Round(x.Spread, 4), points = x.Points, pm = Math.Round(x.Error * 100, 1), sure = (int)Math.Round(x.Sure * 100) } : null,
-            fuel = new { now = Math.Round(Mult(cal), 4), was = Math.Round(Mult(_baseCal), 4), next = Opt.Goal == "injectors" && p is { } y ? Math.Round((y.Next[0] | y.Next[1] << 8) / 32768.0, 4) : (double?)null },
-            maf = new
+            fuel = new { now = Math.Round(Set.Mult(cal), 4), was = Math.Round(Set.Mult(_baseCal), 4), next = Opt.Goal == "injectors" && p is { } y ? Math.Round((y.Next.Length > 1 ? y.Next[0] | y.Next[1] << 8 : y.Next[0]) / (double)Set.One, 4) : (double?)null },
+            goals = Set.Goals,
+            maf = Maf.Len == 0 ? null : new
             {
                 error = Enumerable.Range(0, Nodes).Select(i => _node[i].W > 1 ? Math.Round((_node[i].Mean - 1) * 100, 1) : (double?)null),
                 data = _node.Select(x => Math.Round(Math.Min(1, x.W / EnoughFlow), 2)), sure = _node.Select(x => (int)Math.Round(x.Sure * 100)),
@@ -365,14 +361,14 @@ public sealed class AutoTune
             },
             tables = Tables.Select(t => new
             {
-                id = t.Id,
-                start = t.Addr - Start,
+                id = t.Id, name = t.Of.Name,
+                start = t.From,
                 error = Of(t, x => x.W > 1 ? Math.Round((x.Mean - 1) * 100, 1) : (double?)null),
                 data = Of(t, x => Math.Round(Math.Min(1, x.W / Enough), 2)),
                 // how far the answer can be trusted: percent, plus or minus, separate visits, seconds, scatter, and what is missing
                 sure = Of(t, x => (int)Math.Round(x.Sure * 100)), pm = Of(t, x => x.W > 1 ? Math.Round(x.Error * 100, 1) : (double?)null), visits = Of(t, x => x.Visits), time = Of(t, x => Math.Round(x.W / 12.5, 1)),
                 noise = Of(t, x => Math.Round(x.Inside * 100, 1)), weak = Of(t, x => x.W > 1 ? x.Weak(Enough) : ""),
-                was = Enumerable.Range(t.Addr - Start, t.Cells).Select(i => (int)was[i])
+                was = Enumerable.Range(0, t.Cells).Select(i => Set.Cell(_baseCal, t.Of, i))
             })
         };
     }

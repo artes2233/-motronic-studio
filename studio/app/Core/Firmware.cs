@@ -25,11 +25,12 @@ public sealed class Firmware
 
     public byte[] Cal() => _data[Block.Start..Block.End];
     public byte[] OriginalCal() => _original[Block.Start..Block.End];
+    public byte At(int addr) => _data[addr];
     public byte[] RefCal() => Block.Ref[Block.Start..Block.End];
 
     public void CheckRange(int addr, int length)
     {
-        if (length < 1 || length > 512 || addr < Block.Start || addr + length > Block.End)
+        if (length < 1 || length > 1024 || addr < Block.Start || addr + length > Block.End)
             throw new InvalidOperationException("Адрес вне области калибровок.");
     }
 
@@ -90,9 +91,10 @@ public sealed class Firmware
     public byte[] Export() => Block.Fix((byte[])_data.Clone());
 
     /// <summary>Breakpoints stored in front of a table: input register, count, steps. A point is 256 minus the steps from it to the end.</summary>
-    public static int[][] Axes(byte[] cal, int addr, params int[] counts)
+    /// <param name="at">Where the table begins in the calibration, counted from its first byte.</param>
+    public static int[][] Axes(byte[] cal, int at, params int[] counts)
     {
-        int at = addr - CalStart - counts.Sum(n => n + 2);
+        at -= counts.Sum(n => n + 2);
         return counts.Select(n =>
         {
             at += 2;

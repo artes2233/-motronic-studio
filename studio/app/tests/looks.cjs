@@ -2,10 +2,12 @@
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('assert/strict'),ok=t=>console.log('PASS',t),shots=process.env.SHOTS
 ;(async()=>{
  const srv=require('./server.cjs')(),url=await new Promise(r=>srv.stdout.once('data',d=>r(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
+ // what sticks out, named in a failed check
+ const why=()=>p.evaluate(()=>JSON.stringify({w:innerWidth,doc:document.documentElement.scrollWidth,head:document.querySelector('header').scrollWidth,foot:document.querySelector('footer').scrollWidth,out:[...document.querySelectorAll('header *,footer *,body>*')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&e.getClientRects().length).slice(0,6).map(e=>(e.id||e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().right))}))
  const wait=t=>p.waitForTimeout(t),wide=()=>p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('header').scrollWidth<=innerWidth&&document.querySelector('footer').scrollWidth<=innerWidth)
  try{
-  await p.goto(url);await p.waitForSelector('#grid td');await p.evaluate(()=>go('tune'));const ids=await p.evaluate(()=>Object.keys(LOOKS));assert.equal(ids.length,8)
-  await p.click('#theme');assert.equal(await p.locator('#looks .look').count(),8);assert.equal(await p.locator('#looks [aria-pressed=true]').getAttribute('data-theme'),'dark')
+  await p.goto(url);await p.waitForSelector('#grid td');await p.evaluate(()=>go('tune'));const ids=await p.evaluate(()=>Object.keys(LOOKS));assert.equal(ids.length,9)
+  await p.click('#theme');assert.equal(await p.locator('#looks .look').count(),9);assert.equal(await p.locator('#looks [aria-pressed=true]').getAttribute('data-theme'),'dark')
   const poor=[]
   for(const id of ids){
    await p.click(`#looks [data-theme=${id}]`);assert.equal(await p.evaluate(()=>document.documentElement.dataset.theme),id);assert(await p.locator('#lookMenu').isVisible(),'the menu stays open to try the next one')
@@ -15,10 +17,10 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
     for(const g of['--bg','--panel'])for(const t of['--ink','--soft','--ok','--warn','--bad'])need(t+' on '+g,C(t),C(g),t==='--ink'?7:4.4);need('--ink on a button',C('--ink'),C('--btn'),7);need('on the accent',C('--accInk'),C('--acc'),3.5)
     for(const k of['look',...Object.keys(HEAT)])for(let t=0;t<=1;t+=.05)need(`table ${k} at ${t.toFixed(2)}`,rgb(getComputedStyle(document.querySelector('#grid td')).color),blend(stops(id,k),t),4.4)
     if(css.getPropertyValue('--h1').trim())for(let i=0;i<13;i++)need('--h'+i,C('--h'+i),C('--panel'),4.5);return bad},id))
-   for(const pg of['tune','home','log','auto','diag','engine','file']){await p.evaluate(pg=>go(pg),pg);await wait(60);assert(await wide(),`${id}: ${pg} sticks out`)}
+   for(const pg of['tune','home','log','auto','diag','engine','file']){await p.evaluate(pg=>go(pg),pg);await wait(60);assert(await wide(),`${id}: ${pg} sticks out `+await why())}
    await p.setViewportSize({width:1100,height:680});await p.evaluate(()=>go('tune'));await wait(80);assert(await wide(),id+': narrow window');await p.setViewportSize({width:1440,height:860});await p.evaluate(()=>go('tune'));if(shots)await p.screenshot({path:`${shots}/look_${id}.png`})
    if(!await p.locator('#lookMenu').isVisible())await p.click('#theme')}
-  assert.deepEqual(poor,[]);ok('eight looks: text and every table colour can be read, no page sticks out')
+  assert.deepEqual(poor,[]);ok('nine looks: text and every table colour can be read, no page sticks out')
   // table colours and low rows are chosen apart from the look
   const cell=()=>p.evaluate(()=>[document.querySelector('#grid td').style.background,document.querySelector('#grid td').offsetHeight]);await p.click('#looks [data-theme=dark]');const was=await cell();await p.selectOption('#paint','rainbow');const now=await cell();assert.notEqual(now[0],was[0]);await p.selectOption('#paint','none');assert.match((await cell())[0],/var\(--cell\)/)
   await p.check('#denseBox');const low=await cell();assert(low[1]<=22&&was[1]>22,JSON.stringify([was,low]));await p.click('#looks [data-theme=blue]');assert.equal(await p.locator('#denseBox').isChecked(),true);ok(`colours of the tables and low rows apart from the look: ${was[1]} → ${low[1]} px`)

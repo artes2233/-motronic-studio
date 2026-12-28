@@ -49,7 +49,7 @@ function card(t){
   const his=el('ul',{className:'story'})
   box.replaceChildren(el('h2',{textContent:[v.row&&ax(v.row).f(v.rowRaw(r))+' об/мин',ax(v.col).f(v.col.raw[c])+(/мс/.test(ax(v.col).t)?' мс':/об/.test(ax(v.col).t)?' об/мин':'')].filter(Boolean).join(', ')}),el('p',{textContent:'Сейчас '+show(m,val,i)}),facts,
     el('div',{className:'tools'},btn(on?'Снять замок':'Поставить замок','С замком автонастройка не тронет эту ячейку',()=>lock(autoPick),{className:'aLock'}),btn('Открыть карту','',()=>{if(!seen('editor'))dock.reveal('editor');pick(m);setSel(r,c)})),el('h3',{textContent:'Что с ней делали'}),his)
-  act(()=>story(m.addr+i,1,his,x=>show(m,x,i)))()
+  act(()=>story(m.addr+i*step(m),step(m),his,x=>show(m,x,i)))()
 }
 
 const verdict=c=>{const[k,t]=VERDICT[c.verdict]||VERDICT.few;return[k,t]},numbers=c=>`Ошибка была ${n1(c.was)} %, ожидалось ${n1(c.expected)} %, вышло ${n1(c.left)} %.`

@@ -22,7 +22,14 @@ const PRE={
   trim:['Живая настройка',()=>R(1,T(380,'trim'),C(1,T(1.5,'editor'),T(1,'chart')),C(300,T(1,'dials'),T(1,'surface')))],
   mix:['Смесь',()=>R(1,T(1,'auto'),T(280,'dials','live'))],
   block:['Блок',()=>T(1,'diag','engine','file','ref')],
-  why:['Расчёт',()=>R(1,C(1.15,T(1.35,'editor'),T(1,'log')),T(1,'why'))]}
+  why:['Расчёт',()=>R(1,C(1.15,T(1.35,'editor'),T(1,'log')),T(1,'why'))],
+  // the desks of the view «Светлая мастерская» (views.js): one desk for every job, shown in its rail instead of the row of desks
+  ws_block:['Блок и подключение',()=>R(1,T(1.5,'home'),T(1,'engine'))],
+  ws_maps:['Карты',()=>R(1,T(250,'maps'),T(1,'editor'),C(280,T(1,'live','ref'),T(.9,'cell'),T(1.2,'surface','chart')))],
+  ws_rec:['Запись и разбор',()=>R(1,C(1.3,T(1.2,'log'),T(1,'editor')),T(1,'study','analyze','why'))],
+  ws_tune:['Настройка',()=>R(1,T(1.1,'auto','trim'),C(1,T(1.5,'editor'),T(1,'dials')))],
+  ws_diag:['Диагностика',()=>R(1,T(1.4,'diag'),T(1,'dials','engine'))],
+  ws_file:['Файл для чипа',()=>R(1,T(1,'file'),T(1.3,'editor','ref'))]}
 const HOME={home:'start',maps:'maps',editor:'maps',log:'record',study:'study',analyze:'study',trim:'trim',why:'why',auto:'mix',engine:'block',diag:'block',file:'block',ref:'block'}
 const copy=x=>JSON.parse(JSON.stringify(x)),each=(n,f,up=null)=>{f(n,up);n.k?.forEach(c=>each(c,f,n))},leaves=t=>{const l=[];each(t,n=>n.p&&l.push(n));return l}
 /** Empty places go, a branch with one child becomes that child, a row in a row becomes one row. */
@@ -33,9 +40,10 @@ function tidy(n){
 const okTree=t=>{const ids=[];try{each(t,n=>{if(n.p){if(!Array.isArray(n.p))throw 0;ids.push(...n.p)}else if(!Array.isArray(n.k)||!['row','col'].includes(n.d))throw 0;if(!(n.w>0))throw 0})}catch{return false}return ids.some(i=>P[i])&&new Set(ids).size===ids.length}
 
 let S={cur:'maps',trees:{},own:[]};try{const s=JSON.parse(store.get('dock','null'));if(s&&s.trees&&Array.isArray(s.own))S=s}catch{}
-if(store.get('first','home')!=='tune')S.cur='start';else if(S.cur==='start')S.cur='maps'
-const desks=()=>[...Object.entries(PRE).map(([id,p])=>({id,name:p[0]})),...S.own.map(o=>({...o,own:true}))],save=()=>store.set('dock',JSON.stringify(S))
-if(!desks().some(d=>d.id===S.cur))S.cur='maps'
+if(store.get('first','home')!=='tune')S.cur=deskStart();else if(S.cur===deskStart())S.cur=deskMain()
+// which desks the view shows and in what order: deskList, deskStart and deskMain are in views.js
+const desks=()=>deskList([...Object.entries(PRE).map(([id,p])=>({id,name:p[0]})),...S.own.map(o=>({...o,own:true}))]),save=()=>store.set('dock',JSON.stringify(S))
+if(!desks().some(d=>d.id===S.cur))S.cur=deskMain()
 const plain=id=>PRE[id]?PRE[id][1]():copy(S.own.find(o=>o.id===id).tree)
 const treeOf=id=>{let t=S.trees[id];if(!t||!okTree(t)||!(t=tidy(t)))t=tidy(plain(id));return S.trees[id]=t}
 let full='',fresh=true // one panel over the whole desk
@@ -59,6 +67,7 @@ function branch(n){
   n.k.forEach((c,i)=>{if(i){const s=el('div',{className:'sash',title:'Потяните, чтобы изменить размер'});s.onpointerdown=ev=>size(ev,n,i,e);e.append(s)}const x=c.p?leaf(c):branch(c);x.style.flex=flex(c,!grows&&c===big);e.append(x)});return e}
 const flex=(c,last)=>last?'1 1 0':c.w<40?`${c.w} 1 0`:`0 1 ${c.w}px`
 function render(){
+  if(!desks().some(d=>d.id===S.cur))S.cur=deskMain() // another view shows other desks
   const t=treeOf(S.cur),keep=[...document.querySelectorAll('#dock .panel')].map(b=>[b,b.querySelector('#mapList,.gridWrap,#logTable,.page')]).filter(x=>x[1]).map(([b,s])=>[s,s.scrollTop,s.scrollLeft])
   if(full&&!leaves(t).some(n=>n.p.includes(full)))full=''
   for(const id in box)if(box[id].parentElement!==shelf)shelf.append(box[id])
@@ -67,7 +76,8 @@ function render(){
   for(const id in box)box[id].hidden=P[id][2].hidden=!seen(id)
   for(const[s,y,x]of keep){s.scrollTop=y;s.scrollLeft=x}
   if(pane&&!seen(SIDES[pane-1][0]))toPane(0);gateKey='';barKey='';save();deskBar();panelMenu();viewMenu();if(state.source)pageGate();if(map){table();surface()}
-  const now=[...seenNow].filter(id=>fresh||!was.has(id));fresh=false;for(const id of now)shownHook(id)}
+  const now=[...seenNow].filter(id=>fresh||!was.has(id));fresh=false;for(const id of now)shownHook(id)
+  if(typeof wsDraw==='function')wsDraw()} // the rail of «Светлая мастерская» marks the desk at once
 /** What a panel needs when it comes into sight. */
 function shownHook(id){if(!state.file||gateOf(id))return;({home:homeShown,ref:reference,engine:()=>engineView.update(),diag:diagShown,file:fileShown,auto:()=>{tuneLists();auto()},analyze:analyzeTick})[id]?.()}
 
@@ -122,7 +132,7 @@ function deskBar(){
     (()=>{const a=el('button',{id:'deskAdd',textContent:'+',title:'Новый стол: копия этого, дальше переставляйте как угодно',onclick:addDesk});a.setAttribute('aria-label','Новый стол');return a})());b.querySelector('[aria-selected=true]')?.scrollIntoView?.({block:'nearest',inline:'nearest'})}
 function addDesk(){if(S.own.length>=8)return toast('Своих столов может быть восемь. Удалите лишний в меню «Вид».');let n=1;while(S.own.some(o=>o.name==='Мой стол'+(n>1?' '+n:'')))n++;const id='own'+Date.now(),t=copy(treeOf(S.cur));S.own.push({id,name:'Мой стол'+(n>1?' '+n:''),tree:t});S.trees[id]=copy(t);S.cur=id;render();rename(id)}
 function rename(id){const o=S.own.find(o=>o.id===id),b=$('desks').querySelector(`[data-desk=${id}]`),i=el('input',{value:o.name,maxLength:24,className:'deskName'});i.setAttribute('aria-label','Название стола');let done=false;const end=ok=>{if(done)return;done=true;if(ok&&i.value.trim())o.name=i.value.trim();save();deskBar()};i.onblur=()=>end(true);i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')end(true);else if(e.key==='Escape')end(false)};b.replaceWith(i);i.focus();i.select()}
-function removeDesk(){const id=S.cur;S.own=S.own.filter(o=>o.id!==id);delete S.trees[id];S.cur='maps';render()}
+function removeDesk(){const id=S.cur;S.own=S.own.filter(o=>o.id!==id);delete S.trees[id];S.cur=deskMain();render()}
 
 // ---- menus
 function panelMenu(){
@@ -131,7 +141,7 @@ function panelMenu(){
 function viewMenu(){
   const check=(t,on,f)=>{const i=el('input',{type:'checkbox',checked:on});i.onchange=f;return el('label',{className:'check'},i,t)},own=S.own.some(o=>o.id===S.cur)
   const lv=(id,t,note)=>{const b=el('button',{textContent:t,title:note,onclick:()=>{levelSet(id);viewMenu()}});b.dataset.level=id;b.setAttribute('aria-pressed',level===id);return b}
-  $('viewMenu').replaceChildren(el('h3',{textContent:'Сколько показывать'}),el('div',{className:'seg'},lv('novice','Простой вид','Только главные карты и объяснение, что будет, если прибавить или убавить'),lv('master','Подробный вид','Все карты, адреса и сырые числа')),
+  $('viewMenu').replaceChildren(...viewChoices(),el('h3',{textContent:'Сколько показывать'}),el('div',{className:'seg'},lv('novice','Простой вид','Только главные карты и объяснение, что будет, если прибавить или убавить'),lv('master','Подробный вид','Все карты, адреса и сырые числа')),
     el('button',{id:'roadGo',textContent:'Экран для поездки: крупные приборы',onclick:()=>{$('viewBox').open=false;road()}}),
     el('h3',{textContent:'Этот стол'}),el('div',{className:'viewButtons'},el('button',{id:'viewReset',textContent:'Вернуть как был',title:'Панели встанут так, как стояли сначала',onclick:()=>{delete S.trees[S.cur];full='';render()}}),el('button',{textContent:'Скопировать',onclick:()=>{$('viewBox').open=false;addDesk()}}),...own?[el('button',{textContent:'Переименовать',onclick:()=>{$('viewBox').open=false;rename(S.cur)}}),el('button',{id:'viewDrop',textContent:'Удалить',onclick:removeDesk})]:[]),
     el('h3',{textContent:'Показания внизу и на приборах'}),el('div',{className:'checks'},...G.map((g,i)=>check(g[0],gaugeOn.has(i),()=>{gaugeOn.has(i)?gaugeOn.delete(i):gaugeOn.add(i);store.set('gauges',JSON.stringify([...gaugeOn]));gaugeShow();viewMenu()}))))}
@@ -141,7 +151,7 @@ viewLabel=viewMenu
 let found=[],at=0
 function commands(){
   const run=(t,g,f)=>({t,g,f}),on=state.source!=='none',btn=(id,t)=>$(id)&&!$(id).disabled?[run(t,'Команда',()=>$(id).click())]:[]
-  return[...maps.filter(m=>level==='master'||m.main).map(m=>run(m.title,m.group,()=>{if(seen('editor'))pick(m);else{reveal('editor');pick(m)}})),...Object.entries(P).map(([id,p])=>run(p[0],'Панель',()=>go(id==='editor'?'tune':id))),...desks().map(d=>run(d.name,'Стол',()=>use(d.id))),
+  return[...maps.filter(m=>level==='master'||m.main).map(m=>run(m.title,m.group,()=>{if(seen('editor'))pick(m);else{reveal('editor');pick(m)}})),...Object.entries(P).map(([id,p])=>run(p[0],'Панель',()=>go(id==='editor'?'tune':id))),...viewCommands(),...desks().map(d=>run(d.name,'Стол',()=>use(d.id))),
     ...btn('rec',state.recording?'Остановить запись':'Начать запись'),...btn('save','Сохранить файл для чипа'),...btn('open','Открыть файл прошивки'),...btn('undo','Отменить правку'),...on?[]:source==='bench'?[run('Запустить двигатель','Команда',()=>$('start').click())]:[],run('Экран для поездки','Команда',()=>road()),...block.size===32768?[run('Стоит другой ДМРВ или форсунки','Команда',()=>parts())]:[],...Object.entries(LOOKS).map(([id,l])=>run('Оформление: '+l.t,'Вид',()=>theme(id)))]}
 function find(){
   const w=$('findText').value.toLowerCase().split(/\s+/).filter(Boolean),all=commands();found=(w.length?all.filter(c=>w.every(x=>(c.t+' '+c.g).toLowerCase().includes(x))).sort((a,b)=>b.t.toLowerCase().startsWith(w[0])-a.t.toLowerCase().startsWith(w[0])):all.filter(c=>['Стол','Команда'].includes(c.g))).slice(0,40);at=Math.min(at,Math.max(0,found.length-1))
@@ -154,6 +164,8 @@ $('findBox').onclick=e=>{if(e.target===$('findBox'))$('findBox').close()}
 addEventListener('keydown',e=>{if(!e.ctrlKey||e.altKey||e.shiftKey)return;if(e.code==='KeyK'){e.preventDefault();$('findBox').open?$('findBox').close():openFind()}else if(/^Digit\d$/.test(e.code)){const d=desks()[(+e.code[5]||10)-1];if(d){e.preventDefault();use(d.id)}}})
 
 viewMenu()
-return{render,wake:shownHook,reveal,use,put,close,wide,panels:P,gates,desk:()=>S.cur,desks,tree:()=>treeOf(S.cur),shape:()=>{const f=n=>n.p?n.p.map((p,i)=>i===n.a&&n.p.length>1?p+'*':p).join('+'):(n.d==='row'?'(':'[')+n.k.map(f).join(n.d==='row'?' | ':' / ')+(n.d==='row'?')':']');return f(treeOf(S.cur))}}
+/** A desk back as it was made: its panels where they stood at first. */
+function reset(id){delete S.trees[id];if(S.cur===id)full='';render()}
+return{render,wake:shownHook,reveal,use,put,close,wide,reset,panels:P,gates,desk:()=>S.cur,desks,tree:()=>treeOf(S.cur),shape:()=>{const f=n=>n.p?n.p.map((p,i)=>i===n.a&&n.p.length>1?p+'*':p).join('+'):(n.d==='row'?'(':'[')+n.k.map(f).join(n.d==='row'?' | ':' / ')+(n.d==='row'?')':']');return f(treeOf(S.cur))}}
 })()
 dock.render()
