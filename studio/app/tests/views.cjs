@@ -51,7 +51,8 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
   // the jobs are modular: hidden, moved, panels taken off and put back; all of it survives a restart and goes back with one button
   await p.click('#wsEditGo');const box=d=>p.locator(`#wsRail .wsEditing li:has([data-move="${d}-1"]) input`)
   await box('ws_diag').click();await wait(100);assert.equal(await box('ws_diag').isChecked(),false);for(let i=0;i<2;i++){await p.click('#wsRail [data-move="ws_file-1"]');await wait(100)}await p.click('#wsEditGo');await wait(200)
-  const now=['ws_block','ws_maps','ws_rec','ws_file','ws_tune'];assert.deepEqual(await p.locator('#wsRail .wsJobs [data-job]').evaluateAll(b=>b.map(x=>x.dataset.job)),now)
+  const now=['ws_block','ws_maps','ws_rec','ws_file','ws_tune'],rail=()=>p.locator('#wsRail .wsJobs [data-job]').evaluateAll(b=>b.map(x=>x.dataset.job))
+  assert.deepEqual(await rail(),now,JSON.stringify({errors,store:await p.evaluate(()=>localStorage.getItem('wsJobs')),rail:await p.locator('#wsRail').innerText()}))
   await p.click('#wsRail [data-job=ws_maps]');await wait(200);const full=await p.evaluate(()=>dock.shape());await p.evaluate(()=>dock.close('surface'));await wait(150);const cut=await p.evaluate(()=>dock.shape());assert(!cut.includes('surface')&&full.includes('surface'),cut)
   await p.reload();await p.waitForSelector('#grid td');await wait(500);assert.equal(await p.evaluate(()=>document.documentElement.dataset.view),'ws');assert.deepEqual(await p.locator('#wsRail .wsJobs [data-job]').evaluateAll(b=>b.map(x=>x.dataset.job)),now);await p.click('#wsRail [data-job=ws_maps]');await wait(200);assert.equal(await p.evaluate(()=>dock.shape()),cut);ok('hidden and moved jobs, a panel taken off: all kept after a restart')
   await p.click('#wsEditGo');await p.click('#wsDeskBack');await wait(150);assert.equal(await p.evaluate(()=>dock.shape()),full);await p.click('#wsJobsBack');await wait(150);await p.click('#wsEditGo')
