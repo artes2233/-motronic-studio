@@ -60,7 +60,7 @@
 [data-view=ws] :is(.brand,#desks){display:none}
 [data-view=ws] header{gap:10px;padding:10px 18px;border-bottom:1px solid var(--line)}
 [data-view=ws] :is(header,#source) :is(button,.pop summary){border-radius:9px;padding:7px 14px}[data-view=ws] :is(input,select){border-radius:8px}
-[data-view=ws] #source{background:var(--bg);border:0;padding:12px 18px 0;min-height:0}[data-view=ws] #source .seg button{border-radius:0}[data-view=ws] #source .seg button:first-child{border-radius:9px 0 0 9px}[data-view=ws] #source .seg button:last-child{border-radius:0 9px 9px 0}
+[data-view=ws] #source{background:var(--bg);border:0;padding:12px 18px 0;min-height:0;gap:6px 10px}[data-view=ws] #blockTag{display:none} /* the rail names the block */[data-view=ws] #source .seg button{border-radius:0}[data-view=ws] #source .seg button:first-child{border-radius:9px 0 0 9px}[data-view=ws] #source .seg button:last-child{border-radius:0 9px 9px 0}
 [data-view=ws] #dock{background:var(--bg);padding:12px 18px 14px}
 [data-view=ws] #dock .sash{background:transparent}[data-view=ws] #dock .across>.sash{width:12px}[data-view=ws] #dock .down>.sash{height:12px}[data-view=ws] #dock .sash:hover,[data-view=ws] #dock .sash.on{background:var(--veil);border-radius:6px}
 [data-view=ws] #dock .grp{border:1px solid var(--line);border-radius:14px}

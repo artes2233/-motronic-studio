@@ -25,7 +25,7 @@ const PRE={
   why:['Расчёт',()=>R(1,C(1.15,T(1.35,'editor'),T(1,'log')),T(1,'why'))],
   // the desks of the view «Светлая мастерская» (views.js): one desk for every job, shown in its rail instead of the row of desks
   ws_block:['Блок и подключение',()=>R(1,T(1.5,'home'),T(1,'engine'))],
-  ws_maps:['Карты',()=>R(1,T(250,'maps'),C(1,T(1.7,'editor'),T(1,'surface','chart')),C(270,T(1,'cell'),T(1,'live','ref')))],
+  ws_maps:['Карты',()=>R(1,T(250,'maps'),T(1,'editor'),C(280,T(1,'live','ref'),T(.9,'cell'),T(1.2,'surface','chart')))],
   ws_rec:['Запись и разбор',()=>R(1,C(1.3,T(1.2,'log'),T(1,'editor')),T(1,'study','analyze','why'))],
   ws_tune:['Настройка',()=>R(1,T(1.1,'auto','trim'),C(1,T(1.5,'editor'),T(1,'dials')))],
   ws_diag:['Диагностика',()=>R(1,T(1.4,'diag'),T(1,'dials','engine'))],

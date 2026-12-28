@@ -57,6 +57,6 @@
 [data-theme=shop] button.primary,[data-theme=shop] button.primary:hover:not(:disabled){background:#d6d3ce;color:#000;outline:1px solid #000}
 [data-theme=shop] footer .g{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;padding:4px 6px;border-right:0}[data-theme=shop] .g span{flex:0 1 auto;font-size:12px;overflow:hidden;text-overflow:ellipsis}[data-theme=shop] .g b{margin-left:auto;background:#fff;border:1px solid;border-color:var(--in);font-size:14px;min-width:48px;padding:1px 4px;text-align:right}[data-theme=shop] .g small{margin:0;min-width:16px}
 
-/* ---- Слоновая кость: the look of the view «Светлая мастерская», warm light ground, sea-green accent */
+/* ---- Тёплая: the look of the view «Светлая мастерская», warm light ground, sea-green accent */
 [data-theme=ivory]{color-scheme:light;--font:Golos,"Segoe UI",sans-serif;--bg:#f6f4ef;--panel:#fff;--line:#e2ded5;--ink:#1f2328;--soft:#565b62;--btn:#fff;--btnH:#efece6;--acc:#0e7c6b;--accInk:#fff;--sel:#111;--veil:#0e7c6b14;--ok:#1b7a43;--warn:#8a5a00;--bad:#b3301a;--cell:#fff}
 [data-theme=ivory]{--m1:#aeb7c0;--m2:#98a2ac;--m3:#c2cad1;--dark:#4b545d;--boreC:#eef1f3;--rub:#5b646d;--pis:#76818c;--hot:#f0722a}
