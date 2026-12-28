@@ -353,6 +353,11 @@ int run(const string& path) {
             else if (a == "off") { emu_log(o.e, 0, 0, 0); cout << "WLOG off\n"; }
             else { emu_logclr(o.e); emu_log(o.e, 1, static_cast<int>(strtoul(a.c_str(), nullptr, 16)), static_cast<int>(strtoul(b.c_str(), nullptr, 16))); cout << "WLOG on\n"; }
         }
+        else if (cmd == "RESET") { o.reset(); o.talking = false; cout << "RESET ok\n"; } // research: the program starts again, its RAM stays as with the standby supply of a parked car
+        else if (cmd == "COV") { // research: COV clear, then COV dump: the first byte of every instruction the program ran since
+            string a; s >> a; u8* cv = emu_cov(o.e);
+            if (a == "clear") { memset(cv, 0, 65536); cout << "COV clear\n"; } else { cout << "COV"; for (unsigned i = 0; i < 65536; ++i) if (cv[i]) cout << " " << hex << i << dec; cout << "\n"; }
+        }
         else if (cmd == "ROM_READS") { // test ground truth: calibration bytes read since the last call, hex ranges
             u8* r = emu_rd(o.e); cout << "ROM_READS" << hex;
             for (unsigned i = o.at.calFrom; i < o.at.calTo;) { if (!r[o.place(i)]) { ++i; continue; } unsigned from = i; while (i < o.at.calTo && r[o.place(i)]) ++i; cout << " " << from << "-" << i - 1; }
