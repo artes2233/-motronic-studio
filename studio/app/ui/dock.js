@@ -76,7 +76,8 @@ function render(){
   for(const id in box)box[id].hidden=P[id][2].hidden=!seen(id)
   for(const[s,y,x]of keep){s.scrollTop=y;s.scrollLeft=x}
   if(pane&&!seen(SIDES[pane-1][0]))toPane(0);gateKey='';barKey='';save();deskBar();panelMenu();viewMenu();if(state.source)pageGate();if(map){table();surface()}
-  const now=[...seenNow].filter(id=>fresh||!was.has(id));fresh=false;for(const id of now)shownHook(id)}
+  const now=[...seenNow].filter(id=>fresh||!was.has(id));fresh=false;for(const id of now)shownHook(id)
+  if(typeof wsDraw==='function')wsDraw()} // the rail of «Светлая мастерская» marks the desk at once
 /** What a panel needs when it comes into sight. */
 function shownHook(id){if(!state.file||gateOf(id))return;({home:homeShown,ref:reference,engine:()=>engineView.update(),diag:diagShown,file:fileShown,auto:()=>{tuneLists();auto()},analyze:analyzeTick})[id]?.()}
 
