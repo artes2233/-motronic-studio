@@ -163,6 +163,17 @@ public sealed class Session : IDisposable
         return f with { AirGs = (c[at] | c[at + 1] << 8) / 14.4 };
     }
     public object CarMaps() { lock (_gate) { (_car ?? throw new InvalidOperationException("Подключения к машине нет.")).ReadMaps(); return State(); } }
+    public object CarDump(string parts) { lock (_gate) { (_car ?? throw new InvalidOperationException("Подключения к машине нет.")).ReadAll(parts.Split(',', StringSplitOptions.RemoveEmptyEntries)); return State(); } }
+    public object CarDumpStop() { lock (_gate) { if (_car?.Memory is { } d) d.Running = false; return State(); } }
+    /// <summary>The archive, or the chip alone to be opened as a project.</summary>
+    public (byte[] Data, string Name) CarDumpFile(bool chip)
+    {
+        lock (_gate)
+        {
+            var d = _car?.Memory; if (d is not { Any: true }) throw new InvalidOperationException("Из блока ещё ничего не прочитано."); string at = d.At.ToString("yyyyMMdd-HHmm");
+            return chip ? (d.File ?? throw new InvalidOperationException("Карты прочитаны ещё не все."), $"mashina_{at}.bin") : (d.Zip(string.Join(", ", _car!.Ident)), $"damp_{_fw.Block.Id}_{at}.zip");
+        }
+    }
     /// <summary>The code the converter gave, 0-1020: the program of 405 keeps only what its table made of it, so the table is read backwards. -1 when no cell holds this number: another table is in the ECU.</summary>
     private int MafCode(int air, byte[] cal)
     {
@@ -584,12 +595,13 @@ public sealed class Session : IDisposable
     {
         lock (_gate)
         {
-            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}{(_logCar ? "" : " run=" + _run)}\n"); b.Append("Time_s,RPM," + (_fw.Block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS,Fuel_corr_pct,Fuel_net_us,ECU_mode\n"); int mark = 0; var cal = _fw.Cal();
+            var b = new StringBuilder($"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}{(_logCar ? "" : " run=" + _run)}\n"); b.Append("Time_s,RPM," + (_fw.Block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS,Fuel_corr_pct,Fuel_net_us,ECU_mode,Air_temp_C,Idle_valve_pct,Speed_kmh,Loop_closed\n"); int mark = 0; var cal = _fw.Cal();
             foreach (var f in _log)
             {
                 int k = 0; while (mark < _marks.Count && _marks[mark] <= f.T) { mark++; k = mark; }
                 b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord > 0 || !_logCar ? f.FuelWord : double.NaN, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(TuneSet.LoopPercent(_fw.Block, f, cal), 1), k > 0 ? k : double.NaN, TuneSet.Flags(_fw.Block, f) is >= 0 and var fl ? fl : double.NaN,
-                    f.Knock?.Max() ?? double.NaN, f.Knock is { } kn && kn.Max() > 0 && !(_logCar && _logStock) ? int.Parse(_fw.Block.Proto!.Knock!.Names[Array.IndexOf(kn, kn.Max())], CultureInfo.InvariantCulture) : double.NaN, f.Vanos ?? double.NaN, Math.Round(f.Corr, 2), f.NetUs, TuneSet.Mode(_fw.Block, f, cal) is >= 0 and var md ? md : double.NaN }
+                    f.Knock?.Max() ?? double.NaN, f.Knock is { } kn && kn.Max() > 0 && !(_logCar && _logStock) ? int.Parse(_fw.Block.Proto!.Knock!.Names[Array.IndexOf(kn, kn.Max())], CultureInfo.InvariantCulture) : double.NaN, f.Vanos ?? double.NaN, Math.Round(f.Corr, 2), f.NetUs, TuneSet.Mode(_fw.Block, f, cal) is >= 0 and var md ? md : double.NaN,
+                    Math.Round(f.Iat, 1), Math.Round(f.IdleValve, 1), Math.Round(f.Speed, 1), f.Listens is { } li ? li ? 1 : 0 : double.NaN }
                     .Select(x => double.IsFinite(x) ? x.ToString("0.###", CultureInfo.InvariantCulture) : ""))).Append('\n');
             }
             return b.ToString();

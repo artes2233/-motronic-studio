@@ -91,8 +91,9 @@ public sealed class TuneSet
         if (f.Seen != null) return f.Seen;
         if (_m31)
         {
-            int b6 = f.Ram(0xB6), b7 = f.Ram(0xB7); if (b6 < 0) return null; bool loop = (b7 & 0x40) != 0;
-            return new Point((b6 & 2) != 0, (b6 & 1) != 0, loop, null, f.Ram(0xCD), f.Ram(0xD2), loop ? Trim(f, cal) : 1);
+            int b6 = f.Ram(0xB6), b7 = f.Ram(0xB7); if (b6 < 0) return null; bool full = (b6 & 1) != 0, loop = b7 >= 0 && (b7 & 0x40) != 0;
+            // In the fast mode B7 comes in turns and may be missing. Then nobody knows whether the ECU follows its sensor, except at full throttle, where it never does.
+            return new Point((b6 & 2) != 0, full, loop, null, f.Ram(0xCD), f.Ram(0xD2), loop ? Trim(f, cal) : b7 >= 0 || full ? 1 : double.NaN);
         }
         if (_ms)
         {

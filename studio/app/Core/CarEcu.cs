@@ -151,6 +151,7 @@ public sealed class CarEcu : IDisposable
                         double t = _clock.Elapsed.TotalSeconds; var w = k.ReadCal(x => Say("read", "Читаю карты из ЭБУ, живых данных пока нет", x)); lock (_gate) { _window = w; _readSeconds += _clock.Elapsed.TotalSeconds - t; }
                         _wantCal = false; seen = k.Updates; _lastFrame = _clock.Elapsed.TotalSeconds; Say("live", "На связи, быстрый режим, только чтение", 1);
                     }
+                    if (_dump is { Running: true } d) { Collect(k, d); seen = k.Updates; _lastFrame = _clock.Elapsed.TotalSeconds; Say("live", "На связи, быстрый режим, только чтение", 1); }
                     if (_jobs.TryDequeue(out var j)) { Tell(k, j); seen = k.Updates; _lastFrame = _clock.Elapsed.TotalSeconds; }
                     if (!k.Next()) throw new IOException("Кадры прекратились.");
                     if (k.Updates != seen) { seen = k.Updates; Show(k.Read(_block)); }
@@ -167,6 +168,26 @@ public sealed class CarEcu : IDisposable
                 Until(fails < 3 ? .1 : 1);
             }
         }
+    }
+    private volatile Dump? _dump;
+    public Dump? Memory => _dump;
+    /// <summary>The whole memory of the ECU, or a part of it. What was read before stays.</summary>
+    public void ReadAll(string[] parts)
+    {
+        if (_fast == null || !MotronicApp.Dump.Fits(_block)) throw new InvalidOperationException("Блок целиком читается только в быстром режиме («заводская, 100 раз в секунду») у 405, 403 и 400.");
+        lock (_gate) if (_stage != "live") throw new InvalidOperationException("Подождите, пока связь установится.");
+        (_dump ??= new Dump(_block)).Start(parts);
+    }
+    private void Collect(FastLink k, Dump d)
+    {
+        double from = _clock.Elapsed.TotalSeconds;
+        while (!_stop && d.Running && d.Next() is { } n)
+        {
+            double t = _clock.Elapsed.TotalSeconds; Say("read", "Читаю память блока, живых данных пока нет"); d.Put(n.Piece, k.Piece(n.Addr), _clock.Elapsed.TotalSeconds - t);
+            while (_jobs.TryDequeue(out var j)) j.Done.TrySetException(new InvalidOperationException("Идёт чтение памяти блока. Подождите или остановите его."));
+        }
+        lock (_gate) { _readSeconds += _clock.Elapsed.TotalSeconds - from; if (d.Maps is { } c) _window = c; }
+        if (!_stop) k.Resume();
     }
     /// <summary>What of the workshop functions can be had by reading memory alone, in the words of the usual link.</summary>
     private static void Tell(FastLink k, (int Id, int A, int N, TaskCompletionSource<string> Done) j)
@@ -304,7 +325,7 @@ public sealed class CarEcu : IDisposable
         {
             Rpm = rpm, EcuRpm = rpm, LoadMs = rpm > 0 ? V(0xD2, .05) : double.NaN, Tps = rpm > 0 ? V(0xCB, .5) : double.NaN, Ect = V(0xD4, .75, -48), Iat = V(0xD0, .75, -48), Vbat = f.Ram(0xD5) > 0 ? V(0xD5, .0681) : double.NaN, // the 7951 fills these only once the engine turns
             Ign = rpm > 0 ? V(0xAE, -.75, 78) : double.NaN, Start = rpm > 0 && (f.Ram(0xB6) & 4) != 0, Cut = rpm > 0 && f.Ram(0xC5) is var c && c >= 0 && (c & 2) != 0, IdleTarget = target < 0 ? 0 : target * 10,
-            IdleValve = rpm > 0 ? V(0x465B, .249, 25.9) : double.NaN, LambdaVolt = V(0x4640, .005)
+            IdleValve = rpm > 0 ? V(0x465B, .249, 25.9) : double.NaN, LambdaVolt = V(0x4640, .005), Speed = V(0x4642, 1.156), Listens = rpm > 0 && f.Ram(0xB7) is >= 0 and var b7 ? (b7 & 0x40) != 0 : null
         };
     }
 
@@ -370,6 +391,7 @@ public sealed class CarEcu : IDisposable
             // the correction comes only every second or so in some ways of reading: the last one stands in the line of text for a few seconds
             if (double.IsFinite(trim)) (_loop, _loopAt) = (trim, now); bool? listens = double.IsFinite(trim) ? true : _last?.Listens ?? (_block.Proto == null && b7 >= 0 ? (b7 & 0x40) != 0 : null);
             return new { listens = now - _loopAt < 4 ? true : listens, trim = now - _loopAt < 4 ? Math.Round(_loop, 1) : (double?)null, port = Port, baud = Baud, stage = _stage, text = _text, mark = _link.Mark, stock = _stock != null, fast = _fast != null, trusted = _trusted, clean = _stage == "live" && !_trusted ? Math.Round(Math.Max(0, CleanSeconds - (now - _cleanFrom))) : 0, ident = _stock?.Ident ?? _fast?.Ident, progress = Math.Round(_progress, 2), error = _error, frames = _frames, lost = _link.Lost, seconds = _onlineAt > 0 ? Math.Round(now - _onlineAt) : 0,
+                dump = _dump?.View(), dumps = _fast != null && MotronicApp.Dump.Fits(_block),
                 differs = _window == null ? (int?)null : _window.Where((b, i) => b != project[i]).Count() };
         }
     }

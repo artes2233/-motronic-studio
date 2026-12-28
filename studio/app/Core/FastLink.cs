@@ -35,8 +35,8 @@ public sealed class FastLink : ILiveLink
     private sealed record Turn(int Addr, double Every, double Keep, bool Here = true);
     private static readonly Turn[]
         // 44D8 the injection, 2 us; 46 the last reading of the air meter, already turned into air by its table; 44DE, 44EA, 4114 the correction by the oxygen sensor: quick, slow, learnt; 4640 the sensor itself; 465A the idle valve; 463F the throttle and 463C the two temperature sensors as the converter gave them; D0 air, D4 coolant and battery; the rest are the flags that choose the maps.
-        Turns31 = { new(0x44D8, 1.2, 3), new(0x46, 1.5, 3), new(0x8C, 1.5, .5), new(0xB7, 1.5, 8), new(0x44DE, 1.2, 5), new(0x44EA, 2.5, 20, false), new(0x4114, 8, 90, false), new(0x4640, 1.5, 4), new(0xC5, 2.5, 8), new(0xBB, 4, 15), new(0xBF, 4, 15), new(0x465A, 2.5, 8),
-            new(0x9E, 5, 15), new(0xA7, 5, 15), new(0xAB, 5, 15), new(0x4006, 5, 15), new(0x448F, 5, 15), new(0x4498, 5, 15), new(0x449A, 5, 15), new(0x4642, 5, 15), new(0x463F, 6, 15), new(0x463C, 20, 120, false), new(0xD4, 10, 120, false), new(0xD0, 30, 120, false) },
+        Turns31 = { new(0x44D8, 1.2, 6), new(0x46, 1.5, 6), new(0x8C, 1.5, .5), new(0xB7, 1.5, 10), new(0x44DE, 1.2, 7), new(0x44EA, 2.5, 20, false), new(0x4114, 8, 90, false), new(0x4640, 1.5, 7), new(0xC5, 2.5, 12), new(0xBB, 4, 25), new(0xBF, 4, 25), new(0x465A, 2.5, 12),
+            new(0x9E, 5, 25), new(0xA7, 5, 25), new(0xAB, 5, 25), new(0x4006, 5, 25), new(0x448F, 5, 25), new(0x4498, 5, 25), new(0x449A, 5, 25), new(0x4642, 5, 25), new(0x463F, 6, 25), new(0x463C, 20, 120, false), new(0xD4, 10, 120, false), new(0xD0, 30, 120, false) },
         // E2 the camshaft: it stays while the engine moves. 155E the whole correction by the sensor as the output chip gets it, 1283.3 the loop is closed, 12A8 the sensor itself, 84 the pulse of the idle valve, 187C the converter's code of the air meter (187B in 609 and 177), 1454 of the throttle, 1450 of the two temperature sensors.
         Turns33 = { new(0xE2, 1, 10), new(0x1568, .8, 3), new(0x187C, 1.5, 3), new(0x8A, 1.5, .5), new(0x155E, 1, 5), new(0x1283, 1.5, 8), new(0x12A8, 1.2, 4), new(0xB7, 1.5, 8), new(0xC7, 1.5, 8), new(0x84, 2.5, 8), new(0x1454, 6, 15), new(0x1450, 20, 120, false), new(0xD7, 10, 120, false), new(0xD3, 30, 120, false) },
         // The two banks of the V8 have a correction each.
@@ -214,7 +214,9 @@ public sealed class FastLink : ILiveLink
     {
         double stood = Now - _since; int pace = Pace();
         if (pace == 2) { if (_now != _home) { if (stood > .25) Go(_home); } else if (stood > 5 && Pedal <= 60) Go(Wanted()); return; }
-        if (stood >= (pace == 0 ? .05 : Math.Max(.4, 3 * _cost)) && Wanted() is var i && i != _now) Go(i);
+        // At idle nothing moves, and the first moment of a press of the pedal must not fall into a silence: longer looks, fewer questions. The first recording from a car lost it in every second press.
+        bool rest = pace == 0 && _m31 && (Mode & 2) != 0 && _read.All(x => x > 0);
+        if (stood >= (rest ? .3 : pace == 0 ? .05 : Math.Max(.4, 3 * _cost)) && Wanted() is var i && i != _now) Go(i);
     }
     /// <summary>A cell that is still true: young enough, and read where the engine is now.</summary>
     private bool Fresh(int cell)
@@ -253,6 +255,10 @@ public sealed class FastLink : ILiveLink
     }
     /// <summary>Memory of the ECU: registers and RAM as they are, the program and the maps of the chip from 8000. The live picture stops meanwhile.</summary>
     public byte[] Peek(int addr, int n, Action<double>? progress = null) { var d = Many(addr, n, progress); Live(); return d; }
+    /// <summary>Eight bytes for the dump. A lost byte is asked for again; after several the line is started anew by the caller.</summary>
+    public byte[] Piece(int addr) => Many(addr, 8);
+    /// <summary>Back to the live picture.</summary>
+    public void Resume() => Live();
     public byte[] ReadCal(Action<double> progress) => Peek((_m31 ? 0x8000 : 0) + _block.Start, _block.End - _block.Start, progress);
     /// <summary>The fault memory of 405, 403 and 400: six bytes to a record from 4012, a zero code ends it. The workshop tester gets the first five of each, and so does the caller.</summary>
     public byte[] Faults()

@@ -88,7 +88,12 @@
         <button id="carGo" class="main">Подключиться</button></div><p id="carErr" class="warnText" role="alert"></p></div>
         <div id="carOn" hidden><span id="carText"></span> <progress id="carBar" max="1"></progress> <span id="carInfo" class="muted"></span></div></li>
       <li class="step" id="stFaults"><h2>Прочитайте ошибки</h2><div class="srcRow"><button id="carFaults" class="main">Прочитать ошибки</button></div></li>
-      <li class="step" id="stMaps"><h2>Сверьте карты с проектом</h2><p id="mapsSay" class="muted">Полторы минуты, живых данных в это время нет.</p><div class="srcRow"><button id="carMaps" class="main">Прочитать карты</button><button id="carCmp" hidden>Сравнить карты</button><a id="carReport" class="btn" download hidden>Сохранить отчёт</a></div></li>
+      <li class="step" id="stMaps"><h2>Сверьте карты с проектом</h2><p id="mapsSay" class="muted">Полторы минуты, живых данных в это время нет.</p><div class="srcRow"><button id="carMaps" class="main">Прочитать карты</button><button id="carCmp" hidden>Сравнить карты</button><a id="carReport" class="btn" download hidden>Сохранить отчёт</a></div>
+        <details id="dpBox" hidden><summary>Считать память блока: карты, ОЗУ, ошибки</summary>
+          <p class="muted">Только чтение. Зажигание включено, мотор лучше заглушить. Живых данных в это время нет. Если связь оборвётся, чтение продолжится с того же места.</p>
+          <div class="srcRow"><label class="check"><input type="checkbox" id="dpCal" checked> карты, 1 минута</label><label class="check"><input type="checkbox" id="dpRam" checked> ОЗУ и ошибки, 1,5 минуты</label><label class="check" title="Программа вместе с картами. Одинаковая у всех заводских 7951, хватит считать один раз"><input type="checkbox" id="dpChip"> чип целиком, 10 минут</label><label class="check" title="Программа внутри процессора. Одинаковая у всех таких блоков, но это ещё никто не сверял на вашем"><input type="checkbox" id="dpMask"> ПЗУ процессора, 3 минуты</label></div>
+          <div class="srcRow"><button id="dpGo" class="main">Считать</button><button id="dpStop" hidden>Остановить</button><a id="dpSave" class="btn" download hidden>Сохранить архив</a><button id="dpOpen" hidden>Открыть прошивку машины</button></div>
+          <p id="dpSay" role="status"></p></details></li>
       <li class="step" id="stRide"><h2>Заведите мотор и поезжайте</h2><p class="muted">Сверьте обороты и температуру с приборкой. За ноутбуком второй человек.</p><div class="srcRow"><button id="homeRoad" class="main">Экран для поездки</button><button data-go="log">Графики</button></div></li>
     </ol>
     <aside class="aside" id="carHelp"><h2>Переходник</h2>

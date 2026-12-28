@@ -199,3 +199,5 @@ dialog{max-width:620px;background:var(--panel);color:var(--ink);border:1px solid
 .anFacts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 18px;margin:0}.anFacts dt{color:var(--soft);font-size:13px}.anFacts dd{margin:0;font-size:16px;font-weight:600}
 .anTable{overflow-x:auto}.anTable table{border-collapse:collapse;min-width:min(100%,460px)}.anTable th,.anTable td{padding:6px 14px 6px 0;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.anTable th{color:var(--soft);font-weight:500;font-size:13px}
 .anFix{margin:0;padding:0;list-style:none;display:grid;gap:6px}.anFix li{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}.anWant input{width:58px}
+
+#dpBox{margin-top:12px}#dpBox>summary{cursor:pointer}#dpBox .srcRow{margin-top:10px}#dpSay{margin:10px 0 0;line-height:1.5}

@@ -26,18 +26,18 @@ public static class LogTune
         var head = l[0].Split(' '); string source = head[0][7..], cal = head.FirstOrDefault(x => x.StartsWith("cal=", StringComparison.Ordinal))?[4..] ?? "";
         string block = new[] { "CAR_ZERO_CAL_KLINE_", "CAR_FACTORY_KLINE_", "VIRTUAL_12MHZ_" }.Where(p => source.StartsWith(p, StringComparison.Ordinal)).Select(p => source[p.Length..]).FirstOrDefault() ?? "";
         var h = l[1].Split(','); int At(string n) => Array.IndexOf(h, n); int cut = At("FuelCut"), trim = At("Lambda_trim_pct"), flags = At("ECU_flags"), corr = At("Fuel_corr_pct"), vanos = At("VANOS"), net = At("Fuel_net_us"), mode = At("ECU_mode");
-        var rows = new List<Row>();
+        var rows = new List<Row>(); bool turns = flags >= 0 && source.StartsWith("CAR_FACTORY_KLINE_", StringComparison.Ordinal) && Block.All.FirstOrDefault(b => b.Id == block) is { Proto: null }; // there the flags come in turns, and a row without them does not tell whether the loop was closed
         foreach (var s in l.Skip(2))
         {
             var c = s.Split(','); double V(int i) => i >= 0 && i < c.Length && double.TryParse(c[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : double.NaN;
             if (!double.IsFinite(V(0)) || !double.IsFinite(V(1))) continue;
-            rows.Add(new Row(V(0), V(1), V(2), V(3), V(5), V(6), V(cut) == 1, V(trim), double.IsFinite(V(flags)) ? (int)V(flags) : -1, V(corr), double.IsFinite(V(vanos)) ? V(vanos) == 1 : null, V(net), double.IsFinite(V(mode)) ? (int)V(mode) : -1));
+            rows.Add(new Row(V(0), V(1), V(2), V(3), V(5), V(6), V(cut) == 1, turns && !double.IsFinite(V(flags)) ? double.NaN : V(trim), double.IsFinite(V(flags)) ? (int)V(flags) : turns ? -2 : -1, V(corr), double.IsFinite(V(vanos)) ? V(vanos) == 1 : null, V(net), double.IsFinite(V(mode)) ? (int)V(mode) : -1));
         }
         if (rows.Count < 10) throw new InvalidOperationException("В записи слишком мало точек.");
         return new Input(source, block, cal, rows);
     }
 
-    /// <summary>The flags of the program at this row: recorded, or worked out from the throttle in older recordings. Bit 0 full throttle, 1 closed, 14 the ECU listens to its sensor.</summary>
+    /// <summary>The flags of the program at this row: recorded, or worked out from the throttle in older recordings. Bit 0 full throttle, 1 closed, 14 the ECU listens to its sensor. -2: the recording has them, this row does not.</summary>
     private static int Flags(Row r) => r.Flags >= 0 ? r.Flags : (r.Tps < 1.5 ? 2 : r.Tps > 65 ? 1 : 0) | (double.IsFinite(r.Trim) ? 0x4000 : 0);
 
     private static Frame At(Row a, Row b, double t, Block block, byte[] cal)
@@ -52,7 +52,7 @@ public static class LogTune
             return Made(p ?? new TuneSet.Point(false, false, false, null, 0, 0, double.NaN));
         }
         // M3.1 has no correction while its loop is open. The chip of M3.3.1 may still apply what was learnt, and a recording without it tells only half of the fuel.
-        bool loop = m31 ? (f & 0x4000) != 0 : double.IsFinite(a.Trim); double trim = double.IsFinite(a.Corr) ? 1 + Mix(a.Corr, b.Corr) / 100 : double.IsFinite(a.Trim) ? 1 + Mix(a.Trim, b.Trim) / 100 : m31 && !loop ? 1 : double.NaN;
+        bool loop = m31 ? (f & 0x4000) != 0 : double.IsFinite(a.Trim); double trim = double.IsFinite(a.Corr) ? 1 + Mix(a.Corr, b.Corr) / 100 : double.IsFinite(a.Trim) ? 1 + Mix(a.Trim, b.Trim) / 100 : m31 && !loop && (a.Flags != -2 || (f & 1) != 0) ? 1 : double.NaN;
         var seen = new TuneSet.Point((f & 2) != 0, (f & 1) != 0, loop, a.Vanos == b.Vanos ? a.Vanos : null, Math.Clamp((int)Math.Round(rpm / 40), 0, 255), double.IsFinite(load) ? Math.Clamp((int)Math.Round(load / .05), 0, 255) : 0, trim);
         return Made(seen);
         // The pedal crossed a switch between the two points: when exactly is not known.

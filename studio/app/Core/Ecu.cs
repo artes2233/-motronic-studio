@@ -25,6 +25,8 @@ public sealed record Frame(double T, double Rpm, double Tps, double AirGs, doubl
     public double Corr { get; init; } = double.NaN;
     /// <summary>Siemens: the injection without the opening time of the injector, us.</summary>
     public double NetUs { get; init; } = double.NaN;
+    /// <summary>Road speed, km/h, as the ECU of the 405 counts it for its limiter.</summary>
+    public double Speed { get; init; } = double.NaN;
     /// <summary>The working point when it does not come from the cells of the ECU but from a recording.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public TuneSet.Point? Seen { get; init; }
     /// <summary>The last reading of the air meter of 405 after its table, 4 to a kg/h: the table is known, so it tells the code of the converter. -1: not read.</summary>

@@ -1,0 +1,30 @@
+# The program for Windows 10 and 11 in a few minutes and without the tests, for a try. The tested build is motronic-app.yml.
+name: 'Motronic Studio (quick, not tested)'
+on:
+  push:
+    branches: [feat/studio-app]
+    paths: ['studio/app/**', 'tools/worker12/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-quick.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: quick-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quick:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Virtual ECU and the program
+        run: |
+          g++ -O2 -std=c++17 -static -o tools/worker12/worker.exe tools/worker12/worker_12mhz_coupled_m50.cpp
+          if ($LASTEXITCODE) { exit 1 }
+          $worker = (Resolve-Path tools/worker12/worker.exe).Path
+          dotnet publish studio/app/Desktop -c Release -r win-x64 --self-contained true -p:WorkerPath=$worker -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: MotronicStudio-quick-win-x64, path: out, if-no-files-found: error }
