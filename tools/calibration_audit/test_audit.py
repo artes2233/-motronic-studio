@@ -17,7 +17,7 @@ class AuditTest(unittest.TestCase):
     def test_stock_and_locks(self):
         audit.fingerprint()
         self.assertEqual(len(self.entries), 383)
-        self.assertEqual(sum(m["step"] == 0 for m in self.entries.values()), 28)
+        self.assertEqual(sum(m["step"] == 0 for m in self.entries.values()), 26)  # 6AD4 and 6AD5 are known since the RAM table: the limits of the tank vapour correction
         for i in (2, 300, 407, 435, 500, 501, 502):
             self.assertEqual(self.entries[i]["step"], 0)
         self.assertEqual(self.entries[100]["size"], 512)

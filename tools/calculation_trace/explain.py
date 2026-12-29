@@ -15,7 +15,7 @@ MAPS = ROOT / "studio/app/data/maps.json"
 PINS = {
     "firmware/7951/7951.bin": "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
     "firmware/7951/mask.bin": "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
-    "studio/app/data/maps.json": "88c23d60ccd1d5d7370e2194cd88ebf3f8af5ec1244e0f5d3110eef5133aedbd",
+    "studio/app/data/maps.json": "c37c8697ff9f1d8dc31bf9a6591317e00d208fbd3886e448c493aa29ec126ae6",
     "tools/worker12/core58.inc": "11894fafef34b5bbb57c89b4cbc3ff10a7cc95b7d29050e21552ec3bb09d9cb1",
     "tools/worker12/board.inc": "25324fa3fdbd1bbd3e1788c09d4e6c97f46f621adee5f8da040cd97550dbd5ff",
     "tools/worker12/plant_m50.inc": "e7688d37fb3dcbac1004cc9a6a99a7eeb029692aecf0d9d06655d34c668df3d8",
