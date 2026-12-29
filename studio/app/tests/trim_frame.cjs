@@ -50,4 +50,5 @@ async function siemens(id,api,zero,stock,look,secs,no){
   await api('trim',[]);assert.equal((await api('state')).trim,null);const now=Buffer.from((await api('cal')).data,'hex');assert.deepEqual([...now.subarray(at-start,at-start+17)],keep);await api('ecu/stop',{})
   console.log(`PASS ${id}: idle air +16 steps and back, still ${i.rpm.toFixed(0)} rpm, spark of all six ${spark.toFixed(1)}°, fuel of all six x${r.toFixed(3)}; the diagnosis takes the line, writing into the file keeps the engine as it runs`)
 }
-;(async()=>{const q=(process.argv[2]||'413,413_0800,413_609,413_177,413m3,404,404ews,484,ms40_0,ms40_1').split(',');let bad=0;await Promise.all([1,2,3].map(async()=>{for(let id;id=q.shift();)try{await one(id)}catch(e){bad++;console.error('FAIL',id,e.message.slice(0,900),e.stack.split('\n').find(l=>/trim_frame/.test(l)))}}));process.exit(bad?1:0)})()
+// MS40 runs on its own (CI: trim_frame.cjs ms40_0,ms40_1): its sessions are long, and next to them the one-cylinder steps of the V8 came out too small on a busy machine
+;(async()=>{const q=(process.argv[2]||'413,413_0800,413_609,413_177,413m3,404,404ews,484').split(',');let bad=0;await Promise.all([1,2,3].map(async()=>{for(let id;id=q.shift();)try{await one(id)}catch(e){bad++;console.error('FAIL',id,e.message.slice(0,900),e.stack.split('\n').find(l=>/trim_frame/.test(l)))}}));process.exit(bad?1:0)})()
