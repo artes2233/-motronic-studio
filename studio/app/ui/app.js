@@ -364,7 +364,7 @@ function apply(s){
   $('gauges').hidden=!on||page==='road'||seen('dials');gaugeShow()
   const files=!s.file.block.bench,ran=prevSource!=='none',mode=s.source==='virtual'?'bench':car?'car':''
   if(mode&&!ran&&mode!==source&&Date.now()-switched>600)setSource(mode);if(files&&source==='bench')setSource('file')
-  $('coolant').disabled=$('fwMode').disabled=on;$('fwMode').parentElement.hidden=!s.file.block.full;$('engineOn').hidden=source!=='bench'||!on||s.source==='replay';$('benchMore').hidden=source!=='bench';$('carOff').hidden=car
+  $('coolant').disabled=$('fwMode').disabled=on;fwModes(s.file.block.benchBauds||[]);$('fwMode').parentElement.hidden=!s.file.block.benchBauds?.length;$('engineOn').hidden=source!=='bench'||!on||s.source==='replay';$('benchMore').hidden=source!=='bench';$('carOff').hidden=car
   const q=$('quick');q.hidden=seen('home')&&page!=='road'||on||source==='file';q.textContent=source==='bench'?'Запустить двигатель':'Подключиться';$('carStop').hidden=!car;$('carRoad').hidden=!car||page==='road'
   for(const b of document.querySelectorAll('[data-src=bench]')){b.disabled=files;b.title=files?'Для этого блока стенда ещё нет':'Ваша прошивка на виртуальном процессоре и модель мотора'}
   $('blockTag').textContent=blockShort(s.file.block)+(car?', машина':s.source==='replay'?', запись':on?', стенд':'');$('fileOn').textContent=`Сейчас открыт «${s.file.name}», ${s.file.block.family==="ms40"?"":"Motronic "}${s.file.block.title}, ${s.file.block.engine}.`+(files?' Стенда для этого блока ещё нет.':'')
@@ -405,7 +405,9 @@ $('vol').value=store.get('volume','35');$('vol').oninput=()=>{volLabel();hear()}
 function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext());sound.ctx.resume()}catch{sound=null}}
 let cutAt=-1e9 // on the limiter the fuel goes on and off many times a second: the word stays
 async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'||state.source==='replay'?null:state.frame,volume());if(map&&seen('editor'))inPane(0,trace);if(map&&seen('surface')&&state.frame&&frames++%2===0)surface();deskTick();if(seen('log'))await logTick();replay.tick();if(seen('auto')&&!gateOf('auto'))await auto();if(seen('engine')&&!gateOf('engine'))engineView.update();studyTick();trimTick();analyzeTick();await whyTick()}catch(e){if(!(e instanceof TypeError&&/fetch/i.test(e.message)))console.error(e);sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
-$('fwMode').value=store.get('fwMode','31250');$('fwMode').onchange=()=>store.set('fwMode',$('fwMode').value)
+$('fwMode').value=store.get('fwMode','31250');$('fwMode').onchange=()=>store.set('fwMode-'+(state.file?.block.id||''),$('fwMode').value)
+/** The speeds of the Zero Cal this block has on the bench, and the factory program. Each block keeps its own choice; Bosch starts on Zero Cal 31250, MS40 on the factory program, which also has the hidden mode. */
+let fwFor='';function fwModes(l){const k=l.join();if(k===fwFor)return;fwFor=k;$('fwMode').replaceChildren(...l.map(b=>el('option',{value:b,textContent:`Zero Cal, ${b} бод`})),el('option',{value:'0',textContent:'заводская'}));const id=state.file?.block.id||'',w=store.get('fwMode-'+id,state.file?.block.family==='ms40'?'0':store.get('fwMode','31250'));$('fwMode').value=[...l.map(String),'0'].includes(w)?w:'0'}
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value+'&baud='+$('fwMode').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
 $('crank').onclick=act(()=>{hear();return api('control',{what:'start',value:1})})

@@ -85,20 +85,23 @@ public sealed class VirtualEcu : IEcu
 
     public byte[] Read(int addr, int length)
     {
-        if (Link != null) return Link.Read(addr - Firmware.CalStart + ZeroCalLink.Window, length, Wait);
+        if (Link is FrameBench fb) return fb.Read(addr, length, Wait);
+        if (Link is ZeroCalLink z) return z.Read(addr - Firmware.CalStart + ZeroCalLink.Window, length, Wait);
         string r = Command(FormattableString.Invariant($"READ_CAL {addr:X4} {length}"));
         return r.StartsWith("CAL ", StringComparison.Ordinal) ? Convert.FromHexString(r[4..]) : throw new IOException(r);
     }
 
     public void Write(int addr, byte[] expected, byte[] next)
     {
-        if (Link != null) { Link.Write(addr - Firmware.CalStart + ZeroCalLink.Window, expected, next, Wait); return; }
+        if (Link is FrameBench fb) { fb.Write(addr, expected, next, Wait); return; }
+        if (Link is ZeroCalLink z) { z.Write(addr - Firmware.CalStart + ZeroCalLink.Window, expected, next, Wait); return; }
         string hex = Convert.ToHexString(next).ToLowerInvariant();
         string r = Command($"WRITE_CAL {addr:X4} {Convert.ToHexString(expected).ToLowerInvariant()} {hex}");
         if (r != "WROTE " + hex) throw new IOException("ЭБУ не подтвердил запись: " + r);
     }
 
-    public ZeroCalLink? Link { get; private set; }
+    /// <summary>Zero Cal online: R3-R6 of 405, 403 and 400, or the frame Zero Cal of MS40 (FrameBench).</summary>
+    public ILiveLink? Link { get; private set; }
     public Action<Frame>? OnNotes { get; set; } // every piece with notes, none is left out
     /// <summary>Ask the bench to write down how it comes to every spark and injection. False: not known for this program.</summary>
     public bool Explain() => Command("WHY 1").StartsWith("SET_OK", StringComparison.Ordinal);
@@ -112,7 +115,7 @@ public sealed class VirtualEcu : IEcu
         var f = Told(line);
         if (Link != null)
         {
-            Link.Tick(f.T, Sent(line)); Link.Points.Clear();
+            Link.Tick(f.T, Sent(line)); (Link as ZeroCalLink)?.Points.Clear();
             f = f with { Track = Link.Snapshot(f.T) }; // from here on the tracker knows only what came over the wire
         }
         return f;
@@ -136,7 +139,13 @@ public sealed class VirtualEcu : IEcu
     /// <summary>Switch the running Zero Cal image to online mode over the emulated K-line.</summary>
     public void GoOnline(Block block, int baud)
     {
-        long bit = 120_000_000L / baud; ZeroCalLink link = null!;
+        long bit = 120_000_000L / baud;
+        if (block.Proto != null) // the frame Zero Cal: MS40 on this bench
+        {
+            var f = new FrameBench(block, baud, b => { string r = Command($"KSEND {Convert.ToHexString(b).ToLowerInvariant()} {bit} 0"); if (r != "KSENT") throw new IOException(r); });
+            f.Enter(Wait); Link = f; return;
+        }
+        ZeroCalLink link = null!;
         link = new ZeroCalLink(block, baud, b =>
         {
             int gap = link.SlowBytes ? 48_000 : 0;

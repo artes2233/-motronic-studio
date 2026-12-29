@@ -188,8 +188,10 @@ struct Owner {
     /// What the program has just ordered for one cylinder.
     void order() {
         EcuCommand& c = plant.ecu;
-        unsigned slot = 0x1B1 + 2 * (m[0x1B0] & 1), dead = w(at.dead), word = w(slot), extra = w(0x1D5 + 2 * (m[0x1D4] & 1));
-        word = word > dead ? word - dead : 0;
+        unsigned slot = 0x1B1 + 2 * (m[0x1B0] & 1), dead = w(at.dead), total = w(slot), extra = w(0x1D5 + 2 * (m[0x1D4] & 1));
+        unsigned word = total > dead ? total - dead : 0; // what the program ordered beyond its allowance for the opening of the injector
+        // Injectors that open slower or faster than the program's table says: the fuel is what flows after their real opening. The program's own allowance stands in RAM.
+        int flows = static_cast<int>(word); if (!plant.opening.empty() && !(m[at.flags + 2] >> 7 & 1)) flows = max(0, static_cast<int>(lround(total - plant.open_ms() * 250.0)));
         c.fuelWord = static_cast<u16>(min(65535u, word)); ++stream; ++c.frames;
         bool cut = stream % 6 < m[0x1D3], start = m[at.flags + 2] >> 7 & 1, broken = plant.deadInjectors >> (stream % 6) & 1;
         c.cmd = static_cast<u8>((m[0x1D3] >= 6 ? 0x40 : 0) | (start ? 0x80 : 0));
@@ -197,7 +199,7 @@ struct Owner {
         if (broken) return;
         if (!cut || m[0x1D3] >= 6) ++c.liveFrames; // some of the six silent: the others burn as before
         unsigned t = 0x1B5 + 5 * (stream % 6); int trim = static_cast<int16_t>(w(t + 1 + 2 * (m[t] & 1))); // the correction of this cylinder comes apart, with its sign
-        if (!cut) c.deliveredCounts += max(0, static_cast<int>(word) + (word ? trim : 0)) + (start ? 0 : extra);
+        if (!cut) c.deliveredCounts += max(0, flows + (word ? trim : 0)) + (start ? 0 : extra);
     }
     void begin() {
         inputs();
@@ -350,6 +352,11 @@ int run(const string& path) {
             string a, b; s >> a >> b; if (a == "dump") { cout << "WLOG"; for (u32 i = 0; i < o.e->logn; ++i) cout << " " << hex << o.e->la[i] << "=" << int(o.e->lv[i]) << "@" << o.e->lp[i] << dec; cout << "\n"; emu_logclr(o.e); }
             else if (a == "off") { emu_log(o.e, 0, 0, 0); cout << "WLOG off\n"; }
             else { emu_logclr(o.e); emu_log(o.e, 1, static_cast<int>(strtoul(a.c_str(), nullptr, 16)), static_cast<int>(strtoul(b.c_str(), nullptr, 16))); cout << "WLOG on\n"; }
+        }
+        else if (cmd == "RESET") { o.reset(); o.talking = false; cout << "RESET ok\n"; } // research: the program starts again, its RAM stays as with the standby supply of a parked car
+        else if (cmd == "COV") { // research: COV clear, then COV dump: the first byte of every instruction the program ran since
+            string a; s >> a; u8* cv = emu_cov(o.e);
+            if (a == "clear") { memset(cv, 0, 65536); cout << "COV clear\n"; } else { cout << "COV"; for (unsigned i = 0; i < 65536; ++i) if (cv[i]) cout << " " << hex << i << dec; cout << "\n"; }
         }
         else if (cmd == "ROM_READS") { // test ground truth: calibration bytes read since the last call, hex ranges
             u8* r = emu_rd(o.e); cout << "ROM_READS" << hex;

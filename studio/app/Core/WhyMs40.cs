@@ -47,7 +47,7 @@ public sealed class WhyMs40 : IWhy
 
     // ---- injection: the time in 4 us, then the factor of the mixture, 4096 = one
     private readonly List<Why.Row> _fuelRows = new();
-    private int _t, _f, _tBefore, _tip, _trim, _prevF; private bool _start, _fuelOn; private int[]? _fuelCells;
+    private int _t, _f, _tBefore, _tip, _trim, _trimAt, _prevF; private bool _start, _fuelOn; private int[]? _fuelCells;
     // ---- spark
     private readonly List<Why.Row> _sparkRows = new();
     private int _s, _prevS, _sparkFlags; private bool _sparkOn; private int[]? _sparkCells;
@@ -106,14 +106,14 @@ public sealed class WhyMs40 : IWhy
             case 20: Times(Cell("gap", v[2]), x); break;
             case 21: Adds(Cell("gap", v[2]), x); break;
             case 22: if (x != _t) Adds(new("gap"), x); _tip = _prevF == 21 ? v[2] : 0; break; // the extra pulse of a sudden step, given out apart
-            case 23: break;
+            case 23: _trimAt = x >= 0xA00 && x < 0xA11 ? (_late ? 0xCDC2 : 0xDDEC) + x - 0xA00 : x; break; // at reset the program copies 17 bytes of the file to 0A00: the trims of the cylinders are its 6th to 11th
             case 24: _trim = x; break;
             case 25: Times(new("gap"), x); break;
             case 26: Adds(Cell("min", v[2]), x); break;
             case 27:
             {
                 if (x != _t) Adds(new("gap"), x);
-                if (_trim != 0) _fuelRows.Add(new("cyl", Ms: _trim * Ms));
+                if (_trim != 0) _fuelRows.Add(Cell("cyl", _trimAt) with { Ms = _trim * Ms });
                 if (_tip != 0 && !_start) _fuelRows.Add(new("tip", Ms: _tip * Ms));
                 _fuel = new(t, (x + _trim + (_start ? 0 : _tip)) * Ms, _fuelRows.ToArray(), false, _start, v[2] % 6);
                 _fuelOn = false; break;

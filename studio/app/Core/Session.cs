@@ -44,9 +44,9 @@ public sealed class Session : IDisposable
             {
                 seq = _seq, run = _run, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, opening = _opening, volt = _volt, sensor = _sensorName, litres = _litres, own = Own is { } own ? new { from = own.From, say = own.Say } : null, ride = _ride is { } rd ? new { running = rd.Running, done = Math.Round(rd.Done, 3), name = rd.Name, error = rd.Error, from = rd.From, say = rd.Say } : null, fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
-                diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = (_trim?.Values ?? _car?.Trims)?.Select(v => (int)v).ToArray(), trimLimits = _car != null ? LiveTrim.CarLimits.Select(q => new[] { q.Low, q.High }).ToArray() : null, trimZero = (LiveTrim.Fits(_fw) ? LiveTrim.Neutral(_fw.Block) : Array.Empty<byte>()).Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
+                diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = (_trim?.Values ?? _car?.Trims)?.Select(v => (int)v).ToArray(), trimLimits = _car != null ? LiveTrim.CarLimits.Select(q => new[] { q.Low, q.High }).ToArray() : null, trimZero = (LiveTrim.Fits(_fw) ? LiveTrim.Neutral(_fw) : Array.Empty<byte>()).Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
-                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.CarWays } }
+                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.CarWays, benchBauds = _fw.Block.Full ? new[] { 31250, 14400, 2400 } : _fw.Block.Siemens ? ZeroCal.Bauds(_fw.Block).Reverse().ToArray() : Array.Empty<int>() } }
             };
     }
 
@@ -106,8 +106,9 @@ public sealed class Session : IDisposable
             if (_car != null) throw new InvalidOperationException("Сначала отключитесь от машины.");
             NeedBench();
             _error = ""; _last = null; _paused = false; _diagOpen = false;
-            if (baud is not (0 or 2400 or 14400 or 31250)) throw new InvalidOperationException("Скорость K-Line: 2400, 14400 или 31250.");
-            if (!_fw.Block.Full) baud = 0; // the tracker reads this program directly
+            if (_fw.Block.Siemens && baud != 0) { if (!ZeroCal.Bauds(_fw.Block).Contains(baud)) throw new InvalidOperationException($"Zero Cal для {_fw.Block.Title}: {string.Join(", ", ZeroCal.Bauds(_fw.Block))} бод."); } // the owner's frame Zero Cal, maps in RAM
+            else if (baud is not (0 or 2400 or 14400 or 31250)) throw new InvalidOperationException("Скорость K-Line: 2400, 14400 или 31250.");
+            else if (!_fw.Block.Full) baud = 0; // the tracker reads this program directly
             var ecu = new VirtualEcu(baud == 0 ? _fw.ExportFactory() : _fw.ExportZeroCal(baud), _fw.Block) { OnFrame = Lived };
             try
             {
@@ -212,16 +213,25 @@ public sealed class Session : IDisposable
     private void Pour(VirtualEcu e) => e.Command(_fuel == 0 ? "SET_KNOCK off" : FormattableString.Invariant($"SET_KNOCK {-_fuel:F1}"));
     /// <summary>How much longer than the opened file says the injectors take to open, 1 = as it says. And what the generator holds, 0 = 13.85 V.</summary>
     private double _opening = 1, _volt;
-    /// <summary>The table of the opening time of the injectors by voltage: 9 in the 32 KB programs, found by name in 413, the M3 and the V8. Siemens has its own and no bench for it.</summary>
-    private static (int Id, int Addr)? OpeningMap(Block b) => b.Siemens ? null : (b.Full ? 9 : b.Proto?.Tele == "413" ? 40 : b.Proto?.Tele == "404" ? 22 : -1) is var id && b.Maps.Any(x => x.Id == id) ? b.Maps.First(x => x.Id == id) : null;
+    /// <summary>The table of the opening time of the injectors by voltage: 9 in the 32 KB programs, found by name in 413, the M3 and the V8; Siemens: «Задержка форсунки от напряжения», 106 in MS40.0, 109 in MS40.1.</summary>
+    private static (int Id, int Addr)? OpeningMap(Block b) => (b.Siemens ? b.Id == "ms40_1" ? 109 : 106 : b.Full ? 9 : b.Proto?.Tele == "413" ? 40 : b.Proto?.Tele == "404" ? 22 : -1) is var id && b.Maps.Any(x => x.Id == id) ? b.Maps.First(x => x.Id == id) : null;
+    /// <summary>Bosch: five cells of 0.01 ms with their axis of 0.0681 V just before them. Siemens: eight cells of 0.032 ms, the axis of 0.1 V elsewhere in the file.</summary>
+    private (int[] Volts, int Cells, double Volt, double Ms) OpeningCells(byte[] cal, int at, int id)
+    {
+        if (!_fw.Block.Siemens) return (Firmware.Axes(cal, at, new[] { 5 })[0], 5, .0681, .01);
+        using var d = System.Text.Json.JsonDocument.Parse(_fw.Block.Json);
+        var m = d.RootElement.GetProperty("maps").EnumerateArray().First(x => x.GetProperty("id").GetInt32() == id);
+        int axis = m.GetProperty("axes")[0].GetProperty("at").GetInt32() - _fw.Block.Start, n = m.GetProperty("rows").GetInt32();
+        return (Enumerable.Range(0, n).Select(i => (int)cal[axis + i]).ToArray(), n, .1, .032);
+    }
     private void FitOpening(VirtualEcu e)
     {
         if (OpeningMap(_fw.Block) is not { } m) return; int at = m.Addr - _fw.Block.Start; var (was, now) = (_fw.OriginalCal(), _fw.Cal());
-        var volts = Firmware.Axes(was, at, new[] { 5 })[0]; bool same = _opening == 1 && was.AsSpan(at, 5).SequenceEqual(now.AsSpan(at, 5));
-        string Pairs(byte[] c, double k) => string.Concat(Enumerable.Range(0, 5).Select(i => FormattableString.Invariant($" {volts[i] * .0681:F3} {c[at + i] * .01 * k:F4}")));
+        var (volts, n, volt, ms) = OpeningCells(was, at, m.Id); bool same = _opening == 1 && was.AsSpan(at, n).SequenceEqual(now.AsSpan(at, n));
+        string Pairs(byte[] c, double k) => string.Concat(Enumerable.Range(0, n).Select(i => FormattableString.Invariant($" {volts[i] * volt:F3} {c[at + i] * ms * k:F4}")));
         e.Command("SET_OPENING" + (same ? "" : Pairs(was, _opening)));
         // the 7951 shows in RAM what it allowed for; the frame programs do not, the bench is told their table
-        if (!_fw.Block.Full) e.Command("SET_OPENING_ECU" + (same ? "" : Pairs(now, 1)));
+        if (!_fw.Block.Full && !_fw.Block.Siemens) e.Command("SET_OPENING_ECU" + (same ? "" : Pairs(now, 1))); // Siemens keeps its allowance in RAM too
     }
     private void FitVolt(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_VOLT {(_volt > 0 ? _volt : Own?.Volt ?? 0):F2}"));
     private (double Litres, double Injectors) Motor() => Own is { } o ? (2.5, o.Injectors) : _litres > 0 ? (_litres, 1) : _fw.Engine();
@@ -328,7 +338,7 @@ public sealed class Session : IDisposable
 
     /// <summary>Engine time spent while the wire was busy with a write also belongs to the log.</summary>
     private Frame Held(Frame f) => Lifted(Knocks(f));
-    private Frame Lifted(Frame f) => (_trim?.Values ?? _car?.Trims) is { } v ? f with { LiveSpark = (v[0] - LiveTrim.Neutral(_fw.Block)[0]) * .75, LiveFuel = (v[1] / 128.0 - 1) * 100 } : f;
+    private Frame Lifted(Frame f) => (_trim?.Values ?? _car?.Trims) is { } v && LiveTrim.Shift(_fw, v) is var (spark, fuel) ? f with { LiveSpark = spark, LiveFuel = fuel } : f;
     private Frame Knocks(Frame f) => _fw.Block.Proto?.Knock is { } k ? f with { Knock = f.Knock ?? (_car is { Fast: true } ? null : k.Read(f.Track)), Vanos = CarEcu.Vanos(_fw.Block, f.Track) is { } v ? v ? 1 : 0 : null } : f;
     private void Lived(Frame f) { if (_ecu == null) return; f = Held(f); _last = f; _seq++; if (_recording && _log.Count < MaxLog) _log.Add(f); }
 
@@ -409,7 +419,7 @@ public sealed class Session : IDisposable
             }
             else if (what == "opening")
             {
-                if (OpeningMap(_fw.Block) == null) throw new InvalidOperationException("Время открытия форсунок на стенде есть у блоков Bosch, у MS40 нет.");
+                if (OpeningMap(_fw.Block) == null) throw new InvalidOperationException("У этого блока нет таблицы времени открытия форсунок.");
                 if (!(value is >= .5 and <= 2)) throw new InvalidOperationException("Допустимо от 50 до 200% от штатного.");
                 _opening = value; if (_ecu != null) FitOpening(_ecu);
             }
@@ -524,7 +534,7 @@ public sealed class Session : IDisposable
             Ecu(); NeedTune(); var e = Note(n);
             if (e.Undone || e.After != AutoTune.Key(_fw.Block, _fw.Cal())) throw new InvalidOperationException("После этой поправки карты топлива уже менялись, проверять нечего. Проверить можно последнюю.");
             _tuneLog = null; _auto = null; var old = _tune; _tune = new AutoTune(_fw.Block, _fw.Cal(), o with { Auto = false, Goal = e.Goal }); if (old != null) _tune.BackTo(old, _fw.Cal());
-            _check = e; _checkLog = ""; _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState();
+            _check = e; _checkLog = ""; (_ecu!.Link as ZeroCalLink)?.Watch(0x44DE); _seq++; return TuneState();
         }
     }
     /// <summary>The history of one cell of any map.</summary>
@@ -547,7 +557,7 @@ public sealed class Session : IDisposable
     }
     private void NeedTune() { if (!_fw.Block.Tunes) throw new InvalidOperationException($"Автонастройка для {_fw.Block.Title} ещё не сделана."); }
     private void NeedFull(string what) { if (!_fw.Block.Full) throw new InvalidOperationException($"{what} для {_fw.Block.Title} ещё не сделана."); }
-    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); NeedTune(); _tuneLog = null; _auto = null; _check = null; _tune = new AutoTune(_fw.Block, _fw.Cal(), o); _ecu!.Link?.Watch(0x44DE); _seq++; return TuneState(); } }
+    public object TuneStart(AutoTune.Options o) { lock (_gate) { Ecu(); NeedTune(); _tuneLog = null; _auto = null; _check = null; _tune = new AutoTune(_fw.Block, _fw.Cal(), o); (_ecu!.Link as ZeroCalLink)?.Watch(0x44DE); _seq++; return TuneState(); } }
     public object TuneStop() { lock (_gate) { if (_tune != null) { _tune.On = false; _tune.Status = "Остановлено"; } _seq++; return TuneState(); } }
     public object TuneGoal(string goal) { lock (_gate) { Tuned().SetGoal(goal); _seq++; return TuneState(); } }
     private AutoTune Tuned() => _tune ?? throw new InvalidOperationException("Сначала запустите автонастройку.");
@@ -574,7 +584,7 @@ public sealed class Session : IDisposable
     }
 
     /// <summary>Live corrections of the factory program, only in the virtual ECU.</summary>
-    private LiveTrim? _trim;
+    private ILive? _trim;
     public object Trim(int[]? values)
     {
         lock (_gate)
@@ -590,8 +600,8 @@ public sealed class Session : IDisposable
             if (_ecu == null) throw new InvalidOperationException("Сначала запустите двигатель на стенде.");
             if (_ecu.Link != null) throw new InvalidOperationException("Живая настройка есть только в заводской программе. Запустите стенд с ней.");
             if (_diagOpen) throw new InvalidOperationException("Сейчас открыта диагностика, она занимает ту же линию. Закройте её.");
-            int n = LiveTrim.Neutral(_fw.Block).Length; if (values.Length != n || values.Any(v => v is < 0 or > 255)) throw new InvalidOperationException($"Поправок должно быть {n}, каждая от 0 до 255.");
-            _trim ??= new LiveTrim(_ecu, _fw.Block); _trim.Set(values.Select(v => (byte)v).ToArray()); _seq++; return State();
+            int n = LiveTrim.Neutral(_fw).Length; if (values.Length != n || values.Any(v => v is < 0 or > 255)) throw new InvalidOperationException($"Поправок должно быть {n}, каждая от 0 до 255.");
+            _trim ??= LiveTrim.Start(_ecu, _fw); _trim.Set(values.Select(v => (byte)v).ToArray()); _seq++; return State();
         }
     }
     private void Unlive() { _trim?.Off(); _trim = null; }
@@ -665,7 +675,7 @@ public sealed class Session : IDisposable
             try { foreach (var e in edits) Sober(c, e); foreach (var e in edits) { c.Write(e.Addr, e.Before, e.After); done++; } }
             catch { while (done-- > 0) try { c.Write(edits[done].Addr, edits[done].After, edits[done].Before); } catch (IOException) { } throw; }
         commit(); _projects.Touch(_fw, kind); _seq++;
-        if (_ecu != null && OpeningMap(_fw.Block) is { } om && om.Addr is var nine && edits.Any(e => e.Addr < nine + 5 && e.Addr + e.After.Length > nine)) FitOpening(_ecu);
+        if (_ecu != null && OpeningMap(_fw.Block) is { } om && om.Addr is var nine && edits.Any(e => e.Addr < nine + 8 && e.Addr + e.After.Length > nine)) FitOpening(_ecu);
         if (_fw.Block.Tunes && _projects.Tunes() is { Count: > 0 } l && TuneNotes.Follow(l, AutoTune.Key(_fw.Block, _fw.Cal()))) _projects.SaveTunes();
         if (_check != null && (_check.Undone || _tuneLog == null && _check.After != AutoTune.Key(_fw.Block, _fw.Cal()))) _check = null;
     }
