@@ -76,7 +76,7 @@ public sealed class Firmware
     }
 
     /// <summary>The same project with the owner's Zero Cal inside.</summary>
-    public byte[] ExportZeroCal(int baud) => Block.Fix(ZeroCal.With(Block, _data, baud));
+    public byte[] ExportZeroCal(int baud) => Block.Fix(ZeroCal.With(Block, Ms40Air.Moved(Block, _data), baud)); // an MS40 addition for another air meter of the first version moves out of the way
     /// <summary>The same project without Zero Cal, if it is one the app can take out.</summary>
     public byte[] ExportFactory() => Block.Fix((byte[])ZeroCal.Without(Block, _data).Clone());
     /// <summary>Displacement by the injector constant of the opened file: the 2.0 programs carry 46176 or 46296, the 2.5 ones 43478.</summary>

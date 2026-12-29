@@ -120,6 +120,14 @@ public sealed class FrameLink : ILiveLink
             if (now > end) return null;
         }
     }
+    /// <summary>For the bench: one question with its answer, n bytes after the command code; null when none came.</summary>
+    internal byte[]? Ask(byte[] p, int n, Func<(double, byte[])> wait) => Exchange(p, n, wait);
+    /// <summary>The question of the poll on its way gets its answer or its time first: while the ECU talks it does not listen.</summary>
+    internal void Finish(Func<(double, byte[])> wait)
+    {
+        bool on = _online; _online = false;
+        try { for (int i = 0; _now >= 0 && i < 1000; i++) { var (now, got) = wait(); Tick(now, got); } } finally { _online = on; }
+    }
     private byte[] Read(int addr, int n, Func<(double, byte[])> wait)
     {
         for (int i = 0; i < 6; i++)
