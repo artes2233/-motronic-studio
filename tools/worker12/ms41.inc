@@ -93,22 +93,25 @@ struct Owner {
         coolant = curve(0x5A4, true); air = curve(0x576, false);
         valve.clear(); supply.clear();
         for (unsigned i = 0; i < 8; ++i) { valve.push_back({calw(0x55C + 2 * i), calw(0x4D8 + 2 * i) / 655.35}); supply.push_back({calb(0x4CD + i), calb(0x56E + i) / 128.0}); }
-        // Whose file it is: the fuel map gives the flow of the injectors (load / 14.7 / time), 131 g/min for the 2.0 and the 2.5, 170 for the 2.8; the meter of the 2.0 ends at 518 kg/h, the other at 725.
+        // Whose file it is: the fuel map tells the injectors apart (load / 14.7 / time gives 131 g/min for the 2.0 and the 2.5, 170 for the 2.8); the meter of the 2.0 ends at 518 kg/h, the other at 725.
+        // What they really flow is Bosch's own number: 120.4 g/min of n-heptane at 3 bar for the 0 280 150 415, 158 (231 cm3) for the 440. The rail holds 3.5 bar, and petrol is denser, 0.745 against 0.684:
+        // 1.080 by the pressure, 1.044 by the density. So the map is about 4 % richer than 14.7 without the lambda control.
         double sum = 0; int n = 0; for (int y = 6; y < 13; ++y) for (int x = 5; x < 11; ++x) if (double ms = calw(0x9F8 + 2 * (12 * y + x)) * 0.0053333; ms > 1) { sum += calw(0x77C + 2 * x) * 0.0212 / 14.7 / ms * 60.0; ++n; }
-        bool big = n && sum / n > 150.0; gramsPerMs = (big ? 170.0 : 131.0) / 60000.0; litres = big ? 2.8 : airCurve.back().first < 620.0 ? 2.0 : 2.5;
+        bool big = n && sum / n > 150.0; gramsPerMs = (big ? 158.0 : 120.4) * sqrt(3.5 / 3.0 * .745 / .684) / 60000.0; litres = big ? 2.8 : airCurve.back().first < 620.0 ? 2.0 : 2.5;
     }
-    double gramsPerMs = 131.0 / 60000.0, litres = 2.5;
+    double gramsPerMs = 135.8 / 60000.0, litres = 2.5;
     /// The program's own table of the opening time of the injectors, as it stands in the file now; the axis is the supply in steps of 0.102 V.
     double program_opening() const {
         double raw = clamp_d(plant.vbatt / 0.10196, 0, 255); unsigned n = calb(0x4CC); if (n < 2 || n > 8) return 0.5;
         unsigned i = 1; while (i + 1 < n && raw > calb(0x4CD + i)) ++i; double a = calb(0x4CC + i), b = calb(0x4CD + i), k = b > a ? clamp_d((raw - a) / (b - a), 0, 1) : 0;
         return (calb(0x59C + i - 1) + k * (calb(0x59C + i) - calb(0x59C + i - 1))) * 0.04264;
     }
-    void init(const string& path) {
-        bus->flash = load_file(path, 0x40000); bus->seen = &read_; build(); sensors();
+    /// car: the file the sensors and the idle valve of this car were made for; without it the opened one.
+    void init(const string& path, const string& car = "") {
+        bus->flash = load_file(car.empty() ? path : car, 0x40000); bus->seen = &read_; build(); sensors(); if (!car.empty()) { bus->flash = load_file(path, 0x40000); build(); }
         auto& p = plant.build;
         p.airPerCylinder = 0.525; p.breathing = 0.55; p.fillHigh = 0.95; p.inertia = 0.22; p.friction = 20.0 * litres / 2.5; p.frictionPerRpm = 0.0024 * litres / 2.5; p.pumping = 12.0 * litres / 2.5; p.maxNm = 340.0; p.topRpm = 7400.0; p.idleNm = 12.0; p.starterNm = 95.0;
-        p.thickOil = 0.32; p.oilBend = 1.3; p.walls = 0.12; p.wallsBend = 0.5; p.wallsTime = 45.0; p.crankTime = 2.4; p.runLoss = 0.0006; // the cold: fitted so that the three files start from -25 to 100 degrees
+        p.thickOil = 0.32; p.oilBend = 1.3; p.walls = 0.15; p.wallsBend = 0.5; p.wallsTime = 45.0; p.crankTime = 2.4; p.runLoss = 0.0006; // the cold: fitted so that the three files start from -25 to 100 degrees
         p.sparkZero = 72.0; p.sparkStep = -0.375; p.injectors = gramsPerMs * MsPerCount / M50B25CoupledPlant::FuelGPerWord; plant.vanosFitted = true; plant.displacement = litres / 2.5;
         inputs(); ignition();
     }
@@ -124,17 +127,19 @@ struct Owner {
 
     static u16 volts(double v) { return static_cast<u16>(clamp_d(v / 5.0 * 1023.0 + 0.5, 0, 1023)); }
     unsigned dice = 7919; double ripple = 0.0;
+    array<int, 5> sense{}; double charge = 0.0; // ms the last coil was charged
     void inputs() {
         auto& p = plant;
-        adc->set_input(0, static_cast<u16>(p.noEct ? 1023 : M50B25CoupledPlant::line(coolant, p.ectC)));
-        adc->set_input(2, p.noTps ? 1023 : volts(0.63 + 0.0382 * p.tpsPct)); // without the sensor a resistor of the board pulls the input up
+        auto put = [&](unsigned pin, double v, unsigned as) { adc->set_input(pin, static_cast<u16>(v)); sense[as] = static_cast<int>(v); }; // sense: what the window shows, in the order air, throttle, oxygen, air and coolant temperature
+        put(0, static_cast<u16>(p.noEct ? 1023 : M50B25CoupledPlant::line(coolant, p.ectC)), 4);
+        put(2, p.noTps ? 1023 : volts(0.63 + 0.0382 * p.tpsPct), 1); // without the sensor a resistor of the board pulls the input up
         double kgh = p.meterGs * 3.6 * p.mafScale * (1.0 + p.mafShape * (2.0 * sqrt(clamp_d(p.meterGs / 140.0, 0.0, 1.0)) - 1.0));
-        adc->set_input(4, static_cast<u16>(p.noMaf ? 10 : clamp_d(M50B25CoupledPlant::line(airCurve, kgh), 0, 1023)));
+        put(4, p.noMaf ? 10 : clamp_d(M50B25CoupledPlant::line(airCurve, kgh), 0, 1023), 0);
         adc->set_input(5, volts(key ? p.vbatt * 0.1923 : 0.0)); // the ignition lock; the main relay keeps the box alive
         adc->set_input(3, volts(2.5));
         // Titania sensors: lean = high. The mixture of a real engine trembles from stroke to stroke; without that a sensor on the lean side would never move, and the program calls it dead after 30 seconds.
         dice = static_cast<unsigned>(dice * 48271ull % 2147483647ull); ripple += ((dice % 2001 / 1000.0 - 1.0) * 0.5 - ripple) * 0.25;
-        double nb = p.noLambda ? 4.5 : 2.45 + 2.05 * tanh((p.lambdaAfr + ripple - 14.7) * 8.0); adc->set_input(6, volts(nb)); adc->set_input(7, volts(nb));
+        double nb = p.noLambda ? 4.5 : 2.45 + 2.05 * tanh((p.lambdaAfr + ripple - 14.7) * 8.0); put(6, volts(nb), 2); adc->set_input(7, volts(nb));
         pins->set_input(*box, 1, p.noMaf ? 0x0400 : 0, 0x0400);
     }
     /// The hum of the engine at the knock sensors before the amplifier: such that the gains of the program's own table give the level it wants at every speed.
@@ -156,7 +161,7 @@ struct Owner {
                 case 0x02: r = {static_cast<u8>(clamp_d(noise(plant.rpm) * gain() / 256.0 * plant.knocks(heard, advance[heard % 6]), 0, 255)), heard}; break;
                 case 0x03: r = {static_cast<u8>(stage | broken(stage) << 5), 1}; stage = (stage + 1) % 24; break; // one of the 24 outputs and what is wrong with it; the switch of the air conditioning at rest
                 case 0x05: { u8 state = static_cast<u8>(0x80 | (said[7].size() == 7 ? 4 : 0)); r = {bus->peek8(0x205A), bus->peek8(0x205B), state, static_cast<u8>(~state)}; break; } // its program is the one that belongs to this box; 80 = checked itself, 4 = has got its settings (message 7)
-                case 0x08: r = {static_cast<u8>(plant.noIat ? 255 : clamp_d(M50B25CoupledPlant::line(air, plant.iatC) / 4.0, 0, 255)), 0xFF, 30, 20, 0}; break;
+                case 0x08: { double v = plant.noIat ? 1023 : clamp_d(M50B25CoupledPlant::line(air, plant.iatC), 0, 1023); sense[3] = static_cast<int>(v); r = {static_cast<u8>(v / 4.0), 0xFF, 30, 20, 0}; } break;
                 case 0x09: { unsigned c = w(0xF0BE) & 0xFFF; r = {0, static_cast<u8>(c >> 8), static_cast<u8>(c), static_cast<u8>((c >> 8) + (c & 0xFF) + 1), 0xA0}; break; } // the bench is the whole car, its start release included
                 case 0x0A: { const char* id = "6577205203  "; r.assign(id, id + 12); break; }
                 case 0x0E: r = {0}; break;
@@ -173,7 +178,7 @@ struct Owner {
         for (int i = 0; i < 6; ++i) {
             if ((a ^ p1) >> i & 1) {
                 if (!(a >> i & 1)) chargeAt[i] = now;
-                else if (now - chargeAt[i] > Ms / 4 && crankRpm > 40.0) { double x = fmod(Tdc - degrees() + 720.0 + 60.0, 120.0) - 60.0 ; if (x < -36.0) x += 120.0; advance[i] = x; ++sparks; pins->set_input(*box, 3, 0x0080, 0x0080); burnEnd = now + Ms * 3 / 2; }
+                else if (now - chargeAt[i] > Ms / 4 && crankRpm > 40.0) { double x = fmod(Tdc - degrees() + 720.0 + 60.0, 120.0) - 60.0 ; if (x < -36.0) x += 120.0; advance[i] = x; charge = static_cast<double>(now - chargeAt[i]) / Ms; ++sparks; pins->set_input(*box, 3, 0x0080, 0x0080); burnEnd = now + Ms * 3 / 2; }
             }
             if ((c ^ p2) >> i & 1) { if (!(c >> i & 1)) openAt[i] = now; else if (openAt[i]) shot(i, static_cast<double>(now - openAt[i]) / Ms); }
         }
@@ -284,7 +289,7 @@ struct Owner {
              << " afr=" << p.afr << " ign=" << p.ignDeg << " nm=" << p.torqueNm << " ect=" << p.ectC << " vbatt=" << p.vbatt << " ecu_fuel_word=" << (c.frames ? static_cast<int>(width[0] * 1000) : 0) // us
              << " ecu_load_ms=" << w(0xE8E4) * 0.0212 << " ecu_rpm=" << (turns ? w(0xFAE4) : 0) << " ecu_cut=" << int(turns && !c.liveFrames && p.rpm > 300) << " ecu_start=" << int(c.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100.0 << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm << " resets=" << resets
-             << " adc=" << (box->peek16(0xFA9E) >> 6) << ",0,0,0 iat=" << p.iatC << " idle_share=" << open * 100.0 << " purge_raw=" << int(b(0xECA0)) << " dwell_raw=0 vanos=" << int(p.vanosOpen) << " trk=" << watch() << " uses=" << uses()
+             << " idle_target=" << w(0xE92A) << " adc=" << sense[0] << "," << sense[1] << "," << sense[2] << "," << sense[3] << "," << sense[4] << " iat=" << p.iatC << " idle_share=" << open * 100.0 << " purge_raw=" << int(b(0xECA0)) << " dwell_raw=" << int(charge * p.rpm / 125.0 + 0.5) << " vanos=" << int(p.vanosOpen) << " trk=" << watch() << " uses=" << uses()
              << " line=" << to_hex(said_) << " fuel_net=" << max(0.0, (width[0] - allowance) * 1000.0) << " listens=" << int(regulates()) << " fuel_corr=" << (static_cast<int>(w(0xEDCE)) - 32768) / 655.36 << " kw=0 out=0,0,1,0,0,0,0\n";
     }
     /// The lambda control moves: its factor leaves the middle.
@@ -296,8 +301,8 @@ struct Owner {
     }
 };
 
-int run(const string& path) {
-    auto keep = make_unique<Owner>(); Owner& o = *keep; auto& p = o.plant; o.init(path);
+int run(const string& path, const string& car) {
+    auto keep = make_unique<Owner>(); Owner& o = *keep; auto& p = o.plant; o.init(path, car);
     string text;
     while (getline(cin, text)) {
         istringstream s(text); string cmd; if (!(s >> cmd)) continue;
@@ -331,7 +336,7 @@ int run(const string& path) {
         }
         else if (cmd == "WHY") cout << "ERR why_program=0\n";
         else if (cmd == "SET_MAF_CURVE") { // 256 words of the meter that stands in the engine, 64 to a kg/h
-            vector<pair<double, double>> v; double x; while (s >> x) v.push_back({x / 64.0, 4.0 * v.size()}); if (v.size() == 256) o.airCurve = v; cout << (v.size() == 256 ? "SET_OK curve\n" : "SET_ERR curve\n");
+            string h; s >> h; vector<pair<double, double>> v; for (size_t i = 0; i + 3 < h.size(); i += 4) v.push_back({strtoul(h.substr(i, 4).c_str(), nullptr, 16) / 64.0, 4.0 * v.size()}); if (v.size() == 256) o.airCurve = v; cout << (v.size() == 256 ? "SET_OK curve\n" : "SET_ERR curve\n");
         }
         else if (cmd == "BYE" || cmd == "OFF") { cout << "BYE\n"; break; }
         else if (!plant_command(cmd, s, p, [&](double litres) { p.displacement = clamp_d(litres / 2.5, 0.7, 1.4); })) cout << "ERR unknown_cmd=" << cmd << "\n";

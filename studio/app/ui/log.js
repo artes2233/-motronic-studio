@@ -1,7 +1,7 @@
 'use strict';(()=>{
 // The log page: live, saved with the project, or a CSV file; a second log over the first; zoom, a selection with figures, and the log laid out on a map.
 // Rows: time, rpm, load, AFR, spark, throttle, coolant, torque, battery, mark, air kg/h, how far the ECU holds the worst cylinder back because of knock, VANOS on (1), off (0) or unknown, injection ms, code of the air meter, correction by the oxygen sensor %, flags of the ECU, volts of the oxygen sensor.
-const full=f=>[...logRow(f),0,typeof f.airGs==='number'?f.airGs*3.6:null,Array.isArray(f.knock)?Math.max(...f.knock):null,f.vanos??null,f.cut?0:f.fuelWord>0?f.fuelWord/(siemens()?1000:500):null,f.adc?.[0]>=0?f.adc[0]:null,typeof f.trim==='number'?f.trim:null,null,typeof f.lambdaVolt==='number'?f.lambdaVolt:null,typeof f.corr==='number'&&Number.isFinite(f.corr)?f.corr:null] // 18: the correction of 413, the M3 and the V8 as their output chip gets it
+const full=f=>[...logRow(f),0,typeof f.airGs==='number'?f.airGs*3.6:null,Array.isArray(f.knock)?Math.max(...f.knock):null,f.vanos??null,f.cut?0:f.fuelWord>0?f.fuelWord/(mass()?1000:500):null,f.adc?.[0]>=0?f.adc[0]:null,typeof f.trim==='number'?f.trim:null,null,typeof f.lambdaVolt==='number'?f.lambdaVolt:null,typeof f.corr==='number'&&Number.isFinite(f.corr)?f.corr:null] // 18: the correction of 413, the M3 and the V8 as their output chip gets it
 const LIVE='live',HEAD='Time_s,RPM,Load_m[sg],AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V'
 let A={id:LIVE,name:'Сейчас',d:[]},B=null,shift=0,win=null,sel=null,cur=null,lay='time',on=new Set([0,1,2,3,4,5,8]),files=[],names=[],busy='',drag=null
 try{const l=JSON.parse(store.get('logCh','null'));if(Array.isArray(l)&&l.length)on=new Set(l.filter(i=>CH[i]))}catch{}

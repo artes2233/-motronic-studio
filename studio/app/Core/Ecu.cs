@@ -31,6 +31,8 @@ public sealed record Frame(double T, double Rpm, double Tps, double AirGs, doubl
     public double Vent { get; init; } = double.NaN;
     /// <summary>The gear at the moment the road speed was read, 0 when it cannot be told.</summary>
     public int Gear { get; init; }
+    /// <summary>MS41: the tables the program has read in the last second, one bit each in the order of the catalogue, in hex.</summary>
+    public string Uses { get; init; } = "";
     /// <summary>The live corrections that were on at this moment: spark of all cylinders in degrees, earlier is plus, and fuel in percent.</summary>
     public double LiveSpark { get; init; }
     public double LiveFuel { get; init; }
@@ -60,7 +62,8 @@ public sealed class VirtualEcu : IEcu
     private readonly string _dir;
     public string Kind => "virtual";
 
-    public VirtualEcu(byte[] image, Block block)
+    /// <param name="car">The file as it was opened: the sensors and the idle valve of the bench are those it was made for (MS41).</param>
+    public VirtualEcu(byte[] image, Block block, byte[]? car = null)
     {
         string worker = Res.Unpack("worker", OperatingSystem.IsWindows() ? "ecu7951.exe" : "ecu7951");
         string mask = Res.Unpack("mask.bin", "mask.bin");
@@ -73,9 +76,12 @@ public sealed class VirtualEcu : IEcu
         if (block.Proto is { Tele: "404" }) i.ArgumentList.Add("--v8");
         if (block.Siemens) i.ArgumentList.Add("--ms40");
         else if (block.Proto?.Knock is { } k) foreach (var a in new[] { "--knock", k.Zone.ToString("X"), k.Jump.ToString("X") }) i.ArgumentList.Add(a);
+        if (block.Ms41 && car != null) { string own = Path.Combine(_dir, "car.bin"); File.WriteAllBytes(own, car); i.ArgumentList.Add("--car"); i.ArgumentList.Add(own); }
         _p = Process.Start(i) ?? throw new InvalidOperationException("Виртуальный ЭБУ не запустился.");
     }
 
+    /// <summary>MS41: the bench is told where the tables lie and answers in every frame which of them the program has read in the last second.</summary>
+    public void Watch(Block block) { if (block.Ms41 && Command("MAPS" + string.Concat(block.Areas.Select(a => $" {a.At:X} {a.Len}"))) is var r && !r.StartsWith("SET_OK", StringComparison.Ordinal)) throw new IOException(r); }
     public string Command(string text)
     {
         _p.StandardInput.Write(text + "\n");
@@ -167,7 +173,7 @@ public sealed class VirtualEcu : IEcu
             N("ecu_load_ms"), I("ecu_rpm"), I("ecu_fuel_word"), I("ecu_cut") == 1, I("ecu_start") == 1, I("starter") == 1,
             N("pedal"), N("brake"), I("resets"), f.GetValueOrDefault("vars", ""), N("lambda_afr"), N("net"), I("idle_target"), N("iac"),
             f.GetValueOrDefault("adc", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray(), N("iat"), I("dwell_raw"), I("purge_raw"), f.GetValueOrDefault("trk", ""),
-            I("kw") == 1, f.GetValueOrDefault("out", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray()) { Notes = f.GetValueOrDefault("why", ""), Corr = N("fuel_corr"), NetUs = N("fuel_net"), Listens = f.ContainsKey("listens") ? I("listens") == 1 : null, Loop = I("listens") == 1 ? N("fuel_corr") : double.NaN };
+            I("kw") == 1, f.GetValueOrDefault("out", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray()) { Notes = f.GetValueOrDefault("why", ""), Uses = f.GetValueOrDefault("uses", ""), Vanos = f.ContainsKey("uses") ? I("vanos") : null, Corr = N("fuel_corr"), NetUs = N("fuel_net"), Listens = f.ContainsKey("listens") ? I("listens") == 1 : null, Loop = I("listens") == 1 ? N("fuel_corr") : double.NaN };
     }
 
     public void Dispose()

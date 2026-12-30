@@ -72,7 +72,7 @@ public sealed class Session : IDisposable
                 return l.Length == 0 ? No("old") : l.MinBy(s => Math.Abs(s.T - at)).Json;
             }
             if (_ecu == null) return No("off");
-            if (_why == null) return No("code");
+            if (_why == null) return No(_fw.Block.Ms41 ? "ms41" : "code");
             return _steps.Count > 0 && _steps[^1].Run == _run && _last is { } f && f.T - _steps[^1].T < 1 ? _steps[^1].Json : No("still");
         }
     }
@@ -82,7 +82,8 @@ public sealed class Session : IDisposable
     /// <summary>Only the air meter curve of another program, of any Bosch block: 4 to a kg/h in all of them. m31: the ECU whose input takes 1.9 V off.</summary>
     public static object MeterOf(byte[] file, string name)
     {
-        var (k, d) = Block.Detect(file); if (k.Meter == 0) throw new InvalidOperationException($"У {k.Title} кривая ДМРВ лежит не в этой прошивке.");
+        var (k, d) = Block.Detect(file); if (k.Ms41) return new { name, title = k.Title, m31 = false, curve = Enumerable.Range(0, 256).Select(i => (d[k.Start + 0x2B4A + 2 * i] | d[k.Start + 0x2B4B + 2 * i] << 8) / 16) }; // 1/64 kg/h there, a quarter here
+        if (k.Meter == 0) throw new InvalidOperationException($"У {k.Title} кривая ДМРВ лежит не в этой прошивке.");
         return new { name, title = k.Title, m31 = k.Proto == null, curve = Enumerable.Range(0, 256).Select(i => d[k.Meter + 2 * i] | d[k.Meter + 2 * i + 1] << 8) };
     }
     public object Other(byte[] file, string name)
@@ -109,11 +110,11 @@ public sealed class Session : IDisposable
             if (_fw.Block.Siemens && baud != 0) { if (!ZeroCal.Bauds(_fw.Block).Contains(baud)) throw new InvalidOperationException($"Zero Cal для {_fw.Block.Title}: {string.Join(", ", ZeroCal.Bauds(_fw.Block))} бод."); } // the owner's frame Zero Cal, maps in RAM
             else if (baud is not (0 or 2400 or 14400 or 31250)) throw new InvalidOperationException("Скорость K-Line: 2400, 14400 или 31250.");
             else if (!_fw.Block.Full) baud = 0; // the tracker reads this program directly
-            var ecu = new VirtualEcu(baud == 0 ? _fw.ExportFactory() : _fw.ExportZeroCal(baud), _fw.Block) { OnFrame = Lived };
+            var ecu = new VirtualEcu(baud == 0 ? _fw.ExportFactory() : _fw.ExportZeroCal(baud), _fw.Block, _fw.Original()) { OnFrame = Lived };
             try
             {
                 ecu.Command(FormattableString.Invariant($"SET_COOLANT {Math.Clamp(coolant, -30, 110):F1}"));
-                FitOwn(ecu); Fit(ecu); FitSensor(ecu); FitOpening(ecu); if (_volt > 0 || Own != null) FitVolt(ecu);
+                ecu.Watch(_fw.Block); FitOwn(ecu); Fit(ecu); FitSensor(ecu); FitOpening(ecu); if (_volt > 0 || Own != null) FitVolt(ecu);
                 foreach (var x in _broken) ecu.Command($"SET_FAULT {x} 1");
                 if (_fw.Block.Proto?.Knock != null) Pour(ecu);
                 _run = Guid.NewGuid().ToString("N")[..8]; _why = Why.For(_fw.Block) is { } steps && ecu.Explain() ? steps : null;
@@ -160,7 +161,7 @@ public sealed class Session : IDisposable
     private Frame Weigh(Frame f)
     {
         if (_wide != null) f = f with { Wide = _wide.Now }; if (_fw.Block.Siemens) f = f with { NetUs = TuneSet.For(_fw.Block).Net(_car?.Window ?? _fw.Cal(), f.FuelWord, f.Vbat) };
-        if (f.Adc.Length != 1 || f.Adc[0] < 0 || !double.IsNaN(f.AirGs)) return f;
+        if (f.Adc.Length != 1 || f.Adc[0] < 0 || !double.IsNaN(f.AirGs) || _fw.Block.Meter == 0) return f;
         int at = _fw.Block.Meter - _fw.Block.Start + (Math.Min(f.Adc[0], 1023) >> 2) * 2; var c = _fw.Cal();
         return f with { AirGs = (c[at] | c[at + 1] << 8) / 14.4 };
     }
@@ -214,15 +215,15 @@ public sealed class Session : IDisposable
     /// <summary>How much longer than the opened file says the injectors take to open, 1 = as it says. And what the generator holds, 0 = 13.85 V.</summary>
     private double _opening = 1, _volt;
     /// <summary>The table of the opening time of the injectors by voltage: 9 in the 32 KB programs, found by name in 413, the M3 and the V8; Siemens: «Задержка форсунки от напряжения», 106 in MS40.0, 109 in MS40.1.</summary>
-    private static (int Id, int Addr)? OpeningMap(Block b) => (b.Siemens ? b.Id == "ms40_1" ? 109 : 106 : b.Full ? 9 : b.Proto?.Tele == "413" ? 40 : b.Proto?.Tele == "404" ? 22 : -1) is var id && b.Maps.Any(x => x.Id == id) ? b.Maps.First(x => x.Id == id) : null;
+    private static (int Id, int Addr)? OpeningMap(Block b) => (b.Ms41 ? 20000 + 0x59C : b.Siemens ? b.Id == "ms40_1" ? 109 : 106 : b.Full ? 9 : b.Proto?.Tele == "413" ? 40 : b.Proto?.Tele == "404" ? 22 : -1) is var id && b.Maps.Any(x => x.Id == id) ? b.Maps.First(x => x.Id == id) : null;
     /// <summary>Bosch: five cells of 0.01 ms with their axis of 0.0681 V just before them. Siemens: eight cells of 0.032 ms, the axis of 0.1 V elsewhere in the file.</summary>
     private (int[] Volts, int Cells, double Volt, double Ms) OpeningCells(byte[] cal, int at, int id)
     {
-        if (!_fw.Block.Siemens) return (Firmware.Axes(cal, at, new[] { 5 })[0], 5, .0681, .01);
+        if (!_fw.Block.Mass) return (Firmware.Axes(cal, at, new[] { 5 })[0], 5, .0681, .01);
         using var d = System.Text.Json.JsonDocument.Parse(_fw.Block.Json);
         var m = d.RootElement.GetProperty("maps").EnumerateArray().First(x => x.GetProperty("id").GetInt32() == id);
         int axis = m.GetProperty("axes")[0].GetProperty("at").GetInt32() - _fw.Block.Start, n = m.GetProperty("rows").GetInt32();
-        return (Enumerable.Range(0, n).Select(i => (int)cal[axis + i]).ToArray(), n, .1, .032);
+        return (Enumerable.Range(0, n).Select(i => (int)cal[axis + i]).ToArray(), n, _fw.Block.Ms41 ? .10196 : .1, _fw.Block.Ms41 ? .0426667 : .032);
     }
     private void FitOpening(VirtualEcu e)
     {
@@ -231,7 +232,7 @@ public sealed class Session : IDisposable
         string Pairs(byte[] c, double k) => string.Concat(Enumerable.Range(0, n).Select(i => FormattableString.Invariant($" {volts[i] * volt:F3} {c[at + i] * ms * k:F4}")));
         e.Command("SET_OPENING" + (same ? "" : Pairs(was, _opening)));
         // the 7951 shows in RAM what it allowed for; the frame programs do not, the bench is told their table
-        if (!_fw.Block.Full && !_fw.Block.Siemens) e.Command("SET_OPENING_ECU" + (same ? "" : Pairs(now, 1))); // Siemens keeps its allowance in RAM too
+        if (!_fw.Block.Full && !_fw.Block.Mass) e.Command("SET_OPENING_ECU" + (same ? "" : Pairs(now, 1))); // Siemens keeps its allowance in RAM too
     }
     private void FitVolt(VirtualEcu e) => e.Command(FormattableString.Invariant($"SET_VOLT {(_volt > 0 ? _volt : Own?.Volt ?? 0):F2}"));
     private (double Litres, double Injectors) Motor() => Own is { } o ? (2.5, o.Injectors) : _litres > 0 ? (_litres, 1) : _fw.Engine();
@@ -756,7 +757,7 @@ public sealed class Session : IDisposable
     private string Text(List<Frame> log, List<double> marks, string head, Block block, byte[] cal, bool fromCar)
     {
         {
-            var b = new StringBuilder(head); b.Append("Time_s,RPM," + (block.Siemens ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS,Fuel_corr_pct,Fuel_net_us,ECU_mode,Air_temp_C,Idle_valve_pct,Speed_kmh,Loop_closed,Learnt_add_ms,Live_spark_deg,Live_fuel_pct,Gear,Tank_vent_pct\n"); int mark = 0;
+            var b = new StringBuilder(head); b.Append("Time_s,RPM," + (block.Mass ? "Load_mg" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS,Fuel_corr_pct,Fuel_net_us,ECU_mode,Air_temp_C,Idle_valve_pct,Speed_kmh,Loop_closed,Learnt_add_ms,Live_spark_deg,Live_fuel_pct,Gear,Tank_vent_pct\n"); int mark = 0;
             foreach (var f in log)
             {
                 int k = 0; while (mark < marks.Count && marks[mark] <= f.T) { mark++; k = mark; }
