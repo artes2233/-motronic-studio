@@ -28,7 +28,7 @@ public sealed partial class Session
 
     private string PullOf => _fw.Block.Id + "/" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(_fw.Original())); // the project comes to life only with the first edit
     /// <summary>Two pulls with the same key would come out the same: the maps, the parts on the bench and the way of turning.</summary>
-    private string PullKey(byte[] cal, bool road) => LogTune.Hash(cal) + FormattableString.Invariant($"|{road}|{_injectors}|{_maf}|{_shape}|{_opening}|{_volt}|{Motor().Litres}|{_fuel}|{string.Join(",", _broken.Order())}|{(_sensor == null ? "" : string.Join(",", _sensor)).GetHashCode()}|{Own?.Set}");
+    private string PullKey(byte[] cal, bool road) => LogTune.Hash(cal) + FormattableString.Invariant($"|{road}|{_injectors}|{_maf}|{_shape}|{_opening}|{_volt}|{Motor().Litres}|{_fuel}|{string.Join(",", _broken.OrderBy(x => x, StringComparer.Ordinal))}|{(_sensor == null ? "" : string.Join(",", _sensor)).GetHashCode()}|{Own?.Set}");
     private object? PullState() => _pull is { } p ? new { running = p.Running, done = Math.Round(p.Done, 3), error = p.Error, rev = _pullRev } : null;
 
     public object PullView()
