@@ -13,15 +13,21 @@ struct Board41 final : Device {
     vector<u8> flash, ram = vector<u8>(8192), can = vector<u8>(2048);
     vector<u8>* seen = nullptr; // the calibration bytes the program has read, counted from its beginning; the routine that adds up the checksums does not count
     const Machine* cpu = nullptr; u32 adds = 0x2B61A;
+    struct Copy { unsigned at, n, ram; }; vector<Copy> copies; bool filled = false; // our own addition for live tuning (studio/app/data/live41.py): the program works from copies of these tables in RAM
+    void live() {
+        const u8* p = flash.data() + (0x3E000 ^ 0x4000); copies.clear(); if (string(p, p + 6) != "FOMS41") return;
+        auto w = [&](unsigned i) { return static_cast<unsigned>(p[i] | p[i + 1] << 8); }; for (unsigned i = 0, n = min(w(16), 32u); i < n; ++i) copies.push_back({w(18 + 6 * i), w(20 + 6 * i), w(22 + 6 * i)});
+    }
+    void copied(Addr a) { for (auto& c : copies) if (a >= c.ram && a < c.ram + c.n) (*seen)[c.at + a - c.ram] = 1; }
     string name() const override { return "board"; }
     static int where(Addr& a) { a &= 0x3FFFF; return a >= 0xD800 && a < 0xF800 ? 1 : a >= 0xD000 && a < 0xD800 ? 2 : 0; }
     u8 peek8(Addr a) override { switch (where(a)) { case 1: return ram[a - 0xD800]; case 2: return can[a - 0xD000]; default: return flash[a ^ 0x4000]; } }
-    u8 read8(Addr a) override { int w = where(a); if (!w && seen && (a >> 15) == 2 && !(cpu && cpu->pc() >= adds && cpu->pc() < adds + 0x4C)) (*seen)[a - 0x10000] = 1; return peek8(a); }
-    void write8(Addr a, u8 v) override { switch (where(a)) { case 1: ram[a - 0xD800] = v; break; case 2: can[a - 0xD000] = v; break; default: break; } } // the program is not allowed to change its flash here
+    u8 read8(Addr a) override { int w = where(a); if (!w && seen && (a >> 15) == 2 && !(cpu && cpu->pc() >= adds && cpu->pc() < adds + 0x4C)) (*seen)[a - 0x10000] = 1; else if (w == 1 && seen && !copies.empty() && !(cpu && cpu->pc() >= 0x3E000)) copied(a); return peek8(a); }
+    void write8(Addr a, u8 v) override { switch (where(a)) { case 1: ram[a - 0xD800] = v; if (!copies.empty() && a == copies.back().ram + copies.back().n - 1) filled = true; break; case 2: can[a - 0xD000] = v; break; default: break; } } // the program is not allowed to change its flash here
     void poke8(Addr a, u8 v) override { if (where(a)) write8(a, v); else flash[a ^ 0x4000] = v; }
     void peek_block(Addr a, u8* out, size_t n) override { for (size_t i = 0; i < n; ++i) out[i] = peek8(a + static_cast<Addr>(i)); }
-    u8* direct_block(Addr a) override { return where(a) == 1 ? &ram[a - 0xD800] : nullptr; }
-    void reset(bool power) override { if (power) fill(ram.begin(), ram.end(), u8{0}); }
+    u8* direct_block(Addr a) override { return where(a) == 1 && (copies.empty() || a < 0xDC00 || a >= 0xE400) ? &ram[a - 0xD800] : nullptr; }
+    void reset(bool power) override { if (power) { fill(ram.begin(), ram.end(), u8{0}); filled = false; } }
 };
 
 /// The 512 bytes that outlive the ignition: 24C04 on two pins. A new one is empty, the program then sets itself up.
@@ -83,6 +89,8 @@ struct Owner {
     /// The calibration as the program sees it: 10000 is 14000 in the file.
     unsigned calw(unsigned a) const { return bus->flash[(a + 0x10000) ^ 0x4000] | bus->flash[(a + 0x10001) ^ 0x4000] << 8; }
     u8 calb(unsigned a) const { return bus->flash[(a + 0x10000) ^ 0x4000]; }
+    /// The same byte as the program has it now: out of its copy in RAM, if it works from one.
+    double used(unsigned a) const { if (bus->filled) for (auto& c : bus->copies) if (a >= c.at && a < c.at + c.n) return bus->ram[c.ram + a - c.at - 0xD800]; return calb(a); }
 
     void build() {
         Board board; board.name = "MS41"; board.cpu = oc166::isa::Cpu::C166; board.clock_hz = 12'000'000; board.iram_start = 0xFA00;
@@ -116,7 +124,7 @@ struct Owner {
     double program_opening() const {
         double raw = clamp_d(plant.vbatt / 0.10196, 0, 255); unsigned n = calb(at().supplyAxis), axis = at().supplyAxis, ms = at().opening; if (n < 2 || n > 8) return 0.5;
         unsigned i = 1; while (i + 1 < n && raw > calb(axis + 1 + i)) ++i; double a = calb(axis + i), b = calb(axis + 1 + i), k = b > a ? clamp_d((raw - a) / (b - a), 0, 1) : 0;
-        return (calb(ms + i - 1) + k * (calb(ms + i) - calb(ms + i - 1))) * 0.04264;
+        return (used(ms + i - 1) + k * (used(ms + i) - used(ms + i - 1))) * 0.04264;
     }
     /// The engine by its size. The M52 breathes through narrower ports than the M50 whose curve this is. Fitted with the factory maps to BMW's two points of each: 190 Nm at 4200 and 110 kW at 5900 (2.0),
     /// 245 at 3950 and 125 at 5500 (2.5), 280 at 3950 and 142 at 5300 (2.8). The S52 of the American M3, 3152 cm3, has the injectors (0 280 150 440), the air meter and the manifold of the 2.8 and longer, higher cams
@@ -133,7 +141,7 @@ struct Owner {
         p.airPerCylinder = 0.525; p.fillHigh = 0.95; p.inertia = 0.22; p.topRpm = 7400.0; p.quick = true; p.idleNm = 12.0; p.starterNm = 95.0;
         p.thickOil = 0.32; p.oilBend = 1.3; p.walls = 0.15; p.wallsBend = 0.5; p.wallsTime = 45.0; p.crankTime = 2.4; p.runLoss = 0.0006; // the cold: fitted so that the three files start from -25 to 100 degrees
         p.sparkZero = 72.0; p.sparkStep = -0.375; p.injectors = gramsPerMs * MsPerCount / M50B25CoupledPlant::FuelGPerWord; plant.vanosFitted = true; engine(litres);
-        inputs(); ignition();
+        bus->live(); inputs(); ignition();
     }
     struct Table { unsigned at, size; u64 seen = 0; }; vector<Table> tables;
     bool key = true, ran = false; u64 past = 0; // past: the time before the last power-up
@@ -259,11 +267,12 @@ struct Owner {
         wheels += ((plant.brakeNm > 1.0 ? plant.rpm * 0.03 : 0.0) - wheels) * 0.2;
     }
     /// One question of the workshop tester and the answer, DS2: 12, length, body, the sum of all bytes by XOR; 9600 baud, even parity.
-    vector<u8> ask(const vector<u8>& body, u64 within = 1500 * Ms) {
+    vector<u8> ask(const vector<u8>& body, u64 pause = 20 * Ms, u64 within = 1500 * Ms) {
         vector<u8> q{0x12, static_cast<u8>(body.size() + 3)}; q.insert(q.end(), body.begin(), body.end()); u8 sum = 0; for (u8 x : q) sum ^= x; q.push_back(sum);
-        upto(box->cycles() + 20 * Ms); size_t from = line.size(); for (u8 x : q) line0->receive(*box, x);
+        upto(box->cycles() + pause); size_t from = line.size(); for (u8 x : q) line0->receive(*box, x);
         for (u64 end = box->cycles() + within; box->cycles() < end;) {
-            upto(box->cycles() + Ms); size_t n = line.size() - from; if (n >= 2 && line[from + 1] >= 4 && n >= line[from + 1]) { vector<u8> r(line.begin() + static_cast<ptrdiff_t>(from), line.begin() + static_cast<ptrdiff_t>(from + line[from + 1])); u8 s = 0; for (u8 x : r) s ^= x; return s ? vector<u8>{} : r; }
+            upto(box->cycles() + Ms / 2);
+            for (size_t i = from; i + 4 <= line.size(); ++i) if (size_t n = line[i + 1]; line[i] == 0x12 && n >= 4 && i + n <= line.size() && line[i + 2] != 0x5A) { vector<u8> r(line.begin() + static_cast<ptrdiff_t>(i), line.begin() + static_cast<ptrdiff_t>(i + n)); u8 s = 0; for (u8 x : r) s ^= x; if (!s) return r; } // 5A: a frame of the stream of our addition
         }
         return {};
     }
@@ -354,9 +363,13 @@ int run(const string& path, const string& car) {
             for (unsigned i = 0; i < end;) { if (!r[i]) { ++i; continue; } unsigned from = i; while (i < end && r[i]) ++i; cout << " " << ((from + 0x10000) ^ 0x4000) << "-" << ((i - 1 + 0x10000) ^ 0x4000); }
             cout << dec << "\n"; fill(r.begin(), r.end(), u8{0});
         }
-        else if (cmd == "DS2") { // one question of the workshop tester: the body in hex; the program answers below 2000 rpm only
-            string h; s >> h; vector<u8> b; for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back(static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16)));
-            cout << "DS2 " << (b.empty() || b.size() > 20 ? string("format") : to_hex(o.ask(b))) << "\n";
+        else if (cmd == "DS2") { // one question of the workshop tester: the body in hex, ms to wait before it and for the answer. The program lets a tester in below 2000 rpm; after that it answers at any speed, until nobody has asked for 20 s or more
+            string h; int pause = 20, within = 1500; s >> h; if (!(s >> pause) || pause < 0 || pause > 1000) pause = 20; if (!(s >> within) || within < 5 || within > 5000) within = 1500; vector<u8> b; for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back(static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16)));
+            cout << "DS2 " << (b.empty() || b.size() > 250 ? string("format") : to_hex(o.ask(b, static_cast<u64>(pause) * Owner::Ms, static_cast<u64>(within) * Owner::Ms))) << "\n";
+        }
+        else if (cmd == "LINE") { // the speed of the line now; "LINE stray n wait": after so many ms a tester asks a question of n bytes at 9600, which the ECU at its higher speed hears as bytes without a stop bit
+            string what; int n = 1, pause = 0; s >> what >> n >> pause; if (what == "stray") { o.upto(o.box->cycles() + static_cast<u64>(clamp(pause, 0, 1000)) * Owner::Ms); for (int i = 0; i < clamp(n, 1, 250); ++i) { o.line0->receive(*o.box, 0, true); o.upto(o.box->cycles() + 13750); } }
+            cout << "LINE baud=" << 12000000 / 32 / ((o.box->sfr_get(0xFEB4) & 0x1FFF) + 1) << "\n";
         }
         else if (cmd == "WHY") cout << "ERR why_program=0\n";
         else if (cmd == "SET_MAF_CURVE") { // 256 words of the meter that stands in the engine, 64 to a kg/h

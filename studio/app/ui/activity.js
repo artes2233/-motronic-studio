@@ -1,4 +1,4 @@
-// Which tables the code (7951, 403, 400) is using right now, decided only from RAM that a Zero Cal client can read over the K-line.
+// Which tables the code (7951, 403, 400) is using right now, decided only from RAM that a Full Online client can read over the K-line.
 // Every rule is a branch of the factory code. tests/activity.cjs compares them with the tables the running firmware really reads.
 const TRACK_BLOCKS=[[0xB6,32],[0x9E,17],[0x4006,2],[0x448F,13],[0x4640,3],[0x465A,2],[0x8C,2],[0x44DE,14],[0x4114,6]]
 // 413, 404, 484, 506: registers AE..ED, speed, air flow. MS40: telemetry, kept at 0x10000, and its flags B0..CF.

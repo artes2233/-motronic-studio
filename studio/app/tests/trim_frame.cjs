@@ -9,7 +9,7 @@ async function one(id){
   const look=async(settle=1.5)=>{await secs(settle);const o={ign:0,fuel:0,rpm:0,afr:0},t=await time();let n=0,last=-1;for(;;){const f=(await api('state')).frame;if(f.t!==last){last=f.t;o.ign+=f.ign;o.fuel+=f.fuelWord;o.rpm+=f.rpm;o.afr+=f.afr;n++;assert.equal(f.resets,0)}if(f.t>t+4)break;await wait(5)}for(const k in o)o[k]/=n;return o}
   try{
     await api('open?name=x.bin',fs.readFileSync(path.join(root,`firmware/blocks/${id}.bin`)),true);const zero=(await api('state')).trimZero,stock=(await api('cal')).data
-    if(id==='413_0800'){ // the 0800 file of the project has a Zero Cal inside, its line runs at 2400
+    if(id==='413_0800'){ // the 0800 file of the project has a Full Online inside, its line runs at 2400
       assert.equal(zero.length,0);assert.match(await no(api('trim',[30,128,128,128,0,0,0,0,0,0])),/не проверена/);return console.log(`PASS ${id}: does not take corrections, and the program says so`)}
     if(id.startsWith('ms40'))return await siemens(id,api,zero,stock,look,secs,no)
     assert.equal(zero.length,/^4[08]4/.test(id)?12:10);assert.match(await no(api('trim',zero)),/запустите двигатель/)

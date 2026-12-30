@@ -1,4 +1,4 @@
-// The sum of the steps must be the very spark and injection the factory program sent out: 405, 403, 400, with and without Zero Cal, through start, idle, load, full throttle, limiter and overrun.
+// The sum of the steps must be the very spark and injection the factory program sent out: 405, 403, 400, with and without Full Online, through start, idle, load, full throttle, limiter and overrun.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('node:assert/strict'),path=require('path'),shots=process.env.SHOTS,ok=s=>console.log('PASS '+s)
 ;(async()=>{const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),b=await chromium.launch({channel:process.env.BROWSER_CHANNEL}),p=await b.newPage({viewport:{width:1366,height:800}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
  const until=(f,a,ms=60000)=>p.waitForFunction(f,a,{timeout:ms})
@@ -14,7 +14,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('n
    assert(sp.length>300&&fu.length>300,`${sp.length} ${fu.length}`);assert(Math.max(...ds)<.01,'spark '+Math.max(...ds))
    const names=new Set([...sp,...fu].flatMap(s=>s.rows.map(r=>r.k+(r.id||''))))
    assert(gap(sp)===0&&gap(fu)===0,`${id}: not understood, spark ${gap(sp)} fuel ${gap(fu)}`);assert(Math.max(...df)<.004,'injection '+Math.max(...df));assert(names.has('map58')&&names.has('map57')&&names.has('map27')&&names.has('cut'),[...names].join())
-   ok(`${id}${baud?' Zero Cal':''}: ${sp.length} sparks add up exactly, ${fu.length} injections within ${(Math.max(...df)*100).toFixed(1)} %, nothing left unexplained`)
+   ok(`${id}${baud?' Full Online':''}: ${sp.length} sparks add up exactly, ${fu.length} injections within ${(Math.max(...df)*100).toFixed(1)} %, nothing left unexplained`)
   }
   // the panel itself: live, a step opens its table on the cells, a moment of the running journal, a moment of the recording, another block
   await p.setInputFiles('#openFile',path.join(__dirname,'../../../firmware/7951/7951.bin'));await until(()=>document.body.dataset.block==='7951');await p.keyboard.press('Control+9');await p.waitForSelector('#whyNote:not([hidden])');assert.match(await p.textContent('#whyNote'),/Запустите мотор на стенде/)

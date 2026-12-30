@@ -1,4 +1,4 @@
-// The working point follows the tables the ECU reads, seen only over the emulated K-line (Zero Cal R3).
+// The working point follows the tables the ECU reads, seen only over the emulated K-line (Full Online R3).
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('child_process'),path=require('path'),assert=require('assert/strict'),shots=process.env.SHOTS
 ;(async()=>{
  const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))

@@ -4,15 +4,15 @@ namespace MotronicApp;
 /// Another air meter on MS40. Its curve lives in the second processor (87C51GB), out of reach of this file, so the program of the main processor gets a small addition:
 /// where it takes the air word that comes from the other processor (592F in MS40.0, 5BC8 in MS40.1: LD 70,6A), a call corrects that word by a factor that depends on the air it stands for,
 /// 17 points 64 kg/h apart, straight between them, 4096 = 1.00. Load, fuel and the air the ECU reports all come from that word, so they all follow.
-/// Code and table go into empty bytes of the program (FF), outside the calibration and its sums, and outside the owner's Zero Cal, so that both fit: C600 in MS40.0, C580 in MS40.1.
-/// Files made before Dec 29 have it at BC00 and C800, where the Zero Cal goes: they are still read, the next change moves it, and a Zero Cal image is made with it moved. Measured on both benches: a sensor that reads 20 % low with the table at 1.25
+/// Code and table go into empty bytes of the program (FF), outside the calibration and its sums, and outside the owner's Full Online, so that both fit: C600 in MS40.0, C580 in MS40.1.
+/// Files made before Dec 29 have it at BC00 and C800, where the Full Online goes: they are still read, the next change moves it, and a Full Online image is made with it moved. Measured on both benches: a sensor that reads 20 % low with the table at 1.25
 /// gives the same speed, air and injection as the stock sensor. Not tried in a car: whether the real ECU checks its program bytes is not known.
 /// </summary>
 public static class Ms40Air
 {
     private sealed record Site(int Call, int Code);
     private static Site? Of(Block b) => b.Id switch { "ms40_0" => new(0x592F, 0xC600), "ms40_1" => new(0x5BC8, 0xC580), _ => null };
-    /// <summary>The place of the first version, taken by the Zero Cal now.</summary>
+    /// <summary>The place of the first version, taken by the Full Online now.</summary>
     private static Site? Old(Block b) => b.Id switch { "ms40_0" => new(0x592F, 0xBC00), "ms40_1" => new(0x5BC8, 0xC800), _ => null };
     public const int Points = 17;
     private const int Room = 0x80, TableBytes = Points * 2;
@@ -43,7 +43,7 @@ public static class Ms40Air
         return null;
     }
     private static double[] Factors(Site s, Func<int, byte> at) { var t = Raw(at, TableAt(s), TableBytes); return Enumerable.Range(0, Points).Select(i => (t[2 * i] | t[2 * i + 1] << 8) / 4096.0).ToArray(); }
-    /// <summary>The image with an addition of the first version moved to its new place, so that the Zero Cal can go in. Anything else stays as it is.</summary>
+    /// <summary>The image with an addition of the first version moved to its new place, so that the Full Online can go in. Anything else stays as it is.</summary>
     public static byte[] Moved(Block b, byte[] d)
     {
         if (Of(b) is not { } s || Old(b) is not { } o || Where(b, i => d[i]) != o || !Raw(i => d[i], s.Code, Room + TableBytes).All(x => x == 0xFF)) return d;
@@ -77,7 +77,7 @@ public static class Ms40Air
             if (!Raw(fw.At, s.Call, 3).SequenceEqual(Taken)) throw new InvalidOperationException("В этом файле на месте вставки другой код: файл уже кем-то изменён. Вставка не встанет.");
             if (!Free(fw)) throw new InvalidOperationException("В этом файле занято место, куда встаёт вставка. Вставка не встанет.");
         }
-        if (here != null && here != s) // the first version: it moves out of the way of the Zero Cal
+        if (here != null && here != s) // the first version: it moves out of the way of the Full Online
         {
             if (!Free(fw)) throw new InvalidOperationException("В этом файле занято новое место вставки. Вставка не переедет.");
             Put(here.Code, Enumerable.Repeat((byte)0xFF, Room + TableBytes).ToArray());

@@ -1,8 +1,8 @@
 namespace MotronicApp;
 
 /// <summary>
-/// The owner's Zero Cal of MS40.0 and MS40.1 (ZCAL400-R1, ZCAL401-R1) on the BENCH: the same reading as FrameLink does for a car, and besides it edits of the maps
-/// the Zero Cal keeps in RAM (Block.Proto.Chunks), command 03: address, up to 31 bytes, answered by 83 00. Every edit is compared with the RAM before and read back after.
+/// The owner's Full Online of MS40.0 and MS40.1 (ZCAL400-R1, ZCAL401-R1) on the BENCH: the same reading as FrameLink does for a car, and besides it edits of the maps
+/// the Full Online keeps in RAM (Block.Proto.Chunks), command 03: address, up to 31 bytes, answered by 83 00. Every edit is compared with the RAM before and read back after.
 /// Only VirtualEcu makes one of these, and it speaks to nothing but the emulated K-line: CarEcu never sees this class, so nothing written here reaches a real ECU.
 /// </summary>
 public sealed class FrameBench : ILiveLink
@@ -22,7 +22,7 @@ public sealed class FrameBench : ILiveLink
     public object View(double now) => _l.View(now);
     public byte[] ReadCal(Func<(double, byte[])> wait, Action<double> progress) => _l.ReadCal(wait, progress);
 
-    /// <summary>Where the Zero Cal keeps these bytes of the file in RAM, or -1 when the program reads them from the chip.</summary>
+    /// <summary>Where the Full Online keeps these bytes of the file in RAM, or -1 when the program reads them from the chip.</summary>
     public static int Ram(Block b, int addr, int len)
     {
         foreach (var (a, e, ram) in b.Proto?.Chunks ?? Array.Empty<(int, int, int)>()) if (addr >= a && addr + len <= e) return ram + addr - a;
@@ -48,7 +48,7 @@ public sealed class FrameBench : ILiveLink
             if (d is not [0]) throw new IOException("ЭБУ не принял запись по K-Line.");
         }
     }
-    public static string NotInRam => "Эту таблицу Zero Cal читает из чипа, в ОЗУ её нет, и на ходу её не поправить. Остановите стенд или запустите его с заводской прошивкой.";
+    public static string NotInRam => "Эту таблицу Full Online читает из чипа, в ОЗУ её нет, и на ходу её не поправить. Остановите стенд или запустите его с заводской прошивкой.";
     /// <summary>File addresses, as the project has them.</summary>
     public byte[] Read(int addr, int len, Func<(double, byte[])> wait)
     {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make zerocal.json: Zero Cal as patches, taken from the owner's pairs "factory image, image with Zero Cal".
+"""Make zerocal.json: Full Online as patches, taken from the owner's pairs "factory image, image with Full Online".
 Needs the owner's archives unpacked side by side (not in this repository): build_zerocal.py <folder>. Without a folder only R5 is made anew from the R4 in zerocal.json.
 R5 of 405, 403 and 400 is R4 with another list of cells in the frame AA 55; the code of the patch is the same to the byte. See r5().
 R6 has a frame of its own, 23 bytes with a place that goes round the slow cells, and answers a write by what then stands in the memory. See r6().
@@ -8,7 +8,8 @@ wants for the case that the air meter fails (C356, E0B6), up to twice the measur
 One place is corrected here. In the 18750 and 31250 images of 413 and M3 the telemetry list starts at an odd address (BEB3, BEC3).
 The 80C196 reads words from even addresses only, so the ECU answers command 06 with constant rubbish. The list is moved up by one byte."""
 import glob, json, os, pathlib, re, sys
-here = pathlib.Path(__file__).parent; root = here.parents[2]
+here = pathlib.Path(__file__).parent; root = here.parents[2]; sys.path.insert(0, str(here))
+import live41
 
 LIST4 = '7244 7344 7c45 7d45 cc44 cd44 d844 d944 0248 d200 cb00 d400 d000 d500 c800 d900 ea44 eb44 0640 c200 0148 5b46 4046'
 # spark AE where C8 stood (always 70), the flags that choose the maps B6 and B7 for D9 and C2, the quick correction by the oxygen sensor 44DE for the second air reading
@@ -64,8 +65,9 @@ def r6(k, MAIN6=MAIN6, PAGES6=PAGES6, rev='6'):
         else: r.append([a, '%02x' % z[a][0], '%02x' % z[a][1]])
     return dict(k, rev='R'+rev, mark=k['mark'][:-1] + rev, patch=r)
 def save(out):
-    out = [k for k in out if k['rev'] not in ('R5', 'R6', 'R7')]; new = []
+    out = [k for k in out if k['rev'] not in ('R5', 'R6', 'R7') and k['block'] not in live41.PROG]; new = []
     for k in out: new += [r6(k, MAIN7, PAGES7, '7'), r6(k), r5(k), k] if k['rev'] == 'R4' else [k]
+    new += [live41.kit(id) for id in live41.PROG] # MS41 and MS41.3: our own addition, made without any image
     json.dump(new, open(here/'zerocal.json', 'w'), separators=(',', ':')); print(len(new), 'patches')
 if len(sys.argv) < 2: save(json.load(open(here/'zerocal.json'))); sys.exit()
 
@@ -86,7 +88,7 @@ def add(block,rev,baud,mark,p,src,ram):
     O.append(dict(block=block,rev=rev,baud=baud,mark=mark,patch=p,src=[src]))
 for d,_ in(('405',0),('400',0),('403',0)):
     for f in sorted(glob.glob(R+d+'/*.bin')):
-        n=os.path.basename(f);k,b=re.match(r'(.*)_ZERO_CAL_R4_(\d+)\.bin',n).groups();s=rd(R+'заводские/'+k+'.bin');z=rd(f)
+        n=os.path.basename(f);k,b=re.match(r'(.*)_FULL_ONLINE_R4_(\d+)\.bin',n).groups();s=rd(R+'заводские/'+k+'.bin');z=rd(f)
         mark=z[0x7F9D:0x7FA4].decode();blk={'ZCAL-R4':'7951','Z403-R4':'403','Z400-R4':'400'}[mark]
         add(blk,'R4',int(b),mark,runs(s,z,[]),k,0)
 def pair(block,rev,src,pat,skip=()):

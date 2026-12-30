@@ -44,9 +44,9 @@ public sealed partial class Session : IDisposable
             {
                 seq = _seq, run = _run, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, opening = _opening, volt = _volt, sensor = _sensorName, litres = _litres, own = Own is { } own ? new { from = own.From, say = own.Say } : null, ride = _ride is { } rd ? new { running = rd.Running, done = Math.Round(rd.Done, 3), name = rd.Name, error = rd.Error, from = rd.From, say = rd.Say } : null, pull = PullState(), fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
-                diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = (_trim?.Values ?? _car?.Trims)?.Select(v => (int)v).ToArray(), trimLimits = _car != null ? LiveTrim.CarLimits.Select(q => new[] { q.Low, q.High }).ToArray() : null, trimZero = (LiveTrim.Fits(_fw) ? LiveTrim.Neutral(_fw) : Array.Empty<byte>()).Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
+                diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = (_trim?.Values ?? _car?.Trims)?.Select(v => (int)v).ToArray(), trimLimits = _car != null ? LiveTrim.CarLimits.Select(q => new[] { q.Low, q.High }).ToArray() : null, trimZero = (LiveTrim.Fits(_fw) ? LiveTrim.Neutral(_fw) : Array.Empty<byte>()).Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _ecu?.Live?.View ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
-                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Family, carBauds = _fw.Block.CarWays, benchBauds = _fw.Block.Full ? new[] { 31250, 14400, 2400 } : _fw.Block.Siemens ? ZeroCal.Bauds(_fw.Block).Reverse().ToArray() : Array.Empty<int>() } }
+                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Family, carBauds = _fw.Block.CarWays, benchBauds = _fw.Block.Full ? new[] { 31250, 14400, 2400 } : _fw.Block.Siemens || _fw.Block.Ms41 ? ZeroCal.Bauds(_fw.Block).Reverse().ToArray() : Array.Empty<int>() } }
             };
     }
 
@@ -99,7 +99,7 @@ public sealed partial class Session : IDisposable
 
     private void NeedCar() { if (_fw.Block.CarWays.Length == 0) throw new InvalidOperationException($"Для {_fw.Block.Title} связи с машиной ещё нет."); }
     private void NeedBench() { if (!_fw.Block.Bench) throw new InvalidOperationException($"Для {_fw.Block.Title} стенда ещё нет."); }
-    /// <param name="baud">0: factory program, the tracker reads the emulator directly. Otherwise Zero Cal R4, everything over the K-line.</param>
+    /// <param name="baud">0: factory program, the tracker reads the emulator directly. Otherwise Full Online R4, everything over the K-line.</param>
     public void StartVirtual(double coolant, int baud = 0, bool crank = true)
     {
         lock (_gate)
@@ -108,7 +108,7 @@ public sealed partial class Session : IDisposable
             if (_car != null) throw new InvalidOperationException("Сначала отключитесь от машины.");
             NeedBench();
             _error = ""; _last = null; _paused = false; _diagOpen = false;
-            if (_fw.Block.Siemens && baud != 0) { if (!ZeroCal.Bauds(_fw.Block).Contains(baud)) throw new InvalidOperationException($"Zero Cal для {_fw.Block.Title}: {string.Join(", ", ZeroCal.Bauds(_fw.Block))} бод."); } // the owner's frame Zero Cal, maps in RAM
+            if ((_fw.Block.Siemens || _fw.Block.Ms41) && baud != 0) { if (!ZeroCal.Bauds(_fw.Block).Contains(baud)) throw new InvalidOperationException($"Full Online для {_fw.Block.Title}: {string.Join(", ", ZeroCal.Bauds(_fw.Block))} бод."); } // the owner's frame Full Online, maps in RAM
             else if (baud is not (0 or 2400 or 14400 or 31250)) throw new InvalidOperationException("Скорость K-Line: 2400, 14400 или 31250.");
             else if (!_fw.Block.Full) baud = 0; // the tracker reads this program directly
             var ecu = new VirtualEcu(baud == 0 ? _fw.ExportFactory() : _fw.ExportZeroCal(baud), _fw.Block, _fw.Original()) { OnFrame = Lived };
@@ -196,7 +196,7 @@ public sealed partial class Session : IDisposable
         return State();
     }
     public string CarReport() { lock (_gate) return _car?.Report(_fw.Cal()) ?? throw new InvalidOperationException("Подключения к машине нет."); }
-    /// <summary>The calibration read from the car, shown like another file. Bytes outside the Zero Cal window are the project's own.</summary>
+    /// <summary>The calibration read from the car, shown like another file. Bytes outside the Full Online window are the project's own.</summary>
     public object CarCal()
     {
         lock (_gate)
@@ -620,8 +620,8 @@ public sealed partial class Session : IDisposable
                 throw new InvalidOperationException((fuel ? "Для машины на ходу это слишком бедно: больше чем на 10 % от карты в момент разрешения." : "Для машины на ходу это слишком рано: больше чем на 5° от карты в момент разрешения.") + " Если так и задумано, запретите и снова разрешите правку карт.");
             }
     }
-    /// <summary>The owner's permit to change something in his running ECU: live corrections of the factory program, or the maps in the RAM with Zero Cal. See CarEcu.Arm.</summary>
-    /// <param name="push">Zero Cal only, engine stopped: the maps of the project go into the RAM first where they differ.</param>
+    /// <summary>The owner's permit to change something in his running ECU: live corrections of the factory program, or the maps in the RAM with Full Online. See CarEcu.Arm.</summary>
+    /// <param name="push">Full Online only, engine stopped: the maps of the project go into the RAM first where they differ.</param>
     public object CarArm(bool on, bool push)
     {
         lock (_gate)
@@ -716,7 +716,7 @@ public sealed partial class Session : IDisposable
         lock (_gate)
         {
             var d = zeroCal > 0 ? _fw.ExportZeroCal(zeroCal) : _fw.Export();
-            if (mark && _projects.Cur != null) _projects.Mark(_fw, "chip", zeroCal > 0 ? $"с Zero Cal, {zeroCal} бод" : "");
+            if (mark && _projects.Cur != null) _projects.Mark(_fw, "chip", zeroCal > 0 ? $"с Full Online, {zeroCal} бод" : "");
             string n = _projects.Cur?.Name ?? _fw.Name; if (n.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)) n = n[..^4];
             return (d, string.Concat(n.Select(c => Path.GetInvalidFileNameChars().Contains(c) || "\\/:*?\"<>|".Contains(c) ? '_' : c)));
         }
@@ -783,7 +783,7 @@ public sealed partial class Session : IDisposable
         }
     }
 
-    /// <summary>Ignition on for the workshop session. Zero Cal answers no KW71 until the next ignition cycle, so it is restarted on stock code.</summary>
+    /// <summary>Ignition on for the workshop session. Full Online answers no KW71 until the next ignition cycle, so it is restarted on stock code.</summary>
     public object DiagStart()
     {
         double ect;
@@ -831,7 +831,7 @@ public sealed partial class Session : IDisposable
         lock (_gate)
         {
             var e = Ecu();
-            if (e.Link != null) throw new InvalidOperationException("Zero Cal сейчас в онлайне, и штатная диагностика молчит до выключения зажигания.");
+            if (e.Link != null) throw new InvalidOperationException("Full Online сейчас в онлайне, и штатная диагностика молчит до выключения зажигания.");
             if (!_diagOpen && _last is { Rpm: > 1900 }) throw new InvalidOperationException("Штатная прошивка начинает диагностику только ниже 2000 об/мин. Отпустите педаль.");
             if (id == 33 && !_diagOpen) return new { id, status = "OK", raw = "status=OK reply=NOT_OPEN", ident = _ident };
             if (!_diagOpen || id == 1)

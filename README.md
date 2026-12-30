@@ -36,7 +36,7 @@
 | Siemens MS42, программа 0110C6 | M52TU B20, B25, B28 | да, файл 512 КБ или только настройки 32 КБ | пока нет | нет | нет | нет |
 | Siemens MS43, программа 430069 | M54 B22, B25, B30 | да, файл 512 КБ или только настройки 64 КБ | пока нет | нет | нет | нет |
 
-Zero Cal: переделанная прошивка, которая сама шлёт данные по линии K. Готовые файлы для 405: [Zero Cal R6](firmware/7951/zero_cal_r6/), для своей прошивки кнопка «Сохранить с Zero Cal» в программе.
+Full Online (раньше Zero Cal): переделанная прошивка, которая сама шлёт данные по линии K. Готовые файлы для 405: [Zero Cal R6](firmware/7951/zero_cal_r6/), для своей прошивки кнопка «Сохранить с Full Online» в программе.
 
 ## Что проверено, а что нет
 
@@ -70,7 +70,7 @@ dotnet publish studio/app/Desktop -c Release -r win-x64 --self-contained true -p
 | [tools/calculation_trace](tools/calculation_trace/), [tools/calibration_audit](tools/calibration_audit/) | разбор расчёта 7951 и проверка каждой калибровки |
 | [firmware](firmware/) | образцы прошивок, по которым всё проверяется |
 | [calibration](calibration/) | описания карт XDF |
-| [docs](docs/) | заметки: блоки, ДМРВ, Zero Cal, диагностика |
+| [docs](docs/) | заметки: блоки, ДМРВ, Full Online, диагностика |
 
 ## Чужие работы, на которые опирается проект
 

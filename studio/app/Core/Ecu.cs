@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace MotronicApp;
 
-/// <summary>One live ECU. The bench and, later, a real Zero Cal ECU implement the same contract.</summary>
+/// <summary>One live ECU. The bench and, later, a real Full Online ECU implement the same contract.</summary>
 public interface IEcu : IDisposable
 {
     string Kind { get; }
@@ -91,6 +91,7 @@ public sealed class VirtualEcu : IEcu
 
     public byte[] Read(int addr, int length)
     {
+        if (Live != null) return Live.Read(addr, length);
         if (Link is FrameBench fb) return fb.Read(addr, length, Wait);
         if (Link is ZeroCalLink z) return z.Read(addr - Firmware.CalStart + ZeroCalLink.Window, length, Wait);
         string r = Command(FormattableString.Invariant($"READ_CAL {addr:X4} {length}"));
@@ -99,6 +100,7 @@ public sealed class VirtualEcu : IEcu
 
     public void Write(int addr, byte[] expected, byte[] next)
     {
+        if (Live != null) { Live.Write(addr, expected, next); return; }
         if (Link is FrameBench fb) { fb.Write(addr, expected, next, Wait); return; }
         if (Link is ZeroCalLink z) { z.Write(addr - Firmware.CalStart + ZeroCalLink.Window, expected, next, Wait); return; }
         string hex = Convert.ToHexString(next).ToLowerInvariant();
@@ -106,8 +108,10 @@ public sealed class VirtualEcu : IEcu
         if (r != "WROTE " + hex) throw new IOException("ЭБУ не подтвердил запись: " + r);
     }
 
-    /// <summary>Zero Cal online: R3-R6 of 405, 403 and 400, or the frame Zero Cal of MS40 (FrameBench).</summary>
+    /// <summary>Full Online online: R3-R6 of 405, 403 and 400, or the frame Full Online of MS40 (FrameBench).</summary>
     public ILiveLink? Link { get; private set; }
+    /// <summary>MS41 with our addition: edits go into the copies in RAM and the cells of the tracker come out over the emulated line.</summary>
+    public Ds2Bench? Live { get; private set; }
     public Action<Frame>? OnNotes { get; set; } // every piece with notes, none is left out
     /// <summary>Ask the bench to write down how it comes to every spark and injection. False: not known for this program.</summary>
     public bool Explain() => Command("WHY 1").StartsWith("SET_OK", StringComparison.Ordinal);
@@ -118,7 +122,7 @@ public sealed class VirtualEcu : IEcu
     {
         if (Link != null) for (; slots > 1; slots--) Run(1); // look at the wire every 40 ms
         string line = Command("RUN_SLOTS " + slots);
-        var f = Told(line);
+        var f = Told(line); if (Live != null) { Live.Take(f.T, Sent(line)); if (Live.Track != "") f = f with { Track = Live.Track }; } // the tracker knows what came over the wire
         if (Link != null)
         {
             Link.Tick(f.T, Sent(line)); (Link as ZeroCalLink)?.Points.Clear();
@@ -142,11 +146,12 @@ public sealed class VirtualEcu : IEcu
         OnFrame?.Invoke(f with { Track = Link?.Snapshot(f.T) ?? f.Track });
         return (f.T, Sent(line));
     }
-    /// <summary>Switch the running Zero Cal image to online mode over the emulated K-line.</summary>
+    /// <summary>Switch the running Full Online image to online mode over the emulated K-line.</summary>
     public void GoOnline(Block block, int baud)
     {
+        if (block.Ms41) { Live = new Ds2Bench(block, Command); return; }
         long bit = 120_000_000L / baud;
-        if (block.Proto != null) // the frame Zero Cal: MS40 on this bench
+        if (block.Proto != null) // the frame Full Online: MS40 on this bench
         {
             var f = new FrameBench(block, baud, b => { string r = Command($"KSEND {Convert.ToHexString(b).ToLowerInvariant()} {bit} 0"); if (r != "KSENT") throw new IOException(r); });
             f.Enter(Wait); Link = f; return;

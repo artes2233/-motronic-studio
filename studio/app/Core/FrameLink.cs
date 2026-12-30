@@ -1,6 +1,6 @@
 namespace MotronicApp;
 
-/// <summary>What the car connection needs from a Zero Cal protocol. All waiting is done by the caller, times are seconds.</summary>
+/// <summary>What the car connection needs from a Full Online protocol. All waiting is done by the caller, times are seconds.</summary>
 public interface ILiveLink
 {
     int Baud { get; }
@@ -18,7 +18,7 @@ public interface ILiveLink
 }
 
 /// <summary>
-/// Zero Cal of 413, 404, 484, 506 and MS40: "3C N data SUM XOR", answered by "C3 N data SUM XOR". Only the questions
+/// Full Online of 413, 404, 484, 506 and MS40: "3C N data SUM XOR", answered by "C3 N data SUM XOR". Only the questions
 /// ID (01), READ (02) and telemetry (06) exist here; there is no way to ask for a write.
 /// </summary>
 public sealed class FrameLink : ILiveLink
@@ -156,7 +156,7 @@ public sealed class FrameLink : ILiveLink
             if (!_block.Marks.Contains(Mark)) { Refused = true; throw new IOException($"В ЭБУ не та прошивка: отметка «{Mark}», а для открытого проекта нужна {string.Join(" или ", _block.Marks)}. Откройте прошивку этого блока."); }
             _online = true; return;
         }
-        throw new IOException("Zero Cal не ответила: онлайн не включился.");
+        throw new IOException("Full Online не ответила: онлайн не включился.");
     }
 
     public byte[] ReadCal(Func<(double, byte[])> wait, Action<double> progress)

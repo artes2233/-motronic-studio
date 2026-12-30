@@ -11,7 +11,7 @@ Addresses, sizes and axes come from the owner's map lists (docs/blocks) and are 
   none  - purpose unknown: shown as "Таблица" with its axes, never guessed.
 """
 import json, pathlib, re
-import names33 as N33, names40 as N40, names41 as N41, names41_3 as N413, names4x as N4X, names17 as N17, namesbms as NB
+import live41, names33 as N33, names40 as N40, names41 as N41, names41_3 as N413, names4x as N4X, names17 as N17, namesbms as NB
 root = pathlib.Path(__file__).resolve().parents[3]
 here = pathlib.Path(__file__).parent
 base = {m['id']: m for m in json.load(open(here/'maps.json', encoding='utf-8'))}
@@ -439,8 +439,8 @@ def proto(id):
     p = link(id)
     if id in KNOCK_AT: p['knock'] = list(KNOCK_AT[id])
     return p
-def link(id): # 413_609, 413_177: no Zero Cal exists, only the bench
-    """How Zero Cal of this program talks and where its RAM copy of the maps is (owner's protocol files)."""
+def link(id): # 413_609, 413_177: no Full Online exists, only the bench
+    """How Full Online of this program talks and where its RAM copy of the maps is (owner's protocol files)."""
     c3 = lambda ptr, last, win, tele, mode: dict(kind='frame', ptr=ptr, last=last, start=win, end=0x1FFC, tele=tele, mode=mode) # mode: 0 = the engine runs on the chip
     return {'413': c3(0x1940, 0x12A, 0x1A74, '413', 0x18D0), '413m3': c3(0x1942, 0x12C, 0x1A78, '413', 0x18D0), '413_0800': c3(0x197E, 0x12C, 0x1AB4, '413', 0x190C),
         '413_609': dict(kind='frame', tele='413'), '413_177': dict(kind='frame', tele='413'),
@@ -527,7 +527,7 @@ def ms41(late=False):
         assert lo <= m['addr'] and m['addr'] + m['rows']*m['cols']*m['bits']//8 <= hi - 2
         for q in range(m['addr'], m['addr'] + m['rows']*m['cols']*m['bits']//8): assert q not in used, (hex(q), m['title'], used[q]); used[q] = m['title']
     return dict(id='ms41_3' if late else 'ms41', title='Siemens MS41.3' if late else 'Siemens MS41', engine='M52 B20, B25 и B28', code='SHINDE1, основа 1406464' if late else '1429861', size=0x40000, base=0, start=lo, end=hi, sums=sums, sign=J['sign'], same=[], shape=sorted(shape, key=lambda s: s['at']), program=J['program'], ref='Файл, каким его открыли', refCode=False, dir=0,
-                proto=dict(kind='frame', tele='ms41', watch=J['watch']), cells={}, desc=0, part=dict(at=[[0x14000, 0x4000], [0x10000, 0x2000]], sign=0x33B4, hex=b'SHINDE1'.hex() if late else ''), maps=maps)
+                proto=dict(kind='frame', tele='ms41', watch=J['watch'], chunks=live41.chunks('ms41_3' if late else 'ms41')), cells={}, desc=0, part=dict(at=[[0x14000, 0x4000], [0x10000, 0x2000]], sign=0x33B4, hex=b'SHINDE1'.hex() if late else ''), maps=maps)
 # ---------------------------------------------------------------- Siemens MS43 and MS42: 512 KB, files only. Places, sizes, scales and labels stand in docs/blocks/maps_ms43.json and maps_ms42.json, names in names4x.py
 def ms4x(v):
     J = json.load(open(root/f'docs/blocks/maps_{v}.json', encoding='utf-8')); C = 0x70000 if v == 'ms43' else 0x48000; le = lambda x, n: x.to_bytes(n, 'little').hex(); out, order = [], {}
