@@ -10,7 +10,7 @@ const total=(d,s)=>d.subarray(s.a,s.b).reduce((x,y)=>x+y,0)&65535,stored=(d,s)=>
  const save=async()=>{const[d]=await Promise.all([p.waitForEvent('download'),p.click('#save')]);return fs.readFileSync(await d.path())}
  try{
   await p.goto(url);await p.waitForSelector('#grid td')
-  for(const k of blocks.slice(1).concat(blocks[0])){
+  for(const k of blocks.slice(1).concat(blocks[0])){if(k.id==='ms41')continue // no image of it may lie here, see ms41.cjs
     const src=image(k);await open(k.id+'.bin',src);await p.waitForFunction(id=>document.body.dataset.block===id,k.id)
     // every table and constant is drawn with finite numbers and ordered axes
     const bad=await p.evaluate(()=>{const out=[];for(const m of maps){pick(m);const t=[...document.querySelectorAll('#grid td')];if(t.length!==m.rows*m.cols||t.some(x=>!/\d/.test(x.textContent)||x.textContent.includes('NaN')))out.push(m.id+' '+m.title);if([...document.querySelectorAll('#grid th')].some(x=>/NaN|undefined/.test(x.textContent)))out.push('axis '+m.id)}return out})

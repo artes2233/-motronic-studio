@@ -74,8 +74,10 @@ static string to_hex(const vector<u8>& v) {
 #undef FRAME_V8
 #undef BIT
 #include "ms40.inc"
+#if __cplusplus >= 202002L // the tools that look into the 8051 programs include this file on their own, as C++17 and without the processor of MS41
 #include "openc166/sim/peripherals.hpp" // MIT, see openc166/LICENSE
 #include "ms41.inc"
+#endif
 
 // Test ground truth: which calibration tables the running firmware really reads (from ROM or from the Zero Cal RAM copy).
 struct MapReads {
@@ -780,7 +782,9 @@ int main(int argc, char** argv) {
         else if (a == "--meter" && i + 1 < argc) meter = static_cast<unsigned>(strtoul(argv[++i], nullptr, 16)) & 0xFFFE;
     }
 
+#if __cplusplus >= 202002L
     if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 262144) return f41::run(rom_path, car_path);
+#endif
     if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 65536) return ms40 ? f40::run(rom_path) : v8 ? f404::run(rom_path, meter, 0xC000, 0xEE00, knock[0], knock[1]) : f413::run(rom_path, meter, 0xD000, 0xFE00, knock[0], knock[1]); // the 80C196KB programs
 
     CoupledOwner owner;

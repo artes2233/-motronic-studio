@@ -16,7 +16,7 @@ jobs:
       - name: Compile worker_12mhz_coupled_m50.exe with MinGW g++
         shell: pwsh
         run: |
-          g++ -O2 -std=c++17 -static -o tools/worker12/worker_12mhz_coupled_m50.exe tools/worker12/worker_12mhz_coupled_m50.cpp
+          g++ -o tools/worker12/worker_12mhz_coupled_m50.exe '@tools/worker12/sources.txt'
           Get-Item tools/worker12/worker_12mhz_coupled_m50.exe | Format-Table Name, Length
       - name: Upload worker_12mhz_coupled_m50.exe artifact
         uses: actions/upload-artifact@v4

@@ -2,7 +2,7 @@
 name: 'Motronic Studio (quick, not tested)'
 on:
   push:
-    branches: [feat/studio-app]
+    branches: [feat/studio-app, feat/ms41]
     paths: ['studio/app/**', 'tools/worker12/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-quick.yml']
   workflow_dispatch:
 permissions:
@@ -21,7 +21,7 @@ jobs:
         with: { dotnet-version: 8.0.x }
       - name: Virtual ECU and the program
         run: |
-          g++ -O2 -std=c++17 -static -o tools/worker12/worker.exe tools/worker12/worker_12mhz_coupled_m50.cpp
+          g++ -o tools/worker12/worker.exe '@tools/worker12/sources.txt'
           if ($LASTEXITCODE) { exit 1 }
           $worker = (Resolve-Path tools/worker12/worker.exe).Path
           dotnet publish studio/app/Desktop -c Release -r win-x64 --self-contained true -p:WorkerPath=$worker -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update -q && sudo apt-get install -y -q g++-mingw-w64-i686
-          i686-w64-mingw32-g++-posix -O2 -std=c++17 -static -msse2 -mfpmath=sse tools/worker12/worker_12mhz_coupled_m50.cpp -o worker32.exe
+          i686-w64-mingw32-g++-posix -msse2 -mfpmath=sse -o worker32.exe @tools/worker12/sources.txt
       - uses: actions/upload-artifact@v4
         with: { name: worker32, path: worker32.exe, if-no-files-found: error }
   quick7:

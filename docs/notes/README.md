@@ -20,4 +20,6 @@
 | [avtonastrojka-i-analiz.md](avtonastrojka-i-analiz.md) | автонастройка и разбор записи |
 | [pervaya-zapis-s-mashiny.md](pervaya-zapis-s-mashiny.md) | первые записи с живой машины |
 | [ms40-ms41-nahodki.md](ms40-ms41-nahodki.md) | Siemens MS40 и MS41 |
+| [ms41-stend-i-karty.md](ms41-stend-i-karty.md) | MS41 (M52): стенд, карты, что проверено, форсунки 415 и 440 |
+| [fazy-m50.md](fazy-m50.md) | M50 без VANOS: перекрытие клапанов, разрежение на холостом, кампания BMW |
 | [diagnostika-vsej-e34.md](diagnostika-vsej-e34.md) | диагностика остальных блоков E34 |

@@ -110,7 +110,7 @@ struct Owner {
     void init(const string& path, const string& car = "") {
         bus->flash = load_file(car.empty() ? path : car, 0x40000); bus->seen = &read_; build(); sensors(); if (!car.empty()) { bus->flash = load_file(path, 0x40000); build(); }
         auto& p = plant.build;
-        p.airPerCylinder = 0.525; p.breathing = 0.55; p.fillHigh = 0.95; p.inertia = 0.22; p.friction = 20.0 * litres / 2.5; p.frictionPerRpm = 0.0024 * litres / 2.5; p.pumping = 12.0 * litres / 2.5; p.maxNm = 340.0; p.topRpm = 7400.0; p.idleNm = 12.0; p.starterNm = 95.0;
+        p.airPerCylinder = 0.525; p.breathing = 0.55; p.fillHigh = 0.95; p.inertia = 0.22; p.friction = 20.0 * litres / 2.5; p.frictionPerRpm = 0.0024 * litres / 2.5; p.pumping = 12.0 * litres / 2.5; p.maxNm = 340.0; p.topRpm = 7400.0; p.quick = true; p.idleNm = 12.0; p.starterNm = 95.0;
         p.thickOil = 0.32; p.oilBend = 1.3; p.walls = 0.15; p.wallsBend = 0.5; p.wallsTime = 45.0; p.crankTime = 2.4; p.runLoss = 0.0006; // the cold: fitted so that the three files start from -25 to 100 degrees
         p.sparkZero = 72.0; p.sparkStep = -0.375; p.injectors = gramsPerMs * MsPerCount / M50B25CoupledPlant::FuelGPerWord; plant.vanosFitted = true; plant.displacement = litres / 2.5;
         inputs(); ignition();
@@ -232,7 +232,9 @@ struct Owner {
         open = clamp_d(static_cast<double>(valveLow) / whole, 0, 1);
         auto& c = plant.ecu; double mean = 0; for (double x : advance) mean += x / 6.0;
         c.angleRaw = static_cast<u8>(clamp_d((72.0 - mean) / 0.375 + 0.5, 0, 255)); c.cmd = b(0xE9ED) < 2 ? 0x80 : 0; // 0 = ignition on, 1 = start, then the engine runs
-        c.idleOpenShare = open; plant.vanosOpen = !(p2 >> 12 & 1); plant.idleGs = valveGs(); plant.silent = 0.0;
+        c.idleOpenShare = open; plant.vanosOpen = !(p2 >> 12 & 1); plant.idleGs = valveGs();
+        // Above the rev limit the program silences the cylinders one by one, 0 to 6 of them: a cylinder is silent when its injector has not opened for a cycle and a quarter.
+        plant.silent = 0.0; if (b(0xE9ED) == 2 && crankRpm > 400.0) for (int i = 0; i < 6; ++i) if (!(plant.deadInjectors >> i & 1) && static_cast<double>(now - openAt[i]) > 1.25 * 120000.0 / crankRpm * Ms) plant.silent += 1.0 / 6.0;
         plant.step(0.04, c); ++slots; ran |= plant.rpm > 300.0;
         wheels += ((plant.brakeNm > 1.0 ? plant.rpm * 0.03 : 0.0) - wheels) * 0.2;
     }
@@ -290,10 +292,11 @@ struct Owner {
              << " ecu_load_ms=" << w(0xE8E4) * 0.0212 << " ecu_rpm=" << (turns ? w(0xFAE4) : 0) << " ecu_cut=" << int(turns && !c.liveFrames && p.rpm > 300) << " ecu_start=" << int(c.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100.0 << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm << " resets=" << resets
              << " idle_target=" << w(0xE92A) << " adc=" << sense[0] << "," << sense[1] << "," << sense[2] << "," << sense[3] << "," << sense[4] << " iat=" << p.iatC << " idle_share=" << open * 100.0 << " purge_raw=" << int(b(0xECA0)) << " dwell_raw=" << int(charge * p.rpm / 125.0 + 0.5) << " vanos=" << int(p.vanosOpen) << " trk=" << watch() << " uses=" << uses()
-             << " line=" << to_hex(said_) << " fuel_net=" << max(0.0, (width[0] - allowance) * 1000.0) << " listens=" << int(regulates()) << " fuel_corr=" << (static_cast<int>(w(0xEDCE)) - 32768) / 655.36 << " kw=0 out=0,0,1,0,0,0,0\n";
+             << " line=" << to_hex(said_) << " fuel_net=" << max(0.0, (width[0] - allowance) * 1000.0) << " listens=" << int(regulates()) << " fuel_corr=" << (w(0xED5C) + w(0xED5E)) / 655.36 - 100.0 << " kw=0 out=0,0,1,0,0,0,0\n";
     }
-    /// The lambda control moves: its factor leaves the middle.
-    bool regulates() { return w(0xEDCE) != 0x8000 && w(0xEDCE) != 0; }
+    /// The factors of the two halves of the engine by their sensors, 8000 = 1. They move while the control works, at idle and under way; at full throttle and with the sensor unplugged they stand.
+    unsigned factor = 0; u64 moved = 0;
+    bool regulates() { unsigned f = w(0xED5C) << 16 | w(0xED5E); if (f != factor) { factor = f; moved = box->cycles(); } return key && f != 0x80008000u && f && box->cycles() - moved < 1500 * Ms; }
     string trace() {
         string s = "slot=" + to_string(slots); ostringstream o; auto& p = plant;
         o << fixed << setprecision(2) << " rpm=" << p.rpm << " air=" << p.meterGs * 3.6 << "kg/h afr=" << p.afr << " adv=" << p.ignDeg << " ti=" << width[0] << " idle=" << open * 100 << "% ect=" << p.ectC << " nm=" << p.torqueNm << " net=" << p.netNm << " tps=" << p.tpsPct << " resets=" << resets << " erpm=" << w(0xFAE4);

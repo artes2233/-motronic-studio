@@ -1,7 +1,7 @@
 name: Motronic Studio (app)
 on:
   push:
-    branches: [main, feat/studio-app, feat/ui-views, feat/view-workshop, feat/blocks-all]
+    branches: [main, feat/studio-app, feat/ui-views, feat/view-workshop, feat/blocks-all, feat/ms41]
     paths: ['studio/app/**', 'tools/worker12/**', 'tools/vm_frame/**', 'tools/calculation_trace/**', 'tools/calibration_audit/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-app.yml']
   workflow_dispatch:
 permissions:
@@ -17,7 +17,7 @@ jobs:
         with: { dotnet-version: 8.0.x }
       - name: Lambda correction of 413, 404, 404 EWS and 484 read from the running program; MS40 tuned from a recording over its factory line
         run: |
-          g++ -O2 -std=c++17 -static -o tools/worker12/worker tools/worker12/worker_12mhz_coupled_m50.cpp
+          g++ -o tools/worker12/worker @tools/worker12/sources.txt
           dotnet build studio/app/Headless -c Release -p:WorkerPath=$PWD/tools/worker12/worker
           mkdir -p $RUNNER_TEMP/vm && for v in vm413 vm404; do g++ -O2 -std=c++17 -w -o $RUNNER_TEMP/vm/$v tools/vm_frame/$v.cpp; done
           node studio/app/tests/car_corr.cjs $RUNNER_TEMP/vm
@@ -32,7 +32,7 @@ jobs:
         with: { dotnet-version: 8.0.x }
       - name: Build the virtual ECU and run its self-test on the stock 7951
         run: |
-          g++ -O2 -std=c++17 -static -o tools/worker12/worker.exe tools/worker12/worker_12mhz_coupled_m50.cpp
+          g++ -o tools/worker12/worker.exe '@tools/worker12/sources.txt'
           if ($LASTEXITCODE) { exit 1 }
           $out = & tools/worker12/worker.exe --selftest --rom firmware/7951/7951.bin --mask firmware/7951/mask.bin
           $out | Select-Object -Last 3
@@ -105,7 +105,7 @@ jobs:
         with: { dotnet-version: 8.0.x }
       - name: Tuning, its notes and the analyses of a recording (Edge)
         run: |
-          g++ -O2 -std=c++17 -static -o tools/worker12/worker.exe tools/worker12/worker_12mhz_coupled_m50.cpp
+          g++ -o tools/worker12/worker.exe '@tools/worker12/sources.txt'
           if ($LASTEXITCODE) { exit 1 }
           $worker = (Resolve-Path tools/worker12/worker.exe).Path
           dotnet build studio/app/Headless -c Release -p:WorkerPath=$worker
@@ -129,7 +129,7 @@ jobs:
         with: { dotnet-version: 8.0.x }
       - name: Pictures of the views (Edge)
         run: |
-          g++ -O2 -std=c++17 -static -o tools/worker12/worker.exe tools/worker12/worker_12mhz_coupled_m50.cpp
+          g++ -o tools/worker12/worker.exe '@tools/worker12/sources.txt'
           if ($LASTEXITCODE) { exit 1 }
           $worker = (Resolve-Path tools/worker12/worker.exe).Path
           # the end of a failed command goes into an annotation: it can be read without the log
@@ -162,7 +162,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update -q && sudo apt-get install -y -q g++-mingw-w64-i686
-          i686-w64-mingw32-g++-posix -O2 -std=c++17 -static -msse2 -mfpmath=sse tools/worker12/worker_12mhz_coupled_m50.cpp -o worker32.exe
+          i686-w64-mingw32-g++-posix -msse2 -mfpmath=sse -o worker32.exe @tools/worker12/sources.txt
           i686-w64-mingw32-objdump -p worker32.exe | grep "DLL Name" | sort -u
           test "$(i686-w64-mingw32-objdump -p worker32.exe | grep 'DLL Name' | sort -u | grep -vicE 'kernel32|msvcrt')" = 0
       - uses: actions/upload-artifact@v4

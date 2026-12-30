@@ -1,6 +1,6 @@
 # Motronic Studio
 
-Программа для Windows, которая открывает, показывает и настраивает прошивки BMW с блоками Bosch Motronic и Siemens MS40: E34 и E36 с моторами M50, V8 M60 и американский M3. Внутри виртуальный стенд: на нём работает настоящий код прошивки вместе с моделью мотора, поэтому правку видно сразу, без машины.
+Программа для Windows, которая открывает, показывает и настраивает прошивки BMW с блоками Bosch Motronic и Siemens MS40, MS41: E34 и E36 с моторами M50, V8 M60 и американский M3. Внутри виртуальный стенд: на нём работает настоящий код прошивки вместе с моделью мотора, поэтому правку видно сразу, без машины.
 
 ![Карта топлива на стенде: кольцо показывает, где сейчас работает мотор](docs/app/karty.png)
 
@@ -27,6 +27,7 @@
 | 0 261 200 404 | V8 M60B40 | да | да | да | да | да |
 | 0 261 203 484 и 404 с EWS | V8 M60 | да | да | да | да | да, но без быстрого режима |
 | Siemens MS40.0, MS40.1 | M50 B20 | да | да | настройка карт топлива, разбор, расчёт на стенде | да | да, но без быстрого режима |
+| Siemens MS41, программа 1429861 | M52 B20, B25, B28 | да, файл 256 КБ | да | пока нет | пока нет | пока нет |
 
 Zero Cal: переделанная прошивка, которая сама шлёт данные по линии K. Готовые файлы для 405: [Zero Cal R6](firmware/7951/zero_cal_r6/), для своей прошивки кнопка «Сохранить с Zero Cal» в программе.
 
@@ -44,7 +45,7 @@ Zero Cal: переделанная прошивка, которая сама ш�
 ## Собрать самому
 
 ```
-g++ -O2 -std=c++17 -static -o tools/worker12/worker.exe tools/worker12/worker_12mhz_coupled_m50.cpp
+g++ -o tools/worker12/worker.exe @tools/worker12/sources.txt
 dotnet publish studio/app/Desktop -c Release -r win-x64 --self-contained true -p:WorkerPath=%CD%\tools\worker12\worker.exe -p:PublishSingleFile=true -o out
 ```
 
@@ -56,12 +57,19 @@ dotnet publish studio/app/Desktop -c Release -r win-x64 --self-contained true -p
 | --- | --- |
 | [studio/app](studio/app/) | само приложение, [подробное описание](studio/app/README_RU.md) |
 | [tools/worker12](tools/worker12/) | виртуальный ЭБУ и модель мотора |
-| [tools/engine_model](tools/engine_model/) | расчёт горения в цилиндре M50B25: угол лучшей тяги и сдвиг для бензина 92 |
+| [tools/worker12/openc166](tools/worker12/openc166/) | процессор C166 для MS41, чужая работа под лицензией MIT |
+| [tools/engine_model](tools/engine_model/) | расчёт цилиндра M50B25: угол лучшей тяги, сдвиг для бензина 92, фазы распредвалов |
 | [tools/vm_frame](tools/vm_frame/) | эмуляторы блоков 413, V8 и MS40 |
 | [tools/calculation_trace](tools/calculation_trace/), [tools/calibration_audit](tools/calibration_audit/) | разбор расчёта 7951 и проверка каждой калибровки |
 | [firmware](firmware/) | образцы прошивок, по которым всё проверяется |
 | [calibration](calibration/) | описания карт XDF |
 | [docs](docs/) | заметки: блоки, ДМРВ, Zero Cal, диагностика |
+
+## Чужие работы, на которые опирается проект
+
+- **[openc166](https://github.com/Dante383/openc166)**, Piotr Zdolski, лицензия MIT: эмулятор процессора C166. На нём работает стенд MS41. Что изменено: [CHANGES_RU.md](tools/worker12/openc166/CHANGES_RU.md).
+- **[MS41 Simulator](https://github.com/Diolum/MS41-Simulator-M52)**, Diolum: по его программе и руководству сверен наш стенд MS41, от него взяты назначение 24 силовых выходов и ножек блока и поведение входов при снятых датчиках. Используется с согласия автора. Его код сюда не входит.
+- **[ms4x-net/ms41](https://github.com/ms4x-net/ms41)** и [Siemens-MS41](https://github.com/ba114/Siemens-MS41): описания карт MS41, по ним сверены адреса и единицы. Названия и пояснения в программе свои.
 
 ## Исследовательская часть
 

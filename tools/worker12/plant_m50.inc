@@ -48,6 +48,7 @@ struct M50B25CoupledPlant {
     /// What makes one engine another. The defaults are the M50.
     struct Build { double cylinders = 6, airPerCylinder = 0.49, inertia = 0.22, friction = 17.0, frictionPerRpm = 0.0036, pumping = 14.0, starterNm = 65.0, breathing = 1.0, injectors = 1.0, sparkLater = 0.0, sparkZero = 78.0, sparkStep = -0.75, maxNm = 320.0, topRpm = 6800.0, fillLow = 1.0, fillHigh = 1.0; // the last two: filling against the 2.5 litre curve below 4200 and above 5900 rpm
         double wet = 1.0; // how much of the fuel a cold inlet keeps, against the M50 with M3.1
+        bool quick = false;         // the fuel is gone two or three injections after the program stopped it, not 0.3 s later
         double walls = 0.45, wallsBend = 3.0, wallsTime = 25.0, crankTime = 0.0, runLoss = 0.0016; // what they still keep right after the start: the share at -10 degrees, how it falls with the warmth, the seconds it takes to dry, the seconds in which the start fuel is still felt at 20 degrees, the share lost for every degree below 80 while it runs
         double thickOil = 0.0, oilBend = 1.0; // more friction for every degree below 80, Nm; above 1: faster than the cold, the same at 20 degrees
         double idleNm = 0.0; // what the engine loses more at idle than the straight line says: generator, steering pump, poor burning; gone by 1600 rpm. Warm engine only: the cold one is fitted by thickOil
@@ -254,7 +255,7 @@ struct M50B25CoupledPlant {
         int dead = 0;
         for (int i = 0; i < 8; ++i) dead += deadInjectors >> i & 1;
         double firing = max(0.0, 1.0 - dead / build.cylinders - silent);
-        bool injecting = countsPerCylinder > 0.0 && secondsSinceFuel < 0.30;
+        bool injecting = countsPerCylinder > 0.0 && secondsSinceFuel < (build.quick ? max(0.03, 50.0 / max(rpm, 100.0)) : 0.30);
         fuelGs = injecting ? countsPerCylinder * FuelGPerWord * build.injectors * injectorScale * strokesPerS : 0.0;
 
         // Cold fuel does not all evaporate. Illustrative fraction, 1.0 for a warm engine.
