@@ -367,8 +367,8 @@ int run(const string& path, const string& car) {
             string h; int pause = 20, within = 1500; s >> h; if (!(s >> pause) || pause < 0 || pause > 1000) pause = 20; if (!(s >> within) || within < 5 || within > 5000) within = 1500; vector<u8> b; for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back(static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16)));
             cout << "DS2 " << (b.empty() || b.size() > 250 ? string("format") : to_hex(o.ask(b, static_cast<u64>(pause) * Owner::Ms, static_cast<u64>(within) * Owner::Ms))) << "\n";
         }
-        else if (cmd == "LINE") { // the speed of the line now; "LINE stray": a tester speaks at another speed, the ECU gets a byte without its stop bit
-            string what; s >> what; if (what == "stray") { o.line0->receive(*o.box, 0, true); o.upto(o.box->cycles() + 20 * Owner::Ms); }
+        else if (cmd == "LINE") { // the speed of the line now; "LINE stray n wait": after so many ms a tester asks a question of n bytes at 9600, which the ECU at its higher speed hears as bytes without a stop bit
+            string what; int n = 1, pause = 0; s >> what >> n >> pause; if (what == "stray") { o.upto(o.box->cycles() + static_cast<u64>(clamp(pause, 0, 1000)) * Owner::Ms); for (int i = 0; i < clamp(n, 1, 250); ++i) { o.line0->receive(*o.box, 0, true); o.upto(o.box->cycles() + 13750); } }
             cout << "LINE baud=" << 12000000 / 32 / ((o.box->sfr_get(0xFEB4) & 0x1FFF) + 1) << "\n";
         }
         else if (cmd == "WHY") cout << "ERR why_program=0\n";
