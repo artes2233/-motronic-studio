@@ -13,6 +13,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <cassert>
 #include <memory>
 #include <stdexcept>
@@ -73,6 +74,8 @@ static string to_hex(const vector<u8>& v) {
 #undef FRAME_V8
 #undef BIT
 #include "ms40.inc"
+#include "openc166/sim/peripherals.hpp" // MIT, see openc166/LICENSE
+#include "ms41.inc"
 
 // Test ground truth: which calibration tables the running firmware really reads (from ROM or from the Zero Cal RAM copy).
 struct MapReads {
@@ -776,6 +779,7 @@ int main(int argc, char** argv) {
         else if (a == "--meter" && i + 1 < argc) meter = static_cast<unsigned>(strtoul(argv[++i], nullptr, 16)) & 0xFFFE;
     }
 
+    if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 262144) return f41::run(rom_path);
     if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 65536) return ms40 ? f40::run(rom_path) : v8 ? f404::run(rom_path, meter, 0xC000, 0xEE00, knock[0], knock[1]) : f413::run(rom_path, meter, 0xD000, 0xFE00, knock[0], knock[1]); // the 80C196KB programs
 
     CoupledOwner owner;
