@@ -16,7 +16,7 @@ public sealed class Block
     public string Engine { get; private init; } = "";
     public string Code { get; private init; } = "";
     public string RefTitle { get; private init; } = "";
-    /// <summary>False when the reference image has Zero Cal inside, so its program is not the factory one.</summary>
+    /// <summary>False when the reference image has Full Online inside, so its program is not the factory one.</summary>
     public bool RefCode { get; private init; }
     public int Size { get; private init; }
     public int Start { get; private init; }
@@ -25,17 +25,17 @@ public sealed class Block
     public byte[] Ref { get; private init; } = Array.Empty<byte>();
     public byte[] Json { get; private init; } = Array.Empty<byte>(); // the whole entry for the window
     public (int Id, int Addr)[] Maps { get; private init; } = Array.Empty<(int, int)>();
-    /// <summary>Zero Cal of the 80C196KB programs: frames 3C/C3, a RAM copy of the table pointers and a window for tables. Null for the 32 KB programs.</summary>
+    /// <summary>Full Online of the 80C196KB programs: frames 3C/C3, a RAM copy of the table pointers and a window for tables. Null for the 32 KB programs.</summary>
     public sealed record FrameProto(string Tele, int Ptr, int Last, int WinStart, int WinEnd, int Mode, (int A, int B, int Ram)[] Chunks) { public KnockCells? Knock { get; init; } }
     public FrameProto? Proto { get; private init; }
     /// <summary>Every table in the order of the catalogue: address and length in bytes.</summary>
     public (int At, int Len)[] Areas { get; private init; } = Array.Empty<(int, int)>();
-    /// <summary>Read-only connection to a real ECU. The factory image of 0800 is missing, its Zero Cal files are the owner's.</summary>
+    /// <summary>Read-only connection to a real ECU. The factory image of 0800 is missing, its Full Online files are the owner's.</summary>
     public string[] Marks => Proto == null ? new[] { Mark + "7", Mark + "6", Mark + "5", Mark + "4", Mark + "3" } : Id == "413_0800" ? new[] { "ZCAL413-S1" } : ZeroCal.Kits.Where(k => k.Block == Id).Select(k => k.Mark).Distinct().ToArray();
     /// <summary>The factory diagnostics of this block can be read on a car: the protocol was checked on its own code.</summary>
     public bool StockCar => Proto == null && Id is "7951" or "403" or "400" || Workshop.Fits(this);
-    public int[] CarBauds => Proto == null ? new[] { 2400, 14400, 31250 } : Id == "413_0800" ? new[] { 2400, 10400, 18750, 31250 } : ZeroCal.Bauds(this);
-    /// <summary>What the window offers for a real ECU: 0 the factory diagnostics, 187500 the fast mode of the factory program, the rest Zero Cal.</summary>
+    public int[] CarBauds => Proto == null ? new[] { 2400, 14400, 31250 } : Id == "413_0800" ? new[] { 2400, 10400, 18750, 31250 } : Ms41 ? Array.Empty<int>() : ZeroCal.Bauds(this); // MS41: its live maps are for the bench, there is no link to a car yet
+    /// <summary>What the window offers for a real ECU: 0 the factory diagnostics, 187500 the fast mode of the factory program, the rest Full Online.</summary>
     public int[] CarWays => (StockCar ? new[] { 0 } : Array.Empty<int>()).Concat(FastLink.Fits(this) ? new[] { FastLink.LineBaud } : Array.Empty<int>()).Concat(CarBauds).ToArray();
     /// <summary>Directory of tables in the image: the word at DirAt + number is the address of the table.</summary>
     public int DirAt { get; private init; }
@@ -55,7 +55,7 @@ public sealed class Block
     private (string Name, int At, int Len)[] _axes = Array.Empty<(string, int, int)>(); // step-coded axes
     /// <summary>The virtual ECU with an engine exists for these programs.</summary>
     public bool Bench => Full || Proto != null;
-    /// <summary>And for these also AutoTune, the workshop functions and Zero Cal on the bench.</summary>
+    /// <summary>And for these also AutoTune, the workshop functions and Full Online on the bench.</summary>
     public bool Full => Id is "7951" or "400" or "403";
     /// <summary>AutoTune works for these: every program with a bench. What can be tuned there is told by TuneSet.</summary>
     public bool Tunes => Bench && !Ms41;

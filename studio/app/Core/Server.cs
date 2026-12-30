@@ -81,7 +81,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/api/state", () => Ok(_session.State()));
         _app.MapGet("/api/log", () => Ok(_session.Log()));
         _app.MapGet("/api/log.csv", () => Results.File(Encoding.UTF8.GetBytes(_session.Csv()), "text/csv", $"motronic_{DateTime.Now:yyyyMMdd_HHmm}.csv"));
-        _app.MapGet("/api/save", (int? zc) => { var (d, n) = _session.Export(zc ?? 0); return Results.File(d, "application/octet-stream", n + (zc > 0 ? $"_ZERO_CAL_{zc}.bin" : "_edit.bin")); });
+        _app.MapGet("/api/save", (int? zc) => { var (d, n) = _session.Export(zc ?? 0); return Results.File(d, "application/octet-stream", n + (zc > 0 ? $"_FULL_ONLINE_{zc}.bin" : "_edit.bin")); });
         _app.MapGet("/api/save/part", () => { var (d, n) = _session.ExportPart(); return Results.File(d, "application/octet-stream", n + "_24K.bin"); });
         _app.MapGet("/api/zerocal", (int baud) => { _session.Export(baud, false); return Ok(new { ok = true }); }); // the reason of a refusal, before the download starts
         _app.MapPost("/api/ecu/start", (double coolant, int? baud) => { _session.StartVirtual(coolant, baud ?? 0); return Ok(_session.State()); });

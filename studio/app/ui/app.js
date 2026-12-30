@@ -264,12 +264,12 @@ addEventListener('keydown',e=>{if(e.ctrlKey&&!e.altKey&&e.target!==$('setValue')
 
 // ---- live point: interpolate each axis variable read from the running firmware
 let trail=[]
-// Everything below comes from the tracker blocks: over the K-line with Zero Cal, straight from the emulator with stock code.
+// Everything below comes from the tracker blocks: over the K-line with Full Online, straight from the emulator with stock code.
 let ram=()=>null,live=null
 /** Where on the air meter curve the ECU is, by the air flow it got out of it. */
 const onCurve=(m,v)=>{let i=0;while(i<255&&rd(cal,m,i)<v)i++;const b=rd(cal,m,i),a=i?rd(cal,m,i-1):b;return i&&v<b?i-1+(v-a)/(b-a):i}
 const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
-  // The ECU takes the cell "sensor code / 4", nothing in between. The bench and the workshop protocol give the code itself; Zero Cal does not:
+  // The ECU takes the cell "sensor code / 4", nothing in between. The bench and the workshop protocol give the code itself; Full Online does not:
   // the ECU does not keep it, only the air flow it got, and the cell is found by that. In the fast mode the code comes and goes with the turns, the air is always there.
   if(/^MAF5?$/.test(n)&&state.frame?.adc?.[0]>=0)return Math.min(255,state.frame.adc[0]>>2)
   if(block.proto.kind==='frame'){
@@ -395,7 +395,7 @@ function apply(s){
   $('blockTag').textContent=blockShort(s.file.block)+(car?', машина':s.source==='replay'?', запись':on?', стенд':'');$('fileOn').textContent=`Сейчас открыт «${s.file.name}», ${/^ms4/.test(s.file.block.family)?"":"Motronic "}${s.file.block.title}, ${s.file.block.engine}.`+(files?' Стенда для этого блока ещё нет.':'')
   carTick(s)
   const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.source==='replay'?'Повтор записи':s.error?'Остановился':!on?({file:'Правим файл',bench:'Стенд, мотор выключен',car:'Машина не подключена'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut||performance.now()-cutAt<400&&f.tps>4?(f.cut&&(cutAt=performance.now()),f.tps>4?'Отсечка':'Сброс газа'):'Работает'
-  $('linkInfo').textContent=s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms41:'M52 с VANOS',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
+  $('linkInfo').textContent=s.link?.live?`${s.link.baud} бод, ${s.link.rate.toFixed(0)} раз/с, правок ${s.link.writes}`:s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms41:'M52 с VANOS',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
   $('ecuNote').textContent=!on||!f||car?'':[(/^(413|ms41)$/.test(s.file.block.family)||s.file.block.id==='ms40_1')&&f.rpm>300?`VANOS ${vanos()?'включён':'выключен'}.`:'',f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
   $('crank').hidden=!on||!f||f.rpm>400||f.cranking||s.source==='replay'
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car&&s.source!=='replay';saveTick(s.file)
@@ -437,8 +437,9 @@ function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext
 let cutAt=-1e9 // on the limiter the fuel goes on and off many times a second: the word stays
 async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'||state.source==='replay'?null:state.frame,volume());if(map&&seen('editor'))inPane(0,trace);if(map&&seen('surface')&&state.frame&&frames++%2===0)surface();deskTick();if(seen('log'))await logTick();replay.tick();if(seen('auto')&&!gateOf('auto'))await auto();if(seen('engine')&&!gateOf('engine'))engineView.update();studyTick();await pullTick();trimTick();analyzeTick();await whyTick()}catch(e){if(!(e instanceof TypeError&&/fetch/i.test(e.message)))console.error(e);sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
 $('fwMode').value=store.get('fwMode','31250');$('fwMode').onchange=()=>store.set('fwMode-'+(state.file?.block.id||''),$('fwMode').value)
-/** The speeds of the Zero Cal this block has on the bench, and the factory program. Each block keeps its own choice; Bosch starts on Zero Cal 31250, MS40 on the factory program, which also has the hidden mode. */
-let fwFor='';function fwModes(l){const k=l.join();if(k===fwFor)return;fwFor=k;$('fwMode').replaceChildren(...l.map(b=>el('option',{value:b,textContent:`Zero Cal, ${b} бод`})),el('option',{value:'0',textContent:'заводская'}));const id=state.file?.block.id||'',w=store.get('fwMode-'+id,state.file?.block.family==='ms40'?'0':store.get('fwMode','31250'));$('fwMode').value=[...l.map(String),'0'].includes(w)?w:'0'}
+/** The speeds of the Full Online this block has on the bench, and the factory program. Each block keeps its own choice; Bosch starts on Full Online 31250, MS40 on the factory program, which also has the hidden mode. */
+const mapsInRam=()=>state.file?.block.family==='ms41'
+let fwFor='';function fwModes(l){const k=l.join()+state.file?.block.family;if(k===fwFor)return;fwFor=k;$('fwMode').replaceChildren(...l.map(b=>el('option',{value:b,textContent:mapsInRam()?'Full Online, карты в памяти':`Full Online, ${b} бод`})),el('option',{value:'0',textContent:'заводская'}));const id=state.file?.block.id||'',w=store.get('fwMode-'+id,/^ms4/.test(state.file?.block.family)?'0':store.get('fwMode','31250'));$('fwMode').value=[...l.map(String),'0'].includes(w)?w:'0'}
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value+'&baud='+$('fwMode').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
 $('crank').onclick=act(()=>{hear();return api('control',{what:'start',value:1})})
@@ -613,7 +614,7 @@ function gateOf(page){
   if(b.family==='404'&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор V8. Работают карты, стенд, журнал, приборы и чтение из машины.`]
   if(b.bench&&page!=='engine'&&!(page==='auto'?b.tune:b.diag))return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, ${b.family==='404'?'':'рисунок двигателя, '}журнал и чтение из машины.`]
   if(!b.bench)return['Для этого блока пока нет стенда',what+` Для ${b.title} этот раздел ещё не сделан. Работают карты, файл, журнал и чтение из машины.`]
-  if(page==='diag'&&source==='car')return state.car?.stock||state.car?.fast?null:state.car?['Подключение идёт через Zero Cal','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Раздел «Подключение» проведёт по шагам. Или переключитесь на стенд.','К подключению',()=>go('home')]
+  if(page==='diag'&&source==='car')return state.car?.stock||state.car?.fast?null:state.car?['Подключение идёт через Full Online','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Раздел «Подключение» проведёт по шагам. Или переключитесь на стенд.','К подключению',()=>go('home')]
   if(page==='auto'&&(tuneFrom||state.source!=='virtual'&&tuneState.log))return null
   if(page==='auto'&&state.source!=='virtual')return['Нужен работающий двигатель или готовая запись',what+' Запустите свою прошивку на стенде: в машину ничего не идёт. Или возьмите запись поездки, сделанную в «Журнале».','Запустить на стенде',async()=>{if(state.source==='car')throw Error('Сначала отключитесь от машины.');await choose('bench');$('start').click()},'Взять запись',()=>{tuneFrom='?';return tuneLists()}]
   if(state.source==='replay'&&page==='engine')return null
@@ -635,7 +636,7 @@ $('open').onclick=$('homeOpen').onclick=()=>$('openFile').click();$('homeSave').
 $('quick').onclick=()=>source==='bench'?$('start').click():go('home')
 $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await load(f)})
 async function load(f){if(f.size>262144)throw Error('Файл больше 256 КБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(seen('ref'))reference();if(seen('file'))fileShown();if(!['editor','ref','file','home'].some(seen))go('tune');{const n=meterFalls(orig);toast(n>2?`Открыто: ${f.name}. Кривая ДМРВ в нём проваливается в ${n} местах. Похоже, файл испорчен: не записывайте его в блок, пока не исправите кривую.`:`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}}
-const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Zero Cal на ${zc} бод`:''} сохранён в «Загрузки».`)}
+const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Full Online на ${zc} бод`:''} сохранён в «Загрузки».`)}
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))
 theme(store.get('theme','dark'),store.get('paint','look'),store.get('dense',''))

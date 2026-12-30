@@ -1,4 +1,4 @@
-// The correction by the oxygen sensor comes over Zero Cal from the frame programs: 413, the M3 and the V8, the ones with EWS too. Without it a recording from the car is no good for the tuning.
+// The correction by the oxygen sensor comes over Full Online from the frame programs: 413, the M3 and the V8, the ones with EWS too. Without it a recording from the car is no good for the tuning.
 // No window: the server, the owner's virtual ECU behind a pseudo-terminal (tests/frame_bridge.py), its loop held lean so that the correction runs into its limit. Linux only.
 // Usage: node car_corr.cjs <folder with vm413 and vm404> [block:baud,...]
 const {spawn}=require('child_process'),path=require('path'),fs=require('fs'),os=require('os'),assert=require('assert/strict'),wait=t=>new Promise(r=>setTimeout(r,t))

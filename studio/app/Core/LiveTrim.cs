@@ -21,7 +21,7 @@ public sealed class LiveTrim : ILive
         "404ews" or "484" => new(0xDC09, 0x13C4, 30, 8),
         _ => null
     };
-    /// <summary>The only file of the late 413 there is carries a Zero Cal at 2400 baud and slowed this line down with it (409C). At that speed there is no gap between the frames to speak into.</summary>
+    /// <summary>The only file of the late 413 there is carries a Full Online at 2400 baud and slowed this line down with it (409C). At that speed there is no gap between the frames to speak into.</summary>
     public static bool Fits(Firmware f) => LiveTrim40.Fits(f.Block) || Of(f.Block) != null && (f.Block.Id != "413_0800" || f.At(0x409C) == 0);
     public static ILive Start(VirtualEcu ecu, Firmware f) => LiveTrim40.Fits(f.Block) ? new LiveTrim40(ecu, f) : new LiveTrim(ecu, f.Block);
     /// <summary>What is nothing: for Bosch fixed by the program, for MS40 the 17 bytes of the file that the ECU copies when it starts.</summary>

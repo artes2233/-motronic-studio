@@ -1,7 +1,7 @@
 namespace MotronicApp;
 
 /// <summary>
-/// Zero Cal R3 to R7 client for 405, 403 and 400: one wire, one question at a time. It does not know what carries the bytes: the bench passes them to
+/// Full Online R3 to R7 client for 405, 403 and 400: one wire, one question at a time. It does not know what carries the bytes: the bench passes them to
 /// the emulated K-line, a COM port can do the same later. Times are seconds of the ECU's own life.
 /// Reads take any RAM address. Writes go only to the calibration copy, 0x5000 up to the map directory, and are always read back.
 /// </summary>
@@ -38,7 +38,7 @@ public sealed class ZeroCalLink : ILiveLink
     public bool Online { get; private set; }
     public int Lost { get; private set; }
     public int Updates { get; private set; } // fresh working points
-    public bool Refused { get; private set; } // something answered, but it is not the Zero Cal of this block
+    public bool Refused { get; private set; } // something answered, but it is not the Full Online of this block
 
     public ZeroCalLink(Block block, int baud, Action<byte[]> send)
     {
@@ -222,13 +222,13 @@ public sealed class ZeroCalLink : ILiveLink
                 Online = true; return;
             }
         }
-        throw new IOException("Zero Cal не ответила: онлайн не включился.");
+        throw new IOException("Full Online не ответила: онлайн не включился.");
     }
 
     /// <summary>Compare, write in blocks, read back. On failure the bytes already written are put back.</summary>
     public void Write(int addr, byte[] expected, byte[] next, Func<(double, byte[])> wait)
     {
-        if (addr < Window || addr + next.Length > _end) throw new IOException("Адрес вне окна карт Zero Cal.");
+        if (addr < Window || addr + next.Length > _end) throw new IOException("Адрес вне окна карт Full Online.");
         Finish(wait);
         var changed = Enumerable.Range(0, (next.Length + _block - 1) / _block).Select(i => (At: i * _block, Len: Math.Min(_block, next.Length - i * _block)))
             .Where(c => !expected.AsSpan(c.At, c.Len).SequenceEqual(next.AsSpan(c.At, c.Len))).ToArray();

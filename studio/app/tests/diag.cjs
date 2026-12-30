@@ -11,9 +11,9 @@ const ok=t=>console.log('PASS',t),shots=process.env.SHOTS
  const run=async n=>{const btn=row(n);await btn.click();if(n===8||n===32)await btn.click();await wait(80);await idle();return done[n]=await answer(n)}
  try{
   await p.goto(url);await p.waitForSelector('#grid td');await p.click('[data-page=diag]');await shot('dg_off')
-  // Zero Cal owns the line: the page says so and offers the way out
-  await p.click('[data-src=bench]');await p.selectOption('#fwMode','14400');await p.click('#start');await p.waitForFunction(()=>state.link&&state.frame?.rpm>500,null,{timeout:30000});assert((await p.locator('#dgWhy').textContent()).includes('Zero Cal'));await shot('dg_zc')
-  await p.click('#dgIgn');await p.waitForFunction(()=>state.source==='virtual'&&!state.link&&state.frame&&state.frame.rpm<1);ok('Zero Cal hands the line over: ignition off and on, stock program')
+  // Full Online owns the line: the page says so and offers the way out
+  await p.click('[data-src=bench]');await p.selectOption('#fwMode','14400');await p.click('#start');await p.waitForFunction(()=>state.link&&state.frame?.rpm>500,null,{timeout:30000});assert((await p.locator('#dgWhy').textContent()).includes('Full Online'));await shot('dg_zc')
+  await p.click('#dgIgn');await p.waitForFunction(()=>state.source==='virtual'&&!state.link&&state.frame&&state.frame.rpm<1);ok('Full Online hands the line over: ignition off and on, stock program')
   await p.click('[data-panel=ident]');await p.locator('#diagPanel button.primary').click();await idle();const id=await p.locator('#identTable').innerText();assert(id.includes('0261200405')&&id.includes('1267357951')&&id.includes('1740352'),id);await shot('dg_ident');ok('ident '+id.replace(/\s+/g,' '))
   // engine off: everything a workshop does with the ignition on
   await panel('all');for(const n of[1,2,3,4,5,6,7,18,19,20,21,22,23,24,25,26,27,28,29,34]){const a=await run(n);assert(a&&!a.includes('Нет ответа')&&!a.includes('отказал'),n+': '+a+' '+await p.locator('#toast').textContent())}

@@ -1,5 +1,5 @@
-// 403 and 400 on the bench with Zero Cal R7: their own program runs, every table can be written over the K-line, the workshop page answers,
-// AutoTune finds the injectors, a file saved with Zero Cal opens again and gives the factory file back.
+// 403 and 400 on the bench with Full Online R7: their own program runs, every table can be written over the K-line, the workshop page answers,
+// AutoTune finds the injectors, a file saved with Full Online opens again and gives the factory file back.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),{spawn}=require('child_process'),path=require('path'),fs=require('fs'),assert=require('assert/strict'),shots=process.env.SHOTS,ok=t=>console.log('PASS',t)
 const root=path.join(__dirname,'../../..'),kits=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/zerocal.json'))),blocks=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/blocks.json')))
 const image=id=>fs.readFileSync(path.join(root,id==='7951'?'firmware/7951/7951.bin':`firmware/blocks/${id}.bin`)),bin=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer})
@@ -36,14 +36,14 @@ const stream=process.argv[2]==='stream'
    await p.evaluate(()=>api('tune/start',{idle:14.7,part:14.7,wot:12.8,auto:false,step:5,limit:25,sensor:'wide',goal:'injectors'}));await p.evaluate(()=>api('control',{what:'drive',value:1}));let c;for(let i=0;i<200;i++){await p.waitForTimeout(500);c=await p.evaluate(()=>api('tune'));if(c.cause&&!(await p.evaluate(()=>state.bench.drive)))break}
    await p.evaluate(()=>api('ecu/stop',{}));await p.waitForFunction(()=>state.source==='none');return c}
   const c0=await find(1),c=await find(1.2);const share=c.overall.factor/c0.overall.factor*1.2;assert(Math.abs(share-1)<.08,JSON.stringify([c0.overall,c.overall]));ok(`400 AutoTune: stock injectors ×${c0.overall.factor.toFixed(3)}, +20% ×${c.overall.factor.toFixed(3)}`);await p.evaluate(()=>api('bench',{what:'injectors',value:1}))
-  // a chip image with Zero Cal
+  // a chip image with Full Online
   for(const id of['400','403','7951','413','413m3','404','404ews','484','ms40_0','ms40_1']){
-   const k=blocks.find(x=>x.id===id),src=image(id);await p.setInputFiles('#openFile',bin(id+'.bin',src));await p.waitForFunction(id=>document.body.dataset.block===id,id);await p.click('[data-page=file]');await p.waitForFunction(()=>zcBaud.options.length>0&&passport.innerText.includes('Zero Cal'))
-   await p.waitForFunction(n=>zcBaud.options.length===n,new Set(kits.filter(x=>x.block===id).map(x=>x.baud)).size);const z=await get(()=>p.click('#zcGo')),kit=kits.find(x=>x.block===id&&x.patch.every(([a,,n])=>z.data.subarray(a,a+n.length/2).toString('hex')===n));assert(kit,id);assert(z.name.includes('ZERO_CAL_'+kit.baud),z.name)
+   const k=blocks.find(x=>x.id===id),src=image(id);await p.setInputFiles('#openFile',bin(id+'.bin',src));await p.waitForFunction(id=>document.body.dataset.block===id,id);await p.click('[data-page=file]');await p.waitForFunction(()=>zcBaud.options.length>0&&passport.innerText.includes('Full Online'))
+   await p.waitForFunction(n=>zcBaud.options.length===n,new Set(kits.filter(x=>x.block===id).map(x=>x.baud)).size);const z=await get(()=>p.click('#zcGo')),kit=kits.find(x=>x.block===id&&x.patch.every(([a,,n])=>z.data.subarray(a,a+n.length/2).toString('hex')===n));assert(kit,id);assert(z.name.includes('FULL_ONLINE_'+kit.baud),z.name)
    const out=[...z.data.keys()].filter(i=>z.data[i]!==src[i]&&!kit.patch.some(([a,o])=>i>=a&&i<a+o.length/2)&&!k.sums.some(s=>i===s.at||i===s.at+1));assert.deepEqual(out,[],id)
    await p.setInputFiles('#openFile',bin('zc_'+id+'.bin',z.data));await p.waitForFunction(t=>fileName.textContent.startsWith('zc_')&&passport.innerText.includes(t),kit.mark);if(shots&&id==='7951')await p.screenshot({path:shots+'/zc_file.png'})
   }
-  ok('Zero Cal built into ten programs: only its own places change, the result opens again');assert.deepEqual(errors,[])
+  ok('Full Online built into ten programs: only its own places change, the result opens again');assert.deepEqual(errors,[])
  }finally{await b.close();srv.kill()}
  process.exit(0)
 })().catch(e=>{console.error('FAIL',e);process.exit(1)})

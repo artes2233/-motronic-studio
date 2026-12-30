@@ -344,7 +344,7 @@ public sealed class FastLink : ILiveLink
     public void Tick(double now, byte[] received) => throw new NotSupportedException();
     public byte[] ReadCal(Func<(double, byte[])> wait, Action<double> progress) => throw new NotSupportedException();
     private string Row(int from, int n) => string.Concat(Enumerable.Range(from, n).Select(a => Cell(a) is >= 0 and var b ? b.ToString("X2") : "--"));
-    /// <summary>In the layout of the tracker, as from Zero Cal: ZeroCalLink.Blocks, or registers AE..ED, exact speed and air flow.</summary>
+    /// <summary>In the layout of the tracker, as from Full Online: ZeroCalLink.Blocks, or registers AE..ED, exact speed and air flow.</summary>
     public string Snapshot(double now) => _m31 ? string.Concat(ZeroCalLink.Blocks.Select(b => Row(b.Addr, b.Len))) : Row(0xAE, 64) + Row(0x14CC, 2) + Row(0x8A, 2);
     /// <summary>The program knows no cell for the fuel cut here, but closed throttle well above idle means it, or that it comes in a moment.</summary>
     public Frame Read(Block block)

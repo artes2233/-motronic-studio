@@ -18,7 +18,7 @@ const err=t=>Math.max(...t.maf.error.filter((e,i)=>t.maf.data[i]>=1).map(Math.ab
   ()=>bench('injectors +25%, wideband',{injectors:1.25,lambda:1},{goal:'injectors'},2,s=>{assert.equal(s[0].cause,'injectors');assert(Math.abs(s[0].fuel.next-.8)<.03);assert.equal(s[1].cause,'none');assert(err(s[1])<2.7,err(s[1]))}),
   ()=>bench('MAF with another curve, wideband',{'maf-shape':.15,lambda:1},{goal:'maf'},2,s=>{assert.equal(s[0].cause,'maf');assert(err(s[0])>8);assert(err(s[1])<3,err(s[1]))}),
   ()=>bench('injectors -15%, stock sensor',{injectors:.85},{goal:'injectors',sensor:'narrow'},2,s=>{assert.equal(s[0].cause,'injectors');assert(Math.abs(s[0].fuel.next-1.18)<.04,s[0].fuel.next);assert.equal(s[1].cause,'none')}),
-  ()=>bench('injectors +20%, stock sensor over Zero Cal R3 at 14400',{injectors:1.2},{goal:'injectors',sensor:'narrow'},2,s=>{assert.equal(s[0].cause,'injectors');assert(Math.abs(s[1].overall.factor-1)<.04,s[1].overall.factor)},'14400')]
+  ()=>bench('injectors +20%, stock sensor over Full Online R3 at 14400',{injectors:1.2},{goal:'injectors',sensor:'narrow'},2,s=>{assert.equal(s[0].cause,'injectors');assert(Math.abs(s[1].overall.factor-1)<.04,s[1].overall.factor)},'14400')]
  for(let i=0;i<jobs.length;i+=2)await Promise.all(jobs.slice(i,i+2).map(j=>j()))
  // full-throttle pulls: the table is spoiled by 8 %, three pulls must find it although the gas reaches the sensor late; locked cells stay, a half is a half
  {const srv=require('./server.cjs')({MOTRONIC_FAST:'1'});try{

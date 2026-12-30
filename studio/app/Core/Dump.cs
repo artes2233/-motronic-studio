@@ -63,7 +63,7 @@ public sealed class Dump
         if (chip.Whole)
         {
             int maps = Differ(chip.Data, _block.Ref, _block.Start, _block.End), code = Differ(chip.Data, _block.Ref, 0, _block.Start); string mark = Encoding.ASCII.GetString(chip.Data, 0x7F9D, 7);
-            o.Add($"Чип: {(maps + code == 0 ? "программа и карты заводские, байт в байт" : $"от заводского отличается: в программе {code} байт, в картах {maps}")}{(mark.StartsWith("ZCAL-R", StringComparison.Ordinal) ? ", внутри Zero Cal " + mark[5..] : "")}.");
+            o.Add($"Чип: {(maps + code == 0 ? "программа и карты заводские, байт в байт" : $"от заводского отличается: в программе {code} байт, в картах {maps}")}{(mark.StartsWith("ZCAL-R", StringComparison.Ordinal) ? ", внутри Full Online " + mark[5..] : "")}.");
         }
         else if (cal.Whole)
         {
@@ -79,7 +79,7 @@ public sealed class Dump
             // A smaller chip answers at several addresses. Working cells change between two readings, so a few may differ; empty memory tells nothing.
             var far = Of("ozu_proba"); static bool Same(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b) { int n = 0; for (int i = 0; i < a.Length; i++) if (a[i] == b[i]) n++; return n > a.Length * .85; }
             var busy = ram.Data.AsSpan(0x400, 0x200); int full = 0; foreach (byte x in busy) if (x is not (0 or 0xFF)) full++; bool told = far.Whole && full > 100, small = told && (Same(busy, ram.Data.AsSpan(0xC00, 0x200)) || Same(busy, far.Data)); // 4400 is where the 7951 keeps most of its working cells
-            o.Add(!told ? "Размер ОЗУ по этому чтению не понять." : small ? "ОЗУ блока меньше 8 КБ: по адресу 5400 отвечают те же ячейки, что и по 4400. Zero Cal в такой блок ставить нельзя." : "ОЗУ блока: по адресу 5400 свои ячейки, места для Zero Cal хватает.");
+            o.Add(!told ? "Размер ОЗУ по этому чтению не понять." : small ? "ОЗУ блока меньше 8 КБ: по адресу 5400 отвечают те же ячейки, что и по 4400. Full Online в такой блок ставить нельзя." : "ОЗУ блока: по адресу 5400 свои ячейки, места для Full Online хватает.");
             byte[] b = ram.Data; int W(int a) => b[a] | b[a + 1] << 8; int I(int a) => (short)W(a);
             // What lives while the battery is connected, 4000-430F, read out of the program and seen moving on the bench: docs/verification/RAM_7951_RU.md. Three marks say that it is whole.
             if (W(0) != 0xCCCC || W(0x19C) != 0xCCCC || W(0x300) != 0xCCCC) o.Add("Долгая память ЭБУ обнулена или не прочиталась: выученного в ней нет.");

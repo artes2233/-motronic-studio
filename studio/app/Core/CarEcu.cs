@@ -5,7 +5,7 @@ using System.Text;
 namespace MotronicApp;
 
 /// <summary>
-/// A real ECU on a K-Line adapter, with Zero Cal or with its factory program (baud 0, or 187500 for its fast mode). READ ONLY: the wire refuses everything except the
+/// A real ECU on a K-Line adapter, with Full Online or with its factory program (baud 0, or 187500 for its fast mode). READ ONLY: the wire refuses everything except the
 /// online request A5 and the questions of the four protocols (R; ID, READ and telemetry; RAM, ROM, ADC of the factory diagnostics; the list of cells of the fast mode), so no
 /// edit can reach the ECU from here. Owns the port and its own thread.
 /// </summary>
@@ -37,7 +37,7 @@ public sealed class CarEcu : IDisposable
     private Frame? _last;
     public string Port { get; }
     public bool Factory => _stock != null;
-    /// <summary>Frames in a row from Zero Cal: up to a hundred a second as well.</summary>
+    /// <summary>Frames in a row from Full Online: up to a hundred a second as well.</summary>
     public bool Streams => _zero != null;
     /// <summary>A hundred frames a second.</summary>
     public bool Fast => _fast != null;
@@ -75,7 +75,7 @@ public sealed class CarEcu : IDisposable
         if (!(trim || f.Length == 1 && f[0] == 0 || f.Length == 7 && f[0] == 6 && f[1] == 0 && f[2] == 1 && f[6] == 3 && (f[3] & 15) is > 0 and var n && (f[3] >> 4) + n <= 8)) throw new InvalidOperationException("Запись в ЭБУ машины выключена.");
         _sent += f.Length;
     }
-    /// <summary>The only way out to the adapter for Zero Cal.</summary>
+    /// <summary>The only way out to the adapter for Full Online.</summary>
     private void Send(byte[] f)
     {
         bool allowed = f.Length == 1 && f[0] == 0xA5 || f.Length == 5 && f[0] == (byte)'R'
@@ -103,7 +103,7 @@ public sealed class CarEcu : IDisposable
     {
         if (!on) { if (_fast != null && _armed) _fast.Want(LiveTrim.Neutral(_block)); _armed = false; Say("live", Calm, 1); return; }
         lock (_gate) if (_stage != "live") throw new InvalidOperationException("Подождите, пока связь установится.");
-        if (_fast == null && _zero == null || !_block.Full) throw new InvalidOperationException("Менять что-то на ходу в машине можно у 405, 403 и 400: поправки в режиме «заводская, 100 раз в секунду» или карты с Zero Cal.");
+        if (_fast == null && _zero == null || !_block.Full) throw new InvalidOperationException("Менять что-то на ходу в машине можно у 405, 403 и 400: поправки в режиме «заводская, 100 раз в секунду» или карты с Full Online.");
         if (_fast is { Unlocked: false }) throw new InvalidOperationException("В картах чипа закрыт замок живых поправок. Откройте его в проекте, сохраните файл и прошейте чип.");
         if (!_trusted) throw new InvalidOperationException($"Сначала прогон только на чтение: {CleanSeconds:0} секунд без обрыва. Осталось {Math.Max(1, CleanSeconds - (_clock.Elapsed.TotalSeconds - _cleanFrom)):0} с.");
         lock (_gate) _permitted = (byte[]?)_window?.Clone(); _armed = true; Say("live", Calm, 1);
@@ -128,7 +128,7 @@ public sealed class CarEcu : IDisposable
     private readonly System.Collections.Concurrent.ConcurrentQueue<(int Addr, byte[] Was, byte[] Next, TaskCompletionSource<bool> Done)> _edits = new();
     /// <summary>A write is under way and its caller holds the lock of the session: frames are dropped meanwhile instead of waiting for him.</summary>
     public volatile bool Busy;
-    /// <summary>One change of the maps in the RAM of a Zero Cal ECU: compared, written, read back by the line thread. The caller waits.</summary>
+    /// <summary>One change of the maps in the RAM of a Full Online ECU: compared, written, read back by the line thread. The caller waits.</summary>
     public void Write(int addr, byte[] was, byte[] next)
     {
         if (_zero == null || !_armed) throw new IOException("Правка карт в машине не разрешена.");
@@ -325,7 +325,7 @@ public sealed class CarEcu : IDisposable
     /// <summary>One function of the factory diagnostics, between two working points. The caller waits; the answer comes in the words of the bench.</summary>
     public string Job(int id, int a, int n)
     {
-        if (_stock == null && _fast == null) throw new InvalidOperationException("Подключение идёт через Zero Cal, заводская диагностика при этом молчит. Подключитесь с прошивкой «заводская».");
+        if (_stock == null && _fast == null) throw new InvalidOperationException("Подключение идёт через Full Online, заводская диагностика при этом молчит. Подключитесь с прошивкой «заводская».");
         lock (_gate) if (_stage != "live") throw new InvalidOperationException("Подождите, пока связь установится.");
         var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously); _jobs.Enqueue((id, a, n, done));
         if (!done.Task.Wait(12000)) throw new InvalidOperationException("ЭБУ не ответил."); // the queue is emptied by the line thread, also when the link breaks
@@ -377,7 +377,7 @@ public sealed class CarEcu : IDisposable
             throw new IOException(_heard == heard
                 ? "На линии тишина, даже своих байтов адаптер не слышит. Проверьте порт, питание адаптера 12 В, массу и провод K-Line."
                 : _heard - heard >= (_sent - sent) / 2
-                    ? "Адаптер работает, но ЭБУ не ответил. Проверьте: зажигание включено, в ЭБУ стоит Zero Cal, скорость та же, что в имени файла прошивки."
+                    ? "Адаптер работает, но ЭБУ не ответил. Проверьте: зажигание включено, в ЭБУ стоит Full Online, скорость та же, что в имени файла прошивки."
                     : "На линии помехи: слышны обрывки. Проверьте массу, контакт K-Line и попробуйте другой адаптер.");
         }
     }

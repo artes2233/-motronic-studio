@@ -1,6 +1,6 @@
-// The owner's Zero Cal of MS40.0 and MS40.1 on the bench, without a window (Core/FrameBench.cs). At each of its speeds: the engine runs, an edit of a map
-// that the Zero Cal keeps in RAM goes over the emulated K-line, is read back and acts at once, undo takes it back, a table the Zero Cal reads from the chip is refused
-// with the reason. Then the addition for another air meter together with the Zero Cal, and a file with the addition at its old place.
+// The owner's Full Online of MS40.0 and MS40.1 on the bench, without a window (Core/FrameBench.cs). At each of its speeds: the engine runs, an edit of a map
+// that the Full Online keeps in RAM goes over the emulated K-line, is read back and acts at once, undo takes it back, a table the Full Online reads from the chip is refused
+// with the reason. Then the addition for another air meter together with the Full Online, and a file with the addition at its old place.
 // Bench only: FrameBench is made by the virtual ECU alone. Usage: node zc40.cjs [block,...] [baud,...]
 const fs=require('fs'),path=require('path'),assert=require('assert/strict'),wait=t=>new Promise(r=>setTimeout(r,t)),root=path.join(__dirname,'../../..')
 const SITE={ms40_0:{call:0x592F,now:0xC600,old:0xBC00},ms40_1:{call:0x5BC8,now:0xC580,old:0xC800}},ROOM=0x80+34
@@ -27,18 +27,18 @@ async function one(id,bauds){
       await assert.rejects(api('trim',(await api('state')).trimZero),/заводской программе/);assert((await save()).equals(file),'the file is as it was')
       await knob('load',0);await knob('pedal',0);await stop();said.push(`${baud}: «${m.title}» ×1.1 in ${ms} ms, mixture ×${r.toFixed(3)}`)
     }
-    // the addition for another air meter and the Zero Cal in one image: a sensor 20 % low with the table at 1.25 against the stock sensor, both on the Zero Cal
+    // the addition for another air meter and the Full Online in one image: a sensor 20 % low with the table at 1.25 against the stock sensor, both on the Full Online
     const baud=bauds[bauds.length-1],S=SITE[id],load=async maf=>{await api('bench',{what:'maf-scale',value:maf});const s=await start(baud);assert(s.link?.mark);await loaded();const v=await look();await knob('load',0);await knob('pedal',0);await stop();return v}
     const a=await load(1);let k=await api('air40',{k:Array(17).fill(1.25)});assert(k.air40.on);const img=await save();assert(img.subarray(S.now,S.now+ROOM).some(x=>x!==0xff)&&img.subarray(S.old,S.old+ROOM).every(x=>x===0xff),'the addition at its new place')
     const p=await load(.8),off=Math.abs(p.seen/a.seen-1)*100;assert(off<2.5,`load ${a.seen} ${p.seen}`)
-    // a file of before Dec 29: the addition at the place the Zero Cal takes. It is read, the Zero Cal is made with it moved, the next change moves it in the file.
+    // a file of before Dec 29: the addition at the place the Full Online takes. It is read, the Full Online is made with it moved, the next change moves it in the file.
     const was=Buffer.from(img);was.copy(was,S.old,S.now,S.now+ROOM);was.fill(0xff,S.now,S.now+ROOM);const rel=S.old-(S.call+3);was[S.call+1]=rel&255;was[S.call+2]=rel>>8&255
     // the table address inside the code moves with it
     for(let i=S.old;i<S.old+0x80-1;i++){const w=was[i]|was[i+1]<<8;if(w===S.now+0x80||w===S.now+0x82){const v=w-S.now+S.old;was[i]=v&255;was[i+1]=v>>8}}
     await api('open?name=old.bin',was,true);k=await api('cal');assert(k.air40.on&&k.air40.k.every(x=>x===1.25),'the old place is read: '+JSON.stringify(k.air40))
-    const q=await load(.8);assert(Math.abs(q.seen/a.seen-1)*100<2.5,`old place, load ${a.seen} ${q.seen}`);assert((await save()).equals(was),'starting the Zero Cal leaves the file as it is')
+    const q=await load(.8);assert(Math.abs(q.seen/a.seen-1)*100<2.5,`old place, load ${a.seen} ${q.seen}`);assert((await save()).equals(was),'starting the Full Online leaves the file as it is')
     k=await api('air40',{k:Array(17).fill(1.2)});const moved=await save();assert(k.air40.on&&moved.subarray(S.old,S.old+ROOM).every(x=>x===0xff)&&moved.subarray(S.now,S.now+ROOM).some(x=>x!==0xff),'the next change moves it')
     await api('bench',{what:'maf-scale',value:1})
-    console.log(`PASS ${id}: ${said.join('; ')}; a table in the chip is refused; with the addition at 1.25 and a sensor 20 % low the load is ${off.toFixed(1)} % off the stock sensor, on the Zero Cal; a file with the addition at the old place runs and is moved`)
+    console.log(`PASS ${id}: ${said.join('; ')}; a table in the chip is refused; with the addition at 1.25 and a sensor 20 % low the load is ${off.toFixed(1)} % off the stock sensor, on the Full Online; a file with the addition at the old place runs and is moved`)
   }finally{srv.kill()}}
 ;(async()=>{const ids=(process.argv[2]||'ms40_0,ms40_1').split(','),bauds=(process.argv[3]||'10400,31250,37500').split(',').map(Number);let bad=0;await Promise.all(ids.map(id=>one(id,bauds).catch(e=>{bad++;console.error('FAIL',id,e.message.slice(0,900),e.stack.split('\n').find(l=>/zc40/.test(l)))})));process.exit(bad?1:0)})()

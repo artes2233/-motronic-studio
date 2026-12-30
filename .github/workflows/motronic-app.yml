@@ -62,6 +62,7 @@ jobs:
           node studio/app/tests/open40.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/air40.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/zc40.cjs; if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/live41.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/trim_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/trim_frame.cjs ms40_0,ms40_1; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/why_frame.cjs; if ($LASTEXITCODE) { exit 1 }
