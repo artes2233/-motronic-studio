@@ -9,7 +9,7 @@ async function one(id,bauds){
   const api=async(p,b,bin)=>{const r=await fetch(url+'/api/'+p,{method:b===undefined?'GET':'POST',headers:{'X-Key':key,'Content-Type':bin?'application/octet-stream':'application/json'},body:b===undefined?undefined:bin?b:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error);return j}
   const time=async()=>(await api('state')).frame?.t??0,secs=async n=>{const t=await time();while(await time()<t+n)await wait(20)},knob=(what,value)=>api('control',{what,value})
   const save=async()=>Buffer.from(await(await fetch(url+'/api/save',{headers:{'X-Key':key}})).arrayBuffer())
-  const look=async()=>{await secs(2);let n=0,o={word:0,afr:0,rpm:0,seen:0},t=await time(),last=-1;for(;;){const f=(await api('state')).frame;if(f.t!==last){last=f.t;o.word+=f.fuelWord;o.afr+=f.afr;o.rpm+=f.rpm;o.seen+=f.loadMs/(f.airGs/f.rpm);n++;assert.equal(f.resets,0)}if(f.t>t+3)break;await wait(5)}for(const k in o)o[k]/=n;return o}
+  const look=async()=>{await secs(2);let n=0,o={word:0,afr:0,rpm:0,seen:0,per:0},t=await time(),last=-1;for(;;){const f=(await api('state')).frame;if(f.t!==last){last=f.t;o.word+=f.fuelWord;o.afr+=f.afr;o.rpm+=f.rpm;o.seen+=f.loadMs/(f.airGs/f.rpm);o.per+=f.fuelWord/(f.airGs/f.rpm);n++;assert.equal(f.resets,0)}if(f.t>t+3)break;await wait(5)}for(const k in o)o[k]/=n;return o}
   const start=async baud=>{await api(`ecu/start?coolant=85&baud=${baud}`,{});for(const end=Date.now()+60000;;){await wait(60);const s=await api('state');if(s.error)throw Error(s.error);if(s.frame?.rpm>600&&!s.frame.start)return s;assert(Date.now()<end,'the engine does not start')}}
   const stop=async()=>{await api('ecu/stop',{});while((await api('state')).source!=='none')await wait(50)}
   const loaded=async()=>{await secs(8);await knob('pedal',14);await secs(1);await knob('load',45);await secs(10)}
@@ -22,7 +22,7 @@ async function one(id,bauds){
     for(const baud of bauds){
       const s=await start(baud);assert.match(s.link.mark,id==='ms40_0'?/ZCAL400/:/ZCAL401/);await loaded();const a=await look()
       const t0=Date.now();await api('patch',[{addr:m.addr,expected:old.toString('hex'),next:more.toString('hex')}]);const ms=Date.now()-t0,b=await look();await api('undo',{});const c=await look()
-      const r=(a.afr+c.afr)/2/b.afr,w=b.word/((a.word+c.word)/2);assert((r>1.03||w>1.03)&&r<1.13,`${baud}: AFR ${a.afr} -> ${b.afr} -> ${c.afr}, injection ×${w}`);assert(Math.abs(c.word/a.word-1)<.04,`back ${a.word} ${c.word}`)
+      const r=(a.afr+c.afr)/2/b.afr,w=b.word/((a.word+c.word)/2);assert((r>1.03||w>1.03)&&r<1.13,`${baud}: AFR ${a.afr} -> ${b.afr} -> ${c.afr}, injection ×${w}`);assert(Math.abs(c.per/a.per-1)<.04,`back ${a.per} ${c.per}, injection ${a.word} ${c.word} at ${a.rpm} ${c.rpm} rpm`) // against the air of a stroke: the speed still creeps under the brake
       const oo=out.addr-at;await assert.rejects(api('patch',[{addr:out.addr,expected:cal.subarray(oo,oo+1).toString('hex'),next:Buffer.from([cal[oo]^1]).toString('hex')}]),/в ОЗУ её нет/)
       await assert.rejects(api('trim',(await api('state')).trimZero),/заводской программе/);assert((await save()).equals(file),'the file is as it was')
       await knob('load',0);await knob('pedal',0);await stop();said.push(`${baud}: «${m.title}» ×1.1 in ${ms} ms, mixture ×${r.toFixed(3)}`)

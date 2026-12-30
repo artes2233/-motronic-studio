@@ -5,7 +5,7 @@ using System.Text;
 namespace MotronicApp;
 
 /// <summary>The only owner of the ECU, the firmware image and the log. Every screen reads this one session.</summary>
-public sealed class Session : IDisposable
+public sealed partial class Session : IDisposable
 {
     public const int SlotMs = 40, SlotsPerFrame = 2, MaxLog = 45000; // one hour at 12.5 Hz
     private static readonly int MaxFastLog = int.TryParse(Environment.GetEnvironmentVariable("MOTRONIC_MAXLOG"), out var max) ? max : 120000; // half an hour from a car, then the next part begins; the tests take less
@@ -43,7 +43,7 @@ public sealed class Session : IDisposable
             return new
             {
                 seq = _seq, run = _run, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
-                bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, opening = _opening, volt = _volt, sensor = _sensorName, litres = _litres, own = Own is { } own ? new { from = own.From, say = own.Say } : null, ride = _ride is { } rd ? new { running = rd.Running, done = Math.Round(rd.Done, 3), name = rd.Name, error = rd.Error, from = rd.From, say = rd.Say } : null, fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
+                bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, opening = _opening, volt = _volt, sensor = _sensorName, litres = _litres, own = Own is { } own ? new { from = own.From, say = own.Say } : null, ride = _ride is { } rd ? new { running = rd.Running, done = Math.Round(rd.Done, 3), name = rd.Name, error = rd.Error, from = rd.From, say = rd.Say } : null, pull = PullState(), fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = (_trim?.Values ?? _car?.Trims)?.Select(v => (int)v).ToArray(), trimLimits = _car != null ? LiveTrim.CarLimits.Select(q => new[] { q.Low, q.High }).ToArray() : null, trimZero = (LiveTrim.Fits(_fw) ? LiveTrim.Neutral(_fw) : Array.Empty<byte>()).Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
                 file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.CarWays, benchBauds = _fw.Block.Full ? new[] { 31250, 14400, 2400 } : _fw.Block.Siemens ? ZeroCal.Bauds(_fw.Block).Reverse().ToArray() : Array.Empty<int>() } }
@@ -225,9 +225,10 @@ public sealed class Session : IDisposable
         int axis = m.GetProperty("axes")[0].GetProperty("at").GetInt32() - _fw.Block.Start, n = m.GetProperty("rows").GetInt32();
         return (Enumerable.Range(0, n).Select(i => (int)cal[axis + i]).ToArray(), n, _fw.Block.Ms41 ? .10196 : .1, _fw.Block.Ms41 ? .0426667 : .032);
     }
-    private void FitOpening(VirtualEcu e)
+    /// <param name="cal">The maps the ECU has; null: those that are open now.</param>
+    private void FitOpening(VirtualEcu e, byte[]? cal = null)
     {
-        if (OpeningMap(_fw.Block) is not { } m) return; int at = m.Addr - _fw.Block.Start; var (was, now) = (_fw.OriginalCal(), _fw.Cal());
+        if (OpeningMap(_fw.Block) is not { } m) return; int at = m.Addr - _fw.Block.Start; var (was, now) = (_fw.OriginalCal(), cal ?? _fw.Cal());
         var (volts, n, volt, ms) = OpeningCells(was, at, m.Id); bool same = _opening == 1 && was.AsSpan(at, n).SequenceEqual(now.AsSpan(at, n));
         string Pairs(byte[] c, double k) => string.Concat(Enumerable.Range(0, n).Select(i => FormattableString.Invariant($" {volts[i] * volt:F3} {c[at + i] * ms * k:F4}")));
         e.Command("SET_OPENING" + (same ? "" : Pairs(was, _opening)));

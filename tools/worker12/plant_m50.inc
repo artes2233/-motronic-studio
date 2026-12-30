@@ -54,6 +54,7 @@ struct M50B25CoupledPlant {
         double idleNm = 0.0; // what the engine loses more at idle than the straight line says: generator, steering pump, poor burning; gone by 1600 rpm. Warm engine only: the cold one is fitted by thickOil
 
         bool plantThrottle = false; // the throttle at small openings as BMW measured it, see small_throttle
+        vector<pair<double, double>> shape; // filling against that curve by speed, where the engine breathes in another way: rpm, times
         double manifold = 0.0; }; // its volume in engine displacements: the cylinders get the air later than the meter sees it, and the ECU smooths the load for that. 0 = at once, as the M50 was fitted
     /// The plain line 420 * x^1.7 was fitted at full load and gives half of the real air at small openings: the 7951 compares throttle and air meter, and after a minute of
     /// "twice too little" calls the throttle sensor broken. Its own table 33 (load by throttle and speed, F21B) is the measured engine. Where the flow no longer depends on speed
@@ -166,7 +167,7 @@ struct M50B25CoupledPlant {
     // The same engine with VANOS, fitted on this bench with the factory maps to BMW's two published points of the M50B25TU: 245 Nm at 4200 rpm and 141 kW at 5900.
     // Compression is 10.5 instead of 10, so it wants its spark later: 6 degrees, an assumption. The rest between the points is an illustration.
     vector<pair<double, double>> ownFilling; // another engine: rpm, filling
-    double filling(double rpmNow) const { return fillingOf(rpmNow) * (build.fillLow + (build.fillHigh - build.fillLow) * clamp_d((rpmNow - 4200.0) / 1700.0, 0.0, 1.0)); }
+    double filling(double rpmNow) const { return fillingOf(rpmNow) * (build.fillLow + (build.fillHigh - build.fillLow) * clamp_d((rpmNow - 4200.0) / 1700.0, 0.0, 1.0)) * (build.shape.empty() ? 1.0 : line(build.shape, rpmNow)); }
     double fillingOf(double rpmNow) const {
         for (size_t i = 1; i < ownFilling.size(); ++i)
             if (auto [a, x] = ownFilling[i - 1]; rpmNow <= ownFilling[i].first) return x + (ownFilling[i].second - x) * (rpmNow - a) / (ownFilling[i].first - a);

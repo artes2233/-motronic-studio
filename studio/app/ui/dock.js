@@ -11,7 +11,7 @@ const P={home:['Подключение','Работа',PAGE('home')],file:['Фа
   maps:['Список карт','Карты',MODS.maps],editor:['Карта','Карты',MODS.editor],second:['Карта 2','Карты',MODS.second],third:['Карта 3','Карты',MODS.third],fourth:['Карта 4','Карты',MODS.fourth],surface:['Форма карты','Карты',MODS.surface],cell:['Ячейка','Карты',MODS.cell],live:['Рабочая точка','Карты',MODS.live],ref:['Справочник','Карты',PAGE('ref')],
   dials:['Приборы','Наблюдение',MODS.dials],chart:['График сейчас','Наблюдение',MODS.chart],engine:['Двигатель','Наблюдение',PAGE('engine')],why:['Расчёт ЭБУ','Наблюдение',PAGE('why')],
   log:['Журнал','Запись',PAGE('log')],study:['Разбор записи','Запись',PAGE('study')],analyze:['Пуск, прогрев, холостой','Запись',PAGE('analyze')],
-  trim:['Живая настройка','Настройка',PAGE('trim')],auto:['Настройка по смеси','Настройка',PAGE('auto')],diag:['Диагностика','Блок',PAGE('diag')]}
+  trim:['Живая настройка','Настройка',PAGE('trim')],auto:['Настройка по смеси','Настройка',PAGE('auto')],pull:['Прокатка','Настройка',PAGE('pull')],diag:['Диагностика','Блок',PAGE('diag')]}
 for(const id in P)if(!P[id][2])delete P[id]
 const PRE={
   start:['Начало',()=>T(1,'home')],
@@ -20,17 +20,17 @@ const PRE={
   record:['Запись',()=>R(1,T(1.6,'log'),C(1,T(1.25,'editor'),T(1,'dials')))],
   study:['Разбор',()=>R(1,T(1.35,'study','analyze'),C(1,T(1,'log'),T(1.1,'editor','ref')))],
   trim:['Живая настройка',()=>R(1,T(380,'trim'),C(1,T(1.5,'editor'),T(1,'chart')),C(300,T(1,'dials'),T(1,'surface')))],
-  mix:['Смесь',()=>R(1,T(1,'auto'),T(280,'dials','live'))],
+  mix:['Смесь',()=>R(1,T(1,'auto','pull'),T(280,'dials','live'))],
   block:['Блок',()=>T(1,'diag','engine','file','ref')],
   why:['Расчёт',()=>R(1,C(1.15,T(1.35,'editor'),T(1,'log')),T(1,'why'))],
   // the desks of the view «Светлая мастерская» (views.js): one desk for every job, shown in its rail instead of the row of desks
   ws_block:['Блок и подключение',()=>R(1,T(1.5,'home'),T(1,'engine'))],
   ws_maps:['Карты',()=>R(1,T(250,'maps'),T(1,'editor'),C(280,T(1,'live','ref'),T(.9,'cell'),T(1.2,'surface','chart')))],
   ws_rec:['Запись и разбор',()=>R(1,C(1.3,T(1.2,'log'),T(1,'editor')),T(1,'study','analyze','why'))],
-  ws_tune:['Настройка',()=>R(1,T(1.1,'auto','trim'),C(1,T(1.5,'editor'),T(1,'dials')))],
+  ws_tune:['Настройка',()=>R(1,T(1.1,'auto','trim','pull'),C(1,T(1.5,'editor'),T(1,'dials')))],
   ws_diag:['Диагностика',()=>R(1,T(1.4,'diag'),T(1,'dials','engine'))],
   ws_file:['Файл для чипа',()=>R(1,T(1,'file'),T(1.3,'editor','ref'))]}
-const HOME={home:'start',maps:'maps',editor:'maps',log:'record',study:'study',analyze:'study',trim:'trim',why:'why',auto:'mix',engine:'block',diag:'block',file:'block',ref:'block'}
+const HOME={home:'start',maps:'maps',editor:'maps',log:'record',study:'study',analyze:'study',trim:'trim',why:'why',auto:'mix',pull:'mix',engine:'block',diag:'block',file:'block',ref:'block'}
 const copy=x=>JSON.parse(JSON.stringify(x)),each=(n,f,up=null)=>{f(n,up);n.k?.forEach(c=>each(c,f,n))},leaves=t=>{const l=[];each(t,n=>n.p&&l.push(n));return l}
 /** Empty places go, a branch with one child becomes that child, a row in a row becomes one row. */
 function tidy(n){

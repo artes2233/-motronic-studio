@@ -113,6 +113,8 @@ struct Owner {
         p.airPerCylinder = 0.525; p.breathing = 0.55; p.fillHigh = 0.95; p.inertia = 0.22; p.friction = 20.0 * litres / 2.5; p.frictionPerRpm = 0.0024 * litres / 2.5; p.pumping = 12.0 * litres / 2.5; p.maxNm = 340.0; p.topRpm = 7400.0; p.quick = true; p.idleNm = 12.0; p.starterNm = 95.0;
         p.thickOil = 0.32; p.oilBend = 1.3; p.walls = 0.15; p.wallsBend = 0.5; p.wallsTime = 45.0; p.crankTime = 2.4; p.runLoss = 0.0006; // the cold: fitted so that the three files start from -25 to 100 degrees
         p.sparkZero = 72.0; p.sparkStep = -0.375; p.injectors = gramsPerMs * MsPerCount / M50B25CoupledPlant::FuelGPerWord; plant.vanosFitted = true; plant.displacement = litres / 2.5;
+        // The M52 breathes through narrower ports than the M50 whose curve this is. Fitted with the factory maps to BMW's two points of each: 190 Nm at 4200 and 110 kW at 5900 (2.0), 245 at 3950 and 125 at 5500 (2.5), 280 at 3950 and 142 at 5300 (2.8).
+        if (litres > 2.7) p.shape = {{1500, 1.0}, {3950, 1.1}, {5300, 1.165}, {6000, 1.06}, {6500, 0.98}}; else if (litres > 2.2) p.shape = {{1500, 1.0}, {3950, 1.034}, {5500, 1.004}, {6000, 0.94}, {6500, 0.9}}; else p.shape = {{1500, 1.0}, {4200, 0.942}, {5900, 0.965}, {6500, 0.93}};
         inputs(); ignition();
     }
     struct Table { unsigned at, size; u64 seen = 0; }; vector<Table> tables;

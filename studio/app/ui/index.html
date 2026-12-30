@@ -73,7 +73,7 @@
         <label>Мотор <select id="coolant"><option value="-10">−10 °C, мороз</option><option value="20">20 °C, холодный</option><option value="82" selected>82 °C, прогретый</option></select></label>
         <label title="С Zero Cal данные идут по виртуальной K-Line, как в машине">Прошивка <select id="fwMode"><option value="31250">Zero Cal, 31250 бод</option><option value="14400">Zero Cal, 14400 бод</option><option value="2400">Zero Cal, 2400 бод</option><option value="0">заводская</option></select></label></div></li>
       <li class="step" id="stStart"><h2>Запустите двигатель</h2><p id="benchSay" class="muted">Программа ЭБУ настоящая, мотор считает модель. В машину ничего не идёт.</p><div class="srcRow"><button id="start" class="main">Запустить двигатель</button></div></li>
-      <li class="step" id="stBenchGo"><h2>Попробуйте</h2><p class="muted">Газ, нагрузка и чужое железо управляются из верхней строки, она видна в любом разделе.</p><div class="srcRow"><button data-go="tune" class="main">Править карты на ходу</button><button data-go="log">Записать графики</button><button data-go="auto">Настроить смесь</button><button data-go="engine">Посмотреть двигатель</button></div></li>
+      <li class="step" id="stBenchGo"><h2>Попробуйте</h2><p class="muted">Газ, нагрузка и чужое железо управляются из верхней строки, она видна в любом разделе.</p><div class="srcRow"><button data-go="tune" class="main">Править карты на ходу</button><button data-go="log">Записать графики</button><button data-go="pull">Прокатить на полном газу</button><button data-go="auto">Настроить смесь</button><button data-go="engine">Посмотреть двигатель</button></div></li>
     </ol>
   </section>
   <section class="kind" data-kind="car" hidden>
@@ -205,6 +205,17 @@
   <p id="stSay" class="muted" role="status"></p>
 </section>
 
+<section id="pull" class="page" hidden>
+  <div class="tools"><button id="plGo" class="primary">Прокатить</button><span id="plRun" class="tools" hidden><progress id="plBar" max="1" value="0" aria-label="Прокатка идёт"></progress><button id="plStop">Остановить</button></span>
+    <label title="Завод меряет на постоянных оборотах. На дороге обороты растут, и ЭБУ часть обогащения не успевает включить">Как <select id="plRoad"><option value="0">держать каждые обороты, как завод</option><option value="1">разгоном, как на дороге</option></select></label>
+    <label>Сравнить <select id="plWith"></select></label></div>
+  <div id="plSay" role="status"></div>
+  <div class="draw"><canvas id="plChart" role="img" aria-label="Момент и мощность по оборотам, числа в таблице ниже"></canvas></div>
+  <p id="plAt" class="muted"></p>
+  <div id="plTableBox"><table id="plTable"></table></div>
+  <p class="muted">Считает модель мотора, программа ЭБУ настоящая. Годится, чтобы сравнить «до» и «после». Детонацию график не показывает: угол, который здесь прибавляет тягу, на живом моторе может быть опасен.</p>
+</section>
+
 <section id="analyze" class="page" hidden>
   <div class="tools"><div id="anKinds" class="seg" role="group" aria-label="Что разобрать"></div><span id="anSource"><label>Запись <select id="anFrom"></select></label><button id="anOpen1">Открыть файл…</button></span><input id="anLog" type="file" accept=".csv,.CSV" hidden><input id="anOther" type="file" accept=".bin,.BIN" hidden></div>
   <div id="anBox" aria-live="off"></div>
@@ -281,5 +292,5 @@
 <dialog id="riskBox" aria-labelledby="riskTitle"><h2 id="riskTitle"></h2><div id="riskList"></div><p class="muted">Сравнение с открытым файлом. Пороги: ориентир программы, а не норма BMW. Детонацию она не слышит.</p><div class="tools"><button id="riskClose" class="primary">Вернуться к картам</button><button id="riskSave">Всё равно сохранить</button></div></dialog>
 <dialog id="findBox" aria-label="Найти"><input id="findText" type="search" placeholder="Карта, панель или команда" aria-label="Карта, панель или команда"><div id="findList" role="listbox"></div></dialog>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/looks.js"></script><script src="/app.js"></script><script src="/views.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/replay.js"></script><script src="/study.js"></script><script src="/trim.js"></script><script src="/why.js"></script><script src="/notes.js"></script><script src="/analyze.js"></script><script src="/modules.js"></script><script src="/dock.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/looks.js"></script><script src="/app.js"></script><script src="/views.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/replay.js"></script><script src="/study.js"></script><script src="/pull.js"></script><script src="/trim.js"></script><script src="/why.js"></script><script src="/notes.js"></script><script src="/analyze.js"></script><script src="/modules.js"></script><script src="/dock.js"></script>
 </body></html>

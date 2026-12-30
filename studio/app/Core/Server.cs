@@ -57,6 +57,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/tabs.js", () => Results.Bytes(Res.Bytes("ui/tabs.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/replay.js", () => Results.Bytes(Res.Bytes("ui/replay.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/study.js", () => Results.Bytes(Res.Bytes("ui/study.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/pull.js", () => Results.Bytes(Res.Bytes("ui/pull.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/trim.js", () => Results.Bytes(Res.Bytes("ui/trim.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/dock.js", () => Results.Bytes(Res.Bytes("ui/dock.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/modules.js", () => Results.Bytes(Res.Bytes("ui/modules.js"), "text/javascript; charset=utf-8"));
@@ -89,6 +90,9 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/bench/engine", (LogBody x) => Ok(_session.Engine(x.Csv, x.Name)));
         _app.MapPost("/api/bench/ride", (LogBody x) => Ok(_session.Ride(x.Csv, x.Name, x.From, x.To)));
         _app.MapPost("/api/bench/ride/stop", () => Ok(_session.RideStop()));
+        _app.MapGet("/api/pull", () => Ok(_session.PullView()));
+        _app.MapPost("/api/pull", (bool? road) => Ok(_session.Pull(road == true)));
+        _app.MapPost("/api/pull/stop", () => Ok(_session.PullStop()));
         _app.MapPost("/api/bench/sensor", (SensorBody x) => Ok(_session.BenchSensor(x.Name, x.Curve)));
         _app.MapPost("/api/air40", (Air40Body x) => Ok(_session.Air40(x.K)));
         _app.MapPost("/api/patch", (WriteBody[] x) => Ok(_session.Patch(x.Select(e => (e.Addr, Convert.FromHexString(e.Expected), Convert.FromHexString(e.Next))).ToArray())));

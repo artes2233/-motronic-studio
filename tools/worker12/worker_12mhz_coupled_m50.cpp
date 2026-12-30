@@ -894,9 +894,8 @@ int main(int argc, char** argv) {
             owner.plant.injectorScale = clamp_d(inj, 0.5, 2.0);
             owner.plant.mafScale = clamp_d(maf, 0.5, 2.0);
             cout << "SET_OK injectors=" << owner.plant.injectorScale << " maf=" << owner.plant.mafScale << "\n";
-        } else if (cmd == "SET_RPM") { // the shaft turns as in a recording; 0 = by its own torque
-            double v = 0.0; iss >> v; owner.plant.follow = v > 0.0 ? clamp_d(v, 0.0, 7500.0) : 0.0;
-            cout << "SET_OK rpm=" << owner.plant.follow << "\n";
+        } else if (cmd == "SET_RPM") {
+            plant_command(cmd, iss, owner.plant, [](double) {});
         } else if (cmd == "SET_LEARNT") { // what the ECU of the car had learnt from its sensor: 4114, the share of every injection (/32768), 4116, air past the meter (its part falls with speed), 4118, a time of every injection. Signed.
             int share = 0, leak = 0, each = 0; iss >> share >> leak >> each; auto put = [&](unsigned a, int v) { owner.c.mem[a] = v & 255; owner.c.mem[a + 1] = v >> 8 & 255; };
             share = max(-6000, min(share, 6000)); put(0x4114, share); put(0x410E, share); put(0x4116, max(-32000, min(leak, 32000))); put(0x4118, max(-32000, min(each, 32000)));
