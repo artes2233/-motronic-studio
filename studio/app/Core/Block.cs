@@ -170,7 +170,7 @@ public sealed class Block
     }
 
     /// <summary>The number an MS42 or MS43 carries at the beginning of its calibration.</summary>
-    private static string? Program4x(byte[] f) => new[] { 0x70042, 0x48042 }.Select(a => System.Text.Encoding.Latin1.GetString(f, a, 10)).FirstOrDefault(t => t[6..] == ".DAT" && t[..6].All(char.IsAsciiLetterOrDigit))?[..6];
+    private static string? Program4x(byte[] f) => new[] { 0x70042, 0x48042 }.Select(a => System.Text.Encoding.Latin1.GetString(f, a, 10)).FirstOrDefault(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^[0-9A-Z]{6}\.DAT$"))?[..6];
 
     private static readonly Dictionary<string, Block> Updated = new();
     /// <summary>
