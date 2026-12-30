@@ -3,7 +3,7 @@
 // The board, read in the program itself and compared with the description of the hardware by Diolum (MS41 Simulator, its guide):
 //   80C166 at 12 MHz; flash 256 KB, the program sees it with address bit 14 turned over; RAM D800-F7FF; CAN chip D000-D7FF; EEPROM on P3.3 and P3.12
 //   crank 60-2 on P2.15 and P3.2 (falling edge = tooth), cam on P2.13, one change every turn; injectors P2.0-P2.5, low = open; coils P1.0-P1.5, low = charging
-//   P2.9 idle valve, 100 Hz, low = open; P2.14 tank vent; P3.7 and AN3 what the coils send back; P3.6 the window of the knock sensors
+//   P2.9 idle valve, 100 Hz, low = open; P2.10 road speed; P2.12 VANOS, low = early; P1.12-P1.14 the ASC; P2.14 tank vent; P3.7 and AN3 what the coils send back; P3.6 the window of the knock sensors
 //   AN0 coolant, AN2 throttle, AN4 air meter, AN5 battery, AN6 and AN7 oxygen sensors
 //   a second controller on ASC1, 187500 baud, 9 bits: the number of a message with the 9th bit set, then its bytes one way or the other
 namespace f41 {
@@ -53,13 +53,15 @@ struct Owner {
     Eeprom eeprom;
     static constexpr u64 Ms = 12000, Slot = 40 * Ms;
     static constexpr double Tdc = 84.13;          // degrees from the first tooth after the gap to the top of a cylinder: the 14th tooth; the program's own angle and the coil agree here to 0.03 degrees
+    static constexpr double CamShift = 24.75;     // degrees of the crank the VANOS turns the inlet camshaft: what the program's own check of it expects
     static constexpr double MsPerCount = 0.004;   // fuel in 4 us, as on the bench of MS40
     u64 slots = 0, slotBegin = 0, nextTooth = 0; int half = 0; double crankRpm = 0; unsigned sweep = 0; bool inSlot = false;
     vector<u8> read_ = vector<u8>(0x8000), line; unsigned resets = 0;
-    u16 p1 = 0xFFFF, p2 = 0xFFFF, p3 = 0xFFFF;
+    u16 p1 = 0xFFFF, p2 = 0xFFFF, p3 = 0xFFFF, p3d = 0;
     array<u64, 6> openAt{}, chargeAt{}; array<double, 6> width{}, advance{}; u64 burnEnd = 0, valveAt = 0, valveLow = 0, ventAt = 0, ventLow = 0; double open = 0.3, vent = 0; unsigned sparks = 0, stream = 0; u64 toothTime = 0;
-    double wheels = 0;
+    double wheels = 0; bool pulse = false; u64 nextPulse = 0; // the car: km/h and the speed signal
     vector<pair<double, double>> airCurve; // the air meter that belongs to this file: kg/h by a quarter of the ADC
+    vector<pair<double, double>> valve, supply; // the idle valve: duty of 65536 - wanted percent; supply - correction
     vector<pair<double, double>> coolant, air; // degrees by the ADC, turned over: temperature first
 
     Machine& m() { return *box; }
@@ -75,7 +77,8 @@ struct Owner {
         box = make_unique<Machine>(move(board)); line0 = line1 = nullptr;
         for (const auto& d : box->devices()) if (auto* a = dynamic_cast<Asc0*>(d.get())) (line0 ? line1 : line0) = a;
         pins = box->find_device<Ports>(); adc = box->find_device<Adc>(); box->reset();
-        pins->set_input(*box, 1, static_cast<u16>(~0x0400)); pins->set_input(*box, 2, static_cast<u16>(~0x8000)); pins->set_input(*box, 3, static_cast<u16>(~0x0080));
+        pins->set_input(*box, 1, static_cast<u16>(~0x7400)); // P1.12-P1.14: the three lines of the ASC, low = it asks for nothing
+        pins->set_input(*box, 2, static_cast<u16>(~0x8000)); pins->set_input(*box, 3, static_cast<u16>(~0x0080));
         line0->echo = true; // one wire: the box hears itself
     }
     /// The sensors are those the opened file was made for: their curves are read once and stay when the user changes the file.
@@ -87,6 +90,8 @@ struct Owner {
             sort(o.begin(), o.end()); return o;
         };
         coolant = curve(0x5A4, true); air = curve(0x576, false);
+        valve.clear(); supply.clear();
+        for (unsigned i = 0; i < 8; ++i) { valve.push_back({calw(0x55C + 2 * i), calw(0x4D8 + 2 * i) / 655.35}); supply.push_back({calb(0x4CD + i), calb(0x56E + i) / 128.0}); }
         // Whose file it is: the fuel map gives the flow of the injectors (load / 14.7 / time), 131 g/min for the 2.0 and the 2.5, 170 for the 2.8; the meter of the 2.0 ends at 518 kg/h, the other at 725.
         double sum = 0; int n = 0; for (int y = 6; y < 13; ++y) for (int x = 5; x < 11; ++x) if (double ms = calw(0x9F8 + 2 * (12 * y + x)) * 0.0053333; ms > 1) { sum += calw(0x77C + 2 * x) * 0.0212 / 14.7 / ms * 60.0; ++n; }
         bool big = n && sum / n > 150.0; gramsPerMs = (big ? 170.0 : 131.0) / 60000.0; litres = big ? 2.8 : airCurve.back().first < 620.0 ? 2.0 : 2.5;
@@ -101,13 +106,15 @@ struct Owner {
     void init(const string& path) {
         bus->flash = load_file(path, 0x40000); bus->seen = &read_; build(); sensors();
         auto& p = plant.build;
-        p.airPerCylinder = 0.49; p.inertia = 0.22; p.friction = 20.0; p.frictionPerRpm = 0.0024; p.pumping = 12.0; p.maxNm = 330.0; p.topRpm = 7400.0; p.idleNm = 12.0;
+        p.airPerCylinder = 0.525; p.breathing = 0.55; p.fillHigh = 0.95; p.inertia = 0.22; p.friction = 20.0 * litres / 2.5; p.frictionPerRpm = 0.0024 * litres / 2.5; p.pumping = 12.0 * litres / 2.5; p.maxNm = 340.0; p.topRpm = 7400.0; p.idleNm = 12.0; p.starterNm = 75.0;
+        p.thickOil = 0.13; p.oilBend = 2.2; p.walls = 0.12; p.wallsBend = 0.5; p.wallsTime = 45.0; p.crankTime = 2.4; p.runLoss = 0.0006; // the cold: fitted so that the three files start from -25 to 100 degrees
         p.sparkZero = 72.0; p.sparkStep = -0.375; p.injectors = gramsPerMs * MsPerCount / M50B25CoupledPlant::FuelGPerWord; plant.vanosFitted = true; plant.displacement = litres / 2.5;
         inputs(); ignition();
     }
     void ignition() { u64 end = box->cycles() + 1500 * Ms; while (box->cycles() < end) piece(min(end, box->cycles() + Ms)); slotBegin = box->cycles(); }
 
     static u16 volts(double v) { return static_cast<u16>(clamp_d(v / 5.0 * 1023.0 + 0.5, 0, 1023)); }
+    unsigned dice = 7919; double ripple = 0.0;
     void inputs() {
         auto& p = plant;
         adc->set_input(0, static_cast<u16>(p.noEct ? 1023 : M50B25CoupledPlant::line(coolant, p.ectC)));
@@ -116,17 +123,22 @@ struct Owner {
         adc->set_input(4, static_cast<u16>(p.noMaf ? 10 : clamp_d(M50B25CoupledPlant::line(airCurve, kgh), 0, 1023)));
         adc->set_input(5, volts(p.vbatt * 0.1923));
         adc->set_input(3, volts(2.5));
-        double nb = p.noLambda ? 0.45 : 0.45 + 0.37 * tanh((14.7 - p.lambdaAfr) * 20.0); adc->set_input(6, volts(nb)); adc->set_input(7, volts(nb));
+        // Titania sensors: lean = high. The mixture of a real engine trembles from stroke to stroke; without that a sensor on the lean side would never move, and the program calls it dead after 30 seconds.
+        dice = static_cast<unsigned>(dice * 48271ull % 2147483647ull); ripple += ((dice % 2001 / 1000.0 - 1.0) * 0.5 - ripple) * 0.25;
+        double nb = p.noLambda ? 2.5 : 2.45 + 2.05 * tanh((p.lambdaAfr + ripple - 14.7) * 8.0); adc->set_input(6, volts(nb)); adc->set_input(7, volts(nb));
         pins->set_input(*box, 1, p.noMaf ? 0x0400 : 0, 0x0400);
     }
+    /// The hum of the engine at the knock sensors before the amplifier: such that the gains of the program's own table give the level it wants at every speed.
+    static double noise(double rpm) { return 20.0 + 770.0 * pow(clamp_d(rpm, 0, 7000) / 6500.0, 2.2); }
+    unsigned gain() { return said[1].empty() ? 128 : said[1][0]; }
     /// The second controller. Its program is not known; it is replaced by what the main program expects from it.
-    unsigned message = 0, stage = 0; map<unsigned, vector<u8>> said; u8 knock = 0;
+    unsigned message = 0, stage = 0; map<unsigned, vector<u8>> said; u8 listened = 0, heard = 0;
     void second() {
         for (auto [word, baud] : line1->take_output9_with_baud()) {
             (void)baud; if (!(word & 0x100)) { said[message].push_back(static_cast<u8>(word)); continue; }
             message = word & 0xFF; said[message].clear(); vector<u8> r;
             switch (message) {
-                case 0x02: r = {knock, 0}; break;
+                case 0x02: r = {static_cast<u8>(clamp_d(noise(plant.rpm) * gain() / 256.0 * plant.knocks(heard, advance[heard % 6]), 0, 255)), heard}; break;
                 case 0x03: r = {static_cast<u8>(stage), 1}; stage = (stage + 1) % 24; break; // one of the 24 outputs, no fault; the switch of the air conditioning at rest
                 case 0x05: r = vector<u8>(4); break;
                 case 0x08: r = {static_cast<u8>(plant.noIat ? 255 : clamp_d(M50B25CoupledPlant::line(air, plant.iatC) / 4.0, 0, 255)), 0xFF, 30, 20, 0}; break;
@@ -141,7 +153,7 @@ struct Owner {
     double degrees() const { return half * 3.0 + (crankRpm > 1.0 ? static_cast<double>(box->cycles() - toothTime) * crankRpm * 6.0 / 12e6 : 0.0); }
     /// What the pins have just done.
     void look() {
-        u16 a = box->sfr_get(0xFF04), c = box->sfr_get(0xFFC0), d = box->sfr_get(0xFFC4); if (a == p1 && c == p2 && d == p3) return;
+        u16 a = box->sfr_get(0xFF04), c = box->sfr_get(0xFFC0), d = box->sfr_get(0xFFC4), e = box->sfr_get(0xFFC6); if (a == p1 && c == p2 && d == p3 && e == p3d) return;
         u64 now = box->cycles();
         for (int i = 0; i < 6; ++i) {
             if ((a ^ p1) >> i & 1) {
@@ -152,8 +164,9 @@ struct Owner {
         }
         if ((c ^ p2) >> 9 & 1) { if (c >> 9 & 1) valveLow += now - max(valveAt, slotBegin); valveAt = now; }
         if ((c ^ p2) >> 14 & 1) { if (c >> 14 & 1) ventLow += now - max(ventAt, slotBegin); ventAt = now; }
-        if ((d ^ p3) & 0x1008 || ((d ^ p3) >> 3 & 1)) eeprom.lines(d >> 3 & 1, !(box->sfr_get(0xFFC6) >> 12 & 1) || (d >> 12 & 1));
-        p1 = a; p2 = c; p3 = d;
+        if (((d ^ p3) | (e ^ p3d)) & 0x1008) { eeprom.lines(d >> 3 & 1, !(e >> 12 & 1) || (d >> 12 & 1)); pins->set_input(*box, 3, eeprom.out ? 0x1000 : 0, 0x1000); }
+        if ((d ^ p3) >> 6 & 1) { if (d >> 6 & 1) listened = said[1].size() > 1 ? said[1][1] : 0; else heard = listened; } // the knock window, from the top of a cylinder for 60 degrees
+        p1 = a; p2 = c; p3 = d; p3d = e;
     }
     double allowance = 0; // what the program adds for the opening of the injectors now, ms
     void shot(int i, double ms) {
@@ -164,17 +177,24 @@ struct Owner {
     }
     void piece(u64 end) {
         while (box->cycles() < end) {
-            u64 now = box->cycles(), until = min(end, now + Ms / 2); if (burnEnd) until = min(until, burnEnd); bool turns = crankRpm > 40.0 && !plant.noCrank; if (turns) until = min(until, max(now + 1, nextTooth));
-            while (box->cycles() < until) { box->step(); look(); }
+            u64 now = box->cycles(), until = min(end, now + Ms / 2); if (burnEnd) until = min(until, burnEnd); bool turns = crankRpm > 40.0 && !plant.noCrank; if (turns) until = min(until, max(now + 1, nextTooth)); if (wheels > 1.0) until = min(until, max(now + 1, nextPulse));
+            while (box->cycles() < until) {
+#ifdef F41_TRACE
+                F41_TRACE(box->pc());
+#endif
+                box->step(); look();
+            }
             if (box->reset_total() != resets) { resets = static_cast<unsigned>(box->reset_total()); p1 = p2 = p3 = 0xFFFF; }
             now = box->cycles(); second(); for (u8 x : line0->take_output()) line.push_back(x);
             if (burnEnd && now >= burnEnd) { burnEnd = 0; pins->set_input(*box, 3, 0, 0x0080); }
             if (turns && now >= nextTooth) {
                 half = (half + 1) % 240; toothTime = now; nextTooth = max(nextTooth, now - Ms) + static_cast<u64>(6e6 / crankRpm); int tooth = half / 2; bool down = !(half & 1);
                 if (tooth % 60 < 58) { pins->set_input(*box, 2, down ? 0 : 0x8000, 0x8000); pins->set_input(*box, 3, down ? 0 : 4, 4); }
-                if (down && !plant.noCam) { if (tooth == 41) pins->set_input(*box, 2, 0, 0x2000); else if (tooth == 101) pins->set_input(*box, 2, 0x2000, 0x2000); }
+                if (!plant.noCam) { int at = half + static_cast<int>(plant.camAdvance * CamShift / 3.0 + 0.5); if (at == 82) pins->set_input(*box, 2, 0, 0x2000); else if (at == 202) pins->set_input(*box, 2, 0x2000, 0x2000); }
             }
             else if (!turns) nextTooth = now + Ms;
+            if (wheels > 1.0 && now >= nextPulse) { pulse = !pulse; pins->set_input(*box, 2, pulse ? 0x0400 : 0, 0x0400); nextPulse = max(nextPulse, now - Ms) + static_cast<u64>(12e6 / (2.0 * wheels / 3600.0 * calw(0xE2))); }
+            else if (wheels <= 1.0) nextPulse = now + Ms;
         }
     }
     void begin() { inputs(); allowance = program_opening(); auto& c = plant.ecu; c.frames = c.liveFrames = 0; c.deliveredCounts = 0; sweep = 0; sparks = 0; slotBegin = box->cycles(); valveLow = ventLow = 0; }
@@ -193,12 +213,27 @@ struct Owner {
         if (!(p2 >> 14 & 1)) ventLow += now - max(ventAt, slotBegin);
         open = clamp_d(static_cast<double>(valveLow) / whole, 0, 1); vent = clamp_d(static_cast<double>(ventLow) / whole, 0, 1);
         auto& c = plant.ecu; double mean = 0; for (double x : advance) mean += x / 6.0;
-        c.angleRaw = static_cast<u8>(clamp_d((72.0 - mean) / 0.375 + 0.5, 0, 255)); c.cmd = 0;
-        c.idleOpenShare = open; plant.idleGs = valveGs(); plant.silent = 0.0;
+        c.angleRaw = static_cast<u8>(clamp_d((72.0 - mean) / 0.375 + 0.5, 0, 255)); c.cmd = b(0xE9ED) < 2 ? 0x80 : 0; // 0 = ignition on, 1 = start, then the engine runs
+        c.idleOpenShare = open; plant.vanosOpen = !(p2 >> 12 & 1); plant.idleGs = valveGs(); plant.silent = 0.0;
         plant.step(0.04, c); ++slots;
         wheels += ((plant.brakeNm > 1.0 ? plant.rpm * 0.03 : 0.0) - wheels) * 0.2;
     }
-    double valveGs() const { return clamp_d(-1.5 + 16.0 * open, 0.4, 14.0); }
+    /// One question of the workshop tester and the answer, DS2: 12, length, body, the sum of all bytes by XOR; 9600 baud, even parity.
+    vector<u8> ask(const vector<u8>& body, u64 within = 1500 * Ms) {
+        vector<u8> q{0x12, static_cast<u8>(body.size() + 3)}; q.insert(q.end(), body.begin(), body.end()); u8 sum = 0; for (u8 x : q) sum ^= x; q.push_back(sum);
+        upto(box->cycles() + 20 * Ms); size_t from = line.size(); for (u8 x : q) line0->receive(*box, x);
+        for (u64 end = box->cycles() + within; box->cycles() < end;) {
+            upto(box->cycles() + Ms); size_t n = line.size() - from; if (n >= 2 && line[from + 1] >= 4 && n >= line[from + 1]) { vector<u8> r(line.begin() + static_cast<ptrdiff_t>(from), line.begin() + static_cast<ptrdiff_t>(from + line[from + 1])); u8 s = 0; for (u8 x : r) s ^= x; return s ? vector<u8>{} : r; }
+        }
+        return {};
+    }
+    /// Air through the idle valve. The program's substitute table (load by speed and valve, 3DE) gives 0.77 kg/h for every percent it wants; what duty it makes of the wanted
+    /// percent is its table 55C, and 56E corrects that by the supply. A closed throttle lets a little through besides.
+    double valveGs() const {
+        double raw = clamp_d(plant.vbatt / 0.10196, 0, 255), more = M50B25CoupledPlant::line(supply, raw);
+        return Leak + 0.77 / 3.6 * clamp_d(M50B25CoupledPlant::line(valve, open / max(0.5, more) * 65536.0), 0, 100);
+    }
+    static constexpr double Leak = 0.8;
     string trace() {
         string s = "slot=" + to_string(slots); ostringstream o; auto& p = plant;
         o << fixed << setprecision(2) << " rpm=" << p.rpm << " air=" << p.meterGs * 3.6 << "kg/h afr=" << p.afr << " adv=" << p.ignDeg << " ti=" << width[0] << " idle=" << open * 100 << "% vent=" << vent * 100 << "% ect=" << p.ectC << " nm=" << p.torqueNm << " net=" << p.netNm << " tps=" << p.tpsPct << " resets=" << resets << " erpm=" << w(0xFAE4);

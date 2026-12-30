@@ -48,7 +48,8 @@ struct M50B25CoupledPlant {
     /// What makes one engine another. The defaults are the M50.
     struct Build { double cylinders = 6, airPerCylinder = 0.49, inertia = 0.22, friction = 17.0, frictionPerRpm = 0.0036, pumping = 14.0, starterNm = 65.0, breathing = 1.0, injectors = 1.0, sparkLater = 0.0, sparkZero = 78.0, sparkStep = -0.75, maxNm = 320.0, topRpm = 6800.0, fillLow = 1.0, fillHigh = 1.0; // the last two: filling against the 2.5 litre curve below 4200 and above 5900 rpm
         double wet = 1.0; // how much of the fuel a cold inlet keeps, against the M50 with M3.1
-        double thickOil = 0.0; // more friction for every degree below 80, Nm
+        double walls = 0.45, wallsBend = 3.0, wallsTime = 25.0, crankTime = 0.0, runLoss = 0.0016; // what they still keep right after the start: the share at -10 degrees, how it falls with the warmth, the seconds it takes to dry, the seconds in which the start fuel is still felt at 20 degrees, the share lost for every degree below 80 while it runs
+        double thickOil = 0.0, oilBend = 1.0; // more friction for every degree below 80, Nm; above 1: faster than the cold, the same at 20 degrees
         double idleNm = 0.0; // what the engine loses more at idle than the straight line says: generator, steering pump, poor burning; gone by 1600 rpm. Warm engine only: the cold one is fitted by thickOil
 
         bool plantThrottle = false; // the throttle at small openings as BMW measured it, see small_throttle
@@ -258,11 +259,11 @@ struct M50B25CoupledPlant {
 
         // Cold fuel does not all evaporate. Illustrative fraction, 1.0 for a warm engine.
         double cold = clamp_d(80.0 - ectC, 0.0, 110.0);
-        double vapCrank = exp(-cold * build.wet / 46.0), vapRun = 1.0 - 0.0016 * cold * build.wet;
+        double vapCrank = exp(-cold * build.wet / 46.0), vapRun = 1.0 - build.runLoss * cold * build.wet;
         // Cold intake walls hold fuel back for the first half-minute; the stock after-start maps expect it.
         runSeconds = rpm > 300.0 ? runSeconds + dt : 0.0;
-        vapRun -= 0.45 * build.wet * pow(cold / 90.0, 3.0) * exp(-runSeconds / 25.0);
-        double runShare = now.startMode() ? 0.15 * clamp_d((rpm - 350.0) / 450.0, 0.0, 1.0) : 1.0;
+        vapRun -= build.walls * build.wet * pow(cold / 90.0, build.wallsBend) * exp(-runSeconds / build.wallsTime);
+        double runShare = now.startMode() ? 0.15 * clamp_d((rpm - 350.0) / 450.0, 0.0, 1.0) : build.crankTime > 0.0 ? 1.0 - exp(-runSeconds / (build.crankTime * max(0.5, cold / 60.0))) : 1.0;
         double vapourGs = fuelGs * (vapCrank + (vapRun - vapCrank) * runShare);
         afr = vapourGs > 1e-4 ? chargeGs / vapourGs : 0.0;
         double seen = afr > 0 ? clamp_d(afr / max(0.01, firing), 8.0, 30.0) : 30.0;
@@ -282,7 +283,7 @@ struct M50B25CoupledPlant {
         double w = max(0.0, rpm * RadPerRpm);
         double burnedGs = w > 1.0 ? min(vapourGs, chargeGs / Stoich) : 0.0;
         double powerW = burnedGs * LhvJg * Eta * (1.0 - 0.30 * (1.0 - fill)) * sparkEff * mixEff * firing * (stalled ? 0.0 : 1.0);
-        double frictionNm = build.friction + build.frictionPerRpm * rpm + build.thickOil * cold + build.idleNm * clamp_d((1600.0 - rpm) / 700.0, 0.0, 1.0) * clamp_d(rpm / 400.0, 0.0, 1.0) * (own.on ? clamp_d((runSeconds - 1.0) / 4.0, 0.0, 1.0) : clamp_d(1.0 - cold / 40.0, 0.0, 1.0)) /* most of it is poor burning, the starter does not feel it */;
+        double frictionNm = build.friction + build.frictionPerRpm * rpm + build.thickOil * cold * (build.oilBend > 1.0 ? pow(cold / 60.0, build.oilBend - 1.0) : 1.0) + build.idleNm * clamp_d((1600.0 - rpm) / 700.0, 0.0, 1.0) * clamp_d(rpm / 400.0, 0.0, 1.0) * (own.on ? clamp_d((runSeconds - 1.0) / 4.0, 0.0, 1.0) : clamp_d(1.0 - cold / 40.0, 0.0, 1.0)) /* most of it is poor burning, the starter does not feel it */;
         if (rpm < 1.0) frictionNm = min(frictionNm, starterNm); // static, cannot drive the shaft
         double pumpingNm = build.pumping * (1.0 - fill);
         // Water brake: cannot hold the shaft at idle, reaches the requested torque by 1500 rpm.
