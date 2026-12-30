@@ -56,7 +56,7 @@ public sealed class Block
     private (int At, byte[] Bytes)[] _sign = Array.Empty<(int, byte[])>(), _shape = Array.Empty<(int, byte[])>(); // shape: lengths and addresses inside the calibration, for a block without a reference image
     private (int At, int Len)[] _program = Array.Empty<(int, int)>(); private string _programSha = "";
     /// <summary>The factory program byte for byte, told by its fingerprint: MS41 has no reference image here.</summary>
-    public bool Factory(byte[] f) => _program.Length == 0 ? f.AsSpan(0, Start).SequenceEqual(Ref.AsSpan(0, Start)) : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(_program.SelectMany(p => f.Skip(p.At).Take(p.Len)).ToArray())).ToLowerInvariant() is var sha && _programSha.Split(' ').Contains(sha);
+    public bool Factory(byte[] f) => _program.Length == 0 && !HasRef || (_program.Length == 0 ? f.AsSpan(0, Start).SequenceEqual(Ref.AsSpan(0, Start)) : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(_program.SelectMany(p => f.Skip(p.At).Take(p.Len)).ToArray())).ToLowerInvariant() is var sha && _programSha.Split(' ').Contains(sha));
     public bool HasRef => Ref.Length > 0;
     private (int At, int Len)[] _same = Array.Empty<(int, int)>();
     private (string Name, int At, int Len)[] _axes = Array.Empty<(string, int, int)>(); // step-coded axes
@@ -104,7 +104,7 @@ public sealed class Block
     private static Block[] Load()
     {
         using var d = JsonDocument.Parse(Res.Bytes("blocks.json"));
-        return d.RootElement.EnumerateArray().Select(b =>
+        return d.RootElement.EnumerateArray().SelectMany(Windows).Select(b =>
         {
             int I(JsonElement e, string k) => e.GetProperty(k).GetInt32();
             string S(string k) => b.GetProperty(k).GetString()!;
@@ -126,6 +126,22 @@ public sealed class Block
             };
             return x;
         }).ToArray();
+    }
+
+    /// <summary>A part of the chip that tools pass alone (the 32 KB page of the settings of BMS46, begun at 8000 or 8010) is a block of its own, made from the full one: same tables, places counted from the beginning of the page.</summary>
+    private static IEnumerable<JsonElement> Windows(JsonElement b)
+    {
+        yield return b; if (!b.TryGetProperty("windows", out var w)) yield break;
+        foreach (var p in w.EnumerateArray())
+        {
+            int at = p[0].GetInt32(), len = p[1].GetInt32(); var o = JsonNode.Parse(b.GetRawText())!.AsObject();
+            JsonArray In(string list, Func<JsonNode, (int A, int B)> span, string[] places) => new(o[list]!.AsArray().Where(x => span(x!) is var (a, z) && a >= at && z <= at + len).Select(x => { var y = JsonNode.Parse(x!.ToJsonString())!; foreach (var n in places) y[n] = (int)y[n]! - at; return y; }).ToArray());
+            o["id"] = $"{b.GetProperty("id").GetString()}_{at:X4}"; o["title"] = b.GetProperty("title").GetString() + ", только настройки"; o["size"] = len; o["base"] = at; o["start"] = (int)o["start"]! - at; o["end"] = (int)o["end"]! - at; o.Remove("windows"); o.Remove("program");
+            o["sign"] = In("sign", x => ((int)x["at"]!, (int)x["at"]!), new[] { "at" }); o["shape"] = In("shape", x => ((int)x["at"]!, (int)x["at"]!), new[] { "at" });
+            var sums = In("sums", x => ((int)x["a"]!, (int)x["at"]! + 2), new[] { "a", "b", "at" }); foreach (var s in sums) foreach (var q in s!["parts"]!.AsArray()) { q![0] = (int)q[0]! - at; q[1] = (int)q[1]! - at; } o["sums"] = sums;
+            var maps = In("maps", x => ((int)x["addr"]!, (int)x["addr"]!), new[] { "addr" }); foreach (var m in maps) foreach (var a in m!["axes"]!.AsArray()) if (a!["at"] is { } v) a["at"] = (int)v - at; o["maps"] = maps;
+            yield return JsonDocument.Parse(o.ToJsonString()).RootElement;
+        }
     }
 
     private static FrameProto? Pr(JsonElement p)
@@ -161,10 +177,15 @@ public sealed class Block
                 throw new InvalidOperationException("В файле 64 КБ две разные прошивки. Откройте нужную половину отдельным файлом 32 КБ.");
             if (half != null) { file = half; b = All.FirstOrDefault(x => x.Known(half)); }
         }
-        if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 256 или 512 КБ, для Siemens MS41, MS42 и MS43 ещё настройки отдельно, 24, 32 и 64 КБ.");
-        if (b == null && file.Length == 262144) throw new InvalidOperationException("Из блоков на 256 КБ программа знает Siemens MS41 с программой 1429861 (в номере программы 41) и MS41.3. В этом файле другая программа, карты в ней лежат по другим адресам.");
+        if (b == null && file.Length % 2 == 0)
+        {
+            var turned = new byte[file.Length]; for (int i = 0; i < file.Length; i++) turned[i] = file[i ^ 1];
+            if (All.FirstOrDefault(x => x.Known(turned)) is { } t) throw new InvalidOperationException($"Это {t.Title}, но в файле переставлены соседние байты: так сохраняют некоторые программаторы. Включите в программаторе перестановку байтов (byte swap) и сохраните файл заново.");
+        }
+        if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 128, 256 или 512 КБ, для Siemens MS41, MS42 и MS43 ещё настройки отдельно, 24, 32 и 64 КБ.");
+        if (b == null && file.Length == 262144) throw new InvalidOperationException("Из блоков на 256 КБ программа знает Siemens MS41 с программой 1429861 (в номере программы 41), MS41.3 и BMS46 с программами F000, EF00 и D100. В этом файле другая программа, карты в ней лежат по другим адресам.");
         if (b == null && file.Length == 524288) throw new InvalidOperationException((Program4x(file) is { } was ? $"В этом файле программа {was}. " : "") + "Из блоков на 512 КБ программа знает MS42 с программой 0110C6 и MS43 с программой 430069, последние у BMW. В другой программе карты лежат по другим адресам.");
-        if (b == null) throw new InvalidOperationException("Эту прошивку программа пока не знает. Поддерживаются Bosch 400, 403, 404, 405, 413 (программы 177, 609, 623, 715), 484, 506, Motronic 1.7 для M42 (175, 950, 990, 281, 282, 357, 590) и M43 (276, 277, 660) и Siemens MS40.0, MS40.1, MS41, MS41.3, MS42, MS43.");
+        if (b == null) throw new InvalidOperationException("Эту прошивку программа пока не знает. Поддерживаются Bosch 400, 403, 404, 405, 413 (программы 177, 609, 623, 715), 484, 506, Motronic 1.7 для M42 (175, 950, 990, 281, 282, 357, 590) и M43 (276, 277, 660) и Siemens BMS43, BMS46, MS40.0, MS40.1, MS41, MS41.3, MS42, MS43.");
         b = b.Current(file); b.Check(file);
         return (b, file);
     }

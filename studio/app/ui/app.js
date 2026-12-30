@@ -20,7 +20,7 @@ let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(
 let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false,air40=null // MS40: the addition for another air meter in the program of the ECU, see Core/Ms40Air.cs
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
-const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?src[o]|src[o+1]<<8:src[o]}
+const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?m.be?src[o]<<8|src[o+1]:src[o]|src[o+1]<<8:src[o]} // be: the high byte comes first
 // scale.per: the unit depends on the row axis (coil charge time is stored as a crank angle)
 const scaleOf=(m,i=0)=>rawMode||!m.scale?{k:1,b:0,unit:m.scale?'сырое число':'число ЭБУ',dec:0}:m.scale.per?{...m.scale,k:m.scale.k/m.axes[0].raw[Math.floor(i/m.cols)]}:m.scale
 // scale.sgn: the program reads the number as a signed one. scale.ntc: the code of a Siemens temperature input, no straight line. scale.inv: the number is a time, the speed is this constant divided by it.
@@ -79,7 +79,7 @@ const changed=m=>{let n=0;for(let i=0;i<cells(m);i++)if(rd(cal,m,i)!==rd(orig,m,
 const addrOf=m=>(m.addr+block.base).toString(16).toUpperCase(),noOf=m=>m.no??String(m.id)
 const axisBytes=m=>m.axes.filter(a=>a.at!==undefined).map(a=>a.enc?[a.at,a.raw.length*(a.enc==='word'?2:1)]:[a.at-2,a.raw.length+2])
 function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefined)continue;const o=a.at-calStart,n=a.raw.length
-  if(a.enc==='word')for(let i=0;i<n;i++){const v=cal[o+2*i]|cal[o+2*i+1]<<8;a.raw[i]=a.sgn&&v>32767?v-65536:v}
+  if(a.enc==='word')for(let i=0;i<n;i++){const v=a.be?cal[o+2*i]<<8|cal[o+2*i+1]:cal[o+2*i]|cal[o+2*i+1]<<8;a.raw[i]=a.sgn&&v>32767?v-65536:v}
   else if(a.enc)for(let i=0;i<n;i++)a.raw[i]=a.sgn&&cal[o+i]>127?cal[o+i]-256:cal[o+i]
   else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');if(!['1C','1D'].includes(c)||!['R10','KMH'].includes(a.var))a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
 /** Another ECU program: its own list of maps. */
@@ -200,7 +200,7 @@ function work(fn){
     const m=map,q=range(),n=step(m),half=scaleOf(m).sgn?(limit(m)+1)/2:0,o=m.addr-calStart,next=cal.slice(o,o+cells(m)*n);let a=1/0,b=-1
     for(let r=q.a;r<=q.b;r++)for(let c=q.c;c<=q.d;c++){const i=V.idx(r,c);let v=Math.max(-half,Math.min(limit(m)-half,Math.round(fn(signed(m,rd(cal,m,i)),r,c,i))));if(!Number.isFinite(v))throw Error('Введите число.')
       if(v<0)v+=2*half
-      if(v===rd(cal,m,i))continue;next[i*n]=v&255;if(n===2)next[i*n+1]=v>>8;a=Math.min(a,i);b=Math.max(b,i)}
+      if(v===rd(cal,m,i))continue;next[i*n]=v&255;if(n===2){next[i*n+(m.be?0:1)]=v>>8;next[i*n+(m.be?1:0)]=v&255}a=Math.min(a,i);b=Math.max(b,i)}
     return b<0?null:{addr:m.addr+a*n,expected:hex(cal.slice(o+a*n,o+(b+1)*n)),next:hex(next.slice(a*n,(b+1)*n))}
 }
 const at=(r,c)=>signed(map,rd(cal,map,V.idx(r,c)))
