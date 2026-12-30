@@ -22,6 +22,7 @@ const made=k=>{const d=Buffer.alloc(k.size,0x20);for(const x of[...k.sign,...k.s
   await p.goto(url);await p.waitForSelector('#grid td');assert(all.length)
   for(const k of all){const toy=made(k);await edit(k,toy,k.id+'.bin')
    const bad=await p.evaluate(()=>{const out=[];for(const m of maps){openGroups.clear();pick(m);const t=[...document.querySelectorAll('#grid td')];if(t.length!==m.rows*m.cols||t.some(x=>!/\d/.test(x.textContent)||/NaN|Infinity/.test(x.textContent)))out.push(m.id+' '+m.title);if([...document.querySelectorAll('#grid th')].some(x=>/NaN|undefined/.test(x.textContent)))out.push('axis '+m.id)}return out});assert.deepEqual(bad,[])
+   assert(await p.evaluate(()=>{pick(maps.find(m=>m.title.startsWith('Топливо: обычная езда')));return /Обороты, об\/мин/.test($('axisX').textContent)&&/Нагрузка/.test($('axisX').textContent)}),'the axes have names')
    {const m=k.maps.find(m=>m.title.startsWith('Угол зажигания: обычная езда')||m.title.startsWith('Угол зажигания'));await p.fill('#search',m.std);assert(await p.evaluate(t=>[...mapList.querySelectorAll('.map')].some(b=>b.textContent.startsWith(t)),m.title.split(' (')[0]),m.std);await p.fill('#search','')}
    {const d=Buffer.from(toy);d[k.shape[0].at+(k.shape[0].hex.length>2?1:0)]^=0x55;await put('x.bin',d);await toast('по другим адресам')}
    {const d=Buffer.from(toy);d[k.sign[0].at]^=0x55;await put('x.bin',d);await toast(k.size===262144?'Из блоков на 256 КБ':'программа пока не знает')}

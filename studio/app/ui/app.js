@@ -81,7 +81,7 @@ const axisBytes=m=>m.axes.filter(a=>a.at!==undefined).map(a=>a.enc?[a.at,a.raw.l
 function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefined)continue;const o=a.at-calStart,n=a.raw.length
   if(a.enc==='word')for(let i=0;i<n;i++){const v=a.be?cal[o+2*i]<<8|cal[o+2*i+1]:cal[o+2*i]|cal[o+2*i+1]<<8;a.raw[i]=a.sgn&&v>32767?v-65536:v}
   else if(a.enc)for(let i=0;i<n;i++)a.raw[i]=a.sgn&&cal[o+i]>127?cal[o+i]-256:cal[o+i]
-  else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');if(!['1C','1D'].includes(c)||!['R10','KMH'].includes(a.var))a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
+  else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');if(a.var!=='N'&&(!['1C','1D'].includes(c)||!['R10','KMH'].includes(a.var)))a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
 /** Another ECU program: its own list of maps. */
 async function useBlock(id,layout){if(block.id===id&&(layout===undefined||block.dir===layout))return;const b=await api('catalog');block=b;maps=b.maps;toPane(0);map=null;for(const p of panes.slice(1))p.map=null;past.length=next.length=0;openGroups.clear();try{fav=new Set(JSON.parse(store.get('fav-'+id,'[]')))}catch{fav=new Set};store.set('block',id);document.body.dataset.block=id
   const m4=ms41(),f=b.proto.kind==='frame'&&!mass(),sh=frameShift(b.id);trackOwn=m4?trackMaker(b.proto.watch):null;rules=f?frameRules(b.proto.tele,sh):siemens()?siemensRules(id==='ms40_1'):null
