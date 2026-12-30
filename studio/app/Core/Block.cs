@@ -65,6 +65,23 @@ public sealed class Block
     public bool Siemens => Proto is { Tele: "ms40" };
     /// <summary>Siemens MS41: one program of 256 KB, loads in milligrams of air a stroke, no protocol for a car here yet.</summary>
     public bool Ms41 => Proto is { Tele: "ms41" };
+    /// <summary>A table of the catalogue by its number: where it begins in the calibration, how many columns, its scale and where the points of its last axis begin.</summary>
+    public (int At, int Cols, double K, int Axis, double AxisK) Table(int id)
+    {
+        using var d = JsonDocument.Parse(Json); var m = d.RootElement.GetProperty("maps").EnumerateArray().First(x => x.GetProperty("id").GetInt32() == id); var a = m.GetProperty("axes").EnumerateArray().Last();
+        return (m.GetProperty("addr").GetInt32() - Start, m.GetProperty("cols").GetInt32(), m.GetProperty("scale").GetProperty("k").GetDouble(), a.TryGetProperty("at", out var at) ? at.GetInt32() - Start : 0, a.TryGetProperty("k", out var k) ? k.GetDouble() : 1);
+    }
+    /// <summary>MS41 tools pass the calibration alone as 24 KB, in the order in which the box sees it: 14000-17FFF of the full file, then 10000-11FFF.</summary>
+    public const int Part = 24576;
+    public static byte[] PartOf(byte[] full) => full[0x14000..0x18000].Concat(full[0x10000..0x12000]).ToArray();
+    /// <summary>The program is not in such a file, so it comes out of a full file of the same program that was opened before. The result has to pass every check a full file has.</summary>
+    /// <param name="full">The remembered full file of a block, or null.</param>
+    public static byte[] Join(byte[] part, Func<string, byte[]?> full)
+    {
+        string id = System.Text.Encoding.ASCII.GetString(part, 0x33B4, 7) == "SHINDE1" ? "ms41_3" : "ms41"; var k = All.First(b => b.Id == id);
+        if (full(id) is not { } f) throw new InvalidOperationException($"В этом файле только настройки {k.Title} (24 КБ), самой программы блока в нём нет. Один раз откройте полный файл {k.Title} на 256 КБ, после этого файлы по 24 КБ будут открываться сразу.");
+        f = (byte[])f.Clone(); part.AsSpan(0, 0x4000).CopyTo(f.AsSpan(0x14000)); part.AsSpan(0x4000, 0x2000).CopyTo(f.AsSpan(0x10000)); return f;
+    }
     /// <summary>Loads are a mass of air, the time of injection comes in microseconds.</summary>
     public bool Mass => Siemens || Ms41;
     /// <summary>The air meter curve: 256 words, 4 to a kg/h on every Bosch block. Siemens keeps none in this file: another processor of the box hands the flow over ready-made. 0 = none.</summary>
@@ -132,9 +149,9 @@ public sealed class Block
                 throw new InvalidOperationException("В файле 64 КБ две разные прошивки. Откройте нужную половину отдельным файлом 32 КБ.");
             if (half != null) { file = half; b = All.FirstOrDefault(x => x.Known(half)); }
         }
-        if (file.Length is not (32768 or 65536 or 262144)) throw new InvalidOperationException("Нужен файл прошивки 32, 64 или 256 КБ.");
-        if (b == null && file.Length == 262144) throw new InvalidOperationException("Из блоков на 256 КБ программа знает Siemens MS41 с программой 1429861 (в номере программы 41). В этом файле другая программа, карты в ней лежат по другим адресам.");
-        if (b == null) throw new InvalidOperationException("Эту прошивку программа пока не знает. Поддерживаются Bosch 400, 403, 404, 405, 413 (программы 177, 609, 623, 715), 484, 506 и Siemens MS40.0, MS40.1, MS41.");
+        if (file.Length is not (32768 or 65536 or 262144)) throw new InvalidOperationException("Нужен файл прошивки 32, 64 или 256 КБ, для Siemens MS41 ещё настройки на 24 КБ.");
+        if (b == null && file.Length == 262144) throw new InvalidOperationException("Из блоков на 256 КБ программа знает Siemens MS41 с программой 1429861 (в номере программы 41) и MS41.3. В этом файле другая программа, карты в ней лежат по другим адресам.");
+        if (b == null) throw new InvalidOperationException("Эту прошивку программа пока не знает. Поддерживаются Bosch 400, 403, 404, 405, 413 (программы 177, 609, 623, 715), 484, 506 и Siemens MS40.0, MS40.1, MS41, MS41.3.");
         b = b.Current(file); b.Check(file);
         return (b, file);
     }

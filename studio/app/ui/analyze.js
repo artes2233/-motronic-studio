@@ -213,7 +213,7 @@ function air40Page(){
 function meters(){
   const m=byId(100);if(sie())return air40Page();if(!(known()||ms41())||!m)return[head('Кривой ДМРВ у этого блока в прошивке нет')]
   // 413, the M3 and the V8 read the sensor straight, 0 to 5 V; the 32 KB programs only above 1.9 V unless the input was changed
-  const per=ms41()?64:4,wire=()=>frame()||ms41()||mafDirect()
+  const per=ms41()?Math.round(1/m.scale.k):4,wire=()=>frame()||ms41()||mafDirect()
   // A curve of a program is known at 256 codes of the ADC; what voltage a code is depends on the input of that ECU. A sensor from the wizard is known in volts.
   const volts=direct=>i=>direct?(4*i+2)/1023*5:1.899+(4*i+2)*.003175,table=(v,direct)=>{const u=volts(direct);return{v,direct,pts:v.map((y,i)=>[u(i),y]),at:x=>x<u(0)-.02||x>u(255)+.02?null:v[Math.max(0,Math.min(255,Math.round(direct?(x*1023/5-2)/4:((x-1.899)/.003175-2)/4)))]}}
   const from=(c,name,color)=>({name,color,...table(Array.from({length:256},(_,i)=>rd(c,m,i)/per),wire())}),same=(a,b)=>a.v.every((x,i)=>x===b.v[i]),stock={...from(stockCal,'заводской','--soft'),...table(Array.from({length:256},(_,i)=>rd(stockCal,m,i)/per),frame()||ms41())},now=from(cal,'в проекте','--acc'),list=[stock];const file=from(orig,'в открытом файле','--warn');if(!same(file,stock))list.push(file);if(!list.some(c=>same(c,now)))list.push(now)

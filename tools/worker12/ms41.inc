@@ -11,12 +11,12 @@ using namespace oc166::sim;
 
 struct Board41 final : Device {
     vector<u8> flash, ram = vector<u8>(8192), can = vector<u8>(2048);
-    vector<u8>* seen = nullptr; // the calibration bytes the program has read, counted from its beginning; the routine that adds up the checksums (2B61A) does not count
-    const Machine* cpu = nullptr;
+    vector<u8>* seen = nullptr; // the calibration bytes the program has read, counted from its beginning; the routine that adds up the checksums does not count
+    const Machine* cpu = nullptr; u32 adds = 0x2B61A;
     string name() const override { return "board"; }
     static int where(Addr& a) { a &= 0x3FFFF; return a >= 0xD800 && a < 0xF800 ? 1 : a >= 0xD000 && a < 0xD800 ? 2 : 0; }
     u8 peek8(Addr a) override { switch (where(a)) { case 1: return ram[a - 0xD800]; case 2: return can[a - 0xD000]; default: return flash[a ^ 0x4000]; } }
-    u8 read8(Addr a) override { int w = where(a); if (!w && seen && (a >> 15) == 2 && !(cpu && cpu->pc() >= 0x2B61A && cpu->pc() < 0x2B664)) (*seen)[a - 0x10000] = 1; return peek8(a); }
+    u8 read8(Addr a) override { int w = where(a); if (!w && seen && (a >> 15) == 2 && !(cpu && cpu->pc() >= adds && cpu->pc() < adds + 0x4C)) (*seen)[a - 0x10000] = 1; return peek8(a); }
     void write8(Addr a, u8 v) override { switch (where(a)) { case 1: ram[a - 0xD800] = v; break; case 2: can[a - 0xD000] = v; break; default: break; } } // the program is not allowed to change its flash here
     void poke8(Addr a, u8 v) override { if (where(a)) write8(a, v); else flash[a ^ 0x4000] = v; }
     void peek_block(Addr a, u8* out, size_t n) override { for (size_t i = 0; i < n; ++i) out[i] = peek8(a + static_cast<Addr>(i)); }
@@ -66,8 +66,20 @@ struct Owner {
     vector<pair<double, double>> coolant, air; // degrees by the ADC, turned over: temperature first
 
     Machine& m() { return *box; }
-    unsigned w(unsigned a) { return box->peek16(a); }
-    u8 b(unsigned a) { return box->peek8(a); }
+    /// The box runs two programs here: BMW's 1429861, whose addresses this file speaks of, and MS41.3 by Abhishek Shinde, made out of BMW's 1406464. Both come from one source.
+    /// Where a cell or a table of the first stands in the second was found by laying the code of the two side by side, instruction by instruction.
+    bool late = false;
+    static unsigned cell(unsigned a) {
+        struct Moved { unsigned from, to, by; }; static constexpr Moved M[] = {{0xEC80, 0xED8F, 0x2C2}, {0xED90, 0xEDC9, 0x334}, {0xEDCA, 0xEF72, 0x3A6}, {0xF082, 0xF0E0, 0x3DA}, {0xF0E6, 0xF190, 0x5A4}, {0xFACA, 0xFB56, 0x156}};
+        for (auto& x : M) if (a >= x.from && a <= x.to) return a + x.by; return a;
+    }
+    struct Places { unsigned maf, mafUnit, valve, valveAxis, supply, supplyAxis, opening, coolant, air, fuel, cols, load, pulses; double loadUnit; }; // supplyAxis: its length, the values follow
+    static constexpr Places Bmw{0x2B4A, 64, 0x55C, 0x4D8, 0x56E, 0x4CC, 0x59C, 0x5A4, 0x576, 0x9F8, 12, 0x77C, 0xE2, 0.0212}, Shinde{0x2AD6, 16, 0x682, 0x5FE, 0x694, 0x5F2, 0x6C2, 0x6CA, 0x69C, 0x369E, 20, 0x3662, 0x166, 0.0848};
+    const Places& at() const { return late ? Shinde : Bmw; }
+    /// Told by the routine that adds up the checksums: the same code at another place.
+    void which() { static constexpr u8 Mark[] = {0x88, 0x90, 0xF0, 0x4C, 0xF0, 0x5D, 0x7C, 0xE4}; late = equal(std::begin(Mark), std::end(Mark), bus->flash.begin() + 0x3744E); bus->adds = late ? 0x3344E : 0x2B61A; calFrom = late ? 0x10000 : 0x14000; calTo = late ? 0x18000 : 0x16E00; }
+    unsigned w(unsigned a) { return box->peek16(late ? cell(a) : a); }
+    u8 b(unsigned a) { return box->peek8(late ? cell(a) : a); }
     /// The calibration as the program sees it: 10000 is 14000 in the file.
     unsigned calw(unsigned a) const { return bus->flash[(a + 0x10000) ^ 0x4000] | bus->flash[(a + 0x10001) ^ 0x4000] << 8; }
     u8 calb(unsigned a) const { return bus->flash[(a + 0x10000) ^ 0x4000]; }
@@ -84,31 +96,31 @@ struct Owner {
     }
     /// The sensors are those the opened file was made for: their curves are read once and stay when the user changes the file.
     void sensors() {
-        airCurve.clear(); for (unsigned i = 0; i < 256; ++i) airCurve.push_back({calw(0x2B4A + 2 * i) / 64.0, 4.0 * i});
+        airCurve.clear(); for (unsigned i = 0; i < 256; ++i) airCurve.push_back({calw(at().maf + 2 * i) / static_cast<double>(at().mafUnit), 4.0 * i});
         auto curve = [&](unsigned head, bool words) {
             unsigned at = calw(head), n = calb(at); vector<pair<double, double>> o;
             for (unsigned i = 0; i < n; ++i) o.push_back({0.747 * calb(head + 2 + i) - 48.0, words ? calw(at + 2 + 2 * i) : 4.0 * calb(at + 1 + i)});
             sort(o.begin(), o.end()); return o;
         };
-        coolant = curve(0x5A4, true); air = curve(0x576, false);
+        coolant = curve(at().coolant, true); air = curve(at().air, false);
         valve.clear(); supply.clear();
-        for (unsigned i = 0; i < 8; ++i) { valve.push_back({calw(0x55C + 2 * i), calw(0x4D8 + 2 * i) / 655.35}); supply.push_back({calb(0x4CD + i), calb(0x56E + i) / 128.0}); }
+        for (unsigned i = 0; i < 8; ++i) { valve.push_back({calw(at().valve + 2 * i), calw(at().valveAxis + 2 * i) / 655.35}); supply.push_back({calb(at().supplyAxis + 1 + i), calb(at().supply + i) / 128.0}); }
         // Whose file it is: the fuel map tells the injectors apart (load / 14.7 / time gives 131 g/min for the 2.0 and the 2.5, 170 for the 2.8); the meter of the 2.0 ends at 518 kg/h, the other at 725.
         // What they really flow is Bosch's own number: 120.4 g/min of n-heptane at 3 bar for the 0 280 150 415, 158 (231 cm3) for the 440. The rail holds 3.5 bar, and petrol is denser, 0.745 against 0.684:
         // 1.080 by the pressure, 1.044 by the density. So the map is about 4 % richer than 14.7 without the lambda control.
-        double sum = 0; int n = 0; for (int y = 6; y < 13; ++y) for (int x = 5; x < 11; ++x) if (double ms = calw(0x9F8 + 2 * (12 * y + x)) * 0.0053333; ms > 1) { sum += calw(0x77C + 2 * x) * 0.0212 / 14.7 / ms * 60.0; ++n; }
+        double sum = 0; int n = 0; for (int y = 6; y < 13; ++y) for (int x = 5; x < 11; ++x) if (double ms = calw(at().fuel + 2 * (at().cols * y + x)) * 0.0053333; ms > 1) { sum += calw(at().load + 2 * x) * at().loadUnit / 14.7 / ms * 60.0; ++n; }
         bool big = n && sum / n > 150.0; gramsPerMs = (big ? 158.0 : 120.4) * sqrt(3.5 / 3.0 * .745 / .684) / 60000.0; litres = big ? 2.8 : airCurve.back().first < 620.0 ? 2.0 : 2.5;
     }
     double gramsPerMs = 135.8 / 60000.0, litres = 2.5;
     /// The program's own table of the opening time of the injectors, as it stands in the file now; the axis is the supply in steps of 0.102 V.
     double program_opening() const {
-        double raw = clamp_d(plant.vbatt / 0.10196, 0, 255); unsigned n = calb(0x4CC); if (n < 2 || n > 8) return 0.5;
-        unsigned i = 1; while (i + 1 < n && raw > calb(0x4CD + i)) ++i; double a = calb(0x4CC + i), b = calb(0x4CD + i), k = b > a ? clamp_d((raw - a) / (b - a), 0, 1) : 0;
-        return (calb(0x59C + i - 1) + k * (calb(0x59C + i) - calb(0x59C + i - 1))) * 0.04264;
+        double raw = clamp_d(plant.vbatt / 0.10196, 0, 255); unsigned n = calb(at().supplyAxis), axis = at().supplyAxis, ms = at().opening; if (n < 2 || n > 8) return 0.5;
+        unsigned i = 1; while (i + 1 < n && raw > calb(axis + 1 + i)) ++i; double a = calb(axis + i), b = calb(axis + 1 + i), k = b > a ? clamp_d((raw - a) / (b - a), 0, 1) : 0;
+        return (calb(ms + i - 1) + k * (calb(ms + i) - calb(ms + i - 1))) * 0.04264;
     }
     /// car: the file the sensors and the idle valve of this car were made for; without it the opened one.
     void init(const string& path, const string& car = "") {
-        bus->flash = load_file(car.empty() ? path : car, 0x40000); bus->seen = &read_; build(); sensors(); if (!car.empty()) { bus->flash = load_file(path, 0x40000); build(); }
+        bus->flash = load_file(car.empty() ? path : car, 0x40000); bus->seen = &read_; which(); build(); sensors(); if (!car.empty()) { bus->flash = load_file(path, 0x40000); which(); build(); }
         auto& p = plant.build;
         p.airPerCylinder = 0.525; p.breathing = 0.55; p.fillHigh = 0.95; p.inertia = 0.22; p.friction = 20.0 * litres / 2.5; p.frictionPerRpm = 0.0024 * litres / 2.5; p.pumping = 12.0 * litres / 2.5; p.maxNm = 340.0; p.topRpm = 7400.0; p.quick = true; p.idleNm = 12.0; p.starterNm = 95.0;
         p.thickOil = 0.32; p.oilBend = 1.3; p.walls = 0.15; p.wallsBend = 0.5; p.wallsTime = 45.0; p.crankTime = 2.4; p.runLoss = 0.0006; // the cold: fitted so that the three files start from -25 to 100 degrees
@@ -214,7 +226,7 @@ struct Owner {
                 if (!plant.noCam) { int at = half + static_cast<int>(plant.camAdvance * CamShift / 3.0 + 0.5); if (at == 82) pins->set_input(*box, 2, 0, 0x2000); else if (at == 202) pins->set_input(*box, 2, 0x2000, 0x2000); }
             }
             else if (!turns) nextTooth = now + Ms;
-            if (wheels > 1.0 && now >= nextPulse) { pulse = !pulse; pins->set_input(*box, 2, pulse ? 0x0400 : 0, 0x0400); nextPulse = max(nextPulse, now - Ms) + static_cast<u64>(12e6 / (2.0 * wheels / 3600.0 * calw(0xE2))); }
+            if (wheels > 1.0 && now >= nextPulse) { pulse = !pulse; pins->set_input(*box, 2, pulse ? 0x0400 : 0, 0x0400); nextPulse = max(nextPulse, now - Ms) + static_cast<u64>(12e6 / (2.0 * wheels / 3600.0 * calw(at().pulses))); }
             else if (wheels <= 1.0) nextPulse = now + Ms;
         }
     }
@@ -257,32 +269,33 @@ struct Owner {
     }
     static constexpr double Leak = 0.8;
     // ---- what the app asks for
-    static constexpr unsigned CalFrom = 0x14000, CalTo = 0x16E00; // the calibration by its place in the file; the program sees it 4000 lower
+    unsigned calFrom = 0x14000, calTo = 0x16E00; // the calibration by its place in the file. The program sees 14000-17FFF as 10000 and, in MS41.3, 10000-11FFF as 14000
+    static unsigned seenAt(unsigned file) { return (file ^ 0x4000) - 0x10000; }
     vector<u8> read(unsigned a, unsigned n) const { return vector<u8>(bus->flash.begin() + a, bus->flash.begin() + a + n); }
     static unsigned crc(unsigned v, const u8* p, const u8* end) { for (; p < end; ++p) { v ^= *p; for (int i = 0; i < 8; ++i) v = v & 1 ? v >> 1 ^ 0xA001 : v >> 1; } return v; }
     /// The program checks its calibration by parts, CRC-16 with the first word of the calibration's own choice. The app writes one table at a time; the sums follow here, as they do when a file is saved.
     void sums() {
-        u8* c = bus->flash.data() + CalFrom; const u8* list = bus->flash.data() + 0x11E00; unsigned first = c[0xE] << 8 | c[0xF];
-        for (unsigned i = 0; i < 15; ++i) {
-            unsigned from = (list[2 * i] | list[2 * i + 1] << 8) - 2; if (from >= CalTo - CalFrom) break;
-            unsigned end = c[from] | c[from + 1] << 8; if (end <= from || end + 2 > CalTo - CalFrom) break;
+        u8* c = bus->flash.data() + 0x14000; const u8* list = bus->flash.data() + 0x11E00; unsigned first = c[0xE] << 8 | c[0xF], room = late ? 0x33B0 : 0x2E00;
+        for (unsigned i = 0; i < 16; ++i) {
+            unsigned from = (list[2 * i] | list[2 * i + 1] << 8) - 2; if (from >= room) break;
+            unsigned end = c[from] | c[from + 1] << 8; if (end <= from || end + 2 > room) break;
             unsigned v = crc(first, c + from, c + end); c[end] = static_cast<u8>(v); c[end + 1] = static_cast<u8>(v >> 8);
         }
     }
     void write(unsigned a, u8 v) { bus->flash[a] = v; }
     /// The cells of the program the window shows, start and length; ui/activity.js has the same list. Which axis takes which cell was read in the program (docs/notes/ms40-ms41-nahodki.md).
     static constexpr pair<unsigned, unsigned> Watch[] = {{0xDA4A, 6}, {0xE8C8, 2}, {0xE8D0, 7}, {0xE8E4, 4}, {0xE902, 2}, {0xE92A, 2}, {0xE93C, 2}, {0xE962, 2}, {0xE9B6, 2}, {0xE9E2, 1}, {0xE9ED, 1}, {0xECA0, 5}, {0xECBA, 2},
-        {0xECCF, 1}, {0xECD4, 5}, {0xECE5, 3}, {0xED47, 1}, {0xED5C, 2}, {0xED66, 2}, {0xED6E, 2}, {0xEDA0, 2}, {0xEDA8, 2}, {0xEDCE, 2}, {0xEDF4, 1}, {0xF0C1, 1}, {0xF0EC, 5}, {0xFAE4, 3}, {0xFAFC, 4}, {0xFB47, 1}, {0xFD0E, 6}, {0xFD46, 2}};
+        {0xECCF, 1}, {0xECD4, 5}, {0xECE5, 3}, {0xED47, 1}, {0xED5C, 2}, {0xED66, 2}, {0xED6E, 2}, {0xEDA0, 2}, {0xEDA8, 2}, {0xEDCE, 2}, {0xEDF4, 1}, {0xF0C1, 1}, {0xF0EC, 5}, {0xFAE4, 3}, {0xFAFC, 4}, {0xFB47, 1}, {0xFD0E, 6}, {0xFD46, 2}, {0xE80A, 2}}; // the last: the load of MS41.3, a quarter of BMW's number
     string watch() { vector<u8> v; for (auto [a, n] : Watch) for (unsigned i = 0; i < n; ++i) v.push_back(b(a + i)); return to_hex(v); }
     /// Which of the tables (MAPS) the program has read in the last second, one bit for each.
     string uses() {
         string s; unsigned bits = 0, n = 0; u64 now = box->cycles();
         for (auto& t : tables) {
-            for (unsigned i = t.at - CalFrom; i < t.at - CalFrom + t.size; ++i) if (read_[i]) { t.seen = now; break; }
+            for (unsigned i = seenAt(t.at); i < seenAt(t.at) + t.size; ++i) if (read_[i]) { t.seen = now; break; }
             bits = bits << 1 | (t.seen && now - t.seen < 1000 * Ms); if (++n % 4 == 0) { s += "0123456789abcdef"[bits]; bits = 0; }
         }
         if (n % 4) s += "0123456789abcdef"[bits << (4 - n % 4) & 15];
-        for (auto& t : tables) fill(read_.begin() + (t.at - CalFrom), read_.begin() + (t.at - CalFrom + t.size), u8{0});
+        for (auto& t : tables) fill(read_.begin() + seenAt(t.at), read_.begin() + (seenAt(t.at) + t.size), u8{0});
         return s.empty() ? "-" : s;
     }
     size_t told = 0;
@@ -311,7 +324,7 @@ int run(const string& path, const string& car) {
     string text;
     while (getline(cin, text)) {
         istringstream s(text); string cmd; if (!(s >> cmd)) continue;
-        auto inside = [&](unsigned long from, unsigned long n) { return from >= Owner::CalFrom && n >= 1 && n <= 1024 && from + n <= Owner::CalTo; };
+        auto inside = [&](unsigned long from, unsigned long n) { return from >= o.calFrom && n >= 1 && n <= 1024 && from + n <= o.calTo; };
         if (cmd == "START_ENGINE" && p.rpm < 1.0) { if (o.ran) o.key_off_on(); else { o.inputs(); o.ignition(); } } // the driver waits: the program works out the start fuel from the coolant
         if (cmd == "SLOT" || cmd == "RUN_SLOTS") { int n = 1; s >> n; for (int i = max(1, min(n, 500)); i--;) o.run_slot(); o.frame(); }
         else if (cmd == "READ_CAL") {
@@ -328,11 +341,11 @@ int run(const string& path, const string& car) {
             o.tables.clear(); string a; unsigned n = 0; while (s >> a >> n) { unsigned long from = strtoul(a.c_str(), nullptr, 16); if (!inside(from, n)) { o.tables.clear(); break; } o.tables.push_back({static_cast<unsigned>(from), n}); }
             cout << (o.tables.empty() ? "SET_ERR maps\n" : "SET_OK maps=" + to_string(o.tables.size()) + "\n");
         }
-        else if (cmd == "PEEK") { string a; unsigned n = 1; s >> a >> n; unsigned from = static_cast<unsigned>(strtoul(a.c_str(), nullptr, 16)); vector<u8> v; for (unsigned i = 0; i < min(n, 1024u); ++i) v.push_back(o.b(from + i)); cout << "RAM " << (from < 0xD800 || from + n > 0x10000 ? string("range") : to_hex(v)) << "\n"; }
+        else if (cmd == "PEEK") { string a; unsigned n = 1; s >> a >> n; unsigned from = static_cast<unsigned>(strtoul(a.c_str(), nullptr, 16)); vector<u8> v; for (unsigned i = 0; i < min(n, 1024u); ++i) v.push_back(o.box->peek8(from + i)); cout << "RAM " << (from < 0xD800 || from + n > 0x10000 ? string("range") : to_hex(v)) << "\n"; }
         else if (cmd == "RESET") { o.box->reset(); cout << "RESET ok\n"; }
         else if (cmd == "ROM_READS") { // test ground truth: calibration bytes read since the last call, hex ranges
-            auto& r = o.read_; unsigned end = Owner::CalTo - Owner::CalFrom; cout << "ROM_READS" << hex;
-            for (unsigned i = 0; i < end;) { if (!r[i]) { ++i; continue; } unsigned from = i; while (i < end && r[i]) ++i; cout << " " << from + Owner::CalFrom << "-" << i - 1 + Owner::CalFrom; }
+            auto& r = o.read_; unsigned end = o.late ? 0x8000 : o.calTo - o.calFrom; cout << "ROM_READS" << hex;
+            for (unsigned i = 0; i < end;) { if (!r[i]) { ++i; continue; } unsigned from = i; while (i < end && r[i]) ++i; cout << " " << ((from + 0x10000) ^ 0x4000) << "-" << ((i - 1 + 0x10000) ^ 0x4000); }
             cout << dec << "\n"; fill(r.begin(), r.end(), u8{0});
         }
         else if (cmd == "DS2") { // one question of the workshop tester: the body in hex; the program answers below 2000 rpm only

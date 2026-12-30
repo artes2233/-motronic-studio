@@ -82,12 +82,13 @@ public sealed partial class Session : IDisposable
     /// <summary>Only the air meter curve of another program, of any Bosch block: 4 to a kg/h in all of them. m31: the ECU whose input takes 1.9 V off.</summary>
     public static object MeterOf(byte[] file, string name)
     {
-        var (k, d) = Block.Detect(file); if (k.Ms41) return new { name, title = k.Title, m31 = false, curve = Enumerable.Range(0, 256).Select(i => (d[k.Start + 0x2B4A + 2 * i] | d[k.Start + 0x2B4B + 2 * i] << 8) / 16) }; // 1/64 kg/h there, a quarter here
+        var (k, d) = Block.Detect(file); if (k.Ms41) { var t = k.Table(20000 + 0x2B4A); return new { name, title = k.Title, m31 = false, curve = Enumerable.Range(0, 256).Select(i => (int)Math.Round((d[k.Start + t.At + 2 * i] | d[k.Start + t.At + 1 + 2 * i] << 8) * t.K * 4)) }; } // a quarter of a kg/h here, whatever it is there
         if (k.Meter == 0) throw new InvalidOperationException($"У {k.Title} кривая ДМРВ лежит не в этой прошивке.");
         return new { name, title = k.Title, m31 = k.Proto == null, curve = Enumerable.Range(0, 256).Select(i => d[k.Meter + 2 * i] | d[k.Meter + 2 * i + 1] << 8) };
     }
     public object Other(byte[] file, string name)
     {
+        if (file.Length == Block.Part) lock (_gate) file = Block.Join(file, Remembered);
         var (k, d) = Block.Detect(file);
         lock (_gate)
             if (k.Id != _fw.Block.Id) throw new InvalidOperationException($"Это {k.Title}, а открыт {_fw.Block.Title}. У них разные карты, сравнивать их ячейка к ячейке нельзя.");
@@ -694,10 +695,21 @@ public sealed partial class Session : IDisposable
         lock (_gate)
         {
             if (_ecu != null) throw new InvalidOperationException("Сначала остановите ЭБУ, затем откройте файл.");
+            if (file.Length == Block.Part) file = Block.Join(file, Remembered);
             if (_car != null && Block.Detect(file).Block != _fw.Block) throw new InvalidOperationException("Это прошивка другого блока. Сначала отключитесь от машины.");
-            _fw.Load(file, name); _projects.Opened(_fw); _tune = null; _tuneLog = null; _auto = _check = null; _seq++;
+            _fw.Load(file, name); if (_fw.Block.Ms41) Remember(_fw.Block.Id, file); _projects.Opened(_fw); _tune = null; _tuneLog = null; _auto = _check = null; _seq++;
             return Cal();
         }
+    }
+    /// <summary>The last full file of an MS41 program, kept beside the projects: files with the calibration alone are put into it.</summary>
+    private string Whole(string id) => Path.Combine(_projects.Root, $"whole_{id}.bin");
+    private byte[]? Remembered(string id) { if (_fw.Block.Id == id) return _fw.Original(); try { return File.ReadAllBytes(Whole(id)) is { Length: 262144 } d ? d : null; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } }
+    private void Remember(string id, byte[] file) { try { Directory.CreateDirectory(_projects.Root); if (!File.Exists(Whole(id)) || !File.ReadAllBytes(Whole(id)).AsSpan().SequenceEqual(file)) File.WriteAllBytes(Whole(id), file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } } // without it only the short files ask for the full one again
+    /// <summary>The calibration of MS41 alone, 24 KB, as MS41 Quickflash and the like take it.</summary>
+    public (byte[] Data, string Name) ExportPart()
+    {
+        lock (_gate) if (!_fw.Block.Ms41) throw new InvalidOperationException("Настройки отдельным файлом на 24 КБ бывают только у Siemens MS41.");
+        var (d, n) = Export(); return (Block.PartOf(d), n);
     }
     public (byte[] Data, string Name) Export(int zeroCal = 0, bool mark = true)
     {
