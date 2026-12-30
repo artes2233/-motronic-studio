@@ -7,26 +7,25 @@
 [data-view=dense] #source{grid-row:3;min-height:40px;padding-block:4px}[data-view=dense] :is(#dock,#road){grid-row:4}[data-view=dense] #replay{grid-row:5}
 [data-view=dense] #desks button{padding:4px 10px;font-size:14px}[data-view=dense] #desks button[aria-selected=true]{background:none!important;color:var(--ink)!important;box-shadow:inset 0 -2px var(--acc);border-radius:0}
 [data-view=dense] :is(#grid td,.sideGrid td,.g b,#gauges b){font-family:"Cascadia Mono",Consolas,"JetBrains Mono",ui-monospace,monospace}
-[data-view=dense] #grid td{height:var(--rh,22px);font-size:13px}[data-view=dense] #mapNote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}[data-view=dense] #hint{display:none}[data-view=dense] .editor{gap:4px;padding-top:6px}[data-view=dense] .g{display:flex;flex-wrap:nowrap;align-items:baseline;gap:6px;padding:2px 10px;overflow:hidden}[data-view=dense] .g b{font-size:16px;line-height:1.3}[data-view=dense] .g span{display:inline;flex:none;flex-basis:auto;font-size:11.5px}
+[data-view=dense] #grid td{height:var(--rh,22px);font-size:13px}[data-view=dense] #mapNote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}[data-view=dense] .editor{gap:4px;padding-top:6px}[data-view=dense] .g{display:flex;flex-wrap:nowrap;align-items:baseline;gap:6px;padding:2px 10px;overflow:hidden}[data-view=dense] .g b{font-size:16px;line-height:1.3}[data-view=dense] .g span{display:inline;flex:none;flex-basis:auto;font-size:11.5px}
 [data-view=dense] .pbar button{line-height:23px;font-size:13px}[data-view=dense] button,[data-view=dense] .pop summary{padding:3px 9px}
 
 /* ---- Понятный: the desks become a list on the left, each with a line on what it is for */
 [data-view=guide] body{grid-template-columns:236px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;font-size:15px}
 [data-view=guide] header{grid-row:1/-1;grid-column:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:min-content;align-content:start;gap:6px;padding:14px 12px;border-right:1px solid var(--line)}
 [data-view=guide] .brand{display:block;grid-column:1/-1;font-size:17px;padding:0 8px 6px}
-[data-view=guide] #desks{grid-column:1/-1;flex:none;flex-direction:column;gap:2px;overflow:hidden auto;max-height:calc(100vh - 290px)}
+[data-view=guide] #desks{grid-column:1/-1;align-items:stretch;flex:none;flex-direction:column;gap:2px;overflow:hidden auto;max-height:calc(100vh - 290px)}
 [data-view=guide] #desks button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;white-space:normal;padding:6px 12px;border-radius:8px;font-size:15px;line-height:1.3}
 [data-view=guide] #desks button::after{font-size:12.5px;color:var(--soft);font-weight:400}[data-view=guide] #desks button[aria-selected=true]::after{color:inherit;opacity:.85}
-[data-view=guide] #desks [data-desk=start]::after{content:"Файл, стенд или машина"}[data-view=guide] #desks [data-desk=maps]::after{content:"Смотреть и править карты"}
-[data-view=guide] #desks [data-desk=four]::after{content:"Несколько карт рядом"}[data-view=guide] #desks [data-desk=record]::after{content:"Записать поездку или прогон"}
-[data-view=guide] #desks [data-desk=study]::after{content:"Разобрать запись"}[data-view=guide] #desks [data-desk=trim]::after{content:"Править на работающем моторе"}
-[data-view=guide] #desks [data-desk=mix]::after{content:"Автонастройка смеси"}[data-view=guide] #desks [data-desk=block]::after{content:"Ошибки, проверка узлов, файл"}
-[data-view=guide] #desks [data-desk=why]::after{content:"Из чего сложились угол и впрыск"}
-[data-view=guide] #deskAdd{align-items:center!important;color:var(--soft)}
-[data-view=guide] header .file{display:block!important;grid-column:1/-1;max-width:none;margin-top:6px;padding:8px;border-top:1px solid var(--line);white-space:normal;color:var(--soft);font-size:13px}
+[data-view=guide] #desks [data-part=start]::after{content:"Открыть, история, сравнить"}[data-view=guide] #desks [data-part=maps]::after{content:"Смотреть и править карты"}
+[data-view=guide] #desks [data-part=record]::after{content:"Записать и разобрать поездку"}[data-view=guide] #desks [data-part=mix]::after{content:"Смесь и живая подстройка"}
+[data-view=guide] #desks [data-part=block]::after{content:"Ошибки, проверка узлов"}
+[data-view=guide] header .file{display:block!important;border-radius:0;grid-column:1/-1;max-width:none;margin-top:6px;padding:8px;border-top:1px solid var(--line);white-space:normal;color:var(--soft);font-size:13px}
 [data-view=guide] header>button,[data-view=guide] header>.pop>summary{width:100%;max-width:none;padding:6px 10px}
-[data-view=guide] header>#findGo{display:block!important}
+[data-view=guide] header>#findGo{display:block!important}[data-view=guide] #viewBox{grid-column:1/-1}
+[data-view=guide] #desks #deskSubs{order:0;display:flex;flex-direction:column;margin:0 0 4px 14px;border-left:2px solid var(--line)}[data-view=guide] #desks #deskSubs button{border:0;border-radius:0 8px 8px 0;padding:5px 10px;font-size:14px}
 [data-view=guide] header .pop>div{right:auto;left:calc(100% + 14px);top:auto;bottom:0;max-height:calc(100vh - 40px);overflow:auto}
+[data-view=guide] #viewPop{position:fixed;left:244px;top:12px;bottom:auto;max-height:calc(100vh - 24px)}
 [data-view=guide] #source{grid-column:2;grid-row:1;min-height:56px}[data-view=guide] :is(#dock,#road){grid-column:2;grid-row:2}
 [data-view=guide] #replay{grid-column:2;grid-row:3}[data-view=guide] #gauges{grid-column:2;grid-row:4}
 [data-view=guide] .ptabs .ptab{font-size:14px;padding:0 14px}[data-view=guide] .pbar button{line-height:32px}
@@ -34,9 +33,10 @@
 /* ---- Крупный: everything you touch is at least 44 px */
 [data-view=big] body{font-size:16px}
 [data-view=big] :is(button,.btn,.pop summary,select,input:not([type=range]):not([type=checkbox])){min-height:44px;padding:8px 14px}
+[data-view=big] .pop summary{display:flex;align-items:center;gap:6px}[data-view=big] .editor .tools :is(button,input,summary){min-height:40px;padding:6px 11px;font-size:15px}[data-view=big] .mapHead summary{min-height:36px}
 [data-view=big] #desks button{font-size:16px;padding:10px 14px}
 [data-view=big] .pbar button{line-height:36px;min-height:36px;padding-block:0;font-size:15px}[data-view=big] .ptabs .ptab{font-size:15px;padding:0 16px}
-[data-view=big] #grid td{height:var(--rh,40px);font-size:17px;min-width:54px}[data-view=big] #grid th{font-size:14px}[data-view=big] #mapNote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}[data-view=big] #hint{display:none}[data-view=big] .g b{font-size:30px}
+[data-view=big] #grid td{height:var(--rh,40px);font-size:17px;min-width:54px}[data-view=big] #grid th{font-size:14px}[data-view=big] #mapNote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}[data-view=big] .g b{font-size:30px}
 [data-view=big] input[type=range]{height:32px}[data-view=big] input[type=checkbox]{width:22px;height:22px}
 
 /* ---- По шагам: a row of steps under the header, the desks as a small row above, rounder and airier panels */

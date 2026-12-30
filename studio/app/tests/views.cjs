@@ -9,9 +9,9 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
  const choose=async v=>{await p.click('#viewBox summary');await p.click(`#viewMenu [data-view-kind=${v}]`);await p.keyboard.press('Escape');await wait(250)}
  // the table of «Топливо: обычная езда»: height of a row, where the table starts, how many rows are seen whole
  const table=()=>p.evaluate(()=>{const g=$('grid'),w=$('gridWrap'),W=w.getBoundingClientRect(),rows=[...g.tBodies[0].rows];return{row:rows[0].getBoundingClientRect().height,top:g.getBoundingClientRect().top,seen:rows.filter(r=>{const b=r.getBoundingClientRect();return b.top>=W.top-1&&b.bottom<=W.bottom+1}).length}})
- const want=v=>v==='path'?CONTROLS.filter(s=>!s.startsWith('#desks')&&s!=='#deskAdd').concat('#pathMore summary'):v==='ws'?CONTROLS.filter(s=>!s.startsWith('#desks')&&s!=='#deskAdd').concat('#wsRail [data-job=ws_maps]','#wsEditGo'):CONTROLS
- const ALL=['#open','#save','#findGo','#addBox summary','#viewBox summary','#theme','[data-src=file]','[data-src=bench]','[data-src=car]','#desks [data-desk=maps]','#desks [data-desk=why]','#deskAdd','#stop','#pedal','#hw summary','#rec']
- let CONTROLS=ALL // what the usual view shows now; every other view has to show it too (Открыть is hidden in all of them while the engine runs)
+ const want=v=>v==='path'?CONTROLS.filter(s=>!s.startsWith('#desks')).concat('#pathMore summary'):v==='ws'?CONTROLS.filter(s=>!s.startsWith('#desks')).concat('#wsRail [data-job=ws_maps]','#wsEditGo'):CONTROLS
+ const ALL=['#fileGo','#save','#findGo','#viewBox summary','[data-src=file]','[data-src=bench]','[data-src=car]','#desks [data-part=maps]','#desks [data-part=record]','#stop','#pedal','#hw summary','#rec']
+ let CONTROLS=ALL // what the usual view shows now; every other view has to show it too
  try{
   await p.goto(url);await p.waitForSelector('#grid td');await p.waitForFunction(()=>state.source)
   assert.equal(await p.evaluate(()=>document.documentElement.dataset.view),undefined);ok('the usual view is the one a new user gets')
@@ -58,7 +58,7 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
   await p.click('#wsEditGo');await p.click('#wsDeskBack');await wait(150);assert.equal(await p.evaluate(()=>dock.shape()),full);await p.click('#wsJobsBack');await wait(150);await p.click('#wsEditGo')
   assert.deepEqual(await p.locator('#wsRail .wsJobs [data-job]').evaluateAll(b=>b.map(x=>x.dataset.job)),jobs);ok('one button puts the jobs back, another the panels of a job')
   await p.click('#wsRail [data-job=ws_maps]');await p.evaluate(()=>pick(maps.find(m=>m.id===27)));await wait(400);await shot('view_ws')
-  await choose('classic');assert.equal(await p.locator('#wsRail').isVisible(),false);assert(await p.locator('#desks [data-desk=maps]').isVisible());assert.equal(await p.evaluate(()=>document.documentElement.dataset.theme),'dark');assert(!(await p.evaluate(()=>dock.desks().some(d=>d.id.startsWith('ws_')))),'no jobs among the usual desks')
+  await choose('classic');assert.equal(await p.locator('#wsRail').isVisible(),false);assert(await p.locator('#desks [data-part=maps]').isVisible());assert.equal(await p.evaluate(()=>document.documentElement.dataset.theme),'dark');assert(!(await p.evaluate(()=>dock.desks().some(d=>d.id.startsWith('ws_')))),'no jobs among the usual desks')
   await choose('ws');assert.equal(await p.evaluate(()=>dock.desk()),'ws_maps');assert.equal(await p.evaluate(()=>document.documentElement.dataset.theme),'ivory');await choose('classic');ok('the usual view gets its desks and its look back, the new one keeps its own')
   // a smaller window
   await p.setViewportSize({width:1280,height:720});for(const v of['guide','dense','big','path','ws']){await choose(v);const w=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);assert(w<=0,v+' at 1280×720');for(const s of want(v)){const r=await p.locator(s).first().boundingBox();assert(r&&r.y+r.height<=721&&r.x+r.width<=1281,`${s} out of sight in ${v} at 1280×720`)}}

@@ -18,7 +18,7 @@ async function lists(){
 }
 const reset=()=>{win=null;sel=null;cur=null;busy=''}
 $('logA').onchange=act(async()=>{logNew&&='keep';A=await load($('logA').value);logPick=wasRec&&A.id!==LIVE;reset();if(A.id===LIVE){B=null;$('logB').value=''}});$('logB').onchange=act(async()=>{B=await load($('logB').value);shift=0;if(B)align(true);busy=''})
-$('logOpen').onclick=()=>$('logFile').click()
+$('logOpen').onclick=()=>$('logFile').click();for(const id of['logTune','logEngine','logRide','csv'])$(id).addEventListener('click',()=>setTimeout(()=>$('logDo').open=false))
 $('logTune').onclick=act(async()=>{if(A.id===LIVE)throw Error('Сначала выберите запись в списке «Показать» или откройте файл.');if(A.id.startsWith('file:')){tuneFiles.set(A.name,A.text);tuneFrom='f:'+A.name}else tuneFrom=A.id;tuneRange=sel?[...sel]:[0,1e9];go('auto');await tuneLists();await tuneByLog()})
 // ---- the engine of the car on the bench, and its trip once more
 const past=()=>{if(A.id===LIVE)throw Error('Сначала выберите запись в списке «Показать» или откройте файл.');if(A.block!==block.id)throw Error(`Запись сделана с другим блоком: ${A.block||'неизвестным'}.`);return A}
@@ -160,7 +160,8 @@ async function applyKnock(){
 $('logMap').onchange=$('logWhat').onchange=()=>{tableKey=''}
 for(const b of document.querySelectorAll('[data-lv]'))b.onclick=()=>{show_(b.dataset.lv)}
 function show_(v){lay=v;for(const b of document.querySelectorAll('[data-lv]'))b.setAttribute('aria-pressed',b.dataset.lv===v);$('logTime').hidden=v!=='time';$('logTable').hidden=v!=='map';$('logCh').hidden=v!=='time';$('logMapBox').hidden=v!=='map';busy=tableKey=''}
-$('logCh').replaceChildren(...CH.map((c,i)=>{const b=el('button',{textContent:c[0],onclick:()=>{if(on.has(i)&&on.size>1)on.delete(i);else on.add(i);b.setAttribute('aria-pressed',on.has(i));store.set('logCh',JSON.stringify([...on]))}});b.setAttribute('aria-pressed',on.has(i));return b}))
+$('logCh').replaceChildren(...CH.map((c,i)=>{const b=el('button',{textContent:c[0],onclick:()=>{if(on.has(i)&&on.size>1)on.delete(i);else on.add(i);b.setAttribute('aria-pressed',on.has(i));store.set('logCh',JSON.stringify([...on]));chAll()}});b.setAttribute('aria-pressed',on.has(i));return b}))
+const chAll=()=>{const all=$('logCh').classList.contains('all'),n=CH.length-on.size;$('logChAll').textContent=all?'Только выбранные':n?`Ещё ${n}`:''};$('logChAll').onclick=()=>{$('logCh').classList.toggle('all');chAll()};chAll()
 show_('time')
 let was='',wasBlock='',taping=false
 logTick=async()=>{
@@ -170,5 +171,6 @@ logTick=async()=>{
   if(logNew){ // shown at once, unless the user has chosen another recording since it was made
     let mine=logNew==='keep';const seen=A;logNew=false;await lists();if(names[0]){const x=await load(names[0]);mine||=A!==seen;if(!mine){A=x;reset();$('logA').value=A.id}toast('Запись сохранена в проекте.')}}
   $('csv').hidden=A.id===LIVE||A.id.startsWith('file:');$('csv').href='/api/logs/get?k='+KEY+'&name='+encodeURIComponent(A.id)
-  await benchBox();if(lay==='time')draw();else table2()}
+  await benchBox();const saved=names.length+files.length;$('logBBox').hidden=!B&&saved<2;$('logDo').hidden=A.id===LIVE;$('logChAll').hidden=lay!=='time';noRec($('logNone'),!saved&&A.id===LIVE&&!state.recording&&state.source==='none'&&data().length<2);if($('log').classList.contains('empty')){busy='';return}
+  if(lay==='time')draw();else table2()}
 })()

@@ -8,7 +8,7 @@ function load(){if(forBlock===block.id)return;forBlock=block.id;spot.clear();use
 const keep=()=>store.set('tabs-'+block.id,JSON.stringify(open)),byId=id=>maps.find(m=>m.id===id)
 /** Over the limit the tab that was not looked at for the longest time goes; one with edits stays as long as there is another. */
 function spare(m){const l=[...open.filter(id=>!used.includes(id)),...used].filter(id=>open.includes(id)&&id!==m.id);return l.find(id=>!changed(byId(id)))??l[0]}
-tabPick=(m,old,s)=>{load();if(old)spot.set(old.id,{...s})
+tabPick=(m,old,s)=>{load();if(old&&picked===old)spot.set(old.id,{...s})
   if(!open.includes(m.id)){const at=tabSame&&old?open.indexOf(old.id):-1;if(at>=0&&!changed(old))open[at]=m.id;else{open.push(m.id);while(open.length>MAX)open.splice(open.indexOf(spare(m)),1)}}
   used=[...used.filter(id=>id!==m.id),m.id];keep();const q=spot.get(m.id);return q?{...q}:null}
 function close(id){const i=open.indexOf(id);if(i<0||open.length<2)return;open.splice(i,1);used=used.filter(x=>x!==id);keep();if(mainMap().id===id)pick(byId(used.filter(x=>open.includes(x)).pop()??open[Math.min(i,open.length-1)]));else tabShow()}

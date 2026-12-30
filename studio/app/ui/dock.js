@@ -7,21 +7,21 @@ const dock=(()=>{
 const T=(w,...p)=>({w,p,a:0}),R=(w,...k)=>({d:'row',w,k}),C=(w,...k)=>({d:'col',w,k})
 const PAGE=id=>$(id),MODS=Object.fromEntries([...document.querySelectorAll('.mod')].map(m=>[m.dataset.mod,m]))
 // id: title, group in the menu, element
-const P={home:['Подключение','Работа',PAGE('home')],file:['Файл и проект','Работа',PAGE('file')],
+const P={home:['Начало','Работа',PAGE('home')],file:['Файл и проект','Работа',PAGE('file')],
   maps:['Список карт','Карты',MODS.maps],editor:['Карта','Карты',MODS.editor],second:['Карта 2','Карты',MODS.second],third:['Карта 3','Карты',MODS.third],fourth:['Карта 4','Карты',MODS.fourth],surface:['Форма карты','Карты',MODS.surface],cell:['Ячейка','Карты',MODS.cell],live:['Рабочая точка','Карты',MODS.live],ref:['Справочник','Карты',PAGE('ref')],
   dials:['Приборы','Наблюдение',MODS.dials],chart:['График сейчас','Наблюдение',MODS.chart],engine:['Двигатель','Наблюдение',PAGE('engine')],why:['Расчёт ЭБУ','Наблюдение',PAGE('why')],
   log:['Журнал','Запись',PAGE('log')],study:['Разбор записи','Запись',PAGE('study')],analyze:['Пуск, прогрев, холостой','Запись',PAGE('analyze')],
   trim:['Живая настройка','Настройка',PAGE('trim')],auto:['Настройка по смеси','Настройка',PAGE('auto')],pull:['Прокатка','Настройка',PAGE('pull')],diag:['Диагностика','Блок',PAGE('diag')]}
 for(const id in P)if(!P[id][2])delete P[id]
 const PRE={
-  start:['Начало',()=>T(1,'home')],
-  maps:['Карты',()=>R(1,T(240,'maps'),T(1,'editor'),C(290,T(190,'live'),T(170,'cell'),T(1,'surface')))],
+  start:['Начало',()=>T(1,'home','file')],
+  maps:['Карты',()=>R(1,T(240,'maps'),T(1,'editor'),C(290,T(210,'live'),T(156,'cell'),T(1,'surface')))],
   four:['Несколько карт',()=>R(1,T(230,'maps'),C(1.25,T(1.5,'editor'),T(1,'chart')),C(1,T(1,'second'),T(1,'third')))],
   record:['Запись',()=>R(1,T(1.6,'log'),C(1,T(1.25,'editor'),T(1,'dials')))],
   study:['Разбор',()=>R(1,T(1.35,'study','analyze'),C(1,T(1,'log'),T(1.1,'editor','ref')))],
   trim:['Живая настройка',()=>R(1,T(380,'trim'),C(1,T(1.5,'editor'),T(1,'chart')),C(300,T(1,'dials'),T(1,'surface')))],
   mix:['Смесь',()=>R(1,T(1,'auto','pull'),T(280,'dials','live'))],
-  block:['Блок',()=>T(1,'diag','engine','file','ref')],
+  block:['Блок',()=>T(1,'diag','engine','ref')],
   why:['Расчёт',()=>R(1,C(1.15,T(1.35,'editor'),T(1,'log')),T(1,'why'))],
   // the desks of the view «Светлая мастерская» (views.js): one desk for every job, shown in its rail instead of the row of desks
   ws_block:['Блок и подключение',()=>R(1,T(1.5,'home'),T(1,'engine'))],
@@ -30,7 +30,9 @@ const PRE={
   ws_tune:['Настройка',()=>R(1,T(1.1,'auto','trim','pull'),C(1,T(1.5,'editor'),T(1,'dials')))],
   ws_diag:['Диагностика',()=>R(1,T(1.4,'diag'),T(1,'dials','engine'))],
   ws_file:['Файл для чипа',()=>R(1,T(1,'file'),T(1.3,'editor','ref'))]}
-const HOME={home:'start',maps:'maps',editor:'maps',log:'record',study:'study',analyze:'study',trim:'trim',why:'why',auto:'mix',pull:'mix',engine:'block',diag:'block',file:'block',ref:'block'}
+const HOME={home:'start',maps:'maps',editor:'maps',log:'record',study:'study',analyze:'study',trim:'trim',why:'why',auto:'mix',pull:'mix',engine:'block',diag:'block',file:'start',ref:'block'}
+// The row on top names the parts of the work. A part with several desks shows them next to it, by a short name, and remembers which was open.
+const PART=[['Файл',['start']],['Карты',['maps','four']],['Запись',['record','study','why']],['Настройка',['mix','trim']],['Блок',['block']]],SHORT={maps:'Одна',four:'Несколько',record:'Журнал',study:'Разбор',why:'Расчёт ЭБУ',mix:'По записи',trim:'Вживую'}
 const copy=x=>JSON.parse(JSON.stringify(x)),each=(n,f,up=null)=>{f(n,up);n.k?.forEach(c=>each(c,f,n))},leaves=t=>{const l=[];each(t,n=>n.p&&l.push(n));return l}
 /** Empty places go, a branch with one child becomes that child, a row in a row becomes one row. */
 function tidy(n){
@@ -40,6 +42,9 @@ function tidy(n){
 const okTree=t=>{const ids=[];try{each(t,n=>{if(n.p){if(!Array.isArray(n.p))throw 0;ids.push(...n.p)}else if(!Array.isArray(n.k)||!['row','col'].includes(n.d))throw 0;if(!(n.w>0))throw 0})}catch{return false}return ids.some(i=>P[i])&&new Set(ids).size===ids.length}
 
 let S={cur:'maps',trees:{},own:[]};try{const s=JSON.parse(store.get('dock','null'));if(s&&s.trees&&Array.isArray(s.own))S=s}catch{}
+if(S.v!==2){ // «Файл и проект» moved from the desk of the block to the first one; desks arranged by hand stay as they are
+  const set=t=>t?.p?[...t.p].sort().join():'';if(set(S.trees.start)==='home')delete S.trees.start;if(set(S.trees.block)==='diag,engine,file,ref')delete S.trees.block;S.v=2}
+S.last??={}
 if(store.get('first','home')!=='tune')S.cur=deskStart();else if(S.cur===deskStart())S.cur=deskMain()
 // which desks the view shows and in what order: deskList, deskStart and deskMain are in views.js
 const desks=()=>deskList([...Object.entries(PRE).map(([id,p])=>({id,name:p[0]})),...S.own.map(o=>({...o,own:true}))]),save=()=>store.set('dock',JSON.stringify(S))
@@ -61,19 +66,21 @@ function tab(id,n,g){
   return b}
 function leaf(n){
   const id=n.p[n.a],one=(t,x,f)=>{const b=el('button',{textContent:t,title:x,onclick:f});b.setAttribute('aria-label',x);return b},bar=el('div',{className:'pbar'}),tabs=el('div',{className:'ptabs'});tabs.setAttribute('role','tablist')
-  const g=el('section',{className:'grp'},bar,el('div',{className:'slot'},...n.p.map(p=>box[p])));tabs.append(...n.p.map(p=>tab(p,n,g)));bar.append(tabs,one(full?'❐':'□',full?'Вернуть на место':'На весь стол',()=>wide(id)),one('×','Убрать со стола',()=>close(id)));nodeOf.set(g,n);return g}
+  const g=el('section',{className:'grp'},bar,el('div',{className:'slot'},...n.p.map(p=>box[p])));tabs.append(...n.p.map(p=>tab(p,n,g)));bar.append(tabs,(()=>{const b=one(full?'❐':'□',full?'Вернуть на место':'На весь стол',()=>wide(id));if(full)b.className='back';return b})(),one('×','Убрать со стола',()=>close(id)));nodeOf.set(g,n);return g}
 function branch(n){
   const grows=n.k.some(c=>c.w<40),big=n.k.reduce((a,c)=>c.w>a.w?c:a,n.k[0]),e=el('div',{className:'split '+(n.d==='row'?'across':'down')})
   n.k.forEach((c,i)=>{if(i){const s=el('div',{className:'sash',title:'Потяните, чтобы изменить размер'});s.onpointerdown=ev=>size(ev,n,i,e);e.append(s)}const x=c.p?leaf(c):branch(c);x.style.flex=flex(c,!grows&&c===big);e.append(x)});return e}
 const flex=(c,last)=>last?'1 1 0':c.w<40?`${c.w} 1 0`:`0 1 ${c.w}px`
 function render(){
   if(!desks().some(d=>d.id===S.cur))S.cur=deskMain() // another view shows other desks
+  const part=PART.findIndex(p=>p[1].includes(S.cur));if(part>=0)S.last[part]=S.cur
   const t=treeOf(S.cur),keep=[...document.querySelectorAll('#dock .panel')].map(b=>[b,b.querySelector('#mapList,.gridWrap,#logTable,.page')]).filter(x=>x[1]).map(([b,s])=>[s,s.scrollTop,s.scrollLeft])
   if(full&&!leaves(t).some(n=>n.p.includes(full)))full=''
   for(const id in box)if(box[id].parentElement!==shelf)shelf.append(box[id])
   const was=new Set(seenNow);seenNow.clear();for(const n of leaves(t))if(!full||n.p[n.a]===full)seenNow.add(n.p[n.a])
   root.replaceChildren(full?leaf({p:[full],a:0,w:1}):t.p?leaf(t):branch(t));root.firstChild.style.flex='1 1 0'
   for(const id in box)box[id].hidden=P[id][2].hidden=!seen(id)
+  $('srcSwitch').hidden=seen('home') // the first page has the same three choices in full
   for(const[s,y,x]of keep){s.scrollTop=y;s.scrollLeft=x}
   if(pane&&!seen(SIDES[pane-1][0]))toPane(0);gateKey='';barKey='';save();deskBar();panelMenu();viewMenu();if(state.source)pageGate();if(map){table();surface()}
   const now=[...seenNow].filter(id=>fresh||!was.has(id));fresh=false;for(const id of now)shownHook(id)
@@ -128,8 +135,13 @@ const seenIn=(d,p)=>leaves(treeOf(d)).some(n=>n.p[n.a]===p)
 
 // ---- desks along the top
 function deskBar(){
-  const b=$('desks'),l=desks();b.replaceChildren(...l.map((d,i)=>{const x=el('button',{textContent:d.name,title:(i<9?`Ctrl+${i+1}. `:'')+(d.own?'Двойной щелчок: переименовать':''),onclick:()=>use(d.id)});x.dataset.desk=d.id;x.setAttribute('role','tab');x.setAttribute('aria-selected',d.id===S.cur);if(d.own)x.ondblclick=()=>rename(d.id);return x}),
-    (()=>{const a=el('button',{id:'deskAdd',textContent:'+',title:'Новый стол: копия этого, дальше переставляйте как угодно',onclick:addDesk});a.setAttribute('aria-label','Новый стол');return a})());b.querySelector('[aria-selected=true]')?.scrollIntoView?.({block:'nearest',inline:'nearest'})}
+  const b=$('desks'),l=desks(),key=id=>{const i=l.findIndex(d=>d.id===id);return i>=0&&i<9?`Ctrl+${i+1}`:''},kids=[]
+  const top=(t,on,id,o={})=>{const x=el('button',{textContent:t,title:key(id),onclick:()=>use(id),...o});x.setAttribute('role','tab');x.setAttribute('aria-selected',on);return x}
+  for(const[i,[name,ids]]of PART.entries()){const have=ids.filter(id=>l.some(d=>d.id===id));if(!have.length)continue
+    const on=have.includes(S.cur),x=top(name,on,have.includes(S.last[i])?S.last[i]:have[0]);x.dataset.part=ids[0];kids.push(x)
+    if(on&&have.length>1){const g=el('span',{id:'deskSubs',className:'seg'},...have.map(id=>{const y=el('button',{textContent:SHORT[id],title:key(id),onclick:()=>use(id)});y.dataset.desk=id;y.setAttribute('aria-pressed',id===S.cur);return y}));g.setAttribute('role','group');g.setAttribute('aria-label',name);kids.push(g)}}
+  for(const d of l.filter(d=>d.own||d.id.startsWith('ws_'))){const x=top(d.name,d.id===S.cur,d.id);x.dataset.desk=d.id;if(d.own){x.title+=(x.title?'. ':'')+'Двойной щелчок: переименовать';x.ondblclick=()=>rename(d.id)}kids.push(x)}
+  b.replaceChildren(...kids);b.querySelector('[aria-selected=true]')?.scrollIntoView?.({block:'nearest',inline:'nearest'})}
 function addDesk(){if(S.own.length>=8)return toast('Своих столов может быть восемь. Удалите лишний в меню «Вид».');let n=1;while(S.own.some(o=>o.name==='Мой стол'+(n>1?' '+n:'')))n++;const id='own'+Date.now(),t=copy(treeOf(S.cur));S.own.push({id,name:'Мой стол'+(n>1?' '+n:''),tree:t});S.trees[id]=copy(t);S.cur=id;render();rename(id)}
 function rename(id){const o=S.own.find(o=>o.id===id),b=$('desks').querySelector(`[data-desk=${id}]`),i=el('input',{value:o.name,maxLength:24,className:'deskName'});i.setAttribute('aria-label','Название стола');let done=false;const end=ok=>{if(done)return;done=true;if(ok&&i.value.trim())o.name=i.value.trim();save();deskBar()};i.onblur=()=>end(true);i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')end(true);else if(e.key==='Escape')end(false)};b.replaceWith(i);i.focus();i.select()}
 function removeDesk(){const id=S.cur;S.own=S.own.filter(o=>o.id!==id);delete S.trees[id];S.cur=deskMain();render()}
@@ -143,7 +155,7 @@ function viewMenu(){
   const lv=(id,t,note)=>{const b=el('button',{textContent:t,title:note,onclick:()=>{levelSet(id);viewMenu()}});b.dataset.level=id;b.setAttribute('aria-pressed',level===id);return b}
   $('viewMenu').replaceChildren(...viewChoices(),el('h3',{textContent:'Сколько показывать'}),el('div',{className:'seg'},lv('novice','Простой вид','Только главные карты и объяснение, что будет, если прибавить или убавить'),lv('master','Подробный вид','Все карты, адреса и сырые числа')),
     el('button',{id:'roadGo',textContent:'Экран для поездки: крупные приборы',onclick:()=>{$('viewBox').open=false;road()}}),
-    el('h3',{textContent:'Этот стол'}),el('div',{className:'viewButtons'},el('button',{id:'viewReset',textContent:'Вернуть как был',title:'Панели встанут так, как стояли сначала',onclick:()=>{delete S.trees[S.cur];full='';render()}}),el('button',{textContent:'Скопировать',onclick:()=>{$('viewBox').open=false;addDesk()}}),...own?[el('button',{textContent:'Переименовать',onclick:()=>{$('viewBox').open=false;rename(S.cur)}}),el('button',{id:'viewDrop',textContent:'Удалить',onclick:removeDesk})]:[]),
+    el('h3',{textContent:'Этот стол'}),el('div',{className:'viewButtons'},el('button',{id:'viewReset',textContent:'Вернуть как был',title:'Панели встанут так, как стояли сначала',onclick:()=>{delete S.trees[S.cur];full='';render()}}),el('button',{id:'deskAdd',textContent:'Новый стол из этого',title:'Копия этого стола, дальше переставляйте как угодно',onclick:()=>{$('viewBox').open=false;addDesk()}}),...own?[el('button',{textContent:'Переименовать',onclick:()=>{$('viewBox').open=false;rename(S.cur)}}),el('button',{id:'viewDrop',textContent:'Удалить',onclick:removeDesk})]:[]),
     el('h3',{textContent:'Показания внизу и на приборах'}),el('div',{className:'checks'},...G.map((g,i)=>check(g[0],gaugeOn.has(i),()=>{gaugeOn.has(i)?gaugeOn.delete(i):gaugeOn.add(i);store.set('gauges',JSON.stringify([...gaugeOn]));gaugeShow();viewMenu()}))))}
 viewLabel=viewMenu
 
@@ -163,6 +175,9 @@ $('findText').onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(d&&found.
 $('findBox').onclick=e=>{if(e.target===$('findBox'))$('findBox').close()}
 addEventListener('keydown',e=>{if(!e.ctrlKey||e.altKey||e.shiftKey)return;if(e.code==='KeyK'){e.preventDefault();$('findBox').open?$('findBox').close():openFind()}else if(/^Digit\d$/.test(e.code)){const d=desks()[(+e.code[5]||10)-1];if(d){e.preventDefault();use(d.id)}}})
 
+for(const b of $('viewTabs').children)b.onclick=()=>viewTab(b.dataset.vt)
+function viewTab(id){for(const b of $('viewTabs').children){const on=b.dataset.vt===id;b.setAttribute('aria-pressed',on);$(b.dataset.vt).hidden=!on}}
+viewTab('viewMenu');$('fileGo').onclick=()=>go('file')
 viewMenu()
 /** A desk back as it was made: its panels where they stood at first. */
 function reset(id){delete S.trees[id];if(S.cur===id)full='';render()}

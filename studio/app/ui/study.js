@@ -68,6 +68,7 @@ function present(){const d=journal.data(),s=Math.max(1,Math.floor(d.length/200))
 let opts='',seenLog=''
 studyTick=()=>{
   if(!seen('study'))return;const o=block.id+'|'+maps.length+CH[1][1];if(o!==opts){opts=o;options();seenLog=''}
+  noRec($('stNone'),journal.live()&&!state.recording&&state.source==='none'&&journal.data().length<2,seen('log'));if($('study').classList.contains('empty')){key='';return}
   const a=journal.get(),l=a.id+(journal.live()?Math.floor(state.seq/40):'');if(l!==seenLog){seenLog=l;present()}
   const b=$('stDots').parentElement,k=[a.id,journal.live()?Math.floor(state.seq/6):'',journal.sel(),JSON.stringify(S),b.clientWidth,b.clientHeight,look,paint,replay.on()?replay.time().toFixed(1):'',swapped,block.id].join('|');if(k===key)return;key=k
   const R=rows();say(R,(S.mode==='dots'?dots(R):table(R))||[])}
