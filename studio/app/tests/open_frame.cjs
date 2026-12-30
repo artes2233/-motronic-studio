@@ -4,7 +4,7 @@ const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('ass
 /** The analysis part of the page with nothing drawn. */
 function page(block,cal,start,want){
   const none=()=>new Proxy(function(){},{get:(t,k)=>k==='children'?[]:k===Symbol.toPrimitive?()=>'':k===Symbol.iterator?function*(){}:none(),set:()=>true,apply:()=>none(),construct:()=>none()})
-  const c={maps:block.maps,cal,calStart:start,orig:cal,stockCal:cal,state:{file:{block:{full:!block.proto,family:block.proto?.tele??'m31',id:block.id}}},store:{get:(k,d)=>k==='warmWant'?JSON.stringify(want):d,set(){}},window:{},document:none(),$:none,el:none,fit:none(),journal:none(),dock:none(),act:f=>f,requestAnimationFrame(){},
+  const c={maps:block.maps,cal,calStart:start,orig:cal,stockCal:cal,state:{file:{block:{full:!block.proto,family:block.proto?.tele??'m31',id:block.id}}},store:{get:(k,d)=>k==='warmWant'?JSON.stringify(want):d,set(){}},ms41:()=>block.proto?.tele==='ms41',mass:()=>['ms40','ms41'].includes(block.proto?.tele),window:{},document:none(),$:none,el:none,fit:none(),journal:none(),dock:none(),act:f=>f,requestAnimationFrame(){},
     rd:(src,m,i)=>{const o=m.addr-start+i*(m.bits/8);return m.bits===16?src[o]|src[o+1]<<8:src[o]},cells:m=>m.rows*m.cols};vm.createContext(c)
   try{vm.runInContext(fs.readFileSync(path.join(__dirname,'../ui/analyze.js'),'utf8'),c)}catch(e){if(!c.window.analyse)throw e}return c.window.analyse}
 /** A row of the journal, as ui/log.js reads it from the file. */
