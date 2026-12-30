@@ -11,8 +11,8 @@ function near(d,m,i){const r=Math.floor(i/m.cols),c=i%m.cols,l=[];for(const[y,x]
 function check(){
   found=[];byCell=new Map
   for(const m of maps){
-    if(!m.main||!m.scale||m.scale.per)continue;const spark=SPARK.test(m.title),wot=WOT.test(m.title),part=PART.test(m.title),limit=m.title==='Отсечка по оборотам';if(!spark&&!wot&&!part&&!limit)continue
-    const v=(d,i)=>rd(d,m,i)*m.scale.k+m.scale.b;let worst=null,jump=null,n=0
+    if(!m.main||!m.scale||m.scale.per)continue;const spark=SPARK.test(m.title),wot=WOT.test(m.title),part=PART.test(m.title),limit=/^Отсечка( по оборотам$|: (мягкая|жёсткая))/.test(m.title);if(!spark&&!wot&&!part&&!limit)continue
+    const v=(d,i)=>m.scale.inv?m.scale.inv/Math.max(rd(d,m,i),1):rd(d,m,i)*m.scale.k+m.scale.b;let worst=null,jump=null,n=0
     const hit=(i,stop,x)=>{n++;byCell.set(m.id+':'+i,stop?2:1);if(!worst||stop>worst.stop||stop===worst.stop&&Math.abs(x)>Math.abs(worst.x))worst={i,stop,x}}
     for(let i=0;i<cells(m);i++){const a=v(cal,i),b=v(orig,i);if(a===b)continue;const load=loadOf(m,i),high=load===null||load>=4
       if(spark){const d=a-b;if(d>(high?6:12))hit(i,true,d);else if(d>(high?3:8))hit(i,false,d)}
@@ -24,7 +24,7 @@ function check(){
     if(jump){if(!byCell.has(m.id+':'+jump.i))byCell.set(m.id+':'+jump.i,1);found.push({m,i:jump.i,stop:false,text:`Одна ячейка резко отличается от соседей: ${show(m,rd(cal,m,jump.i),jump.i)}. Похоже на опечатку.`})}
   }
   // More volts always mean more air. A step down is a mistake whoever made it, so the opened file is not taken on trust here.
-  const c=maps.find(m=>m.title==='Характеристика ДМРВ');if(c){const drop=[];for(let i=1;i<cells(c);i++)if(rd(cal,c,i)<rd(cal,c,i-1))drop.push(i)
+  const c=maps.find(m=>named(m,'Характеристика ДМРВ'));if(c){const drop=[];for(let i=1;i<cells(c);i++)if(rd(cal,c,i)<rd(cal,c,i-1))drop.push(i)
     if(drop.length){const w=drop.reduce((a,i)=>rd(cal,c,i)/rd(cal,c,i-1)<rd(cal,c,a)/rd(cal,c,a-1)?i:a);for(const i of drop)byCell.set(c.id+':'+i,1)
       found.push({m:c,i:w,stop:false,text:`Кривая датчика местами идёт вниз: напряжение растёт, а воздуха становится меньше. Мест: ${drop.length}, самое заметное ${show(c,rd(cal,c,w-1),w-1)} → ${show(c,rd(cal,c,w),w)}. На таком месте смесь скачет, участок надо сгладить.`})}}
   found.sort((a,b)=>b.stop-a.stop)

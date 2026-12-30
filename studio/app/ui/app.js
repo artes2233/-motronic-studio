@@ -23,10 +23,10 @@ const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
 const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?src[o]|src[o+1]<<8:src[o]}
 // scale.per: the unit depends on the row axis (coil charge time is stored as a crank angle)
 const scaleOf=(m,i=0)=>rawMode||!m.scale?{k:1,b:0,unit:m.scale?'сырое число':'число ЭБУ',dec:0}:m.scale.per?{...m.scale,k:m.scale.k/m.axes[0].raw[Math.floor(i/m.cols)]}:m.scale
-// scale.sgn: the program reads the number as a signed one. scale.ntc: the code of a Siemens temperature input, no straight line.
+// scale.sgn: the program reads the number as a signed one. scale.ntc: the code of a Siemens temperature input, no straight line. scale.inv: the number is a time, the speed is this constant divided by it.
 const signed=(m,v)=>scaleOf(m).sgn&&v>limit(m)/2?v-limit(m)-1:v
-const inUnits=(m,v,i)=>{const s=scaleOf(m,i);return s.ntc?ntcAt(v):signed(m,v)*s.k+s.b}
-const toStored=(m,x,i)=>{const s=scaleOf(m,i);if(!s.ntc)return(x-s.b)/s.k;let b=0;for(let v=1;v<256;v++)if(Math.abs(ntcAt(v)-x)<Math.abs(ntcAt(b)-x))b=v;return b}
+const inUnits=(m,v,i)=>{const s=scaleOf(m,i);return s.ntc?ntcAt(v):s.inv?s.inv/Math.max(v,1):signed(m,v)*s.k+s.b}
+const toStored=(m,x,i)=>{const s=scaleOf(m,i);if(s.inv)return s.inv/x;if(!s.ntc)return(x-s.b)/s.k;let b=0;for(let v=1;v<256;v++)if(Math.abs(ntcAt(v)-x)<Math.abs(ntcAt(b)-x))b=v;return b}
 const show=(m,v,i)=>inUnits(m,v,i).toFixed(scaleOf(m,i).dec)
 const num=t=>Number(String(t).trim().replace(',','.').replace('−','-'))
 // How the sensor signal gets to the ADC, remembered per project: the factory input takes 1.9 V off, a reworked board passes it straight through.
@@ -46,7 +46,7 @@ const AX={ // axis variable -> label, conversion, live value from the ECU's own 
 const NTC=[[26114,-30],[15462,-20],[9397,-10],[5896,0],[3792,10],[2500,20],[1707,30],[1175,40],[834,50],[596,60],[436,70],[323,80],[243,90],[187,100],[144,110],[113,120],[89,130]]
 function ntcAt(x){const r=1000*x/(256-Math.min(255,x));if(!(r>0))return 130;let i=1;while(i<NTC.length-1&&r<NTC[i][0])i++;const[a,t]=NTC[i-1],[b,u]=NTC[i];return Math.max(-40,Math.min(130,t+(u-t)*Math.log(r/a)/Math.log(b/a)))}
 const ntc=x=>Math.round(ntcAt(x))
-const siemens=()=>block.proto.tele==='ms40',ms41=()=>block.proto.tele==='ms41',mass=()=>siemens()||ms41() // mass: the load is milligrams of air a stroke, the injection comes in microseconds
+const siemens=()=>block.proto.tele==='ms40',ms41=()=>block.proto.tele==='ms41',fileOnly=()=>block.proto.kind==='file',m31=()=>block.proto.kind==='r',mass=()=>siemens()||ms41()||!!block.proto.mass // mass: the load is milligrams of air a stroke, the injection comes in microseconds
 const ax=a=>AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
 let swapped=store.get('swap','')==='1'
@@ -86,11 +86,13 @@ function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefin
 async function useBlock(id,layout){if(block.id===id&&(layout===undefined||block.dir===layout))return;const b=await api('catalog');block=b;maps=b.maps;toPane(0);map=null;for(const p of panes.slice(1))p.map=null;past.length=next.length=0;openGroups.clear();try{fav=new Set(JSON.parse(store.get('fav-'+id,'[]')))}catch{fav=new Set};store.set('block',id);document.body.dataset.block=id
   const m4=ms41(),f=b.proto.kind==='frame'&&!mass(),sh=frameShift(b.id);trackOwn=m4?trackMaker(b.proto.watch):null;rules=f?frameRules(b.proto.tele,sh):siemens()?siemensRules(id==='ms40_1'):null
   const mg=mass(),L=mg?['мг/ход',0,[0,600]]:['мс',2,[0,10]];[G[1][1],G[1][3],G[1][4]]=L;[CH[1][1],CH[1][3]]=L;document.querySelectorAll('#gauges small')[1].textContent=L[0]
-  TURNS=!f?m4?[[23622,27984,27082]]:b.proto.kind==='r'?TURNS7:id==='ms40_1'?[[204,205,521],[500,501,502,505]]:[[205,522]]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
-  MAINS=!f?m4?[[22552],[23622,27984,27082]]:b.proto.kind==='r'?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]:id==='ms40_1'?[[202],[204,205,521]]:[[203],[205,522]]:TURNS.slice(0,2);$('cmpStock').textContent='образцом: '+b.ref;$('cmpStock').hidden=m4;if(m4&&$('cmpWith').value==='stock')$('cmpWith').value='orig'
+  if(fileOnly())TURNS=MAINS=[];else{TURNS=!f?m4?[[23622,27984,27082]]:b.proto.kind==='r'?TURNS7:id==='ms40_1'?[[204,205,521],[500,501,502,505]]:[[205,522]]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
+  MAINS=!f?m4?[[22552],[23622,27984,27082]]:b.proto.kind==='r'?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]:id==='ms40_1'?[[202],[204,205,521]]:[[203],[205,522]]:TURNS.slice(0,2)}const bare=m4||fileOnly();$('cmpStock').textContent='образцом: '+b.ref;$('cmpStock').hidden=bare;if(bare&&$('cmpWith').value==='stock')$('cmpWith').value='orig'
   $('refProof').replaceChildren($('refProof').options[0],...Object.keys(PROOF).filter(p=>maps.some(m=>m.proof===p)).map(p=>el('option',{value:p,textContent:PROOF[p][0][0].toUpperCase()+PROOF[p][0].slice(1)})));$('refProof').value=''}
+/** A table by its Russian name: some blocks keep the maker's own label after it in brackets. */
+const named=(m,t)=>m.title===t||m.title===t+` (${m.std})`,titled=m=>m.std&&m.title.endsWith(`(${m.std})`)?[m.title.slice(0,-m.std.length-2),el('small',{className:'std',textContent:`(${m.std})`})]:[m.title]
 /** The curve of an air meter only rises. Where it falls again the file was damaged, as by a division byte by byte: the engine is measured wrong there and stalls. */
-function meterFalls(d){const m=maps.find(m=>m.title==='Характеристика ДМРВ');if(!m||cells(m)<64)return 0;let n=0;for(let i=1;i<cells(m);i++){const a=rd(d,m,i-1),b=rd(d,m,i);if(b<a*.98-1)n++}return n}
+function meterFalls(d){const m=maps.find(m=>named(m,'Характеристика ДМРВ'));if(!m||cells(m)<64)return 0;let n=0;for(let i=1;i<cells(m);i++){const a=rd(d,m,i-1),b=rd(d,m,i);if(b<a*.98-1)n++}return n}
 async function openCal(c){await useBlock(c.block,c.layout);takeCal(c);if(block.moved?.length&&!openCal.told){openCal.told=true;toast(`В чипе есть заводское обновление BMW: ${block.moved.length} таблиц перенесены. Показаны те, с которыми ЭБУ работает.`)}if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
 let guardFor=''
 function takeCal(c){calStart=c.start;air40=c.air40??null;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
@@ -103,19 +105,19 @@ $('star').onclick=()=>{toPane(0);fav.has(map.id)?fav.delete(map.id):fav.add(map.
 function star(){const on=fav.has(map.id);$('star').textContent=on?'★':'☆';$('star').title=on?'Убрать из избранных':'В избранные';$('star').setAttribute('aria-pressed',on)}
 function list(){
   const q=$('search').value.trim().toLowerCase(),box=$('mapList'),top=box.scrollTop,kids=[]
-  const item=m=>{const n=changed(m),b=el('button',{className:'map'+(using(m)?' live':''),title:using(m)?'ЭБУ сейчас читает эту карту':'',onclick:()=>pick(m)},m.title);if(n)b.append(el('i',{textContent:n,title:'Изменено ячеек'}));if(m===mainMap())b.setAttribute('aria-current','true');return b}
+  const item=m=>{const n=changed(m),b=el('button',{className:'map'+(using(m)?' live':''),title:using(m)?'ЭБУ сейчас читает эту карту':'',onclick:()=>pick(m)},...m.std?[el('span',{},...titled(m))]:[m.title]);if(n)b.append(el('i',{textContent:n,title:'Изменено ячеек'}));if(m===mainMap())b.setAttribute('aria-current','true');return b}
   for(const b of document.querySelectorAll('[data-list]'))b.setAttribute('aria-pressed',b.dataset.list===listMode)
   const only=(id,on)=>{const b=document.querySelector(`[data-list=${id}]`);b.hidden=!on&&listMode!==id;return!b.hidden};$('listMode').hidden=![only('live',!!live),only('fav',fav.size>0)].some(Boolean) // a filter with nothing to show stays away
   document.querySelector('[data-list=live]').textContent=live?`В работе ${maps.filter(using).length}`:'В работе'
   if(!q&&listMode==='live'&&!live)kids.push(el('p',{className:'muted',textContent:'Здесь будут карты, которые ЭБУ читает в эту секунду. Запустите двигатель на стенде или подключитесь к машине.'}))
   else if(!q&&listMode==='fav'){kids.push(...maps.filter(m=>fav.has(m.id)).map(item));if(!kids.length)kids.push(el('p',{className:'muted',textContent:'Пока пусто. Откройте карту и нажмите звёздочку рядом с её названием.'}))}
   else if(!q&&listMode==='live'){const f=maps.filter(using);let g='';for(const m of[...f].sort((a,b)=>b.main-a.main||a.group.localeCompare(b.group))){const h=m.main?'Главные':m.group;if(h!==g)kids.push(el('h3',{textContent:g=h}));kids.push(item(m))}}
-  else if(q){const f=maps.filter(m=>(level!=='novice'||m.main)&&(m.title+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()+' '+m.note).toLowerCase().includes(q));kids.push(...f.map(item));if(!f.length)kids.push(el('p',{className:'muted',textContent:'Ничего не нашлось.'}))}
+  else if(q){const f=maps.filter(m=>(level!=='novice'||m.main)&&(m.title+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()+' '+m.note+' '+(m.std||'')).toLowerCase().includes(q));kids.push(...f.map(item));if(!f.length)kids.push(el('p',{className:'muted',textContent:'Ничего не нашлось.'}))}
   else{
     let g='';for(const m of maps.filter(m=>m.main)){if(m.group!==g)kids.push(el('h3',{textContent:g=m.group}));kids.push(item(m))}
     for(const[head,isConst]of level==='novice'?[]:[['Остальные таблицы',false],['Константы',true]]){kids.push(el('h3',{textContent:head}))
     for(const g of[...new Set(maps.map(m=>m.group))]){const f=maps.filter(m=>!m.main&&!!m.const===isConst&&m.group===g),key=head+g;if(!f.length)continue
-      const d=el('details',{open:openGroups.has(key)},el('summary',{textContent:`${g} (${f.length})`}),...f.map(item));d.ontoggle=()=>d.open?openGroups.add(key):openGroups.delete(key);kids.push(d)}}
+      const late=maps.length>800&&!openGroups.has(key),d=el('details',{open:openGroups.has(key)},el('summary',{textContent:`${g} (${f.length})`}),...late?[]:f.map(item));d.ontoggle=()=>{if(d.open&&d.children.length<2)d.append(...f.map(item));d.open?openGroups.add(key):openGroups.delete(key)};kids.push(d)}} // thousands of tables: a closed group is filled when it is opened
   }
   if(level==='novice'&&!q&&listMode==='all')kids.push(el('p',{className:'muted',textContent:`Ещё ${maps.filter(m=>!m.main).length} карт и констант есть в подробном виде: меню «Вид».`}))
   box.replaceChildren(...kids);box.scrollTop=top;tabShow()
@@ -132,8 +134,8 @@ const PROOF={bench:['проверено на стенде','Значение п�
 const UNIT={'×':'множитель, 1.00 = как есть','°':'градусы, больше = искра раньше','° позже':'на сколько градусов позже искра','%':'проценты','% топлива':'сколько топлива добавить, %','мс':'миллисекунды','об/мин':'обороты в минуту','с':'секунды','° цикла':'градусы рабочего цикла, 720° = полный'}
 function table(){inPane(0,drawMain);deskCal();info()}
 function drawMain(){
-  $('mapTitle').textContent=map.title;star();$('mapNote').textContent=$('mapNote').title=map.note||'Точное назначение и единицы не подтверждены.'
-  $('partsGo').hidden=![9,100,102,204].includes(map.id)||block.size!==32768
+  $('mapTitle').replaceChildren(...titled(map));star();$('mapNote').textContent=$('mapNote').title=map.note||'Точное назначение и единицы не подтверждены.'
+  $('partsGo').hidden=![9,100,102,204].includes(map.id)||!m31()
   const hp=helpOf(map);$('mapHelp').replaceChildren(...hp?[el('p',{},el('b',{textContent:'Прибавить: '}),hp.more+'.'),el('p',{},el('b',{textContent:'Убавить: '}),hp.less+'.')]:[])
   const p=PROOF[map.proof];$('proof').textContent=p[0];$('proof').title=p[1];$('proof').className='proof '+map.proof
   const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('axisOn').replaceChildren(...[['diff','разница ×'],['raw','сырые числа ×']].filter(([id])=>$(id).checked).map(([id,t])=>el('button',{textContent:t,title:'Показать обычные значения',onclick:()=>$(id).click()})));$('mafView').hidden=!folded(map);for(const b of $('mafView').children)b.setAttribute('aria-pressed',(b.dataset.long==='1')===long);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
@@ -301,7 +303,7 @@ function track(s){
   const map=mainMap();if(!map)return
   if(live&&($('follow').checked||replay.playing())&&!pane&&!using(map)&&seen('editor')){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
   const bar=[key,!!live,map.id,s.source].join('|');if(bar===barKey)return;barKey=bar
-  if(s.source==='none'){$('liveNow').className='muted';$('liveNow').textContent='Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
+  if(s.source==='none'){$('liveNow').className='muted';$('liveNow').textContent=fileOnly()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
   n.replaceChildren(...(!live?[s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
@@ -321,11 +323,11 @@ function knockView(f){
     ...top>0?[el('div',{className:'cyls',ariaLabel:'Откат угла по цилиндрам'},...k.map((v,i)=>el('span',{className:v>0?'late':'',title:cylinderName(i)?`Цилиндр ${cylinderName(i)}`:'Номер цилиндра в быстром режиме неизвестен'},el('small',{textContent:cylinderName(i)?'цил. '+cylinderName(i):'·'}),el('b',{textContent:v>0?'−'+deg(v):'0'}))))]:[])}
 function why(s){
   if(Date.now()-whyAt<350)return;whyAt=Date.now();const f=s.frame,box=$('liveWhy'),out=[],p=live&&map&&/^Угол зажигания: (обычная|полный|холостой)/.test(map.title)&&!pane?livePoint():null
-  if(p&&typeof f?.ign==='number'&&!f.cut){const want=atPoint(p),d=f.ign-want,lo=ram(0x4498),hi=ram(0x4499),left=block.size===32768&&lo!==null&&hi!==null?(lo|hi<<8)/100:0,deg=x=>x.toFixed(1).replace('.',',')+'°'
+  if(p&&typeof f?.ign==='number'&&!f.cut){const want=atPoint(p),d=f.ign-want,lo=ram(0x4498),hi=ram(0x4499),left=m31()&&lo!==null&&hi!==null?(lo|hi<<8)/100:0,deg=x=>x.toFixed(1).replace('.',',')+'°'
     out.push(el('div',{},`По карте ${deg(want)}, искра ${deg(f.ign)}.`))
     if(left>0&&d<-1.5)out.push(el('div',{className:'muted'},`Прогрев катализатора: ЭБУ нарочно держит искру позже, ещё ${Math.ceil(left)} с. `,el('button',{className:'link',textContent:'Таблица времени',onclick:()=>pick(maps.find(m=>m.id===5))})))
     else if(Math.abs(d)>1.5)out.push(el('div',{className:'muted',textContent:/холостой/.test(map.title)?'Разницу делает сам ЭБУ: углом он держит обороты холостого хода.':'Разницу делают поправки ЭБУ: температура, обороты, переходы между режимами.'+(block.proto.kind==='frame'?' После пуска он держит искру позже, чтобы прогреть катализатор.':'')}))}
-  if(block.size===32768&&live&&ram(0x4006)&1)out.push(el('div',{className:'no',textContent:'ЭБУ считает датчик дросселя неисправным и работает по запасным таблицам. Так бывает и с исправным датчиком: ЭБУ сверяет его с ДМРВ и бракует, если воздуха минуту вдвое больше или вдвое меньше, чем ждёт. Проверьте кривую ДМРВ и подсос воздуха.'}))
+  if(m31()&&live&&ram(0x4006)&1)out.push(el('div',{className:'no',textContent:'ЭБУ считает датчик дросселя неисправным и работает по запасным таблицам. Так бывает и с исправным датчиком: ЭБУ сверяет его с ДМРВ и бракует, если воздуха минуту вдвое больше или вдвое меньше, чем ждёт. Проверьте кривую ДМРВ и подсос воздуха.'}))
   const kn=knockView(f);if(kn)out.push(kn)
   const k=out.map(x=>x.textContent).join('|');if(k!==box.dataset.k){box.dataset.k=k;box.replaceChildren(...out)}box.hidden=!out.length}
 $('follow').onchange=()=>{store.set('follow',$('follow').checked?'1':'');barKey=''}
@@ -392,7 +394,7 @@ function apply(s){
   const q=$('quick');q.hidden=seen('home')&&page!=='road'||on||source==='file';q.textContent=source==='bench'?'Запустить двигатель':'Подключиться';$('carStop').hidden=!car;$('carRoad').hidden=!car||page==='road'
   for(const b of document.querySelectorAll('[data-src=bench]')){b.disabled=files;b.title=files?'Для этого блока стенда ещё нет':'Ваша прошивка на виртуальном процессоре и модель мотора'}
   $('srcSwitch').hidden=seen('home');$('follow').parentElement.hidden=!on
-  $('blockTag').textContent=blockShort(s.file.block)+(car?', машина':s.source==='replay'?', запись':on?', стенд':'');$('fileOn').textContent=`Сейчас открыт «${s.file.name}», ${/^ms4/.test(s.file.block.family)?"":"Motronic "}${s.file.block.title}, ${s.file.block.engine}.`+(files?' Стенда для этого блока ещё нет.':'')
+  $('blockTag').textContent=blockShort(s.file.block)+(car?', машина':s.source==='replay'?', запись':on?', стенд':'');$('fileOn').textContent=`Сейчас открыт «${s.file.name}», ${/^(ms4|file)/.test(s.file.block.family)?"":"Motronic "}${s.file.block.title}, ${s.file.block.engine}.`+(files?' Стенда для этого блока ещё нет.':'')
   carTick(s)
   const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.source==='replay'?'Повтор записи':s.error?'Остановился':!on?({file:'Правим файл',bench:'Стенд, мотор выключен',car:'Машина не подключена'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut||performance.now()-cutAt<400&&f.tps>4?(f.cut&&(cutAt=performance.now()),f.tps>4?'Отсечка':'Сброс газа'):'Работает'
   $('linkInfo').textContent=s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms41:'M52 с VANOS',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
@@ -518,7 +520,7 @@ function logSummary(t){const l=t.log,k=t.accepted+'|'+l.name+l.note+t.ready;if($
   $('aLogInfo').replaceChildren(el('p',{},el('b',{textContent:`${l.name}: из ${mm(l.seconds)} для настройки подошло ${mm(l.used)}.`}),' ',l.why.length?'Остальное: '+l.why.map(x=>`${x.text} ${mm(x.seconds)}`).join(', ')+'.':''),
     ...l.note?[el('p',{className:'warnText',textContent:l.note})]:[],...l.used<20?[el('p',{className:'warnText',textContent:'Этого мало. Для записи держите ровно газ и обороты по 5–10 секунд на разных нагрузках, мотор прогрет.'})]:big<.1&&l.rate<3?[el('p',{className:'muted',textContent:`В записи ${String(l.rate).replace('.',',')} точки в секунду, поэтому в счёт идут только ровные участки.`})]:[])}
 async function auto(){
-  if(!tuneSet().length)return;tuneTabs();$('partsGo2').hidden=block.size!==32768
+  if(!tuneSet().length)return;tuneTabs();$('partsGo2').hidden=!m31()
   const t=tuneState=await api('tune'),lock=!!t.on,done=!t.on&&t.log&&tuneFrom,m=maps.find(x=>x.id===tab),v=view(m),T=t.tables?.find(x=>x.id===tab),sg=x=>Math.round(x)?(x>0?'+':'−')+Math.abs(x).toFixed(0):'0'
   const goal=t.on||done?t.options.goal:radio('goal'),narrow=(t.on||done?t.options.sensor:radio('sensor'))==='narrow'
   if(t.changed!==undefined&&t.options.auto&&t.on&&frames++%6===0)takeCal(await api('cal'))
@@ -593,7 +595,7 @@ function reference(){
   const span=a=>{const x=ax(a);return x.t?`${x.t}: ${x.f(a.raw[0])} … ${x.f(a.raw[a.raw.length-1])}`:''}
   for(const kind of[false,true])for(const group of[...new Set(maps.map(m=>m.group))])for(const m of maps){
     if(!!m.const!==kind||m.group!==group||only&&m.proof!==only)continue
-    if(q&&!(m.title+' '+m.note+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()).toLowerCase().includes(q))continue
+    if(q&&!(m.title+' '+m.note+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()+' '+(m.std||'')).toLowerCase().includes(q))continue
     const head=(kind?'Константы: ':'')+group;if(head!==g)rows.push(el('tr',{className:'group'},el('th',{colSpan:4,textContent:g=head})))
     const V=[...Array(cells(m)).keys()].map(i=>+show(m,rd(cal,m,i),i)),lo=Math.min(...V),hi=Math.max(...V),s=scaleOf(m),b=el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}})
     rows.push(el('tr',{},el('td',{},b,el('div',{className:'muted',textContent:m.note})),el('td',{},...m.axes.map(span).filter(Boolean).flatMap(t=>[t,el('br')])),el('td',{textContent:`${lo===hi?lo.toFixed(s.dec):lo.toFixed(s.dec)+' … '+hi.toFixed(s.dec)} ${s.unit}`}),el('td',{},el('span',{className:'proof '+m.proof,textContent:PROOF[m.proof][0],title:PROOF[m.proof][1]}),el('div',{className:'muted',textContent:`${m.const||!noOf(m)?'':'№'+noOf(m)+', '}${addrOf(m)}`}))))
@@ -634,7 +636,7 @@ $('search').oninput=list
 $('open').onclick=$('homeOpen').onclick=()=>$('openFile').click();$('homeSave').onclick=()=>$('save').click()
 $('quick').onclick=()=>source==='bench'?$('start').click():go('home')
 $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await load(f)})
-async function load(f){if(f.size>262144)throw Error('Файл больше 256 КБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(seen('ref'))reference();if(seen('file'))fileShown();if(!['editor','ref','file','home'].some(seen))go('tune');{const n=meterFalls(orig);toast(n>2?`Открыто: ${f.name}. Кривая ДМРВ в нём проваливается в ${n} местах. Похоже, файл испорчен: не записывайте его в блок, пока не исправите кривую.`:`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}}
+async function load(f){if(f.size>524288)throw Error('Файл больше 512 КБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(seen('ref'))reference();if(seen('file'))fileShown();if(!['editor','ref','file','home'].some(seen))go('tune');{const n=meterFalls(orig);toast(n>2?`Открыто: ${f.name}. Кривая ДМРВ в нём проваливается в ${n} местах. Похоже, файл испорчен: не записывайте его в блок, пока не исправите кривую.`:`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}}
 const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Zero Cal на ${zc} бод`:''} сохранён в «Загрузки».`)}
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))

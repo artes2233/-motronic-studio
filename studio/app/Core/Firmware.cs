@@ -130,10 +130,10 @@ public sealed class Firmware
             string v = string.Concat(Enumerable.Range(0, 17).Select(i => Convert.ToInt32(bits.Substring(i * 6, 6), 2)).Select(x => x < 36 ? "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[x] : '?'));
             return v.Contains('?') || v.Distinct().Count() < 3 ? "" : v;
         }
-        bool m31 = d.Length == 32768;
+        bool m31 = k.Family == "m31";
         string hw = "", sw = "", bmw = "", vin = "";
         if (m31) { hw = Text(0x7DF6, 10); sw = Text(0x7E00, 10); bmw = Text(0x7E0A, 7); vin = Vin(0x7EBA); }
-        else if (!k.Mass)
+        else if (!k.Mass && !k.FileOnly)
         {
             // 0261xxxxxx 1267xxxxxx and the BMW number in a row, written forwards or backwards
             string tail = new(d[0xFD00..].Select(b => b is >= 32 and < 127 ? (char)b : '~').ToArray()), back = new(tail.Reverse().ToArray());
@@ -155,9 +155,9 @@ public sealed class Firmware
             zb = m31 ? Num(0x7ED5) : "", typ = m31 ? Num(0x7ED1) : "", swNr = m31 ? Num(0x7ECB) : "",
             co = !m31 || d[co] == 0xFF ? (int?)null : d[co] - 128, dealer = m31 ? d[0x7DE2] << 8 | d[0x7DE3] : 0,
             am = k.Id != "7951" || d.Skip(0x7996).Take(5).All(x => x == 0xFF) ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
-            update = k.Moved.Length, sums = k.Sums.Length, sumsBad = bad.Length, sumStored = Block.Stored(d, one).ToString("X4"), sumReal = Block.Total(d, one).ToString("X4"),
-            zc = ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
-            code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : k.Ms41 && k.Factory(d) ? 0 : (int?)null // Zero Cal itself is named above, not counted as a foreign change
+            update = k.Moved.Length, sums = k.Sums.Length, sumsBad = bad.Length, sumStored = Block.Stored(d, one).ToString("X" + 2 * one.Width), sumReal = Block.Total(d, one).ToString("X" + 2 * one.Width),
+            file = k.FileOnly, part = k.Part.Sum(p => p.Len) / 1024, zc = k.FileOnly ? "" : ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
+            code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : !k.HasRef && k.Factory(d) ? 0 : (int?)null // Zero Cal itself is named above, not counted as a foreign change
         };
     }
     private static string Flip(string s) => new(s.Reverse().ToArray());

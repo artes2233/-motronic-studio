@@ -7,7 +7,9 @@ namespace MotronicApp;
 public sealed class Block
 {
     /// <summary>Seed: the place of the first word of a CRC-16 (MS41); 0: a plain sum of the bytes.</summary>
-    public sealed record Sum(int A, int B, int At, bool Hi, int Seed = 0);
+    /// <param name="Kind">'+' a plain sum of the bytes, 'c' the CRC-16 of Siemens, 'w' a 32-bit sum of the words, low byte first.</param>
+    /// <param name="Init">What the counting starts from.</param> <param name="Parts">The places counted one after another, when there is more than one.</param>
+    public sealed record Sum(int A, int B, int At, bool Hi, int Seed = 0, char Kind = '+', uint Init = 0, (int A, int B)[]? Parts = null) { public int Width => Kind == 'w' ? 4 : 2; }
     public static readonly Block[] All = Load();
     public static readonly Block M7951 = All.First(b => b.Id == "7951");
 
@@ -28,13 +30,18 @@ public sealed class Block
     /// <summary>Zero Cal of the 80C196KB programs: frames 3C/C3, a RAM copy of the table pointers and a window for tables. Null for the 32 KB programs.</summary>
     public sealed record FrameProto(string Tele, int Ptr, int Last, int WinStart, int WinEnd, int Mode, (int A, int B, int Ram)[] Chunks) { public KnockCells? Knock { get; init; } }
     public FrameProto? Proto { get; private init; }
+    /// <summary>Files only: maps, edits, comparison, checksums. No bench, no diagnostics, no way to a real ECU.</summary>
+    public bool FileOnly { get; private init; }
+    /// <summary>What the window goes by: the frame protocol, "file", or the 32 KB programs of M3.1.</summary>
+    public string Family => Proto?.Tele ?? (FileOnly ? "file" : "m31");
+    private bool _mass;
     /// <summary>Every table in the order of the catalogue: address and length in bytes.</summary>
     public (int At, int Len)[] Areas { get; private init; } = Array.Empty<(int, int)>();
     /// <summary>Read-only connection to a real ECU. The factory image of 0800 is missing, its Zero Cal files are the owner's.</summary>
-    public string[] Marks => Proto == null ? new[] { Mark + "7", Mark + "6", Mark + "5", Mark + "4", Mark + "3" } : Id == "413_0800" ? new[] { "ZCAL413-S1" } : ZeroCal.Kits.Where(k => k.Block == Id).Select(k => k.Mark).Distinct().ToArray();
+    public string[] Marks => FileOnly ? Array.Empty<string>() : Proto == null ? new[] { Mark + "7", Mark + "6", Mark + "5", Mark + "4", Mark + "3" } : Id == "413_0800" ? new[] { "ZCAL413-S1" } : ZeroCal.Kits.Where(k => k.Block == Id).Select(k => k.Mark).Distinct().ToArray();
     /// <summary>The factory diagnostics of this block can be read on a car: the protocol was checked on its own code.</summary>
     public bool StockCar => Proto == null && Id is "7951" or "403" or "400" || Workshop.Fits(this);
-    public int[] CarBauds => Proto == null ? new[] { 2400, 14400, 31250 } : Id == "413_0800" ? new[] { 2400, 10400, 18750, 31250 } : ZeroCal.Bauds(this);
+    public int[] CarBauds => FileOnly ? Array.Empty<int>() : Proto == null ? new[] { 2400, 14400, 31250 } : Id == "413_0800" ? new[] { 2400, 10400, 18750, 31250 } : ZeroCal.Bauds(this);
     /// <summary>What the window offers for a real ECU: 0 the factory diagnostics, 187500 the fast mode of the factory program, the rest Zero Cal.</summary>
     public int[] CarWays => (StockCar ? new[] { 0 } : Array.Empty<int>()).Concat(FastLink.Fits(this) ? new[] { FastLink.LineBaud } : Array.Empty<int>()).Concat(CarBauds).ToArray();
     /// <summary>Directory of tables in the image: the word at DirAt + number is the address of the table.</summary>
@@ -49,7 +56,7 @@ public sealed class Block
     private (int At, byte[] Bytes)[] _sign = Array.Empty<(int, byte[])>(), _shape = Array.Empty<(int, byte[])>(); // shape: lengths and addresses inside the calibration, for a block without a reference image
     private (int At, int Len)[] _program = Array.Empty<(int, int)>(); private string _programSha = "";
     /// <summary>The factory program byte for byte, told by its fingerprint: MS41 has no reference image here.</summary>
-    public bool Factory(byte[] f) => _program.Length == 0 ? f.AsSpan(0, Start).SequenceEqual(Ref.AsSpan(0, Start)) : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(_program.SelectMany(p => f.Skip(p.At).Take(p.Len)).ToArray())).Equals(_programSha, StringComparison.OrdinalIgnoreCase);
+    public bool Factory(byte[] f) => _program.Length == 0 ? f.AsSpan(0, Start).SequenceEqual(Ref.AsSpan(0, Start)) : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(_program.SelectMany(p => f.Skip(p.At).Take(p.Len)).ToArray())).ToLowerInvariant() is var sha && _programSha.Split(' ').Contains(sha);
     public bool HasRef => Ref.Length > 0;
     private (int At, int Len)[] _same = Array.Empty<(int, int)>();
     private (string Name, int At, int Len)[] _axes = Array.Empty<(string, int, int)>(); // step-coded axes
@@ -71,21 +78,25 @@ public sealed class Block
         using var d = JsonDocument.Parse(Json); var m = d.RootElement.GetProperty("maps").EnumerateArray().First(x => x.GetProperty("id").GetInt32() == id); var a = m.GetProperty("axes").EnumerateArray().Last();
         return (m.GetProperty("addr").GetInt32() - Start, m.GetProperty("cols").GetInt32(), m.GetProperty("scale").GetProperty("k").GetDouble(), a.TryGetProperty("at", out var at) ? at.GetInt32() - Start : 0, a.TryGetProperty("k", out var k) ? k.GetDouble() : 1);
     }
-    /// <summary>MS41 tools pass the calibration alone as 24 KB, in the order in which the box sees it: 14000-17FFF of the full file, then 10000-11FFF.</summary>
-    public const int Part = 24576;
-    public static byte[] PartOf(byte[] full) => full[0x14000..0x18000].Concat(full[0x10000..0x12000]).ToArray();
+    /// <summary>The calibration alone, as the tools for this ECU pass it: MS41 24 KB in the order in which the box sees it (14000-17FFF of the full file, then 10000-11FFF), MS42 32 KB, MS43 64 KB.</summary>
+    public (int At, int Len)[] Part { get; private init; } = Array.Empty<(int, int)>();
+    private (int At, byte[] Bytes) _partSign = (0, Array.Empty<byte>());
+    public byte[] PartOf(byte[] full) => Part.SelectMany(p => full[p.At..(p.At + p.Len)]).ToArray();
+    /// <summary>The block whose calibration alone this is, or null: a whole program or something else.</summary>
+    public static Block? Parted(byte[] f) => All.Where(b => b.Part.Length > 0 && b.Part.Sum(p => p.Len) == f.Length && f.AsSpan(b._partSign.At, b._partSign.Bytes.Length).SequenceEqual(b._partSign.Bytes)).OrderByDescending(b => b._partSign.Bytes.Length).FirstOrDefault();
     /// <summary>The program is not in such a file, so it comes out of a full file of the same program that was opened before. The result has to pass every check a full file has.</summary>
     /// <param name="full">The remembered full file of a block, or null.</param>
-    public static byte[] Join(byte[] part, Func<string, byte[]?> full)
+    public static byte[] Join(byte[] part, Func<Block, byte[]?> full)
     {
-        string id = System.Text.Encoding.ASCII.GetString(part, 0x33B4, 7) == "SHINDE1" ? "ms41_3" : "ms41"; var k = All.First(b => b.Id == id);
-        if (full(id) is not { } f) throw new InvalidOperationException($"В этом файле только настройки {k.Title} (24 КБ), самой программы блока в нём нет. Один раз откройте полный файл {k.Title} на 256 КБ, после этого файлы по 24 КБ будут открываться сразу.");
-        f = (byte[])f.Clone(); part.AsSpan(0, 0x4000).CopyTo(f.AsSpan(0x14000)); part.AsSpan(0x4000, 0x2000).CopyTo(f.AsSpan(0x10000)); return f;
+        var k = Parted(part)!; int kb = part.Length / 1024, at = 0;
+        if (full(k) is not { } f) throw new InvalidOperationException($"В этом файле только настройки {k.Title} ({kb} КБ), самой программы блока в нём нет. Один раз откройте полный файл {k.Title} на {k.Size / 1024} КБ, после этого файлы по {kb} КБ будут открываться сразу.");
+        f = (byte[])f.Clone(); foreach (var p in k.Part) { part.AsSpan(at, p.Len).CopyTo(f.AsSpan(p.At)); at += p.Len; }
+        return f;
     }
     /// <summary>Loads are a mass of air, the time of injection comes in microseconds.</summary>
-    public bool Mass => Siemens || Ms41;
+    public bool Mass => Siemens || Ms41 || _mass;
     /// <summary>The air meter curve: 256 words, 4 to a kg/h on every Bosch block. Siemens keeps none in this file: another processor of the box hands the flow over ready-made. 0 = none.</summary>
-    public int Meter => Mass ? 0 : Maps.First(m => m.Id == (Proto == null ? 100 : 1000)).Addr;
+    public int Meter => Mass || FileOnly ? 0 : Maps.First(m => m.Id == (Proto == null ? 100 : 1000)).Addr;
     /// <summary>End of the writable calibration copy in RAM, exclusive: the map directory follows. 0x5000 is the start on all three.</summary>
     public int RamEnd => _sign[0].At - 0x1A00;
     public string Mark => Id == "7951" ? "ZCAL-R" : $"Z{Id}-R";
@@ -100,7 +111,7 @@ public sealed class Block
             var x = new Block
             {
                 Id = S("id"), Title = S("title"), Engine = S("engine"), Code = S("code"), RefTitle = S("ref"), RefCode = b.GetProperty("refCode").GetBoolean(), Size = I(b, "size"), Start = I(b, "start"), End = I(b, "end"),
-                Sums = b.GetProperty("sums").EnumerateArray().Select(s => new Sum(I(s, "a"), I(s, "b"), I(s, "at"), s.GetProperty("hi").GetBoolean(), s.TryGetProperty("seed", out var z) ? z.GetInt32() : 0)).ToArray(),
+                Sums = b.GetProperty("sums").EnumerateArray().Select(s => new Sum(I(s, "a"), I(s, "b"), I(s, "at"), s.GetProperty("hi").GetBoolean(), s.TryGetProperty("seed", out var z) ? z.GetInt32() : 0, s.TryGetProperty("kind", out var q) ? q.GetString()![0] : '+', s.TryGetProperty("init", out var w) ? w.GetUInt32() : 0, s.TryGetProperty("parts", out var ps) ? ps.EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToArray() : null)).ToArray(),
                 Ref = Res.Has("block/" + S("id") + ".bin") ? Res.Bytes("block/" + S("id") + ".bin") : Array.Empty<byte>(), Json = System.Text.Encoding.UTF8.GetBytes(b.GetRawText()),
                 Maps = b.GetProperty("maps").EnumerateArray().Select(m => (I(m, "id"), I(m, "addr"))).ToArray(),
                 _shape = b.TryGetProperty("shape", out var shape) ? shape.EnumerateArray().Select(s => (I(s, "at"), Convert.FromHexString(s.GetProperty("hex").GetString()!))).ToArray() : Array.Empty<(int, byte[])>(),
@@ -108,7 +119,8 @@ public sealed class Block
                 Areas = b.GetProperty("maps").EnumerateArray().Select(m => (I(m, "addr"), I(m, "rows") * I(m, "cols") * I(m, "bits") / 8)).ToArray(),
                 _sign = b.GetProperty("sign").EnumerateArray().Select(s => (I(s, "at"), Convert.FromHexString(s.GetProperty("hex").GetString()!))).ToArray(),
                 _same = b.GetProperty("same").EnumerateArray().Select(s => (s[0].GetInt32(), s[1].GetInt32())).ToArray(),
-                Proto = Pr(b.GetProperty("proto")), DirAt = I(b, "dir"), Record = I(b, "desc"), PlainSize = I(b, "end") - I(b, "start"),
+                Proto = Pr(b.GetProperty("proto")), FileOnly = b.GetProperty("proto").GetProperty("kind").GetString() == "file", _mass = b.GetProperty("proto").TryGetProperty("mass", out _),
+                Part = b.TryGetProperty("part", out var part) ? part.GetProperty("at").EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToArray() : Array.Empty<(int, int)>(), _partSign = b.TryGetProperty("part", out part) ? (part.GetProperty("sign").GetInt32(), Convert.FromHexString(part.GetProperty("hex").GetString()!)) : (0, Array.Empty<byte>()), DirAt = I(b, "dir"), Record = I(b, "desc"), PlainSize = I(b, "end") - I(b, "start"),
                 _axes = b.GetProperty("maps").EnumerateArray().SelectMany(m => m.GetProperty("axes").EnumerateArray().Where(a => a.TryGetProperty("at", out _) && !a.TryGetProperty("enc", out _))
                     .Select(a => (m.GetProperty("title").GetString()!, I(a, "at"), a.GetProperty("raw").GetArrayLength()))).ToArray()
             };
@@ -149,12 +161,16 @@ public sealed class Block
                 throw new InvalidOperationException("В файле 64 КБ две разные прошивки. Откройте нужную половину отдельным файлом 32 КБ.");
             if (half != null) { file = half; b = All.FirstOrDefault(x => x.Known(half)); }
         }
-        if (file.Length is not (32768 or 65536 or 262144)) throw new InvalidOperationException("Нужен файл прошивки 32, 64 или 256 КБ, для Siemens MS41 ещё настройки на 24 КБ.");
+        if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 256 или 512 КБ, для Siemens MS41, MS42 и MS43 ещё настройки отдельно, 24, 32 и 64 КБ.");
         if (b == null && file.Length == 262144) throw new InvalidOperationException("Из блоков на 256 КБ программа знает Siemens MS41 с программой 1429861 (в номере программы 41) и MS41.3. В этом файле другая программа, карты в ней лежат по другим адресам.");
-        if (b == null) throw new InvalidOperationException("Эту прошивку программа пока не знает. Поддерживаются Bosch 400, 403, 404, 405, 413 (программы 177, 609, 623, 715), 484, 506 и Siemens MS40.0, MS40.1, MS41, MS41.3.");
+        if (b == null && file.Length == 524288) throw new InvalidOperationException((Program4x(file) is { } was ? $"В этом файле программа {was}. " : "") + "Из блоков на 512 КБ программа знает MS42 с программой 0110C6 и MS43 с программой 430069, последние у BMW. В другой программе карты лежат по другим адресам.");
+        if (b == null) throw new InvalidOperationException("Эту прошивку программа пока не знает. Поддерживаются Bosch 400, 403, 404, 405, 413 (программы 177, 609, 623, 715), 484, 506, Motronic 1.7 для M42 (175, 950, 990, 281, 282, 357, 590) и M43 (276, 277, 660) и Siemens MS40.0, MS40.1, MS41, MS41.3, MS42, MS43.");
         b = b.Current(file); b.Check(file);
         return (b, file);
     }
+
+    /// <summary>The number an MS42 or MS43 carries at the beginning of its calibration.</summary>
+    private static string? Program4x(byte[] f) => new[] { 0x70042, 0x48042 }.Select(a => System.Text.Encoding.Latin1.GetString(f, a, 10)).FirstOrDefault(t => t[6..] == ".DAT" && t[..6].All(char.IsAsciiLetterOrDigit))?[..6];
 
     private static readonly Dictionary<string, Block> Updated = new();
     /// <summary>
@@ -232,11 +248,21 @@ public sealed class Block
         }
     }
 
-    public static int Total(byte[] d, Sum s) { int v = 0; if (s.Seed > 0) { v = d[s.Seed] << 8 | d[s.Seed + 1]; for (int i = s.A; i < s.B; i++) { v ^= d[i]; for (int k = 0; k < 8; k++) v = (v & 1) != 0 ? v >> 1 ^ 0xA001 : v >> 1; } return v; } for (int i = s.A; i < s.B; i++) v += d[i]; return v & 0xFFFF; }
-    public static int Stored(byte[] d, Sum s) => s.Hi ? d[s.At] << 8 | d[s.At + 1] : d[s.At] | d[s.At + 1] << 8;
+    private static readonly uint[] Crc = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i; for (int k = 0; k < 8; k++) v = (v & 1) != 0 ? v >> 1 ^ 0xA001 : v >> 1; return v; }).ToArray();
+    public static uint Total(byte[] d, Sum s)
+    {
+        uint v = s.Seed > 0 ? (uint)(d[s.Seed] << 8 | d[s.Seed + 1]) : s.Init; bool crc = s.Seed > 0 || s.Kind == 'c';
+        foreach (var (a, b) in s.Parts ?? new[] { (s.A, s.B) })
+            if (crc) for (int i = a; i < b; i++) v = v >> 8 ^ Crc[(v ^ d[i]) & 255];
+            else if (s.Kind == 'w') for (int i = a; i < b; i += 2) v += (uint)(d[i] | d[i + 1] << 8);
+            else for (int i = a; i < b; i++) v += d[i];
+        return s.Kind == 'w' ? v : v & 0xFFFF;
+    }
+    public static uint Stored(byte[] d, Sum s) { uint v = 0; for (int i = 0; i < s.Width; i++) v |= (uint)d[s.At + (s.Hi ? s.Width - 1 - i : i)] << 8 * i; return v; }
+    /// <summary>In the order of the list: a sum that lies inside another one comes first.</summary>
     public byte[] Fix(byte[] d)
     {
-        foreach (var s in Sums) { int v = Total(d, s); d[s.At] = (byte)(s.Hi ? v >> 8 : v); d[s.At + 1] = (byte)(s.Hi ? v : v >> 8); }
+        foreach (var s in Sums) { uint v = Total(d, s); for (int i = 0; i < s.Width; i++) d[s.At + (s.Hi ? s.Width - 1 - i : i)] = (byte)(v >> 8 * i); }
         return d;
     }
 }

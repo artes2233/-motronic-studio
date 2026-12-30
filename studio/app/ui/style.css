@@ -41,6 +41,7 @@ header{position:relative;z-index:6}#viewMenu{grid-template-columns:minmax(0,1fr)
 .maps h3{font-size:12px;font-weight:600;color:var(--soft);margin:10px 6px 3px}
 .maps summary{cursor:pointer;padding:5px 6px;color:var(--soft)}
 .map{display:flex;width:100%;text-align:left;border:0;background:none;padding:5px 8px;white-space:normal;line-height:1.25;gap:6px}
+.std{color:var(--soft);font-weight:400;font-size:.82em;overflow-wrap:anywhere}
 .map[aria-current=true]{background:var(--acc);color:var(--accInk)}.map i{margin-left:auto;font-style:normal;color:var(--warn)}.map[aria-current=true] i{color:inherit}
 #listMode{grid-template-columns:auto 1fr 1fr;margin-bottom:6px}#listMode button{padding:4px 6px;font-size:13px}#listMode button{min-width:0;overflow:hidden;text-overflow:ellipsis}#mapList>p{padding:8px 6px}#star{border:0;background:none;padding:0 2px;font-size:21px;line-height:1;color:var(--soft)}#star[aria-pressed=true]{color:var(--warn)}.mapHead #proof{margin-left:2px}
 .map.live::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--ok);margin:6px 0 0 -1px}.map[aria-current=true].live::before{background:var(--accInk)}
