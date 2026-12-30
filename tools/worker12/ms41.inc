@@ -118,15 +118,21 @@ struct Owner {
         unsigned i = 1; while (i + 1 < n && raw > calb(axis + 1 + i)) ++i; double a = calb(axis + i), b = calb(axis + 1 + i), k = b > a ? clamp_d((raw - a) / (b - a), 0, 1) : 0;
         return (calb(ms + i - 1) + k * (calb(ms + i) - calb(ms + i - 1))) * 0.04264;
     }
+    /// The engine by its size. The M52 breathes through narrower ports than the M50 whose curve this is. Fitted with the factory maps to BMW's two points of each: 190 Nm at 4200 and 110 kW at 5900 (2.0),
+    /// 245 at 3950 and 125 at 5500 (2.5), 280 at 3950 and 142 at 5300 (2.8). The S52 of the American M3, 3152 cm3, has the injectors (0 280 150 440), the air meter and the manifold of the 2.8 and longer, higher cams
+    /// (252 and 244 degrees): 320 at 3800 and 179 kW at 6000. No file says that it is an S52, the owner chooses it.
+    void engine(double l) {
+        auto& p = plant.build; bool s52 = l > 3.0; double k = (s52 ? 3.152 / 2.494 * 2.5 : l) / 2.5; plant.displacement = k; p.friction = 20.0 * k; p.frictionPerRpm = 0.0024 * k; p.pumping = 12.0 * k; p.maxNm = s52 ? 400.0 : 340.0; p.breathing = s52 ? 0.9 : 0.55;
+        if (s52) p.shape = {{1500, 0.95}, {3800, 1.075}, {6000, 1.05}, {6500, 0.95}};
+        else if (l > 2.7) p.shape = {{1500, 1.0}, {3950, 1.1}, {5300, 1.165}, {6000, 1.06}, {6500, 0.98}}; else if (l > 2.2) p.shape = {{1500, 1.0}, {3950, 1.034}, {5500, 1.004}, {6000, 0.94}, {6500, 0.9}}; else p.shape = {{1500, 1.0}, {4200, 0.942}, {5900, 0.965}, {6500, 0.93}};
+    }
     /// car: the file the sensors and the idle valve of this car were made for; without it the opened one.
     void init(const string& path, const string& car = "") {
         bus->flash = load_file(car.empty() ? path : car, 0x40000); bus->seen = &read_; which(); build(); sensors(); if (!car.empty()) { bus->flash = load_file(path, 0x40000); which(); build(); }
         auto& p = plant.build;
-        p.airPerCylinder = 0.525; p.breathing = 0.55; p.fillHigh = 0.95; p.inertia = 0.22; p.friction = 20.0 * litres / 2.5; p.frictionPerRpm = 0.0024 * litres / 2.5; p.pumping = 12.0 * litres / 2.5; p.maxNm = 340.0; p.topRpm = 7400.0; p.quick = true; p.idleNm = 12.0; p.starterNm = 95.0;
+        p.airPerCylinder = 0.525; p.fillHigh = 0.95; p.inertia = 0.22; p.topRpm = 7400.0; p.quick = true; p.idleNm = 12.0; p.starterNm = 95.0;
         p.thickOil = 0.32; p.oilBend = 1.3; p.walls = 0.15; p.wallsBend = 0.5; p.wallsTime = 45.0; p.crankTime = 2.4; p.runLoss = 0.0006; // the cold: fitted so that the three files start from -25 to 100 degrees
-        p.sparkZero = 72.0; p.sparkStep = -0.375; p.injectors = gramsPerMs * MsPerCount / M50B25CoupledPlant::FuelGPerWord; plant.vanosFitted = true; plant.displacement = litres / 2.5;
-        // The M52 breathes through narrower ports than the M50 whose curve this is. Fitted with the factory maps to BMW's two points of each: 190 Nm at 4200 and 110 kW at 5900 (2.0), 245 at 3950 and 125 at 5500 (2.5), 280 at 3950 and 142 at 5300 (2.8).
-        if (litres > 2.7) p.shape = {{1500, 1.0}, {3950, 1.1}, {5300, 1.165}, {6000, 1.06}, {6500, 0.98}}; else if (litres > 2.2) p.shape = {{1500, 1.0}, {3950, 1.034}, {5500, 1.004}, {6000, 0.94}, {6500, 0.9}}; else p.shape = {{1500, 1.0}, {4200, 0.942}, {5900, 0.965}, {6500, 0.93}};
+        p.sparkZero = 72.0; p.sparkStep = -0.375; p.injectors = gramsPerMs * MsPerCount / M50B25CoupledPlant::FuelGPerWord; plant.vanosFitted = true; engine(litres);
         inputs(); ignition();
     }
     struct Table { unsigned at, size; u64 seen = 0; }; vector<Table> tables;
@@ -357,7 +363,7 @@ int run(const string& path, const string& car) {
             string h; s >> h; vector<pair<double, double>> v; for (size_t i = 0; i + 3 < h.size(); i += 4) v.push_back({strtoul(h.substr(i, 4).c_str(), nullptr, 16) / 64.0, 4.0 * v.size()}); if (v.size() == 256) o.airCurve = v; cout << (v.size() == 256 ? "SET_OK curve\n" : "SET_ERR curve\n");
         }
         else if (cmd == "BYE" || cmd == "OFF") { cout << "BYE\n"; break; }
-        else if (!plant_command(cmd, s, p, [&](double litres) { p.displacement = clamp_d(litres / 2.5, 0.7, 1.4); })) cout << "ERR unknown_cmd=" << cmd << "\n";
+        else if (!plant_command(cmd, s, p, [&](double litres) { o.engine(clamp_d(litres, 1.9, 3.2)); })) cout << "ERR unknown_cmd=" << cmd << "\n";
         cout << flush;
     }
     return 0;

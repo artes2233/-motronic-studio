@@ -433,7 +433,7 @@ public sealed partial class Session : IDisposable
             }
             else if (what == "litres")
             {
-                if (value is not (0 or 2.0 or 2.5)) throw new InvalidOperationException("Объём: 2,0 или 2,5.");
+                if (!(value is 0 or 2.0 or 2.5 || _fw.Block.Ms41 && value is 2.8 or 3.2)) throw new InvalidOperationException(_fw.Block.Ms41 ? "Объём: 2,0, 2,5, 2,8 или 3,2." : "Объём: 2,0 или 2,5.");
                 _litres = value; if (_ecu != null) Fit(_ecu);
             }
             else if (what == "maf-shape")
@@ -697,7 +697,7 @@ public sealed partial class Session : IDisposable
             if (_ecu != null) throw new InvalidOperationException("Сначала остановите ЭБУ, затем откройте файл.");
             if (file.Length == Block.Part) file = Block.Join(file, Remembered);
             if (_car != null && Block.Detect(file).Block != _fw.Block) throw new InvalidOperationException("Это прошивка другого блока. Сначала отключитесь от машины.");
-            _fw.Load(file, name); if (_fw.Block.Ms41) Remember(_fw.Block.Id, file); _projects.Opened(_fw); _tune = null; _tuneLog = null; _auto = _check = null; _seq++;
+            _fw.Load(file, name); if (_fw.Block.Ms41) Remember(_fw.Block.Id, file); _projects.Opened(_fw); _tune = null; if (!_fw.Block.Ms41 && _litres > 2.5) _litres = 0; _tuneLog = null; _auto = _check = null; _seq++;
             return Cal();
         }
     }

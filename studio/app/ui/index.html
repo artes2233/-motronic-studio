@@ -37,7 +37,7 @@
       <label title="Обычно генератор держит 13,85 В. Ниже бывает на холостом с включёнными фарами и печкой">Напряжение<select id="volt"><option value="0">обычное</option><option value="12">12,0 В</option><option value="12.7">12,7 В</option><option value="13.3">13,3 В</option><option value="14.5">14,5 В</option></select></label>
       <label>ДМРВ показывает <output id="mafOut"></output><input id="maf" type="range" min="70" max="130" value="100"></label>
       <label>Форма кривой ДМРВ <output id="shapeOut"></output><input id="shape" type="range" min="-20" max="20" value="0"></label>
-      <label>Мотор<select id="litres"><option value="0">по прошивке</option><option value="2.5">2,5 литра</option><option value="2">2,0 литра</option><option value="own" hidden>по записи с машины</option></select></label>
+      <label>Мотор<select id="litres"><option value="0">по прошивке</option><option value="2.5">2,5 литра</option><option value="2">2,0 литра</option><option value="2.8" hidden>2,8 литра</option><option value="3.2" hidden>3,2 литра, S52</option><option value="own" hidden>по записи с машины</option></select></label>
       <label id="fuelBox" title="На бензине похуже мотор модели начинает детонировать, и видно, как ЭБУ убирает угол">Бензин<select id="fuel"><option value="0">хороший</option><option value="3">похуже</option><option value="8">плохой</option></select></label>
       <label class="check"><input id="lambda" type="checkbox" checked> Лямбда-зонд подключён</label>
       <button id="hwStock">Вернуть заводское</button>
