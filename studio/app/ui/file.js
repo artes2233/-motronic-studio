@@ -7,6 +7,7 @@ const cellsOf=(d,m)=>[...Array(cells(m)).keys()].map(i=>rd(d,m,i))
 function compare(a,b){
   const seen=new Uint8Array(a.length),rows=[]
   for(const m of[...maps].sort((x,y)=>!!x.const-!!y.const||x.id-y.id)){
+    if(block.sums.some(s=>m.addr>=s.at&&m.addr<s.at+(s.kind==='w'?4:2)))continue // a checksum is no edit
     let bytes=0,axes=false;const look=(at,n,ax)=>{for(let i=at-calStart,e=i+n;i<e;i++){if(a[i]!==b[i]){if(ax)axes=true;if(!seen[i])bytes++}seen[i]=1}}
     for(const[at,n]of axisBytes(m))look(at,n,true)
     look(m.addr,cells(m)*step(m),false)
@@ -14,7 +15,7 @@ function compare(a,b){
     const A=cellsOf(a,m),B=cellsOf(b,m),D=A.map((v,i)=>[+show(m,v,i)-+show(m,B[i],i),i]).filter((x,i)=>A[i]!==B[i]),top=D.reduce((x,y)=>Math.abs(y[0])>Math.abs(x[0])?y:x,[0,0])
     rows.push({m,n:D.length,axes,mean:D.length?D.reduce((s,x)=>s+x[0],0)/D.length:0,top,A,B})
   }
-  for(const s of block.sums)for(const k of[0,1])if(s.at+k>=calStart&&s.at+k-calStart<a.length)seen[s.at+k-calStart]=1 // checksums are recalculated on saving
+  for(const s of block.sums)for(const k of s.kind==='w'?[0,1,2,3]:[0,1])if(s.at+k>=calStart&&s.at+k-calStart<a.length)seen[s.at+k-calStart]=1 // checksums are recalculated on saving
   let rest=0;for(let i=0;i<a.length;i++)if(!seen[i]&&a[i]!==b[i])rest++
   return{rows,rest}
 }
@@ -37,8 +38,8 @@ async function passport(){
   const code=x.code===null?'не сравнивается: заводского образца этой программы нет':!x.code?`стоковый ${block.id==='7951'?'7951':x.program}`:`отличается от образца: ${x.code} байт`+(x.zcBaud?', не считая Full Online':'')
   $('passport').replaceChildren(...[['Файл',state.file.source],['Блок',x.block+', '+x.engine],['Программа',x.program],...x.hw?[['Номер Bosch',x.hw],['Программа Bosch',x.sw],['База BMW',x.bmw]]:[],...x.full?[['Номер ZB',x.zb||'—'],['Номер TYP',x.typ||'—'],['Номер программы BMW',x.swNr||'—'],['AM-код',x.am||'—']]:[],
     ...x.full||x.vin?[['VIN',x.vin&&x.vin!=='WBA0000000AA00000'?x.vin:'не вписан']]:[],...x.full?[['Номер дилера',x.dealer||'—'],['Поправка CO',x.co===null?'нет':String(x.co)]]:[],
-    ...x.update?[['Обновление BMW',`есть, таблиц перенесено: ${x.update}. Программа показывает и правит те, с которыми ЭБУ работает`]]:[],['Full Online',!x.zc?'нет':x.zc+(x.zcBaud?`, ${x.zcBaud} бод`:', скорость неизвестна')],['Контрольная сумма',sum],...meterFalls(orig)>2?[['Кривая ДМРВ',`испорчена: проваливается в ${meterFalls(orig)} местах. Не записывайте файл в блок`]]:[],['Код программы',code]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok?'good':'warnText':''}))))
-  $('partSave').hidden=!ms41();$('zcSave').hidden=$('zcNote').hidden=!x.zcBauds.length;$('zcSpeed').hidden=x.zcBauds.length<2;$('zcBaud').replaceChildren(...x.zcBauds.map(b=>el('option',{value:b,textContent:b})))
+    ...x.update?[['Обновление BMW',`есть, таблиц перенесено: ${x.update}. Программа показывает и правит те, с которыми ЭБУ работает`]]:[],...x.file?[]:[['Full Online',!x.zc?'нет':x.zc+(x.zcBaud?`, ${x.zcBaud} бод`:', скорость неизвестна')]],['Контрольная сумма',sum],...meterFalls(orig)>2?[['Кривая ДМРВ',`испорчена: проваливается в ${meterFalls(orig)} местах. Не записывайте файл в блок`]]:[],['Код программы',code]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok?'good':'warnText':''}))))
+  $('partSave').hidden=!x.part;$('partGo').textContent=`Сохранить только настройки, ${x.part} КБ`;$('partGo').title={24:'Как их читают и пишут MS41 Quickflash и похожие программы: 14000–17FFF, затем 10000–11FFF полного файла',32:'48000–4FFFF полного файла, так их передают программы для MS42',64:'70000–7FFFF полного файла, так их передают программы для MS43'}[x.part]||'';$('zcSave').hidden=$('zcNote').hidden=!x.zcBauds.length;$('zcSpeed').hidden=x.zcBauds.length<2;$('zcBaud').replaceChildren(...x.zcBauds.map(b=>el('option',{value:b,textContent:b})))
 }
 fileShown=()=>{if(other&&other.block!==block.id){other=null;$('cmpWith').querySelector('[value=other]').remove();$('cmpWith').value='orig'}compared();act(passport)()}
 function compareWith(r,name,label){other={name,block:block.id,cal:bytes(r.data),passport:r.passport||{}};let o=$('cmpWith').querySelector('[value=other]');if(!o)$('cmpWith').append(o=el('option',{value:'other'}));o.textContent=label;$('cmpWith').value='other';compared()}
@@ -47,7 +48,7 @@ base=()=>{const[n,c]=target();return[{orig:'открытым файлом',stock
 $('cmpShow').onclick=()=>{const{rows}=compare(cal,target()[1]);const m=rows.find(r=>r.m===mainMap())?.m||rows.find(r=>cells(r.m)>1)?.m||rows[0]?.m;$('diff').checked=true;$('diff').onchange({target:$('diff')});if(m)pick(m);go('tune')}
 compareCar=async()=>{const r=await api('car/cal');go('file');compareWith(r,'ЭБУ в машине','ЭБУ в машине')}
 $('zcGo').onclick=act(async()=>{await api('zerocal?baud='+$('zcBaud').value);guard(()=>save(+$('zcBaud').value))})
-$('partGo').onclick=()=>guard(()=>{el('a',{href:'/api/save/part?k='+KEY,download:''}).click();toast('Настройки на 24 КБ с пересчитанными суммами сохранены в «Загрузки».')})
+$('partGo').onclick=()=>guard(()=>{el('a',{href:'/api/save/part?k='+KEY,download:''}).click();toast('Настройки с пересчитанными суммами сохранены в «Загрузки».')})
 $('cmpWith').onchange=compared;$('cmpOpen').onclick=()=>$('cmpFile').click()
-$('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>262144)throw Error('Файл больше 256 КБ, это не прошивка такого блока.');compareWith(await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true),'файла '+f.name,'файлом '+f.name)})
+$('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>524288)throw Error('Файл больше 512 КБ, это не прошивка такого блока.');compareWith(await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true),'файла '+f.name,'файлом '+f.name)})
 })()

@@ -11,7 +11,7 @@ Addresses, sizes and axes come from the owner's map lists (docs/blocks) and are 
   none  - purpose unknown: shown as "Таблица" with its axes, never guessed.
 """
 import json, pathlib, re
-import live41, names33 as N33, names40 as N40, names41 as N41, names41_3 as N413
+import live41, names33 as N33, names40 as N40, names41 as N41, names41_3 as N413, names4x as N4X, names17 as N17, namesbms as NB
 root = pathlib.Path(__file__).resolve().parents[3]
 here = pathlib.Path(__file__).parent
 base = {m['id']: m for m in json.load(open(here/'maps.json', encoding='utf-8'))}
@@ -527,7 +527,77 @@ def ms41(late=False):
         assert lo <= m['addr'] and m['addr'] + m['rows']*m['cols']*m['bits']//8 <= hi - 2
         for q in range(m['addr'], m['addr'] + m['rows']*m['cols']*m['bits']//8): assert q not in used, (hex(q), m['title'], used[q]); used[q] = m['title']
     return dict(id='ms41_3' if late else 'ms41', title='Siemens MS41.3' if late else 'Siemens MS41', engine='M52 B20, B25 и B28', code='SHINDE1, основа 1406464' if late else '1429861', size=0x40000, base=0, start=lo, end=hi, sums=sums, sign=J['sign'], same=[], shape=sorted(shape, key=lambda s: s['at']), program=J['program'], ref='Файл, каким его открыли', refCode=False, dir=0,
-                proto=dict(kind='frame', tele='ms41', watch=J['watch'], chunks=live41.chunks('ms41_3' if late else 'ms41')), cells={}, desc=0, maps=maps)
+                proto=dict(kind='frame', tele='ms41', watch=J['watch'], chunks=live41.chunks('ms41_3' if late else 'ms41')), cells={}, desc=0, part=dict(at=[[0x14000, 0x4000], [0x10000, 0x2000]], sign=0x33B4, hex=b'SHINDE1'.hex() if late else ''), maps=maps)
+# ---------------------------------------------------------------- Siemens MS43 and MS42: 512 KB, files only. Places, sizes, scales and labels stand in docs/blocks/maps_ms43.json and maps_ms42.json, names in names4x.py
+def ms4x(v):
+    J = json.load(open(root/f'docs/blocks/maps_{v}.json', encoding='utf-8')); C = 0x70000 if v == 'ms43' else 0x48000; le = lambda x, n: x.to_bytes(n, 'little').hex(); out, order = [], {}
+    def ax(p):
+        a = J['axes'][str(p)]
+        return dict(var='N', t=a['t'], k=a['k'], b=a['b'], dec=a['dec'], at=C + a['at'], enc='word' if a['bits'] == 16 else 'byte', raw=[0]*a['n'], no='%04X' % p, **({'sgn': True} if a.get('sgn') else {}))
+    plain = lambda n, t: dict(var='N', t=t, k=1, b=1, raw=list(range(n)))
+    for x in J['tables']:
+        l = x['label']; g, main, title, note = N4X.name(l, [x['cat']]); one = x['rows']*x['cols'] == 1; i = 100000 + x['at']
+        axes = ONE() if one else [dict(var='MAF5', raw=list(range(256)))] if x['axes'] == ['meter'] else [plain(x['rows'], 'Строка')] + ([plain(x['cols'], 'Столбец')] if x['cols'] > 1 else []) if x['axes'] == ['plain'] else [ax(p) for p in x['axes']]
+        if main: order[i] = N4X.ORDER.index(l)
+        std = x.get('full', l); out.append(entry(i, C + x['at'], x['rows'], x['cols'], x['bits'], axes, f'{title} ({std})', N4X.G[g], main, 'xdf', x['scale'], note, no='', std=std, **(dict(const=True) if one and not main else {})))
+    shape = [dict(at=C + int(p), hex=le(a['n'], a['at'] - int(p))) for p, a in J['axes'].items()] + J['records']; first = []
+    for m in sorted(out, key=lambda m: order.get(m['id'], 9999)):
+        if m['main'] and m['group'] not in first: first.append(m['group'])
+    rank = {t: n for n, t in enumerate(N4X.G.values())}
+    maps = sorted(out, key=lambda m: (not m['main'], first.index(m['group']) if m['main'] else rank[m['group']], order.get(m['id'], 0), m['title'].lower())); ids = [m['id'] for m in maps]; assert len(ids) == len(set(ids))
+    end = C + (0xEE16 if v == 'ms43' else 0x7844); assert all(C <= m['addr'] and m['addr'] + m['rows']*m['cols']*m['bits']//8 <= end for m in maps)
+    sums = [dict(a=s['parts'][0][0], b=s['parts'][-1][1], at=s['at'], hi=False, kind={'crc': 'c', 'add32': 'w'}[s['kind']], init=s['init'], parts=s['parts']) for s in J['sums']]
+    return dict(id=v, title={'ms43': 'Siemens MS43', 'ms42': 'Siemens MS42'}[v], engine={'ms43': 'M54 B22, B25 и B30, часть M52TU', 'ms42': 'M52TU B20, B25 и B28'}[v], code={'ms43': '430069', 'ms42': '0110C6'}[v], size=0x80000, base=0, start=C, end=end, sums=sums, sign=J['sign'], same=[], shape=sorted(shape, key=lambda s: s['at']), program=dict(sha=J['program']['sha'], parts=[[a, b - a] for a, b in J['program']['parts']]),
+                ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', mass=True, name={'ms43': 'Siemens MS43', 'ms42': 'Siemens MS42'}[v]), cells={}, desc=0, part=dict(at=[[C, 0x10000 if v == 'ms43' else 0x8000]], sign=0x42, hex=({'ms43': '430069', 'ms42': '0110C6'}[v] + '.DAT').encode().hex()), maps=maps)
+# ---------------------------------------------------------------- Bosch Motronic 1.7 of M42 and M43: 32 KB (one of them 64 KB), files only. Places in docs/blocks/maps_m17.json, names in names17.py
+M17 = dict(m17_175a=('Motronic 1.7, 0 261 200 175', 'M42 B18 в E30', '1267356214'), m17_175b=('Motronic 1.7, 0 261 200 175', 'M42 B18 в E30', '1267356346'), m17_175c=('Motronic 1.7, 0 261 200 175', 'M42 B18 в E30', '1267356378'),
+           m17_950=('Motronic 1.7, 0 261 200 950 и 990', 'M42 B18 в E36', '1267357068, 7070 и 7108'), m17_590=('Motronic 1.7, 0 261 203 281, 282, 357 и 590', 'M42 B18 в E36', '1267357626, 7913, 7927 и 7969'), m17_590b=('Motronic 1.7, 0 261 203 357 и 590, поздние', 'M42 B18 в E36', '1267358596 и 8597'),
+           m17_276=('Motronic 1.7, 0 261 203 276 и 277', 'M43 B16 и B18 в E36', '1267357914, 7981 и 7982'), m17_660=('Motronic 1.7, 0 261 203 660', 'M43 B16 в E36', '1267355934 и 8700'))
+def m17():
+    out = []
+    for L in json.load(open(root/'docs/blocks/maps_m17.json', encoding='utf-8'))['layouts']:
+        maps, order, shape = [], {}, []
+        for x in L['items']:
+            g, main, title, note, n = N17.name(x['t']); axes = []; one = x['rows']*x['cols'] == 1
+            if title is None: title = f"Не разобрано, таблица {int(x['t'][4:7])}: " + ' и '.join(N17.VAR.get(a[3], 'ячейка %02X' % a[1]) for a in x['ax'])
+            for a in x['ax']:
+                if isinstance(a, dict): axes.append(dict(var='N', t={'Engine speed, rpm': 'Обороты, об/мин', 'Sensor reading from': 'Сигнал расходомера от, числа ЭБУ'}.get(a['t'], 'Прибавить к началу участка'), k=a['k'], b=a['b'], raw=list(range(a['n'])))); continue
+                at, cell, cnt, nm = a; t, k, b, dec = N17.AX.get(nm, ('Ячейка ЭБУ %02X, числа ЭБУ' % cell, 1, 0, 0)); shape.append(dict(at=at - 2, hex='%02x%02x' % (cell, cnt))); axes.append(dict(var='N', t=t, k=k, b=b, dec=dec, at=at, raw=[0]*cnt, no='%02X' % cell))
+            rows, cols = x['rows'], x['cols']
+            if rows == 1 and cols > 1: rows, cols = cols, 1
+            s, u = x['s'], x['u']; unit = {'rpm': 'об/мин', 'factor': '×', 'raw': 'число ЭБУ', '° BTDC': '°', '° change': '°', '° retard': '° позже', 'rpm added': 'об/мин', 'share': '×'}.get(u, u)
+            scale = dict(k=1, b=0, unit=unit, dec=0, inv=s) if not isinstance(s, list) else None if u == 'raw' and not x.get('sgn') else dict(k=s[0], b=s[1], unit=unit, dec=2 if unit == '×' else 1 if '°' in unit else 0, **({'sgn': True} if x.get('sgn') else {}))
+            i = 100000 + x['at']; order[i] = n; maps.append(entry(i, x['at'], rows, cols, 8, ONE() if one else axes, title if n == 9999 else f"{title} ({x['t']})", g, main, 'none' if g == N17.X and n == 9999 else 'xdf', scale, note, no='', std=x['t'], **(dict(const=True) if one and not main else {})))
+        assert len({m['title'] for m in maps}) == len(maps); first = []; lead = [N17.F, N17.Z, N17.I, N17.P, N17.S]
+        for m in sorted(maps, key=lambda m: order[m['id']]): m['group'] in first or first.append(m['group'])
+        rank = {g: n for n, g in enumerate(lead + [g for g in first if g not in lead])}; maps.sort(key=lambda m: (not m['main'], rank[m['group']], order[m['id']], '(основной)' not in m['title'], m['title']))
+        full = L['size'] == 0x10000; title, engine, code = M17[L['id']]
+        sums = [dict(a=0, b=0xFF00, at=0xFF00, hi=True)] if full else [dict(a=0, b=0x8000, at=0x1F00, hi=True, init=0xB51F, parts=[[0, 0x1F00], [0x2000, 0x8000]])]
+        out.append(dict(id=L['id'], title=title, engine=engine, code=code, size=L['size'], base=0, start=L['start'], end=L['end'], sums=sums, sign=[dict(at=L['dir'][0], hex=L['dir'][1])], same=[], shape=sorted(shape, key=lambda s: s['at']), program=dict(sha=' '.join(L['program']['sha']), parts=[[a, b - a] for a, b in L['program']['parts']]),
+                        ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name='Bosch Motronic 1.7'), cells={}, desc=0, maps=maps))
+    return out
+# ---------------------------------------------------------------- Siemens BMS43 and BMS46, the late blocks of M43: files only. Places in docs/blocks/maps_bms.json, names in namesbms.py
+BMS = dict(bms46_f000=('Siemens BMS46', 'M43TU B16 и B19 в E46 и поздних E36', 'F000', 0x8040, 0xFFFA), bms46_ef00=('Siemens BMS46, программа EF00', 'M43TU B16 и B19', 'EF00', 0x8040, 0xFFFA), bms46_d100=('Siemens BMS46, программа D100', 'M43TU B16 и B19', 'D100', 0x8040, 0xFFFA), bms43=('Siemens BMS43', 'M43 B16 и B18 в поздних E36 и Z3', 'BE00', 0x2000, 0x45E4))
+def bms():
+    out, J = [], json.load(open(root/'docs/blocks/maps_bms.json', encoding='utf-8'))
+    for L in J['layouts']:
+        title, engine, code, lo, hi = BMS[L['id']]; maps, order, shape = [], {}, []; idle = NB.IDLE
+        for x in L['items']:
+            if x['at'] >= hi: continue # three sensor curves of BMS46 stand in the program, not among the settings
+            t = x['t']; one = not x['ax']; w16 = x['w'] == 2; unk = t.startswith('Unidentified')
+            un = lambda a, sep=', ': f"{NB.AX.get(a[2], 'Ячейка ЭБУ ' + a[2][6:] if a[2].startswith('RAM') else a[2])}{sep}{NB.UNIT.get(a[5], a[5]) or 'числа ЭБУ'}"
+            if unk: g, main, ru, note, n = NB.G['X'], False, f"Не разобрано, {'%04X' % x['at']}: " + ' и '.join(NB.AX.get(a[2], 'ячейка ' + a[2][6:]).lower() for a in x['ax']), 'Что делает эта таблица, пока не разобрано. Числа сырые, как в файле.', 9999
+            else: g, main, ru, note, n = NB.R[t]
+            k, b, u = x['z'][1:]; unit = NB.UNIT.get(u, u); scale = None if k == 1 and b == 0 and not unit else S(k, unit or 'число ЭБУ', x.get('dec', 0 if unit in ('об/мин', '°C', 'км/ч', 'мг', 'Н·м') or not unit or k >= 1 else 1 if unit in ('%', '°') else 3), b)
+            if t in idle: scale = S(10, 'об/мин')
+            axes = [dict(var='N', t=un(a), k=a[3], b=a[4], dec=0 if a[3] >= .3 else 1 if a[3] > .01 else 3, at=a[0], enc='word' if w16 else 'byte', raw=[0]*a[1], no='', **({'be': True} if w16 else {})) for a in x['ax']]
+            if not one: shape.append(dict(at=x['h'][0], hex=x['h'][1].lower()))
+            i = 100000 + x['at']; order[i] = n; maps.append(entry(i, x['at'], x['rows'], x['cols'], 16 if w16 else 8, ONE() if one else axes, ru if unk else f'{ru} ({t})', g, main, 'none' if unk else 'code' if t in idle else 'xdf', scale, note, no='', std=t, **(dict(be=True) if w16 else {}), **(dict(const=True) if one and not main else {})))
+        assert len({m['title'] for m in maps}) == len(maps), L['id']; rank = {g: n for n, g in enumerate(NB.LEAD)}
+        maps.sort(key=lambda m: (not m['main'], rank[m['group']], order[m['id']], m['title'])); sums = [dict(a=s['parts'][0][0], b=s['parts'][-1][1], at=s['at'], hi=True, kind='c', init=0, parts=s['parts']) for s in L['sums']]
+        out.append(dict(id=L['id'], title=title, engine=engine, code=code, size=L['size'], base=0, start=lo, end=hi, sums=sums, sign=[dict(at=L['sign'][0], hex=L['sign'][1])], same=[], shape=sorted(shape, key=lambda s: s['at']), ref='Файл, каким его открыли', refCode=False, dir=0,
+                        proto=dict(kind='file', mass=L['id'] != 'bms43', name='Siemens BMS'), cells={}, desc=0, **(dict(windows=[[0x8000, 0x8000], [0x8010, 0x8000]]) if L['id'] != 'bms43' else {}), maps=maps))
+    return out
 B = [
  block('7951', '0 261 200 405 и 403', 'M50B25', '1/153 1905', 0x6A00, 0x799C, hisum(I['7951'], 0x6A00, 0x799C), signs(I['7951'], (0x78CE, 2)), [(0x78CE, 200)], 'Сток 7951', stock(), 0x8000),
  block('400', '0 261 200 400', 'M50B20/B25', '1/153 1803', 0x6A00, 0x797C, hisum(I['400'], 0x6A00, 0x797C), signs(I['400'], (0x78B2, 2)), [(0x78B2, 196)], 'Заводская M50B25, 1735452', m31('400', 0x78B2, 0), 0x8000),
@@ -550,7 +620,7 @@ B = [
        m33('484', 0xEC5C, 0xDEAE, OWN404, T404, DR404, ORDER404, consts(0xDC34, 0xDC36, 0xDC3A, 0xDC3C))),
  block('ms40_0', 'Siemens MS40.0', 'M50 B20', 'MS40.0', 0xDDD0, 0xF3A0, ranges40(I['ms40_0'], 0), signs(I['ms40_0'], (0x2000, 8)), [(0xFBE0, 32)], 'Исходный файл MS40.0', ms40('ms40_0', 0xE179)),
  block('ms40_1', 'Siemens MS40.1', 'M50TU B20 с VANOS', 'MS40.1', 0xCDA2, 0xE2DE, ranges40(I['ms40_1'], 1), signs(I['ms40_1'], (0x2000, 8)), [(0xFC90, 32)], 'Исходный файл MS40.1', ms40('ms40_1', 0xD10B)),
- ms41(), ms41(True),
+ ms41(), ms41(True), ms4x('ms43'), ms4x('ms42'), *m17(), *bms(),
 ]
 if __name__ == '__main__':
     json.dump(B, open(here/'blocks.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

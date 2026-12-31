@@ -2,7 +2,7 @@
 name: 'Motronic Studio (quick, not tested)'
 on:
   push:
-    branches: [feat/studio-app, feat/ms41, feat/clean-ui, feat/ms41-tune]
+    branches: [feat/studio-app, feat/ms41, feat/clean-ui, feat/ms41-tune, feat/blocks-m54-m43]
     paths: ['studio/app/**', 'tools/worker12/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-quick.yml']
   workflow_dispatch:
 permissions:

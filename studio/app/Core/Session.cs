@@ -46,7 +46,7 @@ public sealed partial class Session : IDisposable
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, opening = _opening, volt = _volt, sensor = _sensorName, litres = _litres, own = Own is { } own ? new { from = own.From, say = own.Say } : null, ride = _ride is { } rd ? new { running = rd.Running, done = Math.Round(rd.Done, 3), name = rd.Name, error = rd.Error, from = rd.From, say = rd.Say } : null, pull = PullState(), fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = (_trim?.Values ?? _car?.Trims)?.Select(v => (int)v).ToArray(), trimLimits = _car != null ? LiveTrim.CarLimits.Select(q => new[] { q.Low, q.High }).ToArray() : null, trimZero = (LiveTrim.Fits(_fw) ? LiveTrim.Neutral(_fw) : Array.Empty<byte>()).Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _ecu?.Live?.View ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
-                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Proto?.Tele ?? "m31", carBauds = _fw.Block.CarWays, benchBauds = _fw.Block.Full ? new[] { 31250, 14400, 2400 } : _fw.Block.Siemens || _fw.Block.Ms41 ? ZeroCal.Bauds(_fw.Block).Reverse().ToArray() : Array.Empty<int>() } }
+                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Family, carBauds = _fw.Block.CarWays, benchBauds = _fw.Block.Full ? new[] { 31250, 14400, 2400 } : _fw.Block.Siemens || _fw.Block.Ms41 ? ZeroCal.Bauds(_fw.Block).Reverse().ToArray() : Array.Empty<int>() } }
             };
     }
 
@@ -88,7 +88,7 @@ public sealed partial class Session : IDisposable
     }
     public object Other(byte[] file, string name)
     {
-        if (file.Length == Block.Part) lock (_gate) file = Block.Join(file, Remembered);
+        if (Block.Parted(file) != null) lock (_gate) file = Block.Join(file, Remembered);
         var (k, d) = Block.Detect(file);
         lock (_gate)
             if (k.Id != _fw.Block.Id) throw new InvalidOperationException($"Это {k.Title}, а открыт {_fw.Block.Title}. У них разные карты, сравнивать их ячейка к ячейке нельзя.");
@@ -695,21 +695,21 @@ public sealed partial class Session : IDisposable
         lock (_gate)
         {
             if (_ecu != null) throw new InvalidOperationException("Сначала остановите ЭБУ, затем откройте файл.");
-            if (file.Length == Block.Part) file = Block.Join(file, Remembered);
+            if (Block.Parted(file) != null) file = Block.Join(file, Remembered);
             if (_car != null && Block.Detect(file).Block != _fw.Block) throw new InvalidOperationException("Это прошивка другого блока. Сначала отключитесь от машины.");
-            _fw.Load(file, name); if (_fw.Block.Ms41) Remember(_fw.Block.Id, file); _projects.Opened(_fw); _tune = null; if (!_fw.Block.Ms41 && _litres > 2.5) _litres = 0; _tuneLog = null; _auto = _check = null; _seq++;
+            _fw.Load(file, name); if (_fw.Block.Part.Length > 0) Remember(_fw.Block.Id, file); _projects.Opened(_fw); _tune = null; if (!_fw.Block.Ms41 && _litres > 2.5) _litres = 0; _tuneLog = null; _auto = _check = null; _seq++;
             return Cal();
         }
     }
     /// <summary>The last full file of an MS41 program, kept beside the projects: files with the calibration alone are put into it.</summary>
     private string Whole(string id) => Path.Combine(_projects.Root, $"whole_{id}.bin");
-    private byte[]? Remembered(string id) { if (_fw.Block.Id == id) return _fw.Original(); try { return File.ReadAllBytes(Whole(id)) is { Length: 262144 } d ? d : null; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } }
+    private byte[]? Remembered(Block k) { if (_fw.Block.Id == k.Id) return _fw.Original(); try { return File.ReadAllBytes(Whole(k.Id)) is var d && d.Length == k.Size ? d : null; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } }
     private void Remember(string id, byte[] file) { try { Directory.CreateDirectory(_projects.Root); if (!File.Exists(Whole(id)) || !File.ReadAllBytes(Whole(id)).AsSpan().SequenceEqual(file)) File.WriteAllBytes(Whole(id), file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } } // without it only the short files ask for the full one again
-    /// <summary>The calibration of MS41 alone, 24 KB, as MS41 Quickflash and the like take it.</summary>
+    /// <summary>The calibration alone, as MS41 Quickflash, MS4x Flasher and the like take it.</summary>
     public (byte[] Data, string Name) ExportPart()
     {
-        lock (_gate) if (!_fw.Block.Ms41) throw new InvalidOperationException("Настройки отдельным файлом на 24 КБ бывают только у Siemens MS41.");
-        var (d, n) = Export(); return (Block.PartOf(d), n);
+        Block k; lock (_gate) k = _fw.Block; if (k.Part.Length == 0) throw new InvalidOperationException("Настройки отдельным файлом бывают только у Siemens MS41, MS42 и MS43.");
+        var (d, n) = Export(); d = k.PartOf(d); return (d, $"{n}_{d.Length / 1024}K.bin");
     }
     public (byte[] Data, string Name) Export(int zeroCal = 0, bool mark = true)
     {

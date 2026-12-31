@@ -156,7 +156,8 @@ public static class CableTest
             : slow.Wrong > 0 ? $"Ошибки уже на 9600: {slow.Wrong} из {slow.Sent} байт. Проверяйте при выключенном зажигании. Если и так, виноваты контакт, масса или драйвер."
             : fast.Wrong > 0 ? $"На 9600 кабель работает, на 187500 ошибается: {fast.Wrong} из {fast.Sent} байт. Проверяйте при выключенном зажигании. Если и так, быстрый режим с этим кабелем вряд ли заработает: выбирайте «заводская», для неё нужна линия L."
             : $"Кабель успевает: на 187500 вернулись все {fast.Sent} байт. Быстрый режим можно пробовать.";
-        if (slow.Back > 0 && delay > .009) text += $" Задержка адаптера {delay * 1000:0} мс: в свойствах COM-порта поставьте Latency Timer 1, и карты прочитаются быстрее.";
+        // The latency timer of an FTDI cable lives in HKEY_LOCAL_MACHINE under FTDIBUS, so only an administrator changes it; the program does not touch it and says where it is (FTDI AN_107).
+        if (slow.Back > 0 && delay > .009) text += $" Задержка адаптера {delay * 1000:0} мс. Её можно уменьшить в Windows 7, 10 и 11 одинаково, нужны права администратора: Диспетчер устройств, «Порты (COM и LPT)», этот порт, «Свойства», «Параметры порта», «Дополнительно», «Таймер задержки (мс)» или Latency Timer, поставьте 2 или 1 и выньте кабель на пару секунд. Карты прочитаются быстрее, а в быстром режиме короче станут паузы при смене набора: на стенде 0,13 с вместо 0,19.";
         return new { good, text, slow, fast, delay = Math.Round(delay * 1000, 1) };
     }
     private static Run Echo(IWire w, int blocks)
