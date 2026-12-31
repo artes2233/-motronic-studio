@@ -82,6 +82,7 @@ Overrun Cut - Fuel Resume Speed|C|Сброс газа: обороты возвр
 Overrun Cut - Earlier Resume on Fast Speed Drop|C|Сброс газа: вернуть топливо раньше|Когда обороты падают быстро.
 Overrun Cut - Load Limit|C|Сброс газа: нагрузка для отключения топлива|
 Overrun Cut - Ignition Retard on Resume|C|Сброс газа: смягчить толчок|Насколько позже искра при возврате топлива.
+Idle Speed Target|I*|Обороты ХХ|Таких таблиц в этой программе несколько: для какой коробки и для кондиционера ли каждая, не разобрано.
 Idle Speed Target - Manual or Neutral|I*|Обороты ХХ|Какие обороты ЭБУ держит при отпущенной педали: механика или АКПП в P/N.
 Idle Speed Target - Automatic in Drive|I*|Обороты ХХ: АКПП в D|
 Idle Speed Target - Automatic in Drive, A/C On|I|Обороты ХХ: АКПП в D и кондиционер|
@@ -147,6 +148,8 @@ R = {}
 for n, l in enumerate(x for x in T.strip().split('\n')):
     k, g, t, q = l.split('|'); assert k not in R, k; R[k] = (G[g[0]], '*' in g, t, q, n)
 SETS = 'Наборов несколько, блок выбирает один по своей кодировке. Помеченный как основной работает при обычной кодировке (80 или C0).'
+RAW12 = 'Блок V12: единица этой карты не подтверждена, числа показаны как в файле. Сколько это градусов, не проверено.'
+UNREAD = 'Описание этой программы сверено его автором с прочитанным блоком. У нас такого файла нет, поэтому сами мы его не проверяли.'
 FROM17 = 'Название перенесено с Motronic 1.7: у этой программы таблица стоит на том же месте списка и с теми же осями.'
 AX = {'Engine speed': ('Обороты, об/мин', 40, 0, 0), 'Load': ('Нагрузка, числа ЭБУ', 1, 0, 0), 'Coolant temperature': ('Температура двигателя, °C', .633, -31.6, 0), 'Intake air temperature': ('Температура воздуха, °C', .633, -31.6, 0),
       'Battery voltage': ('Напряжение сети, В', .0667, .67, 1), 'Sensor reading': ('Сигнал датчика, числа ЭБУ', 1, 0, 0), 'Vehicle speed': ('Скорость машины, числа ЭБУ', 1, 0, 0), 'Engine turns since start': ('Обороты вала после пуска', 1, 0, 0),
@@ -159,7 +162,7 @@ def name(title):
     t, tail, note = title, '', ''
     if m := re.search(r' - Set (\d)( \(default\))?$', t): tail, note, t = f', набор {m[1]}' + (' (основной)' if m[2] else ''), SETS, t[:m.start()]
     elif m := re.search(r' - Variant (\d)$', t): tail, t = f', вариант {m[1]}', t[:m.start()]
-    elif (m := re.search(r' ([123])$', t)) and t[:m.start()] in ('Rev Limit', 'Rev Limit With a Fault'): tail, t = f', копия {m[1]}', t[:m.start()]
+    elif (m := re.search(r' ([1-4])$', t)) and t[:m.start()] in ('Rev Limit', 'Rev Limit With a Fault'): tail, t = f', копия {m[1]}', t[:m.start()]
     for e, r in ((' - High Load', ', большая нагрузка'), (' - Low Load', ', малая нагрузка'), (' - Hot Intake Air', ', горячий воздух'), (' - Cool Intake Air', ', холодный воздух')):
         if t.endswith(e) and t[:-len(e)] in R: tail, t = r + tail, t[:-len(e)]
     if 'нагрузка' in tail: note = 'Карта разрезана пополам по нагрузке, у половин один общий столбец: меняйте его в обеих. ' + note
