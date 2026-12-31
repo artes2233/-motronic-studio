@@ -491,27 +491,30 @@ def stock():
     return sorted(out, key=lambda m: (MAIN.index(m['id']) if m['id'] in MAIN else 999, m['id']))
 # ---------------------------------------------------------------- Siemens MS41: 256 KB, no image in this repository: places, sizes and scales stand in docs/blocks/maps_ms41.json, names in names41.py
 # MS41.3 is a second program for the same box, by another author. What it took over from BMW keeps number, name and note of 1429861 ("like"), the rest is named in names41_3.py.
-def ms41(late=False):
-    J = json.load(open(root/'docs/blocks'/('maps_ms41_3.json' if late else 'maps_ms41.json'), encoding='utf-8')); C, out, shape = 0x14000, [], []
+# The four American programs: files only. Their tables are those of 1429861 under the same names, the rev limits of 1406464 have the names of MS41.3.
+MS41US = {'0941': ('Siemens MS41.1', '1432402', 'M52 B28, США'), '0942': ('Siemens MS41.1', '1430144', 'M52 B28, США'), '0960': ('Siemens MS41.1', '1437806', 'M52 B28, США'), '0912': ('Siemens MS41.2', '1406464', 'S52 B32, США')}
+def ms41(late=False, us=None):
+    late = late or bool(us)
+    J = next(x for x in json.load(open(root/'docs/blocks/maps_ms41_us.json', encoding='utf-8'))['versions'] if x['id'] == us) if us else json.load(open(root/'docs/blocks'/('maps_ms41_3.json' if late else 'maps_ms41.json'), encoding='utf-8')); C, out, shape = 0x14000, [], []
     F = lambda a: C + a if a < 0x4000 else 0x10000 + a - 0x4000 # the place in the file: the box sees the two 16 KB pages the other way round
     names = {a: x for a, *x in list(N41.rows(N41.T)) + list(N41.rows(N41.N))}; own = {a: (g, '', t, q) for a, g, t, q in N413.rows()}; le = lambda v: (v & 0xFFFF).to_bytes(2, 'little').hex(); order = {}
     def ax(p):
         a = J['axes'][str(p)]
         return dict(var='N', t=a['t'], k=a['k'], b=a['b'], dec=a['dec'], at=F(a['at']), enc='word' if a['bits'] == 16 else 'byte', raw=[0]*a['n'], no='%04X' % p, cell=a['cell'], **({'sgn': True} if a.get('sgn') else {}))
     for x in J['tables']:
-        a = x['at']; like = x.get('like', None if late else a); one = x['rows']*x['cols'] == 1; moved = late and like in N413.GROWN
+        a = x['at']; like = x.get('like', None if late else a); one = x['rows']*x['cols'] == 1; moved = late and not us and like in N413.GROWN
         if like is None: group, main, title, note = own.pop(a); i = 40000 + a
         else:
             group, main, title, note = names.pop(like); i = 20000 + like
-            if late and like in N413.RENAMED: title, note = N413.RENAMED[like]
+            if late and like in N413.RENAMED and us in (None, '0912'): title, note = N413.RENAMED[like]
         axes = ONE() if one else [dict(var='MAF5', raw=list(range(256)))] if x['axes'] == ['meter'] else [ax(p) for p in x['axes']]
         assert one or x['axes'] == ['meter'] or [J['axes'][str(p)]['n'] for p in x['axes']] == ([x['rows'], x['cols']] if len(x['axes']) == 2 else [max(x['rows'], x['cols'])]), x
         if not one and x['axes'] != ['meter'] and like is not None and not moved:
             for n, p in enumerate(x['axes']): shape.append(dict(at=F(a - 2 - 2*n), hex=le(p)))
         if main: order[i] = N41.ORDER.index(like)
-        out.append(entry(i, F(a), x['rows'], x['cols'], x['bits'], axes, title, N41.G[group], main, 'vm' if like in (N413.PROVED if late else N41.PROVED) else 'xdf', x['scale'], note, no='', **(dict(const=True) if one and not main else {})))
+        out.append(entry(i, F(a), x['rows'], x['cols'], x['bits'], axes, title, N41.G[group], main, 'vm' if not us and like in (N413.PROVED if late else N41.PROVED) else 'xdf', x['scale'], note, no='', **(dict(const=True) if one and not main else {})))
     assert late or not names, names
-    assert not late or not own, own
+    assert not late or us or not own, own
     for p, a in J['axes'].items(): shape.append(dict(at=F(int(p)), hex=le(a['n']) if a['at'] - int(p) == 2 else '%02x' % a['n']))
     for w_, word, note in (('inc', 'прибавка за сбой', 'На сколько растёт счётчик при каждой неверной проверке.'), ('max', 'предел', 'Код записывается, когда счётчик дошёл до этого числа.')):
         for nm, at in J['faults'].items():
@@ -522,10 +525,14 @@ def ms41(late=False):
     for m in sorted(out, key=lambda m: order.get(m['id'], 999)):
         if m['main'] and m['group'] not in first: first.append(m['group'])
     maps = sorted(out, key=lambda m: (not m['main'], first.index(m['group']) if m['main'] else 0, order.get(m['id'], 0), m['id'])); ids = [m['id'] for m in maps]; assert len(ids) == len(set(ids))
-    lo, hi = (0x10000, 0x18000) if late else (C, C + 0x2D4C); used = {}
+    lo, hi = (C, C + J['sections'][-1][1] + 2) if us else (0x10000, 0x18000) if late else (C, C + 0x2D4C); used = {}
     for m in maps:
         assert lo <= m['addr'] and m['addr'] + m['rows']*m['cols']*m['bits']//8 <= hi - 2
         for q in range(m['addr'], m['addr'] + m['rows']*m['cols']*m['bits']//8): assert q not in used, (hex(q), m['title'], used[q]); used[q] = m['title']
+    if us:
+        t, code, engine = MS41US[us]
+        return dict(id='ms41_' + code, title=f'{t}, программа {code}', engine=engine, code=code, size=0x40000, base=0, start=lo, end=hi, sums=sums, sign=J['sign'], same=[], shape=sorted(shape, key=lambda s: s['at']), **({'program': J['program']} if 'program' in J else {}), ref='Файл, каким его открыли', refCode=False, dir=0,
+                    proto=dict(kind='file', name=t), cells={}, desc=0, part=dict(at=[[0x14000, 0x4000], [0x10000, 0x2000]], sign=0x0C, hex=us.encode().hex()), maps=maps)
     return dict(id='ms41_3' if late else 'ms41', title='Siemens MS41.3' if late else 'Siemens MS41', engine='M52 B20, B25 и B28', code='SHINDE1, основа 1406464' if late else '1429861', size=0x40000, base=0, start=lo, end=hi, sums=sums, sign=J['sign'], same=[], shape=sorted(shape, key=lambda s: s['at']), program=J['program'], ref='Файл, каким его открыли', refCode=False, dir=0,
                 proto=dict(kind='frame', tele='ms41', watch=J['watch'], chunks=live41.chunks('ms41_3' if late else 'ms41')), cells={}, desc=0, part=dict(at=[[0x14000, 0x4000], [0x10000, 0x2000]], sign=0x33B4, hex=b'SHINDE1'.hex() if late else ''), maps=maps)
 # ---------------------------------------------------------------- Siemens MS43 and MS42: 512 KB, files only. Places, sizes, scales and labels stand in docs/blocks/maps_ms43.json and maps_ms42.json, names in names4x.py
@@ -677,7 +684,7 @@ B = [
        m33('484', 0xEC5C, 0xDEAE, OWN404, T404, DR404, ORDER404, consts(0xDC34, 0xDC36, 0xDC3A, 0xDC3C))),
  block('ms40_0', 'Siemens MS40.0', 'M50 B20', 'MS40.0', 0xDDD0, 0xF3A0, ranges40(I['ms40_0'], 0), signs(I['ms40_0'], (0x2000, 8)), [(0xFBE0, 32)], 'Исходный файл MS40.0', ms40('ms40_0', 0xE179)),
  block('ms40_1', 'Siemens MS40.1', 'M50TU B20 с VANOS', 'MS40.1', 0xCDA2, 0xE2DE, ranges40(I['ms40_1'], 1), signs(I['ms40_1'], (0x2000, 8)), [(0xFC90, 32)], 'Исходный файл MS40.1', ms40('ms40_1', 0xD10B)),
- ms41(), ms41(True), *(ms4x(v) for v in MS4X), *m17(), *bms(), *m52(), *me72(),
+ ms41(), ms41(True), *(ms41(us=u) for u in MS41US), *(ms4x(v) for v in MS4X), *m17(), *bms(), *m52(), *me72(),
 ]
 if __name__ == '__main__':
     json.dump(B, open(here/'blocks.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
