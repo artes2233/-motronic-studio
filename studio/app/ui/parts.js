@@ -43,8 +43,8 @@ $('paGo').onclick=act(async()=>{await write();$('partsBox').close();pick(byId($(
 $('paBench').onclick=act(async()=>{const p=await write();if(p.curve)await api('bench/sensor',{name:$('paMaf').selectedOptions[0].textContent,curve:p.curve});if(p.ratio)await api('bench',{what:'injectors',value:p.ratio});$('partsBox').close();if(source!=='bench')await choose('bench');go('engine');toast('Карты записаны, такое же железо стоит на стенде. Запустите двигатель.')})
 $('paMaf').onchange=()=>{const d=TUBE[$('paMaf').value];if(d)$('paD1').value=d;show()}
 $('paClose').onclick=()=>$('partsBox').close();$('partsBox').oninput=show
-let tube=true
-parts=()=>{if(!m31()&&!(byId(1000)&&byId(1102)))return toast('Для этого блока мастер пока не сделан.');if(tube!==old()){tube=old();$('paD2').value=tube?'77':'';$('paD2').placeholder='измерьте'};$('partsTitle').textContent=old()?'Другой ДМРВ и форсунки':'Другой ДМРВ';show();$('partsBox').showModal()}
+let tube=null,paBlock=null
+parts=()=>{if(!m31()&&!(byId(1000)&&byId(1102)))return toast('Для этого блока мастер пока не сделан.');if(tube!==old()||paBlock!==block.id){tube=old();paBlock=block.id;$('paD2').value=tube?'77':'';$('paD2').placeholder='измерьте'};$('partsTitle').textContent=old()?'Другой ДМРВ и форсунки':'Другой ДМРВ';show();$('partsBox').showModal()}
 /** The sensor itself in the user's housing: volts -> kg/h, whatever the input of the ECU is. */
 window.meterMazda=id=>{const was=[$('paMaf').value,$('paD1').value];$('paMaf').value=id;$('paD1').value=TUBE[id];try{return flow()}finally{[$('paMaf').value,$('paD1').value]=was}}
 $('partsGo').onclick=$('partsGo2').onclick=()=>parts()
