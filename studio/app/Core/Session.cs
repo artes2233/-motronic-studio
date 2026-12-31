@@ -804,6 +804,7 @@ public sealed partial class Session : IDisposable
     {
         if (id < 1 || id > Workshop.Last(_fw.Block)) throw new InvalidOperationException("Нет такой функции.");
         if (!_fw.Block.Diag) throw new InvalidOperationException($"Диагностика для {_fw.Block.Title} ещё не сделана.");
+        if (_fw.Block.Ms41) return Job41(id, a, n);
         bool frame = Workshop.Fits(_fw.Block); int last = _fw.Block.Siemens ? 3 : frame ? 7 : 14;
         string arg = "";
         if (id is 3 or 4)
@@ -848,6 +849,23 @@ public sealed partial class Session : IDisposable
             if (id == 33) _diagOpen = false;
             string status = raw.Split(' ').FirstOrDefault(x => x.StartsWith("status=", StringComparison.Ordinal))?[7..] ?? "UNKNOWN";
             if (status == "UNAVAILABLE") _diagOpen = false; // reopen next time; silence is not "no faults"
+            return new { id, status, raw, ident = _ident };
+        }
+    }
+    /// <summary>MS41: another protocol, DS2, and nothing to open or to close: every question stands alone. The program lets a tester in below 2000 rpm.</summary>
+    private object Job41(int id, int? a, int? n)
+    {
+        int addr = a ?? (id == 3 ? 0xDA2A : id == 4 ? 0x5F28 : 0), len = n ?? (id == 3 ? 2 : 4);
+        if (id is 3 or 4 && (len is < 1 or > 24 || (id == 3 ? addr < 0xD800 || addr + len > 0xF800 : addr < 0 || addr + len > 0x40000 || addr + len > 0xD000 && addr < 0x10000)))
+            throw new InvalidOperationException(id == 3 ? "ОЗУ этого ЭБУ: D800–F7FF. За один раз не больше 24 байт." : "Память программы этого ЭБУ: 00000–0CFFF и 10000–3FFFF. За один раз не больше 24 байт.");
+        if (id == 5 && addr is < 0 or > 27) throw new InvalidOperationException("Входы: от 0 до 7 и от 23 до 27.");
+        lock (_gate)
+        {
+            if (_car != null) throw new InvalidOperationException("Связи с MS41 на машине в программе пока нет, диагностика работает на стенде.");
+            var e = Ecu(); if (!_diagOpen && _last is { Rpm: > 1900 }) throw new InvalidOperationException("Программа MS41 начинает диагностику только ниже 2000 об/мин. Отпустите педаль.");
+            string raw = Workshop41.Run(_fw.Block, id, addr, len, body => e.Ds2(body)); string status = raw.Split(' ')[0][7..];
+            if (id is 1 or 6 && status == "OK") _ident = Workshop41.Names(raw[(raw.IndexOf("raw=", StringComparison.Ordinal) + 4)..]);
+            _diagOpen = status != "UNAVAILABLE" && id != 33;
             return new { id, status, raw, ident = _ident };
         }
     }

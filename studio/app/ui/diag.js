@@ -26,12 +26,35 @@ const FAULT40={1:['Зажигание 1 цилиндра',[9,13]],2:['Зажиг
   68:['Расходомер воздуха (ДМРВ)',[9,12]],75:['Лямбда-зонд',[9,12]],77:['Датчик положения дросселя',[9,10]],79:['Датчик коленвала',[9,10]],81:['Датчик температуры двигателя',[9,11]],84:['Датчик распредвала',[9,10]],85:['Датчик температуры воздуха',[9,10]],
   97:['Вентиляция бака: клапан не действует',[11,13]],98:['Холостой ход: регулятор на пределе',[11,14]],99:['Лямбда-регулирование',[9,12]],100:['Блок управления DME',[0,0]],
   200:['Лямбда-регулирование',[9,12]],201:['Холостой ход: регулятор на пределе',[11,14]],203:['Датчик дросселя не сходится с расходом воздуха',[9,10]],204:['Контроль искры',[9,0]],205:['Лямбда-зонд: сигнал',[9,12]],206:['VANOS: распредвал не там, где задано',[9,10]],207:['Датчик скорости',[9,10]]}
-const sie=()=>state.file?.block.family==='ms40',own=()=>frame()||sie()
-const fault=c=>sie()?FAULT40[c]:frame()?(v8()?EIGHT:SIX)[c]||FAULT33[c]:FAULT[c]
+// Siemens MS41, the list of its program (25CC in the image of MS41.3, 16 bytes a fault): the number, which is the pin of the plug or a name above 200, and four cells whose values are kept with the fault.
+// The names follow from the code that sets each fault and from the P-numbers beside it. What is not named here was not made out; the window then shows the number alone.
+// Letters: r speed, l load, c coolant, a air, t throttle V, m air meter V, b supply, o and p oxygen sensors V, w coolant V, n air V, v heater %, s road speed, i idle valve %, k throttle %, f and g correction %, q purge valve %, . not shown
+const COIL='rl..',INJ1='rlbf',INJ2='rlbg',FAULT41={1:['Зажигание 2 цилиндра',COIL],2:['Зажигание 4 цилиндра',COIL],3:['Зажигание 6 цилиндра',COIL],29:['Зажигание 1 цилиндра',COIL],30:['Зажигание 3 цилиндра',COIL],31:['Зажигание 5 цилиндра',COIL],
+  6:['Форсунка 1 цилиндра',INJ1],5:['Форсунка 2 цилиндра',INJ1],22:['Форсунка 3 цилиндра',INJ1],24:['Форсунка 4 цилиндра',INJ2],33:['Форсунка 5 цилиндра',INJ2],23:['Форсунка 6 цилиндра',INJ2],
+  8:['Расходомер воздуха (ДМРВ)','rkim'],10:['Датчик температуры двигателя','rlaw'],11:['Датчик давления в баке','rlq.'],12:['Датчик положения дросселя','rlct'],14:['Датчик температуры воздуха','rlcn'],16:['Сигнал компрессора кондиционера','rbca'],18:['Связь с иммобилайзером','casb'],
+  20:['Лампа неисправности двигателя','rscb'],21:['Клапан VANOS','rl.s'],25:['Подогрев лямбда-зонда, первый ряд','rloc'],55:['Подогрев лямбда-зонда, второй ряд','rlpc'],27:['Клапан холостого хода, обмотка закрытия','r.ki'],53:['Клапан холостого хода, обмотка открытия','r.ki'],
+  35:['Насос вторичного воздуха','rcab'],50:['Топливный клапан 3/2','rlcb'],51:['Запорный клапан угольного фильтра','rlcb'],52:['Заслонка глушителя','rlcb'],56:['Контроль зажигания: нет обратного сигнала','rlcb'],57:['Датчик детонации 1','rl..'],59:['Датчик детонации 2','rl..'],
+  61:['Подогрев зонда за катализатором, второй ряд','rl.c'],62:['Клапан вторичного воздуха','rcab'],65:['Датчик распредвала','r.cb'],68:['Клапан вентиляции бака','rlcq'],69:['Реле бензонасоса','rscb'],74:['Реле компрессора кондиционера','rscb'],75:['Лямбда-зонд, первый ряд','rlvo'],76:['Лямбда-зонд, второй ряд','rlvp'],
+  77:['Зонд за катализатором, первый ряд','rl..'],78:['Зонд за катализатором, второй ряд','rl..'],79:['Подогрев зонда за катализатором, первый ряд','rl.c'],83:['Датчик коленвала','r.cb'],100:['Блок управления DME','....'],
+  200:['Лямбда-зонд, первый ряд: сигнал не меняется','r.vo'],201:['Лямбда-зонд, второй ряд: сигнал не меняется','r.vp'],202:['Лямбда-регулирование, первый ряд: поправка на пределе','rcvo'],203:['Лямбда-регулирование, второй ряд: поправка на пределе','rcvp'],204:['Холостой ход: обороты не держатся','rkil'],
+  209:['Иммобилайзер','casb'],210:['Контроль зажигания: пропали несколько цилиндров','rlcb'],211:['Клапан холостого хода не действует','r.ki'],212:['VANOS: распредвал не там, где задано','rl.s'],214:['Датчик скорости','rl.b'],216:['Селектор АКПП','rl.b'],217:['Сообщения от АКПП','rlcb'],219:['Шина CAN','rlcb'],
+  222:['Датчик температуры двигателя: мотор не прогревается','rl.c'],227:['Лямбда-регулирование, первый ряд: средняя поправка на пределе','rlcf'],228:['Лямбда-регулирование, второй ряд: средняя поправка на пределе','rlcg'],229:['Лямбда-зонд, первый ряд: медленно переключается','rl.v'],230:['Лямбда-зонд, второй ряд: медленно переключается','rl.v'],
+  231:['Лямбда-зонд, первый ряд: сигнал','rl.v'],232:['Лямбда-зонд, второй ряд: сигнал','rl.v'],233:['Катализатор, первый ряд','rlca'],234:['Катализатор, второй ряд','rlca'],235:['Подогрев зонда за катализатором, первый ряд: регулирование','r...'],236:['Подогрев зонда за катализатором, второй ряд: регулирование','r...'],
+  238:['Пропуски зажигания, 1 цилиндр','c...'],239:['Пропуски зажигания, 2 цилиндр','c...'],240:['Пропуски зажигания, 3 цилиндр','c...'],241:['Пропуски зажигания, 4 цилиндр','c...'],242:['Пропуски зажигания, 5 цилиндр','c...'],243:['Пропуски зажигания, 6 цилиндр','c...'],
+  245:['Вторичный воздух, первый ряд','....'],246:['Вторичный воздух, второй ряд','....'],247:['Вторичный воздух: неверный поток','rl..'],250:['Вентиляция бака: клапан не действует','rlcq'],251:['Вентиляция бака: маленькая утечка','rlqb'],252:['Вентиляция бака: неверный поток','rlqb'],253:['Вентиляция бака: запорный клапан','rlq.'],254:['Вентиляция бака: большая утечка','rlqb'],255:['Вентиляция бака: система не держит','rlqb']}
+const ENV41={r:v=>['обороты',v*32+' об/мин'],l:v=>['нагрузка',Math.round(v*5.427)+' мг'],c:v=>['двигатель',Math.round(v*.747-48)+' °C'],a:v=>['воздух',Math.round(v*.747-48)+' °C'],t:v=>['дроссель',(v*.0195).toFixed(2)+' В'],m:v=>['ДМРВ',(v*.0195).toFixed(2)+' В'],b:v=>['питание',(v*.102).toFixed(1)+' В'],
+  o:v=>['зонд',(v*.0195).toFixed(2)+' В'],p:v=>['зонд',(v*.0195).toFixed(2)+' В'],w:v=>['датчик двигателя',(v*.0195).toFixed(2)+' В'],n:v=>['датчик воздуха',(v*.0195).toFixed(2)+' В'],v:v=>['подогрев',Math.round(v/2.55)+' %'],s:v=>['скорость',v+' км/ч'],i:v=>['клапан ХХ',Math.round(v/2.56)+' %'],k:v=>['дроссель',Math.round(v/1.8)+' %'],
+  f:v=>['поправка',((v-128)/1.28).toFixed(0)+' %'],g:v=>['поправка',((v-128)/1.28).toFixed(0)+' %'],q:v=>['вентиляция бака',Math.round(v/2.55)+' %']}
+// The P-numbers the program itself gives for an OBD scanner.
+const P41={5:'0202',6:'0201',8:'0101',10:'0116',11:'0451',12:'0121',14:'0111',20:'1690',21:'1525',22:'0203',23:'0206',24:'0204',25:'0135',27:'1550',33:'0205',35:'1453',50:'1145',51:'1403',53:'1509',55:'0155',57:'0325',59:'0330',61:'0161',62:'0412',65:'0340',68:'0443',75:'0130',76:'0150',77:'0136',78:'0156',79:'0141',83:'0335',100:'0601',200:'0134',201:'0154',202:'0170',203:'0173',204:'0505',212:'1519',214:'0500',217:'0600',222:'0125',227:'1188',228:'1189',229:'0133',230:'0153',231:'1178',232:'1179',233:'0420',234:'0430',235:'1186',236:'1187',238:'0301',239:'0302',240:'0303',241:'0304',242:'0305',243:'0306',245:'1423',246:'1421',247:'1432',250:'0440',251:'0442',252:'0441',253:'0446',254:'0455',255:'0440'}
+const KIND41={1:'напряжение выше допустимого или обрыв',2:'нет соединения',4:'напряжение ниже допустимого или замыкание на массу',8:'сигнал неправдоподобен'}
+const m41=()=>state.file?.block.family==='ms41'
+const sie=()=>state.file?.block.family==='ms40',own=()=>frame()||sie()||m41()
+const fault=c=>m41()?FAULT41[c]:sie()?FAULT40[c]:frame()?(v8()?EIGHT:SIX)[c]||FAULT33[c]:FAULT[c]
 /** The functions this program has: no burning of CO outside M3.1, no road speed on the V8 yet, two injectors more there. */
-const JOBS=()=>sie()?[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,19,20,21,22,23,24,25,26,27,33,34,37,38,...late()?[39]:[],40]:[...Array(frame()&&v8()?36:34).keys()].map(i=>i+1).filter(n=>!frame()||![28,29,32,...v8()?[26]:[]].includes(n))
+const JOBS=()=>m41()?[1,2,3,4,5,6,7,8,...TESTS(),...READINGS,27,33].sort((a,b)=>a-b):sie()?[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,19,20,21,22,23,24,25,26,27,33,34,37,38,...late()?[39]:[],40]:[...Array(frame()&&v8()?36:34).keys()].map(i=>i+1).filter(n=>!frame()||![28,29,32,...v8()?[26]:[]].includes(n))
 const late=()=>state.file?.block.id==='ms40_1'
-const TESTS=()=>sie()?[9,10,11,12,13,14,15,16,37,38,...late()?[39]:[]]:[...Array(6).keys()].map(i=>i+9).concat(frame()&&v8()?[35,36]:[],[15,16,17])
+const TESTS=()=>m41()?[9,10,11,12,13,14,15,16,37,38,39,...state.file.block.id==='ms41_3'?[45,46,47,48,49]:[]]:sie()?[9,10,11,12,13,14,15,16,37,38,...late()?[39]:[]]:[...Array(6).keys()].map(i=>i+9).concat(frame()&&v8()?[35,36]:[],[15,16,17])
 const ENV=[null,v=>['обороты',v*40+' об/мин'],v=>['двигатель',Math.round(v*.75-48)+' °C'],v=>['питание',(v*.0681).toFixed(1)+' В'],v=>['нагрузка',(v*.05).toFixed(2)+' мс'],v=>['напряжение',(v*.0049).toFixed(2)+' В'],v=>['значение',(v*.39063).toFixed(0)+' %'],v=>['дроссель',(v*.392).toFixed(0)+' %'],v=>['воздух',Math.round(v*.75-48)+' °C'],
   v=>['обороты',v*32+' об/мин'],v=>['двигатель',Math.round(ntcAt(v))+' °C'],v=>['воздух',Math.round(ntcAt(v))+' °C'],v=>['зонд',(v*5/256).toFixed(2)+' В'],v=>['питание',(v*.1).toFixed(1)+' В'],v=>['расход',(v*.25).toFixed(1)+' кг/ч'],null,v=>['скорость',v+' км/ч']]
 const KIND={1:'сигнал выше допустимого',2:'сигнал ниже допустимого',4:'сигнал не меняется или пропал',8:'сигнала нет или он неправдоподобен'}
@@ -39,13 +62,14 @@ const KIND={1:'сигнал выше допустимого',2:'сигнал н�
 const J=[null,['Начать связь','INITIALISIERUNG'],['Сведения о файле диагностики','INFO'],['Прочитать ОЗУ','RAM_LESEN'],['Прочитать ПЗУ','ROM_LESEN'],['Прочитать канал АЦП','ADC_LESEN'],['Опознать ЭБУ','IDENT'],['Прочитать ошибки','FS_LESEN'],['Стереть ошибки','FS_LOESCHEN'],
   ...[1,2,3,4,5,6].map(n=>['Форсунка '+n+' цилиндра','STEUERN_EV_'+n]),['Клапан вентиляции бака','STEUERN_TEV'],['Клапан холостого хода','STEUERN_LL_STELLER'],['Реле подогрева лямбда-зонда','STEUERN_LSH'],
   ['Напряжение ДМРВ','STATUS_LMM_VOLT','В',2],['Напряжение датчика дросселя','STATUS_DKP_VOLT','В',2],['Угол зажигания','STATUS_ZUENDWINKEL','°',1],['Напряжение лямбда-зонда','STATUS_L_SONDE','В',2],['Обороты','STATUS_MOTORDREHZAHL','об/мин',0],['Температура двигателя','STATUS_MOTORTEMPERATUR','°C',0],['Температура воздуха','STATUS_AN_LUFTTEMPERATUR','°C',0],['Напряжение бортсети','STATUS_UBATT','В',1],['Скорость','STATUS_GESCHWINDIGKEIT','км/ч',0],
-  ['Состояния входов','STATUS_DIGITAL'],['Включить программирование','UPROG_EIN'],['Выключить программирование','UPROG_AUS'],['CO: прочитать','CO_ABGLEICH_LESEN'],['CO: изменить','CO_ABGLEICH_VERSTELLEN'],['CO: сохранить навсегда','CO_ABGLEICH_PROGRAMMIEREN'],['Завершить связь','DIAGNOSE_ENDE'],['Нагрузка','STATUS_LAST','мс',2],['Форсунка 7 цилиндра','STEUERN_EV_7'],['Форсунка 8 цилиндра','STEUERN_EV_8'],['Бензонасос','STEUERN_EKP'],['Муфта компрессора кондиционера','STEUERN_KO'],['Клапан VANOS','STEUERN_VANOS'],['Расход воздуха','STATUS_LMM','кг/ч',1]]
+  ['Состояния входов','STATUS_DIGITAL'],['Включить программирование','UPROG_EIN'],['Выключить программирование','UPROG_AUS'],['CO: прочитать','CO_ABGLEICH_LESEN'],['CO: изменить','CO_ABGLEICH_VERSTELLEN'],['CO: сохранить навсегда','CO_ABGLEICH_PROGRAMMIEREN'],['Завершить связь','DIAGNOSE_ENDE'],['Нагрузка','STATUS_LAST','мс',2],['Форсунка 7 цилиндра','STEUERN_EV_7'],['Форсунка 8 цилиндра','STEUERN_EV_8'],['Бензонасос','STEUERN_EKP'],['Муфта компрессора кондиционера','STEUERN_KO'],['Клапан VANOS','STEUERN_VANOS'],['Расход воздуха','STATUS_LMM','кг/ч',1],
+  ['Напряжение лямбда-зонда, второй ряд','STATUS_LS_VKAT_SIGNAL_2','В',2],['Поправка по лямбде, первый ряд','STATUS_INT_1','%',1],['Поправка по лямбде, второй ряд','STATUS_INT_2','%',1],['Клапан холостого хода','STATUS_LL_REGLER','%',0],['Насос вторичного воздуха','STEUERN_SLP'],['Клапан вторичного воздуха','STEUERN_SLV'],['Топливный клапан 3/2','STEUERN_RUN_LOSSES'],['Запорный клапан угольного фильтра','STEUERN_AAV'],['Лампа неисправности двигателя','STEUERN_MIL']]
 /** The load of Siemens is a mass of air, not a time. */
-const unit=n=>sie()&&n===34?['мг',0]:[J[n][2],J[n][3]]
-const READINGS=[22,34,40,20,23,24,25,18,19,21,26]
-const INPUTS=[['S_LL','Педаль отпущена (холостой ход)'],['S_VL','Полный газ'],['S_AC','Кнопка кондиционера'],['S_KO','Компрессор кондиционера'],['S_FS','АКПП: включён ход'],['S_ZWE','АКПП просит убавить угол'],['S_TEV','Клапан вентиляции бака закрыт',],['S_VANOS','VANOS включён']]
+const unit=n=>(sie()||m41())&&n===34?['мг',0]:[J[n][2],J[n][3]]
+const READINGS=[22,34,40,20,23,24,25,18,19,21,41,42,43,44,26]
+const INPUTS=[['S_LL','Педаль отпущена (холостой ход)'],['S_VL','Полный газ'],['S_AC','Кнопка кондиционера'],['S_KO','Компрессор кондиционера'],['S_FS','АКПП: включён ход'],['S_ZWE','АКПП просит убавить угол'],['S_TEV','Клапан вентиляции бака закрыт',],['S_VANOS','VANOS включён'],['S_EKP','Реле бензонасоса включено'],['S_PUC','Сброс газа: топливо отключено'],['S_REG1','Лямбда-регулирование работает, первый ряд'],['S_REG2','Лямбда-регулирование работает, второй ряд'],['S_ASC','ASC просит убавить тягу'],['S_MSR','MSR просит прибавить тягу'],['S_GS','АКПП просит убавить тягу']]
 const CO_BIT=4,coByte=()=>maps.find(m=>m.title==='Лямбда-зонд: есть или нет')?.addr??0x6AF8 // bit 2 of this byte, 6AF8 in 7951: set = oxygen sensor version, CO adjustment refused
-const CLICK=n=>n>=9&&n<=14||n===35||n===36,NEED=n=>n===39?'idle':n>=9&&n<=17||n>=35&&n<=38||n===28?'off':n===31?'idle':n===32?'off':''
+const CLICK=n=>n>=9&&n<=14||n===35||n===36,NEED=n=>n===39?'idle':n>=9&&n<=17||n>=35&&n<=38||n>=45&&n<=49||n===28?'off':n===31?'idle':n===32?'off':''
 const field=(raw,k)=>raw.match(new RegExp('(?:^| )'+k+'=(\\S+)'))?.[1]
 let busy=false,panel='ident',ident=[],wire=[],dpoll=0,lastJob=null
 async function job(n,a,len){
@@ -66,13 +90,15 @@ function say(n,r){
   if(n===2)return 'DME M3.1, мотор M50 без VANOS. Файл v1.1, автор Diolum, собран по DIS'
   if(n===3||n===4)return 'Адрес '+(n===3?phys(field(r.raw,'addr')):field(r.raw,'addr').slice(2).toUpperCase())+': '+(field(r.raw,'data').match(/../g)||[]).join(' ').toUpperCase()
   if(n===5)return `Канал ${field(r.raw,'ch')}: ${field(r.raw,'raw10')} из 1023`
-  if(n===6)return(sie()?[ident[5],ident[2]]:ident.slice(0,3)).join(', ')
+  if(n===6)return(m41()?ident:sie()?[ident[5],ident[2]]:ident.slice(0,3)).join(', ')
   if(n===7){const c=faults(r)?.length;return c?'Ошибок: '+c:c===0?'Ошибок нет':'Ответ ЭБУ не разобран, это не «ошибок нет»'}
   if(n===8)return 'Память ошибок стёрта'
   if(CLICK(n))return 'Форсунка щёлкнула один раз'
-  if(n===37)return 'Насос работает, пока идёт проверка'
+  if(n===37&&!m41())return 'Насос работает, пока идёт проверка'
   if(n===39)return 'VANOS включён, пока идёт проверка'
-  if(n>=15&&n<=17||n===38)return 'Проверка идёт, устройство переключается'
+  if(n===37&&m41())return 'Проверка идёт, реле щёлкает'
+  if(n===49)return 'Проверка идёт, лампа мигает'
+  if(n>=15&&n<=17||n===38||n>=45&&n<=48)return 'Проверка идёт, устройство переключается'
   if(n===27)return INPUTS.filter(([k])=>field(r.raw,k)==='1').map(x=>x[1].toLowerCase()).join(', ')||'Все входы выключены'
   if(n===28)return 'ЭБУ готов к программированию'
   if(n===29)return 'Команда только для адаптера: снять напряжение программирования. В ЭБУ ничего не уходит'
@@ -82,14 +108,14 @@ function say(n,r){
   if(n===33)return 'Связь закрыта'
   return 'Есть ответ'
 }
-const MEM=()=>sie()?{3:'009A',4:'FD63',5:'0'}:frame()?{3:'00D0',4:'FFBE',5:'0'}:{3:'00CD',4:'F0FC',5:'0'}
+const MEM=()=>m41()?{3:'DA2A',4:'05F28',5:'0'}:sie()?{3:'009A',4:'FD63',5:'0'}:frame()?{3:'00D0',4:'FFBE',5:'0'}:{3:'00CD',4:'F0FC',5:'0'}
 const phys=h=>{const a=parseInt(h,16);return (a>=0x200&&!own()?a+0x3E00:a).toString(16).toUpperCase().padStart(4,'0')}
 const bytesOf=r=>(field(r.raw,'raw')||'').match(/../g)?.map(x=>parseInt(x,16))||[]
 const coAnswer=r=>{const b=bytesOf(r);return b[2]===0xEB?{value:b[4],free:b[5]}:null}
 const coBurnt=r=>{const b=bytesOf(r);return b[2]===0xF9&&b[6]===1}
 const coLocked=()=>!!(cal[coByte()-calStart]&CO_BIT)
 /** The stored faults, or null when the answer is not a whole list. An empty memory is a list without records: nothing at all or one zero after a finished reading. */
-const faults=r=>{const x=r.raw.match(/(?:^| )payload=([0-9a-f]*)(?= |$)/i)?.[1];return r.status!=='READ'||x===undefined?null:x===''||x==='00'?[]:/^(?:.{10})+$/.test(x)?x.match(/.{10}/g).map(y=>y.match(/../g).map(z=>parseInt(z,16))):null}
+const faults=r=>{const x=r.raw.match(/(?:^| )payload=([0-9a-f]*)(?= |$)/i)?.[1];return r.status!=='READ'||x===undefined?null:x===''||x==='00'?[]:m41()?(/^(?:.{20})+$/.test(x)?x.match(/.{20}/g).map(y=>y.match(/../g).map(z=>parseInt(z,16))):null):/^(?:.{10})+$/.test(x)?x.match(/.{10}/g).map(y=>y.match(/../g).map(z=>parseInt(z,16))):null}
 const onCar=()=>state.source==='car'
 const running=()=>state.source!=='none'&&state.frame?.rpm>50
 
@@ -120,12 +146,13 @@ const PANELS={
   parts:['Проверка узлов',box=>{
     const note=el('div',{id:'partsNote'}),now=el('p',{id:'partsNow',className:'muted'}),t=el('table',{id:'actuators'})
     const what={9:'Один короткий щелчок.',15:'Щёлкает чаще раза в секунду, пока идёт проверка.',16:'Открывается на 90 % и закрывается до 10 % по очереди. Слышно и видно по шлангу.',17:'Реле щёлкает, на зонд подаётся и снимается подогрев.',37:'Насос включается и работает, пока идёт проверка.',38:'Муфта щёлкает, пока идёт проверка.',39:'Только при работающем моторе, на холостом ходу: обороты заметно меняются.'}
+    if(m41())Object.assign(what,{15:'Клапан открывается и закрывается по очереди, раз в секунду.',16:'Открывается и закрывается по очереди. Слышно и видно по шлангу.',37:'Реле включается на полсекунды и выключается, насос слышно у бака.',45:'Насос гудит полсекунды и замолкает. Есть не на всех машинах.',46:'Щёлкает. Есть не на всех машинах.',47:'Щёлкает. Есть только на машинах для США.',48:'Щёлкает. Есть только на машинах для США.',49:'Лампа на щитке мигает, если она есть.'})
     if(sie())what[15]='ЭБУ держит клапан открытым наполовину, он тихо стучит.'
     for(const n of TESTS()){const out=el('td',{className:'muted'}),b=btn('Проверить',diag(async()=>{const was=state.frame?.out?.[3];const r=await job(n);lastJob=r.status==='ACK'?n:null;out.textContent=say(n,r);out.className=r.status==='ACK'?'good':'warnText';if(CLICK(n)&&r.status==='ACK'&&was!==undefined)click()}));b.dataset.job=n;t.append(el('tr',{},el('td',{},el('b',{textContent:J[n][0]}),el('div',{className:'muted',textContent:what[n]||what[9]})),el('td',{},b),out))}
-    box.append(note,t,el('div',{className:'tools'},btn('Остановить проверку',diag(async()=>{await job(33);lastJob=null})),now),p('На машине: зажигание включено, мотор заглушен. Каждый щелчок форсунки даёт порцию топлива в цилиндр, не повторяйте много раз подряд.','muted'))
+    box.append(note,t,el('div',{className:'tools'},btn('Остановить проверку',diag(async()=>{await job(33);lastJob=null})),now),p('На машине: зажигание включено, мотор заглушен. Каждый щелчок форсунки даёт порцию топлива в цилиндр, не повторяйте много раз подряд.'+(m41()?' После проверки узлов ЭБУ не даст завести мотор, пока не выключите и не включите зажигание.':''),'muted'))
   },()=>{
-    const f=state.frame,on=$('partsNote');if(!on)return;const need=running();on.hidden=!need;if(need&&!on.childElementCount)on.append(p('Мотор работает, поэтому ЭБУ откажет. Проверка узлов идёт только при включённом зажигании и заглушенном моторе'+(late()?', кроме VANOS.':'.'),'warnText'),...onCar()?[]:[btn('Заглушить мотор, зажигание оставить',ignition)]);if(!need)on.replaceChildren()
-    $('partsNow').textContent=onCar()?/^Идёт проверка/.test(state.car.text)?state.car.text+'.':'':!f?'':lastJob===16?`Сейчас ЭБУ подаёт на клапан ${f.out[0]} %`:lastJob===15?`Сейчас клапан бака ${f.out[1]?'открыт':'закрыт'}`:lastJob===17?`Сейчас подогрев ${f.out[2]?'выключен':'включён'}`:lastJob===37?`Сейчас насос ${f.out[6]?'работает':'выключен'}`:lastJob===38?`Сейчас муфта ${f.out[7]?'включена':'выключена'}`:lastJob===39?`Сейчас VANOS ${f.out[5]?'включён':'выключен'}`:lastJob?`Форсунка: импульсов с включения зажигания ${f.out[3]}`:''
+    const f=state.frame,on=$('partsNote');if(!on)return;const need=running();on.hidden=!need;if(need&&!on.childElementCount)on.append(p('Мотор работает, поэтому ЭБУ откажет. Проверка узлов идёт только при включённом зажигании и заглушенном моторе'+(late()||m41()?', кроме VANOS.':'.'),'warnText'),...onCar()?[]:[btn('Заглушить мотор, зажигание оставить',ignition)]);if(!need)on.replaceChildren()
+    $('partsNow').textContent=onCar()?/^Идёт проверка/.test(state.car.text)?state.car.text+'.':'':!f?'':lastJob===16?`Сейчас ЭБУ подаёт на клапан ${f.out[0]} %`:lastJob===15?`Сейчас клапан бака ${f.out[1]?'открыт':'закрыт'}`:lastJob===17?`Сейчас подогрев ${f.out[2]?'выключен':'включён'}`:lastJob===37?`Сейчас насос ${f.out[6]?'работает':'выключен'}`:lastJob===38?`Сейчас муфта ${f.out[7]?'включена':'выключена'}`:lastJob>=45&&lastJob<=49?`Сейчас ${f.out[8]>>lastJob-45&1?'включено':'выключено'}`:lastJob===39?`Сейчас VANOS ${f.out[5]?'включён':'выключен'}`:lastJob?`Форсунка: импульсов с включения зажигания ${f.out[3]}`:''
   }],
   co:['Регулировка CO',box=>{
     const why=el('div',{id:'coWhy'}),val=el('input',{type:'range',id:'coVal',min:0,max:254,value:128}),out=el('output',{id:'coOut',textContent:'0'}),res=el('p',{id:'coRes',className:'muted'})
@@ -139,11 +166,11 @@ const PANELS={
     w.replaceChildren(...l?[p('Сейчас ЭБУ отказывает: в прошивке выбран вариант с лямбда-зондом (константа EAF8). Вариант без зонда выключает лямбда-регулирование и разрешает регулировку CO.','warnText'),btn('Включить вариант без лямбда-зонда',act(()=>coVersion(false)),'primary')]:[p('В прошивке включён вариант без лямбда-зонда: регулировка CO разрешена, лямбда-регулирование выключено.','good'),btn('Вернуть вариант с зондом',act(()=>coVersion(true)))])
   }],
   ident:['Опознать ЭБУ',box=>{
-    const t=el('table',{id:'identTable'}),show=()=>t.replaceChildren(...(sie()?[['Номер BMW',ident[5]],['Программа',ident[2]],['Номер Siemens 1',ident[0]],['Номер Siemens 2',ident[1]],['Код',ident[3]],['Код в конце ответа',ident[4]]]:[['Номер блока Bosch',ident[0]],['Номер программы Bosch',ident[1]],['Номер BMW',ident[2]],['Код в конце ответа',ident[3]]]).map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b||'—'}))))
+    const t=el('table',{id:'identTable'}),show=()=>t.replaceChildren(...(m41()?[['Номер программы BMW',ident[0]],['Остальные номера одной строкой',ident[1]]]:sie()?[['Номер BMW',ident[5]],['Программа',ident[2]],['Номер Siemens 1',ident[0]],['Номер Siemens 2',ident[1]],['Код',ident[3]],['Код в конце ответа',ident[4]]]:[['Номер блока Bosch',ident[0]],['Номер программы Bosch',ident[1]],['Номер BMW',ident[2]],['Код в конце ответа',ident[3]]]).map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b||'—'}))))
     if(onCar()&&state.car?.ident?.length)ident=state.car.ident;show();box.append(el('div',{className:'tools'},btn('Опознать',diag(async()=>{await job(1);await job(6);show()}),'primary')),t,p('Эти номера передаёт сам ЭБУ.'+(own()?'':' 0261200405 и 1267357951 означают Motronic M3.1 с программой 7951.'),'muted'))
   }],
   memory:['Чтение памяти',box=>{
-    const kind=el('select',{id:'memKind'},...(own()?[['3','ОЗУ (0018–1FFF)'],['4','ПЗУ (2000–FFFF)'],['5',`АЦП (вход 0–${sie()?3:7})`]]:[['3','ОЗУ (0000–00FF, 4000–5FFF)'],['4','ПЗУ (2000–3FFF, 8000–FFFF)'],['5','АЦП (канал 0–14)']]).map(([v,t])=>el('option',{value:v,textContent:t}))),addr=el('input',{id:'memAddr',value:MEM()[3],size:6}),len=el('input',{id:'memLen',type:'number',min:1,max:24,value:16}),out=el('pre',{id:'memOut'})
+    const kind=el('select',{id:'memKind'},...(m41()?[['3','ОЗУ (D800–F7FF)'],['4','Программа (00000–3FFFF)'],['5','АЦП (вход 0–7)']]:own()?[['3','ОЗУ (0018–1FFF)'],['4','ПЗУ (2000–FFFF)'],['5',`АЦП (вход 0–${sie()?3:7})`]]:[['3','ОЗУ (0000–00FF, 4000–5FFF)'],['4','ПЗУ (2000–3FFF, 8000–FFFF)'],['5','АЦП (канал 0–14)']]).map(([v,t])=>el('option',{value:v,textContent:t}))),addr=el('input',{id:'memAddr',value:MEM()[3],size:6}),len=el('input',{id:'memLen',type:'number',min:1,max:24,value:16}),out=el('pre',{id:'memOut'})
     kind.onchange=()=>{addr.value=MEM()[kind.value];len.disabled=kind.value==='5'}
     box.append(el('div',{className:'tools'},kind,el('label',{},'Адрес ',addr),el('label',{},'Байт ',len),btn('Прочитать',diag(async()=>{const n=+kind.value,a=parseInt(addr.value,n===5?10:16);if(!Number.isFinite(a))throw Error('Введите адрес.');const r=await job(n,a,n===5?undefined:+len.value);out.textContent=say(n,r)+'\n'+out.textContent}),'primary')),out,p('Только чтение, в ЭБУ ничего не меняется.','muted'))
   }],
@@ -153,19 +180,28 @@ const PANELS={
       const run=async()=>{const r=await job(n,arg?.());out.textContent=say(n,r);out.className=r.status==='UNAVAILABLE'||r.status==='NAK_0x0A'?'warnText':'';out.title=r.raw;return r};cells[n]=run
       const b=n===8||n===32?confirmBtn('Выполнить','Точно?',diag(run)):btn('Выполнить',diag(run));b.dataset.job=n
       t.append(el('tr',{},el('td',{textContent:String(n).padStart(2,'0')}),el('td',{},J[n][0],el('div',{className:'muted',textContent:J[n][1]+(need==='off'?', мотор заглушен':need==='idle'?', мотор на холостом ходу':'')})),el('td',{},b),out))}
-    box.append(el('div',{className:'tools'},btn('Выполнить все чтения',diag(async()=>{for(const n of[1,2,3,4,5,6,7,18,19,20,21,22,23,24,25,26,27,30,34].filter(n=>JOBS().includes(n)))await cells[n]()}),'primary')),t)
+    box.append(el('div',{className:'tools'},btn('Выполнить все чтения',diag(async()=>{for(const n of[1,2,3,4,5,6,7,18,19,20,21,22,23,24,25,26,27,30,34,40,41,42,43,44].filter(n=>JOBS().includes(n)))await cells[n]()}),'primary')),t)
   }],
   breaks:['Сломать датчик (стенд)',box=>box.append(p('Отключите датчик, подождите полминуты и прочитайте ошибки. Реакцию и код выдаёт сама прошивка, программа их не рисует. У 413, M3 и V8 обрыв датчика воздуха ЭБУ замечает только после нескольких минут холостого хода.','muted'),$('breaks'))]
 }
 // 7951, B63E: after the ignition is off the program adds up three pieces of memory and leaves the name of the wrong one in the first value.
 const SUMS={0xEA:'Не сходится контрольная сумма карт: файл правили и сумму не пересчитали. На работу мотора не влияет. Сохраните файл этой программой, она пересчитает сумму, и запишите его в чип.',0x80:'Не сходится контрольная сумма программы в чипе: изменён код или чип читается с ошибками.',0x20:'Не сходится контрольная сумма ПЗУ процессора.'}
 function faultCard(b){
+  if(m41())return faultCard41(b)
   const[c,s,u1,u2,n]=b,f=fault(c),env=f?.[1]||[1,2],old=s&0x80&&!(s&0x40),val=[u1,u2].map((v,i)=>ENV[env[i]]?.(v)).filter(Boolean)
   return el('div',{className:'fault'},el('b',{textContent:f?.[0]||'Неизвестная ошибка'}),...old||s&0x40?[el('span',{className:'badge '+(old?'old':'now'),textContent:old?'была раньше':'есть сейчас'})]:[],
     el('div',{textContent:[KIND[s&15],val.length?'в момент записи: '+val.map(x=>x.join(' ')).join(', '):''].filter(Boolean).join('; ')||'Без подробностей'}),
     el('div',{className:'muted',textContent:`Код ${c.toString(16).toUpperCase().padStart(2,'0')} (${c}), состояние ${s.toString(16).toUpperCase()}, счётчик ${n}`}),
     ...c===200&&!frame()&&!sie()&&SUMS[u1]?[p(SUMS[u1])]:[],
     ...c===26&&state.source==='virtual'?[p('На виртуальном ЭБУ эта запись появляется при каждом включении.','muted')]:[])
+}
+/** Ten bytes: code, state, how often, warm-ups until it is forgotten, four values of that moment, hours of the engine. */
+function faultCard41(b){
+  const[c,s,n,left]=b,f=FAULT41[c],old=!(s&0x40),val=[...f?.[1]||''].map((k,i)=>ENV41[k]?.(b[4+i])).filter(Boolean)
+  return el('div',{className:'fault'},el('b',{textContent:f?.[0]||`Код ${c}: что он значит, в программе ЭБУ не разобрано`}),el('span',{className:'badge '+(old?'old':'now'),textContent:old?'была раньше':'есть сейчас'}),
+    el('div',{textContent:[c===100?'внутренняя проверка блока не сошлась':KIND41[s&15],val.length?'в момент записи: '+val.map(x=>x.join(' ')).join(', '):''].filter(Boolean).join('; ')||'Без подробностей'}),
+    el('div',{className:'muted',textContent:`Код ${c}${P41[c]?', P'+P41[c]:''}, состояние ${s.toString(16).toUpperCase()}, раз ${n}, забудется после ${left} прогревов`}),
+    ...c===100&&b[6]&0x20?[p('Не сходится контрольная сумма самой программы блока. У файлов MS41.3 так с самого начала, на работу мотора не влияет.','muted')]:[])
 }
 async function coVersion(lambda){const was=cal[coByte()-calStart],now=lambda?was|CO_BIT:was&~CO_BIT;takeCal(await api('write',{addr:coByte(),expected:hex([was]),next:hex([now])}));diagState()}
 function click(){try{const v=volume();if(!v)return;const c=sound?.ctx||(click.ctx??=new AudioContext()),g=c.createGain(),b=c.createBuffer(1,900,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<900;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/110);const s=c.createBufferSource();s.buffer=b;g.gain.value=v*.5;s.connect(g).connect(c.destination);s.start()}catch{}}
@@ -181,13 +217,13 @@ function openPanel(id){
 const FAST=['faults','ident','memory'] // what plain reading of memory can answer
 function diagState(){
   if($('diagPanel').childElementCount&&shownFor!==state.file?.block.id){ident=[];return openPanel(panel)} // another block has other functions
-  const s=state,car=onCar(),off=s.source==='none'||car&&s.car.stage!=='live',zc=!car&&!!s.link,rot=running(),fast=car&&!!s.car.fast,shut=car&&!s.car.trusted;$('diag').classList.toggle('shut',shut)
+  const s=state,car=onCar(),off=s.source==='none'||car&&s.car.stage!=='live',zc=!car&&!!s.link&&!m41(),rot=running(),fast=car&&!!s.car.fast,shut=car&&!s.car.trusted;$('diag').classList.toggle('shut',shut)
   $('dgLink').textContent=car?off?'Жду ЭБУ':'Машина на связи':off?'Зажигание выключено':zc?'Линию держит Full Online':s.diag?'Связь с ЭБУ есть':'Связь откроется сама';$('dgLink').className='badge '+(s.diag?'on':'')
   $('dgEngine').textContent=off?'':rot?`Мотор работает, ${Math.round(s.frame.rpm)} об/мин`:'Зажигание включено, мотор заглушен'
   $('dgIgn').hidden=car||!(off||zc);$('dgIgn').textContent=zc?'Перейти к диагностике':'Включить зажигание';$('dgCrank').hidden=car||off||zc||rot;$('dgKill').hidden=car||off||zc||!rot
   $('dgWhy').textContent=car?s.car.stage!=='live'?s.car.text:fast?'Быстрый режим: линия L не нужна, номера, ошибки и память читаются прямо из ЭБУ. Стирание ошибок и проверка узлов работают только при обычном подключении, «заводская», с линией L.':shut?`Идёт прогон только на чтение, осталось ${s.car.clean} с. Читать можно всё, стирание ошибок и проверка узлов откроются после него.`:'Прогон на чтение пройден. Стирание ошибок и проверка узлов открыты, программирование ПЗУ закрыто.':zc?'Full Online и диагностика не работают одновременно: после входа в онлайн ЭБУ не отвечает тестеру до выключения зажигания. Кнопка выключит и включит зажигание на стоковой программе, правки карт останутся.':off?'Здесь диагностика виртуального ЭБУ. Для машины выберите вверху «Машина».':''
   $('diagPanel').inert=off||zc;for(const b of $('diagPanel').querySelectorAll('[data-job]')){const n=+b.dataset.job,never=car&&([28,29,32].includes(n)||fast&&n>7);b.disabled=never||shut&&(n===8||n>=9&&n<=17||n>=35&&n<=39||n===31);b.title=never&&fast?'Нужно обычное подключение, «заводская», с линией L':never?'На машине закрыто: обычный адаптер не даёт напряжения программирования, а ячейки ПЗУ не стереть':b.disabled?'Откроется после прогона только на чтение':''}
-  for(const b of $('diagMenu').children)if(b.dataset.panel)b.hidden=sie()&&b.dataset.panel==='co'||car&&(b.dataset.panel==='breaks'||fast&&!FAST.includes(b.dataset.panel));if(sie()&&panel==='co'||car&&(panel==='breaks'||fast&&!FAST.includes(panel)))openPanel('faults')
+  for(const b of $('diagMenu').children)if(b.dataset.panel)b.hidden=(sie()||m41())&&b.dataset.panel==='co'||car&&(b.dataset.panel==='breaks'||fast&&!FAST.includes(b.dataset.panel));if((sie()||m41())&&panel==='co'||car&&(panel==='breaks'||fast&&!FAST.includes(panel)))openPanel('faults')
   let no=0;for(const b of $('diagMenu').children)if(b.dataset.panel&&!b.hidden)b.firstChild.textContent=++no
   $('dgEnd').disabled=!s.diag;$('dgEnd').hidden=fast;PANELS[panel][2]?.()
 }

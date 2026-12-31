@@ -60,6 +60,7 @@ public sealed class VirtualEcu : IEcu
 {
     private readonly Process _p;
     private readonly string _dir;
+    private readonly bool _ds2;
     public string Kind => "virtual";
 
     /// <param name="car">The file as it was opened: the sensors and the idle valve of the bench are those it was made for (MS41).</param>
@@ -77,7 +78,7 @@ public sealed class VirtualEcu : IEcu
         if (block.Siemens) i.ArgumentList.Add("--ms40");
         else if (block.Proto?.Knock is { } k) foreach (var a in new[] { "--knock", k.Zone.ToString("X"), k.Jump.ToString("X") }) i.ArgumentList.Add(a);
         if (block.Ms41 && car != null) { string own = Path.Combine(_dir, "car.bin"); File.WriteAllBytes(own, car); i.ArgumentList.Add("--car"); i.ArgumentList.Add(own); }
-        _p = Process.Start(i) ?? throw new InvalidOperationException("Виртуальный ЭБУ не запустился.");
+        _ds2 = block.Ms41; _p = Process.Start(i) ?? throw new InvalidOperationException("Виртуальный ЭБУ не запустился.");
     }
 
     /// <summary>MS41: the bench is told where the tables lie and answers in every frame which of them the program has read in the last second.</summary>
@@ -130,8 +131,15 @@ public sealed class VirtualEcu : IEcu
         }
         return f;
     }
+    /// <summary>MS41: one question of the workshop tester over the emulated line, DS2. The body of the answer, null when there is none or its sum is wrong. With Full Online the stream stops for it and goes on.</summary>
+    public byte[]? Ds2(byte[] body)
+    {
+        if (Live != null) return Live.Question(body);
+        string r = Command($"DS2 {Convert.ToHexString(body).ToLowerInvariant()}"); if (!r.StartsWith("DS2 12", StringComparison.Ordinal)) return null;
+        var a = Convert.FromHexString(r[4..].Trim()); return a.Length > 3 && a[1] == a.Length ? a[2..^1] : null;
+    }
     /// <summary>Same as Run, but an open workshop session is kept alive the way DIS does it: one acknowledge after another.</summary>
-    public Frame Hold(int slots) => Told(Command("KW71_HOLD " + slots));
+    public Frame Hold(int slots) => _ds2 ? Run(slots) : Told(Command("KW71_HOLD " + slots));
     internal static byte[] Sent(string line)
     {
         int i = line.IndexOf(" line=", StringComparison.Ordinal);

@@ -16,7 +16,7 @@ public static class Workshop
     };
     public static bool Fits(Block b) => Known.ContainsKey(b.Id) || b.Siemens;
     /// <summary>The last function number of a block. 37-40 are ours too, for Siemens: fuel pump, compressor clutch, VANOS, air flow.</summary>
-    public static int Last(Block b) => b.Siemens ? 40 : Fits(b) ? 36 : 34;
+    public static int Last(Block b) => b.Ms41 ? Workshop41.Last : b.Siemens ? 40 : Fits(b) ? 36 : 34;
     /// <summary>Functions that move something in the car.</summary>
     public static bool Moves(int id) => id is >= 9 and <= 17 or >= 35 and <= 39;
     /// <summary>The command byte that carries an output test.</summary>

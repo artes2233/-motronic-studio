@@ -35,17 +35,21 @@ public sealed class Ds2Bench
         if (Mark != want) throw new IOException($"В ЭБУ другая программа: ждали {want}, а в чипе «{Mark}».");
         Stream(true); Baud = Fast; // the answer to this one still came at 9600
     }
-    /// <summary>The body of the answer behind its acknowledge A0, or null. A question that meets a frame of the stream is lost, so it is asked again at another moment.</summary>
-    private byte[]? Ask(params byte[] body)
+    /// <summary>The body of the answer behind its acknowledge A0, or null.</summary>
+    private byte[]? Ask(params byte[] body) => Whole(body) is [0xA0, ..] r ? r[1..] : null;
+    /// <summary>The body of the answer. A question that meets a frame of the stream is lost, so it is asked again at another moment.</summary>
+    private byte[]? Whole(byte[] body)
     {
         for (int k = 0, tries = _streams ? 40 : 4; k < tries; k++)
         {
             string r = _command(FormattableString.Invariant($"DS2 {Convert.ToHexString(body).ToLowerInvariant()} {(_streams ? k * 7 % 11 : 2)} {(_streams ? 30 : 700)}")); if (!r.StartsWith("DS2 12", StringComparison.Ordinal)) continue;
-            var a = Convert.FromHexString(r[4..].Trim()); if (a.Length < 4 || a[1] != a.Length || a[2] != 0xA0) return null;
-            _streams = false; return a[3..^1];
+            var a = Convert.FromHexString(r[4..].Trim()); if (a.Length < 4 || a[1] != a.Length) return null;
+            _streams = false; return a[2..^1];
         }
         return null;
     }
+    /// <summary>A question of the workshop page: the factory's own commands answer here as before. After 9F, the end of the talk, the stream is opened again like after any other question.</summary>
+    public byte[]? Question(byte[] body) { try { return Whole(body); } finally { Stream(true); } }
     private byte[] Peek(int at, int len)
     {
         var o = new byte[len];

@@ -65,7 +65,7 @@ struct Owner {
     u64 slots = 0, slotBegin = 0, nextTooth = 0; int half = 0; double crankRpm = 0; unsigned sweep = 0; bool inSlot = false;
     vector<u8> read_ = vector<u8>(0x8000), line; unsigned resets = 0;
     u16 p1 = 0xFFFF, p2 = 0xFFFF, p3 = 0xFFFF, p3d = 0;
-    array<u64, 6> openAt{}, chargeAt{}; array<double, 6> width{}, advance{}; u64 burnEnd = 0, valveAt = 0, valveLow = 0; double open = 0.3; unsigned sparks = 0, stream = 0; u64 toothTime = 0;
+    array<u64, 6> openAt{}, chargeAt{}; array<double, 6> width{}, advance{}; u64 burnEnd = 0, valveAt = 0, valveLow = 0; double open = 0.3; unsigned sparks = 0, stream = 0, clicks = 0, clicked = 0; u64 toothTime = 0;
     double wheels = 0; bool pulse = false; u64 nextPulse = 0; // the car: km/h and the speed signal
     vector<pair<double, double>> airCurve; // the air meter that belongs to this file: kg/h by a quarter of the ADC
     vector<pair<double, double>> valve, supply; // the idle valve: duty of 65536 - wanted percent; supply - correction
@@ -217,7 +217,7 @@ struct Owner {
     }
     double allowance = 0; // what the program adds for the opening of the injectors now, ms
     void shot(int i, double ms) {
-        EcuCommand& c = plant.ecu; width[i] = ms; ++c.frames; ++stream;
+        EcuCommand& c = plant.ecu; width[i] = ms; ++c.frames; ++stream; if (plant.rpm < 1.0) { ++clicks; clicked = 1u << i; }
         double flows = max(0.0, ms - (plant.opening.empty() ? allowance : plant.open_ms()));
         c.fuelWord = static_cast<u16>(min(65535.0, max(0.0, ms - allowance) / MsPerCount)); if (plant.deadInjectors >> i & 1) return;
         ++c.liveFrames; c.deliveredCounts += static_cast<u32>(flows / MsPerCount + 0.5);
@@ -313,7 +313,14 @@ struct Owner {
         for (auto& t : tables) fill(read_.begin() + seenAt(t.at), read_.begin() + (seenAt(t.at) + t.size), u8{0});
         return s.empty() ? "-" : s;
     }
+    /// What the outputs do now, for the workshop page: idle valve %, purge valve, not used, clicks of the injectors while the engine stood, the last of them, VANOS, fuel pump, compressor clutch, and by bits:
+    /// 1 secondary air pump, 2 its valve, 4 the three-way fuel valve, 8 the shut-off valve of the charcoal filter, 16 the engine lamp. The relays go to the second controller in its message 4, low = on.
+    string outputs() {
+        auto& r = said[4]; bool k = r.size() == 4; auto on = [&](unsigned i, unsigned bit) { return k && !(r[i] & bit); }; ostringstream o; o << fixed << setprecision(0) << open * 100.0 << "," << (k ? int(r[2]) : 0) << ",0," << clicks << "," << 255 - clicked << "," << int(plant.vanosOpen)
+          << "," << int(!(p3 >> 5 & 1)) << "," << int(on(1, 0x20)) << "," << (on(0, 4) ? 1 : 0) + (on(0, 2) ? 2 : 0) + (on(1, 2) ? 4 : 0) + (on(0, 1) ? 8 : 0) + (p3 >> 1 & 1 ? 0 : 16); return o.str();
+    }
     size_t told = 0;
+    /// kw: a tester is being talked to (bit 4 of FDDE); 30 seconds after its last question the program lets go of the line and stops the test of an output.
     void frame() {
         auto& p = plant; auto& c = p.ecu; vector<u8> said_(line.begin() + static_cast<ptrdiff_t>(told), line.end()); told = line.size(); bool turns = p.rpm > 0;
         if (line.size() > 1000000) { line.clear(); told = 0; }
@@ -322,7 +329,7 @@ struct Owner {
              << " ecu_load_ms=" << w(0xE8E4) * 0.0212 << " ecu_rpm=" << (turns ? w(0xFAE4) : 0) << " ecu_cut=" << int(turns && !c.liveFrames && p.rpm > 300) << " ecu_start=" << int(c.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100.0 << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm << " resets=" << resets
              << " idle_target=" << w(0xE92A) << " adc=" << sense[0] << "," << sense[1] << "," << sense[2] << "," << sense[3] << "," << sense[4] << " iat=" << p.iatC << " idle_share=" << open * 100.0 << " purge_raw=" << int(b(0xECA0)) << " dwell_raw=" << int(charge * p.rpm / 125.0 + 0.5) << " vanos=" << int(p.vanosOpen) << " trk=" << watch() << " uses=" << uses()
-             << " line=" << to_hex(said_) << " fuel_net=" << max(0.0, (width[0] - allowance) * 1000.0) << " listens=" << int(regulates()) << " fuel_corr=" << (w(0xED5C) + w(0xED5E)) / 655.36 - 100.0 << " kw=0 out=0,0,1,0,0,0,0\n";
+             << " line=" << to_hex(said_) << " fuel_net=" << max(0.0, (width[0] - allowance) * 1000.0) << " listens=" << int(regulates()) << " fuel_corr=" << (w(0xED5C) + w(0xED5E)) / 655.36 - 100.0 << " kw=" << (w(0xFDDE) >> 4 & 1) << " out=" << outputs() << "\n";
     }
     /// The factors of the two halves of the engine by their sensors, 8000 = 1. They move while the control works, at idle and under way; at full throttle and with the sensor unplugged they stand.
     unsigned factor = 0; u64 moved = 0;
@@ -340,7 +347,7 @@ int run(const string& path, const string& car) {
     while (getline(cin, text)) {
         istringstream s(text); string cmd; if (!(s >> cmd)) continue;
         auto inside = [&](unsigned long from, unsigned long n) { return from >= o.calFrom && n >= 1 && n <= 1024 && from + n <= o.calTo; };
-        if (cmd == "START_ENGINE" && p.rpm < 1.0) { if (o.ran) o.key_off_on(); else { o.inputs(); o.ignition(); } } // the driver waits: the program works out the start fuel from the coolant
+        if (cmd == "START_ENGINE" && p.rpm < 1.0) { if (o.ran || o.b(0xE9ED) == 5) o.key_off_on(); else { o.inputs(); o.ignition(); } } // the driver waits: the program works out the start fuel from the coolant. State 5: an output was tried by the tester, and the program lets no engine start before the ignition was off
         if (cmd == "SLOT" || cmd == "RUN_SLOTS") { int n = 1; s >> n; for (int i = max(1, min(n, 500)); i--;) o.run_slot(); o.frame(); }
         else if (cmd == "READ_CAL") {
             string a; unsigned long n = 0; s >> a >> n; unsigned long from = strtoul(a.c_str(), nullptr, 16);

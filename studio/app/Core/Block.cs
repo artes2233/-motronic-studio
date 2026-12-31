@@ -60,7 +60,7 @@ public sealed class Block
     /// <summary>AutoTune works for these: every program with a bench. What can be tuned there is told by TuneSet.</summary>
     public bool Tunes => Bench && !Ms41;
     /// <summary>The factory diagnostics of the program are understood: faults, readings, output tests.</summary>
-    public bool Diag => Full || Workshop.Fits(this);
+    public bool Diag => Full || Ms41 || Workshop.Fits(this);
     /// <summary>Siemens: three processors, loads in milligrams of air a stroke.</summary>
     public bool Siemens => Proto is { Tele: "ms40" };
     /// <summary>Siemens MS41: one program of 256 KB, loads in milligrams of air a stroke, no protocol for a car here yet.</summary>
