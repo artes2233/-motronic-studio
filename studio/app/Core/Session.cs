@@ -72,7 +72,7 @@ public sealed partial class Session : IDisposable
                 return l.Length == 0 ? No("old") : l.MinBy(s => Math.Abs(s.T - at)).Json;
             }
             if (_ecu == null) return No("off");
-            if (_why == null) return No(_fw.Block.Ms41 ? "ms41" : "code");
+            if (_why == null) return No("code");
             return _steps.Count > 0 && _steps[^1].Run == _run && _last is { } f && f.T - _steps[^1].T < 1 ? _steps[^1].Json : No("still");
         }
     }
@@ -118,7 +118,7 @@ public sealed partial class Session : IDisposable
                 ecu.Watch(_fw.Block); FitOwn(ecu); Fit(ecu); FitSensor(ecu); FitOpening(ecu); if (_volt > 0 || Own != null) FitVolt(ecu);
                 foreach (var x in _broken) ecu.Command($"SET_FAULT {x} 1");
                 if (_fw.Block.Proto?.Knock != null) Pour(ecu);
-                _run = Guid.NewGuid().ToString("N")[..8]; _why = Why.For(_fw.Block) is { } steps && ecu.Explain() ? steps : null;
+                _run = Guid.NewGuid().ToString("N")[..8]; _why = Why.For(_fw.Block) is { } steps && ecu.Explain((steps as WhyMs41)?.Tables ?? "") ? steps : null;
                 if (_why != null) ecu.OnNotes = f => { if (_why?.Feed(f.Notes, f.T) is { } w) { _steps.Add((_run, f.T, Why.Pack(w))); if (_steps.Count > MaxSteps + 2000) _steps.RemoveRange(0, 2000); } };
                 ecu.Run(10); // power up before cranking
                 if (baud != 0) ecu.GoOnline(_fw.Block, baud); // ignition on, engine still off, as on the car
@@ -351,6 +351,7 @@ public sealed partial class Session : IDisposable
     {
         var clock = Stopwatch.StartNew();
         double due = 0, markWall = 0, markModel = 0;
+        int turns = 0;
         while (!_stop)
         {
             double lived = SlotMs * SlotsPerFrame;
@@ -383,7 +384,7 @@ public sealed partial class Session : IDisposable
             due += speed == 0 ? 0 : Math.Min(lived, 400) / speed; // a tester telegram may stretch the step a little; keep model time equal to wall time
             double wait = due - clock.Elapsed.TotalMilliseconds;
             if (wait < -500) { due = clock.Elapsed.TotalMilliseconds; wait = 1; } // slow PC: run late, never skip model time
-            if (speed == 0) { due = clock.Elapsed.TotalMilliseconds; Thread.Yield(); } else Thread.Sleep(Math.Max(1, (int)wait));
+            if (speed == 0) { due = clock.Elapsed.TotalMilliseconds; if ((++turns & 3) == 0) Thread.Sleep(1); else Thread.Yield(); } else Thread.Sleep(Math.Max(1, (int)wait)); // a yield alone does not let the window have the lock: at full speed it once waited for good
         }
     }
 

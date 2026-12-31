@@ -52,7 +52,10 @@ struct Eeprom {
     }
 };
 
+#include "why41.inc"
+
 struct Owner {
+    Why41 why;
     shared_ptr<Board41> bus = make_shared<Board41>();
     unique_ptr<Machine> box;
     Asc0 *line0 = nullptr, *line1 = nullptr; Ports* pins = nullptr; Adc* adc = nullptr;
@@ -199,6 +202,9 @@ struct Owner {
             for (u8 x : r) line1->receive(*box, x);
         }
     }
+    /// How many steps of 0.375 degrees the program holds each cylinder back because of knock, in the firing order. The cells keep it turned over; before the first turns they are empty and count as one step.
+    int held(int i) { return static_cast<signed char>(b(0xFB26 + static_cast<unsigned>(i))) + 1; }
+    string knock() { string s; for (int i = 0; i < 6; ++i) s += (i ? "," : "") + to_string((w(0xFD12) & 7) < 2 ? 0 : max(0, held(i))); return s; }
     double degrees() const { return half * 3.0 + (crankRpm > 1.0 ? static_cast<double>(box->cycles() - toothTime) * crankRpm * 6.0 / 12e6 : 0.0); }
     /// What the pins have just done.
     void look() {
@@ -230,6 +236,7 @@ struct Owner {
 #ifdef F41_TRACE
                 F41_TRACE(box->pc());
 #endif
+                if (why.on) if (u8 k = why.at[box->pc() >> 1 & 0x1FFFF]) why.see(*this, k);
                 box->step(); look();
             }
             if (box->reset_total() != resets) { resets = static_cast<unsigned>(box->reset_total()); p1 = p2 = p3 = 0xFFFF; }
@@ -330,7 +337,7 @@ struct Owner {
              << " ecu_load_ms=" << w(0xE8E4) * 0.0212 << " ecu_rpm=" << (turns ? w(0xFAE4) : 0) << " ecu_cut=" << int(turns && !c.liveFrames && p.rpm > 300) << " ecu_start=" << int(c.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100.0 << " starter=" << int(p.crankSeconds > 0.0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm << " resets=" << resets
              << " idle_target=" << w(0xE92A) << " adc=" << sense[0] << "," << sense[1] << "," << sense[2] << "," << sense[3] << "," << sense[4] << " iat=" << p.iatC << " idle_share=" << open * 100.0 << " purge_raw=" << int(b(0xECA0)) << " dwell_raw=" << int(charge * p.rpm / 125.0 + 0.5) << " vanos=" << int(p.vanosOpen) << " trk=" << watch() << " uses=" << uses()
-             << " line=" << to_hex(said_) << " fuel_net=" << max(0.0, (width[0] - allowance) * 1000.0) << " listens=" << int(regulates()) << " fuel_corr=" << (w(0xED5C) + w(0xED5E)) / 655.36 - 100.0 << " kw=" << (w(0xFDDE) >> 4 & 1) << " out=" << outputs() << "\n";
+             << " line=" << to_hex(said_) << " fuel_net=" << max(0.0, (width[0] - allowance) * 1000.0) << " listens=" << int(regulates()) << " fuel_corr=" << (w(0xED5C) + w(0xED5E)) / 655.36 - 100.0 << " kw=" << (w(0xFDDE) >> 4 & 1) << " out=" << outputs() << " knock=" << knock() << (why.on ? " why=" + why.take() : "") << "\n";
     }
     /// The factors of the two halves of the engine by their sensors, 8000 = 1. They move while the control works, at idle and under way; at full throttle and with the sensor unplugged they stand.
     unsigned factor = 0; u64 moved = 0;
@@ -379,7 +386,10 @@ int run(const string& path, const string& car) {
             string what; int n = 1, pause = 0; s >> what >> n >> pause; if (what == "stray") { o.upto(o.box->cycles() + static_cast<u64>(clamp(pause, 0, 1000)) * Owner::Ms); for (int i = 0; i < clamp(n, 1, 250); ++i) { o.line0->receive(*o.box, 0, true); o.upto(o.box->cycles() + 13750); } }
             cout << "LINE baud=" << 12000000 / 32 / ((o.box->sfr_get(0xFEB4) & 0x1FFF) + 1) << "\n";
         }
-        else if (cmd == "WHY") cout << "ERR why_program=0\n";
+        else if (cmd == "WHY") { // WHY 1 table...: the steps of the calculation come in the "why" field of every frame; the tables by their places in the calibration
+            int v = 0; s >> v; bool known = o.why.find(o); o.why.on = v && known; o.why.tables.clear(); unsigned t; s >> hex; while (s >> t) o.why.tables.push_back(t); sort(o.why.tables.begin(), o.why.tables.end()); o.why.told.clear(); o.why.now.clear();
+            cout << (known ? "SET_OK why=" : "ERR why_program=") << v << "\n";
+        }
         else if (cmd == "SET_MAF_CURVE") { // 256 words of the meter that stands in the engine, 64 to a kg/h
             string h; s >> h; vector<pair<double, double>> v; for (size_t i = 0; i + 3 < h.size(); i += 4) v.push_back({strtoul(h.substr(i, 4).c_str(), nullptr, 16) / 64.0, 4.0 * v.size()}); if (v.size() == 256) o.airCurve = v; cout << (v.size() == 256 ? "SET_OK curve\n" : "SET_ERR curve\n");
         }

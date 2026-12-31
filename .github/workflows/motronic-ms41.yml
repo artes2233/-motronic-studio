@@ -24,4 +24,4 @@ jobs:
         run: |
           export PLAYWRIGHT=$RUNNER_TEMP/pw/node_modules/playwright-core
           for t in ms41 diag ms40 views; do echo "== $t"; node studio/app/tests/$t.cjs || exit 1; done
-          for t in live41 diag41 tune41 ews41; do node studio/app/tests/$t.cjs || exit 1; done
+          for t in live41 diag41 tune41 ews41 why41; do node studio/app/tests/$t.cjs || exit 1; done

@@ -112,7 +112,7 @@ public sealed partial class Session
         PullRow Mean(IReadOnlyList<Frame> l, int rpm)
         {
             double M(Func<Frame, double> f) { var x = l.Select(f).Where(double.IsFinite).ToArray(); return x.Length == 0 ? double.NaN : x.Average(); }
-            double ms = M(f => f.Cut ? 0 : f.FuelWord / (block.Mass ? 1000.0 : 500.0)), hold = block.Proto?.Knock is { } k ? l.Select(f => k.Read(f.Track)).Where(x => x is { Length: > 0 }).Select(x => x!.Max()).DefaultIfEmpty(double.NaN).Average() : double.NaN;
+            double ms = M(f => f.Cut ? 0 : f.FuelWord / (block.Mass ? 1000.0 : 500.0)), hold = block.Proto?.Knock is { } k ? l.Select(f => f.Knock ?? k.Read(f.Track)).Where(x => x is { Length: > 0 }).Select(x => x!.Max()).DefaultIfEmpty(double.NaN).Average() : double.NaN;
             double N(double v, int d) => double.IsFinite(v) ? Math.Round(v, d) : 0;
             return new PullRow(rpm, N(M(f => f.Net), 1), N(M(f => f.Afr), 2), N(M(f => f.Ign), 1), N(M(f => f.LoadMs), 2), N(M(f => f.AirGs) * 3.6, 0), N(ms, 2), N(ms > 0 ? (ms + opens(M(f => f.Vbat))) * rpm / 1200 : 0, 0), double.IsFinite(hold) ? Math.Round(hold, 1) : null);
         }

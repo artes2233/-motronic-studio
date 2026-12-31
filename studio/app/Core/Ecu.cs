@@ -76,7 +76,7 @@ public sealed class VirtualEcu : IEcu
         foreach (var a in new[] { "--rom", rom, "--mask", mask, "--meter", block.Meter.ToString("X4") }) i.ArgumentList.Add(a);
         if (block.Proto is { Tele: "404" }) i.ArgumentList.Add("--v8");
         if (block.Siemens) i.ArgumentList.Add("--ms40");
-        else if (block.Proto?.Knock is { } k) foreach (var a in new[] { "--knock", k.Zone.ToString("X"), k.Jump.ToString("X") }) i.ArgumentList.Add(a);
+        else if (!block.Ms41 && block.Proto?.Knock is { } k) foreach (var a in new[] { "--knock", k.Zone.ToString("X"), k.Jump.ToString("X") }) i.ArgumentList.Add(a);
         if (block.Ms41 && car != null) { string own = Path.Combine(_dir, "car.bin"); File.WriteAllBytes(own, car); i.ArgumentList.Add("--car"); i.ArgumentList.Add(own); }
         _ds2 = block.Ms41; _p = Process.Start(i) ?? throw new InvalidOperationException("Виртуальный ЭБУ не запустился.");
     }
@@ -115,7 +115,8 @@ public sealed class VirtualEcu : IEcu
     public Ds2Bench? Live { get; private set; }
     public Action<Frame>? OnNotes { get; set; } // every piece with notes, none is left out
     /// <summary>Ask the bench to write down how it comes to every spark and injection. False: not known for this program.</summary>
-    public bool Explain() => Command("WHY 1").StartsWith("SET_OK", StringComparison.Ordinal);
+    /// <param name="tables">MS41: the tables whose cells are wanted, places in the calibration in hex.</param>
+    public bool Explain(string tables = "") => Command("WHY 1" + tables).StartsWith("SET_OK", StringComparison.Ordinal);
     private Frame Told(string line) { var f = Parse(line); if (f.Notes.Length > 0) OnNotes?.Invoke(f); return f; }
     public Action<Frame>? OnFrame { get; set; } // every piece of engine life, also the ones spent waiting for the wire
 
@@ -186,7 +187,7 @@ public sealed class VirtualEcu : IEcu
             N("ecu_load_ms"), I("ecu_rpm"), I("ecu_fuel_word"), I("ecu_cut") == 1, I("ecu_start") == 1, I("starter") == 1,
             N("pedal"), N("brake"), I("resets"), f.GetValueOrDefault("vars", ""), N("lambda_afr"), N("net"), I("idle_target"), N("iac"),
             f.GetValueOrDefault("adc", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray(), N("iat"), I("dwell_raw"), I("purge_raw"), f.GetValueOrDefault("trk", ""),
-            I("kw") == 1, f.GetValueOrDefault("out", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray()) { Notes = f.GetValueOrDefault("why", ""), Uses = f.GetValueOrDefault("uses", ""), Vanos = f.ContainsKey("uses") ? I("vanos") : null, Corr = N("fuel_corr"), NetUs = N("fuel_net"), Listens = f.ContainsKey("listens") ? I("listens") == 1 : null, Loop = I("listens") == 1 ? N("fuel_corr") : double.NaN };
+            I("kw") == 1, f.GetValueOrDefault("out", "").Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray()) { Notes = f.GetValueOrDefault("why", ""), Uses = f.GetValueOrDefault("uses", ""), Knock = f.TryGetValue("knock", out var kn) ? kn.Split(',').Select(x => int.Parse(x, CultureInfo.InvariantCulture) * .375).ToArray() : null, Vanos = f.ContainsKey("uses") ? I("vanos") : null, Corr = N("fuel_corr"), NetUs = N("fuel_net"), Listens = f.ContainsKey("listens") ? I("listens") == 1 : null, Loop = I("listens") == 1 ? N("fuel_corr") : double.NaN };
     }
 
     public void Dispose()

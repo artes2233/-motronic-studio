@@ -315,7 +315,7 @@ const atPoint=p=>{let v=0;const r0=Math.floor(p.r),c0=Math.floor(p.c);for(const 
 let whyAt=0
 /** What the ECU does against knock at this moment. Only blocks with sensors have it; over the fast mode the numbers of the cylinders are not known. */
 const KNOCK6=['5','3','6','2','4','1'],KNOCK8=['5','4','8','6','3','7','2','1'],KNOCK40=['1','5','3','6','2','4']
-const cylinderName=i=>state.link?.baud===187500?null:(siemens()?KNOCK40:block.proto.knock[2]===8?KNOCK8:KNOCK6)[i]
+const cylinderName=i=>state.link?.baud===187500?null:(siemens()||ms41()?KNOCK40:block.proto.knock[2]===8?KNOCK8:KNOCK6)[i]
 function knockView(f){
   const k=f?.knock;if(!block.proto.knock||!Array.isArray(k)||!(f.rpm>0))return null
   const top=Math.max(...k),deg=x=>x.toFixed(1).replace('.',',')+'°'
