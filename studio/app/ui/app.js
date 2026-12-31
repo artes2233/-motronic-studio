@@ -16,17 +16,17 @@ const when=t=>{const d=new Date(t),n=new Date(),day=new Date(n.getFullYear(),n.g
 
 // ---- firmware model
 let wasRec=false,logNew=false,logPick=false,tape=[] // tape: the frames of the recording that is being made
-let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},studyTick=()=>{},trimTick=()=>{},whyTick=()=>{},stepsAt=()=>{},autoSide=()=>{},analyzeTick=()=>{},storyOf=()=>[],parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // filled in by the files after this one
-let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false
+let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},studyTick=()=>{},pullTick=async()=>{},trimTick=()=>{},whyTick=()=>{},stepsAt=()=>{},autoSide=()=>{},analyzeTick=()=>{},storyOf=()=>[],parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // filled in by the files after this one
+let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false,air40=null // MS40: the addition for another air meter in the program of the ECU, see Core/Ms40Air.cs
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
-const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?src[o]|src[o+1]<<8:src[o]}
+const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?m.be?src[o]<<8|src[o+1]:src[o]|src[o+1]<<8:src[o]} // be: the high byte comes first
 // scale.per: the unit depends on the row axis (coil charge time is stored as a crank angle)
 const scaleOf=(m,i=0)=>rawMode||!m.scale?{k:1,b:0,unit:m.scale?'сырое число':'число ЭБУ',dec:0}:m.scale.per?{...m.scale,k:m.scale.k/m.axes[0].raw[Math.floor(i/m.cols)]}:m.scale
-// scale.sgn: the program reads the number as a signed one. scale.ntc: the code of a Siemens temperature input, no straight line.
+// scale.sgn: the program reads the number as a signed one. scale.ntc: the code of a Siemens temperature input, no straight line. scale.inv: the number is a time, the speed is this constant divided by it.
 const signed=(m,v)=>scaleOf(m).sgn&&v>limit(m)/2?v-limit(m)-1:v
-const inUnits=(m,v,i)=>{const s=scaleOf(m,i);return s.ntc?ntcAt(v):signed(m,v)*s.k+s.b}
-const toStored=(m,x,i)=>{const s=scaleOf(m,i);if(!s.ntc)return(x-s.b)/s.k;let b=0;for(let v=1;v<256;v++)if(Math.abs(ntcAt(v)-x)<Math.abs(ntcAt(b)-x))b=v;return b}
+const inUnits=(m,v,i)=>{const s=scaleOf(m,i);return s.ntc?ntcAt(v):s.inv?s.inv/Math.max(v,1):signed(m,v)*s.k+s.b}
+const toStored=(m,x,i)=>{const s=scaleOf(m,i);if(s.inv)return s.inv/x;if(!s.ntc)return(x-s.b)/s.k;let b=0;for(let v=1;v<256;v++)if(Math.abs(ntcAt(v)-x)<Math.abs(ntcAt(b)-x))b=v;return b}
 const show=(m,v,i)=>inUnits(m,v,i).toFixed(scaleOf(m,i).dec)
 const num=t=>Number(String(t).trim().replace(',','.').replace('−','-'))
 // How the sensor signal gets to the ADC, remembered per project: the factory input takes 1.9 V off, a reworked board passes it straight through.
@@ -46,7 +46,7 @@ const AX={ // axis variable -> label, conversion, live value from the ECU's own 
 const NTC=[[26114,-30],[15462,-20],[9397,-10],[5896,0],[3792,10],[2500,20],[1707,30],[1175,40],[834,50],[596,60],[436,70],[323,80],[243,90],[187,100],[144,110],[113,120],[89,130]]
 function ntcAt(x){const r=1000*x/(256-Math.min(255,x));if(!(r>0))return 130;let i=1;while(i<NTC.length-1&&r<NTC[i][0])i++;const[a,t]=NTC[i-1],[b,u]=NTC[i];return Math.max(-40,Math.min(130,t+(u-t)*Math.log(r/a)/Math.log(b/a)))}
 const ntc=x=>Math.round(ntcAt(x))
-const siemens=()=>block.proto.tele==='ms40'
+const siemens=()=>block.proto.tele==='ms40',ms41=()=>block.proto.tele==='ms41',fileOnly=()=>block.proto.kind==='file',m31=()=>block.proto.kind==='r',mass=()=>siemens()||ms41()||!!block.proto.mass // mass: the load is milligrams of air a stroke, the injection comes in microseconds
 const ax=a=>AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
 let swapped=store.get('swap','')==='1'
@@ -79,19 +79,23 @@ const changed=m=>{let n=0;for(let i=0;i<cells(m);i++)if(rd(cal,m,i)!==rd(orig,m,
 const addrOf=m=>(m.addr+block.base).toString(16).toUpperCase(),noOf=m=>m.no??String(m.id)
 const axisBytes=m=>m.axes.filter(a=>a.at!==undefined).map(a=>a.enc?[a.at,a.raw.length*(a.enc==='word'?2:1)]:[a.at-2,a.raw.length+2])
 function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefined)continue;const o=a.at-calStart,n=a.raw.length
-  if(a.enc==='word')for(let i=0;i<n;i++)a.raw[i]=cal[o+2*i]|cal[o+2*i+1]<<8
-  else if(a.enc)for(let i=0;i<n;i++)a.raw[i]=cal[o+i]
-  else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');if(!['1C','1D'].includes(c)||!['R10','KMH'].includes(a.var))a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
+  if(a.enc==='word')for(let i=0;i<n;i++){const v=a.be?cal[o+2*i]<<8|cal[o+2*i+1]:cal[o+2*i]|cal[o+2*i+1]<<8;a.raw[i]=a.sgn&&v>32767?v-65536:v}
+  else if(a.enc)for(let i=0;i<n;i++)a.raw[i]=a.sgn&&cal[o+i]>127?cal[o+i]-256:cal[o+i]
+  else{let sum=0;for(let i=n-1;i>=0;i--){sum+=cal[o+i];a.raw[i]=256-sum&255}const c=cal[o-2].toString(16).toUpperCase().padStart(2,'0');if(a.var!=='N'&&(!['1C','1D'].includes(c)||!['R10','KMH'].includes(a.var)))a.var=Object.keys(block.cells).length?block.cells[c]||'?'+c:c}}}
 /** Another ECU program: its own list of maps. */
 async function useBlock(id,layout){if(block.id===id&&(layout===undefined||block.dir===layout))return;const b=await api('catalog');block=b;maps=b.maps;toPane(0);map=null;for(const p of panes.slice(1))p.map=null;past.length=next.length=0;openGroups.clear();try{fav=new Set(JSON.parse(store.get('fav-'+id,'[]')))}catch{fav=new Set};store.set('block',id);document.body.dataset.block=id
-  const f=b.proto.kind==='frame'&&b.proto.tele!=='ms40',sh=frameShift(b.id);rules=f?frameRules(b.proto.tele,sh):b.proto.kind==='frame'?siemensRules(id==='ms40_1'):null
-  const mg=siemens(),L=mg?['мг/ход',0,[0,600]]:['мс',2,[0,10]];[G[1][1],G[1][3],G[1][4]]=L;[CH[1][1],CH[1][3]]=L;document.querySelectorAll('#gauges small')[1].textContent=L[0]
-  TURNS=!f?b.proto.kind==='r'?TURNS7:id==='ms40_1'?[[204,205,521],[500,501,502,505]]:[[205,522]]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
-  MAINS=!f?b.proto.kind==='r'?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]:id==='ms40_1'?[[202],[204,205,521]]:[[203],[205,522]]:TURNS.slice(0,2);$('cmpStock').textContent='образцом: '+b.ref
+  const m4=ms41(),f=b.proto.kind==='frame'&&!mass(),sh=frameShift(b.id);trackOwn=m4?trackMaker(b.proto.watch):null;rules=f?frameRules(b.proto.tele,sh):siemens()?siemensRules(id==='ms40_1'):null
+  const mg=mass(),L=mg?['мг/ход',0,[0,600]]:['мс',2,[0,10]];[G[1][1],G[1][3],G[1][4]]=L;[CH[1][1],CH[1][3]]=L;document.querySelectorAll('#gauges small')[1].textContent=L[0]
+  if(fileOnly())TURNS=MAINS=[];else{TURNS=!f?m4?[[23622,27984,27082]]:b.proto.kind==='r'?TURNS7:id==='ms40_1'?[[204,205,521],[500,501,502,505]]:[[205,522]]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
+  MAINS=!f?m4?[[22552],[23622,27984,27082]]:b.proto.kind==='r'?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]:id==='ms40_1'?[[202],[204,205,521]]:[[203],[205,522]]:TURNS.slice(0,2)}const bare=m4||fileOnly();$('cmpStock').textContent='образцом: '+b.ref;$('cmpStock').hidden=bare;if(bare&&$('cmpWith').value==='stock')$('cmpWith').value='orig'
   $('refProof').replaceChildren($('refProof').options[0],...Object.keys(PROOF).filter(p=>maps.some(m=>m.proof===p)).map(p=>el('option',{value:p,textContent:PROOF[p][0][0].toUpperCase()+PROOF[p][0].slice(1)})));$('refProof').value=''}
+/** A table by its Russian name: some blocks keep the maker's own label after it in brackets. */
+const named=(m,t)=>m.title===t||m.title===t+` (${m.std})`,titled=m=>m.std&&m.title.endsWith(`(${m.std})`)?[m.title.slice(0,-m.std.length-2),el('small',{className:'std',textContent:`(${m.std})`})]:[m.title]
+/** The curve of an air meter only rises. Where it falls again the file was damaged, as by a division byte by byte: the engine is measured wrong there and stalls. */
+function meterFalls(d){const m=maps.find(m=>named(m,'Характеристика ДМРВ'));if(!m||cells(m)<64)return 0;let n=0;for(let i=1;i<cells(m);i++){const a=rd(d,m,i-1),b=rd(d,m,i);if(b<a*.98-1)n++}return n}
 async function openCal(c){await useBlock(c.block,c.layout);takeCal(c);if(block.moved?.length&&!openCal.told){openCal.told=true;toast(`В чипе есть заводское обновление BMW: ${block.moved.length} таблиц перенесены. Показаны те, с которыми ЭБУ работает.`)}if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
 let guardFor=''
-function takeCal(c){calStart=c.start;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
+function takeCal(c){calStart=c.start;air40=c.air40??null;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
 
 // ---- list
 const openGroups=new Set
@@ -101,18 +105,19 @@ $('star').onclick=()=>{toPane(0);fav.has(map.id)?fav.delete(map.id):fav.add(map.
 function star(){const on=fav.has(map.id);$('star').textContent=on?'★':'☆';$('star').title=on?'Убрать из избранных':'В избранные';$('star').setAttribute('aria-pressed',on)}
 function list(){
   const q=$('search').value.trim().toLowerCase(),box=$('mapList'),top=box.scrollTop,kids=[]
-  const item=m=>{const n=changed(m),b=el('button',{className:'map'+(using(m)?' live':''),title:using(m)?'ЭБУ сейчас читает эту карту':'',onclick:()=>pick(m)},m.title);if(n)b.append(el('i',{textContent:n,title:'Изменено ячеек'}));if(m===mainMap())b.setAttribute('aria-current','true');return b}
+  const item=m=>{const n=changed(m),b=el('button',{className:'map'+(using(m)?' live':''),title:using(m)?'ЭБУ сейчас читает эту карту':'',onclick:()=>pick(m)},...m.std?[el('span',{},...titled(m))]:[m.title]);if(n)b.append(el('i',{textContent:n,title:'Изменено ячеек'}));if(m===mainMap())b.setAttribute('aria-current','true');return b}
   for(const b of document.querySelectorAll('[data-list]'))b.setAttribute('aria-pressed',b.dataset.list===listMode)
+  const only=(id,on)=>{const b=document.querySelector(`[data-list=${id}]`);b.hidden=!on&&listMode!==id;return!b.hidden};$('listMode').hidden=![only('live',!!live),only('fav',fav.size>0)].some(Boolean) // a filter with nothing to show stays away
   document.querySelector('[data-list=live]').textContent=live?`В работе ${maps.filter(using).length}`:'В работе'
   if(!q&&listMode==='live'&&!live)kids.push(el('p',{className:'muted',textContent:'Здесь будут карты, которые ЭБУ читает в эту секунду. Запустите двигатель на стенде или подключитесь к машине.'}))
   else if(!q&&listMode==='fav'){kids.push(...maps.filter(m=>fav.has(m.id)).map(item));if(!kids.length)kids.push(el('p',{className:'muted',textContent:'Пока пусто. Откройте карту и нажмите звёздочку рядом с её названием.'}))}
   else if(!q&&listMode==='live'){const f=maps.filter(using);let g='';for(const m of[...f].sort((a,b)=>b.main-a.main||a.group.localeCompare(b.group))){const h=m.main?'Главные':m.group;if(h!==g)kids.push(el('h3',{textContent:g=h}));kids.push(item(m))}}
-  else if(q){const f=maps.filter(m=>(level!=='novice'||m.main)&&(m.title+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()+' '+m.note).toLowerCase().includes(q));kids.push(...f.map(item));if(!f.length)kids.push(el('p',{className:'muted',textContent:'Ничего не нашлось.'}))}
+  else if(q){const f=maps.filter(m=>(level!=='novice'||m.main)&&(m.title+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()+' '+m.note+' '+(m.std||'')).toLowerCase().includes(q));kids.push(...f.map(item));if(!f.length)kids.push(el('p',{className:'muted',textContent:'Ничего не нашлось.'}))}
   else{
     let g='';for(const m of maps.filter(m=>m.main)){if(m.group!==g)kids.push(el('h3',{textContent:g=m.group}));kids.push(item(m))}
     for(const[head,isConst]of level==='novice'?[]:[['Остальные таблицы',false],['Константы',true]]){kids.push(el('h3',{textContent:head}))
     for(const g of[...new Set(maps.map(m=>m.group))]){const f=maps.filter(m=>!m.main&&!!m.const===isConst&&m.group===g),key=head+g;if(!f.length)continue
-      const d=el('details',{open:openGroups.has(key)},el('summary',{textContent:`${g} (${f.length})`}),...f.map(item));d.ontoggle=()=>d.open?openGroups.add(key):openGroups.delete(key);kids.push(d)}}
+      const late=maps.length>800&&!openGroups.has(key),d=el('details',{open:openGroups.has(key)},el('summary',{textContent:`${g} (${f.length})`}),...late?[]:f.map(item));d.ontoggle=()=>{if(d.open&&d.children.length<2)d.append(...f.map(item));d.open?openGroups.add(key):openGroups.delete(key)};kids.push(d)}} // thousands of tables: a closed group is filled when it is opened
   }
   if(level==='novice'&&!q&&listMode==='all')kids.push(el('p',{className:'muted',textContent:`Ещё ${maps.filter(m=>!m.main).length} карт и констант есть в подробном виде: меню «Вид».`}))
   box.replaceChildren(...kids);box.scrollTop=top;tabShow()
@@ -121,7 +126,7 @@ const past=[],next=[]
 function walk(from,to){const id=from.pop(),m=maps.find(x=>x.id===id);if(!m)return;to.push(map.id);const keep=[past.slice(),next.slice()];pick(m);past.splice(0,99,...keep[0]);next.splice(0,99,...keep[1]);histShow()}
 const histShow=()=>{$('back').disabled=!past.length;$('forth').disabled=!next.length}
 $('back').onclick=()=>walk(past,next);$('forth').onclick=()=>walk(next,past)
-function pick(m){toPane(0);const kept=tabPick(m,map,sel);if(map&&map!==m){past.push(map.id);if(past.length>50)past.shift();next.length=0}histShow();map=m;V=view(m);sel=kept||{r0:0,c0:0,r1:0,c1:0};trail=[];if(!m.main)openGroups.add((m.const?'Константы':'Остальные таблицы')+m.group);store.set('map-'+block.id,m.id);list();table();surface();$('gridWrap').focus({preventScroll:true})}
+function pick(m){toPane(0);const kept=tabPick(m,map,sel);if(map&&map!==m){past.push(map.id);if(past.length>50)past.shift();next.length=0}histShow();map=m;V=view(m);sel=kept||{r0:0,c0:0,r1:0,c1:0};picked=kept?m:null;trail=[];if(!m.main)openGroups.add((m.const?'Константы':'Остальные таблицы')+m.group);store.set('map-'+block.id,m.id);list();table();surface();$('gridWrap').focus({preventScroll:true})}
 
 // ---- table
 const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t))
@@ -129,11 +134,11 @@ const PROOF={bench:['проверено на стенде','Значение п�
 const UNIT={'×':'множитель, 1.00 = как есть','°':'градусы, больше = искра раньше','° позже':'на сколько градусов позже искра','%':'проценты','% топлива':'сколько топлива добавить, %','мс':'миллисекунды','об/мин':'обороты в минуту','с':'секунды','° цикла':'градусы рабочего цикла, 720° = полный'}
 function table(){inPane(0,drawMain);deskCal();info()}
 function drawMain(){
-  $('mapTitle').textContent=map.title;star();$('mapNote').textContent=$('mapNote').title=map.note||'Точное назначение и единицы не подтверждены.'
-  $('partsGo').hidden=![9,100,102,204].includes(map.id)||block.size!==32768
+  $('mapTitle').replaceChildren(...titled(map));star();$('mapNote').textContent=$('mapNote').title=map.note||'Точное назначение и единицы не подтверждены.'
+  $('partsGo').hidden=!(m31()?[9,100,102,204]:block.proto.kind==='frame'?[1000,1001]:[]).includes(map.id)
   const hp=helpOf(map);$('mapHelp').replaceChildren(...hp?[el('p',{},el('b',{textContent:'Прибавить: '}),hp.more+'.'),el('p',{},el('b',{textContent:'Убавить: '}),hp.less+'.')]:[])
   const p=PROOF[map.proof];$('proof').textContent=p[0];$('proof').title=p[1];$('proof').className='proof '+map.proof
-  const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('mafView').hidden=!folded(map);for(const b of $('mafView').children)b.setAttribute('aria-pressed',(b.dataset.long==='1')===long);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
+  const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('axisOn').replaceChildren(...[['diff','разница ×'],['raw','сырые числа ×']].filter(([id])=>$(id).checked).map(([id,t])=>el('button',{textContent:t,title:'Показать обычные значения',onclick:()=>$(id).click()})));$('mafView').hidden=!folded(map);for(const b of $('mafView').children)b.setAttribute('aria-pressed',(b.dataset.long==='1')===long);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
   fill($('grid'));$('raw').parentElement.hidden=!map.scale;const cn=$('grid').querySelector('.corner');if(cn)cn.title=$('axisX').textContent;fitRows();trace();guardPaint()
 }
 const difference=B=>diffMode&&B?i=>+show(map,rd(cal,map,i),i)-+show(map,rd(B,map,i),i):null
@@ -148,7 +153,7 @@ function fill(grid){
     for(let c=0;c<V.C;c++){const i=V.idx(r,c),v=rd(cal,map,i),td=el('td',{textContent:show(map,v,i)});td.dataset.r=r;td.dataset.c=c
       if(D){const x=D(i);td.textContent=Math.abs(x)<1e-9?'·':(x>0?'+':'−')+Math.abs(x).toFixed(s.dec);td.style.background=heat(far?.5+x/far/2:.5)}else td.style.background=heat(hi>lo?(signed(map,v)-lo)/(hi-lo):.5);if(v!==rd(orig,map,i))td.classList.add('chg');edge(td,q);tr.append(td)}
     body.append(tr)}
-  grid.replaceChildren(el('thead',{},head),body);grid.style.maxWidth=V.C<8?V.C*110+64+'px':'';grid.style.minWidth=V.C*(grid.id==='grid'?35:31)+60+'px' // a narrow panel scrolls sideways, the numbers never run into each other
+  grid.replaceChildren(el('thead',{},head),body);grid.style.maxWidth=V.C<8?V.C*110+64+'px':'';grid.style.minWidth=V.C*(grid.id!=='grid'?31:document.documentElement.dataset.view==='big'?48:35)+60+'px' // a narrow panel scrolls sideways, the numbers never run into each other
 }
 // Fill the free height, but keep short tables looking like tables.
 // rows as high as the place allows; a table that would miss by a little is pressed to fit whole, in a low panel the rows are the lowest
@@ -158,9 +163,24 @@ function fitRows(){const w=$('gridWrap'),vw=document.documentElement.dataset.vie
 // One outline around the whole selection, a light veil inside.
 function edge(td,q){const r=+td.dataset.r,c=+td.dataset.c,on=r>=q.a&&r<=q.b&&c>=q.c&&c<=q.d;td.classList.toggle('sel',on)
   td.style.boxShadow=on?[r===q.a&&'inset 0 2px',r===q.b&&'inset 0 -2px',c===q.c&&'inset 2px 0',c===q.d&&'inset -2px 0'].filter(Boolean).map(x=>x+' var(--sel)').concat('inset 0 0 0 99px var(--veil)').join(','):''}
-function setSel(r,c){sel={r0:r,c0:c,r1:r,c1:c};paintSel();panes[pane].wrap.focus({preventScroll:true})}
+function setSel(r,c){picked=map;sel={r0:r,c0:c,r1:r,c1:c};paintSel();panes[pane].wrap.focus({preventScroll:true})}
 function paintSel(){const q=range();for(const td of panes[pane].grid.querySelectorAll('td'))edge(td,q);info()}
+/** The tools for cells come with a selection the user has made. A map that was only opened says in their place what can be done. */
+let picked=null
+function cellBar(){const on=!!map&&picked===map,q=range(),n=(q.b-q.a+1)*(q.d-q.c+1);$('cellBar').hidden=!on;$('hint').hidden=on;if(!on){$('cellMore').open=false;return}
+  $('cellCount').textContent=n%10===1&&n%100!==11?`${n} ячейка`:n%10>1&&n%10<5&&(n%100<12||n%100>14)?`${n} ячейки`:`${n} ячеек`;for(const b of document.querySelectorAll('#cellBar [data-op=smooth],#cellBar [data-op=lerp]'))b.hidden=n<2}
+const take_=()=>{picked=map;cellBar()}
+$('setValue').oninput=()=>$('cellSet').hidden=!$('setValue').value.trim()
+/** The same tools under the right button of the mouse. */
+const cellMenu=el('div',{id:'cellMenu',hidden:true});cellMenu.setAttribute('role','menu');document.body.append(cellMenu)
+function cellMenuAt(x,y){
+  const q=range(),many=(q.b-q.a+1)*(q.d-q.c+1)>1,item=(t,f,k='')=>{const b=el('button',{onclick:()=>{cellMenu.hidden=true;f();panes[pane].wrap.focus({preventScroll:true})}},el('span',{textContent:t}),el('small',{textContent:k}));b.setAttribute('role','menuitem');return b}
+  cellMenu.replaceChildren(item('Прибавить',OPS.inc,'+'),item('Убавить',OPS.dec,'−'),item('Увеличить на 2%',OPS['pct+']),item('Уменьшить на 2%',OPS['pct-']),...many?[item('Сгладить',OPS.smooth,'S'),item('Выровнять между краями',OPS.lerp,'I')]:[],item('Скопировать',()=>{panes[pane].wrap.focus({preventScroll:true});document.execCommand('copy')},'Ctrl+C'),item('Вернуть как в файле',OPS.revert))
+  cellMenu.hidden=false;cellMenu.style.left=Math.min(x,innerWidth-cellMenu.offsetWidth-8)+'px';cellMenu.style.top=Math.max(8,Math.min(y,innerHeight-cellMenu.offsetHeight-8))+'px';cellMenu.firstChild.focus()}
+cellMenu.onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(e.key==='Escape'){cellMenu.hidden=true;panes[pane].wrap.focus({preventScroll:true})}else if(d){e.preventDefault();const l=[...cellMenu.children];l[(l.indexOf(document.activeElement)+d+l.length)%l.length].focus()}}
+addEventListener('pointerdown',e=>{if(!cellMenu.contains(e.target))cellMenu.hidden=true},true)
 function info(){
+  cellBar()
   const q=range(),n=(q.b-q.a+1)*(q.d-q.c+1),i=V.idx(sel.r1,sel.c1),v=rd(cal,map,i),o=rd(orig,map,i),s=scaleOf(map,i)
   const where=[V.row&&`${ax(V.row).t}: ${ax(V.row).f(V.rowRaw(sel.r1))}`,ax(V.col).t&&`${ax(V.col).t}: ${ax(V.col).f(V.col.raw[sel.c1])}`].filter(Boolean)
   $('cellInfo').replaceChildren(el('div',{className:'row'},el('h2',{textContent:n>1?`Выделено ячеек: ${n}`:'Ячейка'}),el('b',{textContent:`${show(map,v,i)} ${s.dec||s.unit!=='число ЭБУ'?s.unit:''}`})),
@@ -180,7 +200,7 @@ function work(fn){
     const m=map,q=range(),n=step(m),half=scaleOf(m).sgn?(limit(m)+1)/2:0,o=m.addr-calStart,next=cal.slice(o,o+cells(m)*n);let a=1/0,b=-1
     for(let r=q.a;r<=q.b;r++)for(let c=q.c;c<=q.d;c++){const i=V.idx(r,c);let v=Math.max(-half,Math.min(limit(m)-half,Math.round(fn(signed(m,rd(cal,m,i)),r,c,i))));if(!Number.isFinite(v))throw Error('Введите число.')
       if(v<0)v+=2*half
-      if(v===rd(cal,m,i))continue;next[i*n]=v&255;if(n===2)next[i*n+1]=v>>8;a=Math.min(a,i);b=Math.max(b,i)}
+      if(v===rd(cal,m,i))continue;next[i*n]=v&255;if(n===2){next[i*n+(m.be?0:1)]=v>>8;next[i*n+(m.be?1:0)]=v&255}a=Math.min(a,i);b=Math.max(b,i)}
     return b<0?null:{addr:m.addr+a*n,expected:hex(cal.slice(o+a*n,o+(b+1)*n)),next:hex(next.slice(a*n,(b+1)*n))}
 }
 const at=(r,c)=>signed(map,rd(cal,map,V.idx(r,c)))
@@ -198,7 +218,7 @@ const OPS={
   lerp:()=>{const q=range();if(q.a===q.b&&q.c===q.d)return toast('Выделите несколько ячеек: края останутся, середина выровняется.')
     const h=q.d-q.c,w=q.b-q.a;write((v,r,c)=>{const x=h?(c-q.c)/h:0,y=w?(r-q.a)/w:0;return(at(q.a,q.c)*(1-x)+at(q.a,q.d)*x)*(1-y)+(at(q.b,q.c)*(1-x)+at(q.b,q.d)*x)*y})}
 }
-document.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>OPS[b.dataset.op]())
+document.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{$('cellMore').open=false;OPS[b.dataset.op]()})
 $('undo').onclick=()=>{chain=chain.then(act(async()=>takeCal(await api('undo',{}))))}
 $('redo').onclick=()=>{chain=chain.then(act(async()=>takeCal(await api('redo',{}))))}
 $('setValue').onkeydown=e=>{if(e.key==='Enter'){OPS.set();panes[pane].wrap.focus()}}
@@ -211,7 +231,7 @@ $('raw').onchange=e=>{rawMode=e.target.checked;table()}
 let diffMode=false
 $('diff').onchange=e=>{diffMode=e.target.checked;table()}
 /** Space, as in MaxxECU: jump to the cell the engine is in, hold to stay with it. */
-function toLive(){const p=livePoint();if(!p)return toast('Рабочей точки на этой карте сейчас нет.');sel.r0=sel.r1=Math.round(p.r);sel.c0=sel.c1=Math.round(p.c);paintSel();panes[pane].grid.querySelector(`td[data-r="${sel.r1}"][data-c="${sel.c1}"]`).scrollIntoView({block:'nearest',inline:'nearest'})}
+function toLive(){const p=livePoint();if(!p)return toast('Рабочей точки на этой карте сейчас нет.');picked=map;sel.r0=sel.r1=Math.round(p.r);sel.c0=sel.c1=Math.round(p.c);paintSel();panes[pane].grid.querySelector(`td[data-r="${sel.r1}"][data-c="${sel.c1}"]`).scrollIntoView({block:'nearest',inline:'nearest'})}
 // Copy and paste through the clipboard, tab separated: works with Excel and TunerPro.
 /** The same mouse, keys and clipboard on every table. */
 function wire(k){const{grid,wrap}=panes[k]
@@ -221,11 +241,13 @@ wrap.addEventListener('paste',e=>{e.preventDefault();const rows=e.clipboardData.
   if(!rows[0].length||rows.some(l=>l.length!==rows[0].length||l.some(x=>!Number.isFinite(x))))return toast('В буфере не таблица чисел.')
   if(!one){if(q.a+rows.length>V.R||q.c+rows[0].length>V.C)return toast(`Не помещается: в буфере ${rows.length}×${rows[0].length}. Выделите левую верхнюю ячейку.`);sel={r0:q.a,c0:q.c,r1:q.a+rows.length-1,c1:q.c+rows[0].length-1};paintSel()}
   write((v,r,c,i)=>toStored(m,one?rows[0][0]:rows[r-q.a][c-q.c],i))})
-grid.onpointerdown=e=>{const t=cellOf(e);if(!t)return;toPane(k);drag=k+1;sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;if(!e.shiftKey){sel.r0=sel.r1;sel.c0=sel.c1}paintSel();wrap.focus({preventScroll:true});e.preventDefault()}
+grid.oncontextmenu=e=>{const t=cellOf(e);if(!t)return;e.preventDefault();toPane(k);const q=range(),r=+t.dataset.r,c=+t.dataset.c;if(r<q.a||r>q.b||c<q.c||c>q.d||picked!==map)setSel(r,c);cellMenuAt(e.clientX,e.clientY)}
+grid.onpointerdown=e=>{const t=cellOf(e);if(!t||e.button===2)return;toPane(k);picked=map;drag=k+1;sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;if(!e.shiftKey){sel.r0=sel.r1;sel.c0=sel.c1}paintSel();wrap.focus({preventScroll:true});e.preventDefault()}
 grid.onpointerover=e=>{const t=cellOf(e);if(drag===k+1&&t){sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;paintSel()}}
 grid.ondblclick=e=>{if(cellOf(e)){$('setValue').value=show(map,at(sel.r1,sel.c1),V.idx(sel.r1,sel.c1));$('setValue').select()}}
 wrap.onkeydown=e=>{
   const mv={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key]
+  if(mv||e.key.length===1&&!e.altKey&&!e.metaKey&&(!e.ctrlKey||/^Key[AV]$/.test(e.code)))take_()
   if(mv){sel.r1=Math.max(0,Math.min(V.R-1,sel.r1+mv[0]));sel.c1=Math.max(0,Math.min(V.C-1,sel.c1+mv[1]));if(!e.shiftKey){sel.r0=sel.r1;sel.c0=sel.c1}paintSel();grid.querySelector(`td[data-r="${sel.r1}"][data-c="${sel.c1}"]`).scrollIntoView({block:'nearest',inline:'nearest'})}
   else if(e.ctrlKey&&e.code==='KeyA'){sel={r0:0,c0:0,r1:V.R-1,c1:V.C-1};paintSel()}
   else if(e.ctrlKey||e.altKey||e.metaKey)return
@@ -244,16 +266,18 @@ addEventListener('keydown',e=>{if(e.ctrlKey&&!e.altKey&&e.target!==$('setValue')
 
 // ---- live point: interpolate each axis variable read from the running firmware
 let trail=[]
-// Everything below comes from the tracker blocks: over the K-line with Zero Cal, straight from the emulator with stock code.
+// Everything below comes from the tracker blocks: over the K-line with Full Online, straight from the emulator with stock code.
 let ram=()=>null,live=null
 /** Where on the air meter curve the ECU is, by the air flow it got out of it. */
 const onCurve=(m,v)=>{let i=0;while(i<255&&rd(cal,m,i)<v)i++;const b=rd(cal,m,i),a=i?rd(cal,m,i-1):b;return i&&v<b?i-1+(v-a)/(b-a):i}
 const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
-  // The ECU takes the cell "sensor code / 4", nothing in between. The bench and the workshop protocol give the code itself; Zero Cal does not:
+  // The ECU takes the cell "sensor code / 4", nothing in between. The bench and the workshop protocol give the code itself; Full Online does not:
   // the ECU does not keep it, only the air flow it got, and the cell is found by that. In the fast mode the code comes and goes with the turns, the air is always there.
   if(/^MAF5?$/.test(n)&&state.frame?.adc?.[0]>=0)return Math.min(255,state.frame.adc[0]>>2)
   if(block.proto.kind==='frame'){
     const w=i=>ram(i)===null?null:ram(i)|ram(i+1)<<8
+    if(ms41()){ // the cell each axis is read from was taken from the code
+      const i={ECT:0xF0F0,IAT:0xF0EC}[n]??a.cell,k=a.enc==='word'?16:8,v=i?k===16?w(i):ram(i):null;return v===null?null:a.sgn&&v>>k-1?v-2**k:v}
     if(siemens()){
       const F={M32:()=>w(0x10000)/32,M8:()=>Math.min(255,w(0x10000)/8),L54:()=>w(0x10002)/256,L27:()=>w(0x10002)/256,AIR:()=>w(0x10004),TI:()=>w(0x10006),IAT:()=>ram(0x1000B),ECT:()=>ram(0x1000C),VB:()=>ram(0x1000D),TP:()=>ram(0x1000E)}[n]
       return F&&w(0x10000)!==null?F():null}
@@ -263,21 +287,23 @@ const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
   if(n==='MAF'){const lo=ram(0x8C),hi=ram(0x8D),m=maps.find(x=>x.id===100);if(lo===null||hi===null||!m)return null;return onCurve(m,lo|hi<<8)}
   return/^[0-9A-F]{2}$/.test(n)?ram(parseInt(n,16)):null}
 /** The camshaft is early when bits 2 and 3 of E2 agree; on MS40.1 the program itself says so in C9.2, from the camshaft sensor. */
-const vanos=()=>siemens()?(ram(0xC9)>>2&1)===1:(ram(0xE2)>>2&1)===(ram(0xE2)>>3&1)
+const vanos=()=>ms41()?state.frame?.vanos===1:siemens()?(ram(0xC9)>>2&1)===1:(ram(0xE2)>>2&1)===(ram(0xE2)>>3&1)
 const using=m=>!!live&&live.has(m.id)
 // Tables that replace each other: exactly one of a row works at a time.
-let rules=null // tables of a frame program that can be judged at all
+let trackOwn=null,rules=null // trackOwn: MS41, its cells stand in the catalogue. rules: tables of a frame program that can be judged at all
 const TURNS7=[[28,31,25,27,26],[47,55,58,57],[90,91,88,89],[63,64,65],[81,79,80],[60,61],[10,11,12],[50,52],[77,78],[15,16,19],[17,18,20,21]]
 let TURNS=TURNS7,MAINS=[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]
 const instead=m=>{const t=TURNS.find(r=>r.includes(m.id));return t?maps.find(x=>x.id!==m.id&&t.includes(x.id)&&using(x)):null}
 let liveKey='',barKey=''
+/** MS41: the bench itself says which tables the program has read in the last second, one bit each in the order of the list. */
+const usesOf=h=>{const on=new Set;for(let i=0;i<maps.length;i++)if(parseInt(h?.[i>>2]||'0',16)>>3-(i&3)&1)on.add(maps[i].id);return on}
 function track(s){
-  const t=s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:block.proto.tele==='ms40'?trackMs40:trackFrame).reader(t):()=>null;live=!(t&&s.frame.rpm>0)?null:!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):siemens()?s.source==='replay'?replay.modes(rules,block.id==='ms40_1'):activeSiemens(ram,rules,block.id==='ms40_1'):activeFrame(ram,rules)
+  const t=s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(t):()=>null;live=!(t&&s.frame.rpm>0)?null:ms41()?s.source==='replay'?replay.main41():usesOf(s.frame.uses):!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):siemens()?s.source==='replay'?replay.modes(rules,block.id==='ms40_1'):activeSiemens(ram,rules,block.id==='ms40_1'):activeFrame(ram,rules)
   const key=live?[...live].sort((a,b)=>a-b).join():'';if(key!==liveKey){liveKey=key;list()}
   const map=mainMap();if(!map)return
   if(live&&($('follow').checked||replay.playing())&&!pane&&!using(map)&&seen('editor')){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
   const bar=[key,!!live,map.id,s.source].join('|');if(bar===barKey)return;barKey=bar
-  if(s.source==='none'){$('liveNow').className='muted';$('liveNow').textContent='Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
+  if(s.source==='none'){$('liveNow').className='muted';$('liveNow').textContent=fileOnly()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
   n.replaceChildren(...(!live?[s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
@@ -289,7 +315,7 @@ const atPoint=p=>{let v=0;const r0=Math.floor(p.r),c0=Math.floor(p.c);for(const 
 let whyAt=0
 /** What the ECU does against knock at this moment. Only blocks with sensors have it; over the fast mode the numbers of the cylinders are not known. */
 const KNOCK6=['5','3','6','2','4','1'],KNOCK8=['5','4','8','6','3','7','2','1'],KNOCK40=['1','5','3','6','2','4']
-const cylinderName=i=>state.link?.baud===187500?null:(siemens()?KNOCK40:block.proto.knock[2]===8?KNOCK8:KNOCK6)[i]
+const cylinderName=i=>state.link?.baud===187500?null:(siemens()||ms41()?KNOCK40:block.proto.knock[2]===8?KNOCK8:KNOCK6)[i]
 function knockView(f){
   const k=f?.knock;if(!block.proto.knock||!Array.isArray(k)||!(f.rpm>0))return null
   const top=Math.max(...k),deg=x=>x.toFixed(1).replace('.',',')+'°'
@@ -297,11 +323,11 @@ function knockView(f){
     ...top>0?[el('div',{className:'cyls',ariaLabel:'Откат угла по цилиндрам'},...k.map((v,i)=>el('span',{className:v>0?'late':'',title:cylinderName(i)?`Цилиндр ${cylinderName(i)}`:'Номер цилиндра в быстром режиме неизвестен'},el('small',{textContent:cylinderName(i)?'цил. '+cylinderName(i):'·'}),el('b',{textContent:v>0?'−'+deg(v):'0'}))))]:[])}
 function why(s){
   if(Date.now()-whyAt<350)return;whyAt=Date.now();const f=s.frame,box=$('liveWhy'),out=[],p=live&&map&&/^Угол зажигания: (обычная|полный|холостой)/.test(map.title)&&!pane?livePoint():null
-  if(p&&typeof f?.ign==='number'&&!f.cut){const want=atPoint(p),d=f.ign-want,lo=ram(0x4498),hi=ram(0x4499),left=block.size===32768&&lo!==null&&hi!==null?(lo|hi<<8)/100:0,deg=x=>x.toFixed(1).replace('.',',')+'°'
+  if(p&&typeof f?.ign==='number'&&!f.cut){const want=atPoint(p),d=f.ign-want,lo=ram(0x4498),hi=ram(0x4499),left=m31()&&lo!==null&&hi!==null?(lo|hi<<8)/100:0,deg=x=>x.toFixed(1).replace('.',',')+'°'
     out.push(el('div',{},`По карте ${deg(want)}, искра ${deg(f.ign)}.`))
     if(left>0&&d<-1.5)out.push(el('div',{className:'muted'},`Прогрев катализатора: ЭБУ нарочно держит искру позже, ещё ${Math.ceil(left)} с. `,el('button',{className:'link',textContent:'Таблица времени',onclick:()=>pick(maps.find(m=>m.id===5))})))
     else if(Math.abs(d)>1.5)out.push(el('div',{className:'muted',textContent:/холостой/.test(map.title)?'Разницу делает сам ЭБУ: углом он держит обороты холостого хода.':'Разницу делают поправки ЭБУ: температура, обороты, переходы между режимами.'+(block.proto.kind==='frame'?' После пуска он держит искру позже, чтобы прогреть катализатор.':'')}))}
-  if(block.size===32768&&live&&ram(0x4006)&1)out.push(el('div',{className:'no',textContent:'ЭБУ считает датчик дросселя неисправным и работает по запасным таблицам. Так бывает и с исправным датчиком: ЭБУ сверяет его с ДМРВ и бракует, если воздуха минуту вдвое больше или вдвое меньше, чем ждёт. Проверьте кривую ДМРВ и подсос воздуха.'}))
+  if(m31()&&live&&ram(0x4006)&1)out.push(el('div',{className:'no',textContent:'ЭБУ считает датчик дросселя неисправным и работает по запасным таблицам. Так бывает и с исправным датчиком: ЭБУ сверяет его с ДМРВ и бракует, если воздуха минуту вдвое больше или вдвое меньше, чем ждёт. Проверьте кривую ДМРВ и подсос воздуха.'}))
   const kn=knockView(f);if(kn)out.push(kn)
   const k=out.map(x=>x.textContent).join('|');if(k!==box.dataset.k){box.dataset.k=k;box.replaceChildren(...out)}box.hidden=!out.length}
 $('follow').onchange=()=>{store.set('follow',$('follow').checked?'1':'');barKey=''}
@@ -348,7 +374,7 @@ $('surface').onpointermove=e=>{if(e.buttons&1){yaw+=e.movementX*.01;tilt=Math.ma
 // ---- live state, gauges, engine
 // name, unit, value, decimals, scale of the dial, start of the red zone
 const G=[['Обороты','об/мин',f=>f.rpm,0,[0,7000],6400],['Нагрузка','мс',f=>f.loadMs,2,[0,10]],['Смесь','AFR',f=>f.rpm>300&&f.wide<25?f.wide:null,1,[10,20]],['Угол зажигания','°',f=>f.rpm>0?f.ign:null,1,[-10,50]],['Дроссель','%',f=>f.tps,0,[0,100]],['Двигатель','°C',f=>f.ect,0,[-20,130],105],['Момент','Н·м',f=>f.net,0,[-50,260]],['Напряжение','В',f=>f.vbat,1,[8,16]],
-  ['Воздух на впуске','°C',f=>f.iat,0,[-20,80]],['Расход воздуха','кг/ч',f=>f.airGs*3.6,0,[0,700]],['Лямбда-зонд','В',f=>f.lambdaVolt,2,[0,1]],['Клапан ХХ','%',f=>f.idleValve,0,[0,100]]]
+  ['Воздух на впуске','°C',f=>f.iat,0,[-20,80]],['Расход воздуха','кг/ч',f=>f.airGs*3.6,0,[0,700]],['Лямбда-зонд','В',f=>f.lambdaVolt,2,[0,1]],['Клапан ХХ','%',f=>f.idleValve,0,[0,100]],['Скорость','км/ч',f=>f.speed,0,[0,240]],['Передача','',f=>f.gear||null,0,[0,5]]]
 let gaugeOn=new Set([0,1,2,3,4,5,6,7]);try{const l=JSON.parse(store.get('gauges','null'));if(Array.isArray(l)&&l.length)gaugeOn=new Set(l.filter(i=>G[i]))}catch{}
 const BENCH_ONLY=[2,6] // mixture and torque: the ECU does not know them, only the bench does
 $('gauges').replaceChildren(...G.map(([n,u])=>el('div',{className:'g'},el('span',{textContent:n}),el('b',{textContent:'—'}),el('small',{textContent:u}))));document.querySelectorAll('.g').forEach((g,i)=>{const[n,,,,[lo,hi],red]=G[i];g.style.setProperty('--hue',`var(${hueName(n)},var(--ink))`);g.style.setProperty('--r',red?(red-lo)/(hi-lo):1)}) // --v: where the reading stands on its scale, --r: where the red begins
@@ -356,6 +382,7 @@ function gaugeShow(){document.querySelectorAll('.g').forEach((g,i)=>g.hidden=!ga
 const roll=[]
 let lastSeq=-1,prevSource='none'
 function apply(s){
+  if(!s?.file)return // an answer without the file: the program was restarting (seen once on Windows 7)
   if(s.source&&replay.on())s=replay.over(s)
   if(s.seq<lastSeq)return // an answer that was overtaken by a newer one
   const fresh=s.seq!==lastSeq;lastSeq=s.seq;state=s;track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
@@ -363,14 +390,15 @@ function apply(s){
   $('gauges').hidden=!on||page==='road'||seen('dials');gaugeShow()
   const files=!s.file.block.bench,ran=prevSource!=='none',mode=s.source==='virtual'?'bench':car?'car':''
   if(mode&&!ran&&mode!==source&&Date.now()-switched>600)setSource(mode);if(files&&source==='bench')setSource('file')
-  $('coolant').disabled=$('fwMode').disabled=on;$('fwMode').parentElement.hidden=!s.file.block.full;$('engineOn').hidden=source!=='bench'||!on||s.source==='replay';$('benchMore').hidden=source!=='bench';$('carOff').hidden=car
+  $('coolant').disabled=$('fwMode').disabled=on;fwModes(s.file.block.benchBauds||[]);$('fwMode').parentElement.hidden=!s.file.block.benchBauds?.length;$('engineOn').hidden=source!=='bench'||!on||s.source==='replay';$('benchMore').hidden=source!=='bench';$('carOff').hidden=car
   const q=$('quick');q.hidden=seen('home')&&page!=='road'||on||source==='file';q.textContent=source==='bench'?'Запустить двигатель':'Подключиться';$('carStop').hidden=!car;$('carRoad').hidden=!car||page==='road'
   for(const b of document.querySelectorAll('[data-src=bench]')){b.disabled=files;b.title=files?'Для этого блока стенда ещё нет':'Ваша прошивка на виртуальном процессоре и модель мотора'}
-  $('blockTag').textContent=blockShort(s.file.block)+(car?', машина':s.source==='replay'?', запись':on?', стенд':'');$('fileOn').textContent=`Сейчас открыт «${s.file.name}», ${s.file.block.family==="ms40"?"":"Motronic "}${s.file.block.title}, ${s.file.block.engine}.`+(files?' Стенда для этого блока ещё нет.':'')
+  $('srcSwitch').hidden=seen('home');$('follow').parentElement.hidden=!on
+  $('blockTag').textContent=blockShort(s.file.block)+(car?', машина':s.source==='replay'?', запись':on?', стенд':'');$('fileOn').textContent=`Сейчас открыт «${s.file.name}», ${/^(ms4|file)/.test(s.file.block.family)?"":"Motronic "}${s.file.block.title}, ${s.file.block.engine}.`+(files?' Стенда для этого блока ещё нет.':'')
   carTick(s)
   const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.source==='replay'?'Повтор записи':s.error?'Остановился':!on?({file:'Правим файл',bench:'Стенд, мотор выключен',car:'Машина не подключена'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut||performance.now()-cutAt<400&&f.tps>4?(f.cut&&(cutAt=performance.now()),f.tps>4?'Отсечка':'Сброс газа'):'Работает'
-  $('linkInfo').textContent=s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
-  $('ecuNote').textContent=!on||!f||car?'':[(s.file.block.family==='413'||s.file.block.id==='ms40_1')&&f.rpm>300?`VANOS ${vanos()?'включён':'выключен'}.`:'',f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
+  $('linkInfo').textContent=s.link?.live?`${s.link.baud} бод, ${s.link.rate.toFixed(0)} раз/с, правок ${s.link.writes}`:s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms41:'M52 с VANOS',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
+  $('ecuNote').textContent=!on||!f||car?'':[(/^(413|ms41)$/.test(s.file.block.family)||s.file.block.id==='ms40_1')&&f.rpm>300?`VANOS ${vanos()?'включён':'выключен'}.`:'',f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
   $('crank').hidden=!on||!f||f.rpm>400||f.cranking||s.source==='replay'
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car&&s.source!=='replay';saveTick(s.file)
   $('open').title=on&&!car?'Сначала выключите двигатель':'Ctrl+O'
@@ -394,6 +422,12 @@ function homeTick(s){
   mark('stFile',own,true);mark('stEdit',n,own);mark('stSave',false,n);$('editSay').textContent=n?`Сейчас: ${n}.`:'Правки сохраняются в проекте сами, любую можно вернуть.';
   mark('stMotor',on,false);mark('stStart',on,true);mark('stBenchGo',false,on);$('start').hidden=on;$('benchSay').textContent=on?$('ecuState').textContent+'. Газ и нагрузка в строке сверху.':'Программа ЭБУ настоящая, мотор считает модель. В машину ничего не идёт.'
 }
+/** An empty journal and an empty analysis show how to get a recording and nothing else. */
+function noRec(box,on,quiet){box.hidden=!on;box.parentElement.classList.toggle('empty',on);const k=[quiet,state.file.block.bench].join();if(!on||box.dataset.k===k)return;box.dataset.k=k
+  if(quiet)return box.replaceChildren(el('p',{className:'muted',textContent:'Разбор появится здесь, как только будет запись.'}))
+  const b=(t,f,c='')=>el('button',{textContent:t,className:c,onclick:f})
+  box.replaceChildren(el('h1',{textContent:'Записи пока нет'}),el('p',{className:'muted',textContent:'Откройте журнал из файла или запустите мотор на стенде. С машины запись идёт после подключения.'}),
+    el('div',{className:'srcRow'},b('Открыть запись…',()=>$('logFile').click(),'primary'),...state.file.block.bench?[b('Запустить стенд',()=>{setSource('bench');$('start').click()})]:[],b('Подключить машину',()=>{setSource('car');go('home')})))}
 function hint(){$('hint').textContent=state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
 let frames=0,sound=null,wasDrive=false,source=store.get('src','file'),switched=0
 function knobs(p,l){$('pedal').value=p;$('load').value=l;$('pedalOut').textContent=Math.round(p)+'%';$('loadOut').textContent=Math.round(l)+' Н·м'}
@@ -403,8 +437,11 @@ $('vol').value=store.get('volume','35');$('vol').oninput=()=>{volLabel();hear()}
 // Browsers allow audio only after a click, so the engine is built on the first "start" or volume change.
 function hear(){if(!volume())return;try{sound??=new EngineSound(new AudioContext());sound.ctx.resume()}catch{sound=null}}
 let cutAt=-1e9 // on the limiter the fuel goes on and off many times a second: the word stays
-async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'||state.source==='replay'?null:state.frame,volume());if(map&&seen('editor'))inPane(0,trace);if(map&&seen('surface')&&state.frame&&frames++%2===0)surface();deskTick();if(seen('log'))await logTick();replay.tick();if(seen('auto')&&!gateOf('auto'))await auto();if(seen('engine')&&!gateOf('engine'))engineView.update();studyTick();trimTick();analyzeTick();await whyTick()}catch(e){if(!(e instanceof TypeError&&/fetch/i.test(e.message)))console.error(e);sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
-$('fwMode').value=store.get('fwMode','31250');$('fwMode').onchange=()=>store.set('fwMode',$('fwMode').value)
+async function loop(){try{apply(await api('state'));sound?.update(state.paused||state.source==='car'||state.source==='replay'?null:state.frame,volume());if(map&&seen('editor'))inPane(0,trace);if(map&&seen('surface')&&state.frame&&frames++%2===0)surface();deskTick();if(seen('log'))await logTick();replay.tick();if(seen('auto')&&!gateOf('auto'))await auto();if(seen('engine')&&!gateOf('engine'))engineView.update();studyTick();await pullTick();trimTick();analyzeTick();await whyTick()}catch(e){if(!(e instanceof TypeError&&/fetch/i.test(e.message)))console.error(e);sound?.update(null,0);$('ecuState').textContent='нет связи с программой'}setTimeout(loop,80)}
+$('fwMode').value=store.get('fwMode','31250');$('fwMode').onchange=()=>store.set('fwMode-'+(state.file?.block.id||''),$('fwMode').value)
+/** The speeds of the Full Online this block has on the bench, and the factory program. Each block keeps its own choice; Bosch starts on Full Online 31250, MS40 on the factory program, which also has the hidden mode. */
+const mapsInRam=()=>state.file?.block.family==='ms41'
+let fwFor='';function fwModes(l){const k=l.join()+state.file?.block.family;if(k===fwFor)return;fwFor=k;$('fwMode').replaceChildren(...l.map(b=>el('option',{value:b,textContent:mapsInRam()?'Full Online, карты в памяти':`Full Online, ${b} бод`})),el('option',{value:'0',textContent:'заводская'}));const id=state.file?.block.id||'',w=store.get('fwMode-'+id,state.file?.block.family!=='m31'?'0':store.get('fwMode','31250'));$('fwMode').value=[...l.map(String),'0'].includes(w)?w:'0'}
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value+'&baud='+$('fwMode').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
 $('crank').onclick=act(()=>{hear();return api('control',{what:'start',value:1})})
@@ -415,24 +452,25 @@ $('speed').onchange=act(async()=>{await api('control',{what:'speed',value:+$('sp
 $('drive').onclick=act(async()=>apply(await api('control',{what:'drive',value:state.bench?.drive?0:1})))
 
 // ---- parts on the bench engine: injectors, MAF, unplugged sensors
-const BREAK={maf:'ДМРВ',tps:'Датчик дросселя',ect:'Датчик температуры двигателя',iat:'Датчик температуры воздуха',lambda:'Лямбда-зонд',cam:'Датчик распредвала',injector:'Форсунка одного цилиндра',crank:'Датчик коленвала (двигатель заглохнет)'}
+const BREAK={maf:'ДМРВ',tps:'Датчик дросселя',ect:'Датчик температуры двигателя',iat:'Датчик температуры воздуха',lambda:'Лямбда-зонд',cam:'Датчик распредвала',injector:'Форсунка одного цилиндра',crank:'Датчик коленвала (двигатель заглохнет)',ews:'Блок EWS молчит (ключ не узнан)'}
 const bench=(what,value)=>api('bench',{what,value}).then(apply)
 let breaking=0 // a frame on its way must not turn a fresh click back
 $('breaks').replaceChildren(...Object.entries(BREAK).map(([k,t])=>{const i=el('input',{type:'checkbox',id:'brk-'+k});i.onchange=act(()=>{breaking=Date.now();return bench(k,i.checked?1:0)});return el('label',{},i,t)}))
-$('litres').onchange=act(()=>bench('litres',+$('litres').value))
+$('litres').onchange=act(async()=>{if($('litres').value==='own')return;if(state.bench.own)apply(await api('bench/engine',{csv:'',name:''}));await bench('litres',+$('litres').value)})
 $('volt').onchange=act(()=>bench('volt',+$('volt').value))
 $('fuel').onchange=act(()=>bench('fuel',+$('fuel').value))
 $('lambda').onchange=act(()=>bench('lambda',$('lambda').checked?0:1))
 let sliding=0
 for(const[id,what]of[['injectors','injectors'],['opening','opening'],['maf','maf-scale'],['shape','maf-shape']]){$(id).oninput=()=>{sliding=Date.now();$(id+'Out').textContent=$(id).value+'%'};$(id).onchange=act(async()=>{await bench(what,+$(id).value/100);sliding=0})}
-$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);if(state.file.block.full)await bench('opening',1);await bench('volt',0);await bench('lambda',0);await bench('litres',0);if(block.proto.knock)await bench('fuel',0);apply(await api('bench/sensor',{name:'',curve:null}))})
+$('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);if(state.file.block.family!=='ms40')await bench('opening',1);await bench('volt',0);await bench('lambda',0);if(state.bench.own)apply(await api('bench/engine',{csv:'',name:''}));await bench('litres',0);if(block.proto.knock)await bench('fuel',0);apply(await api('bench/sensor',{name:'',curve:null}))})
 function hardware(b){
   if(Date.now()-breaking>1000)for(const k in BREAK)$('brk-'+k).checked=b.broken.includes(k)
+  $('brk-ews').parentElement.hidden=!ms41() // only the bench of MS41 asks the immobiliser
   const off=b.broken.includes('lambda');$('lambda').checked=!off
   if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['opening',b.opening],['maf',b.maf],['shape',b.shape]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
-  $('openBox').hidden=!state.file?.block.full;if(document.activeElement!==$('volt'))$('volt').value=String(b.volt)
+  $('openBox').hidden=state.file?.block.family==='ms40';if(document.activeElement!==$('volt'))$('volt').value=String(b.volt)
   $('fuelBox').hidden=!block.proto.knock;if(document.activeElement!==$('fuel'))$('fuel').value=String(b.fuel)
-  if(document.activeElement!==$('litres'))$('litres').value=String(b.litres);const n=[block.proto.knock&&b.fuel>0&&(b.fuel>3?'плохой бензин':'бензин похуже'),b.litres&&`мотор ${String(b.litres).replace('.',',')} л`,b.sensor&&'ДМРВ: '+b.sensor.replace(/,.*/,''),b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.opening!==1&&`открытие ${Math.round(b.opening*100)}%`,b.volt>0&&`${String(b.volt).replace('.',',')} В`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
+  $('litres').lastElementChild.hidden=!b.own;for(const o of $('litres').options)if(+o.value>2.6)o.hidden=!ms41();if(document.activeElement!==$('litres'))$('litres').value=b.own?'own':String(b.litres);const n=[b.own&&'мотор по записи',block.proto.knock&&b.fuel>0&&(b.fuel>3?'плохой бензин':'бензин похуже'),!b.own&&b.litres&&`мотор ${String(b.litres).replace('.',',')} л`,b.sensor&&'ДМРВ: '+b.sensor.replace(/,.*/,''),b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.opening!==1&&`открытие ${Math.round(b.opening*100)}%`,b.volt>0&&`${String(b.volt).replace('.',',')} В`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
 }
 
 // ---- AutoTune
@@ -484,7 +522,7 @@ function logSummary(t){const l=t.log,k=t.accepted+'|'+l.name+l.note+t.ready;if($
   $('aLogInfo').replaceChildren(el('p',{},el('b',{textContent:`${l.name}: из ${mm(l.seconds)} для настройки подошло ${mm(l.used)}.`}),' ',l.why.length?'Остальное: '+l.why.map(x=>`${x.text} ${mm(x.seconds)}`).join(', ')+'.':''),
     ...l.note?[el('p',{className:'warnText',textContent:l.note})]:[],...l.used<20?[el('p',{className:'warnText',textContent:'Этого мало. Для записи держите ровно газ и обороты по 5–10 секунд на разных нагрузках, мотор прогрет.'})]:big<.1&&l.rate<3?[el('p',{className:'muted',textContent:`В записи ${String(l.rate).replace('.',',')} точки в секунду, поэтому в счёт идут только ровные участки.`})]:[])}
 async function auto(){
-  if(!tuneSet().length)return;tuneTabs();$('partsGo2').hidden=block.size!==32768
+  if(!tuneSet().length)return;tuneTabs();$('partsGo2').hidden=!m31()&&!maps.some(m=>m.id===1102)
   const t=tuneState=await api('tune'),lock=!!t.on,done=!t.on&&t.log&&tuneFrom,m=maps.find(x=>x.id===tab),v=view(m),T=t.tables?.find(x=>x.id===tab),sg=x=>Math.round(x)?(x>0?'+':'−')+Math.abs(x).toFixed(0):'0'
   const goal=t.on||done?t.options.goal:radio('goal'),narrow=(t.on||done?t.options.sensor:radio('sensor'))==='narrow'
   if(t.changed!==undefined&&t.options.auto&&t.on&&frames++%6===0)takeCal(await api('cal'))
@@ -493,7 +531,7 @@ async function auto(){
   $('aGo').classList.toggle('primary',!lock);$('auto').classList.toggle('run',lock)
   for(const i of document.querySelectorAll('#auto fieldset'))i.disabled=lock&&i.id!=='autoGoal'
   $('autoTarget').hidden=narrow||goal!=='tables';$('autoLimits').hidden=goal==='injectors'
-  const n0=x=>String(x).replace('.',',');$('aHelp').textContent=lock?[narrow?'Штатная лямбда':'Широкополосный зонд',t.options.auto?'программа правит сама':'применяете вы',...narrow||goal!=='tables'?[]:[`нужная смесь: холостой ход ${n0(t.options.idle)}, езда ${n0(t.options.part)}, полный газ ${n0(t.options.wot)}`],`достоверность от ${n0(t.options.sure)} %`].join(', ')+'.':HELP[goal]+(narrow?' Штатная лямбда видит только 14,7, поэтому полный газ и холодный мотор так не настроить. На машине на это время заглушите шланг вентиляции бака: пары бензина исказят результат.':'')
+  const n0=x=>String(x).replace('.',',');$('aHelp').textContent=lock?[narrow?'Штатная лямбда':'Широкополосный зонд',t.options.auto?'программа правит сама':'применяете вы',...narrow||goal!=='tables'?[]:[`нужная смесь: холостой ход ${n0(t.options.idle)}, езда ${n0(t.options.part)}, полный газ ${n0(t.options.wot)}`],`достоверность от ${n0(t.options.sure)} %`].join(', ')+'.':(goal==='injectors'&&ms41()?'Удлиняет или укорачивает весь впрыск одним числом: у MS41 нет общего множителя, поэтому число вписывается сразу во все ячейки «Топливо: время впрыска» и добавки при VANOS. Время открытия форсунок и пуск правятся отдельно.':HELP[goal])+(narrow?' Штатная лямбда видит только 14,7, поэтому полный газ и холодный мотор так не настроить. На машине на это время заглушите шланг вентиляции бака: пары бензина исказят результат.':'')
   $('aApply').hidden=lock?t.options.auto:tuneFrom?!done:autoOn();$('aApply').disabled=!t.ready;$('aApply').textContent=goal==='tables'&&t.ready?`Применить (ячеек: ${t.ready})`:'Применить'
   $('aRevert').disabled=!t.changed;$('aHalf').hidden=$('aApply').hidden;$('aHalf').disabled=!t.ready;$('aPulls').hidden=state.source!=='virtual'||narrow||!lock;$('aPulls').textContent=state.bench?.drive?'Остановить':'Сделать разгоны';$('aMore').hidden=lock
   $('aStatus').textContent=tuneFrom?done?'':tuneFrom==='?'?'Выберите запись в списке слева.':'':t.status??(state.source==='none'?'Запустите двигатель на стенде, кнопка вверху.':'Нажмите «Начать» и поездите на разных оборотах и нагрузке.');$('aStatus').style.color=t.collecting&&t.on?'var(--ok)':''
@@ -522,8 +560,8 @@ async function auto(){
 /** MAF curve: start, now, proposed, and above it the measured error at every visited air flow. */
 function curve(d,need=0){
   const cv=$('aCurve'),box=cv.parentElement,w=box.clientWidth,h=Math.max(260,box.clientHeight),g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n)
-  g.font='13px '+face();const m=maps.find(x=>x.id===100&&cells(x)===256||x.id===1000),D=d||{was:[...Array(256).keys()].map(i=>rd(cal,m,i)),now:[],next:null,error:[],data:[]},L=54,B=26,T=74,X=i=>L+i/255*(w-L-10),kg=x=>x/4,top=Math.max(...D.was,...D.next||[])*1.02,Y=v=>h-B-v/top*(h-B-T)
-  g.strokeStyle=C('--line');g.fillStyle=C('--soft');g.lineWidth=1;g.textAlign='right';for(let k=0;k<=kg(top);k+=200){g.beginPath();g.moveTo(L,Y(k*4));g.lineTo(w-10,Y(k*4));g.stroke();g.fillText(k,L-6,Y(k*4)+4)}
+  g.font='13px '+face();const m=maps.find(x=>x.id===100&&cells(x)===256||x.id===1000||ms41()&&x.id===20000+0x2B4A),per=ms41()?Math.round(1/m.scale.k):4,D=d||{was:[...Array(256).keys()].map(i=>rd(cal,m,i)),now:[],next:null,error:[],data:[]},L=54,B=26,T=74,X=i=>L+i/255*(w-L-10),kg=x=>x/per,top=Math.max(...D.was,...D.next||[])*1.02,Y=v=>h-B-v/top*(h-B-T)
+  g.strokeStyle=C('--line');g.fillStyle=C('--soft');g.lineWidth=1;g.textAlign='right';for(let k=0;k<=kg(top);k+=200){g.beginPath();g.moveTo(L,Y(k*per));g.lineTo(w-10,Y(k*per));g.stroke();g.fillText(k,L-6,Y(k*per)+4)}
   g.textAlign='center';const straight=mafDirect()||block.proto.kind==='frame';for(let v=straight?.5:2;v<=5;v+=.5){const i=straight?v*1023/20:(v-1.899)/.003175/4;if(i>=0&&i<256)g.fillText(v.toFixed(1).replace('.',',')+' В',X(i),h-8)}
   g.textAlign='left';g.fillText('Воздух, кг/ч',L,T-6);g.fillText('Ошибка топлива по расходу',L,14)
   const line=(a,c,wd,dash=[])=>{if(!a?.length)return;g.strokeStyle=c;g.lineWidth=wd;g.setLineDash(dash);g.beginPath();a.forEach((v,i)=>g[i?'lineTo':'moveTo'](X(i),Y(v)));g.stroke();g.setLineDash([])}
@@ -559,7 +597,7 @@ function reference(){
   const span=a=>{const x=ax(a);return x.t?`${x.t}: ${x.f(a.raw[0])} … ${x.f(a.raw[a.raw.length-1])}`:''}
   for(const kind of[false,true])for(const group of[...new Set(maps.map(m=>m.group))])for(const m of maps){
     if(!!m.const!==kind||m.group!==group||only&&m.proof!==only)continue
-    if(q&&!(m.title+' '+m.note+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()).toLowerCase().includes(q))continue
+    if(q&&!(m.title+' '+m.note+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()+' '+(m.std||'')).toLowerCase().includes(q))continue
     const head=(kind?'Константы: ':'')+group;if(head!==g)rows.push(el('tr',{className:'group'},el('th',{colSpan:4,textContent:g=head})))
     const V=[...Array(cells(m)).keys()].map(i=>+show(m,rd(cal,m,i),i)),lo=Math.min(...V),hi=Math.max(...V),s=scaleOf(m),b=el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}})
     rows.push(el('tr',{},el('td',{},b,el('div',{className:'muted',textContent:m.note})),el('td',{},...m.axes.map(span).filter(Boolean).flatMap(t=>[t,el('br')])),el('td',{textContent:`${lo===hi?lo.toFixed(s.dec):lo.toFixed(s.dec)+' … '+hi.toFixed(s.dec)} ${s.unit}`}),el('td',{},el('span',{className:'proof '+m.proof,textContent:PROOF[m.proof][0],title:PROOF[m.proof][1]}),el('div',{className:'muted',textContent:`${m.const||!noOf(m)?'':'№'+noOf(m)+', '}${addrOf(m)}`}))))
@@ -579,7 +617,7 @@ function gateOf(page){
   if(b.family==='404'&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор V8. Работают карты, стенд, журнал, приборы и чтение из машины.`]
   if(b.bench&&page!=='engine'&&!(page==='auto'?b.tune:b.diag))return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, ${b.family==='404'?'':'рисунок двигателя, '}журнал и чтение из машины.`]
   if(!b.bench)return['Для этого блока пока нет стенда',what+` Для ${b.title} этот раздел ещё не сделан. Работают карты, файл, журнал и чтение из машины.`]
-  if(page==='diag'&&source==='car')return state.car?.stock||state.car?.fast?null:state.car?['Подключение идёт через Zero Cal','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Раздел «Подключение» проведёт по шагам. Или переключитесь на стенд.','К подключению',()=>go('home')]
+  if(page==='diag'&&source==='car')return state.car?.stock||state.car?.fast?null:state.car?['Подключение идёт через Full Online','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Раздел «Подключение» проведёт по шагам. Или переключитесь на стенд.','К подключению',()=>go('home')]
   if(page==='auto'&&(tuneFrom||state.source!=='virtual'&&tuneState.log))return null
   if(page==='auto'&&state.source!=='virtual')return['Нужен работающий двигатель или готовая запись',what+' Запустите свою прошивку на стенде: в машину ничего не идёт. Или возьмите запись поездки, сделанную в «Журнале».','Запустить на стенде',async()=>{if(state.source==='car')throw Error('Сначала отключитесь от машины.');await choose('bench');$('start').click()},'Взять запись',()=>{tuneFrom='?';return tuneLists()}]
   if(state.source==='replay'&&page==='engine')return null
@@ -600,8 +638,8 @@ $('search').oninput=list
 $('open').onclick=$('homeOpen').onclick=()=>$('openFile').click();$('homeSave').onclick=()=>$('save').click()
 $('quick').onclick=()=>source==='bench'?$('start').click():go('home')
 $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await load(f)})
-async function load(f){if(f.size>65536)throw Error('Файл больше 64 КБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(seen('ref'))reference();if(seen('file'))fileShown();if(!['editor','ref','file','home'].some(seen))go('tune');toast(`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}
-const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Zero Cal на ${zc} бод`:''} сохранён в «Загрузки».`)}
+async function load(f){if(f.size>1048576)throw Error('Файл больше 1 МБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(seen('ref'))reference();if(seen('file'))fileShown();if(!['editor','ref','file','home'].some(seen))go('tune');{const n=meterFalls(orig);toast(n>2?`Открыто: ${f.name}. Кривая ДМРВ в нём проваливается в ${n} местах. Похоже, файл испорчен: не записывайте его в блок, пока не исправите кривую.`:`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}}
+const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Full Online на ${zc} бод`:''} сохранён в «Загрузки».`)}
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))
 theme(store.get('theme','dark'),store.get('paint','look'),store.get('dense',''))

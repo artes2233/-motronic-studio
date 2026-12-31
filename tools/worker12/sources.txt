@@ -1,0 +1,8 @@
+-std=c++20 -O2 -static -s
+-Itools/worker12/openc166
+tools/worker12/worker_12mhz_coupled_m50.cpp
+tools/worker12/openc166/disasm.cpp
+tools/worker12/openc166/isa/isa.cpp
+tools/worker12/openc166/sim/cpu.cpp
+tools/worker12/openc166/sim/machine.cpp
+tools/worker12/openc166/sim/peripherals.cpp

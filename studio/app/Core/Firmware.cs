@@ -26,11 +26,12 @@ public sealed class Firmware
     public byte[] Cal() => _data[Block.Start..Block.End];
     public byte[] OriginalCal() => _original[Block.Start..Block.End];
     public byte At(int addr) => _data[addr];
-    public byte[] RefCal() => Block.Ref[Block.Start..Block.End];
+    /// <summary>What «compare with the sample» compares with. A block without a sample in the app has only its own file.</summary>
+    public byte[] RefCal() => Block.HasRef ? Block.Ref[Block.Start..Block.End] : OriginalCal();
 
     public void CheckRange(int addr, int length)
     {
-        if (length < 1 || length > 1024 || addr < Block.Start || addr + length > Block.End)
+        if (length < 1 || length > 2048 || addr < Block.Start || addr + length > Block.End)
             throw new InvalidOperationException("Адрес вне области калибровок.");
     }
 
@@ -70,21 +71,33 @@ public sealed class Firmware
         Block = k;
         _data = (byte[])file.Clone(); cal?.CopyTo(_data, k.Start);
         _original = (byte[])file.Clone();
-        CodeIsStock = file.AsSpan(0, Block.Start).SequenceEqual(Block.Ref.AsSpan(0, Block.Start));
+        CodeIsStock = Block.Factory(Block.Ms41 ? ZeroCal.Without(Block, file) : file);
         Name = name;
         _undo.Clear(); _redo.Clear(); _merge = null; Revision++;
     }
 
-    /// <summary>The same project with the owner's Zero Cal inside.</summary>
-    public byte[] ExportZeroCal(int baud) => Block.Fix(ZeroCal.With(Block, _data, baud));
-    /// <summary>The same project without Zero Cal, if it is one the app can take out.</summary>
+    /// <summary>The same project with the owner's Full Online inside.</summary>
+    public byte[] ExportZeroCal(int baud) => Block.Fix(ZeroCal.With(Block, Ms40Air.Moved(Block, _data), baud)); // an MS40 addition for another air meter of the first version moves out of the way
+    /// <summary>The same project without Full Online, if it is one the app can take out.</summary>
     public byte[] ExportFactory() => Block.Fix((byte[])ZeroCal.Without(Block, _data).Clone());
     /// <summary>Displacement by the injector constant of the opened file: the 2.0 programs carry 46176 or 46296, the 2.5 ones 43478.</summary>
     public (double Litres, double Injectors) Engine()
     {
+        if (Block.Ms41) return (Litres41(Block, OriginalCal()), 1);
         if (!Block.Full) return (Block.Id switch { "413m3" or "404ews" or "484" => 3.0, "404" => 4.0, "ms40_0" or "ms40_1" => 2.0, _ => 2.5 }, 1);
         int k = _original[0x6A16] | _original[0x6A17] << 8;
         return k is > 45500 and < 47000 ? (2.0, 43478.0 / k) : (2.5, 1);
+    }
+
+    /// <summary>
+    /// MS41 is one program for the M52 of 2.0, 2.5 and 2.8 litres. The fuel map gives the flow of the injectors, load / 14.7 / time: 131 g/min for the 2.0 and the 2.5, 170 for the 2.8.
+    /// The air meter of the 2.0 ends at 518 kg/h, the other at 725. The bench decides in the same way (tools/worker12/ms41.inc).
+    /// </summary>
+    private static double Litres41(Block b, byte[] c)
+    {
+        double W(int a) => c[a] | c[a + 1] << 8; double sum = 0; int n = 0; var fuel = b.Table(20000 + 0x9F8); var meter = b.Table(20000 + 0x2B4A);
+        for (int y = 6; y < 13; y++) for (int x = 5; x < 11; x++) if (W(fuel.At + 2 * (fuel.Cols * y + x)) * .0053333 is > 1 and var ms) { sum += W(fuel.Axis + 2 * x) * fuel.AxisK / 14.7 / ms * 60; n++; }
+        return n > 0 && sum / n > 150 ? 2.8 : W(meter.At + 510) * meter.K < 620 ? 2.0 : 2.5;
     }
 
     /// <summary>Image for the chip: calibration checksums recalculated.</summary>
@@ -117,10 +130,10 @@ public sealed class Firmware
             string v = string.Concat(Enumerable.Range(0, 17).Select(i => Convert.ToInt32(bits.Substring(i * 6, 6), 2)).Select(x => x < 36 ? "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[x] : '?'));
             return v.Contains('?') || v.Distinct().Count() < 3 ? "" : v;
         }
-        bool m31 = d.Length == 32768;
+        bool m31 = k.Family == "m31";
         string hw = "", sw = "", bmw = "", vin = "";
         if (m31) { hw = Text(0x7DF6, 10); sw = Text(0x7E00, 10); bmw = Text(0x7E0A, 7); vin = Vin(0x7EBA); }
-        else if (!k.Id.StartsWith("ms40", StringComparison.Ordinal))
+        else if (!k.Mass && !k.FileOnly)
         {
             // 0261xxxxxx 1267xxxxxx and the BMW number in a row, written forwards or backwards
             string tail = new(d[0xFD00..].Select(b => b is >= 32 and < 127 ? (char)b : '~').ToArray()), back = new(tail.Reverse().ToArray());
@@ -142,9 +155,9 @@ public sealed class Firmware
             zb = m31 ? Num(0x7ED5) : "", typ = m31 ? Num(0x7ED1) : "", swNr = m31 ? Num(0x7ECB) : "",
             co = !m31 || d[co] == 0xFF ? (int?)null : d[co] - 128, dealer = m31 ? d[0x7DE2] << 8 | d[0x7DE3] : 0,
             am = k.Id != "7951" || d.Skip(0x7996).Take(5).All(x => x == 0xFF) ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
-            update = k.Moved.Length, sums = k.Sums.Length, sumsBad = bad.Length, sumStored = Block.Stored(d, one).ToString("X4"), sumReal = Block.Total(d, one).ToString("X4"),
-            zc = ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
-            code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : (int?)null // Zero Cal itself is named above, not counted as a foreign change
+            update = k.Moved.Length, sums = k.Sums.Length, sumsBad = bad.Length, sumStored = Block.Stored(d, one).ToString("X" + 2 * one.Width), sumReal = Block.Total(d, one).ToString("X" + 2 * one.Width),
+            file = k.FileOnly, part = k.Part.Sum(p => p.Len) / 1024, zc = k.FileOnly ? "" : ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
+            codeKnown = k.KnowsProgram, code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : !k.HasRef && k.KnowsProgram && k.Factory(k.Ms41 ? ZeroCal.Without(k, d) : d) ? 0 : (int?)null // Full Online itself is named above, not counted as a foreign change
         };
     }
     private static string Flip(string s) => new(s.Reverse().ToArray());

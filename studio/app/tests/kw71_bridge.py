@@ -29,7 +29,7 @@ while True:
         if w[0] == 'start': c('START_ENGINE')
         elif w[0] == 'kill': c('STOP_ENGINE')
         elif w[0] in ('pedal', 'load'): c(f'SET_{w[0].upper()} {w[1]}')
-        elif w[0] == 'injectors': c(f'SET_HARDWARE {w[1]} 1 0 2.5') # weaker injectors: the ECU's own lambda control must add fuel
+        elif w[0] == 'injectors': c(f'SET_HARDWARE {w[1]} 1 0 {w[2] if len(w) > 2 else 2.5}') # weaker injectors: the ECU's own lambda control must add fuel; then the litres of the engine
         elif w[0] == 'fault': c(f'SET_FAULT {w[1]} {w[2]}')
         elif w[0] in ('off', 'on'): on = w[0] == 'on'
         elif w[0] == 'echo': echo = w[1] == '1'

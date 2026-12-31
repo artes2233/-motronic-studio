@@ -130,6 +130,16 @@ public sealed class Projects : IDisposable
         _tunes = (Cur.Id, l); return l;
     }
     private string TuneFile => Path.Combine(Dir(Cur!.Id), "tune.json");
+    // ---- the bench engine made out of a recording, see EngineFit
+    private (string Id, EngineFit? Fit) _engine = ("", null);
+    private string EngineFile => Path.Combine(Dir(Cur!.Id), "engine.json");
+    public EngineFit? Engine()
+    {
+        if (Cur == null) return null; if (_engine.Id == Cur.Id) return _engine.Fit;
+        EngineFit? f; try { f = Read(EngineFile) is { Length: > 4 } d ? JsonSerializer.Deserialize<EngineFit>(d, Plain) : null; } catch (JsonException) { f = null; }
+        if (f is not { Set: not null, Say: not null } || f.Set.IndexOfAny(new[] { '\n', '\r' }) >= 0 || !(f.Injectors is > .3 and < 3)) f = null; _engine = (Cur.Id, f); return f;
+    }
+    public void Engine(Firmware fw, EngineFit? f) { if (Cur == null) Create(fw); _engine = (Cur!.Id, f); Later(EngineFile, JsonSerializer.SerializeToUtf8Bytes(f, Plain)); }
     private static List<TuneNotes.Entry> Sane(List<TuneNotes.Entry>? l) => (l ?? new()).Where(e => e is { Items: not null, Goal: "tables" or "maf" or "injectors" } && e.Items.All(x => x != null)).Take(MaxTunes).ToList();
     public void SaveTunes() { var l = Tunes(); if (l.Count > MaxTunes) l.RemoveRange(0, l.Count - MaxTunes); Later(TuneFile, JsonSerializer.SerializeToUtf8Bytes(l, Plain)); }
     private static readonly JsonSerializerOptions Plain = new(JsonSerializerDefaults.Web) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

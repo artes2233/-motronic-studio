@@ -1,7 +1,7 @@
 'use strict';(()=>{
 // The log page: live, saved with the project, or a CSV file; a second log over the first; zoom, a selection with figures, and the log laid out on a map.
 // Rows: time, rpm, load, AFR, spark, throttle, coolant, torque, battery, mark, air kg/h, how far the ECU holds the worst cylinder back because of knock, VANOS on (1), off (0) or unknown, injection ms, code of the air meter, correction by the oxygen sensor %, flags of the ECU, volts of the oxygen sensor.
-const full=f=>[...logRow(f),0,typeof f.airGs==='number'?f.airGs*3.6:null,Array.isArray(f.knock)?Math.max(...f.knock):null,f.vanos??null,f.cut?0:f.fuelWord>0?f.fuelWord/(siemens()?1000:500):null,f.adc?.[0]>=0?f.adc[0]:null,typeof f.trim==='number'?f.trim:null,null,typeof f.lambdaVolt==='number'?f.lambdaVolt:null]
+const full=f=>[...logRow(f),0,typeof f.airGs==='number'?f.airGs*3.6:null,Array.isArray(f.knock)?Math.max(...f.knock):null,f.vanos??null,f.cut?0:f.fuelWord>0?f.fuelWord/(mass()?1000:500):null,f.adc?.[0]>=0?f.adc[0]:null,typeof f.trim==='number'?f.trim:null,null,typeof f.lambdaVolt==='number'?f.lambdaVolt:null,typeof f.corr==='number'&&Number.isFinite(f.corr)?f.corr:null] // 18: the correction of 413, the M3 and the V8 as their output chip gets it
 const LIVE='live',HEAD='Time_s,RPM,Load_m[sg],AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V'
 let A={id:LIVE,name:'Сейчас',d:[]},B=null,shift=0,win=null,sel=null,cur=null,lay='time',on=new Set([0,1,2,3,4,5,8]),files=[],names=[],busy='',drag=null
 try{const l=JSON.parse(store.get('logCh','null'));if(Array.isArray(l)&&l.length)on=new Set(l.filter(i=>CH[i]))}catch{}
@@ -9,8 +9,8 @@ const label=n=>{const m=n.match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/);retur
 /** A log written by this program. Anything else is refused with a reason. */
 function parse(text,name){
   const l=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/),src=l[0]?.match(/^source=(.+)$/)?.[1];if(!src||!RegExp('^'+HEAD).test(l[1]))throw Error('Это не журнал Motronic Studio.')
-  const cols=l[1].split(','),mark=cols.indexOf('Mark'),air=cols.indexOf('Air_kgh'),kn=cols.indexOf('Knock_deg'),va=cols.indexOf('VANOS'),fw=cols.indexOf('FuelWord'),fc=cols.indexOf('FuelCut'),ma=cols.indexOf('MAF_adc'),tr=cols.indexOf('Lambda_trim_pct'),fl=cols.indexOf('ECU_flags'),lv=cols.indexOf('Lambda_V'),us=/_ms40/.test(src)?1000:500,num=(c,i)=>i>0&&c[i]?+c[i]:null,d=l.slice(2).map(r=>{const c=r.split(','),x=c.slice(0,9).map(v=>v===''||!Number.isFinite(+v)?null:+v);if(x[3]!==null&&x[3]>=25)x[3]=null;x.push(mark>0&&c[mark]?+c[mark]:0,num(c,air),num(c,kn),num(c,va),c[fc]==='1'?0:num(c,fw)/us||null,num(c,ma),num(c,tr),num(c,fl),num(c,lv));return x}).filter(r=>r[0]!==null)
-  if(d.length<2)throw Error('В журнале нет записей.');const t0=d[0][0];for(const r of d)r[0]-=t0;return{name,d,text,t0,run:src.match(/ run=([0-9a-f]+)/)?.[1]||'',car:src.startsWith('CAR'),block:src.replace(/^(CAR_ZERO_CAL_KLINE|CAR_FACTORY_KLINE|VIRTUAL_12MHZ)_/,'').replace(/ .*/,'')}}
+  const cols=l[1].split(','),mark=cols.indexOf('Mark'),air=cols.indexOf('Air_kgh'),kn=cols.indexOf('Knock_deg'),va=cols.indexOf('VANOS'),fw=cols.indexOf('FuelWord'),fc=cols.indexOf('FuelCut'),ma=cols.indexOf('MAF_adc'),tr=cols.indexOf('Lambda_trim_pct'),fl=cols.indexOf('ECU_flags'),lv=cols.indexOf('Lambda_V'),co=cols.indexOf('Fuel_corr_pct'),nt=cols.indexOf('Fuel_net_us'),us=/_ms40/.test(src)?1000:500,num=(c,i)=>i>0&&c[i]?+c[i]:null,d=l.slice(2).map(r=>{const c=r.split(','),x=c.slice(0,9).map(v=>v===''||!Number.isFinite(+v)?null:+v);if(x[3]!==null&&x[3]>=25)x[3]=null;x.push(mark>0&&c[mark]?+c[mark]:0,num(c,air),num(c,kn),num(c,va),c[fc]==='1'?0:num(c,fw)/us||null,num(c,ma),num(c,tr),num(c,fl),num(c,lv),num(c,co),nt>0&&c[nt]?+c[nt]/1000:null);return x}).filter(r=>r[0]!==null)
+  if(d.length<2)throw Error('В журнале нет записей.');const t0=d[0][0];for(const r of d)r[0]-=t0;return{name,d,text,t0,ride:/ ride=1/.test(src),run:src.match(/ run=([0-9a-f]+)/)?.[1]||'',car:src.startsWith('CAR'),block:src.replace(/^(CAR_ZERO_CAL_KLINE|CAR_FACTORY_KLINE|VIRTUAL_12MHZ)_/,'').replace(/ .*/,'')}}
 async function load(id){if(!id)return null;if(id===LIVE)return{id,name:'Сейчас',d:[]};const f=files.find(f=>f.id===id);if(f)return f;const r=await fetch('/api/logs/get?name='+encodeURIComponent(id),{headers:{'X-Key':KEY}});if(!r.ok)throw Error('Лог не читается.');return{id,...parse(await r.text(),label(id))}}
 async function lists(){
   names=await api('logs');const opt=(v,t)=>el('option',{value:v,textContent:t}),all=[...files.map(f=>opt(f.id,f.name)),...names.map(n=>opt(n,'запись '+label(n)))]
@@ -18,12 +18,31 @@ async function lists(){
 }
 const reset=()=>{win=null;sel=null;cur=null;busy=''}
 $('logA').onchange=act(async()=>{logNew&&='keep';A=await load($('logA').value);logPick=wasRec&&A.id!==LIVE;reset();if(A.id===LIVE){B=null;$('logB').value=''}});$('logB').onchange=act(async()=>{B=await load($('logB').value);shift=0;if(B)align(true);busy=''})
-$('logOpen').onclick=()=>$('logFile').click()
+$('logOpen').onclick=()=>$('logFile').click();for(const id of['logTune','logEngine','logRide','csv'])$(id).addEventListener('click',()=>setTimeout(()=>$('logDo').open=false))
 $('logTune').onclick=act(async()=>{if(A.id===LIVE)throw Error('Сначала выберите запись в списке «Показать» или откройте файл.');if(A.id.startsWith('file:')){tuneFiles.set(A.name,A.text);tuneFrom='f:'+A.name}else tuneFrom=A.id;tuneRange=sel?[...sel]:[0,1e9];go('auto');await tuneLists();await tuneByLog()})
+// ---- the engine of the car on the bench, and its trip once more
+const past=()=>{if(A.id===LIVE)throw Error('Сначала выберите запись в списке «Показать» или откройте файл.');if(A.block!==block.id)throw Error(`Запись сделана с другим блоком: ${A.block||'неизвестным'}.`);return A}
+const makeEngine=async()=>{const x=past();if(!x.car)throw Error('Мотор снимается только с записи, сделанной на машине.');apply(await api('bench/engine',{csv:x.text,name:x.name}))}
+$('logEngine').onclick=act(async()=>{await makeEngine();toast('Мотор стенда теперь ведёт себя как в этой записи.')})
+let trip=''
+$('logRide').onclick=act(async()=>{const x=past();if(!state.bench.own)await makeEngine();trip=x.id;apply(await api('bench/ride',{csv:x.text,name:x.name,from:sel?sel[0]:0,to:sel?sel[1]:1e9}))})
+let benchKey=''
+async function benchBox(){
+  const b=state.bench,r=b.ride,can=!!state.file?.block.full,box=$('logBench');$('logEngine').hidden=!can||A.id!==LIVE&&!A.car;$('logRide').hidden=!can;$('logRide').disabled=!!r?.running
+  if(r&&!r.running&&r.name&&trip){const id=trip;trip='';await lists();if(A.id===id){B=await load(r.name);shift=B.t0-A.t0;busy='';$('logB').value=r.name}}
+  const key=JSON.stringify([can,b.own,r]);if(key===benchKey)return;benchKey=key;box.hidden=!can||!b.own&&!r;if(box.hidden)return
+  const list=t=>el('ul',{},...t.map(x=>el('li',{textContent:x}))),kids=[]
+  if(r?.running)kids.push(el('div',{className:'tools'},el('progress',{max:1,value:r.done}),el('span',{textContent:`Еду на стенде по записи «${r.from}»: ${Math.round(r.done*100)} %`}),el('button',{textContent:'Остановить',onclick:act(async()=>apply(await api('bench/ride/stop',{})))})))
+  else if(r?.error)kids.push(el('p',{className:'warnText',textContent:'Поездка на стенде прервалась: '+r.error}))
+  else if(r?.say.length)kids.push(el('b',{textContent:'Поездка на стенде с открытой прошивкой'}),list(r.say),el('p',{className:'muted',textContent:'Она сохранена в проекте как запись и показана поверх. Смесь на полном газу это расчёт: штатная лямбда там ничего не говорит.'}))
+  if(b.own)kids.push(el('details',{open:!r},el('summary',{textContent:`Мотор стенда снят с записи «${b.own.from}»`}),list(b.own.say),el('button',{textContent:'Вернуть обычный мотор',onclick:act(async()=>apply(await api('bench/engine',{csv:'',name:''})))})))
+  box.replaceChildren(...kids)
+}
 async function openLog(f,first){if(!f)return;if(f.size>40<<20)throw Error('Файл слишком большой.');const x={id:'file:'+f.name,...parse(await f.text(),f.name)};files=files.filter(y=>y.id!==x.id);files.push(x);logNew&&='keep';if(first||A.id===LIVE){A=x;logPick=wasRec;if(first){B=null;shift=0}reset()}else{B=x;shift=0;align(true)}await lists();if(x.block!==block.id)toast(`Журнал от другого блока: ${x.block}.`)}
 $('logFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';await openLog(f)})
 /** Put two runs together by the moment the pedal goes down. */
-function align(quiet){const t=d=>d.find((r,i)=>i>3&&r[5]>70&&d[i-1][5]<=70)?.[0],a=t(A.d),b=B&&t(B.d);if(a===undefined||b===undefined||b===null){if(!quiet)toast('В одном из журналов нет полного газа.');return}shift=a-b;busy=''}
+function align(quiet){if(quiet&&(A.ride||B?.ride)){shift=B.t0-A.t0;busy='';return} // a trip repeated on the bench has the clock of its recording
+  const t=d=>d.find((r,i)=>i>3&&r[5]>70&&d[i-1][5]<=70)?.[0],a=t(A.d),b=B&&t(B.d);if(a===undefined||b===undefined||b===null){if(!quiet)toast('В одном из журналов нет полного газа.');return}shift=a-b;busy=''}
 const data=()=>A.id===LIVE?roll.map(f=>{const r=full(f);r[0]-=roll[0].t;return r}):A.d
 /** Channels that were switched on and have anything to show: a car sends no torque, and without a wideband there is no mixture. */
 const filled=q=>q.has??=new Set(CH.map((c,i)=>q.d.some(r=>typeof r[c[2]]==='number')?i:-1))
@@ -141,7 +160,8 @@ async function applyKnock(){
 $('logMap').onchange=$('logWhat').onchange=()=>{tableKey=''}
 for(const b of document.querySelectorAll('[data-lv]'))b.onclick=()=>{show_(b.dataset.lv)}
 function show_(v){lay=v;for(const b of document.querySelectorAll('[data-lv]'))b.setAttribute('aria-pressed',b.dataset.lv===v);$('logTime').hidden=v!=='time';$('logTable').hidden=v!=='map';$('logCh').hidden=v!=='time';$('logMapBox').hidden=v!=='map';busy=tableKey=''}
-$('logCh').replaceChildren(...CH.map((c,i)=>{const b=el('button',{textContent:c[0],onclick:()=>{if(on.has(i)&&on.size>1)on.delete(i);else on.add(i);b.setAttribute('aria-pressed',on.has(i));store.set('logCh',JSON.stringify([...on]))}});b.setAttribute('aria-pressed',on.has(i));return b}))
+$('logCh').replaceChildren(...CH.map((c,i)=>{const b=el('button',{textContent:c[0],onclick:()=>{if(on.has(i)&&on.size>1)on.delete(i);else on.add(i);b.setAttribute('aria-pressed',on.has(i));store.set('logCh',JSON.stringify([...on]));chAll()}});b.setAttribute('aria-pressed',on.has(i));return b}))
+const chAll=()=>{const all=$('logCh').classList.contains('all'),n=CH.length-on.size;$('logChAll').textContent=all?'Только выбранные':n?`Ещё ${n}`:''};$('logChAll').onclick=()=>{$('logCh').classList.toggle('all');chAll()};chAll()
 show_('time')
 let was='',wasBlock='',taping=false
 logTick=async()=>{
@@ -151,5 +171,6 @@ logTick=async()=>{
   if(logNew){ // shown at once, unless the user has chosen another recording since it was made
     let mine=logNew==='keep';const seen=A;logNew=false;await lists();if(names[0]){const x=await load(names[0]);mine||=A!==seen;if(!mine){A=x;reset();$('logA').value=A.id}toast('Запись сохранена в проекте.')}}
   $('csv').hidden=A.id===LIVE||A.id.startsWith('file:');$('csv').href='/api/logs/get?k='+KEY+'&name='+encodeURIComponent(A.id)
+  await benchBox();const saved=names.length+files.length;$('logBBox').hidden=!B&&saved<2;$('logDo').hidden=A.id===LIVE;$('logChAll').hidden=lay!=='time';noRec($('logNone'),!saved&&A.id===LIVE&&!state.recording&&state.source==='none'&&data().length<2);if($('log').classList.contains('empty')){busy='';return}
   if(lay==='time')draw();else table2()}
 })()

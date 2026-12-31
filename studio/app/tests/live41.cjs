@@ -1,0 +1,36 @@
+// Live maps of MS41 and MS41.3 on the bench, without a window (Core/Ds2Bench.cs, data/live41.py): our addition makes the program work from copies of its main tables in RAM.
+// No program of this block lies in the repository, so the first part works on a file made here: the addition goes in and comes out again to the byte, and is known when the file is opened.
+// With MS41_FILE and MS41_3_FILE (the owner's own full files) the engine runs: an edit goes over the emulated DS2 line, is read back and acts at once, undo takes it back, a table
+// that stays in the chip is refused with the reason. Meanwhile the ECU sends the cells of the tracker by itself, a hundred frames a second at 187500 baud, none of them lost, also above
+// 2000 rpm, where the factory program lets no tester in. Bench only: Ds2Bench is made by the virtual ECU alone.
+const fs=require('fs'),path=require('path'),assert=require('assert/strict'),wait=t=>new Promise(r=>setTimeout(r,t)),data=n=>JSON.parse(fs.readFileSync(path.join(__dirname,'../data',n)))
+const all=data('blocks.json'),kits=data('zerocal.json'),crc=(d,s)=>{let v=d.readUInt16BE(s.seed);for(let i=s.a;i<s.b;i++){v^=d[i];for(let n=0;n<8;n++)v=v&1?v>>>1^0xA001:v>>>1}return v}
+const made=(k,kit)=>{const d=Buffer.alloc(k.size,0x20);if(k.id==='ms41_3')d.write('SHINDE1SS1',0x173B4,'latin1');for(const x of[...k.sign,...k.shape])Buffer.from(x.hex,'hex').copy(d,x.at);for(const[at,old]of kit.patch)Buffer.from(old,'hex').copy(d,at)
+  for(const m of k.maps)for(const a of m.axes)if(a.at!==undefined&&a.enc)for(let i=0;i<a.raw.length;i++)a.enc==='word'?d.writeUInt16LE(500*(i+1),a.at+2*i):d[a.at+i]=10*(i+1)
+  for(const s of k.sums)d.writeUInt16LE(crc(d,s),s.at);return d}
+async function one(id,file){
+  const k=all.find(b=>b.id===id),kit=kits.find(x=>x.block===id),srv=require('./server.cjs')({MOTRONIC_FAST:'1'}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),key=(await(await fetch(url)).text()).match(/studio-key" content="([^"]+)/)[1]
+  const api=async(p,b,bin)=>{const r=await fetch(url+'/api/'+p,{method:b===undefined?'GET':'POST',headers:{'X-Key':key,'Content-Type':bin?'application/octet-stream':'application/json'},body:b===undefined?undefined:bin?b:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error||r.status);return j}
+  const save=async(q='')=>Buffer.from(await(await fetch(url+'/api/save'+q,{headers:{'X-Key':key}})).arrayBuffer()),put=(d,back)=>{const o=Buffer.from(d);for(const[at,old,now]of kit.patch)Buffer.from(back?old:now,'hex').copy(o,at);return o}
+  const secs=async n=>{const t=(await api('state')).frame.t;while((await api('state')).frame.t<t+n)await wait(20)},knob=(what,value)=>api('control',{what,value})
+  const look=async()=>{await secs(2);let n=0,o={rpm:0,afr:0,ign:0,corr:0},last=-1,t=(await api('state')).frame.t;for(;;){const f=(await api('state')).frame;if(f.t!==last){last=f.t;for(const x in o)o[x]+=f[x];n++;if(f.t>t+3)break}await wait(5)}for(const x in o)o[x]/=n;return o}
+  try{
+    const toy=made(k,kit);await api('open?name=toy.bin',toy,true);let s=await api('state');assert.deepEqual([s.file.block.benchBauds,s.file.block.carBauds],[[187500],[]],'for the bench only')
+    const live=await save('?zc=187500');assert(live.equals(put(toy)),'the addition and nothing else');await api('open?name=live.bin',live,true);let p=await api('passport');assert.deepEqual([p.zc,p.zcBaud,p.sumsBad],[kit.mark,187500,0]);assert((await save()).equals(live));assert((await save('?zc=187500')).equals(live),'not put in twice')
+    {const d=Buffer.from(toy);d[kit.patch.find(x=>x[1].startsWith('46f4'))[0]]^=1;await api('open?name=other.bin',d,true);await assert.rejects(api('zerocal?baud=187500'),/изменён в местах/)}
+    console.log(`PASS ${id}: the addition goes into a file, is known in it and is refused by a changed program`)
+    if(!file){console.log('SKIP the bench: its file is not given');return}
+    const src=fs.readFileSync(file);await api('open?name=own.bin',src,true);const was=await save(),c=await api('cal'),cal=Buffer.from(c.data,'hex'),table=t=>k.maps.find(m=>m.title===t),bytes=m=>cal.subarray(m.addr-c.start,m.addr-c.start+m.rows*m.cols*m.bits/8)
+    assert.equal((await api('passport')).code,0);await api('ecu/start?coolant=85&baud=187500',{});for(const end=Date.now()+60000;;){await wait(60);s=await api('state');if(s.error)throw Error(s.error);if(s.frame?.rpm>600&&!s.frame.start)break;assert(Date.now()<end,'the engine starts')}
+    assert.deepEqual([s.link.mark,s.link.live,s.link.baud],[kit.mark,true,187500]);await secs(8);await knob('pedal',25);await secs(1);await knob('load',60);await secs(30);s=await api('state');const lost=s.link.lost;assert(s.link.rate>95&&s.link.rate<101,'frames a second: '+s.link.rate);const a=await look();assert(a.rpm>2200,'above the speed at which a tester gets in: '+a.rpm)
+    const fuel=table('Топливо: время впрыска'),old=bytes(fuel),more=Buffer.from(old);for(let i=0;i<old.length;i+=2)more.writeUInt16LE(Math.min(65535,Math.round(old.readUInt16LE(i)*1.1)),i)
+    const edit=async(m,was,now)=>{const t=Date.now();await api('patch',[{addr:m.addr,expected:was.toString('hex'),next:now.toString('hex')}]);return Date.now()-t},ms=await edit(fuel,old,more),b=await look();await api('undo',{});const d=await look(),part=x=>x.afr*(1+x.corr/100),rich=(part(a)+part(d))/2/part(b) // the control by the oxygen sensor takes the edit back within seconds, so its share is counted out; it overshoots a little on the way
+    assert(rich>1.04&&rich<1.25,`AFR ${a.afr} ${b.afr} ${d.afr}, correction ${a.corr} ${b.corr} ${d.corr}`)
+    const spark=table('Угол зажигания: обычная езда'),lead=bytes(spark),late=Buffer.from(lead.map(x=>Math.max(0,x-16)));await edit(spark,lead,late);const e=await look();await api('undo',{});const g=await look(),less=Math.min(d.ign,g.ign)-e.ign;assert(less>3&&less<11, /* 6 by the table, the engine slows down besides */ `spark ${d.ign} ${e.ign} ${g.ign}`)
+    const chip=k.maps.find(m=>m.group!==fuel.group&&!k.proto.chunks.some(([x,y])=>m.addr>=x&&m.addr<y)),one=bytes(chip);await assert.rejects(edit(chip,one,Buffer.from(one.map((x,i)=>i?x:x^1))),/в памяти её нет/);assert((await save()).equals(was),'the file is as it was')
+    await secs(6);s=await api('state');assert(s.link.rate>95&&s.link.lost===lost&&s.link.writes===4,JSON.stringify(s.link))
+    // the tracker still sees which tables work, though the program reads them from RAM
+    s=await api('state');const uses=[...s.frame.uses].flatMap(h=>[...parseInt(h,16).toString(2).padStart(4,'0')]).map(Number),on=t=>uses[k.maps.indexOf(table(t))];assert.deepEqual([on('Топливо: время впрыска'),on('Угол зажигания: обычная езда'),on('Характеристика ДМРВ'),on('Угол зажигания: пуск')],[1,1,1,0]);assert.equal(s.frame.resets,0)
+    await api('ecu/stop',{});console.log(`PASS ${id} on the bench at ${a.rpm.toFixed(0)} rpm: fuel ×1.1 in ${ms} ms, mixture ×${rich.toFixed(3)} without the lambda control; spark ${d.ign.toFixed(1)} -> ${e.ign.toFixed(1)} -> ${g.ign.toFixed(1)}; «${chip.title}» stays in the chip and is refused; ${s.link.rate} frames a second, ${s.link.lost} lost`)
+  }finally{srv.kill()}}
+;(async()=>{let bad=0;for(const[id,f]of[['ms41',process.env.MS41_FILE],['ms41_3',process.env.MS41_3_FILE]])await one(id,f).catch(e=>{bad++;console.error('FAIL',id,e.stack.slice(0,1500))});process.exit(bad?1:0)})()

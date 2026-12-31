@@ -60,7 +60,7 @@ const shots=process.env.SHOTS
   await p.click('[data-page=log]');await p.click('#rec');await wait(2500);await slide('pedal',60);await wait(2500);await slide('pedal',0);await slide('load',0);await wait(5000);await p.click('#rec');await wait(500);await shot('log')
   const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#csv')]);const csv=fs.readFileSync(await dl.path(),'utf8').trim().split('\n');assert(csv.length>100);assert(csv[0].includes('VIRTUAL_12MHZ_7951'));ok('CSV with '+(csv.length-2)+' frames')
   // diagnostics on the same running ECU
-  await p.waitForFunction(()=>state.frame.rpm<1500);await p.click('[data-page=diag]');await p.click('[data-panel=live]');await p.waitForFunction(()=>![...document.querySelectorAll('#live td:last-child')].some(x=>x.textContent==='—'),null,{timeout:60000})
+  await p.waitForFunction(()=>state.frame.rpm<1500);await p.click('[data-page=diag]');await p.click('[data-panel=live]');await p.waitForFunction(()=>![...document.querySelectorAll('#live td:nth-child(2)')].some(x=>x.textContent==='—'),null,{timeout:60000})
   const rows=await p.locator('#live tr').allTextContents();assert.equal(rows.length,10);assert(rows.every(r=>!r.includes('нет ответа'))&&parseFloat(rows[0].replace('Обороты',''))>500,rows.join('|'));ok('diagnostics: '+rows.slice(0,4).join(', '));await shot('diag')
   // save: checksum
   const [bin]=await Promise.all([p.waitForEvent('download'),p.click('#save')]);const f=fs.readFileSync(await bin.path());let sum=0;for(let i=0x6A00;i<0x799C;i++)sum+=f[i];assert.equal(f.length,32768);assert.equal(f.readUInt16BE(0x799C),sum&0xffff);assert(f.equals(fs.readFileSync(path.join(__dirname,'../../../firmware/7951/7951.bin'))));ok('unchanged project saves the exact stock image')

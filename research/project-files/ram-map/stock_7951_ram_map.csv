@@ -1,0 +1,826 @@
+addr,reads,writes,read_from,written_from,modes
+4000,12,3,3986 3B06 8580,861E,faults restart start
+4001,12,3,3986 3B06 8580,861E,faults restart start
+4004,102921,15,3A13 3A95 3AF4 B33F B598 B5DF B732 E533,3A1B 85BC A859 B624,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4005,173790,57747,88B2 908C A673 A6AF A861 B598 C2F2,88C3 91AD A859 A867,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4006,680916,111458,88E7 89A0 929C 9D65 A67E A6B7 A70F A86F A8D3 AB7A B598 C0A3 C24A C564 D335 D75E E08E,88EF 89A8 9348 A875 C42E,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4007,97741,79572,93F4 9443 A87D B598 B630 C786 CA24,A883 B638 C9E0 CAF6,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4008,115483,6,9026 A6F7 AB96 AC19 B598,A88B,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4009,0,6,,A88B,kw71 start
+400A,459644,111534,873F A202 A699 A893 AA7B B598 C1D3 C3EF D6CF D89B,8747 A899 AB75 D78E D798,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+400B,248724,44455,888E A68F A6D3 A71A A8A1 A95B A974 B598,8896 A8A7 AA71,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+400C,86974,31167,889B A8DE ABF5 B598,88A3 A8B5 A951,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+400D,218074,53717,8AF0 9571 B598 BFE6 D01E D15D D278,A8BA C05F,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+400E,58568,58559,88DA 9225 A8C2 B598 BE1D,88E2 9297 A8C8 BE76,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+400F,256919,57733,8988 9A65 A6A0 A6DA B378 B598 C1E5,A8CD B3C0,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4012,16285,9,2B10 A5DD A744 A7A9 B5B8,397C 857B A788,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4013,73858,12,2B16 A51E A5DD B536 B5B8,397C 857B A538 A788,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4014,11,9,2B1C,397C 8585 A78C,kw71 kw71_faults start
+4015,11,9,2B22,397C 8585 A78C,kw71 kw71_faults start
+4016,115457,9,2B28 A510 A545,397C 858E A799,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4017,57723,179,A522,397C 858E A53C A799,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4018,12130,11,A5DD A744 A7A9 B5B8,397C A788 A853,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4019,61556,24,A51E A5DD A750 A7C0 B536 B5B8,397C A538 A75A A788 A7CD A853,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+401A,0,11,,397C A78C A853,faults idle kw71 start warmup
+401B,0,11,,397C A78C A853,faults idle kw71 start warmup
+401C,99060,15,A510 A545 A74A A75E B53D,397C A776 A799 A853 B545,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+401D,49527,296,A522,397C A53C A799 A853,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+401E,6341,11,A5DD A744 A7A9 B5B8,397C A788 A853,faults ign_off kw71 kw71_faults limiter load overrun restart start
+401F,38445,20,A51E A5DD A7C0 B536 B5B8,397C A538 A788 A7CD A853,faults ign_off kw71 kw71_faults limiter load overrun restart start
+4020,0,11,,397C A78C A853,faults kw71 load start
+4021,0,11,,397C A78C A853,faults kw71 load start
+4022,64394,13,A510 A545 B53D,397C A799 A853 B545,faults ign_off kw71 kw71_faults limiter load overrun restart start
+4023,32196,263,A522,397C A53C A799 A853,faults ign_off kw71 kw71_faults limiter load overrun restart start
+4024,3261,11,A5DD A744 A7A9 B5B8,397C A788 A853,faults ign_off kw71 kw71_faults restart start
+4025,23091,23,A51E A5DD A7C0 B536 B5B8,397C A538 A788 A7CD A853,faults ign_off kw71 kw71_faults restart start
+4026,0,11,,397C A78C A853,faults kw71 start
+4027,0,11,,397C A78C A853,faults kw71 start
+4028,39822,13,A510 A545 B53D,397C A799 A853 B545,faults ign_off kw71 kw71_faults restart start
+4029,19910,292,A522,397C A53C A799 A853,faults ign_off kw71 kw71_faults restart start
+402A,2143,8,A5DD A744 A7A9 B5B8,397C A788 A853,faults ign_off kw71 kw71_faults restart start
+402B,16438,14,A51E A5DD A7C0 B536 B5B8,397C A538 A788 A7CD A853,faults ign_off kw71 kw71_faults restart start
+402C,0,8,,397C A78C A853,faults kw71 start
+402D,0,8,,397C A78C A853,faults kw71 start
+402E,28740,10,A510 A545 B53D,397C A799 A853 B545,faults ign_off kw71 kw71_faults restart start
+402F,14369,118,A522,397C A53C A799 A853,faults ign_off kw71 kw71_faults restart start
+4030,1090,8,A5DD A744 A7A9 B5B8,397C A788 A853,faults ign_off kw71 kw71_faults restart start
+4031,9109,12,A51E A5DD A7C0 B536 B5B8,397C A538 A788 A7CD A853,faults ign_off kw71 kw71_faults restart start
+4032,0,8,,397C A78C A853,faults kw71 start
+4033,0,8,,397C A78C A853,faults kw71 start
+4034,16179,9,A510 A545 B53D,397C A799 A853 B545,faults ign_off kw71 kw71_faults restart start
+4035,8089,123,A522,397C A53C A799 A853,faults ign_off kw71 kw71_faults restart start
+4036,837,8,A5DD A744 A7A9,397C A788 A853,faults ign_off kw71 kw71_faults restart start
+4037,7138,14,A51E A5DD A7C0 B536,397C A538 A788 A7CD A853,faults ign_off kw71 kw71_faults restart start
+4038,0,8,,397C A78C A853,faults kw71 start
+4039,0,8,,397C A78C A853,faults kw71 start
+403A,12732,10,A510 A545 B53D,397C A799 A853 B545,faults ign_off kw71 kw71_faults restart start
+403B,6365,121,A522,397C A53C A799 A853,faults ign_off kw71 kw71_faults restart start
+403C,285,8,A5DD A7A9,397C A788 A853,ign_off kw71 kw71_faults restart start
+403D,2222,14,A51E A5DD A7C0 B536,397C A538 A788 A7CD A853,ign_off kw71 kw71_faults restart start
+403E,0,8,,397C A78C A853,kw71 kw71_faults start
+403F,0,8,,397C A78C A853,kw71 kw71_faults start
+4040,3992,10,A510 A545 B53D,397C A799 A853 B545,ign_off kw71 kw71_faults restart start
+4041,1995,118,A522,397C A53C A799 A853,ign_off kw71 kw71_faults restart start
+4042,0,6,,397C A853,kw71 start
+4043,0,6,,397C A853,kw71 start
+4044,0,6,,397C A853,kw71 start
+4045,0,6,,397C A853,kw71 start
+4046,0,6,,397C A853,kw71 start
+4047,0,6,,397C A853,kw71 start
+4048,0,6,,397C A853,kw71 start
+4049,0,6,,397C A853,kw71 start
+404A,0,6,,397C A853,kw71 start
+404B,0,6,,397C A853,kw71 start
+404C,0,6,,397C A853,kw71 start
+404D,0,6,,397C A853,kw71 start
+404E,0,6,,397C A853,kw71 start
+404F,0,6,,397C A853,kw71 start
+4050,0,6,,397C A853,kw71 start
+4051,0,6,,397C A853,kw71 start
+4052,0,6,,397C A853,kw71 start
+4053,0,6,,397C A853,kw71 start
+4054,0,6,,397C A853,kw71 start
+4055,0,6,,397C A853,kw71 start
+4056,0,6,,397C A853,kw71 start
+4057,0,6,,397C A853,kw71 start
+4058,0,6,,397C A853,kw71 start
+4059,0,6,,397C A853,kw71 start
+405A,0,6,,397C A853,kw71 start
+405B,0,6,,397C A853,kw71 start
+405C,0,6,,397C A853,kw71 start
+405D,0,6,,397C A853,kw71 start
+405E,0,6,,397C A853,kw71 start
+405F,0,6,,397C A853,kw71 start
+4060,0,6,,397C A853,kw71 start
+4061,0,6,,397C A853,kw71 start
+4062,0,6,,397C A853,kw71 start
+4063,0,6,,397C A853,kw71 start
+4064,0,6,,397C A853,kw71 start
+4065,0,6,,397C A853,kw71 start
+4066,0,6,,397C A853,kw71 start
+4067,0,6,,397C A853,kw71 start
+4068,0,6,,397C A853,kw71 start
+4069,0,6,,397C A853,kw71 start
+406A,0,6,,397C A853,kw71 start
+406B,0,6,,397C A853,kw71 start
+406C,0,6,,397C A853,kw71 start
+406D,0,6,,397C A853,kw71 start
+406E,0,6,,397C A853,kw71 start
+406F,0,6,,397C A853,kw71 start
+4070,0,6,,397C A853,kw71 start
+4071,0,6,,397C A853,kw71 start
+4072,0,6,,397C A853,kw71 start
+4073,0,6,,397C A853,kw71 start
+4074,0,6,,397C A853,kw71 start
+4075,0,6,,397C A853,kw71 start
+4076,0,6,,397C A853,kw71 start
+4077,0,6,,397C A853,kw71 start
+4078,0,6,,397C A853,kw71 start
+4079,0,6,,397C A853,kw71 start
+407A,0,6,,397C A853,kw71 start
+407B,0,6,,397C A853,kw71 start
+407C,0,6,,397C A853,kw71 start
+407D,0,6,,397C A853,kw71 start
+407E,0,6,,397C A853,kw71 start
+407F,0,6,,397C A853,kw71 start
+4080,0,6,,397C A853,kw71 start
+4081,0,6,,397C A853,kw71 start
+4082,0,6,,397C A853,kw71 start
+4083,0,6,,397C A853,kw71 start
+4084,0,6,,397C A853,kw71 start
+4085,0,6,,397C A853,kw71 start
+4086,0,6,,397C A853,kw71 start
+4087,0,6,,397C A853,kw71 start
+4088,0,6,,397C A853,kw71 start
+4089,0,6,,397C A853,kw71 start
+408A,0,6,,397C A853,kw71 start
+408B,0,6,,397C A853,kw71 start
+408C,0,6,,397C A853,kw71 start
+408D,0,6,,397C A853,kw71 start
+408E,0,6,,397C A853,kw71 start
+408F,0,6,,397C A853,kw71 start
+4090,0,6,,397C A853,kw71 start
+4091,0,6,,397C A853,kw71 start
+4092,0,6,,397C A853,kw71 start
+4093,0,6,,397C A853,kw71 start
+4094,0,6,,397C A853,kw71 start
+4095,0,6,,397C A853,kw71 start
+4096,0,6,,397C A853,kw71 start
+4097,0,6,,397C A853,kw71 start
+4098,0,6,,397C A853,kw71 start
+4099,0,6,,397C A853,kw71 start
+409A,0,6,,397C A853,kw71 start
+409B,0,6,,397C A853,kw71 start
+409C,0,6,,397C A853,kw71 start
+409D,0,6,,397C A853,kw71 start
+409E,0,6,,397C A853,kw71 start
+409F,0,6,,397C A853,kw71 start
+40A0,0,6,,397C A853,kw71 start
+40A1,0,6,,397C A853,kw71 start
+40A2,0,6,,397C A853,kw71 start
+40A3,0,6,,397C A853,kw71 start
+40A4,0,6,,397C A853,kw71 start
+40A5,0,6,,397C A853,kw71 start
+40A6,0,6,,397C A853,kw71 start
+40A7,0,6,,397C A853,kw71 start
+40A8,0,6,,397C A853,kw71 start
+40A9,0,6,,397C A853,kw71 start
+40AA,0,6,,397C A853,kw71 start
+40AB,0,6,,397C A853,kw71 start
+40AC,0,6,,397C A853,kw71 start
+40AD,0,6,,397C A853,kw71 start
+40AE,0,6,,397C A853,kw71 start
+40AF,0,6,,397C A853,kw71 start
+40B0,0,6,,397C A853,kw71 start
+40B1,0,6,,397C A853,kw71 start
+40B2,0,6,,397C A853,kw71 start
+40B3,0,6,,397C A853,kw71 start
+40B4,0,6,,397C A853,kw71 start
+40B5,0,6,,397C A853,kw71 start
+40B6,0,6,,397C A853,kw71 start
+40B7,0,6,,397C A853,kw71 start
+40B8,0,6,,397C A853,kw71 start
+40B9,0,6,,397C A853,kw71 start
+40BA,0,6,,397C A853,kw71 start
+40BB,0,6,,397C A853,kw71 start
+40BC,0,6,,397C A853,kw71 start
+40BD,0,6,,397C A853,kw71 start
+40BE,0,6,,397C A853,kw71 start
+40BF,0,6,,397C A853,kw71 start
+40C0,0,6,,397C A853,kw71 start
+40C1,0,6,,397C A853,kw71 start
+40C2,0,6,,397C A853,kw71 start
+40C3,0,6,,397C A853,kw71 start
+40C4,0,6,,397C A853,kw71 start
+40C5,0,6,,397C A853,kw71 start
+40C6,0,6,,397C A853,kw71 start
+40C7,0,6,,397C A853,kw71 start
+40C8,0,6,,397C A853,kw71 start
+40C9,0,6,,397C A853,kw71 start
+40CA,0,6,,397C A853,kw71 start
+40CB,0,6,,397C A853,kw71 start
+40CC,0,6,,397C A853,kw71 start
+40CD,0,6,,397C A853,kw71 start
+40CE,0,6,,397C A853,kw71 start
+40CF,0,6,,397C A853,kw71 start
+40D0,0,6,,397C A853,kw71 start
+40D1,0,6,,397C A853,kw71 start
+40D2,0,6,,397C A853,kw71 start
+40D3,0,6,,397C A853,kw71 start
+40D4,0,6,,397C A853,kw71 start
+40D5,0,6,,397C A853,kw71 start
+40D6,0,6,,397C A853,kw71 start
+40D7,0,6,,397C A853,kw71 start
+40D8,0,6,,397C A853,kw71 start
+40D9,0,6,,397C A853,kw71 start
+40DA,0,6,,397C A853,kw71 start
+40DB,0,6,,397C A853,kw71 start
+40DC,0,6,,397C A853,kw71 start
+40DD,0,6,,397C A853,kw71 start
+40DE,0,6,,397C A853,kw71 start
+40DF,0,6,,397C A853,kw71 start
+40E0,0,6,,397C A853,kw71 start
+40E1,0,6,,397C A853,kw71 start
+40E2,0,6,,397C A853,kw71 start
+40E3,0,6,,397C A853,kw71 start
+40E4,0,6,,397C A853,kw71 start
+40E5,0,6,,397C A853,kw71 start
+40E6,0,6,,397C A853,kw71 start
+40E7,0,6,,397C A853,kw71 start
+40E8,0,6,,397C A853,kw71 start
+40E9,0,6,,397C A853,kw71 start
+40EA,0,6,,397C A853,kw71 start
+40EB,0,6,,397C A853,kw71 start
+40EC,0,6,,397C A853,kw71 start
+40ED,0,6,,397C A853,kw71 start
+40EE,0,6,,397C A853,kw71 start
+40EF,0,6,,397C A853,kw71 start
+40F0,0,6,,397C A853,kw71 start
+40F1,0,6,,397C A853,kw71 start
+40F2,0,6,,397C A853,kw71 start
+40F3,0,6,,397C A853,kw71 start
+40F4,0,6,,397C A853,kw71 start
+40F5,0,6,,397C A853,kw71 start
+40F6,0,6,,397C A853,kw71 start
+40F7,0,6,,397C A853,kw71 start
+40F8,0,6,,397C A853,kw71 start
+40F9,0,6,,397C A853,kw71 start
+40FA,0,6,,397C A853,kw71 start
+40FB,0,6,,397C A853,kw71 start
+40FC,0,6,,397C A853,kw71 start
+40FD,0,6,,397C A853,kw71 start
+40FE,0,6,,397C A853,kw71 start
+40FF,0,6,,397C A853,kw71 start
+4100,0,6,,397C A853,kw71 start
+4101,0,6,,397C A853,kw71 start
+4102,418058,32,2590 2AD7 396B 8CEE A4D8 A509 A5D0 A739 A7A2 A7B8 A842 B52F B5B1 C085,2638 8569 A780,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4103,418058,32,2590 2AD7 396B 8CEE A4D8 A509 A5D0 A739 A7A2 A7B8 A842 B52F B5B1 C085,2638 8569 A780,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4104,36666,36672,C271,8604 978C C0F6 C293,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4105,36666,36672,C271,8604 978C C0F6 C293,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4106,36666,36672,C276,85FF 9791 C0F1 C28E,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4107,86862,36672,8CA1 977A C199 C276,85FF 9796 C0F1 C28E,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4108,7223,14449,9EE4,85DD 9EFE 9F89,faults kw71 kw71_faults limiter load overrun restart start warmup
+4109,7223,14449,9EE4,85DD 9EFE 9F89,faults kw71 kw71_faults limiter load overrun restart start warmup
+410A,15555,14449,9E75 9EE9,85D8 9F03 9F84,faults kw71 kw71_faults limiter load overrun restart start warmup
+410B,66060,14449,9DC9 9EE9 9FC1,85D8 9F03 9F84,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+410C,15130,49396,9E62,9E50,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+410D,7223,42598,9F08,9E41,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+410E,0,3,,CD63,start
+410F,0,3,,CD63,start
+4110,0,3,,CD72,start
+4111,0,3,,CD72,start
+4112,0,3,,CD77,start
+4113,0,3,,CD77,start
+4114,53717,5,C6A5 CD4A,C8B0 CD5E,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4115,53717,5,C6A5 CD4A,C8B0 CD5E,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4116,53711,5,CCA3,C8B5 CD68,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4117,53711,5,CCA3,C8B5 CD68,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4118,53711,5,CCBD,C8BA CD6D,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4119,53711,5,CCBD,C8BA CD6D,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+411A,61166,53711,E49F,CCEE,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+411B,61166,53711,E49F,CCEE,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+419C,6,3,398D 3B0D,8623,faults restart start
+419D,6,3,398D 3B0D,8623,faults restart start
+419E,0,6,,8C20,faults restart start
+419F,0,6,,8C20,faults restart start
+41A2,0,6,,8C25,faults restart start
+41A3,0,6,,8C25,faults restart start
+41A4,1109,2221,9EB9,85E7 9ED3 9F95,kw71 kw71_faults start
+41A5,1109,2221,9EB9,85E7 9ED3 9F95,kw71 kw71_faults start
+41A6,2218,2221,9E7D 9EBE,85E2 9ED8 9F90,kw71 kw71_faults start
+41A7,59946,2221,9DCE 9E7D 9EBE,85E2 9ED8 9F90,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+41A8,36666,10245,C255,860D C104 C25F,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+41A9,36666,10245,C255,860D C104 C25F,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+41AA,20710,3,DEC5 E3B6,85A3,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+41AB,20703,3,DEC5 E3B6,85A3,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+41AC,20700,3,DEC5 E3B6,85A8,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+41AD,20698,3,DEC5 E3B6,85A8,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+41AE,20708,3,DEC5 E3B6,85AD,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+41AF,20705,3,DEC5 E3B6,85AD,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+41B0,0,3,,85B2,start
+41B1,0,3,,85B2,start
+41B2,0,44452,,85C5 A8B0 AA76,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+41B3,0,44452,,85C5 A8B0 AA76,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+41B4,0,3,,B70A,ign_off
+41B5,0,3,,B70A,ign_off
+41B6,0,3,,B70F,ign_off
+41B7,0,3,,B70F,ign_off
+41B8,0,3,,B714,ign_off
+41B9,0,3,,B714,ign_off
+4300,6,3,3994 3B14,8628,faults restart start
+4301,6,3,3994 3B14,8628,faults restart start
+4302,0,3,,CD7C,start
+4303,0,2294,,2313,faults ign_off kw71 kw71_faults restart start
+4304,0,2294,,231B,faults ign_off kw71 kw71_faults restart start
+4305,0,2294,,2320,faults ign_off kw71 kw71_faults restart start
+4306,0,2294,,2325,faults ign_off kw71 kw71_faults restart start
+4307,0,2294,,232A,faults ign_off kw71 kw71_faults restart start
+4308,0,2294,,232F,faults ign_off kw71 kw71_faults restart start
+4309,0,2294,,2334,faults ign_off kw71 kw71_faults restart start
+430A,0,2294,,2339,faults ign_off kw71 kw71_faults restart start
+430B,0,2294,,233E,faults ign_off kw71 kw71_faults restart start
+430C,0,2294,,2343,faults ign_off kw71 kw71_faults restart start
+430D,0,2294,,2348,faults ign_off kw71 kw71_faults restart start
+430E,0,2294,,234D,faults ign_off kw71 kw71_faults restart start
+430F,0,3,,85EF,start
+4310,3,6,B513,85F4 B51A,ign_off start
+4311,3,6,3A20,3A29 8599,faults restart start
+4312,6,3,399B 3B1B,862D,faults restart start
+4313,6,3,399B 3B1B,862D,faults restart start
+4314,97520,97328,892D 8EC3 97C4 97DF 97FB 980A 989C,8615 97CC 97E7 9803 9812,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4315,126932,57729,96F1 9827 A343,BCAF,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4316,7178,7185,8706 8A49,859E 8A53 8A6C 97A1 B554,faults ign_off restart start warmup
+4400,21,64911,39A2 B6B0 B6F4,2F62,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4401,21,64911,39A2 B6B0 B6F4,2F62,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4402,14818,7768,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4403,14818,7768,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4404,7764,7768,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4405,7765,7768,DCE5 DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4406,14817,7768,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4407,14817,7768,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4408,7763,7768,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4409,7764,7768,DCE5 DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+440A,14816,7768,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+440B,14816,7768,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+440C,7763,7768,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+440D,7763,7768,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+440E,14817,7766,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+440F,14817,7766,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4410,7763,7766,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4411,7763,7766,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4412,14820,7765,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4413,14820,7765,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4414,7763,7765,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4415,7763,7765,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4416,14818,7765,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4417,14818,7765,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4418,7761,7765,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4419,7762,7765,DCE5 DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+441A,14816,7765,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+441B,14816,7765,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+441C,7761,7765,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+441D,7761,7765,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+441E,14813,7764,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+441F,14813,7764,DCBB,E803,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4420,7759,7764,DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4421,7760,7764,DCE5 DCF4,E808,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4422,17357,7768,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4423,17357,7768,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4424,7054,7768,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4425,7055,7768,DC8A DCEA,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4426,17360,7768,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4427,17360,7768,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4428,7054,7768,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4429,7055,7768,DC8A DCEA,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+442A,17358,7768,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+442B,17358,7768,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+442C,7053,7768,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+442D,7054,7768,DC8A DCEA,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+442E,17361,7766,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+442F,17361,7766,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4430,7054,7766,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4431,7054,7766,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4432,17370,7765,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4433,17370,7765,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4434,7057,7765,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4435,7057,7765,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4436,17370,7765,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4437,17370,7765,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4438,7057,7765,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4439,7057,7765,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+443A,17365,7765,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+443B,17365,7765,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+443C,7055,7765,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+443D,7056,7765,DC8A DCEA,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+443E,17365,7764,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+443F,17365,7764,DC8F DCC8,E811,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4440,7054,7764,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4441,7054,7764,DC8A,E816,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4456,104454,57728,E773 E794,A3AE,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4457,118628,57728,E767 E87F,A3AE,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+445A,62164,57728,E74F,A3C4,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+445B,62164,57728,E74F,A3C4,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+445C,115456,57728,A3EA A440,A29C,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+445D,115456,57728,A3EA A440,A29C,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+445E,62164,53717,E657,87C5 D32F,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+445F,62164,53717,E657,87C5 D32F,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4460,0,6,,87C0,faults restart start
+4461,0,6,,87C0,faults restart start
+4462,53717,53717,8C15 BFEB,8B62 C004,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4463,53717,53717,8C15 BFEB,8B62 C004,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4464,53723,53717,8C0A 8C10 BFF0,8BA6 C009,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4465,53723,53717,8C0A 8C10 BFF0,8BA6 C009,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4466,62122,62128,E027,DC68 E032,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4467,62122,62128,E027,DC68 E032,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4468,1172,1180,DBC3 DC6D DD59 DF9D,874F DBC8 DD5E DFA2,faults restart start
+4469,1172,1180,DBC3 DC6D DD59 DF9D,874F DBC8 DD5E DFA2,faults restart start
+446A,62122,62128,E02D,DC72 E037,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+446B,62122,62128,E02D,DC72 E037,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+446E,62164,62128,E7ED,E9C5,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+446F,62164,62128,E7ED,E9C5,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4470,62122,57734,D962 D9AC,8BC0 A47B,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4471,62122,57734,D962 D9AC,8BC0 A47B,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4472,498551,62140,9209 B821 BEC9 BF36 C342 C371 CCAE DE90 E27C E54D E66F,87D2 8B83 DE84 E05B,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4473,556279,62140,9209 A390 B821 BEC9 BF36 C342 C371 CCAE DE90 E27C E54D E66F,87D2 8B83 DE84 E05B,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4474,5373,5379,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4475,5373,5379,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4476,5373,5379,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4477,5373,5379,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4478,5373,5379,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4479,5373,5379,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+447A,5371,5377,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+447B,5371,5377,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+447C,5370,5376,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+447D,5370,5376,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+447E,5369,5375,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+447F,5369,5375,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4480,5369,5375,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4481,5369,5375,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4482,5369,5375,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4483,5369,5375,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4484,5369,5375,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4485,5369,5375,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4486,5369,5375,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4487,5369,5375,BF40,BF29 BF5B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4488,53705,53711,BF3B,BF24 BF68,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4489,53705,53711,BF3B,BF24 BF68,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+448B,0,53711,,BF78 BFCA,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+448C,57729,57735,967A,8940 96AC,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+448D,57729,57735,967A,8940 96AC,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+448E,57729,57735,967F,8945 96B1,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+448F,123484,60940,967F 99C0 99E2,8945 96B1 9852,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4490,61166,36662,E2ED,8847 E262 E304 E372 E379,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4491,61166,36662,E2ED,8863 E262 E304 E372 E379,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4492,57728,54561,A1B1,8967 A1D5 C145 C223,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4493,57728,54561,A1B1,8967 A1D5 C145 C223,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4494,138,6410,991D,8925 99A6,faults idle restart start warmup
+4495,138,6410,991D,8925 99A6,faults idle restart start warmup
+4496,138,6404,990F,99AB,faults idle restart start warmup
+4497,138,6404,990F,99AB,faults idle restart start warmup
+4498,169418,30299,91D0 A306 E644,88AD 91C4 91DF,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4499,169418,30299,91D0 A306 E644,88AD 91C4 91DF,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+449A,57733,19354,91E4 994D,88A8 91BC 91F3,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+449B,57733,19354,91E4 994D,88A8 91BC 91F3,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+449C,10359,10366,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+449D,10359,10366,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+449E,10351,10358,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+449F,10351,10358,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44A0,10350,10357,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44A1,10350,10357,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44A2,10348,10356,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44A3,10348,10356,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44A4,10354,10361,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44A5,10354,10361,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44A6,10353,10360,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44A7,10353,10360,E0C4,8807 E0FB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44A8,10360,10366,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44A9,10360,10366,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44AA,10352,10358,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44AB,10352,10358,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44AC,10351,10357,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44AD,10351,10357,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44AE,10350,10356,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44AF,10350,10356,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44B0,10355,10361,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44B1,10355,10361,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44B2,10354,10360,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44B3,10354,10360,E09A,880C E100,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44B4,10360,10366,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44B5,10360,10366,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44B6,10352,10358,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44B7,10352,10358,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44B8,10351,10357,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44B9,10351,10357,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44BA,10350,10356,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44BB,10350,10356,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44BC,10355,10361,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44BD,10355,10361,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44BE,10354,10360,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44BF,10354,10360,E0A0,8811 E105,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44C0,10360,10366,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44C1,10360,10366,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44C2,10352,10358,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44C3,10352,10358,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44C4,10351,10357,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44C5,10351,10357,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44C6,10350,10356,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44C7,10350,10356,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44C8,10355,10361,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44C9,10355,10361,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44CA,10354,10360,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44CB,10354,10360,E0A5,8816 E10A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44CC,6582,53717,E0B6,87F9 C328 C356,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44CD,6582,53717,E0B6,87F9 C328 C356,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44CE,123300,62134,BEB1 E29B,883D E255 E2E8,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44CF,123300,62134,BEB1 E29B,883D E255 E2E8,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44D0,62134,62134,BEBC,8842 E25A E28F,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44D1,62134,62134,BEBC,8842 E25A E28F,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44D2,61175,57729,E283 E28A,9647,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44D3,61175,57729,E283 E28A,9647,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44D4,53711,57729,C6C9,9B9A,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44D5,53711,57729,C6C9,9B9A,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44D6,0,57729,,9637,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44D7,0,57729,,9637,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44D8,62126,62134,E4FF,884C E4D5,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44D9,62126,62134,E61D,884C E4D5,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44DA,46127,46133,E524 E562,8856 E587,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44DB,46127,46133,E524 E562,8856 E587,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44DC,46127,46133,E529 E567,885B E58C,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44DD,46127,46133,E529 E567,885B E58C,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44DE,114142,57071,C626 C6B4 CF3D CF90,C689 CF95,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44DF,117502,57071,C626 C6B4 CF19 CF3D CF90,C689 CF95,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44E0,16351,57207,CA9B CAA2,C76B C833,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44E1,16351,57207,CA9B CAA2,C76B C833,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44E2,62128,53711,E40B,C6E0 C6F0,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44E3,62128,53711,E40B,C6E0 C6F0,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44E4,106460,52761,C6FF C706,C684 C70D,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44E5,106460,52761,C6FF C706,C684 C70D,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44E6,794,822,CA0C,CA02 CA13,faults limiter load
+44E7,794,822,CA0C,CA02 CA13,faults limiter load
+44E8,19328,6127,CECC CF00 CF38 CF83,CD99 CF0B CF89,faults idle limiter load overrun restart start warmup
+44E9,19328,6127,CECC CF00 CF38 CF83,CD99 CF06 CF89,faults idle limiter load overrun restart start warmup
+44EA,53711,56400,C69D,CDA2 CE4C CE94 CEC0 CED9 CF7B,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44EB,102232,56400,C69D CDBB,CDA2 CE4C CE94 CEC0 CED9 CF7B,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44EC,51022,53712,CDA9,CDB3 CDE5,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44ED,51022,53712,CDA9,CDB3 CDE5,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44EE,50351,53118,CFED,CD94 CF14 CFF6,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44EF,63092,53118,CE5E CEC7 CEF1 CEFB CFED,CD94 CF14 CFF6,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44F0,41807,44629,CFFC D00F,CD8F CE63 CEF6 D007 D018,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44F1,98152,44629,CE03 CE59 CEEC CF9D CFFC D00F,CD8F CE63 CEF6 D007 D018,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44F2,25054,28668,D36E,87E3 D347 D609,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44F3,41718,37000,9E92 9F9F 9FAB D36E,87E3 9FB4 D347 D609,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44F4,54523,57729,9C21,9BFB 9C16 9C5D,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44F5,54523,57729,9C21,9BFB 9C16 9C5D,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44F6,57728,57734,9C74,894A 9C86,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44F7,57728,57734,9C74,894A 9C86,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44F8,57728,57734,9D3F,894F 9D51,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44F9,114347,57739,9D33 9D3F,894F 9D3A 9D51,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44FA,56363,57734,9D74 9D8B,8959 9DB0,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44FB,56363,57734,9D74 9D8B,8959 9DB0,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+44FC,53704,10,A046 D618,A075 C3DF,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44FD,53704,10,A046 D618,A075 C3DF,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44FE,53704,10,A041 D62D,A084 C3D5,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+44FF,53704,10,A041 D62D,A084 C3D5,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4502,0,53711,,D22C D290,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4503,0,53711,,D22C D290,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4504,53705,6,D2EA,D231,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4507,0,57728,,A46C,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4508,0,2294,,235A,faults ign_off kw71 kw71_faults restart start
+4509,0,2294,,235A,faults ign_off kw71 kw71_faults restart start
+450A,0,2294,,235F,faults ign_off kw71 kw71_faults restart start
+450B,0,2294,,235F,faults ign_off kw71 kw71_faults restart start
+450C,0,2294,,2366,faults ign_off kw71 kw71_faults restart start
+450D,0,2294,,2366,faults ign_off kw71 kw71_faults restart start
+450E,0,2294,,236D,faults ign_off kw71 kw71_faults restart start
+450F,0,2294,,236D,faults ign_off kw71 kw71_faults restart start
+4510,0,2294,,2374,faults ign_off kw71 kw71_faults restart start
+4511,0,2294,,2374,faults ign_off kw71 kw71_faults restart start
+4512,0,2294,,237B,faults ign_off kw71 kw71_faults restart start
+4513,0,2294,,237B,faults ign_off kw71 kw71_faults restart start
+4514,0,2294,,2382,faults ign_off kw71 kw71_faults restart start
+4515,0,2294,,2382,faults ign_off kw71 kw71_faults restart start
+4516,0,2294,,2389,faults ign_off kw71 kw71_faults restart start
+4517,0,2294,,2389,faults ign_off kw71 kw71_faults restart start
+4518,35277,19523,2FA9,3023 306E,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4519,35277,19523,2FA9,3023 306E,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+451A,83,42,32CE,3306,faults restart start
+451B,83,42,32CE,3306,faults restart start
+451C,0,83,,343D,faults restart start
+451D,0,83,,343D,faults restart start
+451E,57726,57732,A60E,8974 A66E,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+451F,57726,57732,A60E,8974 A66E,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4520,1096826,53717,BE09,8BD4 BEFE,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4521,1096826,53717,BE09,8BD4 BEFE,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4522,0,537932,,DA88,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4523,0,537932,,DA88,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4524,4497,7301,90C3,88C8 90D0,faults kw71_faults restart start
+4525,4497,7301,90C3,88C8 90D0,faults kw71_faults restart start
+4526,57729,57735,9361,88F4 9378,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4527,57729,57735,9361,88F4 9378,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4528,57729,57735,9366,88F9 937D,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4529,57729,57735,9366,88F9 937D,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+452A,16578,57735,939E,88FE 9388 93B0,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+452B,16578,57735,939E,88FE 9388 93B0,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+452C,16578,57735,93A3,8903 938D 93B5,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+452D,16578,57735,93A3,8903 938D 93B5,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+452E,38,25896,CAAD,CAB7 CAEE,faults kw71 kw71_faults limiter load overrun restart warmup
+452F,38,25896,CAAD,CAB7 CAEE,faults kw71 kw71_faults limiter load overrun restart warmup
+4532,512,31591,C811,C7D3 C81B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4533,18067,45646,C7E7,C7D3 C7F1,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4534,0,53705,,C97F C9B6,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4535,36,45682,C840,C7DD C7FB C84A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4536,1,1,C7A0,C876,faults
+4537,15228,8,C798 C860,C66C C7A8 C86C,faults ign_off kw71_faults restart start
+4538,35280,6,CAC4 CAE2,C671,faults kw71 kw71_faults limiter load overrun restart start warmup
+4539,9,17,C905,C667 C8AB C91B,faults restart start
+4546,113536,1917,A6E9 ABE0,ABA9,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4547,113536,1917,A6E9 ABE0,ABA9,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4548,0,57733,,887B ABB3 AC24,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4549,0,57733,,887B ABB3 AC24,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+454A,113536,1917,A6F0 ABEB,ABAE,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+454B,113536,1917,A6F0 ABEB,ABAE,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+454E,0,57727,,AB8B ABC8 ABDB,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+454F,0,57727,,AB8B ABC8 ABDB,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4550,107589,109395,D6E8,8795 D6FF D7A1,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4551,107589,109395,D6E8,8795 D6FF D7A1,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4552,53795,53795,D725,D8B6,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4553,53795,53795,D725,D8B6,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4554,29640,45657,C413,899B C41A C429,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4555,29640,45657,C413,899B C41A C429,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4556,62121,62127,DF0F,886C DF3B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4557,62121,62127,DF0F,886C DF3B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4558,57727,6,A956,8871,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4559,57727,6,A956,8871,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+455A,61232,64882,C5C1 E4BC,C574 C5CC E4DA,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+455B,61232,64882,C5C1 E4BC,C574 C5CC E4DA,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+455C,47427,53717,C58A,8830 C579 C58F C5D7,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+455D,47427,53717,C584,8835 C57E C594 C5D7,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+455E,0,57729,,9B7B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+455F,0,57729,,9B7B,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4560,54518,54530,96B9,8938 96C9 9764,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4561,112247,54530,96B9 97D4,8938 96C9 9764,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4562,7173,7175,8A22,870D 8A28,faults restart start
+4563,7173,7175,8A22,870D 8A28,faults restart start
+4564,1312723,310630,E213 E3DF E4E5 E603,DE56 DF0A E232 E406 E50E E62C,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4565,1312723,310630,E213 E3DF E4E5 E603,DE56 DF0A E232 E406 E50E E62C,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4566,57729,57735,9483,890D 954A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4567,57729,57735,9483,890D 954A,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4568,57729,57735,949A,8912 9545,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4569,57729,57735,949A,8912 9545,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+456A,57723,57729,8D71,8C35 8D7F,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+456B,57723,57729,8D71,8C35 8D7F,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+456C,57723,57729,8D8C,8C3A 8D92,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+456D,57723,57729,8D8C,8C3A 8D92,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+456E,57723,57729,8D9C,8C3F 8DAC,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+456F,57723,57729,8D9C,8C3F 8DAC,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4570,57723,57729,8DB6,8C44 8DCF,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4571,57723,57729,8DB6,8C44 8DCF,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4572,57723,57729,8DDC,8C49 8DE2,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4573,57723,57729,8DDC,8C49 8DE2,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4574,54518,57729,96BE,8C4E 8D84,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4575,54518,57729,96BE,8C4E 8D84,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4576,423402,57729,90C8 91CB 924A 9370 93A8 9422 947E 96A4 9D5E A52C A613,8C53 8D97,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4577,242831,57729,9C55 9C7E 9D49 9E6A 9ECB 9EF6 A029,8C58 8DB1,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4578,35798,57729,A1C5,8C5D 8DD4,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4579,678,57729,96DA,8C62 8DE7,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+457A,57726,57732,A5C1,8983 A604,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+457B,57726,57732,A5C1,8983 A604,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+457C,51023,62128,C35E,87FE E0AE,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+457D,51023,62128,C35E,87FE E0AE,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+457E,124674,972153,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+457F,124674,972153,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4580,123653,973174,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4581,123653,973174,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4582,123601,973226,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4583,123601,973226,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4584,124674,972153,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4585,124674,972153,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4586,123653,973174,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4587,123653,973174,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4588,123601,973226,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4589,123601,973226,BDBC,BDC7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+458A,1093436,767723,BD4B,BD7F,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+458B,1093436,767723,BD4B,BD7F,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+458C,329104,767723,BD52,BD84,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+458D,329104,767723,BD52,BD84,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+458E,329104,767723,BD57,BD89,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+458F,329104,767723,BD57,BD89,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+45E4,62122,62122,DAE9,DAFC,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45E5,62122,62122,DAE9,DAFC,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45E6,0,10349,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45E7,0,10349,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45E8,0,10349,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45E9,0,10349,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45EA,0,10347,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45EB,0,10347,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45EC,0,10349,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45ED,0,10349,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45EE,0,10373,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45EF,0,10373,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45F0,0,10354,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+45F1,0,10354,,DB48,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4618,62122,57734,D967 D9B4,8BB3 A480,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4619,62122,57734,D967 D9B4,8BB3 A480,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4620,59718,57728,E896,A48D,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4622,20,57727,E8A9,A4C8,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4623,124298,57727,A493 E63C,A4BC,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4624,0,53791,,DAE4,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+463A,57729,62134,9AE6,A498,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+463C,57812,53795,8C78 90DF,DAE4,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+463D,57812,53794,8C83 913E,DAE4,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+463E,57729,107588,92AE,DAE4,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+463F,81374,161379,8C8E C0A8 E2F5,DAE4,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4640,53705,53795,C770,DAE4,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4641,27580,53717,E2FA,87F0 C2BA,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4642,150503,824,965B BE22 BF82 C712,87CA D6AB,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4643,0,53711,,87CA C8C2,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4644,0,53790,,DAE4,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4645,51151,53711,C4A2 E59E,C544 C54E,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4646,182056,57728,A3B3 E76C E78D,A39A,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4648,62122,77503,DF40,8851 E513 E582,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4649,12432,57729,8F0A E204,964F,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+464A,53711,57729,C6D2,9B9F,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+464B,12421,57729,E204,8F46 B81C,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+464C,26450,3921,CA29,C67B CA35 CA42,faults kw71 kw71_faults limiter load overrun restart start warmup
+464D,351,57728,CA3D,9BDC,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+464E,62128,53711,E411,C6E5 C6F5,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+464F,3966,3966,C98A C9BE,C99C C9D0,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4650,30409,57729,C9E6,9BC8,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4651,34287,57728,CCF4,9BD0,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4652,26099,57729,CA62,9BAC,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4653,351,57729,CA4A,9BB4,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4654,103,57729,CA54,9BBC,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4655,26853,57728,D5C7,9FF7,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4656,0,57728,,9DC4,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4657,57728,6,9CD9,8954,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4658,0,57728,,9FDA,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4659,1109,42598,9EDD,9E46,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+465A,154830,62140,9975 BF73 BFC5 C53A D356 D3DE D42E D440,87D7 BEEE,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+465B,50122,26865,C34E,87E8 A002 D604,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+465C,25054,28662,D373,D351 D60E,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+465D,25054,36994,D378,9FB9 D34C D613,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+465E,26851,6,A03C,A070,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4660,2299,57729,E323,9708,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4661,61166,62128,E2C4 E2D8,E26A E2C9 E2E0,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4662,61166,57729,E296,966D,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4663,50115,53710,C56C,882B C319 C323,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4664,59718,51023,E891,C59B C5DC,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4665,66,57729,C5A7,9728,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4666,66,57729,C5AC,9720,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+4667,1055,1025,D096 D0DB D303,D0F4 D123,kw71 kw71_faults
+4668,0,57728,,A43A,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4669,1000,57728,D11E,A416,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+466A,53705,53711,D052,D02E D07B,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+466B,8948,8954,D05F,D033 D076,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+466C,5,5,D0AE,D106,kw71 kw71_faults
+466D,25,5,D0E2,D09B,kw71 kw71_faults
+466E,53705,53705,D080,D157,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+466F,30,35,D0CF,D0A0 D0D4,kw71 kw71_faults
+4671,0,53711,,D1E1,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+4672,311,214,255B 2564 2E98,22EE 256B 2E9F,kw71 kw71_faults
+4673,4542,1138,21A8 238D 24B9 2EAF,22E9 2405 2423 24C0 251E 26B5 2EB6,ign_off kw71 kw71_faults
+4674,102,102,2540,24B2,kw71 kw71_faults
+4675,204,102,2540 2554,2511,kw71 kw71_faults
+4676,204,102,2540 257C,2511,kw71 kw71_faults
+4677,135,102,2540 2570 2B51 2C2B BC65,2511,kw71 kw71_faults
+4678,48,33,2540 2570 2C3D BC77,2511,kw71
+4679,30,15,2540 2C42 BC7C,2511,kw71
+467A,15,15,2570,2511,kw71
+4694,1308,481,23E8 23F1 2433,2547 28A7 2994 2B34 2BB2 2BDE 2C34 BC6E,kw71 kw71_faults
+4695,219,112,23E8 2433,28AF 2EA4,kw71 kw71_faults
+4696,224,112,23E8 2433 290A,28B8 29A2 2B3E 2BBC 2BE8 2C26 BC4D,kw71 kw71_faults
+4697,176,107,23E8 2433,29A8 2B13 2BA5 2C5F 2D5D 2EAC,kw71 kw71_faults
+4698,138,69,23E8 2433,29A8 2B19 2BAA 2C5F 2D5D,kw71 kw71_faults
+4699,108,69,23E8 2433,29A8 2B1F 2D5D 2EAC,kw71 kw71_faults
+469A,68,39,23E8 2433,29A8 2B25 2D5D 2EAC,kw71 kw71_faults
+469B,55,29,23E8 2433,29A8 2B2B 2EAC,kw71 kw71_faults
+469C,41,26,23E8 2433,29A8 2EAC,kw71 kw71_faults
+469D,30,15,23E8 2433,29A8,kw71 kw71_faults
+469E,25,15,23E8 2433,29A8 2EAC,kw71 kw71_faults
+469F,20,10,23E8 2433,29A8,kw71 kw71_faults
+46A0,20,10,23E8 2433,29A8,kw71 kw71_faults
+46A1,10,10,23E8,2EAC,kw71 kw71_faults
+46B4,870,1969,2498 2898 28D5,2304 23FD 241B 24A2 2537 28C7 28E0 28F3,ign_off kw71 kw71_faults
+46B5,35277,19523,2FA4,3028 3073,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46B6,5,18528,304E,3069,faults kw71 kw71_faults limiter load overrun restart start
+46B7,95,47,259C 25B4 25CA 2947 2AFF 2B43,22F3 25BB 264F 2B4A,kw71 kw71_faults
+46B8,130,19,25E4 3087,22C3 22E1,faults kw71 kw71_faults restart start
+46B9,83,0,3082,,faults restart start
+46BB,166,131,32C0 3402,330E 344D 89C3,faults restart start
+46BC,83,89,32D3,32F8 3317 89BE,faults restart start
+46BD,0,42,,32FD,faults restart start
+46BE,83,0,3407,,faults restart start
+46BF,166,6,32AE 340C,89C8,faults restart start
+46C0,0,83,,3442,faults restart start
+46C2,1088820,1337313,BDD6,87BB BDDD D860 D8E9,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46C3,1092200,1630138,BDF8,87B6 BDFF D870,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46C4,1088820,1304496,BDE7,87B1 BDEE D88A,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46C5,53711,161300,BF03,BF18 D6DA,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+46C6,6,45663,C394,8996 C380 C3A2,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+46C7,9,9,9245,88D5 9280,faults idle kw71 restart start warmup
+46C8,152,666,BE3C,BE71,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+46C9,0,57733,,8883 AB86 ABBF ABD2,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46CE,3499,57735,C928,8908 93D0,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+46CF,169165,169165,A70A B885 CD82,A729 B89C CFE5,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46D0,45489,57728,CFA5,B880,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46D1,53711,53711,CFD9,CFBD,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46D3,333,57735,950D 952D,891C 954F,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+46D4,35544,57729,C750,9B76,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46D5,11313,57729,E0EF,9718,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+46D6,311,57729,E36B,9710,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+46D7,53711,53711,C2A8,C2B2,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+46D8,40331,53711,C4B4,C2AD,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+46D9,73332,120,C27E C29C,8991 C0FB C2A3,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+46DA,0,57728,,A275,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46DB,34,57728,C4E4,A27D,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46DC,47986,57728,C43F,A260,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46DD,24721,57728,C44C C482,A265,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46DE,44933,57728,C459 C472,A26D,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46DF,40883,57728,C491,A25B,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+46E0,256,597,C2D2,89AD C2CB C2DC,faults restart start
+46E1,111449,111455,8FB0 8FC6 904E 906E CFC7,86A7 8FB8 8FCE 9056 9076 CFCF,faults idle ign_off kw71 kw71_faults limiter load overrun restart start warmup
+47AC,6,12,8EA8,85CF 8EAF B561,faults ign_off restart start
+47AD,6,12,86AC,85CA 86B3 B55C,faults ign_off restart start
+47AE,54518,54524,9427,93E3 9432,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+47AF,54518,54524,9427,93DE 9432,faults idle kw71 kw71_faults limiter load overrun restart start warmup
+47B0,54518,6,9437,93EF,faults idle kw71 kw71_faults limiter load overrun restart start warmup

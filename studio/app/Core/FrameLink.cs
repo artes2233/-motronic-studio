@@ -1,6 +1,6 @@
 namespace MotronicApp;
 
-/// <summary>What the car connection needs from a Zero Cal protocol. All waiting is done by the caller, times are seconds.</summary>
+/// <summary>What the car connection needs from a Full Online protocol. All waiting is done by the caller, times are seconds.</summary>
 public interface ILiveLink
 {
     int Baud { get; }
@@ -18,7 +18,7 @@ public interface ILiveLink
 }
 
 /// <summary>
-/// Zero Cal of 413, 404, 484, 506 and MS40: "3C N data SUM XOR", answered by "C3 N data SUM XOR". Only the questions
+/// Full Online of 413, 404, 484, 506 and MS40: "3C N data SUM XOR", answered by "C3 N data SUM XOR". Only the questions
 /// ID (01), READ (02) and telemetry (06) exist here; there is no way to ask for a write.
 /// </summary>
 public sealed class FrameLink : ILiveLink
@@ -59,8 +59,14 @@ public sealed class FrameLink : ILiveLink
         if (ms) { _ask = _ask.Append(Read(0x236, 1)).ToArray(); _len = _len.Append(1).ToArray(); _order = new[] { 0, 0, 1, 0, 0, 2, 0, 3 }; }
         // The 413 family: 155E the correction by the oxygen sensor as the output chip gets it, bit 3 of 1283 the loop is closed. Without them a recording says only half of the fuel. Known for these programs only.
         if (block.Proto.Tele == "413") { _ask = _ask.Append(Read(0x155E, 2)).Append(Read(0x1283, 1)).ToArray(); _len = _len.Append(2).Append(1).ToArray(); _order = new[] { 0, 1, 2, 0, 5, 7, 4, 0, 1, 2, 0, 6, 8, 3 }; }
+        // The V8: the correction of each bank as the output chip gets it, two words, and bit 3 of 1282 the loop is closed. 1572 and 1574 in the 404; the programs with EWS (404 EWS, 484) keep them at 16FC and 16FE,
+        // found on the owner's virtual ECU: what is written into the packets to the output chip stands there, and 1572 stays empty. The loop bit is the same in all three.
+        else if (block.Proto.Tele == "404") { _ask = _ask.Append(Read(V8Corr(block), 4)).Append(Read(0x1282, 1)).ToArray(); _len = _len.Append(4).Append(1).ToArray(); _order = new[] { 0, 1, 2, 0, 5, 7, 4, 0, 1, 2, 0, 6, 8, 3 }; }
         _data = _len.Select(n => new byte[n]).ToArray(); _at = _len.Select(_ => double.NegativeInfinity).ToArray();
     }
+
+    /// <summary>Where a V8 program keeps the correction by its two oxygen sensors.</summary>
+    internal static int V8Corr(Block b) => b.Id is "404ews" or "484" ? 0x16FC : 0x1572;
 
     private static byte[] Frame(byte[] p)
     {
@@ -80,7 +86,7 @@ public sealed class FrameLink : ILiveLink
         }
         return null;
     }
-    private double Answer(int sent, int reply) => (sent + reply) * _byteTime + .3;
+    private double Answer(int sent, int reply, double think = .3) => (sent + reply) * _byteTime + think;
 
     public void Tick(double now, byte[] received)
     {
@@ -103,16 +109,26 @@ public sealed class FrameLink : ILiveLink
         var f = Frame(_ask[_now]); _rx.Clear(); _send(f); _until = now + Answer(f.Length, _len[_now] + 5);
     }
 
-    private byte[]? Exchange(byte[] p, int n, Func<(double, byte[])> wait)
+    /// <summary>Seconds since the last good answer to the main question.</summary>
+    internal double Age(double now) => now - _at[0];
+    private byte[]? Exchange(byte[] p, int n, Func<(double, byte[])> wait, double think = .3)
     {
         var f = Frame(p); _rx.Clear(); _send(f);
         for (double end = double.NaN; ;)
         {
             var (now, got) = wait(); _rx.AddRange(got);
-            if (double.IsNaN(end)) end = now + Answer(f.Length, n + 5);
+            if (double.IsNaN(end)) end = now + Answer(f.Length, n + 5, think);
             if (Find(_rx, p[0], n) is { } d) return d;
             if (now > end) return null;
         }
+    }
+    /// <summary>For the bench: one question with its answer, n bytes after the command code; null when none came.</summary>
+    internal byte[]? Ask(byte[] p, int n, Func<(double, byte[])> wait) => Exchange(p, n, wait);
+    /// <summary>The question of the poll on its way gets its answer or its time first: while the ECU talks it does not listen.</summary>
+    internal void Finish(Func<(double, byte[])> wait)
+    {
+        bool on = _online; _online = false;
+        try { for (int i = 0; _now >= 0 && i < 1000; i++) { var (now, got) = wait(); Tick(now, got); } } finally { _online = on; }
     }
     private byte[] Read(int addr, int n, Func<(double, byte[])> wait)
     {
@@ -137,12 +153,13 @@ public sealed class FrameLink : ILiveLink
         {
             _send(new byte[] { 0xA5 }); wait(); wait();
             // The name is ten characters on every program of this family.
-            if (Exchange(new byte[] { 1 }, 10, wait) is not { } id) { for (int k = 0; k < 4 + i % 3; k++) wait(); continue; }
+            // With EWS the first bytes only wake the line up, and it hangs up again after 0.3 s without a good question: ask twice, the first time without much patience.
+            if ((Exchange(new byte[] { 1 }, 10, wait, .06) ?? Exchange(new byte[] { 1 }, 10, wait)) is not { } id) { for (int k = 0; k < 4 + i % 3; k++) wait(); continue; }
             Mark = new string(id.Select(b => b is > 32 and < 127 ? (char)b : '?').ToArray());
             if (!_block.Marks.Contains(Mark)) { Refused = true; throw new IOException($"В ЭБУ не та прошивка: отметка «{Mark}», а для открытого проекта нужна {string.Join(" или ", _block.Marks)}. Откройте прошивку этого блока."); }
             _online = true; return;
         }
-        throw new IOException("Zero Cal не ответила: онлайн не включился.");
+        throw new IOException("Full Online не ответила: онлайн не включился.");
     }
 
     public byte[] ReadCal(Func<(double, byte[])> wait, Action<double> progress)

@@ -168,7 +168,7 @@ public sealed class StockLink : ILiveLink
     {
         _pointAt = Now; _good.Enqueue(_pointAt); while (_good.Peek() < _pointAt - 5) _good.Dequeue(); Updates++;
     }
-    private static readonly (int, int)[] Rest = { (0xB6, 20), (0x4114, 2), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x9E, 16), (0xB6, 20), (0x4006, 2), (0xB6, 20), (0x465A, 2), (0xB6, 20), (0x448F, 13), (0xB6, 20), (0x8C, 2), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x44DE, 14) }; // the flags most often
+    private static readonly (int, int)[] Rest = { (0xB6, 20), (0x4114, 6), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x9E, 16), (0xB6, 20), (0x4006, 2), (0xB6, 20), (0x465A, 2), (0xB6, 20), (0x448F, 13), (0xB6, 20), (0x8C, 2), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x44DE, 14) }; // the flags most often
 
     private int Spark => _block.Id == "ms40_1" ? 0x2D9 : 0x2D3;
     private static readonly int[] Live12 = { 0x9A, 0x9B, 0x23E, 0x23D, 0x247, 0x296, 0x297, 0x21E, 0x21F, 0x240, 0x2A6, 0x26E, 0x23F, 0x243, 0x1EC, 0x26F, 0x270 };
@@ -177,7 +177,7 @@ public sealed class StockLink : ILiveLink
     // The learned correction comes round once in 18 slow turns: 25 s with a quick adapter, 45 s with one that waits 16 ms. It changes over minutes.
     public string Snapshot(double now) => _block.Siemens ? Row(0x9A, 2) + Row(0x9E, 2) + Row(0x296, 2) + Row(0x21E, 2) + Row(Spark - 1, 2) + Row(0x23C, 2) + Row(0x23E, 2) + Row(0x240, 2) + Row(0x242, 2) + Row(0x2A6, 2) + Row(0x8A, 2) // in the order of FrameLink
         + "0000" + Row(0xB0, 32) + Row(_block.Id == "ms40_1" ? 0x301 : 0x2FB, 8) + Row(0x236, 1) : _frame ? Row(0xAE, 64) + Row(0x14CC, 2) + Row(0x8A, 2) : string.Concat(ZeroCalLink.Blocks.Select(b => string.Concat(Enumerable.Range(b.Addr, b.Len).Select(a =>
-        _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCA and <= 0xD5 or 0xAE ? 2 : a is 0x4114 or 0x4115 ? 150 : 30) ? v.B.ToString("X2") : "--"))));
+        _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCA and <= 0xD5 or 0xAE ? 2 : a is >= 0x4114 and <= 0x4119 ? 150 : 30) ? v.B.ToString("X2") : "--"))));
     private string Row(int from, int n) => string.Concat(Enumerable.Range(from, n).Select(a => _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCC and <= 0xD8 or 0xAE or 0x14CC or 0x14CD ? 3 : 20) ? v.B.ToString("X2") : "--"));
     public object View(double now) => new { baud = Baud, mark = Mark, rate = Math.Round(_good.Count / 5.0, 1), age = double.IsFinite(_pointAt) ? Math.Round(Now - _pointAt, 2) : (double?)null, lost = Lost };
 
@@ -213,10 +213,7 @@ public sealed class StockLink : ILiveLink
             case 2: return "status=STATIC_INFO";
             case 3 or 4: g = Talk((byte)(id == 3 ? 1 : 3), (byte)n, (byte)(a >> 8), (byte)a); return $"status={(g[2] == 0x0A ? "NAK_0x0A" : "READ")} addr=0x{a:x4} data={Hex(g[3..^1])}" + Raw(g);
             case 5: g = Talk(8, (byte)a); return g.Length > 5 ? $"status=READ ch={a} raw10={Adc(g)}" + Raw(g) : "status=UNAVAILABLE";
-            case 7:
-                g = Talk(7); var all = new List<byte>(g[3..^1]);
-                for (int i = 0; i < 24 && g[2] == 0xFC; i++) { g = Talk(9); if (g[2] == 0xFC) all.AddRange(g[3..^1]); }
-                return "status=READ payload=" + Hex(all) + Raw(g);
+            case 7: return Workshop.Stored(body => Talk(body));
             case 8: g = Talk(5); return "status=" + (g[2] == 0x0A ? "NAK_0x0A" : "OK") + Raw(g);
             case >= 9 and <= 17: return Order(Talk(4, Actuators[id - 9]));
             case 18: g = Talk(8, 0); return Told(g, Adc(g) * .003175 + 1.899);

@@ -7,3 +7,4 @@ __pycache__/
 .vs/
 /tools/worker12/worker.bin
 /tools/worker12/worker.exe
+tools/worker12/worker

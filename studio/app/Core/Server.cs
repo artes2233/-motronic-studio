@@ -17,8 +17,10 @@ public sealed class Server : IAsyncDisposable
 {
     public sealed record WriteBody(int Addr, string Expected, string Next);
     public sealed record LogBody(string Csv, string Name, double From, double To, AutoTune.Options Options);
+    public sealed record ArmBody(bool On, bool Push);
     public sealed record ControlBody(string What, double Value);
     public sealed record SensorBody(string Name, int[]? Curve);
+    public sealed record Air40Body(double[]? K);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
     private readonly WebApplication _app;
@@ -55,6 +57,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/tabs.js", () => Results.Bytes(Res.Bytes("ui/tabs.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/replay.js", () => Results.Bytes(Res.Bytes("ui/replay.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/study.js", () => Results.Bytes(Res.Bytes("ui/study.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/pull.js", () => Results.Bytes(Res.Bytes("ui/pull.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/trim.js", () => Results.Bytes(Res.Bytes("ui/trim.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/dock.js", () => Results.Bytes(Res.Bytes("ui/dock.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/modules.js", () => Results.Bytes(Res.Bytes("ui/modules.js"), "text/javascript; charset=utf-8"));
@@ -78,13 +81,21 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/api/state", () => Ok(_session.State()));
         _app.MapGet("/api/log", () => Ok(_session.Log()));
         _app.MapGet("/api/log.csv", () => Results.File(Encoding.UTF8.GetBytes(_session.Csv()), "text/csv", $"motronic_{DateTime.Now:yyyyMMdd_HHmm}.csv"));
-        _app.MapGet("/api/save", (int? zc) => { var (d, n) = _session.Export(zc ?? 0); return Results.File(d, "application/octet-stream", n + (zc > 0 ? $"_ZERO_CAL_{zc}.bin" : "_edit.bin")); });
+        _app.MapGet("/api/save", (int? zc) => { var (d, n) = _session.Export(zc ?? 0); return Results.File(d, "application/octet-stream", n + (zc > 0 ? $"_FULL_ONLINE_{zc}.bin" : "_edit.bin")); });
+        _app.MapGet("/api/save/part", () => { var (d, n) = _session.ExportPart(); return Results.File(d, "application/octet-stream", n); });
         _app.MapGet("/api/zerocal", (int baud) => { _session.Export(baud, false); return Ok(new { ok = true }); }); // the reason of a refusal, before the download starts
         _app.MapPost("/api/ecu/start", (double coolant, int? baud) => { _session.StartVirtual(coolant, baud ?? 0); return Ok(_session.State()); });
         _app.MapPost("/api/ecu/stop", () => { _session.StopVirtual(); return Ok(_session.State()); });
         _app.MapPost("/api/control", (ControlBody x) => { _session.Control(x.What, x.Value); return Ok(_session.State()); });
         _app.MapPost("/api/bench", (ControlBody x) => { _session.Bench(x.What, x.Value); return Ok(_session.State()); });
+        _app.MapPost("/api/bench/engine", (LogBody x) => Ok(_session.Engine(x.Csv, x.Name)));
+        _app.MapPost("/api/bench/ride", (LogBody x) => Ok(_session.Ride(x.Csv, x.Name, x.From, x.To)));
+        _app.MapPost("/api/bench/ride/stop", () => Ok(_session.RideStop()));
+        _app.MapGet("/api/pull", () => Ok(_session.PullView()));
+        _app.MapPost("/api/pull", (bool? road) => Ok(_session.Pull(road == true)));
+        _app.MapPost("/api/pull/stop", () => Ok(_session.PullStop()));
         _app.MapPost("/api/bench/sensor", (SensorBody x) => Ok(_session.BenchSensor(x.Name, x.Curve)));
+        _app.MapPost("/api/air40", (Air40Body x) => Ok(_session.Air40(x.K)));
         _app.MapPost("/api/patch", (WriteBody[] x) => Ok(_session.Patch(x.Select(e => (e.Addr, Convert.FromHexString(e.Expected), Convert.FromHexString(e.Next))).ToArray())));
         _app.MapGet("/api/tune", () => Ok(_session.TuneState()));
         _app.MapPost("/api/tune/start", (AutoTune.Options x) => Ok(_session.TuneStart(x)));
@@ -99,6 +110,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/tune/revert", () => Ok(_session.TuneRevert()));
         _app.MapPost("/api/tune/goal", (string goal) => Ok(_session.TuneGoal(goal)));
         _app.MapPost("/api/write", (WriteBody x) => Ok(_session.Write(x.Addr, Convert.FromHexString(x.Expected), Convert.FromHexString(x.Next))));
+        _app.MapPost("/api/car/arm", (ArmBody x) => Ok(_session.CarArm(x.On, x.Push)));
         _app.MapPost("/api/trim", (int[] x) => Ok(_session.Trim(x.Length == 0 ? null : x)));
         _app.MapPost("/api/undo", () => Ok(_session.Undo()));
         _app.MapPost("/api/redo", () => Ok(_session.Redo()));
@@ -116,9 +128,13 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/meter", async (HttpRequest r, string name) => Ok(Session.MeterOf(await File(r), name)));
         _app.MapGet("/api/ports", () => Ok(ComPort.List()));
         _app.MapPost("/api/car/cable", (string port) => Ok(_session.CarCable(port)));
-        _app.MapPost("/api/car/start", (string port, int baud, string? wide, bool? knock, string? hold) => Ok(_session.CarStart(port, baud, wide, knock == true, hold)));
+        _app.MapPost("/api/car/start", (string port, int baud, string? wide, bool? knock, string? hold, double? final) => Ok(_session.CarStart(port, baud, wide, knock == true, hold, final ?? Gears.Final)));
         _app.MapPost("/api/car/stop", () => Ok(_session.CarStop()));
         _app.MapPost("/api/car/maps", () => Ok(_session.CarMaps()));
+        _app.MapPost("/api/car/dump", (string parts) => Ok(_session.CarDump(parts)));
+        _app.MapPost("/api/car/dump/stop", () => Ok(_session.CarDumpStop()));
+        _app.MapGet("/api/car/dump.zip", () => { var (d, n) = _session.CarDumpFile(false); return Results.File(d, "application/zip", n); });
+        _app.MapGet("/api/car/dump/chip", () => { var (d, n) = _session.CarDumpFile(true); return Ok(new { name = n, data = Convert.ToHexString(d) }); });
         _app.MapGet("/api/car/cal", () => Ok(_session.CarCal()));
         _app.MapGet("/api/car/report", () => Results.File(Encoding.UTF8.GetBytes("\uFEFF" + _session.CarReport()), "text/plain; charset=utf-8", $"ecu_read_check_{DateTime.Now:yyyyMMdd_HHmm}.txt"));
         _app.MapGet("/api/projects", () => Ok(_session.ProjectList()));
@@ -136,7 +152,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/api/passport", () => Ok(_session.Passport()));
     }
 
-    private static async Task<byte[]> File(HttpRequest r, int max = 65536, string big = "Файл больше 64 КБ, это не прошивка такого блока.")
+    private static async Task<byte[]> File(HttpRequest r, int max = 1048576, string big = "Файл больше 1 МБ, это не прошивка такого блока.")
     {
         using var m = new MemoryStream();
         var chunk = new byte[16384];

@@ -1,9 +1,9 @@
 namespace MotronicApp;
 
 /// <summary>
-/// What the ECU itself does against knock: by how many degrees it holds the spark of every cylinder back at this moment. Only the blocks with knock sensors: the 413 family, the V8 and MS40.
+/// What the ECU itself does against knock: by how many degrees it holds the spark of every cylinder back at this moment. Only the blocks with knock sensors: the 413 family, the V8, MS40 and MS41.
 /// Bosch: the memory for the present zone of speed and load (or one common number while the sensors are off) plus the quick part after a jump of load, 0.75 degrees a step.
-/// The bytes stand behind the registers in every track: zone and common number, the quick part two bytes a cylinder, the row of the memory. MS40: one signed byte a cylinder, 0.375 degrees.
+/// The bytes stand behind the registers in every track: zone and common number, the quick part two bytes a cylinder, the row of the memory. MS40: one signed byte a cylinder, 0.375 degrees. MS41: the bench says it itself, see ms41.inc.
 /// Names: the cylinders in the order of the program. On Bosch it starts with the second one of the firing order; for the V8 that is taken over from the 413, not proven.
 /// </summary>
 public sealed record KnockCells(int Zone, int Jump, int Cylinders)

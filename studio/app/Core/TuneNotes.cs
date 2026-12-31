@@ -11,8 +11,8 @@ public static class TuneNotes
     /// <param name="I">Tables: offset from the first fuel table. Curve and injectors: point by air flow, 0..16.</param>
     /// <param name="Old">Value before, <paramref name="Now"/> after; equal when the place was measured but not touched.</param>
     /// <param name="Err">How much more fuel the place asked for, percent; <paramref name="Pm"/> one standard deviation, <paramref name="Sure"/> percent.</param>
-    /// <param name="Base">Fuel follows Base + value, see TuneSet.</param>
-    public sealed record Item(int I, double Old, double Now, double Err, double Pm, int Sure, int Visits, int Base = 0);
+    /// <param name="Base">Fuel follows Base + value, see TuneSet. <paramref name="From"/>: the base before, where the correction moved it too (the second table of MS41).</param>
+    public sealed record Item(int I, double Old, double Now, double Err, double Pm, int Sure, int Visits, int Base = 0, int? From = null);
     public sealed record Seen(int I, double Err, double Pm, int Sure);
     public sealed record Check(DateTime Time, string Source, string Log, int Of, int Done, double Was, double Expected, double Left, string Verdict, List<Seen> Places);
     public sealed class Entry
@@ -29,7 +29,7 @@ public static class TuneNotes
         public int Addr { get; set; } public List<Item> Items { get; set; } = new(); public Check? Checked { get; set; }
         [JsonIgnore] public IEnumerable<Item> Touched => Goal == "tables" ? Items.Where(x => x.Old != x.Now) : Items;
         /// <summary>The error that is left in this place when the correction does what it promised.</summary>
-        public static double Expect(Item x) => x.Base + x.Now > 0 ? ((1 + x.Err / 100) * (x.Base + x.Old) / (x.Base + x.Now) - 1) * 100 : x.Err;
+        public static double Expect(Item x) => x.Base + x.Now > 0 ? ((1 + x.Err / 100) * ((x.From ?? x.Base) + x.Old) / (x.Base + x.Now) - 1) * 100 : x.Err;
     }
 
     /// <summary>The automatic mode writes in small steps, many times: one entry for the run, the first error and the first value stay.</summary>
@@ -38,7 +38,7 @@ public static class TuneNotes
         foreach (var x in more)
         {
             int k = e.Items.FindIndex(y => y.I == x.I);
-            if (k < 0) e.Items.Add(x); else { var y = e.Items[k]; e.Items[k] = y.Old == y.Now && x.Old != x.Now ? x : y with { Now = x.Now, Pm = x.Pm, Sure = x.Sure, Visits = x.Visits }; }
+            if (k < 0) e.Items.Add(x); else { var y = e.Items[k]; e.Items[k] = y.Old == y.Now && x.Old != x.Now ? x : y with { Now = x.Now, Base = x.Base, From = y.From ?? (x.From == null ? null : y.Base), Pm = x.Pm, Sure = x.Sure, Visits = x.Visits }; }
         }
         e.Writes++; e.After = after;
     }

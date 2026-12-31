@@ -19,7 +19,7 @@ MAPS = ROOT / "studio/app/data/maps.json"
 PINS = {
     ROM: "57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822",
     MASK: "5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8",
-    MAPS: "88c23d60ccd1d5d7370e2194cd88ebf3f8af5ec1244e0f5d3110eef5133aedbd",
+    MAPS: "c37c8697ff9f1d8dc31bf9a6591317e00d208fbd3886e448c493aa29ec126ae6",
 }
 METRICS = ("frames", "fuel_raw", "cut", "spark_deg", "load_ms", "ecu_rpm",
            "idle_target", "hso2_pct", "rpm", "afr", "net_Nm", "air_g_s", "ect_C")

@@ -11,9 +11,9 @@ const ok=t=>console.log('PASS',t),shots=process.env.SHOTS
  const run=async n=>{const btn=row(n);await btn.click();if(n===8||n===32)await btn.click();await wait(80);await idle();return done[n]=await answer(n)}
  try{
   await p.goto(url);await p.waitForSelector('#grid td');await p.click('[data-page=diag]');await shot('dg_off')
-  // Zero Cal owns the line: the page says so and offers the way out
-  await p.click('[data-src=bench]');await p.selectOption('#fwMode','14400');await p.click('#start');await p.waitForFunction(()=>state.link&&state.frame?.rpm>500,null,{timeout:30000});assert((await p.locator('#dgWhy').textContent()).includes('Zero Cal'));await shot('dg_zc')
-  await p.click('#dgIgn');await p.waitForFunction(()=>state.source==='virtual'&&!state.link&&state.frame&&state.frame.rpm<1);ok('Zero Cal hands the line over: ignition off and on, stock program')
+  // Full Online owns the line: the page says so and offers the way out
+  await p.click('[data-src=bench]');await p.selectOption('#fwMode','14400');await p.click('#start');await p.waitForFunction(()=>state.link&&state.frame?.rpm>500,null,{timeout:30000});assert((await p.locator('#dgWhy').textContent()).includes('Full Online'));await shot('dg_zc')
+  await p.click('#dgIgn');await p.waitForFunction(()=>state.source==='virtual'&&!state.link&&state.frame&&state.frame.rpm<1);ok('Full Online hands the line over: ignition off and on, stock program')
   await p.click('[data-panel=ident]');await p.locator('#diagPanel button.primary').click();await idle();const id=await p.locator('#identTable').innerText();assert(id.includes('0261200405')&&id.includes('1267357951')&&id.includes('1740352'),id);await shot('dg_ident');ok('ident '+id.replace(/\s+/g,' '))
   // engine off: everything a workshop does with the ignition on
   await panel('all');for(const n of[1,2,3,4,5,6,7,18,19,20,21,22,23,24,25,26,27,28,29,34]){const a=await run(n);assert(a&&!a.includes('Нет ответа')&&!a.includes('отказал'),n+': '+a+' '+await p.locator('#toast').textContent())}
@@ -39,6 +39,12 @@ const ok=t=>console.log('PASS',t),shots=process.env.SHOTS
   await panel('breaks');await p.check('#brk-tps');await p.click('#dgCrank');await p.waitForFunction(()=>state.frame.rpm>600,null,{timeout:30000});await wait(9000);await panel('faults');await press('#check');let f=await p.locator('#dtc').innerText();assert(f.includes('Датчик положения дросселя')&&f.includes('есть сейчас')&&f.includes('об/мин'),f);await shot('dg_faults')
   await panel('breaks');await p.uncheck('#brk-tps');await wait(7000);await panel('faults');await press('#check');f=await p.locator('#dtc').innerText();assert(f.includes('была раньше'),f)
   await p.click('#clearDtc');await p.click('#clearDtc');await wait(80);await idle();done[8]='ok';assert(!(await p.locator('#dtc').innerText()).includes('дросселя'));ok('fault: present, then stored, then erased')
+  // only a list read to its end may say "no faults": the same page with answers that were cut, refused or of an unknown kind
+  let told;await p.route('**/api/job/7*',r=>r.fulfill({json:{id:7,status:told[0],raw:'status='+told[0]+told[1],ident:[]}}))
+  for(const[t,none]of[[['READ',' payload='],1],[['READ',' payload=00 raw=03'],1],[['READ',' payload=0c2110'],0],[['READ',' payload=0c21102030ff'],0],[['READ',''],0],[['UNAVAILABLE',' reason=INCOMPLETE payload_so_far=0c21102030'],0],[['UNAVAILABLE',''],0],[['NAK_0x0A',' raw=04010a03'],0]]){
+   told=t;await press('#check');const a=await p.locator('#dtc').innerText();assert(none?a.includes('Ошибок нет: ЭБУ ответил'):a.includes('Это не значит, что ошибок нет')&&!a.includes('память пуста'),t+' → '+a)}
+  await p.unroute('**/api/job/7*');ok('an answer that is cut, refused or unknown is never shown as "no faults"')
+  await p.route('**/api/job/27*',r=>r.fulfill({json:{id:27,status:'READ',raw:'status=READ S_LL=1 S_VL=0',ident:[]}}));await panel('inputs');await press(p.locator('#diagPanel button.primary'));const said=await p.locator('#inputs').innerText();assert(/холостой ход\)\s+да/.test(said)&&/Полный газ\s+нет/.test(said)&&/кондиционера\s+ЭБУ не сообщил/.test(said),said);await p.unroute('**/api/job/27*');ok('an input the ECU did not name is not shown as "no"')
   const missing=[...Array(34).keys()].map(i=>i+1).filter(n=>!done[n]);assert.deepEqual(missing,[]);ok('all 34 functions exercised');await p.click('#wireBox summary');await shot('dg_wire')
   for(const w of[1100])await p.setViewportSize({width:w,height:680});await p.click('#theme');await p.click('#looks [data-theme=light]');await p.keyboard.press('Escape');await wait(300);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await shot('dg_small');assert.equal((await frame()).resets>=0,true);assert.deepEqual(errors.filter(e=>!e.includes('400')),[]);ok('no page errors')
  }finally{await b.close();srv.kill()}
