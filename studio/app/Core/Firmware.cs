@@ -161,7 +161,7 @@ public sealed class Firmware
             am = k.Id != "7951" || d.Skip(0x7996).Take(5).All(x => x == 0xFF) ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
             update = k.Moved.Length, sums = k.Sums.Length, sumsBad = bad.Length, sumStored = Block.Stored(d, one).ToString("X" + 2 * one.Width), sumReal = Block.Total(d, one).ToString("X" + 2 * one.Width),
             file = k.FileOnly, part = k.Part.Sum(p => p.Len) / 1024, zc = k.FileOnly ? "" : ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
-            code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : !k.HasRef && k.Factory(k.Ms41 ? ZeroCal.Without(k, d) : d) ? 0 : (int?)null // Full Online itself is named above, not counted as a foreign change
+            codeKnown = k.KnowsProgram, code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : !k.HasRef && k.KnowsProgram && k.Factory(k.Ms41 ? ZeroCal.Without(k, d) : d) ? 0 : (int?)null // Full Online itself is named above, not counted as a foreign change
         };
     }
     private static string Flip(string s) => new(s.Reverse().ToArray());

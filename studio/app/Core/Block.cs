@@ -56,6 +56,8 @@ public sealed class Block
     private (int At, byte[] Bytes)[] _sign = Array.Empty<(int, byte[])>(), _shape = Array.Empty<(int, byte[])>(); // shape: lengths and addresses inside the calibration, for a block without a reference image
     private (int At, int Len)[] _program = Array.Empty<(int, int)>(); private string _programSha = "";
     /// <summary>The factory program byte for byte, told by its fingerprint: MS41 has no reference image here.</summary>
+    /// <summary>The factory program of this block was at hand, so a file can be compared with it.</summary>
+    public bool KnowsProgram => HasRef || _program.Length > 0;
     public bool Factory(byte[] f) => _program.Length == 0 && !HasRef || (_program.Length == 0 ? f.AsSpan(0, Start).SequenceEqual(Ref.AsSpan(0, Start)) : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(_program.SelectMany(p => f.Skip(p.At).Take(p.Len)).ToArray())).ToLowerInvariant() is var sha && _programSha.Split(' ').Contains(sha));
     public bool HasRef => Ref.Length > 0;
     private (int At, int Len)[] _same = Array.Empty<(int, int)>();
