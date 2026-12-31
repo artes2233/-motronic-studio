@@ -1,0 +1,87 @@
+python3 fast.py L 18750
+python3 fast.py L 31250
+python3 fast.py L 10400
+python3 fast.py L 2400
+python3 dbg.py L 18750
+python3 ent.py L 18750
+python3 dbg.py L 31250
+python3 ent.py L 31250
+cd vm; T=L python3 t7.py
+cd vm; T=L python3 t13.py load
+cd vm; T=L python3 t13.py stop
+cd vm; T=L python3 t13.py off
+cd vm; T=L python3 t13.py sens
+cd vm; T=L python3 t16.py
+cd vm; T=L python3 t14.py s
+cd vm; T=L python3 t14.py s run
+cd vm; T=L python3 t14.py z
+cd vm; T=L python3 t14.py z run
+cd vm; T=L python3 t14.py z2
+cd vm; T=L python3 t14.py z2 run
+cd vm; T=L python3 t8.py
+cd vm; T=L python3 t12.py stock L
+cd vm; T=L python3 t12.py ov L
+cd vm; T=L python3 t12.py rom L
+cd vm; T=L python3 t12.py oved L
+cd vm; T=L python3 t12v.py stock L
+cd vm; T=L python3 t12v.py ov L
+cd vm; T=L python3 t12v.py rom L
+cd vm; T=L python3 t12v.py oved L
+python3 fast.py K 18750
+python3 fast.py K 31250
+python3 fast.py K 10400
+python3 fast.py K 2400
+python3 dbg.py K 18750
+python3 ent.py K 18750
+python3 dbg.py K 31250
+python3 ent.py K 31250
+cd vm; T=K python3 t7.py
+cd vm; T=K python3 t13.py load
+cd vm; T=K python3 t13.py stop
+cd vm; T=K python3 t13.py off
+cd vm; T=K python3 t13.py sens
+cd vm; T=K python3 t16.py
+cd vm; T=K python3 t14.py s
+cd vm; T=K python3 t14.py s run
+cd vm; T=K python3 t14.py z
+cd vm; T=K python3 t14.py z run
+cd vm; T=K python3 t14.py z2
+cd vm; T=K python3 t14.py z2 run
+cd vm; T=K python3 t8.py
+cd vm; T=K python3 t12.py stock K
+cd vm; T=K python3 t12.py ov K
+cd vm; T=K python3 t12.py rom K
+cd vm; T=K python3 t12.py oved K
+cd vm; T=K python3 t12v.py stock K
+cd vm; T=K python3 t12v.py ov K
+cd vm; T=K python3 t12v.py rom K
+cd vm; T=K python3 t12v.py oved K
+python3 fast.py N 18750
+python3 fast.py N 31250
+python3 fast.py N 10400
+python3 fast.py N 2400
+python3 dbg.py N 18750
+python3 ent.py N 18750
+python3 dbg.py N 31250
+python3 ent.py N 31250
+cd vm; T=N python3 t7.py
+cd vm; T=N python3 t13.py load
+cd vm; T=N python3 t13.py stop
+cd vm; T=N python3 t13.py off
+cd vm; T=N python3 t13.py sens
+cd vm; T=N python3 t16.py
+cd vm; T=N python3 t14.py s
+cd vm; T=N python3 t14.py s run
+cd vm; T=N python3 t14.py z
+cd vm; T=N python3 t14.py z run
+cd vm; T=N python3 t14.py z2
+cd vm; T=N python3 t14.py z2 run
+cd vm; T=N python3 t8.py
+cd vm; T=N python3 t12.py stock N
+cd vm; T=N python3 t12.py ov N
+cd vm; T=N python3 t12.py rom N
+cd vm; T=N python3 t12.py oved N
+cd vm; T=N python3 t12v.py stock N
+cd vm; T=N python3 t12v.py ov N
+cd vm; T=N python3 t12v.py rom N
+cd vm; T=N python3 t12v.py oved N
