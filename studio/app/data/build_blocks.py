@@ -549,8 +549,10 @@ def ms4x(v):
     sums = [dict(a=s['parts'][0][0], b=s['parts'][-1][1], at=s['at'], hi=False, kind={'crc': 'c', 'add32': 'w'}[s['kind']], init=s['init'], parts=s['parts']) for s in J['sums']]
     return dict(id=v, title={'ms43': 'Siemens MS43', 'ms42': 'Siemens MS42'}[v], engine={'ms43': 'M54 B22, B25 и B30, часть M52TU', 'ms42': 'M52TU B20, B25 и B28'}[v], code={'ms43': '430069', 'ms42': '0110C6'}[v], size=0x80000, base=0, start=C, end=end, sums=sums, sign=J['sign'], same=[], shape=sorted(shape, key=lambda s: s['at']), program=dict(sha=J['program']['sha'], parts=[[a, b - a] for a, b in J['program']['parts']]),
                 ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', mass=True, name={'ms43': 'Siemens MS43', 'ms42': 'Siemens MS42'}[v]), cells={}, desc=0, part=dict(at=[[C, 0x10000 if v == 'ms43' else 0x8000]], sign=0x42, hex=({'ms43': '430069', 'ms42': '0110C6'}[v] + '.DAT').encode().hex()), maps=maps)
-# ---------------------------------------------------------------- Bosch Motronic 1.7 of M42 and M43: 32 KB (one of them 64 KB), files only. Places in docs/blocks/maps_m17.json, names in names17.py
-M17 = dict(m17_175a=('Motronic 1.7, 0 261 200 175', 'M42 B18 в E30', '1267356214'), m17_175b=('Motronic 1.7, 0 261 200 175', 'M42 B18 в E30', '1267356346'), m17_175c=('Motronic 1.7, 0 261 200 175', 'M42 B18 в E30', '1267356378'),
+# ---------------------------------------------------------------- Bosch Motronic 1.3 and 1.7 of the four-cylinders M40, M42 and M43: 32 KB (one of them 64 KB), files only. Places in docs/blocks/maps_m17.json, names in names17.py
+M17 = dict(m13_157=('Motronic 1.3, 0 261 200 157', 'M40 B18 в E30', '1267356165'), m13_157b=('Motronic 1.3, 0 261 200 157, ранние', 'M40 B18 в E30', '1267355610 и 5693'),
+           m17_520a=('Motronic 1.7, 0 261 200 520', 'M40 B18 в E36', '1267356571 и 6585'), m17_520b=('Motronic 1.7, 0 261 200 520, поздний', 'M40 B18 в E36', '1267357066'), m17_522=('Motronic 1.7, 0 261 200 522', 'M40 B16 в E36', '1267357112 и 7067'),
+           m17_175a=('Motronic 1.7, 0 261 200 175', 'M42 B18 в E30', '1267356214'), m17_175b=('Motronic 1.7, 0 261 200 175', 'M42 B18 в E30', '1267356346'), m17_175c=('Motronic 1.7, 0 261 200 175', 'M42 B18 в E30', '1267356378'),
            m17_950=('Motronic 1.7, 0 261 200 950 и 990', 'M42 B18 в E36', '1267357068, 7070 и 7108'), m17_590=('Motronic 1.7, 0 261 203 281, 282, 357 и 590', 'M42 B18 в E36', '1267357626, 7913, 7927 и 7969'), m17_590b=('Motronic 1.7, 0 261 203 357 и 590, поздние', 'M42 B18 в E36', '1267358596 и 8597'),
            m17_276=('Motronic 1.7, 0 261 203 276 и 277', 'M43 B16 и B18 в E36', '1267357914, 7981 и 7982'), m17_660=('Motronic 1.7, 0 261 203 660', 'M43 B16 в E36', '1267355934 и 8700'))
 def m17():
@@ -558,7 +560,9 @@ def m17():
     for L in json.load(open(root/'docs/blocks/maps_m17.json', encoding='utf-8'))['layouts']:
         maps, order, shape = [], {}, []
         for x in L['items']:
-            g, main, title, note, n = N17.name(x['t']); axes = []; one = x['rows']*x['cols'] == 1
+            g, main, title, note, n = N17.name(x['t']); axes = []
+            if x.get('from17'): note = (note + ' ' if note else '') + N17.FROM17
+            one = x['rows']*x['cols'] == 1
             if title is None: title = f"Не разобрано, таблица {int(x['t'][4:7])}: " + ' и '.join(N17.VAR.get(a[3], 'ячейка %02X' % a[1]) for a in x['ax'])
             for a in x['ax']:
                 if isinstance(a, dict): axes.append(dict(var='N', t={'Engine speed, rpm': 'Обороты, об/мин', 'Sensor reading from': 'Сигнал расходомера от, числа ЭБУ'}.get(a['t'], 'Прибавить к началу участка'), k=a['k'], b=a['b'], raw=list(range(a['n'])))); continue
@@ -574,7 +578,7 @@ def m17():
         full = L['size'] == 0x10000; title, engine, code = M17[L['id']]
         sums = [dict(a=0, b=0xFF00, at=0xFF00, hi=True)] if full else [dict(a=0, b=0x8000, at=0x1F00, hi=True, init=0xB51F, parts=[[0, 0x1F00], [0x2000, 0x8000]])]
         out.append(dict(id=L['id'], title=title, engine=engine, code=code, size=L['size'], base=0, start=L['start'], end=L['end'], sums=sums, sign=[dict(at=L['dir'][0], hex=L['dir'][1])], same=[], shape=sorted(shape, key=lambda s: s['at']), program=dict(sha=' '.join(L['program']['sha']), parts=[[a, b - a] for a, b in L['program']['parts']]),
-                        ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name='Bosch Motronic 1.7'), cells={}, desc=0, maps=maps))
+                        ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name=title.split(',')[0].replace('Motronic', 'Bosch Motronic')), cells={}, desc=0, maps=maps))
     return out
 # ---------------------------------------------------------------- Siemens BMS43 and BMS46, the late blocks of M43: files only. Places in docs/blocks/maps_bms.json, names in namesbms.py
 BMS = dict(bms46_f000=('Siemens BMS46', 'M43TU B16 и B19 в E46 и поздних E36', 'F000', 0x8040, 0xFFFA), bms46_ef00=('Siemens BMS46, программа EF00', 'M43TU B16 и B19', 'EF00', 0x8040, 0xFFFA), bms46_d100=('Siemens BMS46, программа D100', 'M43TU B16 и B19', 'D100', 0x8040, 0xFFFA), bms43=('Siemens BMS43', 'M43 B16 и B18 в поздних E36 и Z3', 'BE00', 0x2000, 0x45E4))
