@@ -351,7 +351,7 @@ public sealed partial class Session : IDisposable
     {
         var clock = Stopwatch.StartNew();
         double due = 0, markWall = 0, markModel = 0;
-        int turns = 0;
+        double rested = 0;
         while (!_stop)
         {
             double lived = SlotMs * SlotsPerFrame;
@@ -384,7 +384,7 @@ public sealed partial class Session : IDisposable
             due += speed == 0 ? 0 : Math.Min(lived, 400) / speed; // a tester telegram may stretch the step a little; keep model time equal to wall time
             double wait = due - clock.Elapsed.TotalMilliseconds;
             if (wait < -500) { due = clock.Elapsed.TotalMilliseconds; wait = 1; } // slow PC: run late, never skip model time
-            if (speed == 0) { due = clock.Elapsed.TotalMilliseconds; if ((++turns & 3) == 0) Thread.Sleep(1); else Thread.Yield(); } else Thread.Sleep(Math.Max(1, (int)wait)); // a yield alone does not let the window have the lock: at full speed it once waited for good
+            if (speed == 0) { due = clock.Elapsed.TotalMilliseconds; if (due - rested > 100) { Thread.Sleep(1); rested = due; } else Thread.Yield(); } else Thread.Sleep(Math.Max(1, (int)wait)); // a yield alone does not let the window have the lock: at full speed it once waited for good
         }
     }
 
