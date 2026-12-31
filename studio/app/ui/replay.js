@@ -42,7 +42,7 @@ function over(s){
   return{...s,source:'replay',frame:f,link:null,car:null,error:'',recording:false,seq:lastSeq+(was?1:0)}}
 /** While it plays, the point on the table moves with every picture of the screen, not only with each turn of the loop (every 80 ms and more): the rest of the window follows the loop. */
 let raf=0,broken=false
-function anim(){raf=0;if(!on||!play)return;step();if(state.source==='replay'){const{r,gap}=at();broken=gap;state.frame={...plain(r),track:track(r)};const k=block.proto.kind==='frame';ram=(!k?trackRam:block.proto.tele==='ms40'?trackMs40:trackFrame).reader(state.frame.track);if(map&&seen('editor'))inPane(0,trace)}
+function anim(){raf=0;if(!on||!play)return;step();if(state.source==='replay'){const{r,gap}=at();broken=gap;state.frame={...plain(r),track:track(r)};const k=block.proto.kind==='frame';ram=(!k?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(state.frame.track);if(map&&seen('editor'))inPane(0,trace)}
   draw();if(play)raf=requestAnimationFrame(anim)}
 function start(){if(on||!rows.length)return;on=true;roll.length=0;trail=[];document.body.classList.add('replaying');face_();if(own!==block.id)toast(`Запись от другого блока (${own}): точка на картах может стоять не там.`)}
 function stop(){if(!on){return}on=play=false;lastSeq=-1;prevSource='none';roll.length=0;trail=[];document.body.classList.remove('replaying');journal.mark(null);face_()}

@@ -39,6 +39,9 @@ async function one(id,file){
   const at=await p.evaluate(()=>[livePoint(),V.row.raw,V.col.raw,state.frame.rpm,state.frame.loadMs,map.axes[1].k]);const near=(l,x)=>{const i=Math.min(l.length-2,Math.floor(x));return l[i]+(l[i+1]-l[i])*(x-i)};assert(at[0]);assert(Math.abs(near(at[1],at[0].r)-at[3])<250,JSON.stringify(at));assert(Math.abs(near(at[2],at[0].c)*at[5]-at[4])<25,JSON.stringify(at));await shot('drive');ok('the live point stands at the speed and the load of the engine')
   await p.click('[data-page=engine]');await until(()=>document.querySelectorAll('.chip').length>10);await wait(800);const chips=await p.evaluate(()=>[...document.querySelectorAll('.chip')].map(c=>c.getAttribute('aria-label')).join('|'));assert(!/NaN|undefined/.test(chips),chips);assert(/Датчик ОЖ: \d+ °C/.test(chips),chips);await shot('engine');ok('engine page: '+chips.split('|').slice(0,6).join(', '))
   await p.evaluate(()=>api('record?on=true',{}));await wait(3000);const csv=await p.evaluate(async()=>{const t=await(await fetch('/api/log.csv',{headers:{'X-Key':KEY}})).text();await api('record?on=false',{});return t});assert(/Load_mg/.test(csv));await p.click('#stop');await until(()=>state.source==='none');ok('a recording with the load in milligrams')
+  // played back, the point stands at the speed of the recording with every picture of the screen
+  await p.setInputFiles('#logFile',{name:'ride.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});await p.evaluate(()=>{document.querySelector('[data-page=tune]').click();pick(maps.find(m=>m.title==='Топливо: время впрыска'));rpPlay.click()});let near_=0
+  for(let i=0;i<8;i++){await wait(230);const q=await p.evaluate(()=>[livePoint(),V.row.raw,state.frame?.rpm,state.source]);assert.equal(q[3],'replay');if(q[0]&&Math.abs(near(q[1],q[0].r)-q[2])<120)near_++}assert(near_>=6,'points at their place: '+near_);ok('the recording played back')
   assert.deepEqual(errors,[]);ok('no page errors')
  }finally{await b.close();srv.kill()}
 }
