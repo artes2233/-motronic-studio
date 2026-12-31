@@ -1,4 +1,4 @@
-// Siemens MS43 and MS42: files only, no bench. No program of these blocks lies in the repository, so the test works on a file made here: the marks of the program, the lengths of the axes, the places counted by each checksum, and nothing else.
+// Siemens MS43 (four programs) and MS42: files only, no bench. No program of these blocks lies in the repository, so the test works on a file made here: the marks of the program, the lengths of the axes, the places counted by each checksum, and nothing else.
 // With FILES4X=<own full files, separated by ;> every one of them is opened, edited and compared too.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),path=require('path'),fs=require('fs'),assert=require('assert/strict'),ok=t=>console.log('PASS',t),only=process.argv[2]
 const all=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/blocks.json'))),bin=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer})
@@ -34,4 +34,4 @@ async function one(id){
   assert.deepEqual(errors,[])
  }finally{await b.close();srv.kill()}
 }
-(async()=>{for(const id of['ms43','ms42'])if(!only||only===id)await one(id);process.exit(0)})().catch(e=>{console.error(e);process.exit(1)})
+(async()=>{for(const id of all.filter(b=>b.proto.kind==='file'&&/^ms4[23]/.test(b.id)).map(b=>b.id))if(!only||only===id)await one(id);process.exit(0)})().catch(e=>{console.error(e);process.exit(1)})
