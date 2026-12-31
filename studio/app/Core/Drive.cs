@@ -14,11 +14,11 @@ public sealed class Drive
     private double _ramp; // pulls: the speed the road would allow now
     private int _pulls; private readonly double _brake; private readonly bool _gentle; private double _foot;
     /// <summary>Three pulls with the pedal on the floor from 1600 to 6000 at about 650 rpm a second: third gear on the road.</summary>
-    public static Drive Pulls(double brake = 390) => new(brake: brake) { _pulls = 3 };
+    public static Drive Pulls(double brake = 390, bool gentle = false) => new(brake: brake, gentle: gentle) { _pulls = 3 };
 
     /// <param name="goal">What AutoTune looks for: one number needs a handful of points, the MAF curve every air flow once, the tables every cell. Null: just drive.</param>
     /// <param name="narrow">Stock sensor: no full throttle, and longer averaging, because the ECU's correction swings around the right value.</param>
-    /// <param name="gentle">Leave idle with a slow foot: with its sensor unplugged MS40.0 idles so lean that a kick of the pedal stalls it.</param>
+    /// <param name="gentle">Leave idle with a slow foot: with their sensor unplugged MS40.0 and MS41 idle so lean that a kick of the pedal stalls it.</param>
     /// <param name="brake">The strongest the brake may pull, Nm.</param>
     public Drive(string? goal = null, bool narrow = false, double brake = 390, bool gentle = false)
     {
@@ -55,10 +55,11 @@ public sealed class Drive
             {
                 double d = last.Rpm - 1600; _trim = Math.Clamp(_trim + d * .01, -40, 40);
                 if (_frame > 45) { _ramp = 1600; _trim = 0; }
-                return (14, Math.Clamp(last.Net + d * .3 + _trim * .3, 0, _brake));
+                _foot = _gentle && last.Rpm < 1200 ? Math.Min(14, _foot + .8) : 14;
+                return (_foot, Math.Clamp(last.Net + d * .3 + _trim * .3, 0, _brake));
             }
             _ramp += _frame < 60 ? 0 : 650 * .08; double e1 = last.Rpm - _ramp;
-            if (_ramp > 6000) { _at++; _frame = 0; _ramp = 0; _trim = 0; return (0, 0); }
+            if (_ramp > 6000) { _at++; _frame = 0; _ramp = 0; _trim = 0; _foot = 0; return (0, 0); }
             _trim = Math.Clamp(_trim + e1 * .01, -60, 60);
             return (100, Math.Clamp(last.Net + e1 * .3 + _trim * .3 - 15, 0, _brake));
         }

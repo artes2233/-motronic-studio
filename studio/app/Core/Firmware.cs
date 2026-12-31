@@ -31,7 +31,7 @@ public sealed class Firmware
 
     public void CheckRange(int addr, int length)
     {
-        if (length < 1 || length > 1024 || addr < Block.Start || addr + length > Block.End)
+        if (length < 1 || length > 2048 || addr < Block.Start || addr + length > Block.End)
             throw new InvalidOperationException("Адрес вне области калибровок.");
     }
 

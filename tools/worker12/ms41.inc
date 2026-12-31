@@ -346,7 +346,7 @@ int run(const string& path, const string& car) {
     string text;
     while (getline(cin, text)) {
         istringstream s(text); string cmd; if (!(s >> cmd)) continue;
-        auto inside = [&](unsigned long from, unsigned long n) { return from >= o.calFrom && n >= 1 && n <= 1024 && from + n <= o.calTo; };
+        auto inside = [&](unsigned long from, unsigned long n) { return from >= o.calFrom && n >= 1 && n <= 2048 && from + n <= o.calTo; };
         if (cmd == "START_ENGINE" && p.rpm < 1.0) { if (o.ran || o.b(0xE9ED) == 5) o.key_off_on(); else { o.inputs(); o.ignition(); } } // the driver waits: the program works out the start fuel from the coolant. State 5: an output was tried by the tester, and the program lets no engine start before the ignition was off
         if (cmd == "SLOT" || cmd == "RUN_SLOTS") { int n = 1; s >> n; for (int i = max(1, min(n, 500)); i--;) o.run_slot(); o.frame(); }
         else if (cmd == "READ_CAL") {

@@ -400,7 +400,7 @@ public sealed partial class Session : IDisposable
             {
                 case "pedal": _drive = null; e.Command("SET_PEDAL " + v); break;
                 case "load": _drive = null; e.Command("SET_LOAD " + v); break;
-                case "drive": if (value == 2) _drive = Drive.Pulls(Strong); else if (value != 0) _drive = _tune is { On: true } t ? new Drive(t.Opt.Goal, t.Opt.Sensor == "narrow", Strong, _fw.Block.Siemens) : new Drive(brake: Strong, gentle: _fw.Block.Siemens); else { _drive = null; e.Command("SET_PEDAL 0"); e.Command("SET_LOAD 0"); } _seq++; break;
+                case "drive": if (value == 2) _drive = Drive.Pulls(Strong, _fw.Block.Siemens || _fw.Block.Ms41); else if (value != 0) _drive = _tune is { On: true } t ? new Drive(t.Opt.Goal, t.Opt.Sensor == "narrow", Strong, _fw.Block.Siemens || _fw.Block.Ms41) : new Drive(brake: Strong, gentle: _fw.Block.Siemens || _fw.Block.Ms41); else { _drive = null; e.Command("SET_PEDAL 0"); e.Command("SET_LOAD 0"); } _seq++; break;
                 case "start": e.Command("START_ENGINE"); break;
                 case "kill": e.Command("STOP_ENGINE"); break;
                 case "pause": _paused = value != 0; _seq++; break;
@@ -550,7 +550,7 @@ public sealed partial class Session : IDisposable
             var set = TuneSet.For(_fw.Block); int maf = set.Maf.Addr;
             return _projects.Cell(addr - _fw.Block.Start, len, e =>
             {
-                int i = e.Goal == "tables" ? set.Number(addr) is >= 0 and var no ? no : -2 : e.Goal == "maf" && addr >= maf && addr < maf + 512 ? (addr - maf + 16) / 32 : e.Goal == "injectors" && addr == e.Addr ? -1 : -2;
+                int i = e.Goal == "tables" ? set.Number(addr) is >= 0 and var no ? no : -2 : e.Goal == "maf" && addr >= maf && addr < maf + 512 ? (addr - maf + 16) / 32 : e.Goal == "injectors" && (addr == e.Addr || set.Whole && set.Number(addr) >= 0) ? -1 : -2;
                 if (i == -2) return null; bool tables = e.Goal == "tables";
                 if (i == -1) return (null, null, e.Items.Count == 0 ? null : e.Items[0] with { Err = Math.Round(e.Items.Average(x => x.Err), 1), Sure = (int)e.Items.Average(x => x.Sure) }, null);
                 var x = tables ? e.Items.FirstOrDefault(y => y.I == i && y.Old != y.Now) : e.Items.MinBy(y => Math.Abs(y.I - i)); if (x == null) return null;

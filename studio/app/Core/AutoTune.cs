@@ -23,7 +23,7 @@ public sealed class AutoTune
     private int Start => Set.Range.Addr;
     private int Length => Set.Range.Len;
     /// <summary>How long a correction by the stock sensor must stand still. M3.3.1 moves it at idle by half a percent a second, for half a minute: a short look takes that for settled.</summary>
-    private readonly int _still; private readonly double _creep; private readonly bool _m31, _ms;
+    private readonly int _still; private readonly double _creep; private readonly bool _m31, _ms, _m41; // _ms: a table gives the injection itself, MS40 and MS41
 
     private readonly Queue<Frame> _recent = new();
     private readonly List<Frame> _past = new(); // about two seconds, to look up where the engine was when the gas now at the sensor was burnt
@@ -46,7 +46,7 @@ public sealed class AutoTune
     {
         Set = TuneSet.For(block); Areas = new[] { Set.Range, Maf, Fuel }.Where(a => a.Len > 0).ToArray(); _is = new bool[Length];
         Tables = Set.Tables.Select(t => { var a = Set.Axes(cal, t); return new Table(t, a[0], a.Length > 1 ? a[1] : new[] { 0 }) { From = Set.Number(t, 0) }; }).ToArray();
-        _m31 = block.Proto == null; _ms = block.Siemens; (_still, _creep) = _m31 || o.Sensor != "narrow" ? (Settle, .012) : (28, .005);
+        _m31 = block.Proto == null; _m41 = block.Ms41; _ms = block.Siemens || _m41; (_still, _creep) = _m31 || o.Sensor != "narrow" ? (Settle, .012) : (28, .005);
         _baseCal = (byte[])cal.Clone(); _seen = Watch(cal); Opt = Check(o); if (!Set.Goals.Contains(Opt.Goal)) throw new InvalidOperationException(Refused);
         _cell = Enumerable.Range(0, Length).Select(_ => new Stat(Math.Max(40, 1.3 * Enough))).ToArray(); _node = Enumerable.Range(0, Nodes).Select(_ => new Stat(60)).ToArray();
         foreach (var t in Tables) for (int i = 0; i < t.Cells; i++) _is[t.From + i] = true;
@@ -139,9 +139,9 @@ public sealed class AutoTune
         if (!now.AsSpan().SequenceEqual(_seen)) // edited by hand, undo or us: old samples describe the old fuel
         {
             bool all = !now.AsSpan(Length).SequenceEqual(_seen.AsSpan(Length));
-            foreach (var t0 in Tables) for (int i = 0; i < t0.Cells; i++) { int at0 = t0.Addr - Start + i * t0.Of.Size; if (all || now[at0] != _seen[at0] || t0.Of.Size > 1 && now[at0 + 1] != _seen[at0 + 1]) _cell[t0.From + i].Clear(); }
-            if (_ms && !now.AsSpan(0, Tables[0].Cells * 2).SequenceEqual(_seen.AsSpan(0, Tables[0].Cells * 2))) for (int i = 0; i < Tables[1].Cells; i++) _cell[Tables[1].From + i].Clear(); // full throttle stands on the common table
-            if (all) foreach (var o in _node) o.Clear();
+            foreach (var t0 in Tables) for (int i = 0; i < t0.Cells; i++) if (all || Worth(now, t0, i) != Worth(_seen, t0, i)) _cell[t0.From + i].Clear();
+            if (_ms && Tables.Where(t => t.Of.Size > 1).Any(t => !now.AsSpan(t.Addr - Start, t.Cells * 2).SequenceEqual(_seen.AsSpan(t.Addr - Start, t.Cells * 2)))) { var top = Tables.First(t => t.Mode == TuneSet.Full); for (int i = 0; i < top.Cells; i++) _cell[top.From + i].Clear(); } // full throttle stands on the common table
+            if (all || _m41) foreach (var o in _node) o.Clear(); // on MS41 the curve and the injectors are judged through the tables
             _hold = Settle; _seen = now;
         }
         _recent.Enqueue(f); if (_recent.Count > Settle) _recent.Dequeue();
@@ -184,15 +184,15 @@ public sealed class AutoTune
         bool narrow = Opt.Sensor == "narrow";
         double seen = narrow ? 1 : f.Wide / Stoich, target = (idle ? Opt.Idle : wot ? Opt.Wot : Opt.Part) / Stoich;
         // In closed loop the ECU aims at 14.7 whatever the table says, so there the table multiplier is not "asked".
-        double byTable = Math.Clamp(trim * seen / (loop ? 1 : target), .5, 1.9), byHardware = Math.Clamp(trim * seen * (loop ? 1 : asked), .5, 1.9);
+        double byTable = Math.Clamp(trim * seen / (loop ? 1 : target), .5, 1.9), byHardware = _m41 ? byTable : Math.Clamp(trim * seen * (loop ? 1 : asked), .5, 1.9); // MS41 keeps no mixture anywhere: its tables are taken as written for the wanted one
         for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++)
         {
             double w = (a == 0 ? 1 - fr : fr) * (b == 0 ? 1 - fc : fc);
             if (w < .12) continue; // a far neighbour says little about itself
             int i = t.From + (r + a) * t.Cols + c + b;
-            _cell[i].Add(f.T, byTable, w); if (_ms && wot && b == 0) _air[r + a] = _air[r + a] > 0 ? _air[r + a] * .9 + here.Load * .1 : here.Load;
+            _cell[i].Add(f.T, byTable, w); if (_ms && wot && b == 0) { _air[r + a] = _air[r + a] > 0 ? _air[r + a] * .9 + here.Load * .1 : here.Load; _early[r + a] = here.Vanos == true; }
         }
-        if (!_ms) // what mixture its table was written for is not known there, so nothing can be said about meter and injectors
+        if (!_ms || _m41) // what mixture the table of MS40 was written for is not known, so nothing can be said about meter and injectors there
         {
         double x = MafIndex(here, at.EcuRpm, cal) / 16; int n = Math.Clamp((int)x, 0, Nodes - 2); double fx = Math.Clamp(x - n, 0, 1);
         foreach (var (k, w) in new[] { (n, 1 - fx), (n + 1, fx) })
@@ -234,21 +234,23 @@ public sealed class AutoTune
             var now = Part(cal, (Start, Length)); var was = Part(_baseCal, (Start, Length)); var src = Part(from, (Start, Length)); var o = (byte[])now.Clone();
             foreach (var t in Tables) for (int j = 0; j < t.Cells; j++)
             {
-                int i = t.From + j, at = t.Addr - Start + j * t.Of.Size; bool wide = t.Of.Size > 1; double Val(byte[] b) => t.Of.Base + (wide ? b[at] | b[at + 1] << 8 : b[at]);
-                double shift = _ms && t.Mode == TuneSet.Full ? Moved(o, src, t, j) : 1;
+                int i = t.From + j, at = t.Addr - Start + j * t.Of.Size; bool wide = t.Of.Size > 1; double Val(byte[] b) => Worth(b, t, j); double under = Under(o, t, j); // what the cell is added to, already corrected
+                double shift = _ms && t.Mode == TuneSet.Full ? Moved(o, src, t, j) : t.Of.Over != null ? (Val(src) + under - Under(src, t, j)) / Math.Max(1, Val(src)) : 1;
                 if (!Good(_cell[i], Enough) && Math.Abs(shift - 1) < .012 || Opt.Lock != null && Array.IndexOf(Opt.Lock, i) >= 0) continue;
                 double k = Good(_cell[i], Enough) ? _cell[i].Mean : 1;
                 if (t.Mode == TuneSet.Full && k < 1) k = Math.Min(1, k + .02); // lean out full throttle less boldly than enrich it
                 k = Step(k) / shift;
                 if (Math.Abs(k - 1) < .012) continue; // finer than one table unit
-                double min = Math.Max(t.Of.Base > 0 ? t.Of.Base : 1, Val(was) * lo), max = Math.Min(t.Of.Base + (wide ? 65535 : 255), Val(was) * hi);
-                int v = (int)Math.Round(Math.Clamp(Val(src) * k, min, Math.Max(min, max)) - t.Of.Base); o[at] = (byte)v; if (wide) o[at + 1] = (byte)(v >> 8);
+                if (t.Of.Over != null) k *= shift; // the sum of the two is what was measured
+                double min = Math.Max(under != 0 ? under : 1, Val(was) * lo), max = Math.Min(under + (wide ? 65535 : 255), Val(was) * hi);
+                int v = (int)Math.Round(Math.Clamp(Val(src) * k, min, Math.Max(min, max)) - under); o[at] = (byte)v; if (wide) o[at + 1] = (byte)(v >> 8);
             }
             return o.AsSpan().SequenceEqual(now) ? null : (Start, o);
         }
         if (Opt.Goal == "injectors")
         {
             if (Overall() is not { } g || Math.Abs(g.Factor - 1) < .01 || g.Sure < Opt.Sure / 100) return null;
+            if (Set.Whole) { var all = Scaled(Part(from, (Start, Length)), stepwise ? Math.Clamp(g.Factor, .9, 1.1) : 1 + (g.Factor - 1) * part); return all.AsSpan().SequenceEqual(Part(cal, (Start, Length))) ? null : (Start, all); }
             var v = Set.Multiplier(Set.Raw(from) * (stepwise ? Math.Clamp(g.Factor, .9, 1.1) : 1 + (g.Factor - 1) * part));
             return v.AsSpan().SequenceEqual(Part(cal, Fuel)) ? null : (Fuel.Addr, v);
         }
@@ -265,6 +267,20 @@ public sealed class AutoTune
         return m.AsSpan().SequenceEqual(Part(cal, Maf)) ? null : (Maf.Addr, m);
     }
 
+    /// <summary>What a cell stands on: 0 where it multiplies or is the injection, 256 at full throttle of Siemens, on MS41 the cell of the main table for the one that is added to it.</summary>
+    private double Under(byte[] area, Table t, int j) { if (t.Of.Over is not { } m) return t.Of.Base; int at = m.Addr - Start + 2 * j; return (area[at] | area[at + 1] << 8) - 32768; }
+    /// <summary>What the fuel follows: the cell with what it stands on.</summary>
+    private double Worth(byte[] area, Table t, int j) { int at = t.Addr - Start + j * t.Of.Size; return Under(area, t, j) + (t.Of.Size > 1 ? area[at] | area[at + 1] << 8 : area[at]); }
+    /// <summary>MS41: both tables of injection times with every cell k times as long. The share of full throttle stays: it multiplies them.</summary>
+    private byte[] Scaled(byte[] area, double k)
+    {
+        var o = (byte[])area.Clone();
+        foreach (var t in Tables.Where(t => t.Of.Size > 1)) for (int j = 0; j < t.Cells; j++) { int at = t.Addr - Start + 2 * j, zero = t.Of.Over != null ? 32768 : 0, v = (int)Math.Round(Math.Clamp(((area[at] | area[at + 1] << 8) - zero) * k + zero, 0, 65535)); o[at] = (byte)v; o[at + 1] = (byte)(v >> 8); }
+        return o;
+    }
+    /// <summary>The same as one number, against the start: the mean of the main table.</summary>
+    private double Share(byte[] area) { var b = Part(_baseCal, (Start, Length)); double S(byte[] x) => Enumerable.Range(0, Tables[0].Cells).Sum(j => Worth(x, Tables[0], j)); return S(area) / Math.Max(1, S(b)); }
+
     /// <summary>
     /// Siemens: full throttle takes the injection from the common table and adds its share. When part load corrects the cells it stands on, full throttle would move with them,
     /// also where nobody measured it, so the share gives that change back. The load of full throttle is the measured one, or the mean of the neighbours' until there is one.
@@ -272,10 +288,11 @@ public sealed class AutoTune
     private double Moved(byte[] next, byte[] was, Table t, int row)
     {
         double air = _air[row]; if (!(air > 0)) { var known = _air.Where(x => x > 0).ToArray(); if (known.Length == 0) return 1; air = known.Average(); }
-        double a = Set.Between(was, Start, Tables[0].Of, Tables[0].R, Tables[0].C, t.R[row], air), b = Set.Between(next, Start, Tables[0].Of, Tables[0].R, Tables[0].C, t.R[row], air);
+        double Sum(byte[] x) => Set.Between(x, Start, Tables[0].Of, Tables[0].R, Tables[0].C, t.R[row], air) + (_m41 && _early[row] ? Set.Between(x, Start, Tables[1].Of, Tables[1].R, Tables[1].C, t.R[row], air) - 32768 : 0);
+        double a = Sum(was), b = Sum(next);
         return a > 0 ? b / a : 1;
     }
-    private readonly double[] _air = new double[16];
+    private readonly double[] _air = new double[24]; private readonly bool[] _early = new bool[24]; // by speed: the load at full throttle, and whether the camshaft was early
 
     /// <summary>Smoothed factor for every curve point. Between visited points it is interpolated, outside them the nearest one holds.</summary>
     private double[]? MafFactors()
@@ -331,9 +348,9 @@ public sealed class AutoTune
     {
         var o = new List<TuneNotes.Item>(); var now = Part(cal, (p.Addr, p.Next.Length)); double Read(byte[] b, int at) => p.Next.Length < 2 ? b[at] : b[at] | b[at + 1] << 8;
         TuneNotes.Item Of(int i, Stat x, double old, double next) => new(i, old, next, Math.Round((x.Mean - 1) * 100, 1), Math.Round(x.Error * 100, 1), (int)Math.Round(x.Sure * 100), x.Visits);
-        if (Opt.Goal == "tables") { foreach (var t in Tables) for (int j = 0; j < t.Cells; j++) { int i = t.From + j, at = t.Addr - Start + j * t.Of.Size; double V(byte[] b) => t.Of.Size > 1 ? b[at] | b[at + 1] << 8 : b[at]; if (_cell[i].W >= Enough || V(now) != V(p.Next)) o.Add(Of(i, _cell[i], V(now), V(p.Next)) with { Base = t.Of.Base }); } return (p.Addr, o); }
+        if (Opt.Goal == "tables") { foreach (var t in Tables) for (int j = 0; j < t.Cells; j++) { int i = t.From + j, at = t.Addr - Start + j * t.Of.Size; double V(byte[] b) => t.Of.Size > 1 ? b[at] | b[at + 1] << 8 : b[at]; if (_cell[i].W >= Enough || V(now) != V(p.Next)) o.Add(Of(i, _cell[i], V(now), V(p.Next)) with { Base = (int)Under(p.Next, t, j), From = t.Of.Over == null ? null : (int)Under(now, t, j) }); } return (p.Addr, o); }
         for (int i = 0; i < Nodes; i++)
-            if (_node[i].W >= EnoughFlow) { int a = Opt.Goal == "maf" ? 2 * Math.Min(255, 16 * i) : 0; o.Add(Of(i, _node[i], Read(now, a), Read(p.Next, a))); }
+            if (_node[i].W >= EnoughFlow) { if (Opt.Goal == "injectors" && Set.Whole) { o.Add(Of(i, _node[i], Math.Round(Share(now), 4), Math.Round(Share(p.Next), 4))); continue; } int a = Opt.Goal == "maf" ? 2 * Math.Min(255, 16 * i) : 0; o.Add(Of(i, _node[i], Read(now, a), Read(p.Next, a))); }
         return (p.Addr, o);
     }
     /// <summary>What is measured now in the places of a correction made before. Null: not enough data there yet.</summary>
@@ -350,7 +367,7 @@ public sealed class AutoTune
             on = On, log, check, status = Status, collecting = Collecting, alarm = Alarm, accepted = Accepted, skipped = Skipped, options = Opt, ready,
             changed = Undone(cal).Any(), cause = Cause(),
             overall = g is { } x ? new { factor = Math.Round(x.Factor, 4), spread = Math.Round(x.Spread, 4), points = x.Points, pm = Math.Round(x.Error * 100, 1), sure = (int)Math.Round(x.Sure * 100) } : null,
-            fuel = new { now = Math.Round(Set.Mult(cal), 4), was = Math.Round(Set.Mult(_baseCal), 4), next = Opt.Goal == "injectors" && p is { } y ? Math.Round((y.Next.Length > 1 ? y.Next[0] | y.Next[1] << 8 : y.Next[0]) / (double)Set.One, 4) : (double?)null },
+            fuel = new { now = Math.Round(Set.Whole ? Share(now) : Set.Mult(cal), 4), was = Math.Round(Set.Mult(_baseCal), 4), next = Opt.Goal == "injectors" && p is { } y ? Set.Whole ? Math.Round(Share(y.Next), 4) : Math.Round((y.Next.Length > 1 ? y.Next[0] | y.Next[1] << 8 : y.Next[0]) / (double)Set.One, 4) : (double?)null },
             goals = Set.Goals,
             maf = Maf.Len == 0 ? null : new
             {

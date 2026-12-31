@@ -65,7 +65,7 @@ public sealed class Block
     /// <summary>And for these also AutoTune, the workshop functions and Full Online on the bench.</summary>
     public bool Full => Id is "7951" or "400" or "403";
     /// <summary>AutoTune works for these: every program with a bench. What can be tuned there is told by TuneSet.</summary>
-    public bool Tunes => Bench && !Ms41;
+    public bool Tunes => Bench;
     /// <summary>The factory diagnostics of the program are understood: faults, readings, output tests.</summary>
     public bool Diag => Full || Ms41 || Workshop.Fits(this);
     /// <summary>Siemens: three processors, loads in milligrams of air a stroke.</summary>

@@ -48,10 +48,10 @@ public static class LogTune
         double k = b.T > a.T ? (t - a.T) / (b.T - a.T) : 0; double Mix(double x, double y) => double.IsFinite(x) && double.IsFinite(y) ? x + (y - x) * k : x;
         double rpm = Mix(a.Rpm, b.Rpm), load = Mix(a.Load, b.Load); int f = Flags(a), g = Flags(b);
         bool m31 = block.Proto == null;
-        if (block.Siemens)
+        if (block.Siemens || block.Ms41)
         {
             // its injection against its own tables tells the correction, so the recording needs the injection and the mode of the program
-            f = a.Mode; g = b.Mode; var p = f < 0 ? null : TuneSet.For(block).Work(cal, rpm, load, Mix(a.Net, b.Net), (f & 1) != 0, (f & 2) != 0, (f & 8) != 0, a.Cut || b.Cut);
+            f = a.Mode; g = b.Mode; var p = f < 0 ? null : TuneSet.For(block).Work(cal, rpm, load, Mix(a.Net, b.Net), (f & 1) != 0, (f & 2) != 0, (f & 8) != 0, a.Cut || b.Cut, a.Vanos == b.Vanos ? a.Vanos : null);
             return Made(p ?? new TuneSet.Point(false, false, false, null, 0, 0, double.NaN));
         }
         // M3.1 has no correction while its loop is open. The chip of M3.3.1 may still apply what was learnt, and a recording without it tells only half of the fuel.
