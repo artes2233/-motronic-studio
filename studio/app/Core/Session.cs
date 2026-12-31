@@ -23,7 +23,7 @@ public sealed partial class Session : IDisposable
     private readonly List<double> _marks = new(); // moments the user marked while recording
     private long _seq;
     // Bench hardware survives engine stop: it is what is "bolted on".
-    private static readonly string[] Parts = { "maf", "tps", "ect", "iat", "lambda", "cam", "crank", "injector" };
+    private static readonly string[] Parts = { "maf", "tps", "ect", "iat", "lambda", "cam", "crank", "injector", "ews" };
     private readonly HashSet<string> _broken = new();
     private double _injectors = 1, _maf = 1, _shape; // _shape: how much more a foreign MAF reads at high flow than at low
     private CarEcu? _car;
@@ -56,7 +56,7 @@ public sealed partial class Session : IDisposable
             return new
             {
                 block = _fw.Block.Id, layout = _fw.Block.DirAt, start = _fw.Block.Start, revision = _fw.Revision, name = _projects.Cur?.Name ?? _fw.Name,
-                data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal()), air40 = Ms40Air.View(_fw)
+                data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal()), air40 = Ms40Air.View(_fw), ews = Ews.View(_fw)
             };
     }
 
@@ -659,6 +659,9 @@ public sealed partial class Session : IDisposable
             var e = Ms40Air.Edits(_fw, factors); if (e.Length > 0) Apply(e, () => _fw.Commit(e)); return Cal();
         }
     }
+
+    /// <summary>The immobiliser in the file, off or on again. One step of the history.</summary>
+    public object EwsOff(bool off) { lock (_gate) { var e = Ews.Edits(_fw, off); if (e.Length > 0) Apply(e, () => _fw.Commit(e)); return Cal(); } }
 
     /// <summary>ECU first (compare, write, read back), then the project. A refused write changes nothing.</summary>
     private void Apply(Firmware.Edit[] edits, Action commit, string kind = "edit")

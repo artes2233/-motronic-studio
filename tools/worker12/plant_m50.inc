@@ -116,7 +116,7 @@ struct M50B25CoupledPlant {
     double mafScale = 1.0;      // reading of the fitted sensor / stock sensor at the same air flow
     double displacement = 1.0; // relative to the 2.5 l engine
     double mafShape = 0.0;      // the same ratio grows by this much from small to full flow: a sensor with another curve
-    bool noMaf = false, noTps = false, noEct = false, noIat = false, noLambda = false, noCam = false, noCrank = false;
+    bool noMaf = false, noTps = false, noEct = false, noIat = false, noLambda = false, noCam = false, noCrank = false, noKey = false; // noKey: the immobiliser does not let the engine start, so far only MS41 asks it
     double silent = 0.0;        // share of cylinders the ECU itself left without fuel (MS40 limits the speed cylinder by cylinder)
     unsigned deadInjectors = 0; // bit per command index 0..5
     /// How long the fitted injectors take to open, ms by volts. Empty: exactly as long as the ECU allows for. The firmware is not told, its own table 9 may be right or wrong.

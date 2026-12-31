@@ -27,7 +27,7 @@ template <class Size> static bool plant_command(const string& cmd, istringstream
     else if (cmd == "SET_FAULT") {
         string w; int on = 0; s >> w >> on; bool known = true;
         if (w == "maf") p.noMaf = on; else if (w == "tps") p.noTps = on; else if (w == "ect") p.noEct = on; else if (w == "iat") p.noIat = on; else if (w == "lambda") p.noLambda = on;
-        else if (w == "cam") p.noCam = on; else if (w == "crank") p.noCrank = on; else if (w == "injector") p.deadInjectors = on ? 1u : 0u; else known = false;
+        else if (w == "cam") p.noCam = on; else if (w == "crank") p.noCrank = on; else if (w == "ews") p.noKey = on; else if (w == "injector") p.deadInjectors = on ? 1u : 0u; else known = false;
         cout << (known ? "SET_OK fault=" : "ERR unknown_fault=") << w << "\n";
     }
     else return false;

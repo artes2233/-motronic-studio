@@ -17,7 +17,7 @@ const when=t=>{const d=new Date(t),n=new Date(),day=new Date(n.getFullYear(),n.g
 // ---- firmware model
 let wasRec=false,logNew=false,logPick=false,tape=[] // tape: the frames of the recording that is being made
 let deskTick=()=>{},deskCal=()=>{},deskHas=()=>false,saveTick=()=>{},guard=f=>f(),guardCal=()=>{},guardPaint=()=>{},guardCell=()=>'',helpOf=()=>null,level='master',levelSet=()=>{},viewLabel=()=>{},road=()=>{},roadTick=()=>{},studyTick=()=>{},pullTick=async()=>{},trimTick=()=>{},whyTick=()=>{},stepsAt=()=>{},autoSide=()=>{},analyzeTick=()=>{},storyOf=()=>[],parts=()=>{},logTick=async()=>{},base=()=>['открытым файлом',orig] // filled in by the files after this one
-let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false,air40=null // MS40: the addition for another air meter in the program of the ECU, see Core/Ms40Air.cs
+let maps=[],block={id:'',base:0,cells:{}},map,cal,orig,stockCal,calStart,state={},rawMode=false,ews=null,air40=null // MS40: the addition for another air meter in the program of the ECU, see Core/Ms40Air.cs
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('')
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
 const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?m.be?src[o]<<8|src[o+1]:src[o]|src[o+1]<<8:src[o]} // be: the high byte comes first
@@ -95,7 +95,7 @@ const named=(m,t)=>m.title===t||m.title===t+` (${m.std})`,titled=m=>m.std&&m.tit
 function meterFalls(d){const m=maps.find(m=>named(m,'Характеристика ДМРВ'));if(!m||cells(m)<64)return 0;let n=0;for(let i=1;i<cells(m);i++){const a=rd(d,m,i-1),b=rd(d,m,i);if(b<a*.98-1)n++}return n}
 async function openCal(c){await useBlock(c.block,c.layout);takeCal(c);if(block.moved?.length&&!openCal.told){openCal.told=true;toast(`В чипе есть заводское обновление BMW: ${block.moved.length} таблиц перенесены. Показаны те, с которыми ЭБУ работает.`)}if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
 let guardFor=''
-function takeCal(c){calStart=c.start;air40=c.air40??null;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
+function takeCal(c){calStart=c.start;air40=c.air40??null;ews=c.ews??null;window.ewsShow?.();cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
 
 // ---- list
 const openGroups=new Set
@@ -452,7 +452,7 @@ $('speed').onchange=act(async()=>{await api('control',{what:'speed',value:+$('sp
 $('drive').onclick=act(async()=>apply(await api('control',{what:'drive',value:state.bench?.drive?0:1})))
 
 // ---- parts on the bench engine: injectors, MAF, unplugged sensors
-const BREAK={maf:'ДМРВ',tps:'Датчик дросселя',ect:'Датчик температуры двигателя',iat:'Датчик температуры воздуха',lambda:'Лямбда-зонд',cam:'Датчик распредвала',injector:'Форсунка одного цилиндра',crank:'Датчик коленвала (двигатель заглохнет)'}
+const BREAK={maf:'ДМРВ',tps:'Датчик дросселя',ect:'Датчик температуры двигателя',iat:'Датчик температуры воздуха',lambda:'Лямбда-зонд',cam:'Датчик распредвала',injector:'Форсунка одного цилиндра',crank:'Датчик коленвала (двигатель заглохнет)',ews:'Блок EWS молчит (ключ не узнан)'}
 const bench=(what,value)=>api('bench',{what,value}).then(apply)
 let breaking=0 // a frame on its way must not turn a fresh click back
 $('breaks').replaceChildren(...Object.entries(BREAK).map(([k,t])=>{const i=el('input',{type:'checkbox',id:'brk-'+k});i.onchange=act(()=>{breaking=Date.now();return bench(k,i.checked?1:0)});return el('label',{},i,t)}))
@@ -465,6 +465,7 @@ for(const[id,what]of[['injectors','injectors'],['opening','opening'],['maf','maf
 $('hwStock').onclick=act(async()=>{await bench('injectors',1);await bench('maf-scale',1);await bench('maf-shape',0);if(state.file.block.family!=='ms40')await bench('opening',1);await bench('volt',0);await bench('lambda',0);if(state.bench.own)apply(await api('bench/engine',{csv:'',name:''}));await bench('litres',0);if(block.proto.knock)await bench('fuel',0);apply(await api('bench/sensor',{name:'',curve:null}))})
 function hardware(b){
   if(Date.now()-breaking>1000)for(const k in BREAK)$('brk-'+k).checked=b.broken.includes(k)
+  $('brk-ews').parentElement.hidden=!ms41() // only the bench of MS41 asks the immobiliser
   const off=b.broken.includes('lambda');$('lambda').checked=!off
   if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['opening',b.opening],['maf',b.maf],['shape',b.shape]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
   $('openBox').hidden=state.file?.block.family==='ms40';if(document.activeElement!==$('volt'))$('volt').value=String(b.volt)

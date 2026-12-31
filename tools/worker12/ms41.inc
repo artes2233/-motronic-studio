@@ -151,7 +151,8 @@ struct Owner {
         while (box->cycles() < end) { piece(box->cycles() + 10 * Ms); bool on = !(box->sfr_get(0xFFC4) & 1); held |= on; if (held && !on) break; }
         key = true; ran = false; past += box->cycles(); for (auto& x : tables) x.seen = 0; bus->reset(true); box->reset(Machine::ResetKind::PowerOn); said.clear(); p1 = p2 = p3 = 0xFFFF; p3d = 0; inSlot = false; inputs(); ignition();
     }
-    void ignition() { u64 end = box->cycles() + 1500 * Ms; while (box->cycles() < end) piece(min(end, box->cycles() + Ms)); slotBegin = box->cycles(); }
+    bool locked = false; u8 coded = 0; // what the immobiliser and the coding byte (cell 8 of the calibration) were when the box woke up: it asks once
+    void ignition() { locked = plant.noKey; coded = calb(8); u64 end = box->cycles() + 1500 * Ms; while (box->cycles() < end) piece(min(end, box->cycles() + Ms)); slotBegin = box->cycles(); }
 
     static u16 volts(double v) { return static_cast<u16>(clamp_d(v / 5.0 * 1023.0 + 0.5, 0, 1023)); }
     unsigned dice = 7919; double ripple = 0.0;
@@ -190,7 +191,7 @@ struct Owner {
                 case 0x03: r = {static_cast<u8>(stage | broken(stage) << 5), 1}; stage = (stage + 1) % 24; break; // one of the 24 outputs and what is wrong with it; the switch of the air conditioning at rest
                 case 0x05: { u8 state = static_cast<u8>(0x80 | (said[7].size() == 7 ? 4 : 0)); r = {bus->peek8(0x205A), bus->peek8(0x205B), state, static_cast<u8>(~state)}; break; } // its program is the one that belongs to this box; 80 = checked itself, 4 = has got its settings (message 7)
                 case 0x08: { double v = plant.noIat ? 1023 : clamp_d(M50B25CoupledPlant::line(air, plant.iatC), 0, 1023); sense[3] = static_cast<int>(v); r = {static_cast<u8>(v / 4.0), 0xFF, 30, 20, 0}; } break;
-                case 0x09: { unsigned c = w(0xF0BE) & 0xFFF; r = {0, static_cast<u8>(c >> 8), static_cast<u8>(c), static_cast<u8>((c >> 8) + (c & 0xFF) + 1), 0xA0}; break; } // the bench is the whole car, its start release included
+                case 0x09: { unsigned c = w(0xF0BE) & 0xFFF; r = {0, static_cast<u8>(c >> 8), static_cast<u8>(c), static_cast<u8>((c >> 8) + (c & 0xFF) + 1), 0xA0}; if (plant.noKey) r = {0, 0, 0, 0, 0xFF}; break; } // the bench is the whole car, its start release included; without the immobiliser nobody answers
                 case 0x0A: { const char* id = "6577205203  "; r.assign(id, id + 12); break; }
                 case 0x0E: r = {0}; break;
                 default: break;
@@ -347,7 +348,7 @@ int run(const string& path, const string& car) {
     while (getline(cin, text)) {
         istringstream s(text); string cmd; if (!(s >> cmd)) continue;
         auto inside = [&](unsigned long from, unsigned long n) { return from >= o.calFrom && n >= 1 && n <= 2048 && from + n <= o.calTo; };
-        if (cmd == "START_ENGINE" && p.rpm < 1.0) { if (o.ran || o.b(0xE9ED) == 5) o.key_off_on(); else { o.inputs(); o.ignition(); } } // the driver waits: the program works out the start fuel from the coolant. State 5: an output was tried by the tester, and the program lets no engine start before the ignition was off
+        if (cmd == "START_ENGINE" && p.rpm < 1.0) { if (o.ran || o.b(0xE9ED) == 5 || o.locked != p.noKey || o.coded != o.calb(8)) o.key_off_on(); else { o.inputs(); o.ignition(); } } // the driver waits: the program works out the start fuel from the coolant. State 5: an output was tried by the tester, and the program lets no engine start before the ignition was off
         if (cmd == "SLOT" || cmd == "RUN_SLOTS") { int n = 1; s >> n; for (int i = max(1, min(n, 500)); i--;) o.run_slot(); o.frame(); }
         else if (cmd == "READ_CAL") {
             string a; unsigned long n = 0; s >> a >> n; unsigned long from = strtoul(a.c_str(), nullptr, 16);
