@@ -2,7 +2,7 @@
 // Passport of the opened image and a comparison table by table, as in DME Analyzer and DME Toolbox.
 let other=null
 const target=()=>({orig:['открытого файла',orig],stock:['образца',stockCal],other:[other?.name,other?.cal]})[$('cmpWith').value]
-const sumLen=s=>({w:4,z:4,m:8})[s.kind]||2 // bytes of a stored checksum
+const sumLen=s=>({w:4,z:4,q:4,m:8,o:8})[s.kind]||2 // bytes of a stored checksum
 const cellsOf=(d,m)=>[...Array(cells(m)).keys()].map(i=>rd(d,m,i))
 /** Values, breakpoints and everything the catalogue does not know, each counted once. */
 function compare(a,b){
@@ -39,7 +39,7 @@ async function passport(){
   const code=x.code===null?'не сравнивается: заводского образца этой программы нет':!x.code?`стоковый ${block.id==='7951'?'7951':x.program}`:`отличается от образца: ${x.code} байт`+(x.zcBaud?', не считая Full Online':'')
   $('passport').replaceChildren(...[['Файл',state.file.source],['Блок',x.block+', '+x.engine],['Программа',x.program],...x.hw?[['Номер Bosch',x.hw],['Программа Bosch',x.sw],['База BMW',x.bmw]]:[],...x.full?[['Номер ZB',x.zb||'—'],['Номер TYP',x.typ||'—'],['Номер программы BMW',x.swNr||'—'],['AM-код',x.am||'—']]:[],
     ...x.full||x.vin?[['VIN',x.vin&&x.vin!=='WBA0000000AA00000'?x.vin:'не вписан']]:[],...x.full?[['Номер дилера',x.dealer||'—'],['Поправка CO',x.co===null?'нет':String(x.co)]]:[],
-    ...x.update?[['Обновление BMW',`есть, таблиц перенесено: ${x.update}. Программа показывает и правит те, с которыми ЭБУ работает`]]:[],...x.file?[]:[['Full Online',!x.zc?'нет':x.zc+(x.zcBaud?`, ${x.zcBaud} бод`:', скорость неизвестна')]],['Контрольная сумма',sum],...meterFalls(orig)>2?[['Кривая ДМРВ',`испорчена: проваливается в ${meterFalls(orig)} местах. Не записывайте файл в блок`]]:[],['Код программы',code]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok?'good':'warnText':''}))))
+    ...x.update?[['Обновление BMW',`есть, таблиц перенесено: ${x.update}. Программа показывает и правит те, с которыми ЭБУ работает`]]:[],...x.file?[]:[['Full Online',!x.zc?'нет':x.zc+(x.zcBaud?`, ${x.zcBaud} бод`:', скорость неизвестна')]],['Контрольная сумма',sum],...meterFalls(orig)>2?[['Кривая ДМРВ',`испорчена: проваливается в ${meterFalls(orig)} местах. Не записывайте файл в блок`]]:[],['Код программы',code],...block.caution?[['Подпись',block.caution]]:[]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok?'good':'warnText':''}))))
   $('partSave').hidden=!x.part;$('partGo').textContent=`Сохранить только настройки, ${x.part} КБ`;$('partGo').title={24:'Как их читают и пишут MS41 Quickflash и похожие программы: 14000–17FFF, затем 10000–11FFF полного файла',32:'48000–4FFFF полного файла, так их передают программы для MS42',64:'70000–7FFFF полного файла, так их передают программы для MS43'}[x.part]||'';$('zcSave').hidden=$('zcNote').hidden=!x.zcBauds.length;$('zcSpeed').hidden=x.zcBauds.length<2;$('zcBaud').replaceChildren(...x.zcBauds.map(b=>el('option',{value:b,textContent:b})))
 }
 fileShown=()=>{if(other&&other.block!==block.id){other=null;$('cmpWith').querySelector('[value=other]').remove();$('cmpWith').value='orig'}compared();act(passport)();act(ews)()}
@@ -63,5 +63,5 @@ compareCar=async()=>{const r=await api('car/cal');go('file');compareWith(r,'ЭБ
 $('zcGo').onclick=act(async()=>{await api('zerocal?baud='+$('zcBaud').value);guard(()=>save(+$('zcBaud').value))})
 $('partGo').onclick=()=>guard(()=>{el('a',{href:'/api/save/part?k='+KEY,download:''}).click();toast('Настройки с пересчитанными суммами сохранены в «Загрузки».')})
 $('cmpWith').onchange=compared;$('cmpOpen').onclick=()=>$('cmpFile').click()
-$('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>524288)throw Error('Файл больше 512 КБ, это не прошивка такого блока.');compareWith(await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true),'файла '+f.name,'файлом '+f.name)})
+$('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>1048576)throw Error('Файл больше 1 МБ, это не прошивка такого блока.');compareWith(await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true),'файла '+f.name,'файлом '+f.name)})
 })()

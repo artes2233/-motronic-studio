@@ -9,7 +9,7 @@ public sealed class Block
     /// <summary>Seed: the place of the first word of a CRC-16 (MS41); 0: a plain sum of the bytes.</summary>
     /// <param name="Kind">'+' a plain sum of the bytes, 'c' the CRC-16 of Siemens, 'w' a 32-bit sum of the words, low byte first; Bosch ME7: 'm' such a sum with its complement after it, 'z' a CRC-32. An ME7 file names the places of both itself: first and last address right before the number.</param>
     /// <param name="Init">What the counting starts from.</param> <param name="Parts">The places counted one after another, when there is more than one.</param> <param name="Rel">ME7: the processor's address of the first byte of the file.</param>
-    public sealed record Sum(int A, int B, int At, bool Hi, int Seed = 0, char Kind = '+', uint Init = 0, (int A, int B)[]? Parts = null, uint Rel = 0) { public int Width => Kind is 'w' or 'm' or 'z' ? 4 : 2; public int Span => Kind == 'm' ? 8 : Width; }
+    public sealed record Sum(int A, int B, int At, bool Hi, int Seed = 0, char Kind = '+', uint Init = 0, (int A, int B)[]? Parts = null, uint Rel = 0) { public int Width => Kind == 'o' ? 8 : Kind is 'w' or 'm' or 'z' or 'q' ? 4 : 2; public int Span => Kind == 'm' ? 8 : Width; }
     public static readonly Block[] All = Load();
     public static readonly Block M7951 = All.First(b => b.Id == "7951");
 
@@ -182,8 +182,8 @@ public sealed class Block
             var turned = new byte[file.Length]; for (int i = 0; i < file.Length; i++) turned[i] = file[i ^ 1];
             if (All.FirstOrDefault(x => x.Known(turned)) is { } t) throw new InvalidOperationException($"Это {t.Title}, но в файле переставлены соседние байты: так сохраняют некоторые программаторы. Включите в программаторе перестановку байтов (byte swap) и сохраните файл заново.");
         }
-        if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 128, 256 или 512 КБ, для Siemens MS41, MS42 и MS43 ещё настройки отдельно, 24, 32 и 64 КБ.");
-        if (b == null) throw new InvalidOperationException($"Эту прошивку программа пока не знает.{Named(file)} Из блоков на {file.Length / 1024} КБ поддерживаются: {string.Join("; ", All.Where(x => x.Size == file.Length).Select(x => x.Title).Distinct())}. В других программах карты лежат по другим адресам.");
+        if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 128, 256 или 512 КБ, для Siemens MS45 1 МБ. Настройки отдельно: MS41 24 КБ, MS42 32 КБ, MS43 и ME7.2 64 КБ, MS45 116 КБ.");
+        if (b == null) throw new InvalidOperationException($"Эту прошивку программа пока не знает.{Named(file)} Из блоков на {(file.Length == 1048576 ? "1 МБ" : file.Length / 1024 + " КБ")} поддерживаются: {string.Join("; ", All.Where(x => x.Size == file.Length).Select(x => x.Title).Distinct())}. В других программах карты лежат по другим адресам.");
         b = b.Current(file); b.Check(file);
         return (b, file);
     }
@@ -282,6 +282,8 @@ public sealed class Block
     private static readonly uint[] Crc = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i; for (int k = 0; k < 8; k++) v = (v & 1) != 0 ? v >> 1 ^ 0xA001 : v >> 1; return v; }).ToArray();
     // CRC-16/XMODEM (poly 0x1021, init 0, not reflected, MSB first): the Bosch M5.2 (87C196KN) EPROM CRCs.
     private static readonly uint[] CrcX = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i << 8; for (int k = 0; k < 8; k++) v = (v & 0x8000) != 0 ? v << 1 ^ 0x1021 : v << 1; return v & 0xFFFF; }).ToArray();
+    // Siemens MS45, the high byte first: CRC-32/MPEG-2 over the settings, and a 64-bit sum of 32-bit words over the part that guards the throttle.
+    private static readonly uint[] CrcQ = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i << 24; for (int k = 0; k < 8; k++) v = (v & 0x80000000) != 0 ? v << 1 ^ 0x04C11DB7 : v << 1; return v; }).ToArray();
     private static readonly uint[] Crc32 = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i; for (int k = 0; k < 8; k++) v = (v & 1) != 0 ? v >> 1 ^ 0xEDB88320 : v >> 1; return v; }).ToArray();
     /// <summary>The places an ME7 file counts, by its own record in front of the number; null when the record makes no sense.</summary>
     private static (int A, int B)? Own(byte[] d, Sum s)
@@ -289,11 +291,13 @@ public sealed class Block
         long a = BitConverter.ToUInt32(d, s.At - 8) - (long)s.Rel, b = BitConverter.ToUInt32(d, s.At - 4) - (long)s.Rel + 1;
         return a >= 0 && b > a && b <= d.Length && (b - a) % 2 == 0 ? ((int)a, (int)b) : null;
     }
-    public static uint Total(byte[] d, Sum s)
+    public static ulong Total(byte[] d, Sum s)
     {
+        if (s.Kind == 'o') { ulong t = 0x0123456789ABCDEF; for (int i = s.A; i < s.B; i += 4) t += (uint)(d[i] << 24 | d[i + 1] << 16 | d[i + 2] << 8 | d[i + 3]); return t; }
+        if (s.Kind == 'q') { uint q = uint.MaxValue; for (int i = s.A; i < s.B; i++) q = q << 8 ^ CrcQ[q >> 24 ^ d[i]]; return q; }
         if (s.Kind is 'm' or 'z')
         {
-            if (Own(d, s) is not { } own) return ~Stored(d, s); uint n = s.Kind == 'z' ? uint.MaxValue : 0;
+            if (Own(d, s) is not { } own) return (uint)~Stored(d, s); uint n = s.Kind == 'z' ? uint.MaxValue : 0;
             if (s.Kind == 'z') for (int i = own.A; i < own.B; i++) n = n >> 8 ^ Crc32[(n ^ d[i]) & 255]; else for (int i = own.A; i < own.B; i += 2) n += (uint)(d[i] | d[i + 1] << 8);
             return s.Kind == 'z' ? ~n : n;
         }
@@ -305,11 +309,11 @@ public sealed class Block
             else for (int i = a; i < b; i++) v += d[i];
         return s.Kind == 'w' ? v : v & 0xFFFF;
     }
-    public static uint Stored(byte[] d, Sum s) { uint v = 0; for (int i = 0; i < s.Width; i++) v |= (uint)d[s.At + (s.Hi ? s.Width - 1 - i : i)] << 8 * i; return v; }
+    public static ulong Stored(byte[] d, Sum s) { ulong v = 0; for (int i = 0; i < s.Width; i++) v |= (ulong)d[s.At + (s.Hi ? s.Width - 1 - i : i)] << 8 * i; return v; }
     /// <summary>In the order of the list: a sum that lies inside another one comes first.</summary>
     public byte[] Fix(byte[] d)
     {
-        foreach (var s in Sums) { uint v = Total(d, s); for (int i = 0; i < s.Width; i++) d[s.At + (s.Hi ? s.Width - 1 - i : i)] = (byte)(v >> 8 * i); if (s.Kind == 'm') for (int i = 0; i < 4; i++) d[s.At + 4 + i] = (byte)~d[s.At + i]; }
+        foreach (var s in Sums) { ulong v = Total(d, s); for (int i = 0; i < s.Width; i++) d[s.At + (s.Hi ? s.Width - 1 - i : i)] = (byte)(v >> 8 * i); if (s.Kind == 'm') for (int i = 0; i < 4; i++) d[s.At + 4 + i] = (byte)~d[s.At + i]; }
         return d;
     }
 }

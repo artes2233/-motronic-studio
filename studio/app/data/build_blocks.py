@@ -11,7 +11,7 @@ Addresses, sizes and axes come from the owner's map lists (docs/blocks) and are 
   none  - purpose unknown: shown as "Таблица" with its axes, never guessed.
 """
 import json, pathlib, re
-import live41, names33 as N33, names40 as N40, names41 as N41, names41_3 as N413, names4x as N4X, names17 as N17, namesbms as NB, names_m52 as N52, names_me72 as N72
+import live41, names33 as N33, names40 as N40, names41 as N41, names41_3 as N413, names4x as N4X, names17 as N17, namesbms as NB, names_m52 as N52, names_me72 as N72, names_ms45 as N45
 root = pathlib.Path(__file__).resolve().parents[3]
 here = pathlib.Path(__file__).parent
 base = {m['id']: m for m in json.load(open(here/'maps.json', encoding='utf-8'))}
@@ -662,6 +662,30 @@ def me72():
         out.append(dict(id=L['id'], title=title, engine=engine, code=code, size=0x80000, base=0, start=0x10000, end=0x20000, sums=sums, sign=[dict(at=a, hex=h) for a, h in L['sign']], same=[], shape=[dict(at=a, hex=h) for a, h in L['shape']],
                         ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name='Bosch ME7.2'), cells={}, desc=0, windows=[[0x10000, 0x10000]], maps=maps))
     return out
+# ---------------------------------------------------------------- Siemens MS45 (late M54), files only: the outer chip, 1 MB, or the settings alone, 116 KB. Facts in docs/blocks/maps_ms45.json, names in names_ms45.py. The high byte comes first everywhere.
+MS45 = {'4570LO00': ('Siemens MS45.1, программа 4570LO', 'M54 B30 (330i, Z4), поздний'), '4570LN00': ('Siemens MS45.1, программа 4570LN', 'M54 B30 (330i, Z4), поздний'), '4560BO00': ('Siemens MS45.0, программа 4560BO', 'M54 B22, B25 и B30 (E60, E65, E83, E53), поздний'),
+        '4560BN00': ('Siemens MS45.0, программа 4560BN', 'M54 B22, B25 и B30 (E60, E65), поздний'), '4560BL30': ('Siemens MS45.0, программа 4560BL30', 'M54 B25 (X3 2.5i), поздний'), '4560BL00': ('Siemens MS45.0, программа 4560BL00', 'M54 B30 (X5 3.0i, X3 3.0i), поздний')}
+def ms45():
+    J = json.load(open(root/'docs/blocks/maps_ms45.json', encoding='utf-8')); C, out = 0x40000, []
+    for L in J['families']:
+        title, engine = MS45[L['id']]; maps, order, shape = [], {}, {}
+        for x in J['tables']:
+            g, main, ru, note, n = N45.R[x['std']]; at = L['at'][x['std']]; one = x['rows']*x['cols'] == 1; rows, cols, use = x['rows'], x['cols'], [a for a in 'yx' if a in x]; axes = []
+            for a in use:
+                cnt, bits, k, b, u = x[a]; t, dec = N45.AXOWN.get((x['std'], a)) or N45.AX[u]; p = C + at[a]; w = bits//8
+                axes.append(dict(var='N', t=t, k=k, b=b, dec=dec, at=p, enc='word' if w == 2 else 'byte', raw=[0]*cnt, no='', **({'be': True} if w == 2 else {}))); shape[p - w] = cnt.to_bytes(w, 'big').hex()
+            if x['std'] == 'id_maf_tab': axes = [dict(var='N', t='Напряжение, В', k=5/16, b=0, dec=2, raw=list(range(16)), no=''), dict(var='N', t='плюс, В', k=5/256, b=0, dec=2, raw=list(range(16)), no='')]
+            elif not one: assert use, x
+            if rows == 1 and cols > 1: rows, cols = cols, 1
+            assert one or x['std'] == 'id_maf_tab' or [len(a['raw']) for a in axes] == ([rows, cols] if len(axes) == 2 else [rows]), x
+            (k, b), (unit, dec) = x['s'], N45.OWN.get(x['std']) or N45.UNIT[x['u']]; i = 120000 + at['z']; order[i] = n
+            maps.append(entry(i, C + at['z'], rows, cols, x['bits'], ONE() if one else axes, f"{ru} ({x['std']})", g, main, 'xdf', S(k, unit, dec, b), note, no='', std=x['std'], **({'be': True} if x['bits'] == 16 else {}), **(dict(const=True) if one and not main else {})))
+        rank = {g: n for n, g in enumerate(N45.LEAD)}; maps.sort(key=lambda m: (not m['main'], rank[m['group']], order[m['id']])); assert len({m['id'] for m in maps}) == len(maps) == len({m['title'] for m in maps})
+        sums = [dict(a=C + 0x240, b=C + 0x7C8, at=C + L['mo3'], hi=True, kind='o', parts=[]), dict(a=C + 0x200, b=C + 0x1D000, at=C + 0x100, hi=True, kind='q', parts=[])]
+        out.append(dict(id='ms45_' + L['id'].lower(), title=title, engine=engine, code=L['id'] + 'S', size=0x100000, base=0, start=C, end=C + 0x1D000, sums=sums, sign=[dict(at=C + 0x13, hex=(L['id'] + 'S').encode().hex())], same=[], shape=[dict(at=a, hex=h) for a, h in sorted(shape.items())],
+                        ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name=title.split(',')[0]), cells={}, desc=0, windows=[[C, 0x1D000]], maps=maps,
+                        caution='У BMW есть ещё электронная подпись, пересчитать её может только BMW. Записывайте файл программой, которая подпись не проверяет.'))
+    return out
 B = [
  block('7951', '0 261 200 405 и 403', 'M50B25', '1/153 1905', 0x6A00, 0x799C, hisum(I['7951'], 0x6A00, 0x799C), signs(I['7951'], (0x78CE, 2)), [(0x78CE, 200)], 'Сток 7951', stock(), 0x8000),
  block('400', '0 261 200 400', 'M50B20/B25', '1/153 1803', 0x6A00, 0x797C, hisum(I['400'], 0x6A00, 0x797C), signs(I['400'], (0x78B2, 2)), [(0x78B2, 196)], 'Заводская M50B25, 1735452', m31('400', 0x78B2, 0), 0x8000),
@@ -684,7 +708,7 @@ B = [
        m33('484', 0xEC5C, 0xDEAE, OWN404, T404, DR404, ORDER404, consts(0xDC34, 0xDC36, 0xDC3A, 0xDC3C))),
  block('ms40_0', 'Siemens MS40.0', 'M50 B20', 'MS40.0', 0xDDD0, 0xF3A0, ranges40(I['ms40_0'], 0), signs(I['ms40_0'], (0x2000, 8)), [(0xFBE0, 32)], 'Исходный файл MS40.0', ms40('ms40_0', 0xE179)),
  block('ms40_1', 'Siemens MS40.1', 'M50TU B20 с VANOS', 'MS40.1', 0xCDA2, 0xE2DE, ranges40(I['ms40_1'], 1), signs(I['ms40_1'], (0x2000, 8)), [(0xFC90, 32)], 'Исходный файл MS40.1', ms40('ms40_1', 0xD10B)),
- ms41(), ms41(True), *(ms41(us=u) for u in MS41US), *(ms4x(v) for v in MS4X), *m17(), *bms(), *m52(), *me72(),
+ ms41(), *(ms41(us=u) for u in MS41US), ms41(True), *(ms4x(v) for v in MS4X), *m17(), *bms(), *m52(), *me72(), *ms45(),
 ]
 if __name__ == '__main__':
     json.dump(B, open(here/'blocks.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
