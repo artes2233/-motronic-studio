@@ -96,7 +96,6 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/pull/stop", () => Ok(_session.PullStop()));
         _app.MapPost("/api/bench/sensor", (SensorBody x) => Ok(_session.BenchSensor(x.Name, x.Curve)));
         _app.MapPost("/api/air40", (Air40Body x) => Ok(_session.Air40(x.K)));
-        _app.MapPost("/api/ews", (bool off) => Ok(_session.EwsOff(off)));
         _app.MapPost("/api/patch", (WriteBody[] x) => Ok(_session.Patch(x.Select(e => (e.Addr, Convert.FromHexString(e.Expected), Convert.FromHexString(e.Next))).ToArray())));
         _app.MapGet("/api/tune", () => Ok(_session.TuneState()));
         _app.MapPost("/api/tune/start", (AutoTune.Options x) => Ok(_session.TuneStart(x)));

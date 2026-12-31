@@ -56,7 +56,7 @@ public sealed partial class Session : IDisposable
             return new
             {
                 block = _fw.Block.Id, layout = _fw.Block.DirAt, start = _fw.Block.Start, revision = _fw.Revision, name = _projects.Cur?.Name ?? _fw.Name,
-                data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal()), air40 = Ms40Air.View(_fw), ews = Ews.View(_fw)
+                data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal()), air40 = Ms40Air.View(_fw)
             };
     }
 
@@ -662,7 +662,6 @@ public sealed partial class Session : IDisposable
     }
 
     /// <summary>The immobiliser in the file, off or on again. One step of the history.</summary>
-    public object EwsOff(bool off) { lock (_gate) { var e = Ews.Edits(_fw, off); if (e.Length > 0) Apply(e, () => _fw.Commit(e)); return Cal(); } }
 
     /// <summary>ECU first (compare, write, read back), then the project. A refused write changes nothing.</summary>
     private void Apply(Firmware.Edit[] edits, Action commit, string kind = "edit")
