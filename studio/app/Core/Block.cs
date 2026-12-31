@@ -34,6 +34,13 @@ public sealed class Block
     public bool FileOnly { get; private init; }
     /// <summary>What the window goes by: the frame protocol, "file", or the 32 KB programs of M3.1.</summary>
     public string Family => Proto?.Tele ?? (FileOnly ? "file" : "m31");
+    /// <summary>Motronic 1.3 and 1.7: what the bench has to know of the block (tools/worker12/m17.inc). By: another engine by the Bosch number of the file. Null: no bench.</summary>
+    public sealed record M17Bench(string Engine, string Kind, int Meter, int Dead, (string Number, string Engine)[] By)
+    {
+        /// <summary>The number stands in the file written backwards.</summary>
+        public string Of(byte[] file) => By.FirstOrDefault(x => System.Text.Encoding.Latin1.GetString(file).Contains(string.Concat(x.Number.Reverse()), StringComparison.Ordinal)).Engine ?? Engine;
+    }
+    public M17Bench? M17 { get; private init; }
     private bool _mass;
     /// <summary>Every table in the order of the catalogue: address and length in bytes.</summary>
     public (int At, int Len)[] Areas { get; private init; } = Array.Empty<(int, int)>();
@@ -63,11 +70,11 @@ public sealed class Block
     private (int At, int Len)[] _same = Array.Empty<(int, int)>();
     private (string Name, int At, int Len)[] _axes = Array.Empty<(string, int, int)>(); // step-coded axes
     /// <summary>The virtual ECU with an engine exists for these programs.</summary>
-    public bool Bench => Full || Proto != null;
+    public bool Bench => Full || Proto != null || M17 != null;
     /// <summary>And for these also AutoTune, the workshop functions and Full Online on the bench.</summary>
     public bool Full => Id is "7951" or "400" or "403";
-    /// <summary>AutoTune works for these: every program with a bench. What can be tuned there is told by TuneSet.</summary>
-    public bool Tunes => Bench;
+    /// <summary>AutoTune works for these: every program with a bench, except Motronic 1.3 and 1.7. What can be tuned there is told by TuneSet.</summary>
+    public bool Tunes => Full || Proto != null;
     /// <summary>The factory diagnostics of the program are understood: faults, readings, output tests.</summary>
     public bool Diag => Full || Ms41 || Workshop.Fits(this);
     /// <summary>Siemens: three processors, loads in milligrams of air a stroke.</summary>
@@ -122,6 +129,7 @@ public sealed class Block
                 _sign = b.GetProperty("sign").EnumerateArray().Select(s => (I(s, "at"), Convert.FromHexString(s.GetProperty("hex").GetString()!))).ToArray(),
                 _same = b.GetProperty("same").EnumerateArray().Select(s => (s[0].GetInt32(), s[1].GetInt32())).ToArray(),
                 Proto = Pr(b.GetProperty("proto")), FileOnly = b.GetProperty("proto").GetProperty("kind").GetString() == "file", _mass = b.GetProperty("proto").TryGetProperty("mass", out _),
+                M17 = b.TryGetProperty("bench17", out var b17) ? new M17Bench(b17.GetProperty("engine").GetString()!, b17.GetProperty("kind").GetString()!, I(b17, "meter"), I(b17, "dead"), b17.TryGetProperty("by", out var by) ? by.EnumerateObject().Select(p => (p.Name, p.Value.GetString()!)).ToArray() : Array.Empty<(string, string)>()) : null,
                 Part = b.TryGetProperty("part", out var part) ? part.GetProperty("at").EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToArray() : Array.Empty<(int, int)>(), _partSign = b.TryGetProperty("part", out part) ? (part.GetProperty("sign").GetInt32(), Convert.FromHexString(part.GetProperty("hex").GetString()!)) : (0, Array.Empty<byte>()), DirAt = I(b, "dir"), Record = I(b, "desc"), PlainSize = I(b, "end") - I(b, "start"),
                 _axes = b.GetProperty("maps").EnumerateArray().SelectMany(m => m.GetProperty("axes").EnumerateArray().Where(a => a.TryGetProperty("at", out _) && !a.TryGetProperty("enc", out _))
                     .Select(a => (m.GetProperty("title").GetString()!, I(a, "at"), a.GetProperty("raw").GetArrayLength()))).ToArray()

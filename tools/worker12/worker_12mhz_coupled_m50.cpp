@@ -784,7 +784,7 @@ int main(int argc, char** argv) {
         else if (a == "--meter" && i + 1 < argc) meter = static_cast<unsigned>(strtoul(argv[++i], nullptr, 16)) & 0xFFFE;
     }
 
-    if (!m17.empty()) return f17::run(rom_path, mask_path, m17);
+    if (!m17.empty()) return f17::run(rom_path, car_path, mask_path, m17);
 #if __cplusplus >= 202002L
     if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 262144) return f41::run(rom_path, car_path);
 #endif

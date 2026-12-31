@@ -194,13 +194,13 @@ public sealed class TuneSet
     /// <summary>The correction by the oxygen sensor in percent, only while the ECU really listens to it. NaN otherwise.</summary>
     public static double LoopPercent(Block b, Frame f, byte[] cal)
     {
-        if (double.IsFinite(f.Loop)) return f.Loop; if (b.Proto != null && !b.Siemens && !b.Ms41 || !(f.Rpm > 0)) return double.NaN;
+        if (double.IsFinite(f.Loop)) return f.Loop; if (!b.Tunes || b.Proto != null && !b.Siemens && !b.Ms41 || !(f.Rpm > 0)) return double.NaN;
         return For(b).See(f with { Seen = null }, cal) is { Loop: true } p ? (p.Trim - 1) * 100 : double.NaN;
     }
     /// <summary>The two bytes of flags B6 and B7 for the recording, -1 while they are not known. In B6 bits 0 full throttle, 1 closed and 2 starting mean the same in all Bosch programs; bit 6 of B7, the loop is closed, only at M3.1.</summary>
     public static int Flags(Block b, Frame f)
     {
-        if (b.Proto == null) return f.Ram(0xB6) is var lo && f.Ram(0xB7) is var hi && lo >= 0 && hi >= 0 ? lo | hi << 8 : -1;
+        if (b.Full) return f.Ram(0xB6) is var lo && f.Ram(0xB7) is var hi && lo >= 0 && hi >= 0 ? lo | hi << 8 : -1;
         return b.Tunes && !b.Siemens && !b.Ms41 && Reg(f, 0xB6) is >= 0 and var x && Reg(f, 0xB7) is >= 0 and var y ? x | y << 8 : -1;
     }
     /// <summary>Siemens keeps its modes in other places, so its recordings have a column of their own: 1 full throttle, 2 closed, 4 starting, 8 the ECU follows its sensor. -1: not known.</summary>

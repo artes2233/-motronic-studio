@@ -565,8 +565,10 @@ M17 = dict(m13_157=('Motronic 1.3, 0 261 200 157', 'M40 B18 в E30', '1267356165
            m17_950=('Motronic 1.7, 0 261 200 950 и 990', 'M42 B18 в E36', '1267357068, 7070 и 7108'), m17_590=('Motronic 1.7 / 1.7.2, 0 261 203 281, 282, 357 и 590', 'M42 B18 в E36', '1267357626, 7913, 7927 и 7969'), m17_590b=('Motronic 1.7 / 1.7.2, 0 261 203 357 и 590, поздние', 'M42 B18 в E36', '1267358596 и 8597'),
            m17_276=('Motronic 1.7.2, 0 261 203 276 и 277', 'M43 B16 и B18 в E36', '1267357914, 7981 и 7982'), m17_660=('Motronic 1.7.3, 0 261 203 660 и 661', 'M43 B16 и B18 в E36', '1267355934, 8700 и 8788'),
            m17_352=('Motronic 1.7, 0 261 200 352', 'M70 B50 V12 (750i, 850i), два блока на мотор', '1267356566'), m171_069=('Motronic 1.7.1, 0 261 203 069', 'S70 B56 V12 (850CSi), два блока на мотор', '1267357954'))
+# The blocks whose program runs on the bench: engine of tools/worker12/m17.inc (more than one: by the Bosch number in the file) and what it has to know of the inputs. The late ones wait for the immobiliser and are not here.
+BENCH17 = dict(m13_157=('m40b18', '13c'), m13_157b=('m40b18', '13'), m17_520a=('m40b18', '17h'), m17_522=('m40b16', '17h'), m17_175a=('m42', '17'), m17_175b=('m42', '17'), m17_175c=('m42', '17'), m17_950=('m42', '17h'), m17_590=('m42', '17h'), m17_276=('m43b16', '17h', {'0261203277': 'm43b18'}))
 def m17():
-    out = []
+    out = []; place = lambda L, t: next(x['at'] for x in L['items'] if x['t'] == t)
     for L in json.load(open(root/'docs/blocks/maps_m17.json', encoding='utf-8'))['layouts']:
         maps, order, shape = [], {}, []
         for x in L['items']:
@@ -590,7 +592,7 @@ def m17():
         full = L['size'] == 0x10000; title, engine, code = M17[L['id']]; label = L.get('label', 0x1F00)
         sums = [dict(a=0, b=0xFF00, at=0xFF00, hi=True)] if full else [dict(a=0, b=0x8000, at=label, hi=True, init=0xB51F, parts=[[0, label], [0x2000, 0x8000]])]
         out.append(dict(id=L['id'], title=title, engine=engine, code=code, size=L['size'], base=0, start=L['start'], end=L['end'], sums=sums, sign=[dict(at=a, hex=h) for a, h in L.get('sign') or [L['dir']]], same=[], shape=sorted(shape, key=lambda s: s['at']), **(dict(program=dict(sha=' '.join(L['program']['sha']), parts=[[a, b - a] for a, b in L['program']['parts']])) if 'program' in L else {}),
-                        ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name=title.split(',')[0].replace('Motronic', 'Bosch Motronic')), cells={}, desc=0, maps=maps))
+                        ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name=title.split(',')[0].replace('Motronic', 'Bosch Motronic')), cells={}, desc=0, **(dict(bench17=dict(engine=BENCH17[L['id']][0], kind=BENCH17[L['id']][1], meter=place(L, 'Air Flow Meter - Factors'), dead=place(L, 'Fuel - Injector Dead Time'), **(dict(by=BENCH17[L['id']][2]) if len(BENCH17[L['id']]) > 2 else {}))) if L['id'] in BENCH17 else {}), maps=maps))
     return out
 # ---------------------------------------------------------------- Siemens BMS43 and BMS46, the late blocks of M43: files only. Places in docs/blocks/maps_bms.json, names in namesbms.py
 BMS = dict(bms46_f000=('Siemens BMS46', 'M43TU B16 и B19 в E46 и поздних E36', 'F000', 0x8040, 0xFFFA), bms46_ef00=('Siemens BMS46, программа EF00', 'M43TU B16 и B19', 'EF00', 0x8040, 0xFFFA), bms46_d100=('Siemens BMS46, программа D100', 'M43TU B16 и B19', 'D100', 0x8040, 0xFFFA), bms43=('Siemens BMS43', 'M43 B16 и B18 в поздних E36 и Z3', 'BE00', 0x2000, 0x45E4))

@@ -84,6 +84,7 @@ public sealed class Firmware
     public (double Litres, double Injectors) Engine()
     {
         if (Block.Ms41) return (Litres41(Block, OriginalCal()), 1);
+        if (Block.M17 is { } m) return (m.Of(_original).EndsWith("b16", StringComparison.Ordinal) ? 1.6 : 1.8, 1);
         if (!Block.Full) return (Block.Id switch { "413m3" or "404ews" or "484" => 3.0, "404" => 4.0, "ms40_0" or "ms40_1" => 2.0, _ => 2.5 }, 1);
         int k = _original[0x6A16] | _original[0x6A17] << 8;
         return k is > 45500 and < 47000 ? (2.0, 43478.0 / k) : (2.5, 1);

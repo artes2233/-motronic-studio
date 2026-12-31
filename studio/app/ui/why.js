@@ -42,7 +42,7 @@ let pin=null,busy=false,last='',when=0
 /** A moment chosen in the journal: {run, t, say}, or null to go back to now. */
 stepsAt=m=>{pin=m;last=''}
 $('whyLive').onclick=()=>{stepsAt(null);if(replay.on())$('rpLive').click();else journal.mark(null)}
-function say(d,m){const none=d?.none;$('whyBox').hidden=!!none;$('whyNote').hidden=!none;if(none){$('whyNote').textContent=NONE[none]||none;$('whyNote').className='whyNone muted'}$('whyWhen').textContent=m?m.say:'Сейчас, на стенде';$('whyLive').hidden=!m;if(!none){spark(d.spark,false,!m);fuel(d.fuel,true,!m)}}
+function say(d,m){const none=d?.none;$('whyBox').hidden=!!none;$('whyNote').hidden=!none;if(none){$('whyNote').textContent=none==='code'&&old17()?'По шагам расчёт для Motronic 1.3 и 1.7 ещё не разобран. Какие карты сейчас в работе и по какой ячейке, видно в разделе «Карты».':NONE[none]||none;$('whyNote').className='whyNone muted'}$('whyWhen').textContent=m?m.say:'Сейчас, на стенде';$('whyLive').hidden=!m;if(!none){spark(d.spark,false,!m);fuel(d.fuel,true,!m)}}
 whyTick=async()=>{
   if(!seen('why')||busy)return;const A=journal.get();let m=pin;if(replay.on())m={run:A.run,t:A.t0+replay.time(),say:`На ${n1(replay.time(),1)} с записи`,none:A.car?'car':!A.run}
   if(!m&&state.source==='car')return say({none:'С машины видно итог, но не шаги расчёта: ЭБУ их не отдаёт. Повторите тот же режим на стенде.'},null)

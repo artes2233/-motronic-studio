@@ -46,7 +46,7 @@ const AX={ // axis variable -> label, conversion, live value from the ECU's own 
 const NTC=[[26114,-30],[15462,-20],[9397,-10],[5896,0],[3792,10],[2500,20],[1707,30],[1175,40],[834,50],[596,60],[436,70],[323,80],[243,90],[187,100],[144,110],[113,120],[89,130]]
 function ntcAt(x){const r=1000*x/(256-Math.min(255,x));if(!(r>0))return 130;let i=1;while(i<NTC.length-1&&r<NTC[i][0])i++;const[a,t]=NTC[i-1],[b,u]=NTC[i];return Math.max(-40,Math.min(130,t+(u-t)*Math.log(r/a)/Math.log(b/a)))}
 const ntc=x=>Math.round(ntcAt(x))
-const siemens=()=>block.proto.tele==='ms40',ms41=()=>block.proto.tele==='ms41',fileOnly=()=>block.proto.kind==='file',m31=()=>block.proto.kind==='r',mass=()=>siemens()||ms41()||!!block.proto.mass // mass: the load is milligrams of air a stroke, the injection comes in microseconds
+const siemens=()=>block.proto.tele==='ms40',ms41=()=>block.proto.tele==='ms41',fileOnly=()=>block.proto.kind==='file',m31=()=>block.proto.kind==='r',old17=()=>!!block.bench17/* Motronic 1.3 and 1.7 with a bench */,mass=()=>siemens()||ms41()||!!block.proto.mass // mass: the load is milligrams of air a stroke, the injection comes in microseconds
 const ax=a=>AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
 let swapped=store.get('swap','')==='1'
@@ -85,8 +85,9 @@ function readAxes(){for(const m of maps)for(const a of m.axes){if(a.at===undefin
 /** Another ECU program: its own list of maps. */
 async function useBlock(id,layout){if(block.id===id&&(layout===undefined||block.dir===layout))return;const b=await api('catalog');block=b;maps=b.maps;toPane(0);map=null;for(const p of panes.slice(1))p.map=null;past.length=next.length=0;openGroups.clear();try{fav=new Set(JSON.parse(store.get('fav-'+id,'[]')))}catch{fav=new Set};store.set('block',id);document.body.dataset.block=id
   const m4=ms41(),f=b.proto.kind==='frame'&&!mass(),sh=frameShift(b.id);trackOwn=m4?trackMaker(b.proto.watch):null;rules=f?frameRules(b.proto.tele,sh):siemens()?siemensRules(id==='ms40_1'):null
-  const mg=mass(),L=mg?['мг/ход',0,[0,600]]:['мс',2,[0,10]];[G[1][1],G[1][3],G[1][4]]=L;[CH[1][1],CH[1][3]]=L;document.querySelectorAll('#gauges small')[1].textContent=L[0]
-  if(fileOnly())TURNS=MAINS=[];else{TURNS=!f?m4?[[23622,27984,27082]]:b.proto.kind==='r'?TURNS7:id==='ms40_1'?[[204,205,521],[500,501,502,505]]:[[205,522]]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
+  const mg=mass(),L=old17()?['число ЭБУ',0,[0,200]]:mg?['мг/ход',0,[0,600]]:['мс',2,[0,10]];[G[1][1],G[1][3],G[1][4]]=L;[CH[1][1],CH[1][3]]=L;document.querySelectorAll('#gauges small')[1].textContent=L[0];CH[11][1]=old17()?'из 255':'из 1023'
+  if(old17()){const of=r=>maps.filter(m=>r.test(m.title)).map(m=>m.id);TURNS=MAINS=[of(/^Топливо: (обычная езда|холостой ход)/),of(/^Угол зажигания: (обычная езда|полный газ|холостой ход)/)]}
+  else if(fileOnly())TURNS=MAINS=[];else{TURNS=!f?m4?[[23622,27984,27082]]:b.proto.kind==='r'?TURNS7:id==='ms40_1'?[[204,205,521],[500,501,502,505]]:[[205,522]]:b.proto.tele==='404'?[[58,62,60],[112,126,116],[166,168],[24,26],[130,134]]:[[92,98,100,94,96],[150,168,170,154,156],[222,224],[42,44],[176,178],[8,10,12,14]].map(r=>r.map(sh))
   MAINS=!f?m4?[[22552],[23622,27984,27082]]:b.proto.kind==='r'?[[28,31,25,27,26],[47,55,58,57],[90,91,88,89]]:id==='ms40_1'?[[202],[204,205,521]]:[[203],[205,522]]:TURNS.slice(0,2)}const bare=m4||fileOnly();$('cmpStock').textContent='образцом: '+b.ref;$('cmpStock').hidden=bare;if(bare&&$('cmpWith').value==='stock')$('cmpWith').value='orig'
   $('refProof').replaceChildren($('refProof').options[0],...Object.keys(PROOF).filter(p=>maps.some(m=>m.proof===p)).map(p=>el('option',{value:p,textContent:PROOF[p][0][0].toUpperCase()+PROOF[p][0].slice(1)})));$('refProof').value=''}
 /** A table by its Russian name: some blocks keep the maker's own label after it in brackets. */
@@ -273,6 +274,8 @@ const onCurve=(m,v)=>{let i=0;while(i<255&&rd(cal,m,i)<v)i++;const b=rd(cal,m,i)
 const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
   // The ECU takes the cell "sensor code / 4", nothing in between. The bench and the workshop protocol give the code itself; Full Online does not:
   // the ECU does not keep it, only the air flow it got, and the cell is found by that. In the fast mode the code comes and goes with the turns, the air is always there.
+  if(old17()){ // the axis names the cell of the processor; the two parts of an air meter code have no cell
+    const f=state.frame,c=f?.cells;if(!c)return null;if(a.no)return parseInt(c.substr(2*parseInt(a.no,16),2),16);return!(f.adc?.[0]>=0)?null:a.t?.startsWith('Сигнал расходомера')?f.adc[0]>>5:a.t?.startsWith('Прибавить')?f.adc[0]&31:null}
   if(/^MAF5?$/.test(n)&&state.frame?.adc?.[0]>=0)return Math.min(255,state.frame.adc[0]>>2)
   if(block.proto.kind==='frame'){
     const w=i=>ram(i)===null?null:ram(i)|ram(i+1)<<8
@@ -298,15 +301,15 @@ let liveKey='',barKey=''
 /** MS41: the bench itself says which tables the program has read in the last second, one bit each in the order of the list. */
 const usesOf=h=>{const on=new Set;for(let i=0;i<maps.length;i++)if(parseInt(h?.[i>>2]||'0',16)>>3-(i&3)&1)on.add(maps[i].id);return on}
 function track(s){
-  const t=s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(t):()=>null;live=!(t&&s.frame.rpm>0)?null:ms41()?s.source==='replay'?replay.main41():usesOf(s.frame.uses):!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):siemens()?s.source==='replay'?replay.modes(rules,block.id==='ms40_1'):activeSiemens(ram,rules,block.id==='ms40_1'):activeFrame(ram,rules)
+  const t=s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(t):()=>null;live=old17()?s.frame?.uses&&s.frame.rpm>0?usesOf(s.frame.uses):null:!(t&&s.frame.rpm>0)?null:ms41()?s.source==='replay'?replay.main41():usesOf(s.frame.uses):!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):siemens()?s.source==='replay'?replay.modes(rules,block.id==='ms40_1'):activeSiemens(ram,rules,block.id==='ms40_1'):activeFrame(ram,rules)
   const key=live?[...live].sort((a,b)=>a-b).join():'';if(key!==liveKey){liveKey=key;list()}
   const map=mainMap();if(!map)return
   if(live&&($('follow').checked||replay.playing())&&!pane&&!using(map)&&seen('editor')){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
   const bar=[key,!!live,map.id,s.source].join('|');if(bar===barKey)return;barKey=bar
-  if(s.source==='none'){$('liveNow').className='muted';$('liveNow').textContent=fileOnly()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
+  if(s.source==='none'){$('liveNow').className='muted';$('liveNow').textContent=fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
-  n.replaceChildren(...(!live?[s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
+  n.replaceChildren(...(!live?[old17()&&s.source==='replay'?'В записи нет того, какие карты читал ЭБУ. Это видно на работающем стенде.':s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
   const main=live?MAINS.map(r=>maps.find(m=>r.includes(m.id)&&using(m))).filter(m=>m&&m!==map&&m!==alt):[]
   $('liveUse').replaceChildren(...(main.length?[el('span',{textContent:'Также в работе'}),...main.map(go)]:[]))
 }
@@ -397,7 +400,7 @@ function apply(s){
   $('blockTag').textContent=blockShort(s.file.block)+(car?', машина':s.source==='replay'?', запись':on?', стенд':'');$('fileOn').textContent=`Сейчас открыт «${s.file.name}», ${/^(ms4|file)/.test(s.file.block.family)?"":"Motronic "}${s.file.block.title}, ${s.file.block.engine}.`+(files?' Стенда для этого блока ещё нет.':'')
   carTick(s)
   const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.source==='replay'?'Повтор записи':s.error?'Остановился':!on?({file:'Правим файл',bench:'Стенд, мотор выключен',car:'Машина не подключена'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut||performance.now()-cutAt<400&&f.tps>4?(f.cut&&(cutAt=performance.now()),f.tps>4?'Отсечка':'Сброс газа'):'Работает'
-  $('linkInfo').textContent=s.link?.live?`${s.link.baud} бод, ${s.link.rate.toFixed(0)} раз/с, правок ${s.link.writes}`:s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms41:'M52 с VANOS',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
+  $('linkInfo').textContent=s.link?.live?`${s.link.baud} бод, ${s.link.rate.toFixed(0)} раз/с, правок ${s.link.writes}`:s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms41:'M52 с VANOS',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]||s.file.block.engine.split(' ')[0]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
   $('ecuNote').textContent=!on||!f||car?'':[(/^(413|ms41)$/.test(s.file.block.family)||s.file.block.id==='ms40_1')&&f.rpm>300?`VANOS ${vanos()?'включён':'выключен'}.`:'',f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
   $('crank').hidden=!on||!f||f.rpm>400||f.cranking||s.source==='replay'
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car&&s.source!=='replay';saveTick(s.file)
@@ -469,6 +472,7 @@ function hardware(b){
   const off=b.broken.includes('lambda');$('lambda').checked=!off
   if(Date.now()-sliding>3000)for(const[id,v]of[['injectors',b.injectors],['opening',b.opening],['maf',b.maf],['shape',b.shape]]){$(id).value=Math.round(v*100);$(id+'Out').textContent=Math.round(v*100)+'%'}
   $('openBox').hidden=state.file?.block.family==='ms40';if(document.activeElement!==$('volt'))$('volt').value=String(b.volt)
+  $('litres').parentElement.hidden=$('brk-cam').parentElement.hidden=old17() // the engine is told by the file, and the camshaft is not modelled there
   $('fuelBox').hidden=!block.proto.knock;if(document.activeElement!==$('fuel'))$('fuel').value=String(b.fuel)
   $('litres').lastElementChild.hidden=!b.own;for(const o of $('litres').options)if(+o.value>2.6)o.hidden=!ms41();if(document.activeElement!==$('litres'))$('litres').value=b.own?'own':String(b.litres);const n=[b.own&&'мотор по записи',block.proto.knock&&b.fuel>0&&(b.fuel>3?'плохой бензин':'бензин похуже'),!b.own&&b.litres&&`мотор ${String(b.litres).replace('.',',')} л`,b.sensor&&'ДМРВ: '+b.sensor.replace(/,.*/,''),b.injectors!==1&&`форсунки ${Math.round(b.injectors*100)}%`,b.opening!==1&&`открытие ${Math.round(b.opening*100)}%`,b.volt>0&&`${String(b.volt).replace('.',',')} В`,b.maf!==1&&`ДМРВ ${Math.round(b.maf*100)}%`,b.shape!==0&&`форма ДМРВ ${Math.round(b.shape*100)}%`,off&&'без лямбды',...b.broken.filter(x=>x!=='lambda').map(x=>'отключено: '+BREAK[x].replace(/ \(.*/,'').toLowerCase())].filter(Boolean);$('hwNote').textContent=n.length?': '+n.join(', '):'';$('hw').firstElementChild.title=n.join(', ')||'Всё заводское'
 }
@@ -615,6 +619,8 @@ function gateOf(page){
   if(!['engine','auto','diag'].includes(page)||!state.file)return page==='trim'?trimGate():null
   const b=state.file.block,what={engine:'Рисунок двигателя показывает датчики живьём.',auto:'Автонастройка ездит на разных режимах, измеряет смесь и предлагает правки карт.',diag:'Диагностика читает ошибки и показания, проверяет узлы.'}[page]
   if(b.family==='404'&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор V8. Работают карты, стенд, журнал, приборы и чтение из машины.`]
+  if(old17()&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор на четыре цилиндра. Работают карты, стенд, прокатка, журнал и приборы.`]
+  if(old17())return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, прокатка и журнал.`]
   if(b.bench&&page!=='engine'&&!(page==='auto'?b.tune:b.diag))return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, ${b.family==='404'?'':'рисунок двигателя, '}журнал и чтение из машины.`]
   if(!b.bench)return['Для этого блока пока нет стенда',what+` Для ${b.title} этот раздел ещё не сделан. Работают карты, файл, журнал и чтение из машины.`]
   if(page==='diag'&&source==='car')return state.car?.stock||state.car?.fast?null:state.car?['Подключение идёт через Full Online','Заводская диагностика при этом молчит. Отключитесь и подключитесь с прошивкой «заводская».']:['Сначала подключитесь к машине','Раздел «Подключение» проведёт по шагам. Или переключитесь на стенд.','К подключению',()=>go('home')]

@@ -17,6 +17,7 @@
     <EmbeddedResource Include="../../../firmware/blocks/*.bin" LogicalName="block/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../../firmware/7951/7951.bin" LogicalName="block/7951.bin" />
     <EmbeddedResource Include="../../../firmware/7951/mask.bin" LogicalName="mask.bin" />
+    <EmbeddedResource Include="../../../firmware/m17/mask.bin" LogicalName="mask17.bin" />
     <EmbeddedResource Include="$(WorkerPath)" LogicalName="worker" Condition="Exists('$(WorkerPath)')" />
     <InternalsVisibleTo Include="MotronicApp.Tests" />
   </ItemGroup>

@@ -24,7 +24,8 @@ static constexpr double Air = 1.25; // grams a litre of the cylinder takes in at
 struct Owner {
     Cpu51 c; M50B25CoupledPlant plant; Engine engine = Engines[0];
     static constexpr u64 Ms = 1000, Slot = 40 * Ms;
-    vector<u8> stock; vector<bool> seen = vector<bool>(0x10000);
+    vector<u8> stock; vector<bool> seen = vector<bool>(0x10000), kept = seen; // stock: the file as it was opened, its air meter and injectors are the ones on the engine
+    struct Table { unsigned at, len; u64 used; }; vector<Table> tables; // the tables of the app and when the program last read them
     unsigned start = 0, end = 0, meter = 0, dead = 0; bool old = false, acHigh = false, pot = false; // old: 1.3
     u64 slots = 0, begun = 0; unsigned resets = 0;
     double crankRpm = 0, nextFall = 0, nextRise = 0, tooth = 0; int teeth = 0;
@@ -47,11 +48,11 @@ struct Owner {
         t = clamp_d(t, -30, 130); int i = 1; while (i < 16 && t > T[i]) ++i; double r = R[i - 1] * pow(R[i] / R[i - 1], (t - T[i - 1]) / (T[i] - T[i - 1])); return 256.0 * r / (r + 980.0);
     }
     /// what: engine, first address and end of the calibration, air meter, dead time of the injectors, 13 or 17, with h where the resting air conditioning reads high and c where channel 5 is the CO screw instead of the oxygen sensor
-    void init(const string& path, const string& mask, const string& what) {
-        stock = load_file(path, 0x8000); auto m = load_file(mask, 0x2000); istringstream s(what); string name, kind; char x;
+    void init(const string& path, const string& car, const string& mask, const string& what) {
+        auto rom = load_file(path, 0x8000); stock = car.empty() ? rom : load_file(car, 0x8000); auto m = load_file(mask, 0x2000); istringstream s(what); string name, kind; char x;
         getline(s, name, ','); s >> hex >> start >> x >> end >> x >> meter >> x >> dead >> x >> kind; old = kind[0] == '1' && kind[1] == '3'; acHigh = kind.find('h') != string::npos; pot = kind.find('c') != string::npos;
         for (auto& e : Engines) if (name == e.name) engine = e;
-        copy(m.begin(), m.end(), c.code.begin()); copy(stock.begin() + 0x2000, stock.end(), c.code.begin() + 0x2000); copy(stock.begin(), stock.end(), c.code.begin() + 0x8000);
+        copy(m.begin(), m.end(), c.code.begin()); copy(rom.begin() + 0x2000, rom.end(), c.code.begin() + 0x2000); copy(rom.begin(), rom.end(), c.code.begin() + 0x8000);
         auto& b = plant.build; b.cylinders = 4; b.airPerCylinder = engine.litres / 4 * Air; b.inertia = 0.16; b.friction = 14.5; b.frictionPerRpm = 0.0016; b.pumping = 11.0; b.starterNm = 55.0;
         b.breathing = 0.62; b.maxNm = 260; b.topRpm = 7400; b.sparkZero = 106.5; b.sparkStep = -0.75; b.sparkLater = engine.later; b.wet = 0.6; b.crankKeeps = 0.52; b.crankRuns = 0.5; b.crankEvens = 0.25; b.thickOil = 0.03; b.oilBend = 3.0; b.runNm = 2.5; b.coldRunNm = 8.0; b.quick = true;
         plant.ownFilling = engine.filling;
@@ -105,22 +106,25 @@ struct Owner {
         e.cmd = static_cast<u8>((starting() ? 0x80 : 0) | (plant.rpm > 300 && !live ? 0x40 : 0)); e.fuelWord = static_cast<u16>(min(65535.0, ti())); e.angleRaw = spark[5]; e.loadRaw = c.ram[0x40]; e.rpmRaw = c.ram[0x3B];
         plant.idleGs = min(16.0, 0.3 + 3.2 * pow(max(0.0, open - 0.25) / 0.2, 1.6));
         plant.step(0.04, e); ++slots;
+        if (!tables.empty()) for (unsigned i = start; i < this->end; ++i) if (seen[i]) { kept[i] = true; seen[i] = false; for (auto& t : tables) if (i >= t.at && i < t.at + t.len) t.used = slots; }
     }
     bool starting() const { return c.ram[0x28] & 2; } // the program still counts the start amount
     double ti() const { return 2.0 * (65536 - (c.ram[0x5B] << 8 | c.ram[0x5C])); }
     string hexs(const u8* p, size_t n) const { return to_hex(vector<u8>(p, p + n)); }
+    /// One bit a table in the order of the app: read in the last second.
+    string uses() const { string h; for (size_t i = 0; i < tables.size(); i += 4) { int v = 0; for (size_t k = 0; k < 4; ++k) v = v * 2 + (i + k < tables.size() && tables[i + k].used && slots - tables[i + k].used < 25); h += "0123456789abcdef"[v]; } return h; }
     void frame() {
         auto& p = plant; bool ran = c.ram[0x3B] > 0;
         cout << fixed << setprecision(2) << "FRAME idx=" << slots << " t=" << c.now * 12 << " rpm=" << p.rpm << " tps=" << p.tpsPct << " air_gs=" << p.airGs << " fuel_gs=" << p.fuelGs << " afr=" << p.afr << " ign=" << p.ignDeg << " nm=" << p.torqueNm
              << " ect=" << p.ectC << " vbatt=" << p.vbatt << " ecu_fuel_word=" << (ran && p.ecu.frames ? static_cast<int>(ti()) : 0) << " ecu_load_ms=" << static_cast<double>(c.ram[0x40]) << " ecu_rpm=" << c.ram[0x3B] * 40 << " ecu_cut=" << int(p.ecu.fuelCut()) << " ecu_start=" << int(p.ecu.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100 << " starter=" << int(p.crankSeconds > 0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm << " adc=" << int(c.adc[0]) << "," << int(c.adc[1]) << "," << int(c.adc[4]) << "," << int(c.adc[5])
-             << " iat=" << p.iatC << " idle_target=0 purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line= kw=0 out=0 cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
+             << " iat=" << p.iatC << " idle_target=0 purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line= kw=0 out=0 uses=" << uses() << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
     }
 };
-static int run(const string& path, const string& mask, const string& what) {
-    auto keep = make_unique<Owner>(); Owner& o = *keep; auto& p = o.plant; o.init(path, mask, what);
+static int run(const string& path, const string& car, const string& mask, const string& what) {
+    auto keep = make_unique<Owner>(); Owner& o = *keep; auto& p = o.plant; o.init(path, car, mask, what);
     { // the program turns the air meter into a load with a constant of its own: found once, by turning a second box at 3000 rpm with a known code
-        auto probe = make_unique<Owner>(); probe->init(path, mask, what); auto& q = *probe; q.c.adc = {140, 197, 185, 65, 120, 95, 0, 1}; q.crankRpm = 200; q.plant.tpsPct = 30; q.upto(1500 * Owner::Ms); q.crankRpm = 3000; q.upto(3000 * Owner::Ms);
+        auto probe = make_unique<Owner>(); probe->init(car.empty() ? path : car, "", mask, what); /* the file as it was opened: an edit of the air meter table has to show */ auto& q = *probe; q.c.adc = {140, 197, 185, 65, 120, 95, 0, 1}; q.crankRpm = 200; q.plant.tpsPct = 30; q.upto(1500 * Owner::Ms); q.crankRpm = 3000; q.upto(3000 * Owner::Ms);
         double load = max<double>(1, q.c.ram[0x40]); o.flowPerGs = q.flow[140] / load / 3000 * o.engine.load * 60.0 / (2 * o.engine.litres / 4 * Air) ;
     }
     string text;
@@ -137,8 +141,13 @@ static int run(const string& path, const string& mask, const string& what) {
             else if (string is = o.hexs(&o.c.code[from], n); is != was) cout << "ERR stale_expected current=" << is << "\n";
             else { for (size_t i = 0; i < n; ++i) o.c.code[from + i] = static_cast<u8>(stoul(now.substr(2 * i, 2), nullptr, 16)); cout << "WROTE " << o.hexs(&o.c.code[from], n) << "\n"; }
         }
+        else if (cmd == "MAPS") { // the tables of the app, address and length in bytes: FRAME then tells which of them the program reads
+            o.tables.clear(); string a; unsigned n = 0; while (s >> a >> n) { unsigned long from = strtoul(a.c_str(), nullptr, 16); if (n < 1 || from < o.start || from + n > o.end) { o.tables.clear(); break; } o.tables.push_back({static_cast<unsigned>(from), n, 0}); }
+            cout << (o.tables.empty() ? "SET_ERR maps\n" : "SET_OK maps=" + to_string(o.tables.size()) + "\n");
+        }
         else if (cmd == "PEEK") { string a; unsigned n = 1; s >> a >> n; unsigned from = static_cast<unsigned>(strtoul(a.c_str(), nullptr, 16)); cout << "RAM " << (n < 1 || from + n > 0x500 ? string("range") : o.hexs(from < 0x100 ? &o.c.ram[from] : &o.c.xram[from - 0x100], n)) << "\n"; } // 0-FF inside, 100-4FF the outer RAM
         else if (cmd == "ROM_READS") { // calibration bytes read since the last call
+            for (unsigned i = o.start; i < o.end; ++i) if (o.kept[i]) o.seen[i] = true; fill(o.kept.begin(), o.kept.end(), false);
             cout << "ROM_READS" << hex; for (unsigned i = o.start; i < o.end;) { if (!o.seen[i]) { ++i; continue; } unsigned from = i; while (i < o.end && o.seen[i]) ++i; cout << " " << from << "-" << i - 1; } cout << dec << "\n"; fill(o.seen.begin(), o.seen.end(), false);
         }
         else if (cmd == "BYE" || cmd == "OFF") { cout << "BYE\n"; break; }
