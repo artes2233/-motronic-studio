@@ -102,6 +102,10 @@ public sealed class Firmware
 
     /// <summary>Image for the chip: calibration checksums recalculated.</summary>
     public byte[] Export() => Block.Fix((byte[])_data.Clone());
+    /// <summary>What to show on the EWS page for the open block.</summary>
+    public object EwsInfo() => Ews.Info(Block, _data);
+    /// <summary>The whole file with the immobiliser delete applied and the checksums redone. Refuses a file that does not match the known program.</summary>
+    public byte[] ExportEwsOff() => Block.Fix(Ews.Apply(Block, (byte[])_data.Clone()));
 
     /// <summary>Breakpoints stored in front of a table: input register, count, steps. A point is 256 minus the steps from it to the end.</summary>
     /// <param name="at">Where the table begins in the calibration, counted from its first byte.</param>

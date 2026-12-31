@@ -711,7 +711,19 @@ public sealed partial class Session : IDisposable
         Block k; lock (_gate) k = _fw.Block; if (k.Part.Length == 0) throw new InvalidOperationException("Настройки отдельным файлом бывают только у Siemens MS41, MS42 и MS43.");
         var (d, n) = Export(); d = k.PartOf(d); return (d, $"{n}_{d.Length / 1024}K.bin");
     }
-    public (byte[] Data, string Name) Export(int zeroCal = 0, bool mark = true)
+public object EwsInfo() { lock (_gate) return _fw.EwsInfo(); }
+    public (byte[] Data, string Name) ExportEws()
+    {
+        lock (_gate)
+        {
+            var d = _fw.ExportEwsOff();
+            if (_projects.Cur != null) _projects.Mark(_fw, "chip", "EWS off");
+            string n = _projects.Cur?.Name ?? _fw.Name; if (n.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)) n = n[..^4];
+            n = string.Concat(n.Select(c => Path.GetInvalidFileNameChars().Contains(c) || "\\/:*?\"<>|".Contains(c) ? '_' : c));
+            return (d, n + "_EWS_OFF.bin");
+        }
+    }
+        public (byte[] Data, string Name) Export(int zeroCal = 0, bool mark = true)
     {
         lock (_gate)
         {

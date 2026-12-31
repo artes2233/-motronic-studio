@@ -45,7 +45,7 @@ jobs:
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
-          foreach ($t in 'home', 'layout', 'desk', 'why', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'diag', 'm31', 'm50tu', 'knock', 'ms40', 'ms41', 'files4x', 'files17', 'pull', 'views', 'quiet') { $o = node studio/app/tests/$t.cjs 2>&1; $o; if ($LASTEXITCODE) { $m = (($o | Select-Object -Last 20) -join ' / ') -replace '[\r\n]', ' '; Write-Output "::error title=$t::$m"; exit 1 } }
+          foreach ($t in 'home', 'layout', 'desk', 'why', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'diag', 'm31', 'm50tu', 'knock', 'ms40', 'ms41', 'files4x', 'files17', 'ews', 'pull', 'views', 'quiet') { $o = node studio/app/tests/$t.cjs 2>&1; $o; if ($LASTEXITCODE) { $m = (($o | Select-Object -Last 20) -join ' / ') -replace '[\r\n]', ' '; Write-Output "::error title=$t::$m"; exit 1 } }
       - name: Zero Cal and the map tracker against the running code
         run: |
           $worker = (Resolve-Path tools/worker12/worker.exe).Path
@@ -199,7 +199,7 @@ jobs:
           $env:PLAYWRIGHT109 = "$env:RUNNER_TEMP/pw/node_modules/playwright"
           $env:PLAYWRIGHT = "./chromium109.cjs"
           $env:HEADLESS = (Resolve-Path headless7/MotronicApp.Headless.exe).Path
-          foreach ($t in 'home', 'layout', 'desk', 'why', 'notes', 'analyze', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'diag', 'm50tu', 'ms40', 'ms41', 'files4x', 'files17', 'pull', 'views', 'quiet') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($t in 'home', 'layout', 'desk', 'why', 'notes', 'analyze', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'blocks', 'tracker', 'diag', 'm50tu', 'ms40', 'ms41', 'files4x', 'files17', 'ews', 'pull', 'views', 'quiet') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
       - name: Publish one EXE and run it
         run: |
           $worker = (Resolve-Path w32/worker32.exe).Path
