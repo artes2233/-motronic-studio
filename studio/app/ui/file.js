@@ -41,19 +41,7 @@ async function passport(){
     ...x.update?[['Обновление BMW',`есть, таблиц перенесено: ${x.update}. Программа показывает и правит те, с которыми ЭБУ работает`]]:[],...x.file?[]:[['Full Online',!x.zc?'нет':x.zc+(x.zcBaud?`, ${x.zcBaud} бод`:', скорость неизвестна')]],['Контрольная сумма',sum],...meterFalls(orig)>2?[['Кривая ДМРВ',`испорчена: проваливается в ${meterFalls(orig)} местах. Не записывайте файл в блок`]]:[],['Код программы',code]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok?'good':'warnText':''}))))
   $('partSave').hidden=!x.part;$('partGo').textContent=`Сохранить только настройки, ${x.part} КБ`;$('partGo').title={24:'Как их читают и пишут MS41 Quickflash и похожие программы: 14000–17FFF, затем 10000–11FFF полного файла',32:'48000–4FFFF полного файла, так их передают программы для MS42',64:'70000–7FFFF полного файла, так их передают программы для MS43'}[x.part]||'';$('zcSave').hidden=$('zcNote').hidden=!x.zcBauds.length;$('zcSpeed').hidden=x.zcBauds.length<2;$('zcBaud').replaceChildren(...x.zcBauds.map(b=>el('option',{value:b,textContent:b})))
 }
-fileShown=()=>{if(other&&other.block!==block.id){other=null;$('cmpWith').querySelector('[value=other]').remove();$('cmpWith').value='orig'}compared();act(passport)();act(ews)()}
-async function ews(){
-  const x=await api('ews');$('ewsBox').hidden=false;$('ewsMsg').hidden=x.known;$('ewsKnown').hidden=!x.known
-  if(!x.known){$('ewsMsg').textContent=x.message;return}
-  $('ewsHow').textContent=x.how+(x.applied?' В этом файле EWS уже отключён.':'')
-  $('ewsEdits').replaceChildren(el('tr',{},...['Адрес','Было','Станет','Что это','Сейчас'].map(t=>el('th',{textContent:t}))),
-    ...x.edits.map(e=>el('tr',{},el('td',{textContent:e.at}),el('td',{textContent:e.was}),el('td',{textContent:e.now}),el('td',{textContent:e.note}),el('td',{textContent:e.state}))))
-  $('ewsWarn').textContent=(x.warn||[]).join(' ')+(x.mismatch?' '+x.mismatch:'')
-  $('ewsSrc').textContent=x.source
-  const can=x.canApply&&!x.applied;$('ewsAck').hidden=!can;$('ewsGo').hidden=!can
-  $('ewsOk').checked=false;$('ewsGo').disabled=true;$('ewsOk').onchange=()=>$('ewsGo').disabled=!$('ewsOk').checked
-}
-$('ewsGo').onclick=()=>{el('a',{href:'/api/save/ews?k='+KEY,download:''}).click();toast('Файл без EWS сохранён в «Загрузки». Проверьте на своей машине.')}
+fileShown=()=>{if(other&&other.block!==block.id){other=null;$('cmpWith').querySelector('[value=other]').remove();$('cmpWith').value='orig'}compared();act(passport)()}
 function compareWith(r,name,label){other={name,block:block.id,cal:bytes(r.data),passport:r.passport||{}};let o=$('cmpWith').querySelector('[value=other]');if(!o)$('cmpWith').append(o=el('option',{value:'other'}));o.textContent=label;$('cmpWith').value='other';compared()}
 window.compareWith=(...a)=>{compareWith(...a);$('cmpSum').scrollIntoView({block:'nearest'})}
 base=()=>{const[n,c]=target();return[{orig:'открытым файлом',stock:'образцом'}[$('cmpWith').value]||$('cmpWith').selectedOptions[0].textContent,c&&c.length===cal.length?c:null]}
