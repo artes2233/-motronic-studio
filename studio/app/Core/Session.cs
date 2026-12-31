@@ -342,7 +342,7 @@ public sealed partial class Session : IDisposable
     /// <summary>Engine time spent while the wire was busy with a write also belongs to the log.</summary>
     private Frame Held(Frame f) => Lifted(Knocks(f));
     private Frame Lifted(Frame f) => (_trim?.Values ?? _car?.Trims) is { } v && LiveTrim.Shift(_fw, v) is var (spark, fuel) ? f with { LiveSpark = spark, LiveFuel = fuel } : f;
-    private Frame Knocks(Frame f) => _fw.Block.Proto?.Knock is { } k ? f with { Knock = f.Knock ?? (_car is { Fast: true } ? null : k.Read(f.Track)), Vanos = CarEcu.Vanos(_fw.Block, f.Track) is { } v ? v ? 1 : 0 : null } : f;
+    private Frame Knocks(Frame f) => !_fw.Block.Ms41 && _fw.Block.Proto?.Knock is { } k ? f with { Knock = f.Knock ?? (_car is { Fast: true } ? null : k.Read(f.Track)), Vanos = CarEcu.Vanos(_fw.Block, f.Track) is { } v ? v ? 1 : 0 : null } : f;
     private void Lived(Frame f) { if (_ecu == null) return; f = Held(f); _last = f; _seq++; if (_recording && _log.Count < MaxLog) _log.Add(f); }
 
     // The bench lives in ECU time: running it faster changes nothing for the firmware, the engine or the K-line. 0 = as fast as this PC can.
