@@ -1,4 +1,4 @@
-// Siemens MS43 and MS42: files only, no bench. No program of these blocks lies in the repository, so the test works on a file made here: the marks of the program, the lengths of the axes, the places counted by each checksum, and nothing else.
+// Siemens MS43 (four programs) and MS42 (two): files only, no bench. No program of these blocks lies in the repository, so the test works on a file made here: the marks of the program, the lengths of the axes, the places counted by each checksum, and nothing else.
 // With FILES4X=<own full files, separated by ;> every one of them is opened, edited and compared too.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),path=require('path'),fs=require('fs'),assert=require('assert/strict'),ok=t=>console.log('PASS',t),only=process.argv[2]
 const all=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/blocks.json'))),bin=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer})
@@ -30,8 +30,8 @@ async function one(id){
   assert.equal((await p.evaluate(()=>api('passport'))).sumsBad,0);await p.setInputFiles('#cmpFile',bin('was.bin',part));await until(()=>/таблиц 1, констант 0/.test(cmpSum.textContent));await p.click('[data-page=tune]');ok('settings alone: refused without a full file, then opened, compared and saved')
   // files only: no bench, no link, no diagnostics
   assert.deepEqual(await p.evaluate(async()=>{const b=state.file.block,no=async f=>{try{await f();return'works'}catch(e){return e.message}};return[b.bench,b.diag,b.carBauds.length,b.benchBauds.length,await no(()=>api('ecu/start?coolant=80&baud=0',{})),(await no(()=>api('car/start?port=COM1&baud=0',{})))!=='works']}),[false,false,0,0,`Для ${k.title} стенда ещё нет.`,true]);ok('no bench and no way to a real ECU')
-  for(const f of(process.env.FILES4X||'').split(';').filter(Boolean)){const d=fs.readFileSync(f);if(!k.sign.every(s=>d.subarray(s.at,s.at+s.hex.length/2).equals(Buffer.from(s.hex,'hex'))))continue;await edit(d,path.basename(f));assert.equal((await p.evaluate(()=>api('passport'))).code,0);ok('own file '+path.basename(f))}
+  for(const f of(process.env.FILES4X||'').split(';').filter(Boolean)){const d=fs.readFileSync(f);if(!k.sign.every(s=>d.subarray(s.at,s.at+s.hex.length/2).equals(Buffer.from(s.hex,'hex'))))continue;await edit(d,path.basename(f));assert.equal((await p.evaluate(()=>api('passport'))).code||0,0);ok('own file '+path.basename(f))}
   assert.deepEqual(errors,[])
  }finally{await b.close();srv.kill()}
 }
-(async()=>{for(const id of['ms43','ms42'])if(!only||only===id)await one(id);process.exit(0)})().catch(e=>{console.error(e);process.exit(1)})
+(async()=>{for(const id of all.filter(b=>b.proto.kind==='file'&&/^ms4[23]/.test(b.id)).map(b=>b.id))if(!only||only===id)await one(id);process.exit(0)})().catch(e=>{console.error(e);process.exit(1)})

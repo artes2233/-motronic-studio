@@ -1,7 +1,7 @@
 name: Motronic Studio (app)
 on:
   push:
-    branches: [main, feat/studio-app, feat/ui-views, feat/view-workshop, feat/blocks-all, feat/ms41, feat/clean-ui, feat/ms41-tune, feat/blocks-m54-m43, feat/smooth-replay]
+    branches: [main, feat/studio-app, feat/ui-views, feat/view-workshop, feat/blocks-all, feat/ms41, feat/clean-ui, feat/ms41-tune, feat/blocks-m54-m43, feat/smooth-replay, feat/blocks-m40-m62]
     paths: ['studio/app/**', 'tools/worker12/**', 'tools/vm_frame/**', 'tools/calculation_trace/**', 'tools/calibration_audit/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-app.yml']
   workflow_dispatch:
 permissions:
@@ -62,6 +62,8 @@ jobs:
           node studio/app/tests/open40.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/air40.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/zc40.cjs; if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/zc404.cjs; if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/parts33.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/live41.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/diag41.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/tune41.cjs; if ($LASTEXITCODE) { exit 1 }

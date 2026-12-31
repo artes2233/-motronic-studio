@@ -152,7 +152,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/api/passport", () => Ok(_session.Passport()));
     }
 
-    private static async Task<byte[]> File(HttpRequest r, int max = 524288, string big = "Файл больше 512 КБ, это не прошивка такого блока.")
+    private static async Task<byte[]> File(HttpRequest r, int max = 1048576, string big = "Файл больше 1 МБ, это не прошивка такого блока.")
     {
         using var m = new MemoryStream();
         var chunk = new byte[16384];

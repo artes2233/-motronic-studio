@@ -135,7 +135,7 @@ const UNIT={'×':'множитель, 1.00 = как есть','°':'градус
 function table(){inPane(0,drawMain);deskCal();info()}
 function drawMain(){
   $('mapTitle').replaceChildren(...titled(map));star();$('mapNote').textContent=$('mapNote').title=map.note||'Точное назначение и единицы не подтверждены.'
-  $('partsGo').hidden=![9,100,102,204].includes(map.id)||!m31()
+  $('partsGo').hidden=!(m31()?[9,100,102,204]:block.proto.kind==='frame'?[1000,1001]:[]).includes(map.id)
   const hp=helpOf(map);$('mapHelp').replaceChildren(...hp?[el('p',{},el('b',{textContent:'Прибавить: '}),hp.more+'.'),el('p',{},el('b',{textContent:'Убавить: '}),hp.less+'.')]:[])
   const p=PROOF[map.proof];$('proof').textContent=p[0];$('proof').title=p[1];$('proof').className='proof '+map.proof
   const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('axisOn').replaceChildren(...[['diff','разница ×'],['raw','сырые числа ×']].filter(([id])=>$(id).checked).map(([id,t])=>el('button',{textContent:t,title:'Показать обычные значения',onclick:()=>$(id).click()})));$('mafView').hidden=!folded(map);for(const b of $('mafView').children)b.setAttribute('aria-pressed',(b.dataset.long==='1')===long);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
@@ -441,7 +441,7 @@ async function loop(){try{apply(await api('state'));sound?.update(state.paused||
 $('fwMode').value=store.get('fwMode','31250');$('fwMode').onchange=()=>store.set('fwMode-'+(state.file?.block.id||''),$('fwMode').value)
 /** The speeds of the Full Online this block has on the bench, and the factory program. Each block keeps its own choice; Bosch starts on Full Online 31250, MS40 on the factory program, which also has the hidden mode. */
 const mapsInRam=()=>state.file?.block.family==='ms41'
-let fwFor='';function fwModes(l){const k=l.join()+state.file?.block.family;if(k===fwFor)return;fwFor=k;$('fwMode').replaceChildren(...l.map(b=>el('option',{value:b,textContent:mapsInRam()?'Full Online, карты в памяти':`Full Online, ${b} бод`})),el('option',{value:'0',textContent:'заводская'}));const id=state.file?.block.id||'',w=store.get('fwMode-'+id,/^ms4/.test(state.file?.block.family)?'0':store.get('fwMode','31250'));$('fwMode').value=[...l.map(String),'0'].includes(w)?w:'0'}
+let fwFor='';function fwModes(l){const k=l.join()+state.file?.block.family;if(k===fwFor)return;fwFor=k;$('fwMode').replaceChildren(...l.map(b=>el('option',{value:b,textContent:mapsInRam()?'Full Online, карты в памяти':`Full Online, ${b} бод`})),el('option',{value:'0',textContent:'заводская'}));const id=state.file?.block.id||'',w=store.get('fwMode-'+id,state.file?.block.family!=='m31'?'0':store.get('fwMode','31250'));$('fwMode').value=[...l.map(String),'0'].includes(w)?w:'0'}
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value+'&baud='+$('fwMode').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
 $('crank').onclick=act(()=>{hear();return api('control',{what:'start',value:1})})
@@ -522,7 +522,7 @@ function logSummary(t){const l=t.log,k=t.accepted+'|'+l.name+l.note+t.ready;if($
   $('aLogInfo').replaceChildren(el('p',{},el('b',{textContent:`${l.name}: из ${mm(l.seconds)} для настройки подошло ${mm(l.used)}.`}),' ',l.why.length?'Остальное: '+l.why.map(x=>`${x.text} ${mm(x.seconds)}`).join(', ')+'.':''),
     ...l.note?[el('p',{className:'warnText',textContent:l.note})]:[],...l.used<20?[el('p',{className:'warnText',textContent:'Этого мало. Для записи держите ровно газ и обороты по 5–10 секунд на разных нагрузках, мотор прогрет.'})]:big<.1&&l.rate<3?[el('p',{className:'muted',textContent:`В записи ${String(l.rate).replace('.',',')} точки в секунду, поэтому в счёт идут только ровные участки.`})]:[])}
 async function auto(){
-  if(!tuneSet().length)return;tuneTabs();$('partsGo2').hidden=!m31()
+  if(!tuneSet().length)return;tuneTabs();$('partsGo2').hidden=!m31()&&!maps.some(m=>m.id===1102)
   const t=tuneState=await api('tune'),lock=!!t.on,done=!t.on&&t.log&&tuneFrom,m=maps.find(x=>x.id===tab),v=view(m),T=t.tables?.find(x=>x.id===tab),sg=x=>Math.round(x)?(x>0?'+':'−')+Math.abs(x).toFixed(0):'0'
   const goal=t.on||done?t.options.goal:radio('goal'),narrow=(t.on||done?t.options.sensor:radio('sensor'))==='narrow'
   if(t.changed!==undefined&&t.options.auto&&t.on&&frames++%6===0)takeCal(await api('cal'))
@@ -638,7 +638,7 @@ $('search').oninput=list
 $('open').onclick=$('homeOpen').onclick=()=>$('openFile').click();$('homeSave').onclick=()=>$('save').click()
 $('quick').onclick=()=>source==='bench'?$('start').click():go('home')
 $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await load(f)})
-async function load(f){if(f.size>524288)throw Error('Файл больше 512 КБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(seen('ref'))reference();if(seen('file'))fileShown();if(!['editor','ref','file','home'].some(seen))go('tune');{const n=meterFalls(orig);toast(n>2?`Открыто: ${f.name}. Кривая ДМРВ в нём проваливается в ${n} местах. Похоже, файл испорчен: не записывайте его в блок, пока не исправите кривую.`:`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}}
+async function load(f){if(f.size>1048576)throw Error('Файл больше 1 МБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(seen('ref'))reference();if(seen('file'))fileShown();if(!['editor','ref','file','home'].some(seen))go('tune');{const n=meterFalls(orig);toast(n>2?`Открыто: ${f.name}. Кривая ДМРВ в нём проваливается в ${n} местах. Похоже, файл испорчен: не записывайте его в блок, пока не исправите кривую.`:`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}}
 const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Full Online на ${zc} бод`:''} сохранён в «Загрузки».`)}
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))

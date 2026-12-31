@@ -7,9 +7,9 @@ namespace MotronicApp;
 public sealed class Block
 {
     /// <summary>Seed: the place of the first word of a CRC-16 (MS41); 0: a plain sum of the bytes.</summary>
-    /// <param name="Kind">'+' a plain sum of the bytes, 'c' the CRC-16 of Siemens, 'w' a 32-bit sum of the words, low byte first.</param>
-    /// <param name="Init">What the counting starts from.</param> <param name="Parts">The places counted one after another, when there is more than one.</param>
-    public sealed record Sum(int A, int B, int At, bool Hi, int Seed = 0, char Kind = '+', uint Init = 0, (int A, int B)[]? Parts = null) { public int Width => Kind == 'w' ? 4 : 2; }
+    /// <param name="Kind">'+' a plain sum of the bytes, 'c' the CRC-16 of Siemens, 'w' a 32-bit sum of the words, low byte first; Bosch ME7: 'm' such a sum with its complement after it, 'z' a CRC-32. An ME7 file names the places of both itself: first and last address right before the number.</param>
+    /// <param name="Init">What the counting starts from.</param> <param name="Parts">The places counted one after another, when there is more than one.</param> <param name="Rel">ME7: the processor's address of the first byte of the file.</param>
+    public sealed record Sum(int A, int B, int At, bool Hi, int Seed = 0, char Kind = '+', uint Init = 0, (int A, int B)[]? Parts = null, uint Rel = 0) { public int Width => Kind == 'o' ? 8 : Kind is 'w' or 'm' or 'z' or 'q' ? 4 : 2; public int Span => Kind == 'm' ? 8 : Width; }
     public static readonly Block[] All = Load();
     public static readonly Block M7951 = All.First(b => b.Id == "7951");
 
@@ -28,7 +28,7 @@ public sealed class Block
     public byte[] Json { get; private init; } = Array.Empty<byte>(); // the whole entry for the window
     public (int Id, int Addr)[] Maps { get; private init; } = Array.Empty<(int, int)>();
     /// <summary>Full Online of the 80C196KB programs: frames 3C/C3, a RAM copy of the table pointers and a window for tables. Null for the 32 KB programs.</summary>
-    public sealed record FrameProto(string Tele, int Ptr, int Last, int WinStart, int WinEnd, int Mode, (int A, int B, int Ram)[] Chunks) { public KnockCells? Knock { get; init; } }
+    public sealed record FrameProto(string Tele, int Ptr, int Last, int WinStart, int WinEnd, int Mode, (int A, int B, int Ram)[] Chunks) { public KnockCells? Knock { get; init; } public int Consts /* the end of the constants that the window can take, exclusive */ { get; init; } }
     public FrameProto? Proto { get; private init; }
     /// <summary>Files only: maps, edits, comparison, checksums. No bench, no diagnostics, no way to a real ECU.</summary>
     public bool FileOnly { get; private init; }
@@ -56,6 +56,8 @@ public sealed class Block
     private (int At, byte[] Bytes)[] _sign = Array.Empty<(int, byte[])>(), _shape = Array.Empty<(int, byte[])>(); // shape: lengths and addresses inside the calibration, for a block without a reference image
     private (int At, int Len)[] _program = Array.Empty<(int, int)>(); private string _programSha = "";
     /// <summary>The factory program byte for byte, told by its fingerprint: MS41 has no reference image here.</summary>
+    /// <summary>The factory program of this block was at hand, so a file can be compared with it.</summary>
+    public bool KnowsProgram => HasRef || _program.Length > 0;
     public bool Factory(byte[] f) => _program.Length == 0 && !HasRef || (_program.Length == 0 ? f.AsSpan(0, Start).SequenceEqual(Ref.AsSpan(0, Start)) : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(_program.SelectMany(p => f.Skip(p.At).Take(p.Len)).ToArray())).ToLowerInvariant() is var sha && _programSha.Split(' ').Contains(sha));
     public bool HasRef => Ref.Length > 0;
     private (int At, int Len)[] _same = Array.Empty<(int, int)>();
@@ -111,7 +113,7 @@ public sealed class Block
             var x = new Block
             {
                 Id = S("id"), Title = S("title"), Engine = S("engine"), Code = S("code"), RefTitle = S("ref"), RefCode = b.GetProperty("refCode").GetBoolean(), Size = I(b, "size"), Start = I(b, "start"), End = I(b, "end"),
-                Sums = b.GetProperty("sums").EnumerateArray().Select(s => new Sum(I(s, "a"), I(s, "b"), I(s, "at"), s.GetProperty("hi").GetBoolean(), s.TryGetProperty("seed", out var z) ? z.GetInt32() : 0, s.TryGetProperty("kind", out var q) ? q.GetString()![0] : '+', s.TryGetProperty("init", out var w) ? w.GetUInt32() : 0, s.TryGetProperty("parts", out var ps) ? ps.EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToArray() : null)).ToArray(),
+                Sums = b.GetProperty("sums").EnumerateArray().Select(s => new Sum(I(s, "a"), I(s, "b"), I(s, "at"), s.GetProperty("hi").GetBoolean(), s.TryGetProperty("seed", out var z) ? z.GetInt32() : 0, s.TryGetProperty("kind", out var q) ? q.GetString()![0] : '+', s.TryGetProperty("init", out var w) ? w.GetUInt32() : 0, s.TryGetProperty("parts", out var ps) ? ps.EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToArray() : null, s.TryGetProperty("rel", out var rel) ? rel.GetUInt32() : 0)).ToArray(),
                 Ref = Res.Has("block/" + S("id") + ".bin") ? Res.Bytes("block/" + S("id") + ".bin") : Array.Empty<byte>(), Json = System.Text.Encoding.UTF8.GetBytes(b.GetRawText()),
                 Maps = b.GetProperty("maps").EnumerateArray().Select(m => (I(m, "id"), I(m, "addr"))).ToArray(),
                 _shape = b.TryGetProperty("shape", out var shape) ? shape.EnumerateArray().Select(s => (I(s, "at"), Convert.FromHexString(s.GetProperty("hex").GetString()!))).ToArray() : Array.Empty<(int, byte[])>(),
@@ -138,7 +140,7 @@ public sealed class Block
             JsonArray In(string list, Func<JsonNode, (int A, int B)> span, string[] places) => new(o[list]!.AsArray().Where(x => span(x!) is var (a, z) && a >= at && z <= at + len).Select(x => { var y = JsonNode.Parse(x!.ToJsonString())!; foreach (var n in places) y[n] = (int)y[n]! - at; return y; }).ToArray());
             o["id"] = $"{b.GetProperty("id").GetString()}_{at:X4}"; o["title"] = b.GetProperty("title").GetString() + ", только настройки"; o["size"] = len; o["base"] = at; o["start"] = (int)o["start"]! - at; o["end"] = (int)o["end"]! - at; o.Remove("windows"); o.Remove("program");
             o["sign"] = In("sign", x => ((int)x["at"]!, (int)x["at"]!), new[] { "at" }); o["shape"] = In("shape", x => ((int)x["at"]!, (int)x["at"]!), new[] { "at" });
-            var sums = In("sums", x => ((int)x["a"]!, (int)x["at"]! + 2), new[] { "a", "b", "at" }); foreach (var s in sums) foreach (var q in s!["parts"]!.AsArray()) { q![0] = (int)q[0]! - at; q[1] = (int)q[1]! - at; } o["sums"] = sums;
+            var sums = In("sums", x => ((int)x["a"]!, (int)x["at"]! + 2), new[] { "a", "b", "at" }); foreach (var s in sums) foreach (var q in s!["parts"]!.AsArray()) { q![0] = (int)q[0]! - at; q[1] = (int)q[1]! - at; } foreach (var s in sums) if (s!["rel"] is { } first) s["rel"] = (uint)first + (uint)at; o["sums"] = sums;
             var maps = In("maps", x => ((int)x["addr"]!, (int)x["addr"]!), new[] { "addr" }); foreach (var m in maps) foreach (var a in m!["axes"]!.AsArray()) if (a!["at"] is { } v) a["at"] = (int)v - at; o["maps"] = maps;
             yield return JsonDocument.Parse(o.ToJsonString()).RootElement;
         }
@@ -149,7 +151,7 @@ public sealed class Block
         if (p.GetProperty("kind").GetString() != "frame") return null;
         int V(string k) => p.TryGetProperty(k, out var v) ? v.GetInt32() : 0;
         var c = p.TryGetProperty("chunks", out var e) ? e.EnumerateArray().Select(x => (x[0].GetInt32(), x[1].GetInt32(), x[2].GetInt32())).ToArray() : Array.Empty<(int, int, int)>();
-        return new FrameProto(p.GetProperty("tele").GetString()!, V("ptr"), V("last"), V("start"), V("end"), V("mode"), c) { Knock = p.TryGetProperty("knock", out var k) ? new KnockCells(k[0].GetInt32(), k[1].GetInt32(), k[2].GetInt32()) : null };
+        return new FrameProto(p.GetProperty("tele").GetString()!, V("ptr"), V("last"), V("start"), V("end"), V("mode"), c) { Consts = V("consts"), Knock = p.TryGetProperty("knock", out var k) ? new KnockCells(k[0].GetInt32(), k[1].GetInt32(), k[2].GetInt32()) : null };
     }
 
     /// <summary>The halves differ only between the stored checksum and the end of its page: nothing there is a table or a constant.</summary>
@@ -182,16 +184,23 @@ public sealed class Block
             var turned = new byte[file.Length]; for (int i = 0; i < file.Length; i++) turned[i] = file[i ^ 1];
             if (All.FirstOrDefault(x => x.Known(turned)) is { } t) throw new InvalidOperationException($"Это {t.Title}, но в файле переставлены соседние байты: так сохраняют некоторые программаторы. Включите в программаторе перестановку байтов (byte swap) и сохраните файл заново.");
         }
-        if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 128, 256 или 512 КБ, для Siemens MS41, MS42 и MS43 ещё настройки отдельно, 24, 32 и 64 КБ.");
-        if (b == null && file.Length == 262144) throw new InvalidOperationException("Из блоков на 256 КБ программа знает Siemens MS41 с программой 1429861 (в номере программы 41), MS41.3 и BMS46 с программами F000, EF00 и D100. В этом файле другая программа, карты в ней лежат по другим адресам.");
-        if (b == null && file.Length == 524288) throw new InvalidOperationException((Program4x(file) is { } was ? $"В этом файле программа {was}. " : "") + "Из блоков на 512 КБ программа знает MS42 с программой 0110C6 и MS43 с программой 430069, последние у BMW. В другой программе карты лежат по другим адресам.");
-        if (b == null) throw new InvalidOperationException("Эту прошивку программа пока не знает. Поддерживаются Bosch 400, 403, 404, 405, 413 (программы 177, 609, 623, 715), 484, 506, Motronic 1.7 для M42 (175, 950, 990, 281, 282, 357, 590) и M43 (276, 277, 660) и Siemens BMS43, BMS46, MS40.0, MS40.1, MS41, MS41.3, MS42, MS43.");
+        if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 128, 256 или 512 КБ, для Siemens MS45 1 МБ. Настройки отдельно: MS41 24 КБ, MS42 32 КБ, MS43 и ME7.2 64 КБ, MS45 116 КБ.");
+        if (b == null) throw new InvalidOperationException($"Эту прошивку программа пока не знает.{Named(file)} Из блоков на {(file.Length == 1048576 ? "1 МБ" : file.Length / 1024 + " КБ")} поддерживаются: {string.Join("; ", All.Where(x => x.Size == file.Length).Select(x => x.Title).Distinct())}. В других программах карты лежат по другим адресам.");
         b = b.Current(file); b.Check(file);
         return (b, file);
     }
 
     /// <summary>The number an MS42 or MS43 carries at the beginning of its calibration.</summary>
     private static string? Program4x(byte[] f) => new[] { 0x70042, 0x48042 }.Select(a => System.Text.Encoding.Latin1.GetString(f, a, 10)).FirstOrDefault(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^[0-9A-Z]{6}\.DAT$"))?[..6];
+
+    /// <summary>What the file says about itself: the number of an MS42 or MS43 program, or Bosch part and program numbers.</summary>
+    private static string Named(byte[] f)
+    {
+        if (f.Length == 524288 && Program4x(f) is { } p) return $" В файле программа {p}.";
+        var t = System.Text.Encoding.Latin1.GetString(f);
+        var hw = System.Text.RegularExpressions.Regex.Match(t, @"(?<!\d)0261[02]\d{5}(?!\d)"); var sw = System.Text.RegularExpressions.Regex.Match(t, @"(?<!\d)(1267|1037)\d{6}(?!\d)");
+        return hw.Success || sw.Success ? $" В файле стоит номер {string.Join(", программа ", new[] { hw, sw }.Where(m => m.Success).Select(m => m.Value))}." : "";
+    }
 
     private static readonly Dictionary<string, Block> Updated = new();
     /// <summary>
@@ -261,6 +270,9 @@ public sealed class Block
         foreach (var (at, n) in _same)
             if (!f.AsSpan(at, n).SequenceEqual(Ref.AsSpan(at, n)))
                 throw new InvalidOperationException($"Похоже на {Title}, но карты лежат по другим адресам или другого размера. Программа показала бы их неверно, поэтому файл не открыт.");
+        // the complement keeps a sum true that lies inside the bytes it counts
+        if (Sums.Any(s => s.Kind is 'm' or 'z' && Own(f, s) == null || s.Kind == 'm' && BitConverter.ToUInt32(f, s.At) != ~BitConverter.ToUInt32(f, s.At + 4)))
+            throw new InvalidOperationException($"Похоже на {Title}, но записи контрольных сумм в файле испорчены, и пересчитать их нельзя. Файл не открыт.");
         foreach (var (name, at, n) in _axes)
         {
             int sum = 0;
@@ -270,20 +282,40 @@ public sealed class Block
     }
 
     private static readonly uint[] Crc = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i; for (int k = 0; k < 8; k++) v = (v & 1) != 0 ? v >> 1 ^ 0xA001 : v >> 1; return v; }).ToArray();
-    public static uint Total(byte[] d, Sum s)
+    // CRC-16/XMODEM (poly 0x1021, init 0, not reflected, MSB first): the Bosch M5.2 (87C196KN) EPROM CRCs.
+    private static readonly uint[] CrcX = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i << 8; for (int k = 0; k < 8; k++) v = (v & 0x8000) != 0 ? v << 1 ^ 0x1021 : v << 1; return v & 0xFFFF; }).ToArray();
+    // Siemens MS45, the high byte first: CRC-32/MPEG-2 over the settings, and a 64-bit sum of 32-bit words over the part that guards the throttle.
+    private static readonly uint[] CrcQ = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i << 24; for (int k = 0; k < 8; k++) v = (v & 0x80000000) != 0 ? v << 1 ^ 0x04C11DB7 : v << 1; return v; }).ToArray();
+    private static readonly uint[] Crc32 = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i; for (int k = 0; k < 8; k++) v = (v & 1) != 0 ? v >> 1 ^ 0xEDB88320 : v >> 1; return v; }).ToArray();
+    /// <summary>The places an ME7 file counts, by its own record in front of the number; null when the record makes no sense.</summary>
+    private static (int A, int B)? Own(byte[] d, Sum s)
     {
+        long a = BitConverter.ToUInt32(d, s.At - 8) - (long)s.Rel, b = BitConverter.ToUInt32(d, s.At - 4) - (long)s.Rel + 1;
+        return a >= 0 && b > a && b <= d.Length && (b - a) % 2 == 0 ? ((int)a, (int)b) : null;
+    }
+    public static ulong Total(byte[] d, Sum s)
+    {
+        if (s.Kind == 'o') { ulong t = 0x0123456789ABCDEF; for (int i = s.A; i < s.B; i += 4) t += (uint)(d[i] << 24 | d[i + 1] << 16 | d[i + 2] << 8 | d[i + 3]); return t; }
+        if (s.Kind == 'q') { uint q = uint.MaxValue; for (int i = s.A; i < s.B; i++) q = q << 8 ^ CrcQ[q >> 24 ^ d[i]]; return q; }
+        if (s.Kind is 'm' or 'z')
+        {
+            if (Own(d, s) is not { } own) return (uint)~Stored(d, s); uint n = s.Kind == 'z' ? uint.MaxValue : 0;
+            if (s.Kind == 'z') for (int i = own.A; i < own.B; i++) n = n >> 8 ^ Crc32[(n ^ d[i]) & 255]; else for (int i = own.A; i < own.B; i += 2) n += (uint)(d[i] | d[i + 1] << 8);
+            return s.Kind == 'z' ? ~n : n;
+        }
         uint v = s.Seed > 0 ? (uint)(d[s.Seed] << 8 | d[s.Seed + 1]) : s.Init; bool crc = s.Seed > 0 || s.Kind == 'c';
         foreach (var (a, b) in s.Parts ?? new[] { (s.A, s.B) })
-            if (crc) for (int i = a; i < b; i++) v = v >> 8 ^ Crc[(v ^ d[i]) & 255];
+            if (s.Kind == 'x') for (int i = a; i < b; i++) v = (v << 8 ^ CrcX[(v >> 8 ^ d[i]) & 255]) & 0xFFFF;
+            else if (crc) for (int i = a; i < b; i++) v = v >> 8 ^ Crc[(v ^ d[i]) & 255];
             else if (s.Kind == 'w') for (int i = a; i < b; i += 2) v += (uint)(d[i] | d[i + 1] << 8);
             else for (int i = a; i < b; i++) v += d[i];
         return s.Kind == 'w' ? v : v & 0xFFFF;
     }
-    public static uint Stored(byte[] d, Sum s) { uint v = 0; for (int i = 0; i < s.Width; i++) v |= (uint)d[s.At + (s.Hi ? s.Width - 1 - i : i)] << 8 * i; return v; }
+    public static ulong Stored(byte[] d, Sum s) { ulong v = 0; for (int i = 0; i < s.Width; i++) v |= (ulong)d[s.At + (s.Hi ? s.Width - 1 - i : i)] << 8 * i; return v; }
     /// <summary>In the order of the list: a sum that lies inside another one comes first.</summary>
     public byte[] Fix(byte[] d)
     {
-        foreach (var s in Sums) { uint v = Total(d, s); for (int i = 0; i < s.Width; i++) d[s.At + (s.Hi ? s.Width - 1 - i : i)] = (byte)(v >> 8 * i); }
+        foreach (var s in Sums) { ulong v = Total(d, s); for (int i = 0; i < s.Width; i++) d[s.At + (s.Hi ? s.Width - 1 - i : i)] = (byte)(v >> 8 * i); if (s.Kind == 'm') for (int i = 0; i < 4; i++) d[s.At + 4 + i] = (byte)~d[s.At + i]; }
         return d;
     }
 }

@@ -19,7 +19,7 @@ async function one(id,file){
   const diff=[];for(let i=0;i<d.length;i++)if(d[i]!==src[i]&&!sum.some(s=>i===s.at||i===s.at+1))diff.push(i);assert.deepEqual(diff,[m.addr]);for(const s of k.sums)assert.equal(d.readUInt16LE(s.at),crc(d,s),s.at.toString(16));await p.click('#undo');await until(()=>!fileEdits.textContent);assert((await save()).equals(src))}}
  try{
   await p.goto(url);await p.waitForSelector('#grid td');const toy=made(k),part=partOf(toy);await p.setInputFiles('#openFile',bin('p.bin',part));await toast('самой программы блока в нём нет');await check(toy,'made.bin');ok(`${k.maps.length} tables, an edit changes one cell and one of ${k.sums.length} checksums, undone it is the old file`)
-  for(const[at,why]of[[k.shape[0].at,'по другим адресам'],[k.sign[0].at,'другая программа']]){const d=Buffer.from(toy);d[at]^=0x55;await p.setInputFiles('#openFile',bin('x.bin',d));await toast(why)}
+  for(const[at,why]of[[k.shape[0].at,'по другим адресам'],[k.sign[0].at,'программа пока не знает']]){const d=Buffer.from(toy);d[at]^=0x55;await p.setInputFiles('#openFile',bin('x.bin',d));await toast(why)}
   await p.setInputFiles('#openFile',bin('x.bin',toy.subarray(0,200000)));await toast('Нужен файл прошивки');ok('a moved table, another program and another size are refused')
   // the calibration alone: it goes into the full file opened before, and comes out as it was
   part.writeUInt16LE(part.readUInt16LE(k.maps[0].addr>=0x14000?k.maps[0].addr-0x14000:0)+7,k.maps[0].addr-0x14000);const whole=Buffer.from(toy);part.copy(whole,0x14000,0,0x4000);part.copy(whole,0x10000,0x4000);for(const s of k.sums)whole.writeUInt16LE(crc(whole,s),s.at)

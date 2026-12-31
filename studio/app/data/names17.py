@@ -1,4 +1,4 @@
-"""Russian names of the Motronic 1.7 tables (M42, M43): by what the published description calls the table. Used by build_blocks.py."""
+"""Russian names of the Motronic 1.3 and 1.7 tables (M40, M42, M43): by what the published description calls the table. Used by build_blocks.py."""
 import re
 F, Z, I, P, S, A, C, L, B, K, X = 'Топливо', 'Зажигание', 'Холостой ход', 'Пуск и прогрев', 'Датчики и нагрузка', 'Разгон', 'Сброс газа', 'Лямбда-зонд', 'АКПП, ASC и вентиляция бака', 'Датчики детонации', 'Служебные'
 # name in the description | group, * = main | Russian name | note
@@ -147,6 +147,7 @@ R = {}
 for n, l in enumerate(x for x in T.strip().split('\n')):
     k, g, t, q = l.split('|'); assert k not in R, k; R[k] = (G[g[0]], '*' in g, t, q, n)
 SETS = 'Наборов несколько, блок выбирает один по своей кодировке. Помеченный как основной работает при обычной кодировке (80 или C0).'
+FROM17 = 'Название перенесено с Motronic 1.7: у этой программы таблица стоит на том же месте списка и с теми же осями.'
 AX = {'Engine speed': ('Обороты, об/мин', 40, 0, 0), 'Load': ('Нагрузка, числа ЭБУ', 1, 0, 0), 'Coolant temperature': ('Температура двигателя, °C', .633, -31.6, 0), 'Intake air temperature': ('Температура воздуха, °C', .633, -31.6, 0),
       'Battery voltage': ('Напряжение сети, В', .0667, .67, 1), 'Sensor reading': ('Сигнал датчика, числа ЭБУ', 1, 0, 0), 'Vehicle speed': ('Скорость машины, числа ЭБУ', 1, 0, 0), 'Engine turns since start': ('Обороты вала после пуска', 1, 0, 0),
       'Counter that runs after the start': ('Счётчик после пуска', 1, 0, 0), 'Difference from the target speed': ('Отличие от нужных оборотов, об/мин', 10, 0, 0), 'Fall in engine speed': ('Падение оборотов, числа ЭБУ', 1, 0, 0),
@@ -158,7 +159,7 @@ def name(title):
     t, tail, note = title, '', ''
     if m := re.search(r' - Set (\d)( \(default\))?$', t): tail, note, t = f', набор {m[1]}' + (' (основной)' if m[2] else ''), SETS, t[:m.start()]
     elif m := re.search(r' - Variant (\d)$', t): tail, t = f', вариант {m[1]}', t[:m.start()]
-    elif (m := re.search(r' ([12])$', t)) and t[:m.start()] in ('Rev Limit', 'Rev Limit With a Fault'): tail, t = f', копия {m[1]}', t[:m.start()]
+    elif (m := re.search(r' ([123])$', t)) and t[:m.start()] in ('Rev Limit', 'Rev Limit With a Fault'): tail, t = f', копия {m[1]}', t[:m.start()]
     for e, r in ((' - High Load', ', большая нагрузка'), (' - Low Load', ', малая нагрузка'), (' - Hot Intake Air', ', горячий воздух'), (' - Cool Intake Air', ', холодный воздух')):
         if t.endswith(e) and t[:-len(e)] in R: tail, t = r + tail, t[:-len(e)]
     if 'нагрузка' in tail: note = 'Карта разрезана пополам по нагрузке, у половин один общий столбец: меняйте его в обеих. ' + note
