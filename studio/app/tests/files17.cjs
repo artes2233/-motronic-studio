@@ -12,7 +12,7 @@ const made=k=>{const d=Buffer.alloc(k.size,0x20);for(const x of[...k.sign,...k.s
  const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
  const until=(f,a)=>p.waitForFunction(f,a,{timeout:30000}),toast=t=>until(t=>document.getElementById('toast').textContent.includes(t),t),put=(n,d)=>p.setInputFiles('#openFile',bin(n,d))
  const save=async(b='#save')=>{const[d]=await Promise.all([p.waitForEvent('download'),p.click(b)]);return fs.readFileSync(await d.path())}
- const open=async(k,name,d)=>{await put(name,d);await until(n=>fileName.textContent===n&&document.body.dataset.block===block.id&&state.file.source===n,name);assert.equal(await p.evaluate(()=>block.id),k.id)}
+ const open=async(k,name,d)=>{await put(name,d);await until(n=>fileName.textContent===n&&document.body.dataset.block===block.id&&state.file?.source===n,name);assert.equal(await p.evaluate(()=>block.id),k.id)}
  const edit=async(k,src,name)=>{ // one cell and the checksum over it change in the file, nothing else; undone it is the old file
   await open(k,name,src);const places=new Set(k.sums.flatMap(s=>[s.at,s.at+1])),two=m=>m.bits===16
   for(const m of[k.maps.find(m=>m.rows>1&&m.cols>1),k.maps.find(m=>m.title.startsWith('Отсечка')),k.maps.filter(m=>m.rows>1).at(-1)]){

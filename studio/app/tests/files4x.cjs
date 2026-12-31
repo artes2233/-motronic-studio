@@ -11,7 +11,7 @@ const made=k=>{const d=Buffer.alloc(k.size,0x20);for(const x of[...k.sign,...k.s
 async function one(id){
  const k=all.find(b=>b.id===id),srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
  const until=(f,a)=>p.waitForFunction(f,a,{timeout:30000}),toast=t=>until(t=>document.getElementById('toast').textContent.includes(t),t),put=(n,d)=>p.setInputFiles('#openFile',bin(n,d))
- const open=async(name,d)=>{await put(name,d);await until(n=>fileName.textContent===n&&document.body.dataset.block===block.id&&state.file.source===n,name);assert.equal(await p.evaluate(()=>block.id),id)},save=async(b='#save')=>{const[d]=await Promise.all([p.waitForEvent('download'),p.click(b)]);return fs.readFileSync(await d.path())}
+ const open=async(name,d)=>{await put(name,d);await until(n=>fileName.textContent===n&&document.body.dataset.block===block.id&&state.file?.source===n,name);assert.equal(await p.evaluate(()=>block.id),id)},save=async(b='#save')=>{const[d]=await Promise.all([p.waitForEvent('download'),p.click(b)]);return fs.readFileSync(await d.path())}
  const edit=async(src,name)=>{ // one cell and the checksums over it change in the file, nothing else; undone it is the old file
   await open(name,src);const places=new Set(k.sums.flatMap(s=>[...Array(wide(s)).keys()].map(i=>s.at+i)))
   for(const m of[k.maps[0],k.maps.find(m=>m.title.startsWith('Отсечка: мягкая')),k.maps.find(m=>!m.const&&m.addr>=k.sums[0].parts.at(-1)[0]&&k.sums[0].kind==='w')||k.maps[3]]){
