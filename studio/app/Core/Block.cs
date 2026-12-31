@@ -7,9 +7,9 @@ namespace MotronicApp;
 public sealed class Block
 {
     /// <summary>Seed: the place of the first word of a CRC-16 (MS41); 0: a plain sum of the bytes.</summary>
-    /// <param name="Kind">'+' a plain sum of the bytes, 'c' the CRC-16 of Siemens, 'w' a 32-bit sum of the words, low byte first.</param>
-    /// <param name="Init">What the counting starts from.</param> <param name="Parts">The places counted one after another, when there is more than one.</param>
-    public sealed record Sum(int A, int B, int At, bool Hi, int Seed = 0, char Kind = '+', uint Init = 0, (int A, int B)[]? Parts = null) { public int Width => Kind == 'w' ? 4 : 2; }
+    /// <param name="Kind">'+' a plain sum of the bytes, 'c' the CRC-16 of Siemens, 'w' a 32-bit sum of the words, low byte first; Bosch ME7: 'm' such a sum with its complement after it, 'z' a CRC-32. An ME7 file names the places of both itself: first and last address right before the number.</param>
+    /// <param name="Init">What the counting starts from.</param> <param name="Parts">The places counted one after another, when there is more than one.</param> <param name="Rel">ME7: the processor's address of the first byte of the file.</param>
+    public sealed record Sum(int A, int B, int At, bool Hi, int Seed = 0, char Kind = '+', uint Init = 0, (int A, int B)[]? Parts = null, uint Rel = 0) { public int Width => Kind is 'w' or 'm' or 'z' ? 4 : 2; public int Span => Kind == 'm' ? 8 : Width; }
     public static readonly Block[] All = Load();
     public static readonly Block M7951 = All.First(b => b.Id == "7951");
 
@@ -111,7 +111,7 @@ public sealed class Block
             var x = new Block
             {
                 Id = S("id"), Title = S("title"), Engine = S("engine"), Code = S("code"), RefTitle = S("ref"), RefCode = b.GetProperty("refCode").GetBoolean(), Size = I(b, "size"), Start = I(b, "start"), End = I(b, "end"),
-                Sums = b.GetProperty("sums").EnumerateArray().Select(s => new Sum(I(s, "a"), I(s, "b"), I(s, "at"), s.GetProperty("hi").GetBoolean(), s.TryGetProperty("seed", out var z) ? z.GetInt32() : 0, s.TryGetProperty("kind", out var q) ? q.GetString()![0] : '+', s.TryGetProperty("init", out var w) ? w.GetUInt32() : 0, s.TryGetProperty("parts", out var ps) ? ps.EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToArray() : null)).ToArray(),
+                Sums = b.GetProperty("sums").EnumerateArray().Select(s => new Sum(I(s, "a"), I(s, "b"), I(s, "at"), s.GetProperty("hi").GetBoolean(), s.TryGetProperty("seed", out var z) ? z.GetInt32() : 0, s.TryGetProperty("kind", out var q) ? q.GetString()![0] : '+', s.TryGetProperty("init", out var w) ? w.GetUInt32() : 0, s.TryGetProperty("parts", out var ps) ? ps.EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToArray() : null, s.TryGetProperty("rel", out var rel) ? rel.GetUInt32() : 0)).ToArray(),
                 Ref = Res.Has("block/" + S("id") + ".bin") ? Res.Bytes("block/" + S("id") + ".bin") : Array.Empty<byte>(), Json = System.Text.Encoding.UTF8.GetBytes(b.GetRawText()),
                 Maps = b.GetProperty("maps").EnumerateArray().Select(m => (I(m, "id"), I(m, "addr"))).ToArray(),
                 _shape = b.TryGetProperty("shape", out var shape) ? shape.EnumerateArray().Select(s => (I(s, "at"), Convert.FromHexString(s.GetProperty("hex").GetString()!))).ToArray() : Array.Empty<(int, byte[])>(),
@@ -138,7 +138,7 @@ public sealed class Block
             JsonArray In(string list, Func<JsonNode, (int A, int B)> span, string[] places) => new(o[list]!.AsArray().Where(x => span(x!) is var (a, z) && a >= at && z <= at + len).Select(x => { var y = JsonNode.Parse(x!.ToJsonString())!; foreach (var n in places) y[n] = (int)y[n]! - at; return y; }).ToArray());
             o["id"] = $"{b.GetProperty("id").GetString()}_{at:X4}"; o["title"] = b.GetProperty("title").GetString() + ", только настройки"; o["size"] = len; o["base"] = at; o["start"] = (int)o["start"]! - at; o["end"] = (int)o["end"]! - at; o.Remove("windows"); o.Remove("program");
             o["sign"] = In("sign", x => ((int)x["at"]!, (int)x["at"]!), new[] { "at" }); o["shape"] = In("shape", x => ((int)x["at"]!, (int)x["at"]!), new[] { "at" });
-            var sums = In("sums", x => ((int)x["a"]!, (int)x["at"]! + 2), new[] { "a", "b", "at" }); foreach (var s in sums) foreach (var q in s!["parts"]!.AsArray()) { q![0] = (int)q[0]! - at; q[1] = (int)q[1]! - at; } o["sums"] = sums;
+            var sums = In("sums", x => ((int)x["a"]!, (int)x["at"]! + 2), new[] { "a", "b", "at" }); foreach (var s in sums) foreach (var q in s!["parts"]!.AsArray()) { q![0] = (int)q[0]! - at; q[1] = (int)q[1]! - at; } foreach (var s in sums) if (s!["rel"] is { } first) s["rel"] = (uint)first + (uint)at; o["sums"] = sums;
             var maps = In("maps", x => ((int)x["addr"]!, (int)x["addr"]!), new[] { "addr" }); foreach (var m in maps) foreach (var a in m!["axes"]!.AsArray()) if (a!["at"] is { } v) a["at"] = (int)v - at; o["maps"] = maps;
             yield return JsonDocument.Parse(o.ToJsonString()).RootElement;
         }
@@ -268,6 +268,9 @@ public sealed class Block
         foreach (var (at, n) in _same)
             if (!f.AsSpan(at, n).SequenceEqual(Ref.AsSpan(at, n)))
                 throw new InvalidOperationException($"Похоже на {Title}, но карты лежат по другим адресам или другого размера. Программа показала бы их неверно, поэтому файл не открыт.");
+        // the complement keeps a sum true that lies inside the bytes it counts
+        if (Sums.Any(s => s.Kind is 'm' or 'z' && Own(f, s) == null || s.Kind == 'm' && BitConverter.ToUInt32(f, s.At) != ~BitConverter.ToUInt32(f, s.At + 4)))
+            throw new InvalidOperationException($"Похоже на {Title}, но записи контрольных сумм в файле испорчены, и пересчитать их нельзя. Файл не открыт.");
         foreach (var (name, at, n) in _axes)
         {
             int sum = 0;
@@ -279,8 +282,21 @@ public sealed class Block
     private static readonly uint[] Crc = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i; for (int k = 0; k < 8; k++) v = (v & 1) != 0 ? v >> 1 ^ 0xA001 : v >> 1; return v; }).ToArray();
     // CRC-16/XMODEM (poly 0x1021, init 0, not reflected, MSB first): the Bosch M5.2 (87C196KN) EPROM CRCs.
     private static readonly uint[] CrcX = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i << 8; for (int k = 0; k < 8; k++) v = (v & 0x8000) != 0 ? v << 1 ^ 0x1021 : v << 1; return v & 0xFFFF; }).ToArray();
+    private static readonly uint[] Crc32 = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i; for (int k = 0; k < 8; k++) v = (v & 1) != 0 ? v >> 1 ^ 0xEDB88320 : v >> 1; return v; }).ToArray();
+    /// <summary>The places an ME7 file counts, by its own record in front of the number; null when the record makes no sense.</summary>
+    private static (int A, int B)? Own(byte[] d, Sum s)
+    {
+        long a = BitConverter.ToUInt32(d, s.At - 8) - (long)s.Rel, b = BitConverter.ToUInt32(d, s.At - 4) - (long)s.Rel + 1;
+        return a >= 0 && b > a && b <= d.Length && (b - a) % 2 == 0 ? ((int)a, (int)b) : null;
+    }
     public static uint Total(byte[] d, Sum s)
     {
+        if (s.Kind is 'm' or 'z')
+        {
+            if (Own(d, s) is not { } own) return ~Stored(d, s); uint n = s.Kind == 'z' ? uint.MaxValue : 0;
+            if (s.Kind == 'z') for (int i = own.A; i < own.B; i++) n = n >> 8 ^ Crc32[(n ^ d[i]) & 255]; else for (int i = own.A; i < own.B; i += 2) n += (uint)(d[i] | d[i + 1] << 8);
+            return s.Kind == 'z' ? ~n : n;
+        }
         uint v = s.Seed > 0 ? (uint)(d[s.Seed] << 8 | d[s.Seed + 1]) : s.Init; bool crc = s.Seed > 0 || s.Kind == 'c';
         foreach (var (a, b) in s.Parts ?? new[] { (s.A, s.B) })
             if (s.Kind == 'x') for (int i = a; i < b; i++) v = (v << 8 ^ CrcX[(v >> 8 ^ d[i]) & 255]) & 0xFFFF;
@@ -293,7 +309,7 @@ public sealed class Block
     /// <summary>In the order of the list: a sum that lies inside another one comes first.</summary>
     public byte[] Fix(byte[] d)
     {
-        foreach (var s in Sums) { uint v = Total(d, s); for (int i = 0; i < s.Width; i++) d[s.At + (s.Hi ? s.Width - 1 - i : i)] = (byte)(v >> 8 * i); }
+        foreach (var s in Sums) { uint v = Total(d, s); for (int i = 0; i < s.Width; i++) d[s.At + (s.Hi ? s.Width - 1 - i : i)] = (byte)(v >> 8 * i); if (s.Kind == 'm') for (int i = 0; i < 4; i++) d[s.At + 4 + i] = (byte)~d[s.At + i]; }
         return d;
     }
 }

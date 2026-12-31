@@ -2,12 +2,13 @@
 // Passport of the opened image and a comparison table by table, as in DME Analyzer and DME Toolbox.
 let other=null
 const target=()=>({orig:['открытого файла',orig],stock:['образца',stockCal],other:[other?.name,other?.cal]})[$('cmpWith').value]
+const sumLen=s=>({w:4,z:4,m:8})[s.kind]||2 // bytes of a stored checksum
 const cellsOf=(d,m)=>[...Array(cells(m)).keys()].map(i=>rd(d,m,i))
 /** Values, breakpoints and everything the catalogue does not know, each counted once. */
 function compare(a,b){
   const seen=new Uint8Array(a.length),rows=[]
   for(const m of[...maps].sort((x,y)=>!!x.const-!!y.const||x.id-y.id)){
-    if(block.sums.some(s=>m.addr>=s.at&&m.addr<s.at+(s.kind==='w'?4:2)))continue // a checksum is no edit
+    if(block.sums.some(s=>m.addr>=s.at&&m.addr<s.at+sumLen(s)))continue // a checksum is no edit
     let bytes=0,axes=false;const look=(at,n,ax)=>{for(let i=at-calStart,e=i+n;i<e;i++){if(a[i]!==b[i]){if(ax)axes=true;if(!seen[i])bytes++}seen[i]=1}}
     for(const[at,n]of axisBytes(m))look(at,n,true)
     look(m.addr,cells(m)*step(m),false)
@@ -15,7 +16,7 @@ function compare(a,b){
     const A=cellsOf(a,m),B=cellsOf(b,m),D=A.map((v,i)=>[+show(m,v,i)-+show(m,B[i],i),i]).filter((x,i)=>A[i]!==B[i]),top=D.reduce((x,y)=>Math.abs(y[0])>Math.abs(x[0])?y:x,[0,0])
     rows.push({m,n:D.length,axes,mean:D.length?D.reduce((s,x)=>s+x[0],0)/D.length:0,top,A,B})
   }
-  for(const s of block.sums)for(const k of s.kind==='w'?[0,1,2,3]:[0,1])if(s.at+k>=calStart&&s.at+k-calStart<a.length)seen[s.at+k-calStart]=1 // checksums are recalculated on saving
+  for(const s of block.sums)for(let k=0;k<sumLen(s);k++)if(s.at+k>=calStart&&s.at+k-calStart<a.length)seen[s.at+k-calStart]=1 // checksums are recalculated on saving
   let rest=0;for(let i=0;i<a.length;i++)if(!seen[i]&&a[i]!==b[i])rest++
   return{rows,rest}
 }
