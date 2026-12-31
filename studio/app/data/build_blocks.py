@@ -604,40 +604,33 @@ def bms():
         out.append(dict(id=L['id'], title=title, engine=engine, code=code, size=L['size'], base=0, start=lo, end=hi, sums=sums, sign=[dict(at=L['sign'][0], hex=L['sign'][1])], same=[], shape=sorted(shape, key=lambda s: s['at']), ref='Файл, каким его открыли', refCode=False, dir=0,
                         proto=dict(kind='file', mass=L['id'] != 'bms43', name='Siemens BMS'), cells={}, desc=0, **(dict(windows=[[0x8000, 0x8000], [0x8010, 0x8000]]) if L['id'] != 'bms43' else {}), maps=maps))
     return out
-# ---------------------------------------------------------------- Bosch M5.2 (M44), files only. Facts in docs/blocks/maps_m52.json (from github.com/MSkjel/M5.2 defs, no licence — facts only), names in names_m52.py. Checksums CRC-16/XMODEM.
+# ---------------------------------------------------------------- Bosch M5.2 (M44 and M62), files only. Facts in docs/blocks/maps_m52.json, names in names_m52.py. Checksums CRC-16/XMODEM.
+M52 = dict(m52_40=('0 261 203 667 (ПО 40)', 'M44 (318is, 318ti, Z3), Европа'), m52_34=('0 261 203 667 (ПО 34)', 'M44 (318ti Compact), Европа'), m52_23=('0 261 203 667 и 668 (ПО 23)', 'M44 (318is, 318ti, Z3 1.9), США'),
+           m52_474_30=('0 261 203 474 (ПО 30)', 'M62 (540i, 740i)'), m52_474_25=('0 261 203 474 (ПО 25)', 'M62 (540i, 740i)'))
 def m52():
     out = []
     for L in json.load(open(root/'docs/blocks/maps_m52.json', encoding='utf-8'))['layouts']:
-        maps, order, shp = [], {}, {}
+        maps, order, shp = [], {}, {}; num, engine = M52[L['id']]
         for x in L['items']:
-            g, main, ru, note, n = N52.name(x['t'])
-            one = x['rows']*x['cols'] == 1
-            axes = []
+            g, main, ru, note, n = N52.name(x['t']); one = x['rows']*x['cols'] == 1; axes = []
+            if x.get('how'): note = (note + ' ' if note else '') + (N52.FROM44 if x['how'] == 'code' else N52.FROM44T)
             for a in x['ax']:
-                lab, k, b, u = N52.axis(a['name'], a.get('unit', '')), a['k'], a['b'], a.get('unit', '')
-                dec = 0 if (u in ('об/мин', '°C', 'кг/ч', 'км/ч', '') or k >= 1) else 2 if u == 'мс' else 1
-                if 'at' in a:
-                    assert shp.get(a['at']-2, '%02x%02x' % (a['cell'], a['cnt'])) == '%02x%02x' % (a['cell'], a['cnt']), (L['id'], a)
-                    shp[a['at']-2] = '%02x%02x' % (a['cell'], a['cnt'])
-                    axes.append(dict(var='N', t=lab, k=k, b=b, dec=dec, at=a['at'], raw=[0]*a['cnt'], no='%02X' % a['cell']))
-                else:
-                    axes.append(dict(var='N', t=lab, k=k, b=b, dec=dec, raw=list(range(a['cnt']))))
-            du, ddec = N52.unit(x['u'])
-            k, b = x['s']
-            scale = S(k, du, ddec, b) if (du or k != 1 or b != 0) else None
-            title = ru if n == 9999 else f"{ru} ({x['t']})"
+                if isinstance(a, dict):
+                    t = {'Volts': 'Сигнал расходомера, В', 'Volts, added to the row': 'Прибавить к строке, В', 'Engine speed, rpm': 'Обороты, об/мин', 'Cylinder': 'Цилиндр'}.get(a['t'], 'Номер')
+                    q = [float(v) if v.replace('.', '').isdigit() else i + 1 for i, v in enumerate(a['lab'])]; k = (q[-1] - q[0])/(len(q) - 1); k = round(k, 6 if 'В' in t else 0); axes.append(dict(var='N', t=t, k=k, b=q[0], dec=2 if t.endswith(' В') else 0, raw=list(range(len(q))))); continue
+                at, cell, cnt, nm = a; t, k, b, dec = N52.axis(nm, cell); h = '%02x%02x' % (cell, cnt); assert shp.get(at - 2, h) == h, (L['id'], a); shp[at - 2] = h
+                axes.append(dict(var='N', t=t, k=k, b=b, dec=dec, at=at, raw=[0]*cnt, no='%02X' % cell))
+            rows, cols = x['rows'], x['cols']
+            if rows == 1 and cols > 1: rows, cols = cols, 1
+            if ru is None: ru = f"Не разобрано, таблица {int(x['t'][4:7])}: " + ' и '.join(N52.WORD.get(a[1], 'ячейка %02X' % a[1]) for a in x['ax'])
+            k, b = x['s']; du, ddec = N52.UNIT.get(x['u'], ('число ЭБУ', 0)); scale = S(k, du, ddec, b) if x['u'] not in ('raw', 'decimal') and not x['u'].startswith('raw') else None
             i = 100000 + x['at']; order[i] = n
-            maps.append(entry(i, x['at'], x['rows'], x['cols'], x['bits'], ONE() if one else axes, title, g, main, 'none' if n == 9999 else 'xdf', scale, note, no='', std=x['t'], **(dict(const=True) if one and not main else {})))
-        assert len({m['title'] for m in maps}) == len(maps), L['id']
-        rank = {grp: k for k, grp in enumerate(N52.LEAD)}
-        maps.sort(key=lambda m: (not m['main'], rank.get(m['group'], 99), order[m['id']], m['title']))
-        sums = [dict(a=s['a'], b=s['b'], at=s['at'], hi=s['hi'], kind='x', init=0) for s in L['sums']]
-        sign = [dict(at=a, hex=h) for a, h in L['sign']]
-        out.append(dict(id=L['id'], title=f"Bosch M5.2, 0 261 203 {L['hw'][-3:]} (ПО {L['sw']})", engine=L['engine'],
-                        code=f"{L['hw']}, ПО {L['sw']}", size=L['size'], base=0, start=L['start'], end=L['end'],
-                        sums=sums, sign=sign, same=[], shape=[dict(at=a, hex=h) for a, h in sorted(shp.items())],
-                        ref='Файл, каким его открыли', refCode=False, dir=0,
-                        proto=dict(kind='file', name='Bosch M5.2'), cells={}, desc=0, maps=maps))
+            maps.append(entry(i, x['at'], rows, cols, x['bits'], ONE() if one else axes, ru if n == 9999 else f"{ru} ({x['t']})", g, main, 'none' if n == 9999 else 'xdf', scale, note, no='', std=x['t'], **(dict(const=True) if one and not main else {})))
+        assert len({m['title'] for m in maps}) == len(maps), L['id']; rank = {grp: k for k, grp in enumerate(N52.LEAD)}
+        maps.sort(key=lambda m: (not m['main'], rank[m['group']], order[m['id']], m['title']))
+        out.append(dict(id=L['id'], title='Bosch M5.2, ' + num, engine=engine, code=f"{L['hw']}, ПО {L['sw']}", size=L['size'], base=0, start=L['start'], end=L['end'],
+                        sums=[dict(a=s['a'], b=s['b'], at=s['at'], hi=s['hi'], kind='x', init=0) for s in L['sums']], sign=[dict(at=a, hex=h) for a, h in L['sign']], same=[], shape=[dict(at=a, hex=h) for a, h in sorted(shp.items())],
+                        ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name='Bosch M5.2'), cells={}, desc=0, maps=maps))
     return out
 B = [
  block('7951', '0 261 200 405 и 403', 'M50B25', '1/153 1905', 0x6A00, 0x799C, hisum(I['7951'], 0x6A00, 0x799C), signs(I['7951'], (0x78CE, 2)), [(0x78CE, 200)], 'Сток 7951', stock(), 0x8000),
