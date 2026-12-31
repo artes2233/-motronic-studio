@@ -183,15 +183,22 @@ public sealed class Block
             if (All.FirstOrDefault(x => x.Known(turned)) is { } t) throw new InvalidOperationException($"Это {t.Title}, но в файле переставлены соседние байты: так сохраняют некоторые программаторы. Включите в программаторе перестановку байтов (byte swap) и сохраните файл заново.");
         }
         if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 128, 256 или 512 КБ, для Siemens MS41, MS42 и MS43 ещё настройки отдельно, 24, 32 и 64 КБ.");
-        if (b == null && file.Length == 262144) throw new InvalidOperationException("Из блоков на 256 КБ программа знает Siemens MS41 с программой 1429861 (в номере программы 41), MS41.3 и BMS46 с программами F000, EF00 и D100. В этом файле другая программа, карты в ней лежат по другим адресам.");
-        if (b == null && file.Length == 524288) throw new InvalidOperationException((Program4x(file) is { } was ? $"В этом файле программа {was}. " : "") + "Из блоков на 512 КБ программа знает MS42 с программой 0110C6 и MS43 с программой 430069, последние у BMW. В другой программе карты лежат по другим адресам.");
-        if (b == null) throw new InvalidOperationException("Эту прошивку программа пока не знает. Поддерживаются Bosch 400, 403, 404, 405, 413 (программы 177, 609, 623, 715), 484, 506, Motronic 1.7 для M42 (175, 950, 990, 281, 282, 357, 590) и M43 (276, 277, 660) и Siemens BMS43, BMS46, MS40.0, MS40.1, MS41, MS41.3, MS42, MS43.");
+        if (b == null) throw new InvalidOperationException($"Эту прошивку программа пока не знает.{Named(file)} Из блоков на {file.Length / 1024} КБ поддерживаются: {string.Join("; ", All.Where(x => x.Size == file.Length).Select(x => x.Title).Distinct())}. В других программах карты лежат по другим адресам.");
         b = b.Current(file); b.Check(file);
         return (b, file);
     }
 
     /// <summary>The number an MS42 or MS43 carries at the beginning of its calibration.</summary>
     private static string? Program4x(byte[] f) => new[] { 0x70042, 0x48042 }.Select(a => System.Text.Encoding.Latin1.GetString(f, a, 10)).FirstOrDefault(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^[0-9A-Z]{6}\.DAT$"))?[..6];
+
+    /// <summary>What the file says about itself: the number of an MS42 or MS43 program, or Bosch part and program numbers.</summary>
+    private static string Named(byte[] f)
+    {
+        if (f.Length == 524288 && Program4x(f) is { } p) return $" В файле программа {p}.";
+        var t = System.Text.Encoding.Latin1.GetString(f);
+        var hw = System.Text.RegularExpressions.Regex.Match(t, @"(?<!\d)0261[02]\d{5}(?!\d)"); var sw = System.Text.RegularExpressions.Regex.Match(t, @"(?<!\d)(1267|1037)\d{6}(?!\d)");
+        return hw.Success || sw.Success ? $" В файле стоит номер {string.Join(", программа ", new[] { hw, sw }.Where(m => m.Success).Select(m => m.Value))}." : "";
+    }
 
     private static readonly Dictionary<string, Block> Updated = new();
     /// <summary>

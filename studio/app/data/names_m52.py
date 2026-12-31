@@ -218,7 +218,7 @@ AX = {'Engine speed': ('Обороты, об/мин', 40, 0, 0), 'Load': ('На�
       'Calculated load': ('Расчётная нагрузка, мс', .05, 0, 2), 'Ignition retard from optimal': ('Позже оптимального, °', .75, 0, 1),
       'Ignition retard': ('Запаздывание угла, числа ЭБУ', 1, 0, 0), 'Ignitions since cranking began': ('Искр с начала пуска', 1, 0, 0),
       'Torque demand': ('Нужный момент, числа ЭБУ', 1, 0, 0), 'Fine engine speed': ('Обороты, об/мин', 10, 0, 0), 'Fine air flow': ('Расход воздуха, кг/ч', .5, 0, 0)}
-WORD = {0x6C: 'обороты', 0x71: 'нагрузка', 0x73: 'температура мотора', 0x6F: 'температура воздуха', 0x74: 'напряжение сети', 0x6B: 'расход воздуха', 0x68: 'дроссель'}
+WORD = {'Engine speed': 'обороты', 'Load': 'нагрузка', 'Coolant temperature': 'температура мотора', 'Intake air temperature': 'температура воздуха', 'Battery voltage': 'напряжение сети', 'Air flow': 'расход воздуха', 'Throttle position': 'дроссель'}
 # unit of the standard description -> (Russian unit, decimals)
 UNIT = {'rpm': ('об/мин', 0), '%': ('%', 1), 'factor': ('×', 3), 'ms': ('мс', 3), '°C': ('°C', 0), '°BTDC': ('°', 1), '° added': ('°', 1), '° crank': ('°', 1),
         '° retard': ('° позже', 1), 'kg/h': ('кг/ч', 1), 'Nm': ('Н·м', 0)}

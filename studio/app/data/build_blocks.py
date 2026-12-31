@@ -606,7 +606,7 @@ def bms():
     return out
 # ---------------------------------------------------------------- Bosch M5.2 (M44 and M62), files only. Facts in docs/blocks/maps_m52.json, names in names_m52.py. Checksums CRC-16/XMODEM.
 M52 = dict(m52_40=('0 261 203 667 (ПО 40)', 'M44 (318is, 318ti, Z3), Европа'), m52_34=('0 261 203 667 (ПО 34)', 'M44 (318ti Compact), Европа'), m52_23=('0 261 203 667 и 668 (ПО 23)', 'M44 (318is, 318ti, Z3 1.9), США'),
-           m52_474_30=('0 261 203 474 (ПО 30)', 'M62 (540i, 740i)'), m52_474_25=('0 261 203 474 (ПО 25)', 'M62 (540i, 740i)'))
+           m52_474_30=('0 261 203 474 (ПО 30)', 'M62 (540i, 740i)'), m52_474_25=('0 261 203 474 (ПО 25)', 'M62 (540i, 740i)'), m521_467=('0 261 204 467 (ПО 38)', 'M62 (540i, 740i), 1998'))
 def m52():
     out = []
     for L in json.load(open(root/'docs/blocks/maps_m52.json', encoding='utf-8'))['layouts']:
@@ -622,15 +622,15 @@ def m52():
                 axes.append(dict(var='N', t=t, k=k, b=b, dec=dec, at=at, raw=[0]*cnt, no='%02X' % cell))
             rows, cols = x['rows'], x['cols']
             if rows == 1 and cols > 1: rows, cols = cols, 1
-            if ru is None: ru = f"Не разобрано, таблица {int(x['t'][4:7])}: " + ' и '.join(N52.WORD.get(a[1], 'ячейка %02X' % a[1]) for a in x['ax'])
+            if ru is None: ru = f"Не разобрано, таблица {int(x['t'][4:7])}: " + ' и '.join(N52.WORD.get(a[3], 'ячейка %02X' % a[1]) for a in x['ax'])
             k, b = x['s']; du, ddec = N52.UNIT.get(x['u'], ('число ЭБУ', 0)); scale = S(k, du, ddec, b) if x['u'] not in ('raw', 'decimal') and not x['u'].startswith('raw') else None
             i = 100000 + x['at']; order[i] = n
             maps.append(entry(i, x['at'], rows, cols, x['bits'], ONE() if one else axes, ru if n == 9999 else f"{ru} ({x['t']})", g, main, 'none' if n == 9999 else 'xdf', scale, note, no='', std=x['t'], **(dict(const=True) if one and not main else {})))
         assert len({m['title'] for m in maps}) == len(maps), L['id']; rank = {grp: k for k, grp in enumerate(N52.LEAD)}
         maps.sort(key=lambda m: (not m['main'], rank[m['group']], order[m['id']], m['title']))
-        out.append(dict(id=L['id'], title='Bosch M5.2, ' + num, engine=engine, code=f"{L['hw']}, ПО {L['sw']}", size=L['size'], base=0, start=L['start'], end=L['end'],
+        out.append(dict(id=L['id'], title=('Bosch M5.2.1, ' if L['id'].startswith('m521') else 'Bosch M5.2, ') + num, engine=engine, code=f"{L['hw']}, ПО {L['sw']}", size=L['size'], base=0, start=L['start'], end=L['end'],
                         sums=[dict(a=s['a'], b=s['b'], at=s['at'], hi=s['hi'], kind='x', init=0) for s in L['sums']], sign=[dict(at=a, hex=h) for a, h in L['sign']], same=[], shape=[dict(at=a, hex=h) for a, h in sorted(shp.items())],
-                        ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name='Bosch M5.2'), cells={}, desc=0, maps=maps))
+                        ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name='Bosch M5.2.1' if L['id'].startswith('m521') else 'Bosch M5.2'), cells={}, desc=0, maps=maps))
     return out
 B = [
  block('7951', '0 261 200 405 и 403', 'M50B25', '1/153 1905', 0x6A00, 0x799C, hisum(I['7951'], 0x6A00, 0x799C), signs(I['7951'], (0x78CE, 2)), [(0x78CE, 200)], 'Сток 7951', stock(), 0x8000),
