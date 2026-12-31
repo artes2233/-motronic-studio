@@ -86,7 +86,7 @@ public sealed class FrameLink : ILiveLink
         }
         return null;
     }
-    private double Answer(int sent, int reply) => (sent + reply) * _byteTime + .3;
+    private double Answer(int sent, int reply, double think = .3) => (sent + reply) * _byteTime + think;
 
     public void Tick(double now, byte[] received)
     {
@@ -109,13 +109,15 @@ public sealed class FrameLink : ILiveLink
         var f = Frame(_ask[_now]); _rx.Clear(); _send(f); _until = now + Answer(f.Length, _len[_now] + 5);
     }
 
-    private byte[]? Exchange(byte[] p, int n, Func<(double, byte[])> wait)
+    /// <summary>Seconds since the last good answer to the main question.</summary>
+    internal double Age(double now) => now - _at[0];
+    private byte[]? Exchange(byte[] p, int n, Func<(double, byte[])> wait, double think = .3)
     {
         var f = Frame(p); _rx.Clear(); _send(f);
         for (double end = double.NaN; ;)
         {
             var (now, got) = wait(); _rx.AddRange(got);
-            if (double.IsNaN(end)) end = now + Answer(f.Length, n + 5);
+            if (double.IsNaN(end)) end = now + Answer(f.Length, n + 5, think);
             if (Find(_rx, p[0], n) is { } d) return d;
             if (now > end) return null;
         }
@@ -151,7 +153,8 @@ public sealed class FrameLink : ILiveLink
         {
             _send(new byte[] { 0xA5 }); wait(); wait();
             // The name is ten characters on every program of this family.
-            if (Exchange(new byte[] { 1 }, 10, wait) is not { } id) { for (int k = 0; k < 4 + i % 3; k++) wait(); continue; }
+            // With EWS the first bytes only wake the line up, and it hangs up again after 0.3 s without a good question: ask twice, the first time without much patience.
+            if ((Exchange(new byte[] { 1 }, 10, wait, .06) ?? Exchange(new byte[] { 1 }, 10, wait)) is not { } id) { for (int k = 0; k < 4 + i % 3; k++) wait(); continue; }
             Mark = new string(id.Select(b => b is > 32 and < 127 ? (char)b : '?').ToArray());
             if (!_block.Marks.Contains(Mark)) { Refused = true; throw new IOException($"В ЭБУ не та прошивка: отметка «{Mark}», а для открытого проекта нужна {string.Join(" или ", _block.Marks)}. Откройте прошивку этого блока."); }
             _online = true; return;

@@ -108,7 +108,7 @@ public sealed class VirtualEcu : IEcu
         if (r != "WROTE " + hex) throw new IOException("ЭБУ не подтвердил запись: " + r);
     }
 
-    /// <summary>Full Online online: R3-R6 of 405, 403 and 400, or the frame Full Online of MS40 (FrameBench).</summary>
+    /// <summary>Full Online online: R3-R6 of 405, 403 and 400, or the frame Full Online of MS40, 413, 506 and the V8 (FrameBench).</summary>
     public ILiveLink? Link { get; private set; }
     /// <summary>MS41 with our addition: edits go into the copies in RAM and the cells of the tracker come out over the emulated line.</summary>
     public Ds2Bench? Live { get; private set; }
@@ -126,6 +126,7 @@ public sealed class VirtualEcu : IEcu
         if (Link != null)
         {
             Link.Tick(f.T, Sent(line)); (Link as ZeroCalLink)?.Points.Clear();
+            (Link as FrameBench)?.Keep(f.T, Wait);
             f = f with { Track = Link.Snapshot(f.T) }; // from here on the tracker knows only what came over the wire
         }
         return f;
@@ -151,7 +152,7 @@ public sealed class VirtualEcu : IEcu
     {
         if (block.Ms41) { Live = new Ds2Bench(block, Command); return; }
         long bit = 120_000_000L / baud;
-        if (block.Proto != null) // the frame Full Online: MS40 on this bench
+        if (block.Proto != null) // the frame Full Online: MS40, 413, 506 and the V8 on this bench
         {
             var f = new FrameBench(block, baud, b => { string r = Command($"KSEND {Convert.ToHexString(b).ToLowerInvariant()} {bit} 0"); if (r != "KSENT") throw new IOException(r); });
             f.Enter(Wait); Link = f; return;

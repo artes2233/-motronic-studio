@@ -441,10 +441,10 @@ def proto(id):
     return p
 def link(id): # 413_609, 413_177: no Full Online exists, only the bench
     """How Full Online of this program talks and where its RAM copy of the maps is (owner's protocol files)."""
-    c3 = lambda ptr, last, win, tele, mode: dict(kind='frame', ptr=ptr, last=last, start=win, end=0x1FFC, tele=tele, mode=mode) # mode: 0 = the engine runs on the chip
-    return {'413': c3(0x1940, 0x12A, 0x1A74, '413', 0x18D0), '413m3': c3(0x1942, 0x12C, 0x1A78, '413', 0x18D0), '413_0800': c3(0x197E, 0x12C, 0x1AB4, '413', 0x190C),
+    c3 = lambda ptr, last, win, tele, mode, consts: dict(kind='frame', ptr=ptr, last=last, start=win, end=0x1FFC, tele=tele, mode=mode, consts=consts) # mode: 0 = the engine runs on the chip
+    return {'413': c3(0x1940, 0x12A, 0x1A74, '413', 0x18D0, 0xD106), '413m3': c3(0x1942, 0x12C, 0x1A78, '413', 0x18D0, 0xD104), '413_0800': c3(0x197E, 0x12C, 0x1AB4, '413', 0x190C, 0),
         '413_609': dict(kind='frame', tele='413'), '413_177': dict(kind='frame', tele='413'),
-        '404': c3(0x1978, 0x102, 0x1A84, '404', 0x1908), '404ews': c3(0x1A80, 0x102, 0x1B84, '404', 0x1A0C), '484': c3(0x1A80, 0x102, 0x1B84, '404', 0x1A0C),
+        '404': c3(0x1978, 0x102, 0x1A84, '404', 0x1908, 0xC11A), '404ews': c3(0x1A80, 0x102, 0x1B84, '404', 0x1A0C, 0xDD1C), '484': c3(0x1A80, 0x102, 0x1B84, '404', 0x1A0C, 0xDD1C),
         'ms40_0': dict(kind='frame', tele='ms40', chunks=[[0xDDFE, 0xECC4, 0x0E00], [0xF29E, 0xF39E, 0x1CC6]]),
         'ms40_1': dict(kind='frame', tele='ms40', chunks=[[0xCDD8, 0xDBB8, 0x0E00]])}.get(id, dict(kind='r'))
 def block(id, title, engine, code, start, end, sums, sign, same, ref, maps, shift=0, desc=0):
