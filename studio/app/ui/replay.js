@@ -3,7 +3,20 @@
 const replay=(()=>{
 let on=false,play=false,t=0,wall=0,moved=true,own='',rows=[],trailAt=0
 const len=()=>rows.at(-1)?.[0]||0,ok=x=>typeof x==='number'&&Number.isFinite(x)
-function row(){let a=0,b=rows.length-1;while(a<b){const m=a+b+1>>1;if(rows[m][0]<=t)a=m;else b=m-1}return rows[a+1]&&rows[a+1][0]-t<t-rows[a][0]?rows[a+1]:rows[a]} // the nearest one, as the journal shows it
+function idx(x){let a=0,b=rows.length-1;while(a<b){const m=a+b+1>>1;if(rows[m][0]<=x)a=m;else b=m-1}return a} // the last row at or before x
+/** Once a recording: what the strip under it needs, and how long a silence may be before it is a break of the line. The fast mode of the factory programs stops the frames
+ * for 0.11–0.19 s each time it asks for another pair of cells, the factory diagnostics give a point every 0.6–0.7 s: three times the longest usual step, 0.5–1.7 s, is a break. */
+let meta={top:1000,marks:[],brk:1.7}
+function prep(){let top=1000;const marks=[],d=[];for(let i=0;i<rows.length;i++){const r=rows[i];if((r[1]||0)>top)top=r[1];if(r[9])marks.push(r[0]);if(i)d.push(r[0]-rows[i-1][0])}
+  d.sort((a,b)=>a-b);meta={top,marks,brk:Math.min(1.7,Math.max(.5,3*(d[Math.floor(d.length*.95)]||0)))}}
+// Numbers that change smoothly go straight from one row to the next; the marks, the knock, VANOS, the flags and the cut of the fuel come from the nearer row. Only the picture gets these:
+// AutoTune and the analyses read the rows of the recording themselves, never a moment between two of them.
+const SMOOTH=[1,2,3,4,5,6,7,8,10,14,15,17]
+function at(){const a=idx(t),r0=rows[a],r1=rows[a+1];if(!r1||t<=r0[0])return{r:r0,gap:false}
+  const d=r1[0]-r0[0],k=(t-r0[0])/d,n=k<.5?r0:r1;if(d>meta.brk)return{r:n,gap:true}
+  const r=n.slice();r[0]=t;for(const i of SMOOTH)if(ok(r0[i])&&ok(r1[i]))r[i]=r0[i]+(r1[i]-r0[i])*k
+  if(r0[13]>0&&r1[13]>0)r[13]=r0[13]+(r1[13]-r0[13])*k;return{r,gap:false}}
+function row(){return at().r}
 /** The cells the map tracker needs, made back from the numbers of the recording: speed, load, throttle, temperature, air and the flags. The rest stays unknown, and nothing is said about the maps that depend on it. */
 function track(r){
   const at=new Map,put=(a,v,n=1)=>{if(ok(v))for(let i=0;i<n;i++)at.set(a+i,Math.max(0,Math.min(n===2?65535:255,Math.round(v)))>>8*i&255)},line=blocks=>blocks.map(([a,n])=>[...Array(n).keys()].map(i=>at.has(a+i)?at.get(a+i).toString(16).padStart(2,'0'):'--').join('')).join('')
@@ -21,12 +34,16 @@ function modes(rules,late){
   const sure=new Set([...first].filter(i=>all.every(q=>q.has(i))));sure.only=new Set(ids.filter(i=>all.every(q=>q.has(i)===first.has(i))));return sure}
 const plain=r=>({t:r[0],rpm:r[1]??0,ecuRpm:r[1]??0,loadMs:r[2],wide:r[3]??99,ign:r[4],tps:r[5],ect:r[6],net:r[7],vbat:r[8],airGs:ok(r[10])?r[10]/3.6:null,knock:ok(r[11])?[r[11]]:null,vanos:r[12],fuelWord:ok(r[13])?r[13]*(mass()?1000:500):0,cut:r[13]===0,adc:[ok(r[14])?r[14]:-1],trim:r[15],lambdaVolt:r[17],pedal:0,brake:0,start:ok(r[16])&&!!(r[16]&4),cranking:false})
 /** The state of the program with the moment of the recording in it. */
+function step(){const w=performance.now();if(play){t+=(w-wall)/1000*+$('rpSpeed').value;moved=true;if(t>=len()){t=len();play=false;face_()}}wall=w}
 function over(s){
-  const w=performance.now();if(play){t+=(w-wall)/1000*+$('rpSpeed').value;moved=true;if(t>=len()){t=len();play=false;face_()}}wall=w
-  const r=row(),f={...plain(r),track:track(r)},was=moved;moved=false
-  if(was){journal.mark(t);if(Math.abs(t-trailAt)>1.5)trail=[];trailAt=t;if(seen('chart')){const d=rows.filter(x=>x[0]>t-70&&x[0]<=t),k=Math.max(1,Math.floor(d.length/500));roll.length=0;roll.push(...d.filter((_,i)=>i%k===0).map(plain))}
+  step();const{r,gap}=at(),f={...plain(r),track:track(r)},was=moved;moved=false;broken=gap
+  if(was){journal.mark(t);if(Math.abs(t-trailAt)>1.5)trail=[];trailAt=t;if(seen('chart')){const d=rows.slice(idx(t-70)+(rows[0]?.[0]>t-70?0:1),idx(t)+1),k=Math.max(1,Math.floor(d.length/500));roll.length=0;roll.push(...d.filter((_,i)=>i%k===0).map(plain))}
     queueMicrotask(()=>{if(map&&on){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}ride()}})}
   return{...s,source:'replay',frame:f,link:null,car:null,error:'',recording:false,seq:lastSeq+(was?1:0)}}
+/** While it plays, the point on the table moves with every picture of the screen, not only with each turn of the loop (every 80 ms and more): the rest of the window follows the loop. */
+let raf=0,broken=false
+function anim(){raf=0;if(!on||!play)return;step();if(state.source==='replay'){const{r,gap}=at();broken=gap;state.frame={...plain(r),track:track(r)};const k=block.proto.kind==='frame';ram=(!k?trackRam:block.proto.tele==='ms40'?trackMs40:trackFrame).reader(state.frame.track);if(map&&seen('editor'))inPane(0,trace)}
+  draw();if(play)raf=requestAnimationFrame(anim)}
 function start(){if(on||!rows.length)return;on=true;roll.length=0;trail=[];document.body.classList.add('replaying');face_();if(own!==block.id)toast(`Запись от другого блока (${own}): точка на картах может стоять не там.`)}
 function stop(){if(!on){return}on=play=false;lastSeq=-1;prevSource='none';roll.length=0;trail=[];document.body.classList.remove('replaying');journal.mark(null);face_()}
 function seek(x){if(!rows.length)return;start();t=Math.max(0,Math.min(len(),x));moved=true;wall=performance.now();draw()}
@@ -34,18 +51,18 @@ const clock=x=>`${Math.floor(x/60)}:${(x%60).toFixed(1).replace('.',',').padStar
 const face_=()=>{$('rpPlay').textContent=play?'Пауза':'Проиграть';$('rpLive').hidden=!on}
 let drawn=''
 function draw(){
-  const cv=$('rpBar'),w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(w<40||!rows.length)return;$('rpTime').textContent=`${clock(on?t:0)} из ${clock(len())}`;cv.setAttribute('aria-valuenow',t.toFixed(1));cv.setAttribute('aria-valuemax',len().toFixed(1))
-  const key=[w,h,on,t.toFixed(2),rows.length,look].join();if(key===drawn)return;drawn=key;const g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n),X=x=>x/(len()||1)*(w-2)+1,top=rows.reduce((m,r)=>Math.max(m,r[1]||0),1000),k=Math.max(1,Math.floor(rows.length/1500))
+  const cv=$('rpBar'),w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(w<40||!rows.length)return;$('rpTime').textContent=`${clock(on?t:0)} из ${clock(len())}`+(on&&broken?', связь прерывалась':'');cv.setAttribute('aria-valuenow',t.toFixed(1));cv.setAttribute('aria-valuemax',len().toFixed(1))
+  const key=[w,h,on,t.toFixed(2),rows.length,look,broken].join();if(key===drawn)return;drawn=key;const g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n),X=x=>x/(len()||1)*(w-2)+1,top=meta.top,k=Math.max(1,Math.floor(rows.length/1500))
   g.fillStyle=C('--line');g.beginPath();g.moveTo(1,h);for(let i=0;i<rows.length;i+=k)g.lineTo(X(rows[i][0]),h-2-(rows[i][1]||0)/top*(h-6));g.lineTo(w-1,h);g.fill()
   g.fillStyle=C('--warn');for(let i=k;i<rows.length;i+=k)if(rows[i][5]>75)g.fillRect(X(rows[i-k][0]),h-3,Math.max(1,X(rows[i][0])-X(rows[i-k][0])+.5),3)
-  g.fillStyle=C('--ok');for(const r of rows)if(r[9])g.fillRect(X(r[0])-1,0,2,h)
+  g.fillStyle=C('--ok');for(const m of meta.marks)g.fillRect(X(m)-1,0,2,h)
   if(on){g.fillStyle=C('--acc');g.fillRect(X(t)-1.5,0,3,h)}}
-$('rpPlay').onclick=()=>{if(play)play=false;else{start();if(t>=len()-.05)t=0;play=true;wall=performance.now()}face_()};$('rpBack').onclick=()=>seek(t-1);$('rpNext').onclick=()=>seek(t+1)
+$('rpPlay').onclick=()=>{if(play)play=false;else{start();if(t>=len()-.05)t=0;play=true;wall=performance.now();if(!raf)raf=requestAnimationFrame(anim)}face_()};$('rpBack').onclick=()=>seek(t-1);$('rpNext').onclick=()=>seek(t+1)
 $('rpLive').onclick=()=>{stop();journal.toLive()}
 const cv=$('rpBar'),to=e=>seek((e.offsetX-1)/(cv.clientWidth-2)*len());cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);to(e);cv.onpointermove=to};cv.onpointerup=cv.onpointercancel=()=>cv.onpointermove=null
 cv.onkeydown=e=>{const d={ArrowLeft:-.2,ArrowRight:.2,PageDown:-5,PageUp:5}[e.key];if(d){e.preventDefault();seek(t+d)}else if(e.key===' '){e.preventDefault();$('rpPlay').click()}}
 /** Every turn of the loop: another recording may have been chosen in the journal. */
-let id='';function tick(){const a=journal.get(),none=journal.live();if(id!==a.id){id=a.id;stop();rows=none?[]:a.d;own=a.block||block.id;t=0;face_()}$('replay').hidden=none||page==='road'&&!on;if(!none)draw()}
+let id='';function tick(){const a=journal.get(),none=journal.live();if(id!==a.id){id=a.id;stop();rows=none?[]:a.d;prep();own=a.block||block.id;t=0;face_()}$('replay').hidden=none||page==='road'&&!on;if(!none)draw()}
 face_()
 return{on:()=>on,modes,main41,playing:()=>on&&play,over,seek,stop,tick,time:()=>t}
 })()
