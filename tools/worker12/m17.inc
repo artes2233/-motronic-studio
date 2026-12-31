@@ -1,0 +1,150 @@
+// The bench for Motronic 1.3 and 1.7 of the four-cylinders: the program of the file and the mask of the processor on core51.inc, with the engine model of plant_m50.inc.
+// What the pins and cells mean was read from github.com/marvin6197/motronic-m17-m42 (docs CC BY 4.0, measured on a real M42 box) and seen again on this bench:
+//   in: crank wheel 60-2 on P1.0; converter 0 air flap, 1 supply, 2 air and 3 coolant temperature, 4 throttle, 5 oxygen sensor; A040 bit 3 the diagnostic line, at rest high.
+//        A040 bit 7 the air conditioning: in the late programs low = on, in the early ones high = on.
+//       1.7: A040 bit 0 high = the ignition is being switched off. 1.3: A040 bit 1 low = throttle closed, bit 0 low = full throttle (contacts, no potentiometer).
+//   out: P1.2 and P1.3 low = both injector groups open, P1.5 low = coil charging, high = spark, P1.7 low = idle valve open, 100 Hz
+//        P5.4 is let go after every spark and read back: high = the coil did not answer, and the program stops the fuel. A working coil holds it low.
+//   RAM: 3B speed / 40, 40 load, 50 spark, 28.5 throttle closed, 28.4 full throttle, 36-3A the sensors
+namespace f17 {
+#include "core51.inc"
+
+/// One engine. BMW gives torque and power at one speed each; the filling between them is this bench's own illustration.
+/// load: the reading of RAM 40 at a filling of 1. msPerLoad: net injection for lambda 1, both measured on the factory maps of the block.
+struct Engine { const char* name; double litres; vector<pair<double, double>> filling; double load, msPerLoad, later; };
+static const vector<Engine> Engines{
+    {"m42", 1.796, {{0, .74}, {1000, .80}, {2000, .87}, {3000, .92}, {4000, .98}, {4500, 1.0}, {5300, .99}, {6000, .97}, {6500, .90}, {7000, .80}}, 138, .0495, 8},
+    {"m40b18", 1.796, {{0, .76}, {1000, .84}, {2000, .90}, {3000, .94}, {4250, .96}, {5000, .93}, {5500, .89}, {6000, .82}, {6500, .73}, {7000, .64}}, 145, .0535, 5},
+    {"m40b16", 1.596, {{0, .76}, {1000, .84}, {2000, .90}, {3000, .94}, {4250, .94}, {5000, .92}, {5500, .90}, {6000, .83}, {6500, .74}, {7000, .65}}, 140, .0525, 5},
+    {"m43b18", 1.796, {{0, .78}, {1000, .86}, {2000, .93}, {3000, .97}, {3900, .98}, {5000, .94}, {5500, .90}, {6000, .82}, {6500, .73}, {7000, .64}}, 145, .0540, 8},
+    {"m43b16", 1.596, {{0, .78}, {1000, .86}, {2000, .93}, {3000, .97}, {3900, .98}, {5000, .94}, {5500, .90}, {6000, .82}, {6500, .73}, {7000, .64}}, 138, .0540, 8}};
+
+static constexpr double Air = 1.25; // grams a litre of the cylinder takes in at a filling of 1: fitted so that the factory maps give the torque BMW names
+
+struct Owner {
+    Cpu51 c; M50B25CoupledPlant plant; Engine engine = Engines[0];
+    static constexpr u64 Ms = 1000, Slot = 40 * Ms;
+    vector<u8> stock; vector<bool> seen = vector<bool>(0x10000);
+    unsigned start = 0, end = 0, meter = 0, dead = 0; bool old = false, acHigh = false, pot = false; // old: 1.3
+    u64 slots = 0, begun = 0; unsigned resets = 0;
+    double crankRpm = 0, nextFall = 0, nextRise = 0, tooth = 0; int teeth = 0;
+    vector<double> flow; double flowPerGs = 1; // the air meter that is bolted on: its answer in the units of the program for every code
+    u64 openAt = 0, lastShot = 0, lowSince = 0, lowSum = 0, turnBegan = 0; double shot = 0, turnMs = 0, lastTurnMs = 0; int shots = 0, turnShots = 0, lastShots = 0;
+    double open = 0.3; unsigned sparks = 0;
+
+    u16 cpu(unsigned at) const { return static_cast<u16>(at < 0x2000 ? at + 0x8000 : at); }
+    /// Factor, exponent and fine factor of the air meter: sections of 32 codes.
+    static double meter_flow(const u8* t, int code) { return t[code >> 5] * ldexp(1.0, static_cast<signed char>(t[8 + (code >> 5)])) * t[16 + (code & 31)]; }
+    /// A curve as the program reads it: number of points, distances between them, values.
+    static double curve(const u8* values, int n, double x) {
+        const u8* d = values - n; vector<double> at(static_cast<size_t>(n)); int sum = 0; for (int i = 0; i < n; ++i) sum += d[i];
+        at[0] = (256 - sum % 256) % 256; for (int i = 1; i < n; ++i) at[i] = at[i - 1] + d[i - 1];
+        if (x <= at[0]) return values[0]; for (int i = 1; i < n; ++i) if (x <= at[i]) return values[i - 1] + (values[i] - values[i - 1]) * (x - at[i - 1]) / max(1.0, at[i] - at[i - 1]);
+        return values[n - 1];
+    }
+    static double ntc(double t) { // the usual 2.5 kOhm sensor on the 980 Ohm of this box
+        static const double T[] = {-30, -20, -10, 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130}, R[] = {26114, 15462, 9397, 5896, 3792, 2500, 1707, 1175, 834, 596, 436, 323, 243, 187, 144, 113, 89};
+        t = clamp_d(t, -30, 130); int i = 1; while (i < 16 && t > T[i]) ++i; double r = R[i - 1] * pow(R[i] / R[i - 1], (t - T[i - 1]) / (T[i] - T[i - 1])); return 256.0 * r / (r + 980.0);
+    }
+    /// what: engine, first address and end of the calibration, air meter, dead time of the injectors, 13 or 17, with h where the resting air conditioning reads high and c where channel 5 is the CO screw instead of the oxygen sensor
+    void init(const string& path, const string& mask, const string& what) {
+        stock = load_file(path, 0x8000); auto m = load_file(mask, 0x2000); istringstream s(what); string name, kind; char x;
+        getline(s, name, ','); s >> hex >> start >> x >> end >> x >> meter >> x >> dead >> x >> kind; old = kind[0] == '1' && kind[1] == '3'; acHigh = kind.find('h') != string::npos; pot = kind.find('c') != string::npos;
+        for (auto& e : Engines) if (name == e.name) engine = e;
+        copy(m.begin(), m.end(), c.code.begin()); copy(stock.begin() + 0x2000, stock.end(), c.code.begin() + 0x2000); copy(stock.begin(), stock.end(), c.code.begin() + 0x8000);
+        auto& b = plant.build; b.cylinders = 4; b.airPerCylinder = engine.litres / 4 * Air; b.inertia = 0.16; b.friction = 14.5; b.frictionPerRpm = 0.0016; b.pumping = 11.0; b.starterNm = 55.0;
+        b.breathing = 0.62; b.maxNm = 260; b.topRpm = 7400; b.sparkZero = 106.5; b.sparkStep = -0.75; b.sparkLater = engine.later; b.wet = 0.6; b.crankKeeps = 0.52; b.crankRuns = 0.5; b.crankEvens = 0.25; b.thickOil = 0.03; b.oilBend = 3.0; b.runNm = 2.5; b.coldRunNm = 8.0; b.quick = true;
+        plant.ownFilling = engine.filling;
+        // counts are net microseconds of one injection; a cylinder gets two of them in a cycle
+        double perGram = engine.load / (engine.litres / 4 * Air); b.injectors = 1.0 / (2000.0 * engine.msPerLoad * perGram * 14.7) / M50B25CoupledPlant::FuelGPerWord;
+        flow.resize(256); for (int i = 0; i < 256; ++i) flow[i] = meter_flow(&stock[meter], i);
+        flowPerGs = 1;
+        c.pull5 = 0xEF; c.seen = &seen; for (auto& r : c.xram) r = 0; c.onIn = [this](u16 a) { return a == 0xA040 ? inputs40() : u8(0); };
+        c.onPin = [this](int pin, bool high) {
+            if (pin == 2) { if (!high) openAt = c.now; else if (openAt) { shot = static_cast<double>(c.now - openAt); double net = max(0.0, shot - dead_us()); turnMs += net; ++turnShots; ++shots; lastShot = c.now; openAt = 0; } }
+            else if (pin == 5) sparks += high;
+            else if (pin == 7) { if (!high) lowSince = c.now; else lowSum += c.now - max(lowSince, begun); }
+        };
+        c.reset(); inputs();
+    }
+    /// How long the injector needs to open: what the opened file allows for, or the user's own table.
+    double dead_us() const { return plant.opening.empty() ? curve(&stock[dead], 4, c.ram[0x36]) * DeadUs : plant.open_ms() * 1000.0; }
+    static constexpr double DeadUs = 10.0; // one unit of the table, from the injection of six supply voltages
+    u8 inputs40() const { return old ? static_cast<u8>(0x1C | (acHigh ? 0x80 : 0) | (plant.tpsPct < 1.5 ? 0 : 2) | (plant.tpsPct > 80.0 ? 0 : 1)) : u8(acHigh ? 0x88 : 0x08); }
+    void inputs() {
+        auto& p = plant; auto code = [](double v) { return static_cast<u8>(clamp_d(v + 0.5, 0, 255)); };
+        double want = p.meterGs * p.mafScale * (1.0 + p.mafShape * (2.0 * sqrt(clamp_d(p.meterGs / 90.0, 0.0, 1.0)) - 1.0)) * flowPerGs; int i = 13; while (i < 249 && flow[i + 1] < want) ++i;
+        c.adc[0] = p.noMaf ? 0 : static_cast<u8>(i);
+        c.adc[1] = code(p.vbatt * 15.0 - 10.0); c.adc[2] = code(p.noIat ? 254 : ntc(p.iatC)); c.adc[3] = code(p.noEct ? 254 : ntc(p.ectC));
+        c.adc[4] = code(p.noTps ? 254 : 35 + 1.71 * p.tpsPct);
+        c.adc[5] = code(pot ? 130 : p.noLambda || p.ectC < 25 ? 95 : (0.45 + 0.37 * tanh((14.7 - p.lambdaAfr) * 20.0)) * 210.0); // 210 to a volt: the programs take 0-80 for lean, 80-110 for a cold sensor and more for rich
+    }
+    void upto(u64 end) {
+        while (c.now < end) {
+            if (teeth >= 0 && crankRpm > 15 && !plant.noCrank) {
+                double now = static_cast<double>(c.now);
+                if (nextFall <= 0) { nextFall = now + 1000; nextRise = 0; }
+                if (nextRise > 0 && now >= nextRise) { c.crank(true); nextRise = 0; }
+                if (now >= nextFall) {
+                    double one = 1e6 / crankRpm; c.crank(false); nextRise = nextFall + one / 2; teeth = (teeth + 1) % 58; nextFall += teeth ? one : 3 * one;
+                    if (!teeth) { lastTurnMs = turnMs; lastShots = turnShots; turnMs = 0; turnShots = 0; turnBegan = c.now; }
+                }
+            } else nextFall = 0;
+            c.step(); if (c.bad) { ++resets; c.bad = false; c.reset(); }
+        }
+    }
+    void run_slot() {
+        inputs(); array<u8, 10> spark{}; begun = c.now; lowSum = 0; shots = 0; u64 end = begun + Slot; double from = crankRpm;
+        for (int i = 1; i <= 10; ++i) { crankRpm = from + (plant.rpm - from) * i / 10; upto(begun + Slot * i / 10); spark[i - 1] = c.ram[0x50]; }
+        nth_element(spark.begin(), spark.begin() + 5, spark.end()); // the program works in this cell too: the middle one of ten readings is the angle it uses
+        if (!(c.pins1 & 0x80)) lowSum += c.now - max(lowSince, begun); (void)end; open = clamp_d(static_cast<double>(lowSum) / Slot, 0, 1);
+        auto& e = plant.ecu; double turn = crankRpm > 15 ? 6e7 / crankRpm : 1e9; bool live = lastShot && static_cast<double>(c.now - lastShot) < 1.4 * turn + 2000;
+        // The amount of a whole turn: at idle a slot holds half of one. In the first turn after a pause there is only the running one.
+        double amount = lastShots ? lastTurnMs : turnMs; if (static_cast<double>(c.now - turnBegan) > 1.3 * turn) amount = turnMs;
+        e.frames = e.liveFrames = live ? 1 : 0; e.deliveredCounts = live ? static_cast<u32>(2.0 * amount) : 0;
+        e.cmd = static_cast<u8>((starting() ? 0x80 : 0) | (plant.rpm > 300 && !live ? 0x40 : 0)); e.fuelWord = static_cast<u16>(min(65535.0, ti())); e.angleRaw = spark[5]; e.loadRaw = c.ram[0x40]; e.rpmRaw = c.ram[0x3B];
+        plant.idleGs = min(16.0, 0.3 + 3.2 * pow(max(0.0, open - 0.25) / 0.2, 1.6));
+        plant.step(0.04, e); ++slots;
+    }
+    bool starting() const { return c.ram[0x28] & 2; } // the program still counts the start amount
+    double ti() const { return 2.0 * (65536 - (c.ram[0x5B] << 8 | c.ram[0x5C])); }
+    string hexs(const u8* p, size_t n) const { return to_hex(vector<u8>(p, p + n)); }
+    void frame() {
+        auto& p = plant; bool ran = c.ram[0x3B] > 0;
+        cout << fixed << setprecision(2) << "FRAME idx=" << slots << " t=" << c.now * 12 << " rpm=" << p.rpm << " tps=" << p.tpsPct << " air_gs=" << p.airGs << " fuel_gs=" << p.fuelGs << " afr=" << p.afr << " ign=" << p.ignDeg << " nm=" << p.torqueNm
+             << " ect=" << p.ectC << " vbatt=" << p.vbatt << " ecu_fuel_word=" << (ran && p.ecu.frames ? static_cast<int>(ti()) : 0) << " ecu_load_ms=" << static_cast<double>(c.ram[0x40]) << " ecu_rpm=" << c.ram[0x3B] * 40 << " ecu_cut=" << int(p.ecu.fuelCut()) << " ecu_start=" << int(p.ecu.startMode())
+             << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100 << " starter=" << int(p.crankSeconds > 0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm << " adc=" << int(c.adc[0]) << "," << int(c.adc[1]) << "," << int(c.adc[4]) << "," << int(c.adc[5])
+             << " iat=" << p.iatC << " idle_target=0 purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line= kw=0 out=0 cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
+    }
+};
+static int run(const string& path, const string& mask, const string& what) {
+    auto keep = make_unique<Owner>(); Owner& o = *keep; auto& p = o.plant; o.init(path, mask, what);
+    { // the program turns the air meter into a load with a constant of its own: found once, by turning a second box at 3000 rpm with a known code
+        auto probe = make_unique<Owner>(); probe->init(path, mask, what); auto& q = *probe; q.c.adc = {140, 197, 185, 65, 120, 95, 0, 1}; q.crankRpm = 200; q.plant.tpsPct = 30; q.upto(1500 * Owner::Ms); q.crankRpm = 3000; q.upto(3000 * Owner::Ms);
+        double load = max<double>(1, q.c.ram[0x40]); o.flowPerGs = q.flow[140] / load / 3000 * o.engine.load * 60.0 / (2 * o.engine.litres / 4 * Air) ;
+    }
+    string text;
+    while (getline(cin, text)) {
+        istringstream s(text); string cmd; if (!(s >> cmd)) continue;
+        if (cmd == "SLOT" || cmd == "RUN_SLOTS") { int n = 1; s >> n; for (int i = max(1, min(n, 500)); i--;) o.run_slot(); o.frame(); }
+        else if (cmd == "READ_CAL") {
+            string a; unsigned long n = 0; s >> a >> n; unsigned long from = strtoul(a.c_str(), nullptr, 16);
+            if (from < o.start || n < 1 || n > 512 || from + n > o.end) cout << "ERR read_range\n"; else cout << "CAL " << o.hexs(&o.c.code[from], n) << "\n";
+        }
+        else if (cmd == "WRITE_CAL") {
+            string a, was, now; s >> a >> was >> now; unsigned long from = strtoul(a.c_str(), nullptr, 16), n = now.size() / 2;
+            if (now.empty() || now.size() % 2 || was.size() != now.size() || (was + now).find_first_not_of("0123456789abcdef") != string::npos || from < o.start || n > 512 || from + n > o.end) cout << "ERR write_format\n";
+            else if (string is = o.hexs(&o.c.code[from], n); is != was) cout << "ERR stale_expected current=" << is << "\n";
+            else { for (size_t i = 0; i < n; ++i) o.c.code[from + i] = static_cast<u8>(stoul(now.substr(2 * i, 2), nullptr, 16)); cout << "WROTE " << o.hexs(&o.c.code[from], n) << "\n"; }
+        }
+        else if (cmd == "PEEK") { string a; unsigned n = 1; s >> a >> n; unsigned from = static_cast<unsigned>(strtoul(a.c_str(), nullptr, 16)); cout << "RAM " << (n < 1 || from + n > 0x500 ? string("range") : o.hexs(from < 0x100 ? &o.c.ram[from] : &o.c.xram[from - 0x100], n)) << "\n"; } // 0-FF inside, 100-4FF the outer RAM
+        else if (cmd == "ROM_READS") { // calibration bytes read since the last call
+            cout << "ROM_READS" << hex; for (unsigned i = o.start; i < o.end;) { if (!o.seen[i]) { ++i; continue; } unsigned from = i; while (i < o.end && o.seen[i]) ++i; cout << " " << from << "-" << i - 1; } cout << dec << "\n"; fill(o.seen.begin(), o.seen.end(), false);
+        }
+        else if (cmd == "BYE" || cmd == "OFF") { cout << "BYE\n"; break; }
+        else if (!plant_command(cmd, s, p, [&](double litres) { p.displacement = clamp_d(litres / o.engine.litres, 0.7, 1.6); })) cout << "ERR unknown_cmd=" << cmd << "\n";
+        cout << flush;
+    }
+    return 0;
+}
+} // namespace

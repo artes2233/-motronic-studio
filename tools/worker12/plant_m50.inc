@@ -50,6 +50,10 @@ struct M50B25CoupledPlant {
         double wet = 1.0; // how much of the fuel a cold inlet keeps, against the M50 with M3.1
         bool quick = false;         // the fuel is gone two or three injections after the program stopped it, not 0.3 s later
         double walls = 0.45, wallsBend = 3.0, wallsTime = 25.0, crankTime = 0.0, runLoss = 0.0016; // what they still keep right after the start: the share at -10 degrees, how it falls with the warmth, the seconds it takes to dry, the seconds in which the start fuel is still felt at 20 degrees, the share lost for every degree below 80 while it runs
+        double crankEvens = 1.0; // below 1: the film on the walls evens the start amount out, a mixture off the best by a factor f burns as f to this power
+        double runNm = 0.0, coldRunNm = 0.0; // what the engine carries on top once it runs, warm and for 60 degrees of cold more: the generator refills the battery, stiff belts and pumps. Comes in over the first seconds
+        double crankRuns = 0.15; // how far the start amount already burns as in a running engine at 800 rpm
+        double crankKeeps = 0.0; // the share of the start amount that never burns even when warm: it lands on the walls and leaves unburnt
         double thickOil = 0.0, oilBend = 1.0; // more friction for every degree below 80, Nm; above 1: faster than the cold, the same at 20 degrees
         double idleNm = 0.0; // what the engine loses more at idle than the straight line says: generator, steering pump, poor burning; gone by 1600 rpm. Warm engine only: the cold one is fitted by thickOil
 
@@ -261,12 +265,13 @@ struct M50B25CoupledPlant {
 
         // Cold fuel does not all evaporate. Illustrative fraction, 1.0 for a warm engine.
         double cold = clamp_d(80.0 - ectC, 0.0, 110.0);
-        double vapCrank = exp(-cold * build.wet / 46.0), vapRun = 1.0 - build.runLoss * cold * build.wet;
+        double vapCrank = (1.0 - build.crankKeeps) * exp(-cold * build.wet / 46.0), vapRun = 1.0 - build.runLoss * cold * build.wet;
         // Cold intake walls hold fuel back for the first half-minute; the stock after-start maps expect it.
         runSeconds = rpm > 300.0 ? runSeconds + dt : 0.0;
         vapRun -= build.walls * build.wet * pow(cold / 90.0, build.wallsBend) * exp(-runSeconds / build.wallsTime);
-        double runShare = now.startMode() ? 0.15 * clamp_d((rpm - 350.0) / 450.0, 0.0, 1.0) : build.crankTime > 0.0 ? 1.0 - exp(-runSeconds / (build.crankTime * max(0.5, cold / 60.0))) : 1.0;
+        double runShare = now.startMode() ? build.crankRuns * clamp_d((rpm - 350.0) / 450.0, 0.0, 1.0) : build.crankTime > 0.0 ? 1.0 - exp(-runSeconds / (build.crankTime * max(0.5, cold / 60.0))) : 1.0;
         double vapourGs = fuelGs * (vapCrank + (vapRun - vapCrank) * runShare);
+        if (build.crankEvens < 1.0 && now.startMode() && chargeGs > 0.05) { const double best = chargeGs / 12.0, off = vapourGs / best; if (off > 0.25) vapourGs = best * pow(off, build.crankEvens); }
         afr = vapourGs > 1e-4 ? chargeGs / vapourGs : 0.0;
         double seen = afr > 0 ? clamp_d(afr / max(0.01, firing), 8.0, 30.0) : 30.0;
         lambdaAfr += (seen - lambdaAfr) * min(1.0, dt * (1.5 + rpm / 900.0));
@@ -286,6 +291,7 @@ struct M50B25CoupledPlant {
         double burnedGs = w > 1.0 ? min(vapourGs, chargeGs / Stoich) : 0.0;
         double powerW = burnedGs * LhvJg * Eta * (1.0 - 0.30 * (1.0 - fill)) * sparkEff * mixEff * firing * (stalled ? 0.0 : 1.0);
         double frictionNm = build.friction + build.frictionPerRpm * rpm + build.thickOil * cold * (build.oilBend > 1.0 ? pow(cold / 60.0, build.oilBend - 1.0) : 1.0) + build.idleNm * clamp_d((1600.0 - rpm) / 700.0, 0.0, 1.0) * clamp_d(rpm / 400.0, 0.0, 1.0) * (own.on ? clamp_d((runSeconds - 1.0) / 4.0, 0.0, 1.0) : clamp_d(1.0 - cold / 40.0, 0.0, 1.0)) /* most of it is poor burning, the starter does not feel it */;
+        if (!now.startMode()) frictionNm += (build.runNm + build.coldRunNm * cold / 60.0) * clamp_d((runSeconds - 2.0) / 5.0, 0.0, 1.0);
         if (rpm < 1.0) frictionNm = min(frictionNm, starterNm); // static, cannot drive the shaft
         double pumpingNm = build.pumping * (1.0 - fill);
         // Water brake: cannot hold the shaft at idle, reaches the requested torque by 1500 rpm.
