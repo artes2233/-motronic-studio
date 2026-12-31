@@ -1,0 +1,2673 @@
+{
+"source": "github.com/MSkjel/M5.2 (RomRaider defs, no licence stated) — only facts used",
+"layouts": [
+{
+"id": "m52_40",
+"sw": "40",
+"hw": "0261203667",
+"ecu": "0261203667",
+"engine": "EURO E36 318is / Z3, M44",
+"size": 131072,
+"start": 32768,
+"end": 49152,
+"dump_sw": "40",
+"sign": [
+[
+49136,
+"30323631323033363637"
+],
+[
+48370,
+"3430"
+]
+],
+"sums": [
+{
+"a": 32770,
+"b": 43478,
+"at": 43478,
+"hi": true,
+"kind": "x",
+"init": 0
+},
+{
+"a": 43480,
+"b": 47472,
+"at": 47472,
+"hi": false,
+"kind": "x",
+"init": 0
+}
+],
+"items": [
+{
+"t": "Configuration Byte",
+"cat": "Control Bits",
+"at": 34221,
+"rows": 1,
+"cols": 1,
+"bits": 8,
+"s": [
+1.0,
+0.0
+],
+"u": "×",
+"ax": [
+{
+"cnt": 1,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Ignition Timing - Part Load - Knock Limited - Variant 1",
+"cat": "Ignition Timing",
+"at": 39181,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 39151,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 39169,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Part Load - Knock Limited - Variant 2",
+"cat": "Ignition Timing",
+"at": 39405,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 39375,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 39393,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Part Load - Variant 1",
+"cat": "Ignition Timing",
+"at": 38733,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 38703,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 38721,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Part Load - Variant 2",
+"cat": "Ignition Timing",
+"at": 38957,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 38927,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 38945,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Full Load",
+"cat": "Ignition Timing",
+"at": 38382,
+"rows": 16,
+"cols": 4,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 38360,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 38378,
+"cell": 113,
+"cnt": 4,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Optimal",
+"cat": "Ignition Timing",
+"at": 42508,
+"rows": 11,
+"cols": 7,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 42488,
+"cell": 108,
+"cnt": 11,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 42501,
+"cell": 113,
+"cnt": 7,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Base - ECT/IAT Compensation - Multiplicative",
+"cat": "Ignition Timing",
+"at": 39656,
+"rows": 12,
+"cols": 5,
+"bits": 8,
+"s": [
+0.00390625,
+0.0
+],
+"u": "Multiplicative Factor",
+"ax": [
+{
+"at": 39637,
+"cell": 108,
+"cnt": 12,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 39651,
+"cell": 113,
+"cnt": 5,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Base - ECT/IAT Compensation - Nominal",
+"cat": "Ignition Timing",
+"at": 39611,
+"rows": 6,
+"cols": 4,
+"bits": 8,
+"s": [
+-0.75,
+0.0
+],
+"u": "°CRK",
+"ax": [
+{
+"at": 39599,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+},
+{
+"at": 39607,
+"cell": 111,
+"cnt": 4,
+"name": "Air Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Injector Dead Time",
+"cat": "Fuel",
+"at": 40031,
+"rows": 5,
+"cols": 1,
+"bits": 8,
+"s": [
+0.012,
+0.0
+],
+"u": "×",
+"ax": [
+{
+"at": 40026,
+"cell": 116,
+"cnt": 5,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Fuel Scalar - Idle",
+"cat": "Fuel",
+"at": 37292,
+"rows": 6,
+"cols": 4,
+"bits": 8,
+"s": [
+0.007813,
+0.0
+],
+"u": "%",
+"ax": [
+{
+"at": 37280,
+"cell": 108,
+"cnt": 6,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 37288,
+"cell": 113,
+"cnt": 4,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Fuel Scalar - Part Throttle - 1",
+"cat": "Fuel",
+"at": 37358,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.007813,
+0.0
+],
+"u": "%",
+"ax": [
+{
+"at": 37328,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 37346,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Fuel Scalar - Part Throttle - 2",
+"cat": "Fuel",
+"at": 37582,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.007813,
+0.0
+],
+"u": "%",
+"ax": [
+{
+"at": 37552,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 37570,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Closed Loop - Maximum Load",
+"cat": "Closed Loop",
+"at": 40961,
+"rows": 4,
+"cols": 1,
+"bits": 8,
+"s": [
+0.05,
+0.0
+],
+"u": "°ms",
+"ax": [
+{
+"at": 40957,
+"cell": 108,
+"cnt": 4,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Calculated Load",
+"cat": "Alpha-N",
+"at": 41692,
+"rows": 16,
+"cols": 16,
+"bits": 8,
+"s": [
+0.05,
+0.0
+],
+"u": "мс",
+"ax": [
+{
+"at": 41658,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 41676,
+"cell": 224,
+"cnt": 16,
+"name": "Throttle Position",
+"k": 0.390625,
+"b": 0.0,
+"unit": "%"
+}
+]
+},
+{
+"t": "Alpha-N IAT Compensation",
+"cat": "Alpha-N",
+"at": 41956,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+0.0078125,
+0.0
+],
+"u": "°Multiplier",
+"ax": [
+{
+"at": 41950,
+"cell": 111,
+"cnt": 6,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Idle Detection",
+"cat": "Throttle",
+"at": 35534,
+"rows": 4,
+"cols": 1,
+"bits": 8,
+"s": [
+0.390625,
+0.0
+],
+"u": "TPS",
+"ax": [
+{
+"cnt": 4,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Full Load Detection",
+"cat": "Throttle",
+"at": 35538,
+"rows": 4,
+"cols": 1,
+"bits": 8,
+"s": [
+0.390625,
+0.0
+],
+"u": "TPS",
+"ax": [
+{
+"cnt": 4,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Calculated TPS",
+"cat": "Throttle",
+"at": 41620,
+"rows": 6,
+"cols": 6,
+"bits": 8,
+"s": [
+0.390625,
+0.0
+],
+"u": "%",
+"ax": [
+{
+"at": 41606,
+"cell": 104,
+"cnt": 6,
+"name": "Throttle Position",
+"k": 0.390625,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 41614,
+"cell": 224,
+"cnt": 6,
+"name": "Mass Air Flow",
+"k": 0.5,
+"b": 0.0,
+"unit": "kg/h"
+}
+]
+},
+{
+"t": "Idle Speed - AT in D/R",
+"cat": "Idle Speed Target",
+"at": 41220,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41214,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - AT in D/R (A/C on)",
+"cat": "Idle Speed Target",
+"at": 41234,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41228,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - MT or AT in P/N",
+"cat": "Idle Speed Target",
+"at": 41248,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41242,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - Catalyst Heating",
+"cat": "Idle Speed Target",
+"at": 41262,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41256,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - Unknown A",
+"cat": "Idle Speed Target",
+"at": 41276,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41270,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - Unknown B",
+"cat": "Idle Speed Target",
+"at": 41290,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41284,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - Unknown C",
+"cat": "Idle Speed Target",
+"at": 41304,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41298,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Fuel Restore - RPM",
+"cat": "Deceleration",
+"at": 38142,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+40.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "RPM limiter",
+"cat": "Limiters",
+"at": 34512,
+"rows": 1,
+"cols": 1,
+"bits": 16,
+"s": [
+0.25,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"cnt": 1,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "RPM limiter (VSS Error)",
+"cat": "Limiters",
+"at": 34514,
+"rows": 1,
+"cols": 1,
+"bits": 16,
+"s": [
+0.25,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"cnt": 1,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "MAF Scaling",
+"cat": "Sensors Scaling",
+"at": 35546,
+"rows": 16,
+"cols": 16,
+"bits": 16,
+"s": [
+0.212,
+0.0
+],
+"u": "kg/hr",
+"ax": [
+{
+"cnt": 16,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+},
+{
+"cnt": 16,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "ECT Sensor Scaling",
+"cat": "Sensors Scaling",
+"at": 36661,
+"rows": 15,
+"cols": 1,
+"bits": 8,
+"s": [
+0.75,
+-48.0
+],
+"u": "°C",
+"ax": [
+{
+"at": 36646,
+"cell": 235,
+"cnt": 15,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "IAT Sensor Scaling",
+"cat": "Sensors Scaling",
+"at": 36629,
+"rows": 15,
+"cols": 1,
+"bits": 8,
+"s": [
+0.75,
+-48.0
+],
+"u": "°C",
+"ax": [
+{
+"at": 36614,
+"cell": 235,
+"cnt": 15,
+"name": "Voltage",
+"k": 0.019608,
+"b": 0.0,
+"unit": "Volts"
+}
+]
+},
+{
+"t": "Engine torque at optimal ignition angle",
+"cat": "Torque",
+"at": 42294,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+2.0,
+0.0
+],
+"u": "Н·м",
+"ax": [
+{
+"at": 42264,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 42282,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Minimum Knock Retard",
+"cat": "Knock",
+"at": 39908,
+"rows": 10,
+"cols": 1,
+"bits": 8,
+"s": [
+-0.75,
+0.0
+],
+"u": "°",
+"ax": [
+{
+"at": 39848,
+"cell": 108,
+"cnt": 10,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Maximum Knock Retard",
+"cat": "Knock",
+"at": 39898,
+"rows": 10,
+"cols": 1,
+"bits": 8,
+"s": [
+-0.75,
+0.0
+],
+"u": "°",
+"ax": [
+{
+"at": 39848,
+"cell": 108,
+"cnt": 10,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Knock Detection Factor",
+"cat": "Knock",
+"at": 39782,
+"rows": 16,
+"cols": 4,
+"bits": 8,
+"s": [
+0.015625,
+0.0
+],
+"u": "-",
+"ax": [
+{
+"at": 39718,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"cnt": 4,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+}
+]
+},
+{
+"id": "m52_34",
+"sw": "34",
+"hw": "0261203667",
+"ecu": "0261203667",
+"engine": "EURO E36 318ti Compact, M44",
+"size": 131072,
+"start": 32768,
+"end": 49152,
+"dump_sw": "34",
+"sign": [
+[
+49136,
+"30323631323033363637"
+],
+[
+48370,
+"3334"
+]
+],
+"sums": [
+{
+"a": 32770,
+"b": 43476,
+"at": 43476,
+"hi": true,
+"kind": "x",
+"init": 0
+},
+{
+"a": 43478,
+"b": 47470,
+"at": 47470,
+"hi": false,
+"kind": "x",
+"init": 0
+}
+],
+"items": [
+{
+"t": "Configuration Byte",
+"cat": "Control Bits",
+"at": 34221,
+"rows": 1,
+"cols": 1,
+"bits": 8,
+"s": [
+1.0,
+0.0
+],
+"u": "×",
+"ax": [
+{
+"cnt": 1,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Ignition Timing - Part Load - Knock Limited - Variant 1",
+"cat": "Ignition Timing",
+"at": 39179,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 39149,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 39167,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Part Load - Knock Limited - Variant 2",
+"cat": "Ignition Timing",
+"at": 39403,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 39373,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 39391,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Part Load - Variant 1",
+"cat": "Ignition Timing",
+"at": 38731,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 38701,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 38719,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Part Load - Variant 2",
+"cat": "Ignition Timing",
+"at": 38955,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 38925,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 38943,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Full Load",
+"cat": "Ignition Timing",
+"at": 38380,
+"rows": 16,
+"cols": 4,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 38358,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 38376,
+"cell": 113,
+"cnt": 4,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Optimal",
+"cat": "Ignition Timing",
+"at": 42506,
+"rows": 11,
+"cols": 7,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 42486,
+"cell": 108,
+"cnt": 11,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 42499,
+"cell": 113,
+"cnt": 7,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Base - ECT/IAT Compensation - Multiplicative",
+"cat": "Ignition Timing",
+"at": 39654,
+"rows": 12,
+"cols": 5,
+"bits": 8,
+"s": [
+0.00390625,
+0.0
+],
+"u": "Multiplicative Factor",
+"ax": [
+{
+"at": 39635,
+"cell": 108,
+"cnt": 12,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 39649,
+"cell": 113,
+"cnt": 5,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Base - ECT/IAT Compensation - Nominal",
+"cat": "Ignition Timing",
+"at": 39609,
+"rows": 6,
+"cols": 4,
+"bits": 8,
+"s": [
+-0.75,
+0.0
+],
+"u": "°CRK",
+"ax": [
+{
+"at": 39597,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+},
+{
+"at": 39605,
+"cell": 111,
+"cnt": 4,
+"name": "Air Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Injector Dead Time",
+"cat": "Fuel",
+"at": 40029,
+"rows": 5,
+"cols": 1,
+"bits": 8,
+"s": [
+0.012,
+0.0
+],
+"u": "×",
+"ax": [
+{
+"at": 40024,
+"cell": 116,
+"cnt": 5,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Fuel Scalar - Idle",
+"cat": "Fuel",
+"at": 37290,
+"rows": 6,
+"cols": 4,
+"bits": 8,
+"s": [
+0.007813,
+0.0
+],
+"u": "%",
+"ax": [
+{
+"at": 37278,
+"cell": 108,
+"cnt": 6,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 37286,
+"cell": 113,
+"cnt": 4,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Fuel Scalar - Part Throttle - 1",
+"cat": "Fuel",
+"at": 37356,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.007813,
+0.0
+],
+"u": "%",
+"ax": [
+{
+"at": 37326,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 37344,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Fuel Scalar - Part Throttle - 2",
+"cat": "Fuel",
+"at": 37580,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.007813,
+0.0
+],
+"u": "%",
+"ax": [
+{
+"at": 37550,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 37568,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Closed Loop - Maximum Load",
+"cat": "Closed Loop",
+"at": 40959,
+"rows": 4,
+"cols": 1,
+"bits": 8,
+"s": [
+0.05,
+0.0
+],
+"u": "°ms",
+"ax": [
+{
+"at": 40955,
+"cell": 108,
+"cnt": 4,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Calculated Load",
+"cat": "Alpha-N",
+"at": 41690,
+"rows": 16,
+"cols": 16,
+"bits": 8,
+"s": [
+0.05,
+0.0
+],
+"u": "мс",
+"ax": [
+{
+"at": 41656,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 41674,
+"cell": 224,
+"cnt": 16,
+"name": "Throttle Position",
+"k": 0.390625,
+"b": 0.0,
+"unit": "%"
+}
+]
+},
+{
+"t": "Alpha-N IAT Compensation",
+"cat": "Alpha-N",
+"at": 41954,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+0.0078125,
+0.0
+],
+"u": "°Multiplier",
+"ax": [
+{
+"at": 41948,
+"cell": 111,
+"cnt": 6,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Idle Detection",
+"cat": "Throttle",
+"at": 35532,
+"rows": 4,
+"cols": 1,
+"bits": 8,
+"s": [
+0.390625,
+0.0
+],
+"u": "TPS",
+"ax": [
+{
+"cnt": 4,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Full Load Detection",
+"cat": "Throttle",
+"at": 35536,
+"rows": 4,
+"cols": 1,
+"bits": 8,
+"s": [
+0.390625,
+0.0
+],
+"u": "TPS",
+"ax": [
+{
+"cnt": 4,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Calculated TPS",
+"cat": "Throttle",
+"at": 41618,
+"rows": 6,
+"cols": 6,
+"bits": 8,
+"s": [
+0.390625,
+0.0
+],
+"u": "%",
+"ax": [
+{
+"at": 41604,
+"cell": 104,
+"cnt": 6,
+"name": "Throttle Position",
+"k": 0.390625,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 41612,
+"cell": 224,
+"cnt": 6,
+"name": "Mass Air Flow",
+"k": 0.5,
+"b": 0.0,
+"unit": "kg/h"
+}
+]
+},
+{
+"t": "Idle Speed - AT in D/R",
+"cat": "Idle Speed Target",
+"at": 41218,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41212,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - AT in D/R (A/C on)",
+"cat": "Idle Speed Target",
+"at": 41232,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41226,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - MT or AT in P/N",
+"cat": "Idle Speed Target",
+"at": 41246,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41240,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - Catalyst Heating",
+"cat": "Idle Speed Target",
+"at": 41260,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41254,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - Unknown A",
+"cat": "Idle Speed Target",
+"at": 41274,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41268,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - Unknown B",
+"cat": "Idle Speed Target",
+"at": 41288,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41282,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Idle Speed - Unknown C",
+"cat": "Idle Speed Target",
+"at": 41302,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+10.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"at": 41296,
+"cell": 115,
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Fuel Restore - RPM",
+"cat": "Deceleration",
+"at": 38140,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+40.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "RPM limiter",
+"cat": "Limiters",
+"at": 34510,
+"rows": 1,
+"cols": 1,
+"bits": 16,
+"s": [
+0.25,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"cnt": 1,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "RPM limiter (VSS Error)",
+"cat": "Limiters",
+"at": 34512,
+"rows": 1,
+"cols": 1,
+"bits": 16,
+"s": [
+0.25,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"cnt": 1,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "MAF Scaling",
+"cat": "Sensors Scaling",
+"at": 35544,
+"rows": 16,
+"cols": 16,
+"bits": 16,
+"s": [
+0.212,
+0.0
+],
+"u": "kg/hr",
+"ax": [
+{
+"cnt": 16,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+},
+{
+"cnt": 16,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "ECT Sensor Scaling",
+"cat": "Sensors Scaling",
+"at": 36659,
+"rows": 15,
+"cols": 1,
+"bits": 8,
+"s": [
+0.75,
+-48.0
+],
+"u": "°C",
+"ax": [
+{
+"at": 36644,
+"cell": 235,
+"cnt": 15,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "IAT Sensor Scaling",
+"cat": "Sensors Scaling",
+"at": 36627,
+"rows": 15,
+"cols": 1,
+"bits": 8,
+"s": [
+0.75,
+-48.0
+],
+"u": "°C",
+"ax": [
+{
+"at": 36612,
+"cell": 235,
+"cnt": 15,
+"name": "Voltage",
+"k": 0.019608,
+"b": 0.0,
+"unit": "Volts"
+}
+]
+},
+{
+"t": "Engine torque at optimal ignition angle",
+"cat": "Torque",
+"at": 42292,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+2.0,
+0.0
+],
+"u": "Н·м",
+"ax": [
+{
+"at": 42262,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 42280,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Minimum Knock Retard",
+"cat": "Knock",
+"at": 39906,
+"rows": 10,
+"cols": 1,
+"bits": 8,
+"s": [
+-0.75,
+0.0
+],
+"u": "°",
+"ax": [
+{
+"at": 39846,
+"cell": 108,
+"cnt": 10,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Maximum Knock Retard",
+"cat": "Knock",
+"at": 39896,
+"rows": 10,
+"cols": 1,
+"bits": 8,
+"s": [
+-0.75,
+0.0
+],
+"u": "°",
+"ax": [
+{
+"at": 39846,
+"cell": 108,
+"cnt": 10,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Knock Detection Factor",
+"cat": "Knock",
+"at": 39780,
+"rows": 16,
+"cols": 4,
+"bits": 8,
+"s": [
+0.015625,
+0.0
+],
+"u": "-",
+"ax": [
+{
+"at": 39716,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"cnt": 4,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+}
+]
+},
+{
+"id": "m52_23",
+"sw": "23",
+"hw": "0261203667",
+"ecu": "0261203668",
+"engine": "USA E36 318is / Z3 1.9, M44",
+"size": 131072,
+"start": 32768,
+"end": 49152,
+"dump_sw": "23",
+"sign": [
+[
+49136,
+"30323631323033363637"
+],
+[
+48370,
+"3233"
+]
+],
+"sums": [
+{
+"a": 32770,
+"b": 41593,
+"at": 41593,
+"hi": true,
+"kind": "x",
+"init": 0
+},
+{
+"a": 41596,
+"b": 47610,
+"at": 47610,
+"hi": false,
+"kind": "x",
+"init": 0
+}
+],
+"items": [
+{
+"t": "Configuration Byte",
+"cat": "Control Bits",
+"at": 34271,
+"rows": 1,
+"cols": 1,
+"bits": 8,
+"s": [
+1.0,
+0.0
+],
+"u": "×",
+"ax": [
+{
+"cnt": 1,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Ignition Timing - Part Load - Knock Limited - Variant 1",
+"cat": "Ignition Timing",
+"at": 38263,
+"rows": 10,
+"cols": 7,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 38244,
+"cell": 108,
+"cnt": 10,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 38256,
+"cell": 113,
+"cnt": 7,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Part Load - Variant 1",
+"cat": "Ignition Timing",
+"at": 38050,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 38020,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 38038,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Optimal",
+"cat": "Ignition Timing",
+"at": 40866,
+"rows": 11,
+"cols": 7,
+"bits": 8,
+"s": [
+0.75,
+-45.0
+],
+"u": "°",
+"ax": [
+{
+"at": 40846,
+"cell": 108,
+"cnt": 11,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 40859,
+"cell": 113,
+"cnt": 7,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Ignition Timing - Base - ECT/IAT Compensation - Nominal",
+"cat": "Ignition Timing",
+"at": 38345,
+"rows": 4,
+"cols": 4,
+"bits": 8,
+"s": [
+-0.75,
+0.0
+],
+"u": "°CRK",
+"ax": [
+{
+"at": 38335,
+"cell": 115,
+"cnt": 4,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+},
+{
+"at": 38341,
+"cell": 111,
+"cnt": 4,
+"name": "Air Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "Ignition Timing - Base - ECT/IAT Compensation - Multiplicative",
+"cat": "Ignition Timing",
+"at": 38380,
+"rows": 10,
+"cols": 5,
+"bits": 8,
+"s": [
+0.00390625,
+0.0
+],
+"u": "Multiplicative Factor",
+"ax": [
+{
+"at": 38363,
+"cell": 108,
+"cnt": 10,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 38375,
+"cell": 113,
+"cnt": 5,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Injector Dead Time",
+"cat": "Fuel",
+"at": 38735,
+"rows": 5,
+"cols": 1,
+"bits": 8,
+"s": [
+0.012,
+0.0
+],
+"u": "×",
+"ax": [
+{
+"at": 38730,
+"cell": 116,
+"cnt": 5,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Fuel Scalar - Idle",
+"cat": "Fuel",
+"at": 36910,
+"rows": 4,
+"cols": 3,
+"bits": 8,
+"s": [
+0.007813,
+0.0
+],
+"u": "%",
+"ax": [
+{
+"at": 36901,
+"cell": 108,
+"cnt": 4,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 36907,
+"cell": 113,
+"cnt": 3,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Fuel Scalar - Part Throttle - 1",
+"cat": "Fuel",
+"at": 36954,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.007813,
+0.0
+],
+"u": "%",
+"ax": [
+{
+"at": 36924,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 36942,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Fuel Scalar - Part Throttle - 2",
+"cat": "Fuel",
+"at": 37178,
+"rows": 16,
+"cols": 12,
+"bits": 8,
+"s": [
+0.007813,
+0.0
+],
+"u": "%",
+"ax": [
+{
+"at": 37148,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 37166,
+"cell": 113,
+"cnt": 12,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Fuel Restore - RPM",
+"cat": "Deceleration",
+"at": 37616,
+"rows": 6,
+"cols": 1,
+"bits": 8,
+"s": [
+40.0,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"cnt": 6,
+"name": "Coolant Temperature",
+"k": 0.75,
+"b": -48.0,
+"unit": "°C"
+}
+]
+},
+{
+"t": "RPM limiter",
+"cat": "Limiters",
+"at": 34580,
+"rows": 1,
+"cols": 1,
+"bits": 16,
+"s": [
+0.25,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"cnt": 1,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "RPM limiter (VSS Error)",
+"cat": "Limiters",
+"at": 34582,
+"rows": 1,
+"cols": 1,
+"bits": 16,
+"s": [
+0.25,
+0.0
+],
+"u": "об/мин",
+"ax": [
+{
+"cnt": 1,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "MAF Scaling",
+"cat": "Sensors Scaling",
+"at": 35310,
+"rows": 16,
+"cols": 16,
+"bits": 16,
+"s": [
+0.212,
+0.0
+],
+"u": "kg/hr",
+"ax": [
+{
+"cnt": 16,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+},
+{
+"cnt": 16,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "ECT Sensor Scaling",
+"cat": "Sensors Scaling",
+"at": 36367,
+"rows": 15,
+"cols": 1,
+"bits": 8,
+"s": [
+0.75,
+-48.0
+],
+"u": "°C",
+"ax": [
+{
+"at": 36352,
+"cell": 235,
+"cnt": 15,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "IAT Sensor Scaling",
+"cat": "Sensors Scaling",
+"at": 36335,
+"rows": 15,
+"cols": 1,
+"bits": 8,
+"s": [
+0.75,
+-48.0
+],
+"u": "°C",
+"ax": [
+{
+"at": 36320,
+"cell": 235,
+"cnt": 15,
+"name": "Voltage",
+"k": 0.019608,
+"b": 0.0,
+"unit": "Volts"
+}
+]
+},
+{
+"t": "Engine torque at optimal ignition angle",
+"cat": "Torque",
+"at": 40745,
+"rows": 11,
+"cols": 9,
+"bits": 8,
+"s": [
+2.0,
+0.0
+],
+"u": "Н·м",
+"ax": [
+{
+"at": 40723,
+"cell": 108,
+"cnt": 11,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"at": 40736,
+"cell": 113,
+"cnt": 9,
+"name": "Load",
+"k": 0.05,
+"b": 0.0,
+"unit": "мс"
+}
+]
+},
+{
+"t": "Minimum Knock Retard",
+"cat": "Knock",
+"at": 38622,
+"rows": 10,
+"cols": 1,
+"bits": 8,
+"s": [
+-0.75,
+0.0
+],
+"u": "°",
+"ax": [
+{
+"at": 38562,
+"cell": 108,
+"cnt": 10,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Maximum Knock Retard",
+"cat": "Knock",
+"at": 38612,
+"rows": 10,
+"cols": 1,
+"bits": 8,
+"s": [
+-0.75,
+0.0
+],
+"u": "°",
+"ax": [
+{
+"at": 38562,
+"cell": 108,
+"cnt": 10,
+"name": "Y Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+},
+{
+"t": "Knock Detection Factor",
+"cat": "Knock",
+"at": 38496,
+"rows": 16,
+"cols": 4,
+"bits": 8,
+"s": [
+0.015625,
+0.0
+],
+"u": "-",
+"ax": [
+{
+"at": 38432,
+"cell": 108,
+"cnt": 16,
+"name": "Engine Speed",
+"k": 40.0,
+"b": 0.0,
+"unit": "об/мин"
+},
+{
+"cnt": 4,
+"name": "X Axis",
+"k": 1.0,
+"b": 0.0,
+"unit": ""
+}
+]
+}
+]
+}
+]
+}

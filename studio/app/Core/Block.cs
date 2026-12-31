@@ -270,11 +270,14 @@ public sealed class Block
     }
 
     private static readonly uint[] Crc = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i; for (int k = 0; k < 8; k++) v = (v & 1) != 0 ? v >> 1 ^ 0xA001 : v >> 1; return v; }).ToArray();
+    // CRC-16/XMODEM (poly 0x1021, init 0, not reflected, MSB first): the Bosch M5.2 (87C196KN) EPROM CRCs.
+    private static readonly uint[] CrcX = Enumerable.Range(0, 256).Select(i => { uint v = (uint)i << 8; for (int k = 0; k < 8; k++) v = (v & 0x8000) != 0 ? v << 1 ^ 0x1021 : v << 1; return v & 0xFFFF; }).ToArray();
     public static uint Total(byte[] d, Sum s)
     {
         uint v = s.Seed > 0 ? (uint)(d[s.Seed] << 8 | d[s.Seed + 1]) : s.Init; bool crc = s.Seed > 0 || s.Kind == 'c';
         foreach (var (a, b) in s.Parts ?? new[] { (s.A, s.B) })
-            if (crc) for (int i = a; i < b; i++) v = v >> 8 ^ Crc[(v ^ d[i]) & 255];
+            if (s.Kind == 'x') for (int i = a; i < b; i++) v = (v << 8 ^ CrcX[(v >> 8 ^ d[i]) & 255]) & 0xFFFF;
+            else if (crc) for (int i = a; i < b; i++) v = v >> 8 ^ Crc[(v ^ d[i]) & 255];
             else if (s.Kind == 'w') for (int i = a; i < b; i += 2) v += (uint)(d[i] | d[i + 1] << 8);
             else for (int i = a; i < b; i++) v += d[i];
         return s.Kind == 'w' ? v : v & 0xFFFF;

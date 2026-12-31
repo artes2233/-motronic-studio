@@ -3,7 +3,8 @@
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),path=require('path'),fs=require('fs'),assert=require('assert/strict'),ok=t=>console.log('PASS',t),only=process.argv[2]
 const all=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/blocks.json'))).filter(b=>b.proto.kind==='file'&&b.size<524288&&(!only||b.id.startsWith(only))),bin=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer})
 const T=Array.from({length:256},(_,i)=>{let v=i;for(let k=0;k<8;k++)v=v&1?v>>>1^0xA001:v>>>1;return v})
-const total=(d,s)=>{let v=s.init||0;for(const[a,b]of s.parts||[[s.a,s.b]])for(let i=a;i<b;i++)v=s.kind==='c'?v>>>8^T[(v^d[i])&255]:v+d[i]&65535;return v}
+const TX=Array.from({length:256},(_,i)=>{let v=i<<8;for(let k=0;k<8;k++)v=v&0x8000?(v<<1^0x1021)&0xFFFF:(v<<1)&0xFFFF;return v}) // CRC-16/XMODEM (Bosch M5.2)
+const total=(d,s)=>{let v=s.init||0;for(const[a,b]of s.parts||[[s.a,s.b]])for(let i=a;i<b;i++)v=s.kind==='x'?(v<<8^TX[(v>>8^d[i])&255])&0xFFFF:s.kind==='c'?v>>>8^T[(v^d[i])&255]:v+d[i]&65535;return v}
 const fix=(d,k)=>{for(const s of k.sums)s.hi?d.writeUInt16BE(total(d,s),s.at):d.writeUInt16LE(total(d,s),s.at);return d},good=(d,k)=>k.sums.every(s=>(s.hi?d.readUInt16BE(s.at):d.readUInt16LE(s.at))===total(d,s))
 const made=k=>{const d=Buffer.alloc(k.size,0x20);for(const x of[...k.sign,...k.shape])Buffer.from(x.hex,'hex').copy(d,x.at)
   for(const m of k.maps)for(const a of m.axes)if(a.at!==undefined)for(let i=0;i<a.raw.length;i++)a.enc==='word'?d.writeUInt16BE(500*(i+1),a.at+2*i):d[a.at+i]=a.enc?10*(i+1):5

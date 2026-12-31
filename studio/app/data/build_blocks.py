@@ -11,7 +11,7 @@ Addresses, sizes and axes come from the owner's map lists (docs/blocks) and are 
   none  - purpose unknown: shown as "Таблица" with its axes, never guessed.
 """
 import json, pathlib, re
-import live41, names33 as N33, names40 as N40, names41 as N41, names41_3 as N413, names4x as N4X, names17 as N17, namesbms as NB
+import live41, names33 as N33, names40 as N40, names41 as N41, names41_3 as N413, names4x as N4X, names17 as N17, namesbms as NB, names_m52 as N52
 root = pathlib.Path(__file__).resolve().parents[3]
 here = pathlib.Path(__file__).parent
 base = {m['id']: m for m in json.load(open(here/'maps.json', encoding='utf-8'))}
@@ -598,6 +598,41 @@ def bms():
         out.append(dict(id=L['id'], title=title, engine=engine, code=code, size=L['size'], base=0, start=lo, end=hi, sums=sums, sign=[dict(at=L['sign'][0], hex=L['sign'][1])], same=[], shape=sorted(shape, key=lambda s: s['at']), ref='Файл, каким его открыли', refCode=False, dir=0,
                         proto=dict(kind='file', mass=L['id'] != 'bms43', name='Siemens BMS'), cells={}, desc=0, **(dict(windows=[[0x8000, 0x8000], [0x8010, 0x8000]]) if L['id'] != 'bms43' else {}), maps=maps))
     return out
+# ---------------------------------------------------------------- Bosch M5.2 (M44), files only. Facts in docs/blocks/maps_m52.json (from github.com/MSkjel/M5.2 defs, no licence — facts only), names in names_m52.py. Checksums CRC-16/XMODEM.
+def m52():
+    out = []
+    for L in json.load(open(root/'docs/blocks/maps_m52.json', encoding='utf-8'))['layouts']:
+        maps, order, shp = [], {}, {}
+        for x in L['items']:
+            g, main, ru, note, n = N52.name(x['t'])
+            one = x['rows']*x['cols'] == 1
+            axes = []
+            for a in x['ax']:
+                lab, k, b, u = N52.axis(a['name'], a.get('unit', '')), a['k'], a['b'], a.get('unit', '')
+                dec = 0 if (u in ('об/мин', '°C', 'кг/ч', 'км/ч', '') or k >= 1) else 2 if u == 'мс' else 1
+                if 'at' in a:
+                    assert shp.get(a['at']-2, '%02x%02x' % (a['cell'], a['cnt'])) == '%02x%02x' % (a['cell'], a['cnt']), (L['id'], a)
+                    shp[a['at']-2] = '%02x%02x' % (a['cell'], a['cnt'])
+                    axes.append(dict(var='N', t=lab, k=k, b=b, dec=dec, at=a['at'], raw=[0]*a['cnt'], no='%02X' % a['cell']))
+                else:
+                    axes.append(dict(var='N', t=lab, k=k, b=b, dec=dec, raw=list(range(a['cnt']))))
+            du, ddec = N52.unit(x['u'])
+            k, b = x['s']
+            scale = S(k, du, ddec, b) if (du or k != 1 or b != 0) else None
+            title = ru if n == 9999 else f"{ru} ({x['t']})"
+            i = 100000 + x['at']; order[i] = n
+            maps.append(entry(i, x['at'], x['rows'], x['cols'], x['bits'], ONE() if one else axes, title, g, main, 'none' if n == 9999 else 'xdf', scale, note, no='', std=x['t'], **(dict(const=True) if one and not main else {})))
+        assert len({m['title'] for m in maps}) == len(maps), L['id']
+        rank = {grp: k for k, grp in enumerate(N52.LEAD)}
+        maps.sort(key=lambda m: (not m['main'], rank.get(m['group'], 99), order[m['id']], m['title']))
+        sums = [dict(a=s['a'], b=s['b'], at=s['at'], hi=s['hi'], kind='x', init=0) for s in L['sums']]
+        sign = [dict(at=a, hex=h) for a, h in L['sign']]
+        out.append(dict(id=L['id'], title=f"Bosch M5.2, 0 261 203 {L['hw'][-3:]} (ПО {L['sw']})", engine=L['engine'],
+                        code=f"{L['hw']}, ПО {L['sw']}", size=L['size'], base=0, start=L['start'], end=L['end'],
+                        sums=sums, sign=sign, same=[], shape=[dict(at=a, hex=h) for a, h in sorted(shp.items())],
+                        ref='Файл, каким его открыли', refCode=False, dir=0,
+                        proto=dict(kind='file', name='Bosch M5.2'), cells={}, desc=0, maps=maps))
+    return out
 B = [
  block('7951', '0 261 200 405 и 403', 'M50B25', '1/153 1905', 0x6A00, 0x799C, hisum(I['7951'], 0x6A00, 0x799C), signs(I['7951'], (0x78CE, 2)), [(0x78CE, 200)], 'Сток 7951', stock(), 0x8000),
  block('400', '0 261 200 400', 'M50B20/B25', '1/153 1803', 0x6A00, 0x797C, hisum(I['400'], 0x6A00, 0x797C), signs(I['400'], (0x78B2, 2)), [(0x78B2, 196)], 'Заводская M50B25, 1735452', m31('400', 0x78B2, 0), 0x8000),
@@ -620,7 +655,7 @@ B = [
        m33('484', 0xEC5C, 0xDEAE, OWN404, T404, DR404, ORDER404, consts(0xDC34, 0xDC36, 0xDC3A, 0xDC3C))),
  block('ms40_0', 'Siemens MS40.0', 'M50 B20', 'MS40.0', 0xDDD0, 0xF3A0, ranges40(I['ms40_0'], 0), signs(I['ms40_0'], (0x2000, 8)), [(0xFBE0, 32)], 'Исходный файл MS40.0', ms40('ms40_0', 0xE179)),
  block('ms40_1', 'Siemens MS40.1', 'M50TU B20 с VANOS', 'MS40.1', 0xCDA2, 0xE2DE, ranges40(I['ms40_1'], 1), signs(I['ms40_1'], (0x2000, 8)), [(0xFC90, 32)], 'Исходный файл MS40.1', ms40('ms40_1', 0xD10B)),
- ms41(), ms41(True), ms4x('ms43'), ms4x('ms42'), *m17(), *bms(),
+ ms41(), ms41(True), ms4x('ms43'), ms4x('ms42'), *m17(), *bms(), *m52(),
 ]
 if __name__ == '__main__':
     json.dump(B, open(here/'blocks.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
