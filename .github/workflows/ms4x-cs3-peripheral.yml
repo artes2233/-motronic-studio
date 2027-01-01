@@ -1,0 +1,56 @@
+name: MS4x CS3 boundary and independent mux
+on:
+  push:
+    branches: ['dot/ms4x-cs3-peripheral-20270102', 'dot/ecu-integration-next-20270102']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/worker12/openc166
+            tools/ms4x_peripheral
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/Прочее/Siemens MS4x/84ad2224_Ca0110AD_2.8L_Stok.bin
+            /firmware/archive/Прочее/Siemens MS4x/84c33204_Ca0110C6_2.8L_Stok.bin
+            /firmware/archive/Прочее/большой образ/c6668528_Ca430066_Stok.bin
+      - name: Strict original ROM CS3 and separate mux
+        shell: bash
+        run: |
+          set -euo pipefail
+          core=tools/worker12/openc166
+          g++ -std=c++20 -O0 -fsanitize=undefined -fno-sanitize-recover=all -I"$core" tools/ms4x_peripheral/probe.cpp "$core/disasm.cpp" "$core/isa/isa.cpp" "$core/sim/cpu.cpp" "$core/sim/machine.cpp" -o "$RUNNER_TEMP/probe"
+          g++ -std=c++20 -Wall -Wextra -Werror tools/ms4x_peripheral/mux_test.cpp -o "$RUNNER_TEMP/mux"
+          "$RUNNER_TEMP/mux"
+          cd archive-input/firmware/archive/Прочее
+          cat > "$RUNNER_TEMP/sha" <<'EOF'
+          f021f4fdbc2a2aafb2c803f2197a62c322cbad7621e82f53d05fe9de4d6c3155  Siemens MS4x/84ad2224_Ca0110AD_2.8L_Stok.bin
+          9e0e6dae6c0b4ebe969a85d90608f3837f808df38522a46f5c08c014427b708b  Siemens MS4x/84c33204_Ca0110C6_2.8L_Stok.bin
+          4abc66f85c152df7209b552120a6f29dbf79cd9cfb903fa6778c4f6062915666  большой образ/c6668528_Ca430066_Stok.bin
+          EOF
+          sha256sum -c "$RUNNER_TEMP/sha"
+          while read -r sha name; do
+            echo "$name"
+            if [[ "$name" == *430066* ]]; then
+              result=$("$RUNNER_TEMP/probe" "$name" MS43)
+              echo "$result"
+              grep -F 'picon=1 steps=39 cycles=148' <<<"$result"
+              grep -E '^CS3_INTENT pc=[0-9a-f]+ addr=8[0-9a-f]{4} base=80000 size=1000 bus_type=2 direction=write device=UNVERIFIED no_reply=YES$' <<<"$result"
+            else
+              result=$("$RUNNER_TEMP/probe" "$name" MS42)
+              echo "$result"
+              test "$(grep -Fc 'steps=28 cycles=112' <<<"$result")" = 2
+              test "$(grep -Ec '^CS3_INTENT pc=[0-9a-f]+ addr=1[0-9a-f]{4} base=10000 size=1000 bus_type=2 direction=write device=UNVERIFIED no_reply=YES$' <<<"$result")" = 2
+            fi
+          done < "$RUNNER_TEMP/sha"
+          sha256sum -c "$RUNNER_TEMP/sha"
