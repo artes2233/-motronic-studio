@@ -1,0 +1,112 @@
+name: Siemens actual stock file acceptance
+on:
+  push:
+    branches: ['dot/siemens-file-validation-20270101']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stock-file-open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/Прочее/большой образ/
+            /firmware/archive/Прочее/Siemens MS43/
+      - uses: actions/checkout@v4
+        with:
+          repository: pazi88/Siemens_ms45_RR-definitions
+          ref: d7efaf0920e610880975b96247ef4c4d0ca449e2
+          path: public-stock
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Stock ROMs/
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build Core and verify stock full/partial files without changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release
+          testdir="$RUNNER_TEMP/check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Text.Json;
+          using System.Security.Cryptography;
+          static string Sha(byte[] d)=>Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant();
+          static bool Reject(Action a){try{a();return false;}catch(InvalidOperationException){return true;}}
+          static void Full(byte[] d,string sw,int checks){
+            var (k,f)=Block.Detect(d);
+            if(!k.Code.Contains(sw)||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||k.Sums.Length!=checks)throw new Exception("Wrong full profile/"+sw);
+            foreach(var sum in k.Sums)
+              if(Block.Total(f,sum)!=Block.Stored(f,sum))throw new Exception($"Bad checksum {sw} at {sum.At:X}: {Block.Total(f,sum):X} != {Block.Stored(f,sum):X}");
+            var fw=new Firmware();fw.Load(d,sw);
+            foreach(var (at,len) in k.Areas)
+              if(!fw.Read(at,len).SequenceEqual(d.AsSpan(at,len).ToArray()))throw new Exception("Wrong table bytes "+sw);
+            if(!fw.Export().SequenceEqual(d)||!fw.ExportFactory().SequenceEqual(d))throw new Exception("Unchanged export differs "+sw);
+            Console.WriteLine($"PASS FULL {sw} {k.Id}: {d.Length} bytes SHA={Sha(d)}, {k.Maps.Length} maps/constants, checksum(s) {string.Join(",",k.Sums.Select(s=>Block.Stored(f,s).ToString("X")))}; byte-exact unchanged exports");
+          }
+          static void Part(byte[] d,string sw,int checks){
+            var k=Block.Parted(d)??throw new Exception("Unknown calibrations "+sw);
+            if(!k.Code.Contains(sw)||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||k.Sums.Length!=checks||k.Part.Length!=1)throw new Exception("Wrong part profile "+sw);
+            int off=k.Part[0].At;
+            if(k.Part[0].Len!=d.Length)throw new Exception("Part size "+sw);
+            foreach(var sum in k.Sums){
+              if(sum.A<off||sum.B>off+d.Length||sum.At<off||sum.At+sum.Width>off+d.Length) throw new Exception("Checksum outside part");
+              var local=sum with {A=sum.A-off,B=sum.B-off,At=sum.At-off,Seed=sum.Seed==0?0:sum.Seed-off,Parts=sum.Parts?.Select(p=>(p.A-off,p.B-off)).ToArray()};
+              if(Block.Total(d,local)!=Block.Stored(d,local))throw new Exception($"Bad part checksum: {Block.Total(d,local):X} != {Block.Stored(d,local):X}");
+            }
+            if(k.Areas.Any(x=>x.At<off||(long)x.At+x.Len>off+d.Length))throw new Exception("Table outside partial calibration");
+            using var cat=JsonDocument.Parse(k.Json);
+            int shapes=0;
+            foreach(var sh in cat.RootElement.GetProperty("shape").EnumerateArray()){
+              int at=sh.GetProperty("at").GetInt32()-off;var bytes=Convert.FromHexString(sh.GetProperty("hex").GetString()!);
+              if(at<0||at+bytes.Length>d.Length||!d.AsSpan(at,bytes.Length).SequenceEqual(bytes))throw new Exception("Part shape mismatch "+at);
+              shapes++;
+            }
+            if(!Reject(()=>{Block.Join(d,_=>null);})||!Reject(()=>{new Firmware().Load(d,sw);}))throw new Exception("Partial incorrectly opened as full");
+            Console.WriteLine($"PASS PART {sw} {k.Id}: {d.Length} bytes SHA={Sha(d)}, {k.Areas.Length} declared tables within part, {shapes} exact shapes, {checks} calibration sums. Full-file open correctly blocked without matching original program.");
+          }
+          string root=args[0];
+          var full=File.ReadAllBytes(Path.Combine(root,"Прочее/большой образ/c6668528_Ca430066_Stok.bin"));
+          if(Sha(full)!="4abc66f85c152df7209b552120a6f29dbf79cd9cfb903fa6778c4f6062915666")throw new Exception("Unexpected 430066 original");
+          Full(full,"430066",5);
+          foreach(var (name,sha) in new[]{
+            ("c464650r_Ca430064_Stok_Cal.bin","fe0c55e36d3bea3547df84a6c6346384ffa532aa70abfb5be0daf15fdacf5541"),
+            ("c464850f_Ca430064_Stok.bin","1809b75c5d580e0397b66c383c7a63900e76c4ee0f05586af2ff8a7f5a3fc6fd"),
+            ("c464x53j_Ca430064_Stok_Cal.bin","415a26a18cd7e18bb7fdaff4176681aa982aab3bf5e57ef75bc3badbebc70102")}){
+              var d=File.ReadAllBytes(Path.Combine(root,"Прочее/Siemens MS43",name));
+              if(Sha(d)!=sha)throw new Exception("Unexpected 430064 original");
+              Part(d,"430064",2);
+          }
+          var lm=Directory.EnumerateFiles(args[1],"*",SearchOption.AllDirectories).Where(p=>Path.GetFileName(p).Contains("4570LM",StringComparison.OrdinalIgnoreCase)).ToArray();
+          Console.WriteLine("Stock 4570LM candidates: "+string.Join("; ",lm.Select(p=>Path.GetFileName(p)+" ("+new FileInfo(p).Length+")")));
+          int verified=0;
+          foreach(var p in lm){
+            var d=File.ReadAllBytes(p);
+            if(d.Length==1048576){Full(d,"4570LM",2);verified++;}
+            else if(d.Length==118784){Part(d,"4570LM",2);verified++;}
+          }
+          Console.WriteLine($"4570LM verified candidates: {verified}");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/archive-input/firmware/archive" "$GITHUB_WORKSPACE/public-stock/Stock ROMs"
