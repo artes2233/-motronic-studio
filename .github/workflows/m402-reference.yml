@@ -1,4 +1,4 @@
-name: Bosch 402 exact reference profiles
+name: Bosch 402 validated file profiles
 on:
   push:
     branches: ['dot/motronic-402-catalog-20270101']
@@ -57,7 +57,7 @@ jobs:
             var d=File.ReadAllBytes(Path.Combine(args[1],e.GetProperty("path").GetString()!));
             var (k,f)=Block.Detect(d);
             int expected=sw is "1267357027" or "1267357098" ? 101 : 103;
-            if(k.Id!=id||!k.ReferenceOnly||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||k.Maps.Length!=expected)
+            if(k.Id!=id||k.ReferenceOnly||!k.MapEditOnly||k.EditRanges.Length!=7||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||k.Maps.Length!=expected)
               throw new Exception("Wrong profile/capability "+id);
             if(k.Sums.Length!=1 || Block.Total(f,k.Sums[0])!=Block.Stored(f,k.Sums[0]))
               throw new Exception("Checksum "+id);
@@ -68,16 +68,42 @@ jobs:
               throw new Exception("IDENT "+id);
             foreach(var (at,len) in k.Areas)
                 if(!fw.Read(at,len).SequenceEqual(d.AsSpan(at,len).ToArray())) throw new Exception("Value "+id);
-            var a=k.Maps[0].Addr;var before=fw.Read(a,1);bool refused=false;
-            try{fw.Prepare(a,before,new byte[]{(byte)(before[0]^1)});}catch(InvalidOperationException){refused=true;}
-            if(!refused||!fw.Export().SequenceEqual(d)) throw new Exception("Reference edit/export "+id);
-            var changed=(byte[])d.Clone();changed[a]^=1;refused=false;
-            try{Block.Detect(changed);}catch(InvalidOperationException){refused=true;}
-            if(!refused) throw new Exception("Unknown modified input "+id);
-            Console.WriteLine($"PASS {id}: {k.Maps.Length} maps; exact data, checksum, identity, read-only");
+            static bool Rejected(Action f){try{f();return false;}catch(InvalidOperationException){return true;}}
+            var sum=k.Sums[0];
+            foreach(var (at,len) in k.EditRanges){
+                var before=fw.Read(at,1);var after=new byte[]{(byte)(before[0]^1)};
+                var edit=fw.Prepare(at,before,after);
+                fw.Commit(new[]{edit});
+                var exported=fw.Export();
+                if(exported[at]!=after[0] || Block.Total(exported,sum)!=Block.Stored(exported,sum)) throw new Exception("Edit/sum "+id);
+                for(int i=0;i<d.Length;i++)
+                    if(i!=at && (i<sum.At||i>=sum.At+sum.Width) && exported[i]!=d[i])
+                        throw new Exception("Unexpected change "+id);
+                if(Block.Detect(exported).Block.Id!=id) throw new Exception("Reopen "+id);
+                var wrong=(byte[])exported.Clone();wrong[at]^=1;
+                if(!Rejected(()=>{Block.Detect(wrong);})) throw new Exception("Bad checksum admitted");
+                fw.CommitUndo();
+                if(!fw.Export().SequenceEqual(d))throw new Exception("Undo "+id);
+                fw.CommitRedo();
+                if(!fw.Export().SequenceEqual(exported)) throw new Exception("Redo "+id);
+                fw.CommitUndo();
+            }
+            var raw=k.Maps.First(m=>!k.CanEditRange(m.Addr,1)).Addr;
+            var rawBefore=fw.Read(raw,1),rawAfter=new byte[]{(byte)(rawBefore[0]^1)};
+            if(!Rejected(()=>{fw.Prepare(raw,rawBefore,rawAfter);}))throw new Exception("Unqualified map edit "+id);
+            var allowed=k.EditRanges[0].At;
+            var okBefore=fw.Read(allowed,1);
+            if(!Rejected(()=>fw.Commit(new[]{new Firmware.Edit(allowed,okBefore,new byte[]{(byte)(okBefore[0]^1)}),new Firmware.Edit(raw,rawBefore,rawAfter)})) || !fw.Export().SequenceEqual(d))
+                throw new Exception("Nonatomic rejected batch "+id);
+            var changed=(byte[])d.Clone();changed[raw]^=1;changed=k.Fix(changed);
+            if(!Rejected(()=>{Block.Detect(changed);}))throw new Exception("Unknown modified input "+id);
+            var cal=fw.Cal();cal[raw-k.Start]^=1;
+            if(!Rejected(()=>fw.Load(d,id,cal)))throw new Exception("Invalid project accepted "+id);
+            if(!Rejected(()=>{fw.ExportZeroCal(14400);}))throw new Exception("ZeroCal available "+id);
+            Console.WriteLine($"PASS {id}: {k.Maps.Length} maps; 7 qualified offline edits, verified checksum/reopen/undo, protected remainder");
             count++;
           }
           if(count!=15||Block.All.Count(b=>b.Id.StartsWith("402_"))!=6)throw new Exception("Profile count");
-          Console.WriteLine("PASS: all fifteen images, no claim of editing or engine start");
+          Console.WriteLine("PASS: all fifteen inputs, 105 offline map-value edits, no physical/engine start claim");
           EOF
           dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/studio/app/data/402_manifest.json" "$GITHUB_WORKSPACE/archive-input/firmware/archive"
