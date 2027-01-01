@@ -34,6 +34,10 @@ public sealed class Block
     public bool FileOnly { get; private init; }
     /// <summary>Exact reference image only. No editing or bench claim.</summary>
     public bool ReferenceOnly { get; private init; }
+    /// <summary>Only checked table values may change; all other bytes form an immutable file fingerprint.</summary>
+    public bool MapEditOnly { get; private init; }
+    public (int At, int Len)[] EditRanges { get; private init; } = Array.Empty<(int, int)>();
+    public bool CanEditRange(int addr, int length) => !ReferenceOnly && (!MapEditOnly || length > 0 && EditRanges.Any(r => addr >= r.At && (long)addr + length <= (long)r.At + r.Len));
     /// <summary>What the window goes by: the frame protocol, "file", or the 32 KB programs of M3.1.</summary>
     public string Family => Proto?.Tele ?? (FileOnly ? "file" : "m31");
     /// <summary>Motronic 1.3 and 1.7: what the bench has to know of the block (tools/worker12/m17.inc). By: another engine by the Bosch number of the file. Null: no bench.</summary>
@@ -132,7 +136,8 @@ public sealed class Block
                 Areas = b.GetProperty("maps").EnumerateArray().Select(m => (I(m, "addr"), I(m, "rows") * I(m, "cols") * I(m, "bits") / 8)).ToArray(),
                 _sign = b.GetProperty("sign").EnumerateArray().Select(s => (I(s, "at"), Convert.FromHexString(s.GetProperty("hex").GetString()!))).ToArray(),
                 _same = b.GetProperty("same").EnumerateArray().Select(s => (s[0].GetInt32(), s[1].GetInt32())).ToArray(),
-                Proto = Pr(b.GetProperty("proto")), FileOnly = b.GetProperty("proto").GetProperty("kind").GetString() == "file", ReferenceOnly = b.TryGetProperty("referenceOnly", out var ro) && ro.GetBoolean(), _mass = b.GetProperty("proto").TryGetProperty("mass", out _),
+                Proto = Pr(b.GetProperty("proto")), FileOnly = b.GetProperty("proto").GetProperty("kind").GetString() == "file", ReferenceOnly = b.TryGetProperty("referenceOnly", out var ro) && ro.GetBoolean(), MapEditOnly = b.TryGetProperty("mapEditOnly", out var me) && me.GetBoolean(),
+                EditRanges = b.TryGetProperty("editRanges", out var er) ? er.EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToArray() : Array.Empty<(int, int)>(), _mass = b.GetProperty("proto").TryGetProperty("mass", out _),
                 M17 = b.TryGetProperty("bench17", out var b17) ? new M17Bench(b17.GetProperty("engine").GetString()!, b17.GetProperty("kind").GetString()!, I(b17, "meter"), I(b17, "dead"), b17.TryGetProperty("by", out var by) ? by.EnumerateObject().Select(p => (p.Name, p.Value.GetString()!)).ToArray() : Array.Empty<(string, string)>()) : null,
                 Part = b.TryGetProperty("part", out var part) ? part.GetProperty("at").EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToArray() : Array.Empty<(int, int)>(), _partSign = b.TryGetProperty("part", out part) ? (part.GetProperty("sign").GetInt32(), Convert.FromHexString(part.GetProperty("hex").GetString()!)) : (0, Array.Empty<byte>()), DirAt = I(b, "dir"), Record = I(b, "desc"), PlainSize = I(b, "end") - I(b, "start"),
                 _axes = b.GetProperty("maps").EnumerateArray().SelectMany(m => m.GetProperty("axes").EnumerateArray().Where(a => a.TryGetProperty("at", out _) && !a.TryGetProperty("enc", out _))
@@ -174,7 +179,7 @@ public sealed class Block
         return true;
     }
 
-    private bool Known(byte[] f) => f.Length == Size && _sign.All(s => f.AsSpan(s.At, s.Bytes.Length).SequenceEqual(s.Bytes)) && (!ReferenceOnly || KnowsProgram && Factory(f));
+    private bool Known(byte[] f) => f.Length == Size && _sign.All(s => f.AsSpan(s.At, s.Bytes.Length).SequenceEqual(s.Bytes)) && (!(ReferenceOnly || MapEditOnly) || KnowsProgram && Factory(f));
 
     /// <summary>Recognise the program and refuse a file whose tables are not where the catalogue expects them.</summary>
     public static (Block Block, byte[] File) Detect(byte[] file)
@@ -277,6 +282,7 @@ public sealed class Block
 
     private void Check(byte[] f)
     {
+        if (MapEditOnly && Sums.Any(s => Total(f,s) != Stored(f,s))) throw new InvalidOperationException("Контрольная сумма 402 не совпадает. Неизвестная или повреждённая прошивка.");
         foreach (var (at, bytes) in _shape)
             if (!f.AsSpan(at, bytes.Length).SequenceEqual(bytes)) throw new InvalidOperationException($"Похоже на {Title}, но карты лежат по другим адресам или другого размера. Программа показала бы их неверно, поэтому файл не открыт.");
         foreach (var (at, n) in _same)
