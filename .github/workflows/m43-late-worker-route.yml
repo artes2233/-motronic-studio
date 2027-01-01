@@ -13,6 +13,7 @@ jobs:
         with:
           sparse-checkout: |
             tools/worker12
+            tools/vm_frame
             tools/m43_phase_bench
             tools/v12_mcs51_audit
             firmware/m17
@@ -23,6 +24,7 @@ jobs:
           path: baseline-input
           sparse-checkout: |
             tools/worker12
+            tools/vm_frame
       - uses: actions/checkout@v4
         with:
           ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
@@ -52,6 +54,7 @@ jobs:
         with:
           sparse-checkout: |
             tools/worker12
+            tools/vm_frame
             tools/m43_phase_bench
             tools/v12_mcs51_audit
       - name: Compile shipped worker build response file
