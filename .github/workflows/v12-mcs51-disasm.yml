@@ -1,0 +1,44 @@
+name: 8051 independent bounded disassembly and CLKOUT
+on:
+  push:
+    branches: [dot/v12-mcs51-disasm-20270102]
+    paths: ['tools/v12_mcs51_audit/**','.github/workflows/v12-mcs51-disasm.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 10
+    env:
+      EML: archive-input/firmware/archive/Остальное/BMW Motronic/M70B50 850csi M1.7/1403274.bin
+      M70: archive-input/firmware/archive/0261200352/Bmw 850i 5.0i 300HP 0261200352 356566.bin
+      M40: archive-input/firmware/archive/Остальное/BMW Motronic/M40B18 M1.7/1739039.bin
+    steps:
+      - name: Install distro disassembler and C++ toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3 g++ mame-tools=0.276+dfsg.1-1+deb13u1
+          dpkg-query -W mame-tools
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/v12_mcs51_audit
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/0261200352/
+            /firmware/archive/Остальное/BMW Motronic/M40B18 M1.7/1739039.bin
+            /firmware/archive/Остальное/BMW Motronic/M70B50 850csi M1.7/1403274.bin
+      - name: Decode bounded instructions with separate external disassembler
+        run: |
+          python3 tools/v12_mcs51_audit/audit.py --eml "$EML" --m70 "$M70" --m40 "$M40" --mask firmware/m17/mask.bin
+      - name: Test independent documented clock output component
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/v12_mcs51_audit/clock_test.cpp -o /tmp/c515-clock-test
+          /tmp/c515-clock-test
