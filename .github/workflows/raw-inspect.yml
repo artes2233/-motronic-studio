@@ -1,0 +1,42 @@
+name: RAW independent file inspection
+on:
+  push:
+    branches: ['dot/raw-file-inspector-20270102']
+    paths: ['studio/app/Core/**','studio/app/ui/**','studio/app/tests/raw_inspect.cjs','.github/workflows/raw-inspect.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  raw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            6.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Core net8 and net6, Headless runtime
+        run: |
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release -p:Win7=true
+          dotnet build studio/app/Headless/MotronicApp.Headless.csproj -c Release
+          node --check studio/app/ui/file.js
+          node --check studio/app/tests/raw_inspect.cjs
+      - name: Real browser on local UI
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/raw_inspect.cjs
