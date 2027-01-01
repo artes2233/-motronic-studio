@@ -1,7 +1,7 @@
 name: Bosch Motronic 1.1 archive reference profiles
 on:
   push:
-    branches: ['dot/m11-stock-reference-20270102', 'dot/ecu-integration-repair-20270102']
+    branches: ['dot/m11-stock-reference-20270102', 'dot/ecu-integration-repair-20270102', 'dot/m1x-archive-extra-20270102']
     paths: ['.github/workflows/m11-archive-reference.yml','studio/app/Core/**','studio/app/data/gen_m11_6c.py','studio/app/data/m11_6c_*','studio/app/data/catalog_union_ids.json','studio/app/ui/file.js']
   workflow_dispatch:
 permissions:
@@ -91,7 +91,7 @@ jobs:
             Console.WriteLine($"PASS {id}: {expected} RAW, exact export, OEM sum UNAVAILABLE, CPU/ENGINE NOT_RUN, no transport/write");
           }
           var ids=JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[2]))!;
-          if(count!=10||seen.Count!=8||ids.Length!=91||Block.All.Length!=112||ids.Any(x=>Block.All.Count(k=>k.Id==x)!=1)||Block.All.Select(k=>k.Id).Distinct().Count()!=Block.All.Length)throw new Exception("Catalogue count");
-          Console.WriteLine("PASS 10 exact archive inputs / 8 distinct new read-only profiles; 91 original IDs and 21 derived windows");
+          if(count!=10||seen.Count!=8||ids.Length!=98||Block.All.Length!=119||ids.Any(x=>Block.All.Count(k=>k.Id==x)!=1)||Block.All.Select(k=>k.Id).Distinct().Count()!=Block.All.Length)throw new Exception("Catalogue count");
+          Console.WriteLine("PASS 10 exact archive inputs / 8 distinct new read-only profiles; 98 original IDs and 21 derived windows");
           EOF
           dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/studio/app/data/m11_6c_manifest.json" "$GITHUB_WORKSPACE/archive-input/firmware/archive" "$GITHUB_WORKSPACE/studio/app/data/catalog_union_ids.json"

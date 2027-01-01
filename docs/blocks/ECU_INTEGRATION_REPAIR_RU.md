@@ -14,3 +14,10 @@
 ## Windows
 
 Stage1 `66d81c54033414ee8640770c160adadbdad2558e`: [53182747020](https://github.com/artes2233/-motronic-studio/actions/runs/53182747020), x86/Linux/tuning/worker32 SUCCESS; x64 FAIL original injector-opening test 404, остаточная ошибка 0,008668109094077031 превышает 0,008 мс/В. Снимки skipped. Это исторический результат Stage1, не подтверждение full Stage2/repair. Полный Windows пока не запускается: необходима отдельная целевая проверка исправления 404 и последующая общая приёмка без снятия тестов.
+
+## Дополнения каталога и точечные Windows исправления
+
+- M1.1 8 read-only профилей / 10 архивов, [53193945102](https://github.com/artes2233/-motronic-studio/actions/runs/53193945102) и [53193947409](https://github.com/artes2233/-motronic-studio/actions/runs/53193947409) SUCCESS, 91+21=112 runtime. OEM checksum UNAVAILABLE.
+- M1.x ещё 7 read-only профилей, source exact `9bcd61912c61d65f7a5b09989a358e311bcd42ce`, [53194901078](https://github.com/artes2233/-motronic-studio/actions/runs/53194901078), [53194901113](https://github.com/artes2233/-motronic-studio/actions/runs/53194901113), [53194901087](https://github.com/artes2233/-motronic-studio/actions/runs/53194901087) SUCCESS. Ожидаются новые интеграционные проверки 98+21=119 runtime. [Актуальная матрица](ECU_INTEGRATION_MATRIX_RU.md).
+- 404: [53193893401](https://github.com/artes2233/-motronic-studio/actions/runs/53193893401) SUCCESS source, точная коррекция интерполяции оси времени открытия форсунок, исходные четыре виртуальные конфигурации и порог неизменны.
+- Res.cs: [53194640548](https://github.com/artes2233/-motronic-studio/actions/runs/53194640548) SUCCESS на .NET6/8 Linux/Windows; процессная блокировка и atomic publication кэша, валидный ресурс не переписывается. На integration повторяются 404, Res stress, и Core регрессии. Полный Windows не запущен до подтверждения всех целевых результатов.
