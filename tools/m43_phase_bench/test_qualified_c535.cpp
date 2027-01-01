@@ -28,6 +28,9 @@ static void testOrdinary(){
     timeout.powerCycle();assert(!timeout.watchdog().wdts()&&timeout.halted()==Q::Halt::Ready);
     Q bad(fixture({0x75,0xb8,0x40}),nominal(),true);
     assert(!bad.step()&&bad.halted()==Q::Halt::SfrUnavailable&&!bad.watchdog().wdts());
+    Q pulse(fixture({0xd2,0xbe,0x75,0xb8,0x40}),nominal(),true);
+    assert(pulse.step()&&pulse.watchdog().swdt());
+    assert(!pulse.step()&&pulse.halted()==Q::Halt::SfrUnavailable);
     Q adc(fixture({0x75,0xd8,0x01,0x75,0xda,0x00,0x20,0xdc,0xfd,0xe5,0xd9,0x80,0xfe}),nominal(),true);
     for(unsigned i=0;i<20;++i)assert(adc.step());
     AnalogModel analog(Board::M173_661,nominal(),true);

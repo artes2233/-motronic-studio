@@ -47,8 +47,8 @@ private:
             const bool set=addr==C::IEN0?wd_.wdt():wd_.swdt();
             const bool qualified=(addr==C::IEN0?action_==A::SetWdt:action_==A::SetSwdt);
             // Only explicit single-cycle SETB commands have been qualified here.
-            // A novel instruction setting a watchdog flag stops rather than silently changes timer semantics.
-            if((requested&wdBit)&&!set&&!qualified)throw Halt::SfrUnavailable;
+            // An unqualified write with that bit high stops even during a pulse rather than silently changes timer semantics.
+            if((requested&wdBit)&&!qualified)throw Halt::SfrUnavailable;
             return setBit(requested,set);
         }
         return requested;
