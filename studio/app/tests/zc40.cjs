@@ -20,8 +20,11 @@ async function one(id,bauds){
     const n=m.rows*m.cols*2,o=m.addr-at,old=cal.subarray(o,o+n),more=Buffer.from(old);for(let i=0;i<n;i+=2)more.writeUInt16LE(Math.min(65535,Math.round(old.readUInt16LE(i)*1.1)),i)
     const said=[]
     for(const baud of bauds){
-      const s=await start(baud);assert.match(s.link.mark,id==='ms40_0'?/ZCAL400/:/ZCAL401/);await loaded();const a=await look()
-      const t0=Date.now();await api('patch',[{addr:m.addr,expected:old.toString('hex'),next:more.toString('hex')}]);const ms=Date.now()-t0,b=await look();await api('undo',{});const c=await look()
+      const s=await start(baud);assert.match(s.link.mark,id==='ms40_0'?/ZCAL400/:/ZCAL401/);await loaded()
+      // At five times the real speed and no more. The edit holds the lambda correction at its limit, and about 50 s of that make the program give the control up until the next idle, as it should:
+      // at full speed a slow PC spent those seconds between two questions, and the mixture stayed rich after the undo
+      await knob('speed',5);const a=await look()
+      const t0=Date.now();await api('patch',[{addr:m.addr,expected:old.toString('hex'),next:more.toString('hex')}]);const ms=Date.now()-t0,b=await look();await api('undo',{});const c=await look();await knob('speed',0)
       const r=(a.afr+c.afr)/2/b.afr,w=b.word/((a.word+c.word)/2);assert((r>1.03||w>1.03)&&r<1.13,`${baud}: AFR ${a.afr} -> ${b.afr} -> ${c.afr}, injection ×${w}`);assert(Math.abs(c.per/a.per-1)<.04,`back ${a.per} ${c.per}, injection ${a.word} ${c.word} at ${a.rpm} ${c.rpm} rpm`) // against the air of a stroke: the speed still creeps under the brake
       const oo=out.addr-at;await assert.rejects(api('patch',[{addr:out.addr,expected:cal.subarray(oo,oo+1).toString('hex'),next:Buffer.from([cal[oo]^1]).toString('hex')}]),/в ОЗУ её нет/)
       await assert.rejects(api('trim',(await api('state')).trimZero),/заводской программе/);assert((await save()).equals(file),'the file is as it was')
