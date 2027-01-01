@@ -1,0 +1,44 @@
+name: M43 661 ALE address demultiplexer and unchanged CPU boundary
+on:
+  push:
+    branches: ['dot/m43-661-s702-address-latch-20270102']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/m43_phase_bench
+            tools/worker12
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/M5.2 661/
+            /firmware/archive/Прочее/старый дамп без ID/277check.BIN
+            /firmware/archive/Прочее/старый дамп без ID/316_914_276__ori.bin
+      - name: S702 ideal ALE address phase, unknown inputs and data phase
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_m173_661_address_latch.cpp -o "$RUNNER_TEMP/address-latch"
+          "$RUNNER_TEMP/address-latch"
+      - name: Preserve actual original CPU boundary checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_m173_661_pcb.cpp -o "$RUNNER_TEMP/pcb661"
+          mask=firmware/m17/mask.bin
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          sha256sum "$mask" "$legacy/316_914_276__ori.bin" "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN" > "$RUNNER_TEMP/pcb661-before"
+          "$RUNNER_TEMP/pcb661" "$mask" "$legacy/316_914_276__ori.bin" "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN"
+          sha256sum -c "$RUNNER_TEMP/pcb661-before"
