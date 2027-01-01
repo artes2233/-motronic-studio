@@ -537,7 +537,7 @@ def ms41(late=False, us=None):
                 proto=dict(kind='frame', tele='ms41', knock=[0xFB26, 0, 6], watch=J['watch'], chunks=live41.chunks('ms41_3' if late else 'ms41')), cells={}, desc=0, part=dict(at=[[0x14000, 0x4000], [0x10000, 0x2000]], sign=0x33B4, hex=b'SHINDE1'.hex() if late else ''), maps=maps)
 # ---------------------------------------------------------------- Siemens MS43 and MS42: 512 KB, files only. Places, sizes, scales and labels stand in docs/blocks/maps_ms43.json and maps_ms42.json, names in names4x.py
 MS4X = dict(ms43=('Siemens MS43', 'M54 B22, B25 и B30, часть M52TU', '430069'), ms43_430056=('Siemens MS43, программа 430056', 'M54 B22, B25 и B30', '430056'), ms43_430055=('Siemens MS43, программа 430055', 'M54 B22, B25 и B30', '430055'),
-            ms43_430037=('Siemens MS43, программа 430037', 'M54 B22, B25 и B30, первые', '430037'), ms43_430070=('Siemens MS43, программа 430070', 'M54 B22, B25 и B30 в Z4 (E85)', '430070'), ms42=('Siemens MS42', 'M52TU B20, B25 и B28', '0110C6'), ms42_0110AD=('Siemens MS42, программа 0110AD', 'M52TU B20, B25 и B28, ранняя', '0110AD'))
+            ms43_430037=('Siemens MS43, программа 430037', 'M54 B22, B25 и B30, первые', '430037'), ms43_430064=('Siemens MS43, программа 430064', 'M54 B22, B25 и B30', '430064'), ms43_430066=('Siemens MS43, программа 430066', 'M54 B22, B25 и B30', '430066'), ms43_430070=('Siemens MS43, программа 430070', 'M54 B22, B25 и B30 в Z4 (E85)', '430070'), ms42=('Siemens MS42', 'M52TU B20, B25 и B28', '0110C6'), ms42_0110AD=('Siemens MS42, программа 0110AD', 'M52TU B20, B25 и B28, ранняя', '0110AD'))
 def ms4x(v):
     J = json.load(open(root/f'docs/blocks/maps_{v}.json', encoding='utf-8')); full, engine, code = MS4X[v]; new = not v.startswith('ms42'); C = 0x70000 if new else 0x48000; le = lambda x, n: x.to_bytes(n, 'little').hex(); out, order = [], {}
     def ax(p):
@@ -668,7 +668,7 @@ def me72():
                         ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name='Bosch ME7.2'), cells={}, desc=0, windows=[[0x10000, 0x10000]], maps=maps))
     return out
 # ---------------------------------------------------------------- Siemens MS45 (late M54), files only: the outer chip, 1 MB, or the settings alone, 116 KB. Facts in docs/blocks/maps_ms45.json, names in names_ms45.py. The high byte comes first everywhere.
-MS45 = {'4570LO00': ('Siemens MS45.1, программа 4570LO', 'M54 B30 (330i, Z4), поздний'), '4570LN00': ('Siemens MS45.1, программа 4570LN', 'M54 B30 (330i, Z4), поздний'), '4560BO00': ('Siemens MS45.0, программа 4560BO', 'M54 B22, B25 и B30 (E60, E65, E83, E53), поздний'),
+MS45 = {'4570LO00': ('Siemens MS45.1, программа 4570LO', 'M54 B30 (330i, Z4), поздний'), '4570LM00': ('Siemens MS45.1, программа 4570LM', 'M54 B25 (325i), поздний'), '4570LN00': ('Siemens MS45.1, программа 4570LN', 'M54 B30 (330i, Z4), поздний'), '4560BO00': ('Siemens MS45.0, программа 4560BO', 'M54 B22, B25 и B30 (E60, E65, E83, E53), поздний'),
         '4560BN00': ('Siemens MS45.0, программа 4560BN', 'M54 B22, B25 и B30 (E60, E65), поздний'), '4560BL30': ('Siemens MS45.0, программа 4560BL30', 'M54 B25 (X3 2.5i), поздний'), '4560BL00': ('Siemens MS45.0, программа 4560BL00', 'M54 B30 (X5 3.0i, X3 3.0i), поздний')}
 def ms45():
     J = json.load(open(root/'docs/blocks/maps_ms45.json', encoding='utf-8')); C, out = 0x40000, []
