@@ -121,10 +121,10 @@ struct Owner {
              << " iat=" << p.iatC << " idle_target=0 purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line= kw=0 out=0 uses=" << uses() << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
     }
 };
-static int run(const string& path, const string& car, const string& mask, const string& what) {
-    auto keep = make_unique<Owner>(); Owner& o = *keep; auto& p = o.plant; o.init(path, car, mask, what);
+static int run(const string& path, const string& car, const string& mask, const string& what, bool timed_adc=false) {
+    auto keep = make_unique<Owner>(); Owner& o = *keep; auto& p = o.plant; o.init(path, car, mask, what);o.c.timed_adc=timed_adc;
     { // the program turns the air meter into a load with a constant of its own: found once, by turning a second box at 3000 rpm with a known code
-        auto probe = make_unique<Owner>(); probe->init(car.empty() ? path : car, "", mask, what); /* the file as it was opened: an edit of the air meter table has to show */ auto& q = *probe; q.c.adc = {140, 197, 185, 65, 120, 95, 0, 1}; q.crankRpm = 200; q.plant.tpsPct = 30; q.upto(1500 * Owner::Ms); q.crankRpm = 3000; q.upto(3000 * Owner::Ms);
+        auto probe = make_unique<Owner>(); probe->init(car.empty() ? path : car, "", mask, what); /* the file as it was opened: an edit of the air meter table has to show */ auto& q = *probe; q.c.timed_adc=timed_adc; q.c.adc = {140, 197, 185, 65, 120, 95, 0, 1}; q.crankRpm = 200; q.plant.tpsPct = 30; q.upto(1500 * Owner::Ms); q.crankRpm = 3000; q.upto(3000 * Owner::Ms);
         double load = max<double>(1, q.c.ram[0x40]); o.flowPerGs = q.flow[140] / load / 3000 * o.engine.load * 60.0 / (2 * o.engine.litres / 4 * Air) ;
     }
     string text;
