@@ -2,6 +2,7 @@ name: MS4x board component pin modes and ME7.2 candidate boundary
 on:
   push:
     branches: ['dot/ms4x-board-pins-20270102', 'dot/ecu-integration-repair-20270102']
+    paths: ['.github/workflows/ms4x-board-pins.yml','tools/ms4x_peripheral/**','tools/worker12/openc166/**']
   workflow_dispatch:
 permissions:
   contents: read
