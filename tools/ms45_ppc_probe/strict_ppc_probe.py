@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Read-only, conditional MS45 external-flash prefix; NOT a complete MPC555 ECU.
+
+The small independent integer preflight tracks known registers and written RAM.
+Only supported, fully bounded instructions are sent to an independently pinned
+Unicorn PPC32 engine. No MMIO, transport, physical memory or flash modification.
+"""
+import argparse, hashlib, json
+from pathlib import Path
+from unicorn import Uc, UcError, UC_ARCH_PPC, UC_MODE_PPC32, UC_MODE_BIG_ENDIAN
+from unicorn import UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC
+from unicorn import UC_HOOK_MEM_WRITE, UC_HOOK_MEM_INVALID
+from unicorn.ppc_const import (UC_CPU_PPC32_603, UC_PPC_REG_PC, UC_PPC_REG_0,
+                               UC_PPC_REG_LR, UC_PPC_REG_CTR, UC_PPC_REG_CR)
+import unicorn
+
+SHA = "dbb3b51dc8a01868cf811fcfddbf9f447a49f91bb52add88e05c5ed8c9a81d4b"
+BASE, SIZE = 0xFFF00000, 0x100000
+ENTRY = BASE + 0x100
+# MPC555 ISB=0 candidate: 26 KiB SRAM; no initial bytes are assumed.
+RAM_LO, RAM_HI = 0x003F9800, 0x00400000
+MASK = 0xffffffff
+
+class Stop(Exception):
+    def __init__(self, reason, detail=None):
+        self.reason, self.detail = reason, detail
+
+def sx(x, n):
+    return x - (1 << n) if x & (1 << (n-1)) else x
+
+def inside(addr, size, lo, hi):
+    return lo <= addr and size > 0 and addr + size <= hi
+
+class Strict:
+    def __init__(self, rom):
+        self.rom = rom
+        self.pc = ENTRY
+        self.reg = [None] * 32
+        self.lr = self.ctr = None
+        self.cr = {}  # CR bit numbers; SO remains unknown
+        self.ram = {}  # missing byte != known zero; None is an opaque saved byte
+        self.rom_reads = self.ram_reads = self.ram_writes = 0
+        self.trace = []
+        self.pending_write = None
+
+    def g(self, i):
+        return self.reg[i]
+
+    def known(self, v, role):
+        if v is None:
+            raise Stop("UNKNOWN_STATE", role)
+        return v
+
+    def addr(self, ra, d):
+        return ((0 if ra == 0 else self.known(self.g(ra), "address GPR")) + d) & MASK
+
+    def read(self, a, n, fetch=False):
+        if a % n:
+            raise Stop("UNALIGNED_ACCESS", {"address":hex(a),"width":n})
+        if inside(a,n,BASE,BASE+SIZE):
+            if not fetch:
+                self.rom_reads += 1
+            return int.from_bytes(self.rom[a-BASE:a-BASE+n],"big")
+        if not fetch and inside(a,n,RAM_LO,RAM_HI):
+            if any(a+i not in self.ram for i in range(n)):
+                raise Stop("UNINITIALIZED_SRAM", {"address":hex(a),"width":n})
+            self.ram_reads += 1
+            bb=[self.ram[a+i] for i in range(n)]
+            return None if None in bb else int.from_bytes(bytes(bb),"big")
+        raise Stop("UNMODELED_FETCH" if fetch else "UNMODELED_READ", {"address":hex(a),"width":n})
+
+    def write(self,a,n,v):
+        if a % n:
+            raise Stop("UNALIGNED_ACCESS", {"address":hex(a),"width":n})
+        if not inside(a,n,RAM_LO,RAM_HI):
+            raise Stop("ROM_WRITE_REJECTED" if inside(a,n,BASE,BASE+SIZE) else "UNMODELED_WRITE", {"address":hex(a),"width":n})
+        bb=[None]*n if v is None else list((v & ((1<<(8*n))-1)).to_bytes(n,"big"))
+        for i,x in enumerate(bb):
+            self.ram[a+i]=x
+        self.pending_write=(a,n,v)
+        self.ram_writes += 1
+
+    def condition(self,bo,bi):
+        # Only documented non-CTR branch forms are supported here.
+        if bo==20:
+            return True
+        if bo in (4,12):
+            bit=self.known(self.cr.get(bi),"branch CR bit")
+            return bit == (bo==12)
+        raise Stop("UNSUPPORTED_BRANCH_OPTION",bo)
+
+    def compare(self,bf,a,b,signed):
+        a=self.known(a,"compare lhs")
+        b=self.known(b,"compare rhs")
+        if signed:
+            a,b=sx(a,32),sx(b,32)
+        for i,v in enumerate((a<b,a>b,a==b)):
+            self.cr[4*bf+i]=int(v)
+        self.cr.pop(4*bf+3,None) # XER[SO] is unknown at entry.
+
+    def step(self):
+        self.pending_write=None
+        pc=self.pc
+        w=self.read(pc,4,fetch=True)
+        op=w>>26
+        rt=(w>>21)&31; ra=(w>>16)&31; rb=(w>>11)&31
+        imm=w&0xffff; d=sx(imm,16)
+        nxt=(pc+4)&MASK
+        name=""
+        if op in (14,15):
+            x=0 if ra==0 else self.g(ra)
+            self.reg[rt]=None if x is None else (x+(d<<(16 if op==15 else 0)))&MASK
+            name="addis" if op==15 else "addi"
+        elif op in (24,25):
+            x=self.g(rt)
+            self.reg[ra]=None if x is None else x|(imm<<(16 if op==25 else 0))
+            name="oris" if op==25 else "ori"
+        elif op==18:
+            delta=sx(w&0x03fffffc,26)
+            if w&1: self.lr=nxt
+            nxt=((0 if w&2 else pc)+delta)&MASK
+            name="b"
+        elif op==16:
+            yes=self.condition(rt,ra)
+            if w&1: self.lr=nxt
+            if yes: nxt=((0 if w&2 else pc)+sx(w&0xfffc,16))&MASK
+            name="bc"
+        elif op==19 and ((w>>1)&1023) in (16,528):
+            xo=(w>>1)&1023
+            yes=self.condition(rt,ra)
+            target=self.lr if xo==16 else self.ctr
+            if w&1: self.lr=nxt
+            if yes: nxt=self.known(target,"indirect branch target")&~3
+            name="bclr" if xo==16 else "bcctr"
+        elif op==31 and ((w>>1)&1023) in (339,467):
+            xo=(w>>1)&1023
+            spr=ra|(rb<<5)
+            if spr not in (8,9): raise Stop("UNMODELED_SPR",spr)
+            if xo==339: self.reg[rt]=self.lr if spr==8 else self.ctr
+            elif spr==8: self.lr=self.g(rt)
+            else: self.ctr=self.g(rt)
+            name="mfspr" if xo==339 else "mtspr"
+        elif op in (10,11):
+            if w&(1<<21): raise Stop("UNSUPPORTED_64BIT_COMPARE")
+            self.compare((w>>23)&7,self.g(ra),d&MASK if op==11 else imm,op==11)
+            name="cmpi" if op==11 else "cmpli"
+        elif op==31 and ((w>>1)&1023) in (0,32):
+            if w&(1<<21): raise Stop("UNSUPPORTED_64BIT_COMPARE")
+            xo=(w>>1)&1023
+            self.compare((w>>23)&7,self.g(ra),self.g(rb),xo==0)
+            name="cmp" if xo==0 else "cmpl"
+        elif op in (32,33,34,35,40,41,42,43):
+            n=4 if op in (32,33) else 1 if op in (34,35) else 2
+            if op&1 and (ra==0 or ra==rt): raise Stop("INVALID_UPDATE_FORM")
+            a=self.addr(ra,d)
+            v=self.read(a,n)
+            if v is not None and op in (42,43): v=sx(v,16)&MASK
+            self.reg[rt]=v
+            if op&1: self.reg[ra]=a
+            name="load"
+        elif op in (36,37,38,39,44,45):
+            n=4 if op in (36,37) else 1 if op in (38,39) else 2
+            if op&1 and ra==0: raise Stop("INVALID_UPDATE_FORM")
+            a=self.addr(ra,d)
+            self.write(a,n,self.g(rt))
+            if op&1: self.reg[ra]=a
+            name="store"
+        else:
+            raise Stop("UNSUPPORTED_INSTRUCTION", {"opcode":op})
+        self.pc=nxt
+        self.trace.append((pc,name,nxt))
+        return pc,w
+
+def verified_run(rom, poison):
+    s=Strict(rom)
+    # 603 is a generic instruction-level cross-check, NOT the MPC555 model.
+    uc=Uc(UC_ARCH_PPC, UC_MODE_PPC32|UC_MODE_BIG_ENDIAN)
+    uc.ctl_set_cpu_model(UC_CPU_PPC32_603)
+    uc.mem_map(BASE,SIZE)
+    uc.mem_write(BASE,rom)
+    uc.mem_protect(BASE,SIZE,UC_PROT_READ|UC_PROT_EXEC)
+    page_lo=RAM_LO&~0xfff
+    uc.mem_map(page_lo,RAM_HI-page_lo,UC_PROT_READ|UC_PROT_WRITE)
+    uc.mem_write(page_lo,bytes([poison&255])*(RAM_HI-page_lo))
+    # Poison only unconstrained state; the independent tracker forbids reliance
+    # on it for addresses, branching or comparison.
+    for i in range(32): uc.reg_write(UC_PPC_REG_0+i,(poison+i*0x10101)&MASK)
+    uc.reg_write(UC_PPC_REG_LR,poison)
+    uc.reg_write(UC_PPC_REG_CTR,poison)
+    uc.reg_write(UC_PPC_REG_CR,poison)
+    writes=[]; invalid=[]
+    def hook_write(_,access,a,n,v,ud):
+        writes.append((a,n,v&((1<<(8*n))-1)))
+    def hook_invalid(_,access,a,n,v,ud):
+        invalid.append((a,n))
+        return False
+    uc.hook_add(UC_HOOK_MEM_WRITE,hook_write)
+    uc.hook_add(UC_HOOK_MEM_INVALID,hook_invalid)
+    reason=None;detail=None;stop_pc=None
+    for _ in range(128):
+        stop_pc=s.pc
+        try:
+            pc,_=s.step()
+        except Stop as exc:
+            reason,detail=exc.reason,exc.detail
+            break
+        writes.clear();invalid.clear()
+        try:
+            uc.emu_start(pc,0,count=1)
+        except UcError as exc:
+            raise AssertionError(f"generic PPC engine disagreed at {pc:#x}: {exc}") from exc
+        if invalid: raise AssertionError("unexpected generic engine memory access")
+        assert uc.reg_read(UC_PPC_REG_PC)==s.pc, f"PC mismatch at {pc:#x}"
+        for i,v in enumerate(s.reg):
+            if v is not None: assert uc.reg_read(UC_PPC_REG_0+i)==v, f"GPR{i} mismatch at {pc:#x}"
+        for reg,v in ((UC_PPC_REG_LR,s.lr),(UC_PPC_REG_CTR,s.ctr)):
+            if v is not None: assert uc.reg_read(reg)==v, f"SPR mismatch at {pc:#x}"
+        cr=uc.reg_read(UC_PPC_REG_CR)
+        for bit,v in s.cr.items(): assert ((cr>>(31-bit))&1)==v, f"CR mismatch at {pc:#x}"
+        if s.pending_write:
+            a,n,v=s.pending_write
+            assert [(aa,nn) for aa,nn,_ in writes]==[(a,n)], f"unexpected write at {pc:#x}"
+            if v is not None:
+                assert int.from_bytes(uc.mem_read(a,n),"big")==v&((1<<(8*n))-1)
+        else: assert not writes, f"unexpected write at {pc:#x}"
+    else: reason="STEP_LIMIT"
+    assert bytes(uc.mem_read(BASE,SIZE))==rom, "mapped ROM changed"
+    return {"reason":reason,"detail":detail,"stop_pc":hex(stop_pc),
+            "executed":len(s.trace),"rom_reads":s.rom_reads,
+            "sram_reads":s.ram_reads,"sram_writes":s.ram_writes,
+            "rom_sha":hashlib.sha256(rom).hexdigest(),"trace":[[hex(a),n,hex(b)] for a,n,b in s.trace],
+            "known_gprs":{str(i):hex(v) for i,v in enumerate(s.reg) if v is not None},
+            "engine":"NOT_RUN","board_reset":"UNVERIFIED_EXTERNAL_HIGH_CANDIDATE"}
+
+def verify_boundaries(rom):
+    s=Strict(rom)
+    def rejected(fn,expected):
+        try:
+            fn()
+        except Stop as exc:
+            assert exc.reason==expected,(exc.reason,expected)
+        else:
+            raise AssertionError("strict boundary unexpectedly permitted")
+    rejected(lambda:s.read(0x0030c288,2),"UNMODELED_READ")
+    rejected(lambda:s.write(0x0030c288,2,0),"UNMODELED_WRITE")
+    rejected(lambda:s.write(BASE,4,0),"ROM_WRITE_REJECTED")
+    rejected(lambda:s.read(RAM_LO,4),"UNINITIALIZED_SRAM")
+    rejected(lambda:s.read(RAM_LO,4,fetch=True),"UNMODELED_FETCH")
+    assert not s.ram and s.ram_writes==0
+    print("PASS strict memory boundary negative checks")
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("rom",type=Path)
+    a=parser.parse_args()
+    rom=a.rom.read_bytes()
+    if len(rom)!=SIZE or hashlib.sha256(rom).hexdigest()!=SHA:
+        raise SystemExit("REJECTED: not qualified 4570LM00 exact source")
+    # 1MB is external-flash size; high vector + in-window absolute target
+    # support a candidate only, not a measured reset configuration word.
+    assert int.from_bytes(rom[0x100:0x104],"big")==0x4bf032ce
+    assert unicorn.__version__=="2.1.4", "unqualified comparison core version"
+    verify_boundaries(rom)
+    first=verified_run(rom,0x13579bdf)
+    repeat=verified_run(rom,0xeac86420)
+    assert first==repeat,"prefix depends on unconstrained initial values"
+    assert a.rom.read_bytes()==rom,"input file changed"
+    assert first["executed"]>10, "no meaningful qualified instruction prefix"
+    assert first["reason"] not in ("STEP_LIMIT","UNKNOWN_STATE"),"unresolved CPU prefix not a device boundary"
+    print(json.dumps(first,indent=2))
+    print("PASS exact ROM, independent PPC instruction-state checks, two different poison initial states, unchanged ROM, stopped before unmapped or unsupported behavior")
+
+if __name__=="__main__":
+    main()
