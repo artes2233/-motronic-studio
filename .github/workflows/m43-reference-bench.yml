@@ -1,7 +1,7 @@
 name: M43 reference profile and ROM image
 on:
   push:
-    branches: ['dot/m43-phase-bench-20270101', 'dot/m43-cpu-qualification-20270101']
+    branches: ['dot/m43-phase-bench-20270101', 'dot/m43-cpu-qualification-20270101', 'dot/m43-periphery-20270101']
     paths:
       - 'studio/app/Core/**'
       - 'studio/app/data/m17_277b_block.json'
@@ -145,4 +145,18 @@ jobs:
             result=$("$RUNNER_TEMP/m43_cpu" "$rom" firmware/m17/mask.bin)
             echo "$result"
             test "$result" = "CPU=8051_MODEL instructions=76 cycles=126 output_attempts=17 stop=EXTERNAL_INPUT_UNAVAILABLE reset_repeat=PASS ROM=UNCHANGED engine=NOT_RUN"
+          done
+
+      - name: Verify external SRAM chip and ordinary M43 harness components
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_m43_periphery.cpp -o "$RUNNER_TEMP/m43_periphery"
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          for rom in "$legacy/316_914_276__ori.bin" "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN"; do
+            output=$("$RUNNER_TEMP/m43_periphery" "$rom" firmware/m17/mask.bin)
+            echo "$output"
+            grep -Fx "PASS SRAM 16422 checks, connector 82 checks, CPU SRAM lifecycle PASS" <<< "$output"
+            grep -Fx "candidate_cpu_sram steps=76 cycles=126 reads=0 writes=3 stop=EXTERNAL_INPUT_UNAVAILABLE ROM=UNCHANGED engine=NOT_RUN" <<< "$output"
           done
