@@ -12,6 +12,8 @@ struct Cpu51 {
     function<void(int, bool)> onPin;              // a pin of port 1 changed
     function<void(u16, u8)> onOut;                // a write to the output chips, A000 and up
     function<u8(u16)> onIn;
+    function<u8(u16)> onRamRead; // optional chip model within existing decoded aperture
+    function<void(u16,u8)> onRamWrite;
     function<void(u8)> onSerial;
     function<u8()> onSerialRead; // optional, default legacy behavior unchanged
     u8 serialIn = 0; bool bad = false;
@@ -46,8 +48,8 @@ struct Cpu51 {
         line = high; if (high != bool(sfr[T2CON] & 0x40)) return;
         sfr[IRCON] |= 4; if ((sfr[CCEN] & 3) == 1) { sfr[CRCL] = sfr[TL2]; sfr[CRCL + 1] = sfr[TH2]; }
     }
-    u8 xr(u16 a) const { return a < 0x400 ? xram[a] : onIn ? onIn(a) : 0; }
-    void xw(u16 a, u8 v) { if (a < 0x400) xram[a] = v; else if (onOut) onOut(a, v); }
+    u8 xr(u16 a) const { return a < 0x400 ? (onRamRead ? onRamRead(a) : xram[a]) : onIn ? onIn(a) : 0; }
+    void xw(u16 a, u8 v) { if (a < 0x400) { if(onRamWrite)onRamWrite(a,v); else xram[a] = v; } else if (onOut) onOut(a, v); }
     u8 bitbyte(u8 b) const { return b < 0x80 ? static_cast<u8>(0x20 + (b >> 3)) : static_cast<u8>(b & 0xF8); }
     bool rbit(u8 b) const { return rd(bitbyte(b)) >> (b & 7) & 1; }
     void wbit(u8 b, bool on) { u8 a = bitbyte(b), m = static_cast<u8>(1 << (b & 7)), v = latch(a); wr(a, on ? v | m : v & ~m); }
