@@ -25,6 +25,7 @@ jobs:
             firmware/7951
             firmware/m17
             tools/m43_phase_bench
+            tools/worker12
       - uses: actions/checkout@v4
         with:
           ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
@@ -85,3 +86,19 @@ jobs:
           dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic tools/m43_phase_bench/test_m173_rom.cpp -o "$RUNNER_TEMP/rom_check"
           "$RUNNER_TEMP/rom_check" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN" "$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID/277check.BIN"
+      - name: Execute initial CPU instructions on four original images
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          mask=firmware/m17/mask.bin
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/reset_probe.cpp -o "$RUNNER_TEMP/reset_probe"
+          check() {
+            output=$("$RUNNER_TEMP/reset_probe" "$1" "$mask")
+            echo "$output"
+            test "$output" = "layout=$2 completed_steps=76 machine_cycles=126 ignored_external_writes=17 stop=external_read image_unchanged=yes engine_start=NOT_RUN"
+          }
+          check "$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID/277check.BIN" legacy32
+          check "$dir/KAT.BIN" full64
+          check "$dir/M43.BIN" full64
+          check "$dir/M43_KAT.BIN" full64
