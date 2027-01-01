@@ -1,0 +1,53 @@
+#include "../m43_phase_bench/m43_cpu.hpp"
+#include <iostream>
+#include <stdexcept>
+#include <iomanip>
+#include <tuple>
+using namespace motronic::m43::cpu;
+struct Event {u16 pc,address;u64 step,cycle;bool input;};
+struct Trace {std::string stop;u64 steps,cycles;std::vector<Event> events;};
+struct End {std::string reason;};
+static void check(bool ok,const char* msg){if(!ok)throw std::runtime_error(msg);}
+static Trace trace(const vector<u8>& code,bool strict){
+    Cpu51 cpu;cpu.standard_timer01=true;cpu.timed_adc=true;cpu.code=code;
+    u16 beforePc=0;u64 completed=0;vector<Event> events;
+    cpu.onIn=[&](u16 a)->u8{events.push_back({beforePc,a,completed,cpu.now,true});throw End{"EXTERNAL_INPUT_UNAVAILABLE"};};
+    cpu.onOut=[&](u16 a,u8){events.push_back({beforePc,a,completed,cpu.now,false});if(strict)throw End{"EXTERNAL_OUTPUT_UNMODELED"};};
+    cpu.onAdcSource=[](unsigned,u8)->u8{throw End{"CPU_ADC_UNAVAILABLE"};};
+    cpu.onSerialRead=[]()->u8{throw End{"SERIAL_INPUT_UNAVAILABLE"};};
+    cpu.onSerial=[](u8){throw End{"SERIAL_OUTPUT_UNAVAILABLE"};};
+    cpu.reset();
+    std::string stop="BOUNDED_LIMIT";
+    try {
+        for(;completed<10000;++completed){
+            beforePc=cpu.pc;cpu.step();
+            if(cpu.bad){stop="UNSUPPORTED_OPCODE";break;}
+        }
+    }catch(const End& end){stop=end.reason;}
+    check(cpu.code==code,"code mutation");
+    return {stop,completed,cpu.now,events};
+}
+static void print(const char* mode,const Trace& t){
+    std::cout<<mode<<" stop="<<t.stop<<" instructions="<<t.steps<<" cycles="<<t.cycles<<" delivered_effects=0 engine=NOT_RUN\n";
+    for(const auto& e:t.events)
+        std::cout<<(e.input?"READ_BOUNDARY":"WRITE_INTENT")<<" pc=0x"<<std::hex<<std::setw(4)<<std::setfill('0')<<e.pc<<" address=0x"<<std::setw(4)<<e.address<<std::dec<<" before_step="<<e.step<<" cycle="<<e.cycle<<" delivery=NONE\n";
+}
+static bool same(const Trace&a,const Trace&b){
+    if(a.stop!=b.stop||a.steps!=b.steps||a.cycles!=b.cycles||a.events.size()!=b.events.size())return false;
+    for(size_t i=0;i<a.events.size();++i){const auto& x=a.events[i];const auto& y=b.events[i];if(std::tie(x.pc,x.address,x.step,x.cycle,x.input)!=std::tie(y.pc,y.address,y.step,y.cycle,y.input))return false;}
+    return true;
+}
+int main(int argc,char** argv){
+    if(argc!=3)return 2;
+    try{
+        const auto rom=readFile(argv[1]),mask=readFile(argv[2]);check(rom.size()==32768&&mask.size()==8192,"original lengths");
+        auto code=assemble(rom,mask);
+        auto strict=trace(code,true),passive=trace(code,false);
+        check(strict.stop=="EXTERNAL_OUTPUT_UNMODELED"&&!strict.events.empty()&&strict.events.size()==1&&!strict.events[0].input,"strict boundary");
+        check(passive.stop=="EXTERNAL_INPUT_UNAVAILABLE"&&passive.steps==2372&&passive.cycles==3768&&passive.events.size()==14&&passive.events.back().input,"legacy observed boundary");
+        check(same(strict,trace(code,true))&&same(passive,trace(code,false)),"trace failed repeat");
+        check(readFile(argv[1])==rom&&readFile(argv[2])==mask,"input mutation");
+        print("STRICT",strict);print("TRACE_ONLY",passive);
+        std::cout<<"PASS original ROM bus boundary; empty device delivery; no native engine work\n";
+    }catch(const std::exception&e){std::cerr<<e.what()<<"\n";return 1;}
+}
