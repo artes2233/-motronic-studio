@@ -26,6 +26,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /firmware/archive/Прочее/старый дамп без ID/
+            /firmware/archive/0261200157/
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
@@ -78,6 +79,8 @@ jobs:
             if(!Rejected(()=>fw.ExportZeroCal(14400)))throw new Exception("Zero Cal available "+id);
             var changed=(byte[])d.Clone();changed[addr]^=1;
             if(!Rejected(()=>Block.Detect(changed)))throw new Exception("Unknown modified ROM admitted "+id);
+            var alteredBmw=(byte[])d.Clone();alteredBmw[0x1F16]^=1;
+            if(!Rejected(()=>Block.Detect(alteredBmw)))throw new Exception("Wrong BMW identity admitted "+id);
             var cal=fw.Cal();cal[addr-k.Start]^=1;
             if(!Rejected(()=>fw.Load(d,id,cal)))throw new Exception("Modified project admitted "+id);
             if(!Rejected(()=>Block.Detect(d[..16384])))throw new Exception("Partial file admitted "+id);
@@ -90,6 +93,15 @@ jobs:
                 if(found.Id.StartsWith("m1x_arc_",StringComparison.Ordinal))throw new Exception("Excluded candidate admitted "+name);
             }catch(InvalidOperationException){}
           }
+          // Cross-check a previously supported physical-family image, not a
+          // synthetic 157 replacement. The exact 174 gate must leave it alone.
+          byte[] old157=File.ReadAllBytes(Path.Combine(args[1],"0261200157/0261200157_1267356165_E30_318i_M40.bin"));
+          var (oldProfile,oldBytes)=Block.Detect(old157);
+          if(oldProfile.Id!="m13_157"||oldProfile.ReferenceOnly||!oldBytes.SequenceEqual(old157))throw new Exception("Existing 157 regression");
+          Console.WriteLine("PASS previous 157/6165 file retains m13_157 profile");
+          // Old 157b refers to 5610/5693, not the distinct 174/5575 identity.
+          var old157b=Block.All.Single(x=>x.Id=="m13_157b");
+          if(old157b.Code!="1267355610 и 5693"||old157b.ReferenceOnly)throw new Exception("Existing 157b definition changed");
           var ids=JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[2]))!;
           if(count!=7||seen.Count!=7||ids.Length!=98||Block.All.Length!=119||ids.Any(x=>Block.All.Count(k=>k.Id==x)!=1)||Block.All.Select(k=>k.Id).Distinct().Count()!=Block.All.Length)throw new Exception("Catalogue count");
           Console.WriteLine("PASS 7 exact archive inputs / 7 distinct new read-only profiles; 98 original IDs and 21 derived windows");
