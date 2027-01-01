@@ -24,6 +24,8 @@ private:
     Halt halted_=Halt::Ready;
     std::uint64_t instructions_=0,adcSamples_=0;
     std::optional<std::uint16_t> address_;
+    struct Shaft { bool ckp,cmp,sampledCmp,pendingT0=false; std::uint64_t origin=0,ckpEdges=0,cmpEdges=0; };
+    std::optional<Shaft> shaft_;
     static constexpr std::uint8_t wdBit=0x40;
     using A=Watchdog535::Action;
     using C=cpu::Cpu51;
@@ -56,9 +58,30 @@ private:
         return requested;
     }
     [[noreturn]] void stopAt(Halt why,std::uint16_t addr){address_=addr;throw why;}
+    // Boundary-sampled logical waveform; no analog VR conditioning or native feedback.
+    bool readShaftBit(std::uint8_t bit,bool value)const{
+        if(bit!=0x90&&bit!=0xb4)return value;
+        if(!shaft_)throw Halt::SfrUnavailable;
+        return value&&(bit==0x90?shaft_->ckp:shaft_->cmp);
+    }
+    unsigned sampleT0(unsigned cycles,bool enabled){
+        if(!shaft_){if(enabled)throw Halt::SfrUnavailable;return 0;}
+        if(enabled&&!(c_.sfr[0xb0]&0x10))throw Halt::SfrUnavailable;
+        unsigned counts=0;
+        while(cycles--){
+            if(enabled&&shaft_->pendingT0)++counts;
+            shaft_->pendingT0=enabled&&shaft_->sampledCmp&&!shaft_->cmp;
+            shaft_->sampledCmp=shaft_->cmp;
+        }
+        return counts;
+    }
     void bind(){
         c_.standard_timer01=true;c_.timed_adc=true;
         c_.filterSfrWrite=[this](auto a,auto v){return filter(a,v);};
+        if(board_==Board::M173_661){
+            c_.filterBitRead=[this](auto b,auto v){return readShaftBit(b,v);};
+            c_.sampleT0=[this](auto cycles,auto enabled){return sampleT0(cycles,enabled);};
+        }
         c_.onOut=[this](auto a,auto){stopAt(Halt::ExternalWrite,a);};
         c_.onIn=[this](auto a)->std::uint8_t{stopAt(Halt::ExternalRead,a);};
         c_.onRamWrite=[this](auto a,auto){stopAt(Halt::RamUnavailable,a);};
@@ -83,7 +106,7 @@ public:
     QualifiedCpu535&operator=(const QualifiedCpu535&)=delete;
     void powerCycle(){
         c_=C{};wd_=Watchdog535{};c_.code=image_;bind();c_.reset();sync();
-        action_=A::Ordinary;halted_=Halt::Ready;instructions_=adcSamples_=0;address_.reset();
+        action_=A::Ordinary;halted_=Halt::Ready;instructions_=adcSamples_=0;address_.reset();shaft_.reset();
     }
     bool step(){
         if(halted_!=Halt::Ready)return false;
@@ -109,6 +132,30 @@ public:
         }catch(Halt why){halted_=why;return false;}
         catch(const std::runtime_error&){halted_=Halt::CpuUnavailable;return false;}
     }
+    // Seed explicitly known logical levels at current CPU machine cycle, no synthetic edge.
+    bool seedShaft(bool ckp,bool cmp){
+        if(board_!=Board::M173_661||halted_!=Halt::Ready||shaft_||!(c_.sfr[C::P1]&1)||!(c_.sfr[0xb0]&0x10))return false;
+        shaft_=Shaft{ckp,cmp,cmp,false,c_.now,0,0};c_.line=ckp;return true;
+    }
+    // Source is an existing PlantHarness connector edge, with relative time
+    // in model microseconds. 661 oscillator=12MHz, cycle=1us. No silent rounding,
+    // out-of-order, duplicate, wrong pin or unqualified board deliveries.
+    bool applyShaft(const ConnectorEdge& e){
+        if(!shaft_||halted_!=Halt::Ready||!std::isfinite(e.us)||e.us<0||e.us>10'000'000'000.0)return false;
+        const double whole=std::round(e.us);
+        if(std::abs(whole-e.us)>1e-6||shaft_->origin>c_.now||static_cast<std::uint64_t>(whole)!=c_.now-shaft_->origin)return false;
+        if(e.signal==Wire::Crank&&e.connector==67){
+            if(e.high==shaft_->ckp||!(c_.sfr[C::P1]&1))return false;
+            shaft_->ckp=e.high;c_.crank(e.high);++shaft_->ckpEdges;return true;
+        }
+        if(e.signal==Wire::Cam&&e.connector==16){
+            if(e.high==shaft_->cmp||!(c_.sfr[0xb0]&0x10))return false;
+            shaft_->cmp=e.high;++shaft_->cmpEdges;return true;
+        }
+        return false;
+    }
+    std::uint64_t ckpEdges()const{return shaft_?shaft_->ckpEdges:0;}
+    std::uint64_t cmpEdges()const{return shaft_?shaft_->cmpEdges:0;}
     Halt halted()const{return halted_;}
     std::uint64_t instructions()const{return instructions_;}
     std::uint64_t machineCycles()const{return c_.now;}
