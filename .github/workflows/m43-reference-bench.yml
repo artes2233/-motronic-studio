@@ -123,3 +123,9 @@ jobs:
           "$RUNNER_TEMP/sensor_edges"
           g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_m43_phase.cpp -o "$RUNNER_TEMP/phase_test"
           "$RUNNER_TEMP/phase_test"
+      - name: Check read-only start status provenance contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_start_status_monitor.cpp -o "$RUNNER_TEMP/start_status"
+          "$RUNNER_TEMP/start_status"
