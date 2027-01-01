@@ -12,6 +12,8 @@
 
 ## Фактический исполняемый результат
 
+Повтор с зафиксированным числом 42, точной границей и отдельными тестами W1C/неизвестного GPIO: [CI 53196974423](https://github.com/artes2233/-motronic-studio/actions/runs/53196974423), commit cbb1ca122e704e1bd9f0d4651387f818351c1de1 — SUCCESS.
+
 Exact original external 1MiB 4570LM00, SHA256 `dbb3b51dc8a01868cf811fcfddbf9f447a49f91bb52add88e05c5ed8c9a81d4b`, unchanged. [CI 53196870169](https://github.com/artes2233/-motronic-studio/actions/runs/53196870169), head 24e3bd51247acdf77ef552cfcb06a239f47d223e, SUCCESS.
 
 | Сценарий | Исполнено инструкций | FLASH data read | SRAM read/write | RSR | Следующая граница |
@@ -23,5 +25,11 @@ Exact original external 1MiB 4570LM00, SHA256 `dbb3b51dc8a01868cf811fcfddbf9f447
 Каждая история повторена с двумя различными заполнениями неизвестных CPU/SRAM данных. Независимый PPC603 core сверяет все завершённые инструкции, известные результаты и data bus reads/writes; сам он не является MPC555. Точная копия FLASH в памяти сравнивается с исходником после каждого прогона. RSR write bus value проверяется до обновления его моделируемых sticky flags.
 
 **Следующая граница не обходится.** [MPC555UM §15.13.1, Table 15-25/26](https://www.nxp.com/docs/en/data-sheet/MPC555UM.pdf) определяет 0x00306100 как MPIOSMDR (parallel-port data). Reset-значение всех битов отмечено U, а 0x00306102 MPIOSMDDR при reset задаёт входы. Следовательно, для действительных уровней нужна схема/наблюдение pad-уровней и pinmux конкретной платы, а не произвольное число или стандартный ноль. UNKNOWN остаётся честной остановкой.
+
+### Минимальное доказательство уровней GPIO перед следующей ступенью
+
+- [MPC555UM Table 2-1](https://www.nxp.com/docs/en/data-sheet/MPC555UM.pdf#page=63) и [Table 15-26/27](https://www.nxp.com/docs/en/data-sheet/MPC555UM.pdf#page=567) подтверждают группу MPIO32B[0:15], включая совмещённые VF/VFLS. Это назначение выводов микроконтроллера, не схема Siemens.
+- [Фотографии компонентов MS45](https://ms4x.net/index.php?title=Siemens_MS45_PCB_Components) дают идентификацию корпуса/внешних ИС, но не полную трассировку MPIO32B и не уровни при старте. Схему этих цепей конкретной ревизии DME не удалось подтвердить. Схемы MPC555 evaluation board не являются схемой MS45.
+- Для следующего шага требуется точная аппаратная ревизия, соответствующая исходному образу, OEM schematic/boardview или подтверждённая трассировка соединений и подтяжек MPIO32B, пассивное наблюдение фактических уровней во время завершения того же штатного reset, плюс наблюдаемое состояние pinmux/RCW. До этого вход отмечается UNAVAILABLE; ни уровни, ни направления, ни назначение конкретных линий платы не угадываются.
 
 BOARD_RESET_UNVERIFIED / CPU_PARTIAL / ENGINE_NOT_RUN. Не моделировались часы, весь USIU/MIOS, внешние ИС, второе ядро, запуск двигателя либо разрешение запуска.
