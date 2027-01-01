@@ -3,7 +3,8 @@
 No ECU electrical interface or authorization logic. Model work cannot enter
 the native qualification path. Values are illustrative, not BMW calibration.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
+from eml_contract import native_inventory
 from math import exp, isfinite, pi
 from enum import Enum
 
@@ -224,6 +225,8 @@ class Bench:
         return {"run_id":self.run_id,"seq":self.seq,"profile":self.profile.name,
                 "mode":self.mode.value,"engine_state":state,"native_engine":"NOT_RUN",
                 "eml_status":"MODEL_ONLY" if self.mode is Mode.MODEL_ONLY else "UNAVAILABLE",
+                "eml_balance_basis":"MODEL_AIRFLOW_PROXY_NOT_FACTORY_TI" if self.mode is Mode.MODEL_ONLY else "UNAVAILABLE",
+                "eml_connector":[asdict(role) for role in native_inventory()],
                 "rpm":self.shaft.omega*RPM_PER_RAD_S,
                 "crank_deg":self.shaft.angle_deg,"sensors":sensors,
                 "banks":[{"bank":i+1,"source":"MODEL_FIXTURE" if r else "UNAVAILABLE",
