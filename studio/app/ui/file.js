@@ -55,3 +55,50 @@ $('partGo').onclick=()=>guard(()=>{el('a',{href:'/api/save/part?k='+KEY,download
 $('cmpWith').onchange=compared;$('cmpOpen').onclick=()=>$('cmpFile').click()
 $('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>1048576)throw Error('Файл больше 1 МБ, это не прошивка такого блока.');compareWith(await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true),'файла '+f.name,'файлом '+f.name)})
 })()
+
+// Independent raw image viewer; neither current project nor regular import is touched.
+;(()=>{
+  let data=null,name='',offset=0,epoch=0
+  const controls=()=>{const has=data!==null;$('rawExport').disabled=!has;$('rawClose').disabled=!has;$('rawProfile').disabled=!has;$('rawPrev').disabled=!has||offset===0;$('rawNext').disabled=!has||offset+256>=data.byteLength}
+  function paint(){
+    if(data===null){$('rawHex').textContent='';$('rawOffset').textContent='—';controls();return}
+    const slab=new Uint8Array(data,offset,Math.min(256,data.byteLength-offset))
+    const fmt=x=>x.toString(16).toUpperCase().padStart(2,'0')
+    $('rawHex').textContent=Array.from({length:Math.ceil(slab.length/16)},(_,i)=>
+      (offset+i*16).toString(16).toUpperCase().padStart(8,'0')+'  '+Array.from(slab.slice(i*16,i*16+16),fmt).join(' ')).join('\n')
+    $('rawOffset').textContent=slab.length?('0x'+offset.toString(16).toUpperCase()+' / '+data.byteLength+' Б'):'0 Б'
+    controls()
+  }
+  function clear(){epoch++;data=null;name='';offset=0;$('rawName').textContent='';$('rawInfo').replaceChildren();$('rawProfile').replaceChildren(el('option',{value:'',textContent:'Авто / неизвестно'}));paint()}
+  async function inspect(){
+    if(data===null)return
+    const id=++epoch,snapshot=data,selected=$('rawProfile').value
+    $('rawInfo').replaceChildren();$('rawName').textContent=name+' — анализ…'
+    const r=await api('raw/inspect'+(selected?'?profile='+encodeURIComponent(selected):''),snapshot,true)
+    if(id!==epoch||data!==snapshot)return
+    if(r.canExecute||r.canWrite||r.canTransport||!r.readOnly)throw Error('Неверный RAW контракт.')
+    $('rawName').textContent=name+' — только чтение'
+    $('rawProfile').replaceChildren(el('option',{value:'',textContent:'Авто / неизвестно'}),...r.candidates.map(p=>el('option',{value:p.id,textContent:p.title+' ['+p.id+']'})))
+    if(selected)$('rawProfile').value=selected
+    const p=r.detected||r.selected
+    const rows=[['Размер',r.size+' Б'],['SHA-256',r.sha256],['Формат',r.format],['Раскладка',r.recognition],
+      ['Распознанный профиль',r.detected?.title||'UNKNOWN'],['Выбор профиля',r.selection],['Семейство (кандидат)',p?.family||'UNKNOWN'],
+      ['CPU (кандидат)',p?.cpu||'UNKNOWN'],['Плата',p?.board||'UNKNOWN'],
+      ['Контрольная сумма',r.integrity+(r.totalSums!==null?' ('+r.validSums+'/'+r.totalSums+')':'')],['Справочный образ',r.reference],
+      ['Запуск / запись / транспорт','NOT_AVAILABLE — RAW только чтение']]
+    $('rawInfo').replaceChildren(...rows.map(([k,v])=>el('tr',{},el('td',{textContent:k}),el('td',{textContent:v}))))
+    paint()
+  }
+  $('rawOpen').onclick=()=>$('rawFile').click()
+  $('rawClose').onclick=clear
+  $('rawFile').onchange=act(async e=>{
+    const f=e.target.files[0];e.target.value='';if(!f)return
+    clear();if(f.size>16*1024*1024)throw Error('RAW: максимум 16 МиБ.')
+    const id=epoch,snapshot=await f.arrayBuffer();if(id!==epoch)return
+    data=snapshot;name=f.name;paint();await inspect()
+  })
+  $('rawProfile').onchange=act(inspect)
+  $('rawPrev').onclick=()=>{offset=Math.max(0,offset-256);paint()}
+  $('rawNext').onclick=()=>{if(data!==null&&offset+256<data.byteLength){offset+=256;paint()}}
+  $('rawExport').onclick=()=>{if(data===null)return;const url=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));el('a',{href:url,download:'raw_original_'+name}).click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+})()
