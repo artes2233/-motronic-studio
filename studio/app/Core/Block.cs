@@ -116,7 +116,8 @@ public sealed class Block
     {
         using var d = JsonDocument.Parse(Res.Bytes("blocks.json"));
         using var extra = JsonDocument.Parse(Res.Bytes("m17_277b_block.json"));
-        return d.RootElement.EnumerateArray().Concat(extra.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
+        using var m402 = JsonDocument.Parse(Res.Bytes("m31_402_blocks.json"));
+        return d.RootElement.EnumerateArray().Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
         {
             int I(JsonElement e, string k) => e.GetProperty(k).GetInt32();
             string S(string k) => b.GetProperty(k).GetString()!;
