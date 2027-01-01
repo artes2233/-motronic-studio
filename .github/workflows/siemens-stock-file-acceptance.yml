@@ -107,7 +107,9 @@ jobs:
           void TryCandidate(string name,byte[] d){
             if(d.Length!=1048576&&d.Length!=118784)return;
             examined++;
-            if(d.AsSpan().IndexOf(lm)<0)return;
+            // The definition uses internal ID at 0x40013 full, 0x13 in the calibration part.
+            int idAt=d.Length==1048576?0x40013:0x13;
+            if(!d.AsSpan(idAt,lm.Length).SequenceEqual(lm))return;
             Console.WriteLine("Stock 4570LM candidate: "+name+" ("+d.Length+")");
             if(d.Length==1048576)Full(d,"4570LM",2);
             else Part(d,"4570LM",2);
