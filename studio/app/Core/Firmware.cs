@@ -101,6 +101,7 @@ public sealed class Firmware
     public (double Litres, double Injectors) Engine()
     {
         if (Block.Ms41) return (Litres41(Block, OriginalCal()), 1);
+        if (Block.Id.StartsWith("m11_6c_", StringComparison.Ordinal)) return (0, 0); // exact archive reference; physical engine parameters unqualified
         if (Block.Id == "ms41_1429373_0659") return (0, 0); // unknown engine displacement and injectors, reference-only
         if (Block.Id == "m17_277b") return (1.8, 1);
         if (Block.Id.StartsWith("402_", StringComparison.Ordinal)) return (Block.Engine == "M50B20" ? 2.0 : 2.5, 1);
@@ -156,7 +157,7 @@ public sealed class Firmware
         string hw = "", sw = "", bmw = "", vin = "", program = k.Code;
         if (m31) { hw = Text(0x7DF6, 10); sw = Text(0x7E00, 10); bmw = Text(0x7E0A, 7); vin = Vin(0x7EBA); }
         else if (k.Id.StartsWith("402_", StringComparison.Ordinal)) { hw = Text(0x7E16, 10); sw = Text(0x7E20, 10); bmw = Text(0x7E2A, 7); }
-        else if (k.Id.StartsWith("m13_6c_", StringComparison.Ordinal)) { hw = Text(0x1F02, 10); sw = Text(0x1F0C, 10); bmw = Text(0x1F16, 7); }
+        else if (k.Id.StartsWith("m13_6c_", StringComparison.Ordinal) || k.Id.StartsWith("m11_6c_", StringComparison.Ordinal)) { hw = Text(0x1F02, 10); sw = Text(0x1F0C, 10); bmw = Text(0x1F16, 7); }
         else if (k.Id == "ms41_1429373_0659") { bmw = System.Text.Encoding.ASCII.GetString(d,0x6025,7); sw = System.Text.Encoding.ASCII.GetString(d,0x1400C,4); }
         else if (k.Id.StartsWith("me72_", StringComparison.Ordinal))
         {
@@ -195,14 +196,14 @@ public sealed class Firmware
             if (k.Id is "413" or "413m3" or "413_609" or "413_177") vin = Vin(0xFEBE);
         }
         int co = 0x7EB9; if (m31) while (co > 0x7E88 && d[co] == 0xFF) co--; // the firmware also takes the last programmed cell
-        var bad = k.Sums.Where(s => Block.Total(d, s) != Block.Stored(d, s)).ToArray(); var one = bad.FirstOrDefault() ?? k.Sums[0];
+        var bad = k.Sums.Where(s => Block.Total(d, s) != Block.Stored(d, s)).ToArray(); var one = bad.FirstOrDefault() ?? k.Sums.FirstOrDefault();
         return new
         {
             block = k.Title, engine = k.Engine, program, hw, sw, bmw, vin, full = m31,
             zb = m31 ? Num(0x7ED5) : "", typ = m31 ? Num(0x7ED1) : "", swNr = m31 ? Num(0x7ECB) : "",
             co = !m31 || d[co] == 0xFF ? (int?)null : d[co] - 128, dealer = m31 ? d[0x7DE2] << 8 | d[0x7DE3] : 0,
             am = k.Id != "7951" || d.Skip(0x7996).Take(5).All(x => x == 0xFF) ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
-            update = k.Moved.Length, sums = k.Sums.Length, sumsBad = bad.Length, sumStored = Block.Stored(d, one).ToString("X" + 2 * one.Width), sumReal = Block.Total(d, one).ToString("X" + 2 * one.Width),
+            update = k.Moved.Length, sums = k.Sums.Length, sumsBad = bad.Length, sumStored = one is null ? "" : Block.Stored(d, one).ToString("X" + 2 * one.Width), sumReal = one is null ? "" : Block.Total(d, one).ToString("X" + 2 * one.Width),
             file = k.FileOnly, part = k.Part.Sum(p => p.Len) / 1024, zc = k.FileOnly ? "" : ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
             codeKnown = k.KnowsProgram, code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : !k.HasRef && k.KnowsProgram && k.Factory(k.Ms41 ? ZeroCal.Without(k, d) : d) ? 0 : (int?)null // Full Online itself is named above, not counted as a foreign change
         };
