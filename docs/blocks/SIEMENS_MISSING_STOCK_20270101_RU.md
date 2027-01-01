@@ -14,6 +14,8 @@
 - Профиль `ms41_1429373_0659`: 10 таблиц, 20 подтверждённых форм, RAW, только справочный просмотр; физические шкалы и остальные адреса не переносились. Не допускает правку, транспорт, диагностику или стенд. Объём двигателя и форсунки не определены.
 - Генератор `studio/app/data/gen_ms41_0659_reference.py` воспроизводит `ms41_0659_reference.json` из оригинала и точного XML; CI сверяет регенерацию побайтно. [Квалификация структуры и CRC](https://github.com/artes2233/-motronic-studio/actions/runs/53179151979).
 
+[Финальная приёмка 0659 через Block.Detect/Firmware.Load](https://github.com/artes2233/-motronic-studio/actions/runs/53179361848) — SUCCESS: 10 maps, 15 checksum matches, unchanged export, no writes/bench/diag/transport, partial rejected. Изменённая копия и попытки правки отклонены.
+
 ## MS40 — файлы главного процессора и нерешённые вспомогательные ROM
 
 | Файл | SHA-256 | Проверка в существующем `Block.Detect/Firmware.Load` |
