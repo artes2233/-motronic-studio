@@ -1,0 +1,66 @@
+name: Bounded late M173 ordinary reset diagnostic
+on:
+  push:
+    branches: ['dot/m43-bounded-reset-prefix-20270102']
+permissions:
+  contents: read
+jobs:
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/worker12
+            tools/vm_frame
+            tools/m43_phase_bench
+            tools/v12_mcs51_audit
+            firmware/m17
+            firmware/blocks
+      - uses: actions/checkout@v4
+        with:
+          ref: 438f387d595dc7af6b9bd96c8ca61a7f71d0bda2
+          path: baseline-input
+          sparse-checkout: |
+            tools/worker12
+            tools/vm_frame
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/M5.2 661/
+            /firmware/archive/Прочее/старый дамп без ID/316_914_276__ori.bin
+      - name: Compile actual normal worker CLI and prior exact baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/worker12/worker_12mhz_coupled_m50.cpp -o "$RUNNER_TEMP/worker"
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all baseline-input/tools/worker12/worker_12mhz_coupled_m50.cpp -o "$RUNNER_TEMP/baseline"
+      - name: Exact stock 660 661 and early engine compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          early="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID/316_914_276__ori.bin"
+          python tools/m43_phase_bench/test_late_m173_worker_route.py "$RUNNER_TEMP/worker" "$RUNNER_TEMP/baseline" "$dir" "$early" firmware/m17/mask.bin firmware/blocks/413.bin
+          python tools/m43_phase_bench/test_late_m173_reset_prefix.py "$RUNNER_TEMP/worker" "$dir" firmware/m17/mask.bin
+  windows-worker:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/worker12
+            tools/vm_frame
+            tools/m43_phase_bench
+            tools/v12_mcs51_audit
+      - name: Compile shipped worker build response file
+        shell: pwsh
+        run: |
+          g++ -o tools/worker12/worker_12mhz_coupled_m50.exe '@tools/worker12/sources.txt'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item tools/worker12/worker_12mhz_coupled_m50.exe
