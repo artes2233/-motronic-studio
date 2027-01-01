@@ -9,7 +9,7 @@
 #include <utility>
 namespace motronic::m43 {
 enum class Board { Late277, M173_660, M173_661 };
-enum class Wire { Tps, Vaf, Iat, Ect, Lambda, Knock12, Knock34, Crank, Cam, Battery, Ignition, RelaySupply, CoolantSwitch, AcRequest, AcPressure, Speed, Pump, MainRelay, Iac1, Iac2, Purge, O2Heater, Disa, Fan, AcCut, Injector1, Injector2, Injector3, Injector4, Coil1, Coil2, Coil3, Coil4 };
+enum class Wire { Tps, Vaf, Iat, Ect, Lambda, Knock12, Knock34, Crank, Cam, CamGround, Battery, Ignition, RelaySupply, CoolantSwitch, AcRequest, AcPressure, Speed, Pump, MainRelay, Iac1, Iac2, Purge, O2Heater, Disa, Fan, AcCut, Injector1, Injector2, Injector3, Injector4, Coil1, Coil2, Coil3, Coil4 };
 // BMW E36 ETM 1998, 1210.19 a-c: physical X6000 pin identity only.
 // No claim of the internal S702 register, ADC number, wire polarity, or timing.
 inline std::optional<unsigned> connectorPin(Board b,Wire w) {
@@ -18,7 +18,7 @@ inline std::optional<unsigned> connectorPin(Board b,Wire w) {
     case Wire::Tps:return 12;case Wire::Vaf:return 41;
     case Wire::Iat:return 77;case Wire::Ect:return 78;case Wire::Lambda:return 70;
     case Wire::Knock12:return 42;case Wire::Knock34:return 15;
-    case Wire::Crank:return 67;case Wire::Cam:return 44;
+    case Wire::Crank:return 67;case Wire::Cam:return 16;case Wire::CamGround:return 44; // sensor return is not its signal
     case Wire::Battery:return 26;case Wire::Ignition:return 56;case Wire::RelaySupply:return 54;
     case Wire::CoolantSwitch:return 62;case Wire::AcRequest:return 83;case Wire::AcPressure:return 82;case Wire::Speed:return 73;
     case Wire::Pump:return 1;case Wire::MainRelay:return 27;case Wire::Iac1:return 2;case Wire::Iac2:return 29;

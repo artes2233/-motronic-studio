@@ -29,6 +29,7 @@ static unsigned checkHarness(){
     unsigned n=0;
     for(auto b:{Board::M173_660,Board::M173_661}){
         PlantHarness h(b,120,30);
+        assert(connectorPin(b,Wire::Cam)==16&&connectorPin(b,Wire::CamGround)==44); // distinct signal and return
         PlantInputs s;s.relayPowered=true;s.ignition=true;s.ectC=80;s.iatC=20;s.vafV=1.3;s.lambdaV=0.8;
         auto f=h.sample(s);
         auto val=[&](Wire w){for(auto x:f)if(x.signal==w)return x;throw std::runtime_error("missing");};
@@ -40,7 +41,7 @@ static unsigned checkHarness(){
         assert(val(Wire::AcRequest).value==1&&val(Wire::AcPressure).value==0);
         s.tpsFault=true;f=h.sample(s);assert(!val(Wire::Tps).value);
         auto es=h.step(600000,200);unsigned crank=0,cam=0;
-        for(auto e:es){if(e.high){if(e.signal==Wire::Crank){assert(e.connector==67);++crank;}else{assert(e.connector==44);++cam;}}}
+        for(auto e:es){if(e.high){if(e.signal==Wire::Crank){assert(e.connector==67);++crank;}else{assert(e.connector==16);++cam;}}}
         assert(crank==116&&cam==1);h.sensorFaults(true,false);es=h.step(600000,200);
         for(auto e:es)assert(e.signal==Wire::Cam);
         ConnectorOutputs o(b);std::set<unsigned> used;
