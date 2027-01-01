@@ -20,7 +20,7 @@ struct StartStatusObservation {
     bool complete_reply = false;
 };
 // Implemented by a separately qualified, owner-bound, READ-ONLY diagnostic
-// provider. No serial challenge, credentials, key data or write operations.
+// provider. Return the latest already received snapshot (nonblocking); the\n// caller's now is the display sample time, not the start of a bus transaction.\n// No serial challenge, credentials, key data or write operations.
 class IStartStatusReader {
 public:
     virtual ~IStartStatusReader() = default;
