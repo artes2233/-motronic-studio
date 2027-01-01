@@ -39,6 +39,7 @@ public sealed class Firmware
 
     public Edit Prepare(int addr, byte[] expected, byte[] next)
     {
+        if (Block.ReferenceOnly) throw new InvalidOperationException("Эта раскладка 8592 пока только для просмотра; назначение карт требует проверки.");
         CheckRange(addr, next.Length);
         if (expected.Length != next.Length || !_data.AsSpan(addr, expected.Length).SequenceEqual(expected))
             throw new InvalidOperationException("Карта уже изменилась. Обновите её и повторите правку.");
@@ -60,7 +61,7 @@ public sealed class Firmware
     }
     public void CommitUndo() { var e = _undo.Pop(); foreach (var x in e.Reverse()) Put(Back(x)); _redo.Push(e); _merge = null; }
     public void CommitRedo() { var e = _redo.Pop(); foreach (var x in e) Put(x); _undo.Push(e); _merge = null; }
-    private void Put(Edit e) { e.After.CopyTo(_data, e.Addr); Revision++; }
+    private void Put(Edit e) { if (Block.ReferenceOnly) throw new InvalidOperationException("Эта раскладка пока только для просмотра."); e.After.CopyTo(_data, e.Addr); Revision++; }
 
     public byte[] Original() => (byte[])_original.Clone();
     /// <param name="cal">Calibration of a saved project; null: as in the file.</param>
@@ -68,6 +69,7 @@ public sealed class Firmware
     {
         var (k, d) = Block.Detect(file); file = d;
         if (cal != null && cal.Length != k.End - k.Start && !(k.Moved.Length > 0 && cal.Length == k.PlainSize)) throw new InvalidOperationException("Проект не подходит к своей прошивке: размер карт другой.");
+        if (k.ReferenceOnly && cal != null && !cal.AsSpan().SequenceEqual(file.AsSpan(k.Start, k.End-k.Start))) throw new InvalidOperationException("Справочный профиль принимает только исходную калибровку.");
         Block = k;
         _data = (byte[])file.Clone(); cal?.CopyTo(_data, k.Start);
         _original = (byte[])file.Clone();
@@ -77,13 +79,14 @@ public sealed class Firmware
     }
 
     /// <summary>The same project with the owner's Full Online inside.</summary>
-    public byte[] ExportZeroCal(int baud) => Block.Fix(ZeroCal.With(Block, Ms40Air.Moved(Block, _data), baud)); // an MS40 addition for another air meter of the first version moves out of the way
+    public byte[] ExportZeroCal(int baud) => Block.ReferenceOnly ? throw new InvalidOperationException("Справочный профиль не поддерживает Zero Cal.") : Block.Fix(ZeroCal.With(Block, Ms40Air.Moved(Block, _data), baud)); // an MS40 addition for another air meter of the first version moves out of the way
     /// <summary>The same project without Full Online, if it is one the app can take out.</summary>
-    public byte[] ExportFactory() => Block.Fix((byte[])ZeroCal.Without(Block, _data).Clone());
+    public byte[] ExportFactory() => Block.ReferenceOnly ? Original() : Block.Fix((byte[])ZeroCal.Without(Block, _data).Clone());
     /// <summary>Displacement by the injector constant of the opened file: the 2.0 programs carry 46176 or 46296, the 2.5 ones 43478.</summary>
     public (double Litres, double Injectors) Engine()
     {
         if (Block.Ms41) return (Litres41(Block, OriginalCal()), 1);
+        if (Block.Id == "m17_277b") return (1.8, 1);
         if (Block.M17 is { } m) return (m.Of(_original).EndsWith("b16", StringComparison.Ordinal) ? 1.6 : 1.8, 1);
         if (!Block.Full) return (Block.Id switch { "413m3" or "404ews" or "484" => 3.0, "404" => 4.0, "ms40_0" or "ms40_1" => 2.0, _ => 2.5 }, 1);
         int k = _original[0x6A16] | _original[0x6A17] << 8;
@@ -102,7 +105,7 @@ public sealed class Firmware
     }
 
     /// <summary>Image for the chip: calibration checksums recalculated.</summary>
-    public byte[] Export() => Block.Fix((byte[])_data.Clone());
+    public byte[] Export() => Block.ReferenceOnly ? Original() : Block.Fix((byte[])_data.Clone());
 
     /// <summary>Breakpoints stored in front of a table: input register, count, steps. A point is 256 minus the steps from it to the end.</summary>
     /// <param name="at">Where the table begins in the calibration, counted from its first byte.</param>
