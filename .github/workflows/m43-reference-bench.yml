@@ -1,7 +1,7 @@
 name: M43 reference profile and ROM image
 on:
   push:
-    branches: ['dot/m43-phase-bench-20270101', 'dot/m43-cpu-qualification-20270101', 'dot/m43-periphery-20270101', 'dot/m43-adc-20270101', 'dot/ecu-integration-20270102', 'dot/ecu-integration-next-20270102']
+    branches: ['dot/m43-phase-bench-20270101', 'dot/m43-cpu-qualification-20270101', 'dot/m43-periphery-20270101', 'dot/m43-adc-20270101', 'dot/ecu-integration-20270102', 'dot/ecu-integration-next-20270102', 'dot/m43-bus-boundary-20270102', 'dot/ecu-integration-repair-20270102']
     paths:
       - 'studio/app/Core/**'
       - 'studio/app/data/m17_277b_block.json'
@@ -176,3 +176,16 @@ jobs:
             grep -Fx "strict ROM steps=76 cycles=126 stop=EXTERNAL_INPUT_UNAVAILABLE engine=NOT_RUN" <<< "$result"
           done
           python tools/m43_phase_bench/run_control_276_timed_adc.py "$legacy/316_914_276__ori.bin" firmware/m17/mask.bin
+
+      - name: Record exact bus boundary without supplying unknown data
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_bus_boundary.cpp -o "$RUNNER_TEMP/bus_boundary"
+          "$RUNNER_TEMP/bus_boundary"
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          for rom in "$legacy/316_914_276__ori.bin" "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN"; do
+            echo "$rom"
+            "$RUNNER_TEMP/bus_boundary" "$rom" firmware/m17/mask.bin
+          done
