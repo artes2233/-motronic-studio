@@ -2,7 +2,7 @@ name: Original M70 352 CPU and file profile qualification
 on:
   push:
     branches: ['dot/ecu-bench-completion-20270101']
-    paths: ['tools/m70_bench/**', '.github/workflows/m70-reference-bench.yml', 'studio/app/Core/**', 'studio/app/data/**', 'tools/worker12/core51.inc']
+    paths: ['tools/m70_bench/**', '.github/workflows/m70-reference-bench.yml', 'studio/app/Core/**', 'studio/app/data/**', 'tools/worker12/core51.inc', 'tools/worker12/m17.inc']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,6 +12,7 @@ jobs:
     timeout-minutes: 10
     env:
       ROM: archive-input/firmware/archive/0261200352/Bmw 850i 5.0i 300HP 0261200352 356566.bin
+      CONTROL: archive-input/firmware/archive/Остальное/BMW Motronic/M40B18 M1.7/1739039.bin
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,7 +30,9 @@ jobs:
           ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
           path: archive-input
           sparse-checkout-cone-mode: false
-          sparse-checkout: /firmware/archive/0261200352/
+          sparse-checkout: |
+            /firmware/archive/0261200352/
+            /firmware/archive/Остальное/BMW Motronic/M40B18 M1.7/1739039.bin
       - name: Pin original ROM, program identity and checksum
         shell: bash
         run: |
@@ -91,3 +94,28 @@ jobs:
           grep -Fx "CPU_2 stop=EXTERNAL_INPUT_UNAVAILABLE instructions=2372 cycles=3768 output_attempts=13 rom=UNCHANGED engine=NOT_RUN" <<< "$result"
           grep -Fx "PASS two independent bounded CPU sessions; EML=NOT_MODELED; physical=NOT_RUN" <<< "$result"
           sha256sum "$ROM" firmware/m17/mask.bin
+
+      - name: Reject unsupported V12 engine and run exact M40 control
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "9a5a6983dbc9c73b471989e8a9e1f14b35801671b208c300799912d793e8e406  $CONTROL" | sha256sum -c -
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m70_bench/m17_engine_gate.cpp -o "$RUNNER_TEMP/m17_gate"
+          "$RUNNER_TEMP/m17_gate" "$ROM" firmware/m17/mask.bin
+          "$RUNNER_TEMP/m17_gate" "$CONTROL" firmware/m17/mask.bin control > "$RUNNER_TEMP/control520.log"
+          python3 - "$RUNNER_TEMP/control520.log" <<'PY'
+          import pathlib, sys
+          frames={}
+          for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
+              if line.startswith("FRAME "):
+                  d=dict(v.split("=",1) for v in line.split()[1:] if "=" in v)
+                  frames[int(d["idx"])] = {k:float(d[k]) for k in ("rpm","ecu_rpm","starter","fuel_gs","resets")}
+          print(frames)
+          assert frames and all(f["resets"]==0 for f in frames.values())
+          assert frames[25]["rpm"]==0
+          assert frames[75]["starter"]==0 and frames[75]["rpm"]>700
+          assert 950<frames[475]["rpm"]<1250 and frames[475]["fuel_gs"]>0
+          assert frames[725]["rpm"]>3000 and frames[725]["fuel_gs"]>frames[475]["fuel_gs"]
+          assert frames[925]["rpm"]==0 and frames[925]["fuel_gs"]==0
+          print("PASS exact M40 520 start, idle, load, stop; V12 not modeled")
+          PY
