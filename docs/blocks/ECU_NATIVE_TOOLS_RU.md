@@ -13,3 +13,15 @@
 **Новая доказанная проблема:** ранний обычный CPU prefix 8051 включает чтение состояния WDTS, SWDT и CLKOUT. Старое `core51.inc` не реализует их аппаратную семантику. Поэтому префикс до A081 — только префикс CPU-инструкций, а не квалифицированный старт периферии. Модели watchdog и CLKOUT независимы; exact физический MCU и плата не подтверждены. EML и поздние DME не запускались. Источники: [V12_MCS51_DISASM_RU.md](V12_MCS51_DISASM_RU.md), [M43_8051_GHIDRA_WATCHDOG_RU.md](M43_8051_GHIDRA_WATCHDOG_RU.md).
 
 RAW доступен через вкладку «Файл», отдельный [read-only режим](RAW_FILE_INSPECTION_RU.md). Не изменены предшествующие функции и ограничения обычного загрузчика. Четыре изменённых файла приложения содержат все строки базы в прежнем порядке, только добавления; обычные runtime, авторизация, vehicle/transport gate, firmware и common worker не изменены. Приватные пользовательские файлы не переносились. Отдельный новый branch-list entry добавлен в пять целевых CI; остальные тестовые действия без изменений. 
+
+## Приёмка объединённого exact code commit
+
+`1aacd51408213b56c6bdc789ad3d5d11c80d714a`: **5/5 целевых CI SUCCESS**, проверены исходы именно на объединённой версии:
+
+- [C535 watchdog 53200656445](https://github.com/artes2233/-motronic-studio/actions/runs/53200656445).
+- [M43 независимый Ghidra 53200656485](https://github.com/artes2233/-motronic-studio/actions/runs/53200656485).
+- [M43 свежий штатный 276/поздние strict control 53200656405](https://github.com/artes2233/-motronic-studio/actions/runs/53200656405).
+- [MAME V12/CLKOUT 53200656455](https://github.com/artes2233/-motronic-studio/actions/runs/53200656455).
+- [RAW net6/net8/Headless/Chromium 53200656403](https://github.com/artes2233/-motronic-studio/actions/runs/53200656403).
+
+Сверены все 23 пути сравнения с базой: 16 точных source Git blobs, 5 изменённых только по branch trigger workflow и две Markdown записи. Полный Windows CI на данной ветке не запускался. Этот последующий коммит обновляет только отчёт; не изменяет код, подтверждённый указанными CI. 
