@@ -24,6 +24,7 @@ const sha=d=>crypto.createHash('sha256').update(d).digest('hex')
   assert.equal(reportDirect.selection,'SIZE_MISMATCH');assert.equal(reportDirect.canExecute,false);assert.equal(reportDirect.canWrite,false);assert.equal(reportDirect.canTransport,false)
   assert.equal(reportDirect.readOnly,true)
   const current=await p.evaluate(()=>api('state'));assert.equal(current.file.name,original.file.name);assert.equal(current.file.block.id,original.file.block.id);assert.equal(current.file.revision,original.file.revision);assert.equal(current.live,original.live)
+  await p.setViewportSize({width:1100,height:680});await p.waitForTimeout(300)
   await p.click('#rawClose');assert(await p.locator('#rawExport').isDisabled());assert.equal(await p.locator('#rawHex').textContent(),'')
   assert.deepEqual(errors,[]);console.log('PASS arbitrary bytes, typed candidate, known layout, invalid checksum, exact export, no project mutation/capability escalation')
  }finally{await b.close();srv.kill()}

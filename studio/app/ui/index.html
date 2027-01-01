@@ -248,7 +248,7 @@
     <input id="prName" aria-label="Название проекта" maxlength="60"><p id="prState" class="muted" role="status"></p><p id="prPath" class="muted path"></p>
     <div class="tools"><button id="prExport" title="Один файл с прошивкой и всей историей: для другого компьютера или копии">Сохранить проект файлом</button><button id="prImport">Открыть проект из файла</button><input id="prFile" type="file" accept=".mstudio" hidden><button id="prNew">Новый с заводской 7951</button></div>
     <details><summary>Другие проекты</summary><ul id="projects"></ul></details></section>
-  <section><h2>RAW: открыть любой BIN</h2>
+  <section id="rawPanel"><h2>RAW: открыть любой BIN</h2>
     <p class="muted">Независимый просмотр байтов, до 16 МиБ. Не заменяет открытый проект. Не запускает ЭБУ, не меняет прошивку.</p>
     <div class="tools"><button id="rawOpen">Открыть RAW…</button><input id="rawFile" type="file" hidden><button id="rawExport" disabled>Сохранить исходные байты</button><button id="rawClose" disabled>Закрыть RAW</button></div>
     <label>Профиль-кандидат <select id="rawProfile" disabled><option value="">Авто / неизвестно</option></select></label>
