@@ -1,0 +1,82 @@
+name: Bosch ME7.2 exact archived original file acceptance
+on:
+  push:
+    branches: ['dot/me72-stock-acceptance-20270101']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  archived-stock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/ME7.x/
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Check archive originals against existing file profiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          testdir="$RUNNER_TEMP/me72check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Security.Cryptography;
+          using System.Text;
+          using System.Text.Json;
+          static string Sha(byte[] d)=>Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant();
+          static bool Has(byte[] d,string s)=>d.AsSpan().IndexOf(Encoding.ASCII.GetBytes(s))>=0;
+          var files=new[]{
+            ("0261204620_350411_Stok.bin","82a2812e81a13c81e11b43fa4cd60139d4a92c23789cadab2bc723fbc1adf074"),
+            ("0261204620_350476_Stok.bin","846f7d86b640f3239fff6fe5bd6f36f77d2bac82920858d7b83f95297a8bb75e"),
+            ("0261204620_350516_Stok.bin","34b2c339f6dbc2aeefa3ce369c44c6fd3beb5209932d0722483cf5099cf01f21"),
+            ("0261204620_356367_Stok.bin","8230b855012cacbafe6334337a0822f18fa25b776aadd1834234dc0074b358f3"),
+            ("0261204620_368125_Stok.BIN","0b568f466e5084cf382bc9c84cf88bf68673e67f435481af6f54ed114ba60e07"),
+            ("0261207106_368125_Stok.bin","0154403f8f9a3d55cf411a0daaa2652e6676906f809f2413aa98e0ac9193017b")};
+          foreach(var k in Block.All.Where(x=>x.Id.StartsWith("me72")))
+            Console.WriteLine($"PROFILE {k.Id}: {k.Size} bytes, {k.Code}, {k.Maps.Length} items, {k.Sums.Length} checksums, fileOnly={k.FileOnly}");
+          int accepted=0,mismatch=0,unknown=0;
+          foreach(var (name,sha) in files){
+            var d=File.ReadAllBytes(Path.Combine(args[0],name));
+            if(d.Length!=524288||Sha(d)!=sha)throw new Exception("Wrong source "+name);
+            var parts=name.Split('_');bool hw=Has(d,parts[0]),sw=Has(d,"1037"+parts[1]);
+            try{
+              var (k,f)=Block.Detect(d);var fw=new Firmware();fw.Load(d,name);
+              if(!k.Id.StartsWith("me72")||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0)throw new Exception("Unexpected profile/capabilities");
+              foreach(var (at,len) in k.Areas)
+                if(!fw.Read(at,len).SequenceEqual(f.AsSpan(at,len).ToArray()))throw new Exception("Area mismatch");
+              int ok=k.Sums.Count(s=>Block.Stored(f,s)==Block.Total(f,s));
+              bool same=fw.Export().SequenceEqual(d),factorySame=fw.ExportFactory().SequenceEqual(d);
+              Console.WriteLine($"OPEN {name}: {k.Id}, {k.Title}, {k.Code}, HW text={hw}, SW text={sw}, SHA={sha}, items={k.Areas.Length}, sums={ok}/{k.Sums.Length}, export={same}, factoryExport={factorySame}");
+              if(ok!=k.Sums.Length||!same||!factorySame){mismatch++;Console.WriteLine($"MISMATCH {name}: existing profile recognized, unchanged export not fully verified");}
+              else accepted++;
+            }catch(InvalidOperationException e){
+              unknown++;
+              string reason=e.Message.StartsWith("Похоже на")?"SHAPE_OR_CHECKSUM_REJECTED":"UNKNOWN_OR_UNSUPPORTED";
+              Console.WriteLine($"REJECT {name}: {reason}, HW text={hw}, SW text={sw}, SHA={sha}");
+            }
+          }
+          Console.WriteLine($"ME72 inventory: {accepted} exact open/export, {mismatch} mismatch, {unknown} rejected");
+          if(accepted+mismatch+unknown!=files.Length)throw new Exception("Incomplete archive scan");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/archive-input/firmware/archive/ME7.x"
