@@ -1,7 +1,7 @@
 name: ECU catalog union, original offline files
 on:
   push:
-    branches: ['dot/ecu-integration-next-20270102','dot/m11-stock-reference-20270102', 'dot/ecu-integration-repair-20270102', 'dot/m1x-archive-extra-20270102', 'dot/ecu-m43-next-20270102']
+    branches: ['dot/ecu-integration-next-20270102','dot/m11-stock-reference-20270102', 'dot/ecu-integration-repair-20270102', 'dot/m1x-archive-extra-20270102', 'dot/ecu-m43-next-20270102', 'dot/ecu-m17-early277-next-20270102']
     paths: ['.github/workflows/ecu-catalog-union.yml','studio/app/Core/**','studio/app/data/**','studio/app/ui/file.js','firmware/blocks/**']
   workflow_dispatch:
 permissions:
@@ -343,8 +343,8 @@ jobs:
           var all=Block.All;
           if(wanted.Length!=99||all.Length!=120||all.Select(k=>k.Id).Distinct().Count()!=all.Length || wanted.Any(id=>all.Count(b=>b.Id==id)!=1)) throw new Exception("Duplicate, count or missing runtime ID");
           var early=all.Single(k=>k.Id=="m17_277_7982");
-          if(!early.ReferenceOnly||!early.FileOnly||early.Bench||early.Diag||early.CarWays.Length!=0) throw new Exception("Wrong early277 reference gate");
-          foreach (var id in wanted.Where(x=>x.StartsWith("402_")||x.StartsWith("m13_6c_")||x.StartsWith("m11_6c_")||x.StartsWith("m1x_arc_")||x is "m17_277b" or "m17_277_7982" or "ms43_430064" or "ms43_430066" or "ms45_4570lm00" or "ms41_1429373_0659")){
+          if(!early.ReferenceOnly||!early.FileOnly||!early.Bench||early.M17==null||early.Diag||early.Tunes||early.CarWays.Length!=0||early.Maps.Any(m=>early.CanEditRange(m.Addr,1))) throw new Exception("Wrong early277 exact read-only bench gate");
+          foreach (var id in wanted.Where(x=>x.StartsWith("402_")||x.StartsWith("m13_6c_")||x.StartsWith("m11_6c_")||x.StartsWith("m1x_arc_")||x is "m17_277b" or "ms43_430064" or "ms43_430066" or "ms45_4570lm00" or "ms41_1429373_0659")){
             var k=all.Single(b=>b.Id==id);
             if(!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0)throw new Exception("Live capability: "+id);
           }
@@ -378,6 +378,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/dot/ecu-integration-next-20270102 || test "$GITHUB_REF" = refs/heads/dot/m11-stock-reference-20270102 || test "$GITHUB_REF" = refs/heads/dot/ecu-integration-repair-20270102 || test "$GITHUB_REF" = refs/heads/dot/m1x-archive-extra-20270102 || test "$GITHUB_REF" = refs/heads/dot/ecu-m43-next-20270102
+          test "$GITHUB_REF" = refs/heads/dot/ecu-integration-next-20270102 || test "$GITHUB_REF" = refs/heads/dot/m11-stock-reference-20270102 || test "$GITHUB_REF" = refs/heads/dot/ecu-integration-repair-20270102 || test "$GITHUB_REF" = refs/heads/dot/m1x-archive-extra-20270102 || test "$GITHUB_REF" = refs/heads/dot/ecu-m43-next-20270102 || test "$GITHUB_REF" = refs/heads/dot/ecu-m17-early277-next-20270102
           git diff --exit-code -- studio/app/data/blocks.json
           echo "Generated catalog already exact; no repository write"

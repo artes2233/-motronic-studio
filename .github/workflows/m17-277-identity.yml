@@ -1,7 +1,7 @@
 name: Exact 277 identity and safe reference
 on:
   push:
-    branches: ['dot/m17-277-identity-20270102', 'dot/ecu-m43-next-20270102']
+    branches: ['dot/m17-277-identity-20270102', 'dot/ecu-m43-next-20270102', 'dot/ecu-m17-early277-next-20270102']
   workflow_dispatch:
 permissions:
   contents: read

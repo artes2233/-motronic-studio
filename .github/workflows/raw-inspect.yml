@@ -1,7 +1,7 @@
 name: RAW independent file inspection
 on:
   push:
-    branches: ['dot/raw-file-inspector-20270102', 'dot/ecu-native-tools-20270102', 'dot/ecu-m43-next-20270102']
+    branches: ['dot/raw-file-inspector-20270102', 'dot/ecu-native-tools-20270102', 'dot/ecu-m43-next-20270102', 'dot/ecu-m17-early277-next-20270102']
     paths: ['studio/app/Core/**','studio/app/ui/**','studio/app/tests/raw_inspect.cjs','.github/workflows/raw-inspect.yml']
   workflow_dispatch:
 permissions:

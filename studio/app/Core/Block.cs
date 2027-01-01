@@ -195,12 +195,13 @@ public sealed class Block
 
     // Public archive candidate 277/SW7982: all 226 layout signatures match the
     // 276/277 catalogue. Only the exact named 32 KiB image is accepted; the
-    // source is not independently OEM-certified, and no runnable profile is inherited.
+    // source is not independently OEM-certified. Its exact early M1.7.2
+    // behavioral engine profile is qualified separately, not a late 277 identity.
     private static JsonElement Early277(JsonElement prototype)
     {
         var o = JsonNode.Parse(prototype.GetRawText())!.AsObject();
         o["id"] = "m17_277_7982";
-        o["title"] = "Motronic 1.7.2, 0 261 203 277, 7982 (справочно)";
+        o["title"] = "Motronic 1.7.2, 0 261 203 277, 7982 (стенд, только чтение)";
         o["engine"] = "M43 B18";
         o["code"] = "1267357982";
         o["ref"] = "Архивный 7982, точный SHA, происхождение OEM не подтверждено";
@@ -208,7 +209,12 @@ public sealed class Block
         o["referenceOnly"] = true;
         o["program"] = JsonNode.Parse("{\"sha\":\"d13b0e7bcdae56a0f5c18e19eb80624a32958d0dd4d1de5ad80ea5acd634efd3\",\"parts\":[[0,32768]]}");
         o["proto"] = JsonNode.Parse("{\"kind\":\"file\",\"name\":\"Bosch Motronic 1.7.2\"}");
-        o.Remove("bench17");
+        // Retain the known early-family behavioral worker; use the B18 model
+        // explicitly and keep the whole-image ReferenceOnly/Factory SHA gate.
+        var bench = o["bench17"]!.AsObject();
+        bench["engine"] = "m43b18";
+        bench.Remove("by");
+        int dead = (int)bench["dead"]!;
         o["cells"] = new JsonObject();
         o["same"] = new JsonArray(); // exact full-image SHA and 226 explicit shape checks; no embedded reference required
         // The cal-window shape is known, but physical units for this image
@@ -217,7 +223,7 @@ public sealed class Block
         var maps = new JsonArray();
         foreach(var m in o["maps"]!.AsArray())
         {
-            if(!groups.Contains((string)m!["group"]!)) continue;
+            if(!groups.Contains((string)m!["group"]!) && (int)m["addr"]! != dead) continue;
             var copy = JsonNode.Parse(m.ToJsonString())!.AsObject();
             copy["scale"] = null;
             foreach(var axis in copy["axes"]!.AsArray()) { axis!["k"]=1; axis["b"]=0; axis["dec"]=0; axis["t"]="RAW"; }
@@ -249,7 +255,7 @@ public sealed class Block
     // ordering and the BMS46 window check remain unchanged.
     private static Block? Recognize(byte[] file)
     {
-        // 277 uses similar table directories but is not a qualified 276 runner.
+        // Exact early 277 has its own read-only behavioral profile; never use generic 276 identity.
         // Even a modified file with a known 277 header may not escape through
         // the broader m17_276 signature. RAW inspection remains available.
         if(M17Header(file) is {} m17 && m17.Hw == "0261203277")

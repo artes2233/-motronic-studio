@@ -200,3 +200,7 @@ MODEL_ONLY* означает лишь отдельный механически�
 ## M43 SRAM pin-cycle (02.01.2027)
 
 Продолжение от `7163f8c`: [ECU_M43_SRAM_NEXT_RU.md](ECU_M43_SRAM_NEXT_RU.md). 99 исходных ID / 120 runtime неизменны. Отдельная модель наблюдаемых SRAM pin-cycles и аудит OEM материалов; CE1 / точный S702 decode и CPU wiring не подтверждены. Поздние двигатели NOT_RUN.
+
+## Early 277/7982: реальный программный virtual engine (02.01.2027)
+
+Продолжение от `438f387d`: [ECU_M17_EARLY277_NEXT_RU.md](ECU_M17_EARLY277_NEXT_RU.md). Каталог 99 исходных ID / 120 runtime неизменен. Exact публичный 277/7982 B18 получил read-only behavioral virtual bench через штатный API, с tracking и остановом; не физический пуск и не авторизация. 277/8592/660/661 ещё без подтверждённого engine launch. 
