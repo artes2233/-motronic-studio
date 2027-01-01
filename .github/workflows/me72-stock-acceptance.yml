@@ -106,7 +106,7 @@ jobs:
               int ok=k.Sums.Count(s=>Block.Stored(f,s)==Block.Total(f,s));
               bool areas=k.Areas.All(x=>fw.Read(x.At,x.Len).SequenceEqual(d.AsSpan(x.At,x.Len).ToArray()));
               bool same=fw.Export().SequenceEqual(d)&&fw.ExportFactory().SequenceEqual(d);
-              Console.WriteLine($"PUBLIC candidate {name}: {k.Id}, HW={IdAt(d,0xFCD8,\"0261\")}, SW={IdAt(d,0x830E,\"1037\")}, SHA={Sha(d)}, items={k.Areas.Length}, areas={areas}, sums={ok}/{k.Sums.Length}, export={same}; stock provenance not proven by file label alone");
+              Console.WriteLine($"PUBLIC candidate {name}: {k.Id}, HW={IdAt(d,0xFCD8,"0261")}, SW={IdAt(d,0x830E,"1037")}, SHA={Sha(d)}, items={k.Areas.Length}, areas={areas}, sums={ok}/{k.Sums.Length}, export={same}; stock provenance not proven by file label alone");
             }catch(InvalidOperationException){Console.WriteLine($"PUBLIC candidate unsupported {name}: SHA={Sha(d)}");}
           }
           EOF
