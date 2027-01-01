@@ -13,6 +13,7 @@
     <EmbeddedResource Include="../ui/fonts/*.woff2" LogicalName="font/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../data/maps.json" LogicalName="maps.json" />
     <EmbeddedResource Include="../data/blocks.json" LogicalName="blocks.json" />
+    <EmbeddedResource Include="../data/m17_277b_block.json" LogicalName="m17_277b_block.json" />
     <EmbeddedResource Include="../data/zerocal.json" LogicalName="zerocal.json" />
     <EmbeddedResource Include="../../../firmware/blocks/*.bin" LogicalName="block/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../../firmware/7951/7951.bin" LogicalName="block/7951.bin" />
