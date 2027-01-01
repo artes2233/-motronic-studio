@@ -52,15 +52,17 @@ class Session {
     const vector<u8> code_;
     Cpu51 cpu_;
     Sram6264 ramChip_;
-    const bool chipEnabled_;
+    const bool chipEnabled_,timedAdcEnabled_;
     Status status_;
 public:
-    Session(const vector<u8>& rom,const vector<u8>& mask,bool isolatedSramChip=false) : code_(assemble(rom,mask)),chipEnabled_(isolatedSramChip) { powerCycle(); }
+    Session(const vector<u8>& rom,const vector<u8>& mask,bool isolatedSramChip=false,bool isolatedTimedAdc=false) : code_(assemble(rom,mask)),chipEnabled_(isolatedSramChip),timedAdcEnabled_(isolatedTimedAdc) { powerCycle(); }
     Session(const Session&)=delete;
     Session& operator=(const Session&)=delete;
     void powerCycle() {
         cpu_=Cpu51{};
         cpu_.standard_timer01=true;
+        cpu_.timed_adc=timedAdcEnabled_;
+        if(timedAdcEnabled_)cpu_.onAdcSource=[](unsigned,u8)->u8{throw Halt{Stop::UnmodeledCpuPeripheral};}; // no verified late-board ADC source yet
         cpu_.code=code_;
         status_={};
         ramChip_.rails(false,false);ramChip_.rails(true,true);
