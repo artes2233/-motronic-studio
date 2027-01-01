@@ -1,0 +1,37 @@
+name: M70 352 original external bus boundary
+on:
+  push:
+    branches: [dot/v12-352-bus-qualification-20270102]
+    paths: ['tools/m70_bench/**','.github/workflows/m70-352-bus.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ROM: archive-input/firmware/archive/0261200352/Bmw 850i 5.0i 300HP 0261200352 356566.bin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/worker12
+            tools/m43_phase_bench
+            tools/m70_bench
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/0261200352/
+      - name: Original dual DME trace without any delivered peripheral response
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' e439262406b3764b6643ce2406c563f9edc75fe97098dbf89c9ada8309a0b2b1 "$ROM" 7091b4dea15a6c35b52609a3ac5db0f4f8196629f0bd2cd388b112c7e2396e62 firmware/m17/mask.bin | sha256sum -c -
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m70_bench/probe352_bus.cpp -o "$RUNNER_TEMP/probe352_bus"
+          "$RUNNER_TEMP/probe352_bus" "$ROM" firmware/m17/mask.bin
+          printf '%s  %s\n' e439262406b3764b6643ce2406c563f9edc75fe97098dbf89c9ada8309a0b2b1 "$ROM" 7091b4dea15a6c35b52609a3ac5db0f4f8196629f0bd2cd388b112c7e2396e62 firmware/m17/mask.bin | sha256sum -c -
