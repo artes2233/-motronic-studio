@@ -8,12 +8,13 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "sram6264.hpp"
 namespace motronic::m43::cpu {
 using std::array; using std::vector; using std::function; using std::swap;
 using u8=std::uint8_t; using u16=std::uint16_t; using u64=std::uint64_t;
 #include "../worker12/core51.inc"
-enum class Stop { Ready, Budget, UnsupportedOpcode, ExternalInput, SerialInput, SerialOutput, UnmodeledCpuPeripheral };
-struct Status { Stop reason=Stop::Ready; u64 instructions=0, machineCycles=0, outputAttempts=0; bool imageUnchanged=true; };
+enum class Stop { Ready, Budget, UnsupportedOpcode, ExternalInput, SerialInput, SerialOutput, UnknownSramByte, UnmodeledCpuPeripheral };
+struct Status { Stop reason=Stop::Ready; u64 instructions=0, machineCycles=0, outputAttempts=0, sramReads=0, sramWrites=0; bool imageUnchanged=true; };
 inline const char* name(Stop s) {
     switch(s) {
     case Stop::Ready:return "READY";
@@ -22,6 +23,7 @@ inline const char* name(Stop s) {
     case Stop::ExternalInput:return "EXTERNAL_INPUT_UNAVAILABLE";
     case Stop::SerialInput:return "SERIAL_INPUT_UNAVAILABLE";
     case Stop::SerialOutput:return "SERIAL_OUTPUT_UNAVAILABLE";
+    case Stop::UnknownSramByte:return "SRAM_BYTE_UNINITIALIZED";
     case Stop::UnmodeledCpuPeripheral:return "CPU_PERIPHERAL_UNAVAILABLE";
     }
     return "UNKNOWN";
@@ -49,9 +51,11 @@ class Session {
     struct Halt { Stop reason; };
     const vector<u8> code_;
     Cpu51 cpu_;
+    Sram6264 ramChip_;
+    const bool chipEnabled_;
     Status status_;
 public:
-    Session(const vector<u8>& rom,const vector<u8>& mask) : code_(assemble(rom,mask)) { powerCycle(); }
+    Session(const vector<u8>& rom,const vector<u8>& mask,bool isolatedSramChip=false) : code_(assemble(rom,mask)),chipEnabled_(isolatedSramChip) { powerCycle(); }
     Session(const Session&)=delete;
     Session& operator=(const Session&)=delete;
     void powerCycle() {
@@ -59,6 +63,13 @@ public:
         cpu_.standard_timer01=true;
         cpu_.code=code_;
         status_={};
+        ramChip_.rails(false,false);ramChip_.rails(true,true);
+        if(chipEnabled_) {
+            // The established low-1KiB aperture is retained as a candidate only.
+            // Do not map the remaining chip addresses without board decode evidence.
+            cpu_.onRamRead=[this](u16 a)->u8{++status_.sramReads;auto v=ramChip_.read(a,false,true,false,true);if(!v.value)throw Halt{Stop::UnknownSramByte};return *v.value;};
+            cpu_.onRamWrite=[this](u16 a,u8 v){++status_.sramWrites;if(!ramChip_.write(a,false,true,false,v))throw Halt{Stop::UnmodeledCpuPeripheral};};
+        }
         cpu_.onIn=[](u16)->u8{throw Halt{Stop::ExternalInput};};
         cpu_.onSerialRead=[]()->u8{throw Halt{Stop::SerialInput};};
         cpu_.onSerial=[](u8){throw Halt{Stop::SerialOutput};};
