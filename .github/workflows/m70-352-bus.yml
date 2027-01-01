@@ -12,6 +12,7 @@ jobs:
     timeout-minutes: 10
     env:
       ROM: archive-input/firmware/archive/0261200352/Bmw 850i 5.0i 300HP 0261200352 356566.bin
+      CONTROL: archive-input/firmware/archive/Остальное/BMW Motronic/M40B18 M1.7/1739039.bin
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,6 +28,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /firmware/archive/0261200352/
+            /firmware/archive/Остальное/BMW Motronic/M40B18 M1.7/1739039.bin
       - name: Original dual DME trace without any delivered peripheral response
         shell: bash
         run: |
@@ -34,4 +36,7 @@ jobs:
           printf '%s  %s\n' e439262406b3764b6643ce2406c563f9edc75fe97098dbf89c9ada8309a0b2b1 "$ROM" 7091b4dea15a6c35b52609a3ac5db0f4f8196629f0bd2cd388b112c7e2396e62 firmware/m17/mask.bin | sha256sum -c -
           g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m70_bench/probe352_bus.cpp -o "$RUNNER_TEMP/probe352_bus"
           "$RUNNER_TEMP/probe352_bus" "$ROM" firmware/m17/mask.bin
+          echo "9a5a6983dbc9c73b471989e8a9e1f14b35801671b208c300799912d793e8e406  $CONTROL" | sha256sum -c -
+          "$RUNNER_TEMP/probe352_bus" "$CONTROL" firmware/m17/mask.bin control520
+          echo "9a5a6983dbc9c73b471989e8a9e1f14b35801671b208c300799912d793e8e406  $CONTROL" | sha256sum -c -
           printf '%s  %s\n' e439262406b3764b6643ce2406c563f9edc75fe97098dbf89c9ada8309a0b2b1 "$ROM" 7091b4dea15a6c35b52609a3ac5db0f4f8196629f0bd2cd388b112c7e2396e62 firmware/m17/mask.bin | sha256sum -c -
