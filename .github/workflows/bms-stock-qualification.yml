@@ -73,6 +73,7 @@ jobs:
           using System.Buffers.Binary;
           using System.Text.RegularExpressions;
           using System.Text.Json;
+          static bool Reject(Action x){try{x();return false;}catch(InvalidOperationException){return true;}}
           static string Sha(byte[] d)=>Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant();
           static string CalId(byte[] d,int a){
             if(a+16>d.Length)return "";
@@ -83,6 +84,7 @@ jobs:
           foreach(var k in Block.All.Where(x=>x.Id.StartsWith("bms")))
             Console.WriteLine($"PROFILE {k.Id}: {k.Size} bytes, {k.Maps.Length} items, {k.Sums.Length} checksums, fileOnly={k.FileOnly}");
           int exact=0,incomplete=0,rejected=0;
+          var acceptedShas=new HashSet<string>();var windows8010=new HashSet<string>();bool d100=false,window8000=false;
           foreach(var root in args){
             foreach(var p in Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories)){
               if(p.Contains(Path.DirectorySeparatorChar+".git"+Path.DirectorySeparatorChar))continue;
@@ -96,6 +98,8 @@ jobs:
               try{
                 var(k,f)=Block.Detect(d);var fw=new Firmware();fw.Load(d,n);
                 if(!k.Id.StartsWith("bms")||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||k.Size!=d.Length)throw new Exception("Unexpected profile or live capability");
+                using var pp=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
+                if(pp.RootElement.GetProperty("program").GetString()!=ident)throw new Exception("Exact data identifier missing from passport");
                 bool areas=k.Areas.All(x=>fw.Read(x.At,x.Len).SequenceEqual(d.AsSpan(x.At,x.Len).ToArray()));
                 if(!areas)throw new Exception("Area mismatch");
                 int ok=k.Sums.Count(x=>Block.Total(f,x)==Block.Stored(f,x));
@@ -107,7 +111,22 @@ jobs:
                   reset=blank?"BLOCKED_ERASED_RESET_VECTORS":pc<d.Length&&pc%2==0&&ssp!=uint.MaxValue?$"CANDIDATE_RESET_VECTOR SSP={ssp:X8} PC={pc:X8}":"BLOCKED_RESET_VECTOR_OUTSIDE_OR_INVALID";
                 }
                 Console.WriteLine($"OPEN {n}: {ident}, {k.Id}, size={d.Length}, SHA={Sha(d)}, areas={k.Areas.Length}, sums={ok}/{k.Sums.Length}, byteIdentical={exp}, {reset}");
-                if(ok==k.Sums.Length&&exp)exact++;else incomplete++;
+                if(ok==k.Sums.Length&&exp){
+                  exact++;acceptedShas.Add(Sha(d));
+                  if(Sha(d)=="59dcde4f32786248d86b4765657c46d234fd6ae93a6f436ffad8edfe7fc0aaa0")d100=k.Id=="bms46_d100_8000";
+                  if(Sha(d)=="cf291dd1b497fdc55fbe165327680d34d75debf86134242e7d98b354c504885f")window8000=k.Id=="bms46_f000_8000";
+                  if(k.Id.EndsWith("_8010",StringComparison.Ordinal)){
+                    windows8010.Add(Sha(d));
+                    // Verify corrupted checksums cannot disambiguate the
+                    // repeated signature and no alternate window is accepted.
+                    var bad=(byte[])d.Clone();bad[k.Sums[0].At]^=1;
+                    if(!Reject(()=>{Block.Detect(bad);}))throw new Exception("Ambiguous window accepted invalid checksum");
+                    using var cat=JsonDocument.Parse(k.Json);
+                    int at=cat.RootElement.GetProperty("shape").EnumerateArray().First().GetProperty("at").GetInt32();
+                    var shape=(byte[])d.Clone();shape[at]^=1;
+                    if(!Reject(()=>{Block.Detect(shape);}))throw new Exception("Ambiguous window accepted wrong shape");
+                  }
+                }else incomplete++;
               }catch(InvalidOperationException e){
                 rejected++;Console.WriteLine($"REJECT {n}: {ident}, size={d.Length}, SHA={Sha(d)}, reason={(e.Message.StartsWith("Похоже на")?"shape/checksum":"not recognized")}");
                 if(d.Length==32768){
@@ -129,6 +148,7 @@ jobs:
             }
           }
           Console.WriteLine($"BMS inventory: exact open/export={exact}, checksum/export mismatch={incomplete}, rejected={rejected}");
-          if(exact==0)throw new Exception("No verified file");
+          if(exact!=18||acceptedShas.Count!=15||windows8010.Count!=6||incomplete!=1||rejected!=1||!d100||!window8000)throw new Exception($"BMS acceptance regression: exact {exact}, unique {acceptedShas.Count}, 8010 {windows8010.Count}, mismatch {incomplete}, rejected {rejected}, D100 {d100}, 8000 {window8000}");
+          Console.WriteLine("PASS BMS 6 unique 8010 original windows now open; invalid sums and shape rejected; 8000 and D100 unchanged");
           EOF
           dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/bartek/full" "$GITHUB_WORKSPACE/bartek/partial" "$GITHUB_WORKSPACE/q28g/materials/library/firmware"
