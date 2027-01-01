@@ -1,7 +1,8 @@
 name: ECU catalog union, original offline files
 on:
   push:
-    branches: ['dot/ecu-integration-next-20270102']
+    branches: ['dot/ecu-integration-next-20270102','dot/m11-stock-reference-20270102', 'dot/ecu-integration-repair-20270102']
+    paths: ['.github/workflows/ecu-catalog-union.yml','studio/app/Core/**','studio/app/data/**','studio/app/ui/file.js','firmware/blocks/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -63,11 +64,11 @@ jobs:
           root=pathlib.Path('studio/app/data')
           load=lambda p: json.loads(pathlib.Path(p).read_text(encoding='utf-8'))
           old=load(sys.argv[1]); main=load(root/'blocks.json')
-          extras=[load(root/f) for f in ('m17_277b_block.json','m31_402_blocks.json','m13_6c_profiles.json','ms41_0659_reference.json')]
-          assert len(main)==68 and list(map(len,extras))==[1,6,7,1]
+          extras=[load(root/f) for f in ('m17_277b_block.json','m31_402_blocks.json','m13_6c_profiles.json','ms41_0659_reference.json','m11_6c_profiles.json')]
+          assert len(main)==68 and list(map(len,extras))==[1,6,7,1,8]
           allrows=main+sum(extras,[])
           got=[x['id'] for x in allrows]; expected=load(root/'catalog_union_ids.json')
-          assert len(got)==83 and sorted(got)==expected and len(set(got))==83
+          assert len(got)==91 and sorted(got)==expected and len(set(got))==91
           new={x['id']:x for x in main}
           for previously in old:
               assert previously['id'] in new
@@ -75,11 +76,11 @@ jobs:
               if prior['id'].startswith('ms45_'):
                   prior.pop('caution',None); now.pop('caution',None)
               assert prior==now, 'Existing profile changed: '+prior['id']
-          assert all(x['referenceOnly'] and x['proto']['kind']=='file' and not x.get('bench17') for x in extras[0]+extras[2]+extras[3])
+          assert all(x['referenceOnly'] and x['proto']['kind']=='file' and not x.get('bench17') for x in extras[0]+extras[2]+extras[3]+extras[4])
           assert all(x['mapEditOnly'] and not x.get('referenceOnly') and x['proto']['kind']=='file' and not x.get('bench17') for x in extras[1])
           for name in ('ms43_430064','ms43_430066','ms45_4570lm00'):
               assert new[name]['proto']['kind']=='file' and not new[name].get('bench17')
-          print('PASS exact 83 source IDs; unchanged previous profiles; preserved reference-only and restricted-edit flags')
+          print('PASS exact 91 source IDs; unchanged previous profiles; preserved reference-only and restricted-edit flags')
           PY
       - name: Regenerate reference catalogs
         shell: bash
@@ -338,7 +339,7 @@ jobs:
           var wanted=JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[0]))!;
           var all=Block.All;
           if(all.Select(k=>k.Id).Distinct().Count()!=all.Length || wanted.Any(id=>all.Count(b=>b.Id==id)!=1)) throw new Exception("Duplicate or missing runtime ID");
-          foreach (var id in wanted.Where(x=>x.StartsWith("402_")||x.StartsWith("m13_6c_")||x is "m17_277b" or "ms43_430064" or "ms43_430066" or "ms45_4570lm00" or "ms41_1429373_0659")){
+          foreach (var id in wanted.Where(x=>x.StartsWith("402_")||x.StartsWith("m13_6c_")||x.StartsWith("m11_6c_")||x is "m17_277b" or "ms43_430064" or "ms43_430066" or "ms45_4570lm00" or "ms41_1429373_0659")){
             var k=all.Single(b=>b.Id==id);
             if(!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0)throw new Exception("Live capability: "+id);
           }
@@ -372,6 +373,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/dot/ecu-integration-next-20270102
+          test "$GITHUB_REF" = refs/heads/dot/ecu-integration-next-20270102 || test "$GITHUB_REF" = refs/heads/dot/m11-stock-reference-20270102 || test "$GITHUB_REF" = refs/heads/dot/ecu-integration-repair-20270102
           git diff --exit-code -- studio/app/data/blocks.json
           echo "Generated catalog already exact; no repository write"
