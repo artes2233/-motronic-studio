@@ -125,7 +125,9 @@ public sealed class Block
         using var m1xarc = JsonDocument.Parse(Res.Bytes("m1x_archive_profiles.json"));
         using var m11six = JsonDocument.Parse(Res.Bytes("m11_6c_profiles.json"));
         using var m41ref = JsonDocument.Parse(Res.Bytes("ms41_0659_reference.json"));
-        return d.RootElement.EnumerateArray().Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).Concat(m41ref.RootElement.EnumerateArray()).Concat(m11six.RootElement.EnumerateArray()).Concat(m1xarc.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
+        var templates = d.RootElement.EnumerateArray().ToArray();
+        var early277 = Early277(templates.Single(x => x.GetProperty("id").GetString() == "m17_276"));
+        return templates.Select(x=>x.GetProperty("id").GetString()=="m17_276" ? Narrow276Label(x) : x).Append(early277).Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).Concat(m41ref.RootElement.EnumerateArray()).Concat(m11six.RootElement.EnumerateArray()).Concat(m1xarc.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
         {
             int I(JsonElement e, string k) => e.GetProperty(k).GetInt32();
             string S(string k) => b.GetProperty(k).GetString()!;
@@ -183,6 +185,61 @@ public sealed class Block
         return true;
     }
 
+    private static JsonElement Narrow276Label(JsonElement prototype)
+    {
+        var o = JsonNode.Parse(prototype.GetRawText())!.AsObject();
+        o["title"] = "Motronic 1.7.2, 0 261 203 276";
+        o["code"] = "1267357914 и 7981";
+        return JsonDocument.Parse(o.ToJsonString()).RootElement;
+    }
+
+    // Public archive candidate 277/SW7982: all 226 layout signatures match the
+    // 276/277 catalogue. Only the exact named 32 KiB image is accepted; the
+    // source is not independently OEM-certified, and no runnable profile is inherited.
+    private static JsonElement Early277(JsonElement prototype)
+    {
+        var o = JsonNode.Parse(prototype.GetRawText())!.AsObject();
+        o["id"] = "m17_277_7982";
+        o["title"] = "Motronic 1.7.2, 0 261 203 277, 7982 (справочно)";
+        o["engine"] = "M43 B18";
+        o["code"] = "1267357982";
+        o["ref"] = "Архивный 7982, точный SHA, происхождение OEM не подтверждено";
+        o["refCode"] = false;
+        o["referenceOnly"] = true;
+        o["program"] = JsonNode.Parse("{\"sha\":\"d13b0e7bcdae56a0f5c18e19eb80624a32958d0dd4d1de5ad80ea5acd634efd3\",\"parts\":[[0,32768]]}");
+        o["proto"] = JsonNode.Parse("{\"kind\":\"file\",\"name\":\"Bosch Motronic 1.7.2\"}");
+        o.Remove("bench17");
+        o["cells"] = new JsonObject();
+        o["same"] = new JsonArray(); // exact full-image SHA and 226 explicit shape checks; no embedded reference required
+        // The cal-window shape is known, but physical units for this image
+        // have not been independently measured. Expose only ordinary engine maps.
+        var groups = new HashSet<string>(StringComparer.Ordinal) { "Зажигание", "Холостой ход", "Топливо", "Датчики детонации", "Датчики и нагрузка", "Разгон", "Сброс газа", "Лямбда-зонд" };
+        var maps = new JsonArray();
+        foreach(var m in o["maps"]!.AsArray())
+        {
+            if(!groups.Contains((string)m!["group"]!)) continue;
+            var copy = JsonNode.Parse(m.ToJsonString())!.AsObject();
+            copy["scale"] = null;
+            foreach(var axis in copy["axes"]!.AsArray()) { axis!["k"]=1; axis["b"]=0; axis["dec"]=0; axis["t"]="RAW"; }
+            copy["proof"] = "none";
+            copy["note"] = "Точное совпадение расположения; шкала независимо не подтверждена. Только просмотр RAW.";
+            maps.Add(copy);
+        }
+        o["maps"] = maps;
+        return JsonDocument.Parse(o.ToJsonString()).RootElement;
+    }
+
+    // Header data, not proof of originality or of runtime capability.
+    internal static (string Hw, string Sw, string Bmw)? M17Header(byte[] f)
+    {
+        if(f.Length != 32768) return null;
+        string Read(int a,int n) => new(f.AsSpan(a,n).ToArray().Reverse().Select(b => (char)b).ToArray());
+        string hw=Read(0x1F02,10), sw=Read(0x1F0C,10), bmw=Read(0x1F16,7);
+        if(hw is not ("0261203276" or "0261203277") || !sw.StartsWith("126735",StringComparison.Ordinal)
+            || !sw.All(c=>c>='0' && c<='9')) return null;
+        return (hw,sw,bmw.All(c=>c>='0' && c<='9')?bmw:"");
+    }
+
     private bool Known(byte[] f) => f.Length == Size && _sign.All(s => f.AsSpan(s.At, s.Bytes.Length).SequenceEqual(s.Bytes)) && (!(ReferenceOnly || MapEditOnly) || KnowsProgram && Factory(f));
 
     // A legacy signature may also match a different HW/SW (for example
@@ -192,6 +249,17 @@ public sealed class Block
     // ordering and the BMS46 window check remain unchanged.
     private static Block? Recognize(byte[] file)
     {
+        // 277 uses similar table directories but is not a qualified 276 runner.
+        // Even a modified file with a known 277 header may not escape through
+        // the broader m17_276 signature. RAW inspection remains available.
+        if(M17Header(file) is {} m17 && m17.Hw == "0261203277")
+        {
+            string? id = m17.Sw switch { "1267357982" => "m17_277_7982", "1267358592" => "m17_277b", _ => null };
+            var exact277 = id == null ? null : All.SingleOrDefault(x => x.Id == id && x.ReferenceOnly && x.Known(file));
+            if(exact277 == null) throw new InvalidOperationException($"277 / {m17.Sw}: точный справочный образ не подтверждён. Откройте в RAW; стенд недоступен.");
+            return exact277;
+        }
+
         var candidates = All.Where(x => x.Id.StartsWith("m1x_arc_", StringComparison.Ordinal) && file.Length == x.Size &&
             x._sign.Any(s => s.At == 0x1F02 && s.Bytes.Length >= 20 &&
                 file.AsSpan(s.At, 20).SequenceEqual(s.Bytes.AsSpan(0, 20)))).ToArray();

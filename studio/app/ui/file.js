@@ -38,7 +38,7 @@ function compared(){
 }
 async function passport(){
   const x=await api('passport'),ok=x.sums>0&&!x.sumsBad,sum=!x.sums?'не квалифицирована; экспорт без пересчёта':!ok?x.sums>1?`не сходится: ${x.sumsBad} из ${x.sums}. При сохранении программа исправит`:`в файле ${x.sumStored}, по содержимому ${x.sumReal}. При сохранении программа её исправит`:x.sums>1?`все ${x.sums} сходятся`:x.sumReal+', сходится'
-  const code=(block.id.startsWith('m11_6c_')||block.id.startsWith('m1x_arc_'))?'точное архивное совпадение; заводское происхождение не доказано':x.code===null?x.codeKnown&&x.file?'отличается от заводского':'не сравнивается: заводского образца этой программы нет':!x.code?`стоковый ${block.id==='7951'?'7951':x.program}`:`отличается от образца: ${x.code} байт`+(x.zcBaud?', не считая Full Online':'')
+  const code=(block.id.startsWith('m11_6c_')||block.id.startsWith('m1x_arc_')||block.id==='m17_277_7982'||block.id==='m17_277b')?'точное архивное совпадение; заводское происхождение не доказано':x.code===null?x.codeKnown&&x.file?'отличается от заводского':'не сравнивается: заводского образца этой программы нет':!x.code?`стоковый ${block.id==='7951'?'7951':x.program}`:`отличается от образца: ${x.code} байт`+(x.zcBaud?', не считая Full Online':'')
   $('passport').replaceChildren(...[['Файл',state.file.source],['Блок',x.block+', '+x.engine],['Программа',x.program],...x.hw?[['Номер Bosch',x.hw],['Программа Bosch',x.sw],['База BMW',x.bmw]]:[],...x.full?[['Номер ZB',x.zb||'—'],['Номер TYP',x.typ||'—'],['Номер программы BMW',x.swNr||'—'],['AM-код',x.am||'—']]:[],
     ...x.full||x.vin?[['VIN',x.vin&&x.vin!=='WBA0000000AA00000'?x.vin:'не вписан']]:[],...x.full?[['Номер дилера',x.dealer||'—'],['Поправка CO',x.co===null?'нет':String(x.co)]]:[],
     ...x.update?[['Обновление BMW',`есть, таблиц перенесено: ${x.update}. Программа показывает и правит те, с которыми ЭБУ работает`]]:[],...x.file?[]:[['Full Online',!x.zc?'нет':x.zc+(x.zcBaud?`, ${x.zcBaud} бод`:', скорость неизвестна')]],['Контрольная сумма',sum],...meterFalls(orig)>2?[['Кривая ДМРВ',`испорчена: проваливается в ${meterFalls(orig)} местах. Не записывайте файл в блок`]]:[],['Код программы',code],...block.caution?[['Подпись',block.caution]]:[]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok?'good':'warnText':''}))))
@@ -82,7 +82,7 @@ $('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';
     if(selected)$('rawProfile').value=selected
     const p=r.detected||r.selected
     const rows=[['Размер',r.size+' Б'],['SHA-256',r.sha256],['Формат',r.format],['Раскладка',r.recognition],
-      ['Распознанный профиль',r.detected?.title||'UNKNOWN'],['Выбор профиля',r.selection],['Семейство (кандидат)',p?.family||'UNKNOWN'],
+      ['Распознанный профиль',r.detected?.title||'UNKNOWN'],...(r.headerHardware?[['Номер Bosch (заголовок)',r.headerHardware],['ПО (заголовок)',r.headerSoftware],['BMW (заголовок)',r.headerBmw||'—']]:[]),['Выбор профиля',r.selection],['Семейство (кандидат)',p?.family||'UNKNOWN'],
       ['CPU (кандидат)',p?.cpu||'UNKNOWN'],['Плата',p?.board||'UNKNOWN'],
       ['Контрольная сумма',r.integrity+(r.totalSums!==null?' ('+r.validSums+'/'+r.totalSums+')':'')],['Справочный образ',r.reference],
       ['Запуск / запись / транспорт','NOT_AVAILABLE — RAW только чтение']]

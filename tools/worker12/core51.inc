@@ -9,6 +9,7 @@ struct Cpu51 {
     u16 pc = 0; u64 now = 0;
     int level[8], depth = 0; bool half = false;
     u8 pins1 = 0xFF, line = 1;                    // port 1 as it stands on the pins; the crank signal on P1.0
+    function<u8(u8,u8)> filterSfrWrite; // optional variant-qualified SFR rules; legacy empty
     function<void(int, bool)> onPin;              // a pin of port 1 changed
     function<void(u16, u8)> onOut;                // a write to the output chips, A000 and up
     function<u8(u16)> onIn;
@@ -36,6 +37,7 @@ struct Cpu51 {
     u8 rd(u8 a) const { return a == SBUF ? (onSerialRead ? onSerialRead() : serialIn) : a == 0xE8 ? sfr[a] & pull4 : a == 0xF8 ? sfr[a] & pull5 : latch(a); }
     void wr(u8 a, u8 v) {
         if (a < 0x80) { ram[a] = v; return; }
+        if(filterSfrWrite) v=filterSfrWrite(a,v);
         if(timed_adc && a==ADCON) v=static_cast<u8>((v&~0x10)|(sfr[ADCON]&0x10)); // BSY is read-only
         sfr[a] = v;
         switch (a) {

@@ -10,13 +10,13 @@ public static class RawInspector
     public sealed record Profile(string Id, string Title, int Size, string Family, string Cpu, string Board);
     public sealed record Report(int Size, string Sha256, string Format, string Recognition, Profile? Detected,
         Profile? Selected, string Selection, Profile[] Candidates, string Integrity, int? ValidSums,
-        int? TotalSums, string Reference, bool ReadOnly, bool CanExecute, bool CanWrite, bool CanTransport);
+        int? TotalSums, string Reference, string? HeaderHardware, string? HeaderSoftware, string? HeaderBmw, bool ReadOnly, bool CanExecute, bool CanWrite, bool CanTransport);
     private static Profile Describe(Block b)
     {
         // Only architecture candidates supported by existing repository evidence.
         // The exact physical board is never inferred from a calibration signature.
         var cpu = b.Full ? "MCS-96 / 80C196KB (candidate)"
-            : b.Id is "m17_660" or "m17_277b" or "m17_276" ? "80C515 / 8051 (candidate)"
+            : b.Id is "m17_660" or "m17_277b" or "m17_277_7982" or "m17_276" ? "80C515 / 8051 (candidate)"
             : b.Id.StartsWith("m52_", StringComparison.Ordinal) && !b.Id.StartsWith("m52_474", StringComparison.Ordinal)
                 ? "87C196KN / MCS-96 (candidate)" : "UNKNOWN";
         return new Profile(b.Id, b.Title, b.Size, b.Family, cpu, "UNKNOWN");
@@ -49,7 +49,7 @@ public static class RawInspector
                         valid = detected.Sums.Count(s => Block.Total(input,s)==Block.Stored(input,s));
                         integrity = valid==total ? "PASS" : "FAIL";
                     }
-                    reference = detected.HasRef && detected.Ref.AsSpan().SequenceEqual(input) ? "EXACT_REFERENCE"
+                    reference = ((detected.Id is "m17_277_7982" or "m17_277b") && detected.ReferenceOnly && detected.Factory(input)) || (detected.HasRef && detected.Ref.AsSpan().SequenceEqual(input)) ? "EXACT_REFERENCE"
                         : detected.HasRef ? "DIFFERS_FROM_REFERENCE" : "UNAVAILABLE";
                 }
             }
@@ -63,8 +63,9 @@ public static class RawInspector
         }
         string selection = chosen == null ? "AUTO" : chosen.Size != input.Length ? "SIZE_MISMATCH"
             : detected?.Id == chosen.Id && recognition=="SUPPORTED_LAYOUT" ? "MATCHES_LAYOUT" : "HYPOTHESIS_ONLY";
+        var header = Block.M17Header(input);
         return new Report(input.Length,hash,"RAW",recognition,detected == null ? null : Describe(detected),
             chosen == null ? null : Describe(chosen),selection,choices.Select(Describe).ToArray(),integrity,valid,total,
-            reference,true,false,false,false);
+            reference,header?.Hw,header?.Sw,header?.Bmw,true,false,false,false);
     }
 }

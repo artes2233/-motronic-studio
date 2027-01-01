@@ -1,0 +1,60 @@
+name: M43 qualified C535 CPU and stock control
+on:
+  push:
+    branches: ['dot/m43-661-qualified-cpu-20270102', 'dot/ecu-m43-next-20270102']
+    paths:
+      - 'tools/m43_phase_bench/**'
+      - 'tools/worker12/core51.inc'
+      - '.github/workflows/m43-qualified-c535.yml'
+permissions:
+  contents: read
+jobs:
+  qualified:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            firmware/m17
+            firmware/blocks
+            tools/m43_phase_bench
+            tools/v12_mcs51_audit
+            tools/worker12
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/M5.2 661/
+            /firmware/archive/Прочее/старый дамп без ID/277check.BIN
+            /firmware/archive/Прочее/старый дамп без ID/316_914_276__ori.bin
+      - name: Actual C535 qualified CPU and exact stock full 661 images
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          mask=firmware/m17/mask.bin
+          printf '%s  %s\n' 50e30e78bf4af8ec78658d3a1c46cc979d68e56ee9a05e4c622abf59d5f0f530 "$dir/M43.BIN" 119440ac26873b94d871f5131676266c38193dd12895bccf5498c859e8df7a8c "$dir/M43_KAT.BIN" 7091b4dea15a6c35b52609a3ac5db0f4f8196629f0bd2cd388b112c7e2396e62 "$mask" > "$RUNNER_TEMP/chk"
+          sha256sum -c "$RUNNER_TEMP/chk"
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_qualified_c535.cpp -o "$RUNNER_TEMP/qualified"
+          "$RUNNER_TEMP/qualified" "$dir/M43.BIN" "$mask"
+          "$RUNNER_TEMP/qualified" "$dir/M43_KAT.BIN" "$mask"
+          sha256sum -c "$RUNNER_TEMP/chk"
+      - name: Preserve old stock 276 engine and timed ADC
+        shell: bash
+        run: |
+          set -euo pipefail
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          python tools/m43_phase_bench/run_control_276.py "$legacy/316_914_276__ori.bin" firmware/m17/mask.bin
+          python tools/m43_phase_bench/run_control_276_timed_adc.py "$legacy/316_914_276__ori.bin" firmware/m17/mask.bin
+      - name: Preserve strict late boundary for all original late ROMs
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_bus_boundary.cpp -o "$RUNNER_TEMP/bus"
+          for rom in "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN"; do
+            "$RUNNER_TEMP/bus" "$rom" firmware/m17/mask.bin
+          done
