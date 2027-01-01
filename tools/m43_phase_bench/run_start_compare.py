@@ -26,7 +26,7 @@ for f, digest in zip([args.mask, *args.roms], expected):
 # supplying a missing device or changing a firmware instruction.
 src = (HERE.parent / "worker12/core51.inc").read_text()
 guards = [
-    ("u8 rd(u8 a) const { return a == SBUF ? serialIn :", 'u8 rd(u8 a) const { if(a == SBUF) throw Stop{"serial_boundary"}; return'),
+    ("u8 rd(u8 a) const { return a == SBUF ? (onSerialRead ? onSerialRead() : serialIn) :", 'u8 rd(u8 a) const { if(a == SBUF) throw Stop{"serial_boundary"}; return'),
     ("void wr(u8 a, u8 v) {", 'void wr(u8 a, u8 v) { if(a == SBUF) throw Stop{"serial_boundary"};'),
 ]
 for original, guarded in guards:
