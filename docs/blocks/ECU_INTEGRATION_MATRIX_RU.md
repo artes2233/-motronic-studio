@@ -204,3 +204,7 @@ MODEL_ONLY* означает лишь отдельный механически�
 ## Early 277/7982: реальный программный virtual engine (02.01.2027)
 
 Продолжение от `438f387d`: [ECU_M17_EARLY277_NEXT_RU.md](ECU_M17_EARLY277_NEXT_RU.md). Каталог 99 исходных ID / 120 runtime неизменен. Exact публичный 277/7982 B18 получил read-only behavioral virtual bench через штатный API, с tracking и остановом; не физический пуск и не авторизация. 277/8592/660/661 ещё без подтверждённого engine launch. 
+
+## Exact late M1.7.3 dispatch, ранний двигатель сохранён (02.01.2027)
+
+Продолжение от `a1322f4a`: [ECU_M17_WORKER_NEXT_RU.md](ECU_M17_WORKER_NEXT_RU.md). 99 исходных ID / 120 runtime неизменны. Поздние stock 660/661 получают exact CPU-only route в штатном executable, не двигатель; ранняя read-only 277/7982 virtual engine повторяется с объединённым worker. S702 CE1 неизвестен; late ENGINE_NOT_RUN.
