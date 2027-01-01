@@ -41,6 +41,7 @@ public sealed class Firmware
     {
         if (Block.ReferenceOnly) throw new InvalidOperationException("Эта раскладка пока только для просмотра; назначение карт требует проверки.");
         CheckRange(addr, next.Length);
+        if (!Block.CanEditRange(addr, next.Length)) throw new InvalidOperationException("Этот участок 402 доступен только для просмотра. Правка разрешена лишь для семи документированных таблиц.");
         if (expected.Length != next.Length || !_data.AsSpan(addr, expected.Length).SequenceEqual(expected))
             throw new InvalidOperationException("Карта уже изменилась. Обновите её и повторите правку.");
         return new Edit(addr, expected, next);
@@ -53,6 +54,17 @@ public sealed class Firmware
     /// <summary>Consecutive steps with the same merge key and range become one undo step (an AutoTune run).</summary>
     public void Commit(Edit[] e, object? merge = null)
     {
+        if (Block.MapEditOnly)
+        {
+            // Preflight the whole transaction before changing any byte.
+            var ordered=e.OrderBy(x=>x.Addr).ToArray();
+            for(int i=0;i<ordered.Length;i++)
+            {
+                var x=ordered[i];
+                if (!Block.CanEditRange(x.Addr,x.After.Length) || x.Before.Length!=x.After.Length || !_data.AsSpan(x.Addr,x.Before.Length).SequenceEqual(x.Before) || i>0 && (long)ordered[i-1].Addr+ordered[i-1].After.Length>x.Addr)
+                    throw new InvalidOperationException("Недопустимая или устаревшая правка 402.");
+            }
+        }
         foreach (var x in e) Put(x);
         if (merge != null && ReferenceEquals(merge, _merge) && e.Length == 1 && _undo.TryPeek(out var top) && top.Length == 1 && top[0].Addr == e[0].Addr && top[0].After.Length == e[0].After.Length)
         { _undo.Pop(); _undo.Push(new[] { new Edit(e[0].Addr, top[0].Before, e[0].After) }); }
@@ -61,7 +73,7 @@ public sealed class Firmware
     }
     public void CommitUndo() { var e = _undo.Pop(); foreach (var x in e.Reverse()) Put(Back(x)); _redo.Push(e); _merge = null; }
     public void CommitRedo() { var e = _redo.Pop(); foreach (var x in e) Put(x); _undo.Push(e); _merge = null; }
-    private void Put(Edit e) { if (Block.ReferenceOnly) throw new InvalidOperationException("Эта раскладка пока только для просмотра."); e.After.CopyTo(_data, e.Addr); Revision++; }
+    private void Put(Edit e) { if (!Block.CanEditRange(e.Addr, e.After.Length)) throw new InvalidOperationException("Этот участок пока только для просмотра."); e.After.CopyTo(_data, e.Addr); Revision++; }
 
     public byte[] Original() => (byte[])_original.Clone();
     /// <param name="cal">Calibration of a saved project; null: as in the file.</param>
@@ -70,6 +82,9 @@ public sealed class Firmware
         var (k, d) = Block.Detect(file); file = d;
         if (cal != null && cal.Length != k.End - k.Start && !(k.Moved.Length > 0 && cal.Length == k.PlainSize)) throw new InvalidOperationException("Проект не подходит к своей прошивке: размер карт другой.");
         if (k.ReferenceOnly && cal != null && !cal.AsSpan().SequenceEqual(file.AsSpan(k.Start, k.End-k.Start))) throw new InvalidOperationException("Справочный профиль принимает только исходную калибровку.");
+        if (k.MapEditOnly && cal != null)
+            for (int i=0;i<cal.Length;i++) if (cal[i]!=file[k.Start+i] && !k.CanEditRange(k.Start+i,1))
+                throw new InvalidOperationException("Проект 402 изменил защищённую область.");
         Block = k;
         _data = (byte[])file.Clone(); cal?.CopyTo(_data, k.Start);
         _original = (byte[])file.Clone();
@@ -79,9 +94,9 @@ public sealed class Firmware
     }
 
     /// <summary>The same project with the owner's Full Online inside.</summary>
-    public byte[] ExportZeroCal(int baud) => Block.ReferenceOnly ? throw new InvalidOperationException("Справочный профиль не поддерживает Zero Cal.") : Block.Fix(ZeroCal.With(Block, Ms40Air.Moved(Block, _data), baud)); // an MS40 addition for another air meter of the first version moves out of the way
+    public byte[] ExportZeroCal(int baud) => (Block.ReferenceOnly || Block.MapEditOnly) ? throw new InvalidOperationException("Этот профиль не поддерживает Zero Cal.") : Block.Fix(ZeroCal.With(Block, Ms40Air.Moved(Block, _data), baud)); // an MS40 addition for another air meter of the first version moves out of the way
     /// <summary>The same project without Full Online, if it is one the app can take out.</summary>
-    public byte[] ExportFactory() => Block.ReferenceOnly ? Original() : Block.Fix((byte[])ZeroCal.Without(Block, _data).Clone());
+    public byte[] ExportFactory() => Block.ReferenceOnly ? Original() : Block.MapEditOnly ? Export() : Block.Fix((byte[])ZeroCal.Without(Block, _data).Clone());
     /// <summary>Displacement by the injector constant of the opened file: the 2.0 programs carry 46176 or 46296, the 2.5 ones 43478.</summary>
     public (double Litres, double Injectors) Engine()
     {
