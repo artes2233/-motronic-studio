@@ -5,6 +5,7 @@ the native qualification path. Values are illustrative, not BMW calibration.
 """
 from dataclasses import dataclass, asdict
 from eml_contract import native_inventory
+from eml_sensor_model import Excitation, snapshot as eml_sensor_snapshot
 from math import exp, isfinite, pi
 from enum import Enum
 
@@ -50,7 +51,11 @@ class Controls:
     voltage_v: float = 13.8
     # Independent model-only flow restrictions, e.g. intake imbalance.
     intake_factor: tuple[float,float] = (1.0,1.0)
+    # Detached external sensor circuit stimuli; separate from voltage_v battery.
+    sensor_rails: tuple[Excitation,Excitation,Excitation] = (Excitation(),Excitation(),Excitation())
     def validate(self):
+        if len(self.sensor_rails)!=3 or any(not isinstance(r,Excitation) for r in self.sensor_rails):
+            raise ValueError("three external sensor excitations")
         bounded(self.pedal, 0,1,"pedal")
         bounded(self.starter_nm, 0,150,"starter")
         bounded(self.brake_nm, 0,450,"brake")
@@ -227,6 +232,9 @@ class Bench:
                 "eml_status":"MODEL_ONLY" if self.mode is Mode.MODEL_ONLY else "UNAVAILABLE",
                 "eml_balance_basis":"MODEL_AIRFLOW_PROXY_NOT_FACTORY_TI" if self.mode is Mode.MODEL_ONLY else "UNAVAILABLE",
                 "eml_connector":[asdict(role) for role in native_inventory()],
+                "eml_external_sensor_model":eml_sensor_snapshot(self.profile.name,ctrl.pedal,
+                    tuple(s.throttle_fraction for s in sensors),
+                    native_blocked=self.mode is Mode.NATIVE_BLOCKED,rails=ctrl.sensor_rails),
                 "rpm":self.shaft.omega*RPM_PER_RAD_S,
                 "crank_deg":self.shaft.angle_deg,"sensors":sensors,
                 "banks":[{"bank":i+1,"source":"MODEL_FIXTURE" if r else "UNAVAILABLE",
