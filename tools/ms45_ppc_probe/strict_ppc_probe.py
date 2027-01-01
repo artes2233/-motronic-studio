@@ -297,6 +297,20 @@ def verify_boundaries(rom):
     rejected(lambda:s.read(RAM_LO,4,fetch=True),"UNMODELED_FETCH")
     assert not s.ram and s.ram_writes==0
     print("PASS strict memory boundary negative checks")
+    for source,initial in RESET_SCENARIOS.items():
+        candidate=Strict(rom,source)
+        assert candidate.read(RSR,2)==initial
+        candidate.write(RSR,2,0)
+        assert candidate.read(RSR,2)==initial
+        candidate.write(RSR,2,7) # reserved bits cannot affect flags
+        assert candidate.read(RSR,2)==initial
+        candidate.write(RSR,2,0x8000)
+        assert candidate.read(RSR,2)==(initial&0x7fff)
+        candidate.write(RSR,2,0xffff)
+        assert candidate.read(RSR,2)==0
+        rejected(lambda:candidate.read(RSR,4),"UNMODELED_READ")
+        rejected(lambda:candidate.read(0x00306100,2),"UNMODELED_READ")
+    print("PASS conditional RSR W1C and unknown parallel-port boundary negative checks")
 
 def main():
     parser=argparse.ArgumentParser()
@@ -328,8 +342,9 @@ def main():
             result=verified_run(rom,0x13579bdf,reset)
             assert result==verified_run(rom,0xeac86420,reset)
             assert a.rom.read_bytes()==rom
-            assert result["executed"]>30 and result["reason"] in ("UNMODELED_READ","UNMODELED_WRITE")
-            assert result["detail"]["address"]!=hex(RSR)
+            assert result["executed"]==42 and result["reason"]=="UNMODELED_READ"
+            assert result["stop_pc"]=="0xfff03360" and result["detail"]=={"address":"0x306100","width":2}
+            assert (result["rom_reads"],result["sram_reads"],result["sram_writes"])==(1,1,7)
             assert result["rsr_reads"]==1 and result["rsr_writes"]==1 and result["rsr_final"]==0
             assert result["rsr_saved"]==RESET_SCENARIOS[reset]
             result["known_register_count"]=len(result.pop("known_gprs"))
