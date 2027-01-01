@@ -1,0 +1,53 @@
+name: BMS46 CPU32 bounded ROM-only reset
+on:
+  push:
+    branches: ['dot/bms46-stock-cpu32-acceptance-20270101', 'dot/ecu-integration-next-20270102']
+    paths: ['.github/workflows/bms-cpu32-reset.yml','tools/bms_cpu32_reset/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cold-reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/bms_cpu32_reset
+      - uses: actions/checkout@v4
+        with:
+          repository: Bartek0x00/BMS46-Wiki
+          ref: a23f6f4d5e61ed571b5565bbd89c7487cbf93f81
+          path: stock-bms
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /full/01119700F000Q28G.bin
+      - uses: actions/checkout@v4
+        with:
+          repository: charlieh0tel/mc683xx
+          ref: 2ec31feba262c40508bc29c7559ea472b8d299b5
+          path: cpu32-core
+      - name: Run exact ROM-only probe with licensed CPU32 core
+        shell: bash
+        run: |
+          set -euo pipefail
+          rom="$GITHUB_WORKSPACE/stock-bms/full/01119700F000Q28G.bin"
+          echo 'd3c3abb5236240906a9d8851b31802e0751c233ebe0bba58d2c51f66e137679d  '"$rom" | sha256sum -c -
+          test -f cpu32-core/LICENSE-MIT
+          grep -q 'MIT OR Apache-2.0' cpu32-core/Cargo.toml
+          rustup toolchain install 1.99.1 --profile minimal
+          rustc +1.99.1 --version
+          testdir="$RUNNER_TEMP/bms-reset"
+          mkdir -p "$testdir/src"
+          cp tools/bms_cpu32_reset/main.rs "$testdir/src/main.rs"
+          cat > "$testdir/Cargo.toml" <<EOF
+          [package]
+          name = "bms-rom-only-reset"
+          version = "0.1.0"
+          edition = "2024"
+          [dependencies]
+          mc683xx-cpu32 = {path = "$GITHUB_WORKSPACE/cpu32-core/crates/cpu32"}
+          mc683xx-target = {path = "$GITHUB_WORKSPACE/cpu32-core/crates/target"}
+          EOF
+          cargo +1.99.1 run --release --manifest-path "$testdir/Cargo.toml" -- "$rom"

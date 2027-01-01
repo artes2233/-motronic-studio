@@ -169,6 +169,17 @@ public sealed class Firmware
                 hw = Identity(0xFCD8, "0261"); sw = Identity(0x830E, "1037");
             }
         }
+        else if (k.Id.StartsWith("bms46_", StringComparison.Ordinal) || k.Id == "bms43")
+        {
+            // Exact data version, at its verified offset in the selected window.
+            // Do not infer the physical HW or call a calibration window a full image.
+            int at = k.Id == "bms43" ? 0x2000 : k.Id.EndsWith("_8010", StringComparison.Ordinal) ? 0 : k.Id.EndsWith("_8000", StringComparison.Ordinal) ? 0x10 : 0x8010;
+            if (d.Length >= at + 16)
+            {
+                string ident = System.Text.Encoding.ASCII.GetString(d, at, 16);
+                if (System.Text.RegularExpressions.Regex.IsMatch(ident, @"^(01119700(F000|EF00|D100)|01118300BE00)[A-Z0-9]{4}$")) program = ident;
+            }
+        }
         else if (!k.Mass && !k.FileOnly)
         {
             // 0261xxxxxx 1267xxxxxx and the BMW number in a row, written forwards or backwards
