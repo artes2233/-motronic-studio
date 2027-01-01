@@ -1,0 +1,96 @@
+name: C167 normal external reset candidate matrix
+on:
+  push:
+    branches: ['dot/ms4x-normal-reset-20270102']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/worker12/openc166
+            tools/ms4x_peripheral
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/Прочее/Siemens MS4x/
+            /firmware/archive/Прочее/большой образ/c6668528_Ca430066_Stok.bin
+            /firmware/archive/ME7.x/
+      - name: External normal reset register rules and unchanged independent components
+        shell: bash
+        run: |
+          set -euo pipefail
+          core=tools/worker12/openc166
+          g++ -std=c++20 -O0 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/ms4x_peripheral/normal_reset_test.cpp -o "$RUNNER_TEMP/reset"
+          "$RUNNER_TEMP/reset"
+          g++ -std=c++20 -O0 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/ms4x_peripheral/board_chips_test.cpp -o "$RUNNER_TEMP/chips"
+          "$RUNNER_TEMP/chips"
+          g++ -std=c++20 -O0 -fsanitize=undefined -fno-sanitize-recover=all -I"$core" tools/ms4x_peripheral/probe.cpp "$core/disasm.cpp" "$core/isa/isa.cpp" "$core/sim/cpu.cpp" "$core/sim/machine.cpp" -o "$RUNNER_TEMP/probe"
+      - name: Six file-qualified MS42 and original MS43 external-reset candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd archive-input/firmware/archive/Прочее
+          cat > "$RUNNER_TEMP/sha" <<'EOF'
+          f021f4fdbc2a2aafb2c803f2197a62c322cbad7621e82f53d05fe9de4d6c3155  Siemens MS4x/84ad2224_Ca0110AD_2.8L_Stok.bin
+          14931526c49b51946f8cfe7512c429ac2bece67b39cc62d5a58ae2fd495ccf69  Siemens MS4x/84ad3204_Ca0110AD_Stok.bin
+          dc4cce2a0d6585b3af862e0e762d0d9b98d4f3d77886030162f91997ae7257db  Siemens MS4x/84ad320k_Ca0110AD_2.8L_Stok.bin
+          f127e63518f9d102e7846c6e16e62a808960856b5c05829f95fa51b5002507b7  Siemens MS4x/84ad3224_Ca0110AD_2.8L_Stok.bin
+          21af2aaa1bfc04f142e6b467ff38cb6e34b8b8b8b6a79dbfdce24a447e07fd65  Siemens MS4x/84ads20f_Ca0110AD_2.8L_Stok.bin
+          9e0e6dae6c0b4ebe969a85d90608f3837f808df38522a46f5c08c014427b708b  Siemens MS4x/84c33204_Ca0110C6_2.8L_Stok.bin
+          4abc66f85c152df7209b552120a6f29dbf79cd9cfb903fa6778c4f6062915666  большой образ/c6668528_Ca430066_Stok.bin
+          EOF
+          sha256sum -c "$RUNNER_TEMP/sha"
+          while read -r sha name; do
+            echo "$name"
+            if [[ "$name" == *430066* ]]; then
+              result=$("$RUNNER_TEMP/probe" "$name" MS43 --external-reset-matrix)
+              echo "$result"
+              test "$(grep -Ec '^NORMAL_RESET_CANDIDATE target=MS43 .* steps=39 .* flash_write_attempts=0 disabled_accesses=0 outside=0 .* boundary=CS3 080000H write addr=80000 cold_repeat=PASS ROM=UNCHANGED ENGINE=NOT_RUN STRAPS=HYPOTHESIS$' <<<"$result")" = 8
+            else
+              result=$("$RUNNER_TEMP/probe" "$name" MS42 --external-reset-matrix)
+              echo "$result"
+              test "$(grep -Ec '^NORMAL_RESET_CANDIDATE target=MS42 .* steps=28 .* flash_write_attempts=0 disabled_accesses=0 outside=0 .* boundary=CS3 010000H write addr=10000 cold_repeat=PASS ROM=UNCHANGED ENGINE=NOT_RUN STRAPS=HYPOTHESIS$' <<<"$result")" = 8
+            fi
+            for typ in 0 1 2 3; do
+              for wrc in 0 1; do grep -F "btyp=$typ wrc=$wrc " <<<"$result"; done
+            done
+          done < "$RUNNER_TEMP/sha"
+          sha256sum -c "$RUNNER_TEMP/sha"
+      - name: ME7.2 conditional external reset; no inferred board
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd archive-input/firmware/archive/ME7.x
+          cat > "$RUNNER_TEMP/me72.sha" <<'EOF'
+          82a2812e81a13c81e11b43fa4cd60139d4a92c23789cadab2bc723fbc1adf074  0261204620_350411_Stok.bin
+          846f7d86b640f3239fff6fe5bd6f36f77d2bac82920858d7b83f95297a8bb75e  0261204620_350476_Stok.bin
+          34b2c339f6dbc2aeefa3ce369c44c6fd3beb5209932d0722483cf5099cf01f21  0261204620_350516_Stok.bin
+          8230b855012cacbafe6334337a0822f18fa25b776aadd1834234dc0074b358f3  0261204620_356367_Stok.bin
+          0b568f466e5084cf382bc9c84cf88bf68673e67f435481af6f54ed114ba60e07  0261204620_368125_Stok.BIN
+          0154403f8f9a3d55cf411a0daaa2652e6676906f809f2413aa98e0ac9193017b  0261207106_368125_Stok.bin
+          EOF
+          sha256sum -c "$RUNNER_TEMP/me72.sha"
+          while read -r sha name; do
+            echo "$name"
+            if [[ "$name" == *368125* ]]; then
+              result=$("$RUNNER_TEMP/probe" "$name" ME72 --external-reset-matrix)
+              echo "$result"
+              test "$(grep -Ec '^NORMAL_RESET_CANDIDATE target=ME72 .* steps=3 .* flash_write_attempts=1 disabled_accesses=0 outside=0 unmodeled=0 stop=EXTERNAL_BUS_BOUNDARY boundary=NONE addr=9218 cold_repeat=PASS ROM=UNCHANGED ENGINE=NOT_RUN STRAPS=HYPOTHESIS$' <<<"$result")" = 8
+            else
+              rc=0
+              result=$("$RUNNER_TEMP/probe" "$name" ME72 --external-reset-matrix 2>&1) || rc=$?
+              echo "$result"
+              test "$rc" = 3
+              grep -Fx 'BLOCKED_ERASED_PREFIX: first 32KiB absent; no candidate reset execution' <<<"$result"
+            fi
+          done < "$RUNNER_TEMP/me72.sha"
+          sha256sum -c "$RUNNER_TEMP/me72.sha"
