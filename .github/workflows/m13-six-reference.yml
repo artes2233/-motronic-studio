@@ -38,6 +38,8 @@ jobs:
           set -euo pipefail
           python studio/app/data/gen_m13_6c.py archive-input/firmware/archive studio/app/data/m13_6c_manifest.json "$RUNNER_TEMP/m13.json"
           cmp "$RUNNER_TEMP/m13.json" studio/app/data/m13_6c_profiles.json
+      - name: Check catalogue UI syntax
+        run: node --check studio/app/ui/app.js
       - name: Verify actual file-open entry point
         shell: bash
         run: |
@@ -97,7 +99,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: claude/project-thread-923riq
+          ref: 34eeb9ec87d8f5ac8be1f3020129e2aae6a87ce1
           sparse-checkout: |
             studio/app
             firmware/blocks
@@ -134,6 +136,7 @@ jobs:
           if(Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant()!="f257ee9b16264f5564029df5796e33318e33902066f9e40261eee9a72529cf11")
             throw new Exception("Wrong archive input");
           var (k,f)=Block.Detect(d);
+          if(k.Id!="m17_590"||k.Maps.Length!=179||!k.FileOnly||Block.Stored(f,k.Sums[0])!=0x4E5C) throw new Exception("Unexpected profile");
           if(k.Sums.Any(s=>Block.Total(f,s)!=Block.Stored(f,s))||!k.Factory(f))
             throw new Exception("Bad checksum/program match");
           var fw=new Firmware(); fw.Load(d,"0261203282_1267357626");
