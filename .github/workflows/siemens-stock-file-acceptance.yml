@@ -53,6 +53,8 @@ jobs:
           using MotronicApp;
           using System.Text.Json;
           using System.Security.Cryptography;
+          using System.IO.Compression;
+          using System.Text;
           static string Sha(byte[] d)=>Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant();
           static bool Reject(Action a){try{a();return false;}catch(InvalidOperationException){return true;}}
           static void Full(byte[] d,string sw,int checks){
@@ -99,14 +101,30 @@ jobs:
               if(Sha(d)!=sha)throw new Exception("Unexpected 430064 original");
               Part(d,"430064",2);
           }
-          var lm=Directory.EnumerateFiles(args[1],"*",SearchOption.AllDirectories).Where(p=>Path.GetFileName(p).Contains("4570LM",StringComparison.OrdinalIgnoreCase)).ToArray();
-          Console.WriteLine("Stock 4570LM candidates: "+string.Join("; ",lm.Select(p=>Path.GetFileName(p)+" ("+new FileInfo(p).Length+")")));
-          int verified=0;
-          foreach(var p in lm){
-            var d=File.ReadAllBytes(p);
-            if(d.Length==1048576){Full(d,"4570LM",2);verified++;}
-            else if(d.Length==118784){Part(d,"4570LM",2);verified++;}
+          var lm=Encoding.ASCII.GetBytes("4570LM00");
+          var folder=Directory.EnumerateFiles(args[1],"*",SearchOption.AllDirectories).ToArray();
+          int verified=0, examined=0;
+          void TryCandidate(string name,byte[] d){
+            if(d.Length!=1048576&&d.Length!=118784)return;
+            examined++;
+            if(d.AsSpan().IndexOf(lm)<0)return;
+            Console.WriteLine("Stock 4570LM candidate: "+name+" ("+d.Length+")");
+            if(d.Length==1048576)Full(d,"4570LM",2);
+            else Part(d,"4570LM",2);
+            verified++;
           }
-          Console.WriteLine($"4570LM verified candidates: {verified}");
+          foreach(var p in folder){
+            long len=new FileInfo(p).Length;
+            if(len==1048576||len==118784)TryCandidate(Path.GetFileName(p),File.ReadAllBytes(p));
+            else if(Path.GetExtension(p).Equals(".zip",StringComparison.OrdinalIgnoreCase)){
+              using var z=ZipFile.OpenRead(p);
+              foreach(var e in z.Entries)
+                if(e.Length==1048576||e.Length==118784){
+                  using var r=e.Open();using var m=new MemoryStream();r.CopyTo(m);
+                  TryCandidate(Path.GetFileName(p)+"/"+e.Name,m.ToArray());
+                }
+            }
+          }
+          Console.WriteLine($"4570LM verified candidates: {verified}, original-sized stocks examined: {examined}");
           EOF
           dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/archive-input/firmware/archive" "$GITHUB_WORKSPACE/public-stock/Stock ROMs"
