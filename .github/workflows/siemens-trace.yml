@@ -69,3 +69,34 @@ jobs:
           set -euo pipefail
           python -X utf8 tools/siemens_trace/verify.py original/firmware/archive alpina out/observed.csv --exe out/main.exe
           python -c "from pathlib import Path; import sys; sys.exit(Path('out/observed.csv').read_text() != Path('tools/siemens_trace/results.csv').read_text())"
+      - name: Build and exercise the standalone Windows offline viewer
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          python tools/siemens_trace/make_index.py out/siemens_index.inc
+          g++ -std=c++20 -O1 -municode -mwindows -static -Iout -Itools/worker12/openc166 tools/siemens_trace/window.cpp disasm.o isa.o cpu.o machine.o peripherals.o -lbcrypt -lcomdlg32 -lshell32 -o out/SiemensTrace.exe
+          python -X utf8 - <<'PY'
+          import csv, pathlib, subprocess
+          exe = pathlib.Path("out/SiemensTrace.exe")
+          def verify(path, expected):
+              r = subprocess.run([exe, "--check", path], timeout=30)
+              if r.returncode != expected:
+                  raise RuntimeError((str(path), r.returncode, expected))
+          roots = {"archive": pathlib.Path("original/firmware/archive"), "alpina": pathlib.Path("alpina")}
+          with open("tools/siemens_trace/inputs.csv", encoding="utf8") as stream:
+              for rec in csv.DictReader(stream):
+                  verify(roots[rec["source"]] / rec["path"], 0)
+          invalid = pathlib.Path("out/nonmatch.bin")
+          invalid.write_bytes(bytes(524288))
+          verify(invalid, 2)
+          verify("tools/siemens_trace/inputs.csv", 2)
+          print("Windows verified 15 digests and 2 rejections")
+          PY
+          sha256sum out/SiemensTrace.exe
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: SiemensTrace-Windows-x64
+          path: out/SiemensTrace.exe
+          if-no-files-found: error
+          retention-days: 30
