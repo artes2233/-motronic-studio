@@ -82,7 +82,8 @@ public sealed partial class Session
                 {
                     if (of == _pullsOf && of == PullOf) foreach (var r in runs) if (r != null) { _pulls.RemoveAll(x => x.Key == r.Key); _pulls.Add(r); }
                     // the file as it was opened stays as long as anything does: every other pull is compared with it
-                    while (_pulls.Count > PullKeep) _pulls.RemoveAt(_pulls.FindIndex(r => r.Kind != "open") is >= 0 and var k ? k : 0);
+                    // (with many settings tried there are many such pulls: then the oldest of them goes, never the pair just asked for)
+                    while (_pulls.Count > PullKeep) _pulls.Remove(_pulls.Where(r => r.Key != kOpen && r.Key != kNow).OrderBy(r => r.Kind == "open").First());
                     _pullRev++; job.Running = false; _seq++;
                 }
             }) { IsBackground = true, Name = "Pulls" }.Start();
