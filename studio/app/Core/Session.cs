@@ -812,16 +812,17 @@ public sealed partial class Session : IDisposable
         if (id < 1 || id > Workshop.Last(_fw.Block)) throw new InvalidOperationException("Нет такой функции.");
         if (!_fw.Block.Diag) throw new InvalidOperationException($"Диагностика для {_fw.Block.Title} ещё не сделана.");
         if (_fw.Block.Ms41) return Job41(id, a, n);
-        bool frame = Workshop.Fits(_fw.Block); int last = _fw.Block.Siemens ? 3 : frame ? 7 : 14;
+        bool old = _fw.Block.M17 != null, frame = old || Workshop.Fits(_fw.Block); int last = _fw.Block.Siemens ? 3 : frame ? 7 : 14;
         string arg = "";
         if (id is 3 or 4)
         {
-            int addr = a ?? (id == 3 ? frame ? _fw.Block.Siemens ? 0x9A : 0xD0 : 0xCD : frame ? _fw.Block.Siemens ? 0xFD63 : 0xFFBE : 0x8068), len = n ?? (id == 3 ? 2 : 4);
+            int addr = a ?? (old ? id == 3 ? 0x3B : 0x2000 : id == 3 ? frame ? _fw.Block.Siemens ? 0x9A : 0xD0 : 0xCD : frame ? _fw.Block.Siemens ? 0xFD63 : 0xFFBE : 0x8068), len = n ?? (id == 3 ? 2 : 4);
             // The 7951 adds 3E00 to every address above 00FF, so its external RAM 4000..5FFF is asked for as 0200..21FF.
-            bool ok = frame ? id == 4 ? addr >= 0x2000 && addr + len <= 0x10000 : addr >= 0x18 && addr + len <= 0x2000 : id == 4 ? addr >= 0x2000 && addr + len <= 0x10000 && (addr < 0x4000 ? addr + len <= 0x4000 : addr >= 0x8000)
+            bool ok = old ? addr >= 0 && (id == 4 ? addr + len <= 0xA000 : addr + len <= 0x100 || addr >= 0x200 && addr + len <= 0x600) : frame ? id == 4 ? addr >= 0x2000 && addr + len <= 0x10000 : addr >= 0x18 && addr + len <= 0x2000 : id == 4 ? addr >= 0x2000 && addr + len <= 0x10000 && (addr < 0x4000 ? addr + len <= 0x4000 : addr >= 0x8000)
                 : addr >= 0 && (addr + len <= 0x100 || addr >= 0x4000 && addr + len <= 0x6000);
-            if (len is < 1 or > 24 || !ok) throw new InvalidOperationException(id == 3
-                ? $"ОЗУ этого ЭБУ: {(frame ? "0018–1FFF" : "0000–00FF и 4000–5FFF")}. За один раз не больше 24 байт." : $"ПЗУ этого ЭБУ: {(frame ? "2000–FFFF" : "2000–3FFF и 8000–FFFF")}. За один раз не больше 24 байт.");
+            int most = old ? Workshop17.Most : 24;
+            if (len < 1 || len > most || !ok) throw new InvalidOperationException(id == 3
+                ? $"ОЗУ этого ЭБУ: {(old ? "0000–00FF и 0200–05FF" : frame ? "0018–1FFF" : "0000–00FF и 4000–5FFF")}. За один раз не больше {most} байт." : $"ПЗУ этого ЭБУ: {(old ? "0000–9FFF" : frame ? "2000–FFFF" : "2000–3FFF и 8000–FFFF")}. За один раз не больше {most} байт.");
             (a, n) = (addr, len);
             arg = FormattableString.Invariant($" {(id == 3 && addr >= 0x4000 ? addr - 0x3E00 : addr):X4} {len}");
         }
@@ -876,13 +877,14 @@ public sealed partial class Session : IDisposable
             return new { id, status, raw, ident = _ident };
         }
     }
-    /// <summary>The blocks of 413, the M3 and the V8: the bench only carries the bytes, what they mean is told by Workshop, the same for a car.</summary>
+    /// <summary>The blocks of 413, the M3, the V8, 1.3 and 1.7: the bench only carries the bytes, what they mean is told by Workshop, the same for a car.</summary>
     private string Framed(VirtualEcu e, int id, int a, int n)
     {
         if (id == 33) { e.Command("KW71_RAW 06"); return "status=OK"; }
         try
         {
-            return Workshop.Run(_fw.Block, id, a, n, body =>
+            Func<Block, int, int, int, Func<byte[], byte[]>, string> run = _fw.Block.M17 != null ? Workshop17.Run : Workshop.Run;
+            return run(_fw.Block, id, a, n, body =>
             {
                 string r = e.Command("KW71_RAW " + Convert.ToHexString(body)); int i = r.IndexOf("raw=", StringComparison.Ordinal);
                 return i > 0 ? Convert.FromHexString(r[(i + 4)..]) : throw new IOException(r);

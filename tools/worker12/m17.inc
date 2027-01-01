@@ -2,6 +2,8 @@
 // What the pins and cells mean was read from github.com/marvin6197/motronic-m17-m42 (docs CC BY 4.0, measured on a real M42 box) and seen again on this bench:
 //   in: crank wheel 60-2 on P1.0; converter 0 air flap, 1 supply, 2 air and 3 coolant temperature, 4 throttle, 5 oxygen sensor; A040 bit 3 the diagnostic line, at rest high.
 //        A040 bit 7 the air conditioning: in the late programs low = on, in the early ones high = on.
+//        A040 bit 2 low = the lock of the torque converter (1.7), a fault when it does not agree with the gear: rests high.
+//        A041 bit 1 low = the automatic gearbox asks for a later spark; held low it is a fault, so it rests high.
 //       1.7: A040 bit 0 high = the ignition is being switched off. 1.3: A040 bit 1 low = throttle closed, bit 0 low = full throttle (contacts, no potentiometer).
 //   out: P1.2 and P1.3 low = both injector groups open, P1.5 low = coil charging, high = spark, P1.7 low = idle valve open, 100 Hz
 //        P5.4 is let go after every spark and read back: high = the coil did not answer, and the program stops the fuel. A working coil holds it low.
@@ -32,6 +34,7 @@ struct Owner {
     vector<double> flow; double flowPerGs = 1; // the air meter that is bolted on: its answer in the units of the program for every code
     u64 openAt = 0, lastShot = 0, lowSince = 0, lowSum = 0, turnBegan = 0; double shot = 0, turnMs = 0, lastTurnMs = 0; int shots = 0, turnShots = 0, lastShots = 0;
     double open = 0.3; unsigned sparks = 0;
+    u8 out21 = 0xFF, out40 = 0xFF, out41 = 0xFF; int clicks = 0, clicked = 0; // the output chips as written last; injector pulses while the engine stands and the group of the last one, cylinders as bits
 
     u16 cpu(unsigned at) const { return static_cast<u16>(at < 0x2000 ? at + 0x8000 : at); }
     /// Factor, exponent and fine factor of the air meter: sections of 32 codes.
@@ -60,18 +63,22 @@ struct Owner {
         double perGram = engine.load / (engine.litres / 4 * Air); b.injectors = 1.0 / (2000.0 * engine.msPerLoad * perGram * 14.7) / M50B25CoupledPlant::FuelGPerWord;
         flow.resize(256); for (int i = 0; i < 256; ++i) flow[i] = meter_flow(&stock[meter], i);
         flowPerGs = 1;
-        c.pull5 = 0xEF; c.seen = &seen; for (auto& r : c.xram) r = 0; c.onIn = [this](u16 a) { return a == 0xA040 ? inputs40() : u8(0); };
+        c.pull5 = 0xEF; c.seen = &seen; for (auto& r : c.xram) r = 0; c.onIn = [this](u16 a) { return a == 0xA040 ? inputs40() : u8(a == 0xA041 ? 2 : 0); };
         c.onPin = [this](int pin, bool high) {
+            if ((pin == 2 || pin == 3) && !high && crankRpm < 15) { ++clicks; clicked = old == (pin == 2) ? 5 : 10; }
             if (pin == 2) { if (!high) openAt = c.now; else if (openAt) { shot = static_cast<double>(c.now - openAt); double net = max(0.0, shot - dead_us()); turnMs += net; ++turnShots; ++shots; lastShot = c.now; openAt = 0; } }
             else if (pin == 5) sparks += high;
             else if (pin == 7) { if (!high) lowSince = c.now; else lowSum += c.now - max(lowSince, begun); }
         };
+        c.onSerial = [this](u8 v) { sent.push_back(v); };
+        c.onOut = [this](u16 a, u8 v) { if (a == 0xA021) out21 = v; else if (a == 0xA040) out40 = v; else if (a == 0xA041) out41 = v; };
         c.reset(); inputs();
     }
     /// How long the injector needs to open: what the opened file allows for, or the user's own table.
     double dead_us() const { return plant.opening.empty() ? curve(&stock[dead], 4, c.ram[0x36]) * DeadUs : plant.open_ms() * 1000.0; }
     static constexpr double DeadUs = 10.0; // one unit of the table, from the injection of six supply voltages
-    u8 inputs40() const { return old ? static_cast<u8>(0x1C | (acHigh ? 0x80 : 0) | (plant.tpsPct < 1.5 ? 0 : 2) | (plant.tpsPct > 80.0 ? 0 : 1)) : u8(acHigh ? 0x88 : 0x08); }
+    u8 inputs40() const { return static_cast<u8>(level40() & (lineLow ? ~8 : ~0)); }
+    u8 level40() const { return old ? static_cast<u8>(0x1C | (acHigh ? 0x80 : 0) | (plant.tpsPct < 1.5 ? 0 : 2) | (plant.tpsPct > 80.0 ? 0 : 1)) : u8(acHigh ? 0x8C : 0x0C); }
     void inputs() {
         auto& p = plant; auto code = [](double v) { return static_cast<u8>(clamp_d(v + 0.5, 0, 255)); };
         double want = p.meterGs * p.mafScale * (1.0 + p.mafShape * (2.0 * sqrt(clamp_d(p.meterGs / 90.0, 0.0, 1.0)) - 1.0)) * flowPerGs; int i = 13; while (i < 249 && flow[i + 1] < want) ++i;
@@ -94,11 +101,19 @@ struct Owner {
             c.step(); if (c.bad) { ++resets; c.bad = false; c.reset(); }
         }
     }
-    void run_slot() {
-        inputs(); array<u8, 10> spark{}; begun = c.now; lowSum = 0; shots = 0; u64 end = begun + Slot; double from = crankRpm;
-        for (int i = 1; i <= 10; ++i) { crankRpm = from + (plant.rpm - from) * i / 10; upto(begun + Slot * i / 10); spark[i - 1] = c.ram[0x50]; }
+    array<u8, 10> spark{}; int part = 0; bool inSlot = false; double from = 0; // the slot that is running, in ten parts
+    /// The engine and the program together, up to a moment in time; the tester on the line may stop in the middle of a slot.
+    void advance(u64 end) {
+        while (c.now < end) {
+            if (!inSlot) { inSlot = true; inputs(); begun = c.now; lowSum = 0; shots = 0; from = crankRpm; }
+            crankRpm = from + (plant.rpm - from) * (part + 1) / 10; u64 mark = begun + Slot * static_cast<u64>(part + 1) / 10; upto(min(end, mark));
+            if (c.now >= mark) { spark[static_cast<size_t>(part)] = c.ram[0x50]; if (++part == 10) { part = 0; inSlot = false; finish(); } }
+        }
+    }
+    void run_slot() { u64 was = slots; while (slots == was) advance((inSlot ? begun : c.now) + Slot); }
+    void finish() {
         nth_element(spark.begin(), spark.begin() + 5, spark.end()); // the program works in this cell too: the middle one of ten readings is the angle it uses
-        if (!(c.pins1 & 0x80)) lowSum += c.now - max(lowSince, begun); (void)end; open = clamp_d(static_cast<double>(lowSum) / Slot, 0, 1);
+        if (!(c.pins1 & 0x80)) lowSum += c.now - max(lowSince, begun); open = clamp_d(static_cast<double>(lowSum) / Slot, 0, 1);
         auto& e = plant.ecu; double turn = crankRpm > 15 ? 6e7 / crankRpm : 1e9; bool live = lastShot && static_cast<double>(c.now - lastShot) < 1.4 * turn + 2000;
         // The amount of a whole turn: at idle a slot holds half of one. In the first turn after a pause there is only the running one.
         double amount = lastShots ? lastTurnMs : turnMs; if (static_cast<double>(c.now - turnBegan) > 1.3 * turn) amount = turnMs;
@@ -108,8 +123,41 @@ struct Owner {
         plant.step(0.04, e); ++slots;
         if (!tables.empty()) for (unsigned i = start; i < this->end; ++i) if (seen[i]) { kept[i] = true; seen[i] = false; for (auto& t : tables) if (i >= t.at && i < t.at + t.len) t.used = slots; }
     }
+    /// The workshop tester at the other end of the line, KW71 as on M3.1: the address at 5 baud, then blocks in which every byte but the last is answered by its complement.
+    /// The program itself wakes up, answers and hangs up. Cells read through it: see Core/Workshop17.cs.
+    vector<u8> sent; size_t heard = 0; bool talking = false, lineLow = false; u8 seq = 0;
+    int hear(u64 within) { u64 end = c.now + within; while (heard >= sent.size()) { if (c.now >= end) return -1; advance(min(end, c.now + 200)); } u8 b = sent[heard++]; if (c.sending > 0) advance(c.now + static_cast<u64>(c.sending) + 1); return b; }
+    void say(u8 b) { advance(c.now + 2500 + static_cast<u64>(c.byte_time())); c.receive(b); }
+    bool block(vector<u8>& b, u64 within = 1500 * Ms) {
+        b.clear(); int n = hear(within); if (n < 3 || n > 64) return false;
+        b.push_back(static_cast<u8>(n)); say(static_cast<u8>(~n));
+        for (int i = 1; i <= n; ++i) { int x = hear(500 * Ms); if (x < 0) return false; b.push_back(static_cast<u8>(x)); if (i < n) say(static_cast<u8>(~x)); }
+        seq = b[1]; return b.back() == 3;
+    }
+    bool tell(const vector<u8>& body) {
+        vector<u8> q{static_cast<u8>(body.size() + 2), ++seq}; q.insert(q.end(), body.begin(), body.end()); q.push_back(3);
+        for (size_t i = 0; i < q.size(); ++i) { say(q[i]); if (i + 1 < q.size() && hear(500 * Ms) != static_cast<u8>(~q[i])) return false; }
+        return true;
+    }
+    string wake(u8 address) {
+        talking = false; lineLow = false; advance(c.now + 500 * Ms);
+        for (int i = 0; i < 10; ++i) { lineLow = !(i == 9 || (i > 0 && (address >> (i - 1) & 1))); advance(c.now + 200 * Ms); }
+        heard = sent.size(); int a = hear(3000 * Ms), b = hear(500 * Ms), k = hear(500 * Ms); if (a != 0x55 || b < 0 || k < 0) return "status=UNAVAILABLE reason=INIT_TIMEOUT";
+        say(static_cast<u8>(~k)); string names; vector<u8> f;
+        for (int i = 0; i < 10; ++i) { if (!block(f)) return "status=UNAVAILABLE reason=IDENT"; if (f[2] == 9) { talking = true; break; } names += (names.empty() ? "" : ",") + to_hex(vector<u8>(f.begin() + 2, f.end() - 1)); if (!tell({9})) break; }
+        return talking ? "status=OK ident=" + names : "status=UNAVAILABLE reason=IDENT";
+    }
+    string ask(const vector<u8>& body) {
+        if (!talking) return "status=UNAVAILABLE reason=NOT_OPEN";
+        heard = sent.size(); vector<u8> f; if (tell(body) && block(f)) return "status=REPLY raw=" + to_hex(f);
+        talking = false; return "status=UNAVAILABLE reason=NO_REPLY";
+    }
     bool starting() const { return c.ram[0x28] & 2; } // the program still counts the start amount
     double ti() const { return 2.0 * (65536 - (c.ram[0x5B] << 8 | c.ram[0x5C])); }
+    /// What the outputs do now, for the workshop page, as the other engines tell it: idle valve %, purge valve, oxygen sensor heater (0 = on), injector clicks, 255 less the cylinders of the last, kickdown valve, fuel pump, compressor.
+    string outputs() const {
+        return to_string(static_cast<int>(open * 100 + 0.5)) + "," + to_string(~out21 >> 3 & 1) + "," + to_string(old ? c.sfr[0xE8] >> 2 & 1 : out40 >> 2 & 1) + "," + to_string(clicks) + "," + to_string(255 - clicked) + "," + to_string(old ? ~out41 & 1 : 0) + ",0," + to_string(old ? 0 : ~out40 & 1);
+    }
     string hexs(const u8* p, size_t n) const { return to_hex(vector<u8>(p, p + n)); }
     /// One bit a table in the order of the app: read in the last second.
     string uses() const { string h; for (size_t i = 0; i < tables.size(); i += 4) { int v = 0; for (size_t k = 0; k < 4; ++k) v = v * 2 + (i + k < tables.size() && tables[i + k].used && slots - tables[i + k].used < 25); h += "0123456789abcdef"[v]; } return h; }
@@ -118,7 +166,7 @@ struct Owner {
         cout << fixed << setprecision(2) << "FRAME idx=" << slots << " t=" << c.now * 12 << " rpm=" << p.rpm << " tps=" << p.tpsPct << " air_gs=" << p.airGs << " fuel_gs=" << p.fuelGs << " afr=" << p.afr << " ign=" << p.ignDeg << " nm=" << p.torqueNm
              << " ect=" << p.ectC << " vbatt=" << p.vbatt << " ecu_fuel_word=" << (ran && p.ecu.frames ? static_cast<int>(ti()) : 0) << " ecu_load_ms=" << static_cast<double>(c.ram[0x40]) << " ecu_rpm=" << c.ram[0x3B] * 40 << " ecu_cut=" << int(p.ecu.fuelCut()) << " ecu_start=" << int(p.ecu.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100 << " starter=" << int(p.crankSeconds > 0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm << " adc=" << int(c.adc[0]) << "," << int(c.adc[1]) << "," << int(c.adc[4]) << "," << int(c.adc[5])
-             << " iat=" << p.iatC << " idle_target=0 purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line= kw=0 out=0 uses=" << uses() << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
+             << " iat=" << p.iatC << " idle_target=0 purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line= kw=" << int(talking) << " out=" << outputs() << " uses=" << uses() << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
     }
 };
 static int run(const string& path, const string& car, const string& mask, const string& what) {
@@ -149,6 +197,16 @@ static int run(const string& path, const string& car, const string& mask, const 
         else if (cmd == "ROM_READS") { // calibration bytes read since the last call
             for (unsigned i = o.start; i < o.end; ++i) if (o.kept[i]) o.seen[i] = true; fill(o.kept.begin(), o.kept.end(), false);
             cout << "ROM_READS" << hex; for (unsigned i = o.start; i < o.end;) { if (!o.seen[i]) { ++i; continue; } unsigned from = i; while (i < o.end && o.seen[i]) ++i; cout << " " << from << "-" << i - 1; } cout << dec << "\n"; fill(o.seen.begin(), o.seen.end(), false);
+        }
+        else if (cmd == "KW71_HOLD") { // time passes with the session open: the tester acknowledges all the while, or the program hangs up
+            int n = 2; s >> n; u64 end = o.c.now + Owner::Slot * static_cast<u64>(max(1, min(n, 50)));
+            while (o.talking && o.c.now < end) o.ask({9});
+            while (o.c.now < end) o.run_slot();
+            o.frame();
+        }
+        else if (cmd == "KW71_OPEN" || cmd == "KW71_RAW") {
+            string h; s >> h; vector<u8> b; for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back(static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16)));
+            cout << cmd << " " << (cmd == "KW71_OPEN" ? o.wake(b.empty() ? 0x10 : b[0]) : o.ask(b)) << "\n";
         }
         else if (cmd == "BYE" || cmd == "OFF") { cout << "BYE\n"; break; }
         else if (!plant_command(cmd, s, p, [&](double litres) { p.displacement = clamp_d(litres / o.engine.litres, 0.7, 1.6); })) cout << "ERR unknown_cmd=" << cmd << "\n";

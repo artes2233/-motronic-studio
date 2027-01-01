@@ -14,14 +14,19 @@ struct Cpu51 {
     function<u8(u16)> onIn;
     function<void(u8)> onSerial;
     u8 serialIn = 0; bool bad = false;
+    int sending = 0;                              // cycles until the byte in the transmitter is out
     vector<bool>* seen = nullptr;                 // the bytes of the image that the program read as data
     enum : u8 { P0 = 0x80, SP = 0x81, DPL = 0x82, DPH = 0x83, TCON = 0x88, P1 = 0x90, SCON = 0x98, SBUF = 0x99, P2 = 0xA0, IEN0 = 0xA8, IP0 = 0xA9, IEN1 = 0xB8, IP1 = 0xB9, IRCON = 0xC0, CCEN = 0xC1, T2CON = 0xC8, CRCL = 0xCA, TL2 = 0xCC, TH2 = 0xCD, PSW = 0xD0, ADCON = 0xD8, ADDAT = 0xD9, ACC = 0xE0, B = 0xF0 };
     static constexpr u8 CapLow[4] = {0xCA, 0xC2, 0xC4, 0xC6}, Hit[4] = {0x04, 0x08, 0x10, 0x20};
 
     void reset() {
         sfr.fill(0); sfr[SP] = 7; for (u8 p : {0x80, 0x90, 0xA0, 0xB0, 0xE8, 0xF8}) sfr[p] = 0xFF;
-        pc = 0; depth = 0; half = false; set_pins(0xFF); // the RAM keeps what it had
+        pc = 0; depth = 0; half = false; sending = 0; set_pins(0xFF); // the RAM keeps what it had
     }
+    /// How long one byte takes on the line, in cycles: mode 2 has the clock / 64, the modes 1 and 3 here the fixed 4800 or 9600 baud of the 80C515.
+    int byte_time() const { int kind = sfr[SCON] >> 6; double bit = kind == 2 ? 32.0 / 6 / (sfr[0x87] & 0x80 ? 2 : 1) : 1e6 / (sfr[0x87] & 0x80 ? 9600 : 4800); return static_cast<int>(bit * (kind == 1 ? 10 : 11) + 0.5); }
+    /// A byte has come in over the line. Lost when the receiver is off or the last one was not taken, as in the real part.
+    bool receive(u8 v) { if (!(sfr[SCON] & 0x10) || sfr[SCON] & 1) return false; serialIn = v; sfr[SCON] |= 5; return true; }
     u8 parity() const { return static_cast<u8>(__builtin_popcount(sfr[ACC]) & 1); }
     u8 latch(u8 a) const { return a < 0x80 ? ram[a] : a == PSW ? static_cast<u8>((sfr[PSW] & 0xFE) | parity()) : sfr[a]; }
     u8 pull4 = 0xFF, pull5 = 0xFF;                // what stands outside on ports 4 and 5: a zero bit holds the pin low when the program reads it
@@ -32,7 +37,7 @@ struct Cpu51 {
         switch (a) {
         case ADDAT + 1: sfr[ADDAT] = adc[sfr[ADCON] & 7]; sfr[IRCON] |= 1; break; // DAPR starts the converter
         case P1: { u8 keep = 0; for (int i = 1; i < 4; ++i) if (mode(i) == 2) keep |= static_cast<u8>(1 << i); set_pins(static_cast<u8>((v & ~keep) | (pins1 & keep))); break; }
-        case SBUF: if (onSerial) onSerial(v); break;
+        case SBUF: sending = byte_time(); if (onSerial) onSerial(v); break;
         case 0xCA: case 0xC2: case 0xC4: case 0xC6: if (int i = a == 0xCA ? 0 : (a - 0xC0) / 2; mode(i) == 3) { sfr[a] = sfr[TL2]; sfr[a + 1] = sfr[TH2]; } break;
         default: break;
         }
@@ -67,6 +72,7 @@ struct Cpu51 {
         if (r < 0) p |= 0x80; if ((a & 15) - (b & 15) - c < 0) p |= 0x40; if ((a ^ b) & (a ^ r) & 0x80) p |= 4; sfr[PSW] = p; sfr[ACC] = static_cast<u8>(r);
     }
     void tick(int c) {
+        if (sending > 0 && (sending -= c) <= 0) sfr[SCON] |= 2;
         for (int t = 0; t < 2; ++t) if (sfr[TCON] & (0x10 << 2 * t)) { // timers 0 and 1, 16 bits
             unsigned v = (sfr[0x8C + t] << 8 | sfr[0x8A + t]) + static_cast<unsigned>(c); if (v > 0xFFFF) sfr[TCON] |= static_cast<u8>(0x20 << 2 * t);
             sfr[0x8C + t] = static_cast<u8>(v >> 8); sfr[0x8A + t] = static_cast<u8>(v);

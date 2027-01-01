@@ -12,11 +12,18 @@ const toy=number=>{const d=Buffer.alloc(k.size,0x20);for(const x of[...k.sign,..
  try{
   await p.goto(url);await p.waitForSelector('#grid td')
   for(const[n,l]of[['0261203276',1.6],['0261203277',1.8]]){
-   await open(n+'.bin',toy(n));assert.deepEqual(await p.evaluate(()=>[state.file.block.bench,state.file.block.tune,state.file.block.diag,state.file.engine,state.file.block.carBauds.length]),[true,null,false,l,0]);await start(20);await until(()=>state.frame?.t>1)
+   await open(n+'.bin',toy(n));assert.deepEqual(await p.evaluate(()=>[state.file.block.bench,state.file.block.tune,state.file.block.diag,state.file.engine,state.file.block.carBauds.length]),[true,null,true,l,0]);await start(20);await until(()=>state.frame?.t>1)
    assert.deepEqual(await p.evaluate(()=>[state.frame.cells.length,state.frame.uses.length,state.frame.vanos]),[512,Math.ceil(k.maps.length/4),null]);await stop();await until(()=>state.source==='none')}
   ok('the number in the file chooses the engine, the bench answers with the cells of the processor')
   assert(await p.evaluate(async()=>{for(const[w,v]of[['litres',2.5]])try{await bench(w,v);return false}catch(e){return /по прошивке/.test(e.message)}}));await p.evaluate(()=>go('engine'));await until(()=>/рядной шестёрки/.test(dock.gates.engine.textContent));await p.click('[data-page=tune]')
   assert(!/Стенда для этого блока/.test(await p.evaluate(()=>fileOn.textContent)));ok('what this bench has not is said')
+  // the workshop page: its own list of outputs and readings, its own names of faults. The answers are put in by hand here; those of the real programs are in tests/diag17.cjs
+  await open('0261203276.bin',toy('0261203276'));await p.click('[data-page=diag]');await p.click('#dgIgn');await until(()=>state.source==='virtual');await p.click('#diagMenu [data-panel=parts]')
+  assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('#actuators b')].map(x=>x.textContent)),['Форсунки 1 и 3 цилиндров','Форсунки 2 и 4 цилиндров','Клапан вентиляции бака','Клапан холостого хода','Подогрев лямбда-зонда','Муфта компрессора кондиционера'])
+  assert(await p.evaluate(()=>document.querySelector('#diagMenu [data-panel=co]').hidden));await p.route('**/api/job/7',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({id:7,status:'READ',raw:'status=READ payload=4e711d5e32c9911421320f51145e32 raw=03010903',ident:[]})}))
+  await p.click('#diagMenu [data-panel=faults]');await p.click('#check');await until(()=>document.querySelectorAll('#dtc .fault').length===3);const cards=await p.evaluate(()=>[...document.querySelectorAll('#dtc .fault')].map(x=>x.textContent))
+  assert.match(cards[0],/^Датчик температуры двигателя.*есть сейчас.*обороты 1160 об.мин, воздух 28 °C/);assert.match(cards[1],/^Лямбда-регулирование на пределе.*была раньше.*нагрузка 33 из 255/);assert.match(cards[2],/описания BMW расходятся.*ЭБУ её ещё проверяет/)
+  await p.unroute('**/api/job/7');await p.click('#diagMenu [data-panel=memory]');assert.equal(await p.evaluate(()=>memLen.max+' '+memLen.value),'12 12');await p.click('#diagMenu [data-panel=all]');assert.equal(await p.evaluate(()=>document.querySelectorAll('#jobs tr').length),25);await stop();await until(()=>state.source==='none');await p.click('[data-page=tune]');ok('the workshop page shows what these blocks have')
   for(const f of mine){const name=path.basename(f),say=t=>`${name}: ${t}`
    await open(name,fs.readFileSync(f));await start(85);await until(()=>state.frame?.rpm>500&&!state.frame.start);await later(20)
    const idle=await p.evaluate(()=>({rpm:state.frame.rpm,wide:state.frame.wide,model:state.file.engine}));assert(idle.rpm>600&&idle.rpm<1250,say('idle '+idle.rpm));assert(idle.wide>13&&idle.wide<16.5,say('idle AFR '+idle.wide))
