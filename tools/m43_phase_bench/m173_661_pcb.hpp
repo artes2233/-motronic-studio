@@ -9,12 +9,12 @@ namespace motronic::m43::board661 {
 // PCB schematic M1p7p3_Sch.pdf (9ebfe81c...), S700/S900/S550.
 // Board correspondence is documented for 0261203661 as a research sample;
 // this is not a measured production ECU, nor applied to 277 or 660.
-struct AdcPin { unsigned channel,packagePin,connectorPin; Wire signal; };
+struct AdcPin { unsigned channel,packagePin; std::optional<unsigned> connectorPin; std::optional<Wire> signal; };
 inline constexpr std::array<AdcPin,8> adcPins{{
     {0,20,41,Wire::Vaf},{1,19,26,Wire::Battery},
     {2,18,77,Wire::Iat},{3,17,78,Wire::Ect},
     {4,16,12,Wire::Tps},{5,15,70,Wire::Lambda},
-    {6,14,42,Wire::Knock12},{7,13,15,Wire::Knock34}
+    {6,14,std::nullopt,std::nullopt},{7,13,std::nullopt,std::nullopt} // unknown knock-processor outputs, not raw bank inputs
 }};
 struct ShaftPin { Wire signal;unsigned connectorPin,packagePin; const char* cpuPort; };
 inline constexpr std::array<ShaftPin,2> shaftPins{{
