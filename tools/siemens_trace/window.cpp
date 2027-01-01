@@ -13,7 +13,7 @@ struct Profile { const char* digest; int family; const wchar_t* sw; };
 constexpr Profile profiles[]{
 #include "siemens_index.inc"
 };
-struct Unknown {};
+struct UnlistedSiemensImage {};
 std::string fingerprint(const trace::Bytes& rom) {
     BCRYPT_ALG_HANDLE provider=nullptr;
     if (BCryptOpenAlgorithmProvider(&provider,BCRYPT_SHA256_ALGORITHM,nullptr,0)<0)
@@ -36,7 +36,7 @@ std::wstring check(const std::filesystem::path& path) {
     std::ifstream input(path,std::ios::binary|std::ios::ate);
     if(!input) throw std::runtime_error("open");
     auto size=input.tellg();
-    if(size!=262144 && size!=524288) throw Unknown{};
+    if(size!=262144 && size!=524288) throw UnlistedSiemensImage{};
     input.seekg(0);
     trace::Bytes image(static_cast<std::size_t>(size));
     if(!input.read(reinterpret_cast<char*>(image.data()),size) || input.peek()!=EOF)
@@ -44,7 +44,7 @@ std::wstring check(const std::filesystem::path& path) {
     const auto digest=fingerprint(image);
     const auto* info=std::find_if(std::begin(profiles),std::end(profiles),
                                   [&](auto& p){return digest==p.digest;});
-    if(info==std::end(profiles)) throw Unknown{};
+    if(info==std::end(profiles)) throw UnlistedSiemensImage{};
     const int family=info->family;
     auto trial=[&](const char* mode,unsigned pins=0) {
         auto a=trace::run(image,family,mode,pins);
@@ -103,7 +103,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) {
         auto report=check(test?path:std::wstring(filename));
         if(!test) MessageBoxW(nullptr,report.c_str(),title,MB_OK|MB_ICONINFORMATION);
         return 0;
-    } catch(const Unknown&) {
+    } catch(const UnlistedSiemensImage&) {
         if(!test) MessageBoxW(nullptr,L"Нет точного совпадения SHA-256 среди 15 образов. Нужен проверенный полный BIN. Исполнение не начато.",title,MB_ICONWARNING);
         return 2;
     } catch(...) {
