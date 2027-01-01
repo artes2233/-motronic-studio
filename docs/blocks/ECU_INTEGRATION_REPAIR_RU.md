@@ -18,6 +18,21 @@ Stage1 `66d81c54033414ee8640770c160adadbdad2558e`: [53182747020](https://github.
 ## Дополнения каталога и точечные Windows исправления
 
 - M1.1 8 read-only профилей / 10 архивов, [53193945102](https://github.com/artes2233/-motronic-studio/actions/runs/53193945102) и [53193947409](https://github.com/artes2233/-motronic-studio/actions/runs/53193947409) SUCCESS, 91+21=112 runtime. OEM checksum UNAVAILABLE.
-- M1.x ещё 7 read-only профилей, source exact `9bcd61912c61d65f7a5b09989a358e311bcd42ce`, [53194901078](https://github.com/artes2233/-motronic-studio/actions/runs/53194901078), [53194901113](https://github.com/artes2233/-motronic-studio/actions/runs/53194901113), [53194901087](https://github.com/artes2233/-motronic-studio/actions/runs/53194901087) SUCCESS. Ожидаются новые интеграционные проверки 98+21=119 runtime. [Актуальная матрица](ECU_INTEGRATION_MATRIX_RU.md).
+- M1.x ещё 7 read-only профилей, source exact `9bcd61912c61d65f7a5b09989a358e311bcd42ce`, [53194901078](https://github.com/artes2233/-motronic-studio/actions/runs/53194901078), [53194901113](https://github.com/artes2233/-motronic-studio/actions/runs/53194901113), [53194901087](https://github.com/artes2233/-motronic-studio/actions/runs/53194901087) SUCCESS. Интеграция 98+21=119 runtime подтверждена четырьмя targeted SUCCESS (см. ниже). [Актуальная матрица](ECU_INTEGRATION_MATRIX_RU.md).
 - 404: [53193893401](https://github.com/artes2233/-motronic-studio/actions/runs/53193893401) SUCCESS source, точная коррекция интерполяции оси времени открытия форсунок, исходные четыре виртуальные конфигурации и порог неизменны.
-- Res.cs: [53194640548](https://github.com/artes2233/-motronic-studio/actions/runs/53194640548) SUCCESS на .NET6/8 Linux/Windows; процессная блокировка и atomic publication кэша, валидный ресурс не переписывается. На integration повторяются 404, Res stress, и Core регрессии. Полный Windows не запущен до подтверждения всех целевых результатов.
+- Res.cs: [53194640548](https://github.com/artes2233/-motronic-studio/actions/runs/53194640548) SUCCESS на .NET6/8 Linux/Windows; процессная блокировка и atomic publication кэша, валидный ресурс не переписывается. На integration повторены 404, Res stress, и Core регрессии, все SUCCESS. Полный Windows на этой ветке пока не запущен.
+
+## Результат интеграционной целевой приёмки
+
+Точная версия исходников `edc172dcac567af41f2b1627c60893436c38da93`:
+
+| Run | Результат |
+|---|---|
+| [53195094769](https://github.com/artes2233/-motronic-studio/actions/runs/53195094769) M1.x extra | SUCCESS, 7 оригинальных архивов, 137 RAW для 174, прежний 157 не изменён, .NET6/8. |
+| [53195094772](https://github.com/artes2233/-motronic-studio/actions/runs/53195094772) M1.1 | SUCCESS, прежние 10 архивов, 8 профилей; OEM sum UNAVAILABLE. |
+| [53195094783](https://github.com/artes2233/-motronic-studio/actions/runs/53195094783) union | SUCCESS, 98 source/119 runtime, прежние 91 сохранены. |
+| [53195094807](https://github.com/artes2233/-motronic-studio/actions/runs/53195094807) M43 | SUCCESS, новый exact read-only каталог не разрушил прежние тесты. |
+| [53194862530](https://github.com/artes2233/-motronic-studio/actions/runs/53194862530) Res | SUCCESS Linux/Windows .NET6/8; ancestor 4e8c6a39, Res.cs и тесты byte-identical в edc172dc. |
+| [53194857521](https://github.com/artes2233/-motronic-studio/actions/runs/53194857521) 404 interpolation | SUCCESS Node Linux/Windows и виртуальные тесты Windows; ancestor dc41acaf, Res.cs/analyze.js/тесты байт-в-байт сохранены. Изолированный 404 остаток 0,003, затем 404 −0,002 при четырёх тестах; 413 0,004; 413m3 0,006; 484 −0,002 мс/В. Исходные допуски сохранены. |
+
+Проверены точные SHA всех донорских файлов 98-ID пакета и двух исправлений. Матрица содержит ровно 98 ID, совпадающих с catalog_union_ids.json. Никакие исходные изображения не менялись, новые 15 справочных профилей не имеют разрешения редактирования или live/engine. Полный Windows workflow необходимо выполнить отдельно на итоговой ветке.
