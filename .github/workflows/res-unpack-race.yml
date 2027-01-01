@@ -1,0 +1,35 @@
+name: Resource cache publication race
+on:
+  push:
+    branches: [dot/res-unpack-race-20270102, dot/ecu-integration-repair-20270102]
+    paths:
+      - studio/app/Core/Res.cs
+      - studio/app/tests/ResUnpackRace/**
+      - .github/workflows/res-unpack-race.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: res-unpack-race-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  race:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        tfm: [net6.0, net8.0]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            6.0.x
+      - name: Run pure offline cache publication stress test
+        run: dotnet run --project studio/app/tests/ResUnpackRace -c Release -f ${{ matrix.tfm }}
+      - name: Compile actual Core with Windows 7 target (.NET 6)
+        if: runner.os == 'Windows' && matrix.tfm == 'net6.0'
+        run: dotnet build studio/app/Core -c Release -p:Win7=true
