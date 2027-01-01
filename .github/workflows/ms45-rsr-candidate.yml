@@ -1,0 +1,39 @@
+name: MS45 conditional RSR reset histories
+on:
+  push:
+    branches: [dot/ms45-rsr-candidate-20270102]
+    paths:
+      - tools/ms45_ppc_probe/**
+      - .github/workflows/ms45-rsr-candidate.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ms45-rsr-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  prefix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: pazi88/Siemens_ms45_RR-definitions
+          ref: d7efaf0920e610880975b96247ef4c4d0ca449e2
+          path: ms45-input
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned independent PPC engine (external dependency, not firmware)
+        run: |
+          python -m pip download --only-binary=:all: --no-deps unicorn==2.1.4 -d "$RUNNER_TEMP/wheels"
+          sha256sum "$RUNNER_TEMP"/wheels/*
+          echo "9d6e6dea140560de4ebd8446661f7ef84a357d428c14a3ef09dacd306ec8c239  $RUNNER_TEMP/wheels/unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" | sha256sum -c -
+          python -m pip install --no-index --find-links "$RUNNER_TEMP/wheels" unicorn==2.1.4
+      - name: Strict CPU comparison against qualified unchanged external ROM
+        run: |
+          python tools/ms45_ppc_probe/strict_ppc_probe.py 'ms45-input/Stock ROMs/MS45.1 325i manual.bin' --rsr-candidates
