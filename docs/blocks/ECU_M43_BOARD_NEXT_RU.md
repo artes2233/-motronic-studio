@@ -11,3 +11,13 @@
 Повторяются три narrow workflow на общем commit, включая обе exact 661 ROM, stock 660 и старый stock 276/7914 start/drive/stop/CKP recovery. Опциональные CPU hooks берутся из испытанного shaft source; common default сохраняется. Изолированный S702 address latch не соединён с неизвестным реальным ASIC и не выдаёт ответ CPU. Документация: [S702 latch](M43_661_S702_ADDRESS_LATCH_RU.md), [CKP/CMP path и аудит старых веток](M43_661_SHAFT_PATH_AND_BRANCH_AUDIT_RU.md), [660 CPU-only](M43_660_CPU_PHOTO_PROOF_RU.md).
 
 Обычная периферия теперь точнее проверена, но S702 CE1/функция первой XDATA операции A081 не доказана. Для физической платы нужны пассивные измерения и точные схемы/маркировки, особенно 660; model sensor/clock не равны нативному двигателю. Не открывался пользовательский engine UI, его допуски не изменены; не утверждается запуск 660/661/277, EWS не менялся, BIN и main не тронуты. Полный Windows CI не запускается.
+
+## Приёмка объединённого exact code commit
+
+`e3069104ee4b401ae53f4e1aee7685ea743c0ebb`: **3/3 target CI SUCCESS**, на объединённой версии:
+
+- [ALE latch + unchanged strict CPU boundary 53213485637](https://github.com/artes2233/-motronic-studio/actions/runs/53213485637).
+- [Old harness → qualified 661 CPU / dropout / recovery / 276 53213485629](https://github.com/artes2233/-motronic-studio/actions/runs/53213485629).
+- [660 photo-match, exact 660/661/661KAT and stock 276 53213485617](https://github.com/artes2233/-motronic-studio/actions/runs/53213485617).
+
+Все 12 путей проверены, семь exact source Git blobs, три target workflow с добавлением branch entry и две Markdown записи. Этот следующий коммит меняет только данный отчёт; branch-only ALE workflow может повторно запуститься, full Windows не запущен. S702 CE1 неизвестен, поздние двигатели NOT_RUN.
