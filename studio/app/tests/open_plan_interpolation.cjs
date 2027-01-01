@@ -2,10 +2,10 @@
 // firmware write, browser, server, or calibration transport is used.
 const fs=require('node:fs'), path=require('node:path'), vm=require('node:vm'), assert=require('node:assert/strict')
 const src=fs.readFileSync(path.join(__dirname,'../ui/analyze.js'),'utf8')
-function run(raw,values,o){
+function run(raw,values,o,family='404'){
   const none=()=>new Proxy(function(){},{get:(t,k)=>k==='children'?[]:k===Symbol.toPrimitive?()=>'':k===Symbol.iterator?function*(){}:none(),set:()=>true,apply:()=>none(),construct:()=>none()})
   const m={id:22,title:'Время открытия форсунок',bits:8,rows:raw.length,cols:1,axes:[{raw}]}
-  const c={maps:[m],cal:values,rd:(d,m,i)=>d[i],state:{file:{block:{family:'404'}}},store:{get:(k,d)=>d,set(){}},ms41:()=>false,mass:()=>false,old17:()=>false,window:{},document:none(),$:none,el:none,fit:none(),journal:none(),dock:none(),act:f=>f,requestAnimationFrame(){}}
+  const c={maps:[m],cal:values,rd:(d,m,i)=>d[i],state:{file:{block:{family}}},store:{get:(k,d)=>d,set(){}},ms41:()=>false,mass:()=>false,old17:()=>false,window:{},document:none(),$:none,el:none,fit:none(),journal:none(),dock:none(),act:f=>f,requestAnimationFrame(){}}
   try{vm.runInNewContext(src,c)}catch(e){if(!c.window.analyse)throw e}
   const plan=c.window.analyse.openPlan(o);return plan.length?Array.from(plan[0].next):values.slice()
 }
@@ -37,3 +37,6 @@ const ext=[80,...axis,250],b=[200,...base,18],n=run(ext,b,{volts:measured,usual,
 assert.equal(n[0]-b[0],n[1]-b[1]);assert.equal(n[1]-b[1],n[2]-b[2]);assert.equal(n.at(-1)-b.at(-1),n.at(-2)-b.at(-2))
 assert(run(axis,[255,255,255,0,0],{volts:measured,usual,slope:1}).every(x=>x>=0&&x<=255))
 console.log('PASS zero correction, level extrapolation, and byte bounds')
+const six=[210,108,72,56,36]
+assert.deepEqual(run(axis,six,{volts:measured,usual,slope:.033},'413'),[217,115,78,56,33])
+console.log('PASS 413 previous extrapolation retained')
