@@ -17,6 +17,10 @@ struct Cpu51 {
     function<void(u8)> onSerial;
     function<u8()> onSerialRead; // optional, default legacy behavior unchanged
     u8 serialIn = 0; bool bad = false;
+    bool timed_adc = false; // opt-in C515 functional timing, legacy immediate ADC retained
+    bool adc_pending=false; unsigned adc_remaining=0; u8 adc_sample=0;
+    u64 adc_completed=0;
+    function<u8(unsigned,u8)> onAdcSource; // channel, DAPR; returns a qualified RAW result
     bool standard_timer01 = false; // opt-in, do not alter established virtual benches
     vector<bool>* seen = nullptr;                 // the bytes of the image that the program read as data
     enum : u8 { P0 = 0x80, SP = 0x81, DPL = 0x82, DPH = 0x83, TCON = 0x88, P1 = 0x90, SCON = 0x98, SBUF = 0x99, P2 = 0xA0, IEN0 = 0xA8, IP0 = 0xA9, IEN1 = 0xB8, IP1 = 0xB9, IRCON = 0xC0, CCEN = 0xC1, T2CON = 0xC8, CRCL = 0xCA, TL2 = 0xCC, TH2 = 0xCD, PSW = 0xD0, ADCON = 0xD8, ADDAT = 0xD9, ACC = 0xE0, B = 0xF0 };
@@ -24,7 +28,7 @@ struct Cpu51 {
 
     void reset() {
         sfr.fill(0); sfr[SP] = 7; for (u8 p : {0x80, 0x90, 0xA0, 0xB0, 0xE8, 0xF8}) sfr[p] = 0xFF;
-        pc = 0; depth = 0; half = false; set_pins(0xFF); // the RAM keeps what it had
+        pc = 0; depth = 0; half = false; adc_pending=false; adc_remaining=0; adc_completed=0; set_pins(0xFF); // the RAM keeps what it had
     }
     u8 parity() const { return static_cast<u8>(__builtin_popcount(sfr[ACC]) & 1); }
     u8 latch(u8 a) const { return a < 0x80 ? ram[a] : a == PSW ? static_cast<u8>((sfr[PSW] & 0xFE) | parity()) : sfr[a]; }
@@ -32,9 +36,10 @@ struct Cpu51 {
     u8 rd(u8 a) const { return a == SBUF ? (onSerialRead ? onSerialRead() : serialIn) : a == 0xE8 ? sfr[a] & pull4 : a == 0xF8 ? sfr[a] & pull5 : latch(a); }
     void wr(u8 a, u8 v) {
         if (a < 0x80) { ram[a] = v; return; }
+        if(timed_adc && a==ADCON) v=static_cast<u8>((v&~0x10)|(sfr[ADCON]&0x10)); // BSY is read-only
         sfr[a] = v;
         switch (a) {
-        case ADDAT + 1: sfr[ADDAT] = adc[sfr[ADCON] & 7]; sfr[IRCON] |= 1; break; // DAPR starts the converter
+        case ADDAT + 1: if(timed_adc){adc_pending=true;adc_remaining=0;}else{sfr[ADDAT] = adc[sfr[ADCON] & 7]; sfr[IRCON] |= 1;} break; // DAPR starts conversion
         case P1: { u8 keep = 0; for (int i = 1; i < 4; ++i) if (mode(i) == 2) keep |= static_cast<u8>(1 << i); set_pins(static_cast<u8>((v & ~keep) | (pins1 & keep))); break; }
         case SBUF: if (onSerial) onSerial(v); break;
         case 0xCA: case 0xC2: case 0xC4: case 0xC6: if (int i = a == 0xCA ? 0 : (a - 0xC0) / 2; mode(i) == 3) { sfr[a] = sfr[TL2]; sfr[a + 1] = sfr[TH2]; } break;
@@ -70,7 +75,28 @@ struct Cpu51 {
         u8 a = sfr[ACC]; int c = cy(), r = a - b - c; u8 p = sfr[PSW] & 0x3B;
         if (r < 0) p |= 0x80; if ((a & 15) - (b & 15) - c < 0) p |= 0x40; if ((a ^ b) & (a ^ r) & 0x80) p |= 4; sfr[PSW] = p; sfr[ACC] = static_cast<u8>(r);
     }
+    void beginAdc() {
+        const unsigned ch=sfr[ADCON]&7;
+        adc_sample=onAdcSource?onAdcSource(ch,sfr[ADDAT+1]):adc[ch];
+        adc_remaining=13; sfr[ADCON]|=0x10;
+    }
+    void tickAdc(int c) {
+        if(!timed_adc)return;
+        // The first sample is taken at the next instruction boundary; 13
+        // machine cycles thereafter (ACMOS). Sub-cycle sampling and exact
+        // interrupt lead are not modeled.
+        if(adc_pending){adc_pending=false;beginAdc();return;}
+        for(int i=0;i<c;++i){
+            if(!adc_remaining)continue;
+            if(--adc_remaining==0){
+                sfr[ADDAT]=adc_sample; sfr[IRCON]|=1; ++adc_completed;
+                sfr[ADCON]&=static_cast<u8>(~0x10);
+                if(sfr[ADCON]&8)beginAdc();
+            }
+        }
+    }
     void tick(int c) {
+        tickAdc(c);
         for (int t = 0; t < 2; ++t) if (sfr[TCON] & (0x10 << 2 * t)) {
             // Original engine benches keep their historical 16-bit model.
             // CPU qualification mode implements the 8051 internal-clock modes 0/1/2.
