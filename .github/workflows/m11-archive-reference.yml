@@ -1,0 +1,97 @@
+name: Bosch Motronic 1.1 archive reference profiles
+on:
+  push:
+    branches: ['dot/m11-stock-reference-20270102', 'dot/ecu-integration-repair-20270102']
+    paths: ['.github/workflows/m11-archive-reference.yml','studio/app/Core/**','studio/app/data/gen_m11_6c.py','studio/app/data/m11_6c_*','studio/app/data/catalog_union_ids.json','studio/app/ui/file.js']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify-m11:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/0261200150/
+            /firmware/archive/0261200152/
+            /firmware/archive/0261200153/
+            /firmware/archive/0261200164/
+            /firmware/archive/Остальное/BMW Motronic/M20B25/M1.1/
+            /firmware/archive/Остальное/BMW Motronic/M30B30/M1.1/
+            /firmware/archive/Остальное/BMW Motronic/M30B35/M1.1/
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            6.0.x
+      - name: Regenerate exact reference catalogue
+        run: |
+          python studio/app/data/gen_m11_6c.py archive-input/firmware/archive studio/app/data/m11_6c_manifest.json "$RUNNER_TEMP/m11.json"
+          cmp "$RUNNER_TEMP/m11.json" studio/app/data/m11_6c_profiles.json
+          node --check studio/app/ui/file.js
+      - name: Build Core net8 and net6 Win7
+        run: |
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release -p:Win7=true
+      - name: Verify real firmware read-only entry, exact export and no unsupported checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          testdir="$RUNNER_TEMP/m11check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Text.Json;
+          using System.Security.Cryptography;
+          using var records=JsonDocument.Parse(File.ReadAllBytes(args[0]));
+          static bool Rejected(Action a){try{a();return false;}catch(InvalidOperationException){return true;}}
+          var seen=new HashSet<string>(); int count=0;
+          foreach(var e in records.RootElement.EnumerateArray()){
+            string hw=e.GetProperty("hw").GetString()!,sw=e.GetProperty("sw").GetString()!,bmw=e.GetProperty("bmw").GetString()!,sha=e.GetProperty("sha").GetString()!;
+            string id="m11_6c_"+hw[^3..]+"_"+sw[^4..];
+            byte[] d=File.ReadAllBytes(Path.Combine(args[1],e.GetProperty("path").GetString()!));
+            if(d.Length!=32768 || Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant()!=sha)throw new Exception("Source identity "+id);
+            var(k,raw)=Block.Detect(d);
+            int expected=e.GetProperty("tableCount").GetInt32();
+            if(k.Id!=id||!k.ReferenceOnly||!k.FileOnly||k.MapEditOnly||k.Bench||k.Diag||k.Tunes||k.CarWays.Length!=0||k.Maps.Length!=expected||k.Sums.Length!=0||!raw.SequenceEqual(d))throw new Exception("Wrong profile or capability "+id);
+            var fw=new Firmware();fw.Load(d,id);
+            using var pass=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));var p=pass.RootElement;
+            if(p.GetProperty("hw").GetString()!=hw||p.GetProperty("sw").GetString()!=sw||p.GetProperty("bmw").GetString()!=bmw||p.GetProperty("sums").GetInt32()!=0||p.GetProperty("sumStored").GetString()!=""||p.GetProperty("sumReal").GetString()!="")throw new Exception("Invalid passport "+id);
+            if(fw.Engine()!=(0d,0d))throw new Exception("Guessed physical engine "+id);
+            foreach(var(at,len) in k.Areas)if(!fw.Read(at,len).SequenceEqual(d.AsSpan(at,len).ToArray()))throw new Exception("Map values "+id);
+            if(!fw.Export().SequenceEqual(d)||!fw.ExportFactory().SequenceEqual(d))throw new Exception("Mutating export "+id);
+            var addr=k.Maps[0].Addr;var before=fw.Read(addr,1);var next=new byte[]{(byte)(before[0]^1)};
+            if(k.CanEditRange(addr,1)||!Rejected(()=>{fw.Prepare(addr,before,next);})||!Rejected(()=>fw.Commit(new[]{new Firmware.Edit(addr,before,next)}))||!fw.Export().SequenceEqual(d))throw new Exception("Mutation admitted "+id);
+            if(!Rejected(()=>fw.ExportZeroCal(14400)))throw new Exception("Zero Cal available "+id);
+            var changed=(byte[])d.Clone();changed[addr]^=1;
+            if(!Rejected(()=>Block.Detect(changed)))throw new Exception("Unknown modified ROM admitted "+id);
+            var cal=fw.Cal();cal[addr-k.Start]^=1;
+            if(!Rejected(()=>fw.Load(d,id,cal)))throw new Exception("Modified project admitted "+id);
+            if(!Rejected(()=>Block.Detect(d[..16384])))throw new Exception("Partial file admitted "+id);
+            seen.Add(id);count++;
+            Console.WriteLine($"PASS {id}: {expected} RAW, exact export, OEM sum UNAVAILABLE, CPU/ENGINE NOT_RUN, no transport/write");
+          }
+          var ids=JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[2]))!;
+          if(count!=10||seen.Count!=8||ids.Length!=91||Block.All.Length!=112||ids.Any(x=>Block.All.Count(k=>k.Id==x)!=1)||Block.All.Select(k=>k.Id).Distinct().Count()!=Block.All.Length)throw new Exception("Catalogue count");
+          Console.WriteLine("PASS 10 exact archive inputs / 8 distinct new read-only profiles; 91 original IDs and 21 derived windows");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/studio/app/data/m11_6c_manifest.json" "$GITHUB_WORKSPACE/archive-input/firmware/archive" "$GITHUB_WORKSPACE/studio/app/data/catalog_union_ids.json"
