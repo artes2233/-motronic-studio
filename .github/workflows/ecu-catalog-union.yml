@@ -40,6 +40,15 @@ jobs:
             /firmware/archive/Остальное/BMW Motronic/M30B35/M1.3/
             /firmware/archive/Прочее/Siemens MS43/
             /firmware/archive/Прочее/большой образ/c6668528_Ca430066_Stok.bin
+      - uses: actions/checkout@v4
+        with:
+          repository: pazi88/Siemens_ms45_RR-definitions
+          ref: d7efaf0920e610880975b96247ef4c4d0ca449e2
+          path: ms45-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Stock ROMs/MS45.1 325i manual.bin
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
@@ -342,20 +351,23 @@ jobs:
             if(k?.Id!="ms43_430064" || !Reject(()=>Block.Join(d,_=>null))) throw new Exception("Wrong partial/full gate: "+src);
             Console.WriteLine("PASS 430064 partial-only, no full program substitution: "+src);
           }
-          static void Exact(string path,string id,int mapCount){
+          static void Exact(string path,string id,int mapCount,string? sha=null){
             var d=File.ReadAllBytes(path);var (k,f)=Block.Detect(d);
+            if(sha!=null&&Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(d)).ToLowerInvariant()!=sha)throw new Exception("Original SHA: "+path);
             if(k.Id!=id||k.Maps.Length!=mapCount||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||!d.SequenceEqual(f))
                 throw new Exception("Wrong file profile: "+path);
             if(k.Sums.Any(s=>Block.Total(f,s)!=Block.Stored(f,s)))throw new Exception("Checksum: "+path);
             var fw=new Firmware();fw.Load(d,Path.GetFileName(path));
             foreach(var (at,len) in k.Areas)if(!fw.Read(at,len).SequenceEqual(d.AsSpan(at,len).ToArray()))throw new Exception("Map bytes: "+path);
+            if(sha!=null&&(!fw.Export().SequenceEqual(d)||!fw.ExportFactory().SequenceEqual(d)))throw new Exception("Unchanged export: "+path);
             Console.WriteLine("PASS genuine file "+k.Id+": "+Path.GetFileName(path));
           }
-          Exact(Path.Combine(archive,"Прочее/большой образ/c6668528_Ca430066_Stok.bin"),"ms43_430066",2479);
+          Exact(Path.Combine(archive,"Прочее/большой образ/c6668528_Ca430066_Stok.bin"),"ms43_430066",2479,"4abc66f85c152df7209b552120a6f29dbf79cd9cfb903fa6778c4f6062915666");
           foreach(var src in new[]{"KAT.BIN","M43.BIN","M43_KAT.BIN"})Exact(Path.Combine(archive,"M5.2 661",src),"m17_660",218);
-          Console.WriteLine("MS45 4570LM: profile present, exact original unavailable; no physical/engine start claim");
+          Exact(args[2],"ms45_4570lm00",82,"dbb3b51dc8a01868cf811fcfddbf9f447a49f91bb52add88e05c5ed8c9a81d4b");
+          Console.WriteLine("MS45 4570LM: full stock-candidate file; no physical/engine start claim");
           EOF
-          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/studio/app/data/catalog_union_ids.json" "$GITHUB_WORKSPACE/archive-input/firmware/archive"
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/studio/app/data/catalog_union_ids.json" "$GITHUB_WORKSPACE/archive-input/firmware/archive" "$GITHUB_WORKSPACE/ms45-input/Stock ROMs/MS45.1 325i manual.bin"
       - name: Persist only the verified generated catalog on the integration branch
         shell: bash
         run: |
