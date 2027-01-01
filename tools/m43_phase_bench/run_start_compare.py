@@ -48,6 +48,6 @@ with tempfile.TemporaryDirectory() as root:
                 (6888, 10522, "unmodeled_external_input"), (6888, 10522, "unmodeled_external_input"), (6888, 10522, "unmodeled_external_input"),
             ][i]
             actual = (int(fields["completed"]), int(fields["cycles"]), fields["stop"])
-            if actual != wanted or fields["unchanged"] != "1" or fields["engine_start"] != "NOT_RUN":
+            if actual != wanted or fields["unchanged"] != "1" or fields["engine_start"] != "NOT_RUN" or fields["dme_permission"] != "UNAVAILABLE" or fields["oem_chain"] != "UNKNOWN" or fields["source"] != "UNKNOWN":
                 raise SystemExit(f"Unexpected result for {f.name}: {actual}")
-print("PASS: 15 bounded CPU runs; engine start NOT_RUN")
+print("PASS: 15 bounded CPU runs; engine start NOT_RUN; no OEM source, permission UNAVAILABLE")
