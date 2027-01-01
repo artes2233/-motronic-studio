@@ -32,6 +32,8 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /02_CARS/BMW/BMW_ME72_M62TU_V8/5a01_7539336.bin
+            /02_CARS/BMW/BMW_ME72_M62TU_V8/5A01_1999_540i_DME72_64K_DUMP.bin
+            /02_CARS/BMW/BMW_ME72_M62TU_V8/6902.6901_64kb.bin
             /02_CARS/BMW/BMW_ME72_M62TU_V8/Me7.2_m62tub44_e53.bin
             /02_CARS/BMW/BMW_ME72_M62TU_V8/540iME72_5A01_v2.xdf
             /02_CARS/BMW/BMW_ME72_M62TU_V8/6901.6902.ME72.xdf
@@ -55,12 +57,28 @@ jobs:
           using System.Security.Cryptography;
           using System.Text;
           using System.Text.Json;
+          using System.Xml.Linq;
           static string Sha(byte[] d)=>Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant();
           static bool Has(byte[] d,string s)=>d.AsSpan().IndexOf(Encoding.ASCII.GetBytes(s))>=0;
           static string IdAt(byte[] d,int a,string prefix){
             if(a+10>d.Length)return "";
             string s=Encoding.ASCII.GetString(d,a,10);
             return s.StartsWith(prefix)&&s.All(char.IsAsciiDigit)?s:"";
+          }
+          static int XdfCheck(Block k,string path){
+            var x=XDocument.Load(path);
+            using var j=JsonDocument.Parse(k.Json);
+            int matches=0;
+            foreach(var title in new[]{"BASE IGNITION TABLE BANK1","BASE IGNITION TABLE BANK2"}){
+              var table=x.Descendants("XDFTABLE").Single(t=>(string?)t.Element("title")==title);
+              var z=table.Elements("XDFAXIS").Single(a=>(string?)a.Attribute("id")=="z").Element("EMBEDDEDDATA")!;
+              int offset=Convert.ToInt32(((string)z.Attribute("mmedaddress")!)[2..],16), at=offset+(k.Size==524288?0x10000:0);
+              int rows=(int)z.Attribute("mmedrowcount")!, cols=(int)z.Attribute("mmedcolcount")!, bits=(int)z.Attribute("mmedelementsizebits")!;
+              bool matched=j.RootElement.GetProperty("maps").EnumerateArray().Any(m=>m.GetProperty("addr").GetInt32()==at&&m.GetProperty("rows").GetInt32()==rows&&m.GetProperty("cols").GetInt32()==cols&&m.GetProperty("bits").GetInt32()==bits);
+              if(matched)matches++;
+              Console.WriteLine($"XDF {k.Id}: {title} address {at:X}, dimensions {rows}x{cols}, {bits} bits; matches layout={matched}");
+            }
+            return matches;
           }
           var files=new[]{
             ("0261204620_350411_Stok.bin","82a2812e81a13c81e11b43fa4cd60139d4a92c23789cadab2bc723fbc1adf074"),
@@ -81,6 +99,9 @@ jobs:
               if(!k.Id.StartsWith("me72")||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0)throw new Exception("Unexpected profile/capabilities");
               foreach(var (at,len) in k.Areas)
                 if(!fw.Read(at,len).SequenceEqual(f.AsSpan(at,len).ToArray()))throw new Exception("Area mismatch");
+              using var pp=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
+              if(pp.RootElement.GetProperty("hw").GetString()!=parts[0]||pp.RootElement.GetProperty("sw").GetString()!="1037"+parts[1]||pp.RootElement.GetProperty("program").GetString()!.Contains("0 261"))throw new Exception("Wrong displayed passport "+name);
+              if(k.Id=="me72_6901"&&XdfCheck(k,Path.Combine(args[1],"6901.6902.ME72.xdf"))!=2)throw new Exception("6901 independent definition mismatch");
               int ok=k.Sums.Count(s=>Block.Stored(f,s)==Block.Total(f,s));
               bool same=fw.Export().SequenceEqual(d),factorySame=fw.ExportFactory().SequenceEqual(d);
               Console.WriteLine($"IDENT {name}: HW@FCD8={IdAt(d,0xFCD8,"0261")}, SW@830E={IdAt(d,0x830E,"1037")}");
@@ -96,17 +117,22 @@ jobs:
           Console.WriteLine($"ME72 inventory: {accepted} exact open/export, {mismatch} mismatch, {unknown} rejected");
           if(accepted!=files.Length||mismatch!=0||unknown!=0)throw new Exception("Archive file-open regression");
           var pub=args[1];
-          foreach(var name in new[]{"5a01_7539336.bin","Me7.2_m62tub44_e53.bin"}){
+          foreach(var name in new[]{"5a01_7539336.bin","5A01_1999_540i_DME72_64K_DUMP.bin","6902.6901_64kb.bin","Me7.2_m62tub44_e53.bin"}){
             var p=Path.Combine(pub,name);
             if(!File.Exists(p)){Console.WriteLine($"PUBLIC candidate absent {name}");continue;}
             var d=File.ReadAllBytes(p);
-            if(d.Length!=524288){Console.WriteLine($"PUBLIC candidate not full {name}: {d.Length} bytes SHA={Sha(d)}");continue;}
+            if(d.Length!=524288&&d.Length!=65536){Console.WriteLine($"PUBLIC candidate unsupported size {name}: {d.Length} bytes SHA={Sha(d)}");continue;}
             try{
               var (k,f)=Block.Detect(d);var fw=new Firmware();fw.Load(d,name);
+              if(!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||k.Size!=d.Length)throw new Exception("Unexpected public partial capability");
+              using var pp=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
+              if(d.Length==65536&&(pp.RootElement.GetProperty("hw").GetString()!=""||pp.RootElement.GetProperty("sw").GetString()!=""))throw new Exception("Partial reported full identity");
+              if(k.Id.StartsWith("me72_5a01"))XdfCheck(k,Path.Combine(pub,"540iME72_5A01_v2.xdf"));
+              if(k.Id.StartsWith("me72_6901b"))XdfCheck(k,Path.Combine(pub,"6901.6902.ME72.xdf"));
               int ok=k.Sums.Count(s=>Block.Stored(f,s)==Block.Total(f,s));
               bool areas=k.Areas.All(x=>fw.Read(x.At,x.Len).SequenceEqual(d.AsSpan(x.At,x.Len).ToArray()));
               bool same=fw.Export().SequenceEqual(d)&&fw.ExportFactory().SequenceEqual(d);
-              Console.WriteLine($"PUBLIC candidate {name}: {k.Id}, HW={IdAt(d,0xFCD8,"0261")}, SW={IdAt(d,0x830E,"1037")}, SHA={Sha(d)}, items={k.Areas.Length}, areas={areas}, sums={ok}/{k.Sums.Length}, export={same}; stock provenance not proven by file label alone");
+              Console.WriteLine($"PUBLIC candidate {name}: {k.Id}, bytes={d.Length}, HW={IdAt(d,0xFCD8,"0261")}, SW={IdAt(d,0x830E,"1037")}, SHA={Sha(d)}, items={k.Areas.Length}, areas={areas}, sums={ok}/{k.Sums.Length}, export={same}; stock provenance not proven by file label alone");
             }catch(InvalidOperationException){Console.WriteLine($"PUBLIC candidate unsupported {name}: SHA={Sha(d)}");}
           }
           EOF
