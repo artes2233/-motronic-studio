@@ -196,3 +196,7 @@ MODEL_ONLY* означает лишь отдельный механически�
 ## M43 board-next (02.01.2027)
 
 Продолжение от `09c3899f`: [ECU_M43_BOARD_NEXT_RU.md](ECU_M43_BOARD_NEXT_RU.md). 99 исходных ID / 120 runtime неизменны. Отдельная модель ALE latch, CKP/CMP shaft model→CPU fixture с dropout/recovery, ранее отдельно подтверждённая обычная CPU часть 660. S702 CE1 неизвестен, ENGINE_NOT_RUN для поздних блоков; старый 276 только регрессионный контроль.
+
+## M43 SRAM pin-cycle (02.01.2027)
+
+Продолжение от `7163f8c`: [ECU_M43_SRAM_NEXT_RU.md](ECU_M43_SRAM_NEXT_RU.md). 99 исходных ID / 120 runtime неизменны. Отдельная модель наблюдаемых SRAM pin-cycles и аудит OEM материалов; CE1 / точный S702 decode и CPU wiring не подтверждены. Поздние двигатели NOT_RUN.

@@ -1,7 +1,7 @@
 name: M43 661 old harness to qualified CPU
 on:
   push:
-    branches: ['dot/m43-661-shaft-path-20270102', 'dot/ecu-m43-board-next-20270102']
+    branches: ['dot/m43-661-shaft-path-20270102', 'dot/ecu-m43-board-next-20270102', 'dot/ecu-m43-sram-next-20270102']
     paths:
       - 'tools/m43_phase_bench/**'
       - 'tools/worker12/core51.inc'

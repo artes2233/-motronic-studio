@@ -1,7 +1,7 @@
 name: Exact 660 CPU photo-match qualification
 on:
   push:
-    branches: ['dot/m43-660-cpu-board-proof-20270102', 'dot/ecu-m43-board-next-20270102']
+    branches: ['dot/m43-660-cpu-board-proof-20270102', 'dot/ecu-m43-board-next-20270102', 'dot/ecu-m43-sram-next-20270102']
     paths:
       - 'tools/m43_phase_bench/**'
       - '.github/workflows/m43-660-photo-cpu.yml'
