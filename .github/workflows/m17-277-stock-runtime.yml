@@ -20,6 +20,8 @@ jobs:
             firmware/7951
             firmware/m17
             tools/worker12
+            tools/m43_phase_bench
+            tools/v12_mcs51_audit
             tools/vm_frame
             tools/calculation_trace
             tools/calibration_audit
