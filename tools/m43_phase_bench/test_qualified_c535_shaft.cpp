@@ -41,7 +41,7 @@ static void testInputs(){
         <<" cam edges="<<q.cmpEdges()<<" external T0 sampled count="<<camFalls<<" MODEL_ONLY\n";
     // Same source + same CPU session, dropout is no new CKP edge (held last
     // logical state), never an invented electrical fault waveform.
-    const auto holdCrc=crc(q),holdCkp=q.ckpEdges();
+    const auto holdCrc=crc(q);const auto holdCkp=q.ckpEdges();
     harness.sensorFaults(true,false);
     for(const auto& e:harness.step(600000,200)){
         assert(e.signal==Wire::Cam);
@@ -60,7 +60,7 @@ static void testInputs(){
         if(e.signal==Wire::Crank&&e.high){assert(crc(q)==timer2(q));++restored;}
     }
     assert(restored==116&&q.ckpEdges()==holdCkp*2&&q.cmpEdges()==6&&q.cpuState().sfr[0x8a]==3);
-    std::cout<<"PASS same CPU model CKP dropout no new capture, resumed captures="<<restored<<" T0 retains cam count=3 MODEL_ONLY\\n";
+    std::cout<<"PASS same CPU model CKP dropout no new capture, resumed captures="<<restored<<" T0 retains cam count=3 MODEL_ONLY\n";
     Q bits(image({0xa2,0x90,0xa2,0xb4,0x80,0xfe}),source(),true);
     assert(bits.seedShaft(true,false));assert(bits.step()&&bits.cpuState().cy());
     assert(bits.step()&&!bits.cpuState().cy());
