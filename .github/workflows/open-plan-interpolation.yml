@@ -1,0 +1,69 @@
+name: Injector opening plan – offline interpolation
+on:
+  push:
+    branches: [dot/404-opening-interpolation-20270102, dot/ecu-integration-repair-20270102]
+    paths:
+      - studio/app/ui/analyze.js
+      - studio/app/Core/Res.cs
+      - studio/app/tests/open_frame.cjs
+      - studio/app/tests/open_plan_interpolation.cjs
+      - .github/workflows/open-plan-interpolation.yml
+  workflow_dispatch:
+concurrency:
+  group: open-plan-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  offline:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify actual 404 axis interpolation, rounding, and byte bounds
+        run: node studio/app/tests/open_plan_interpolation.cjs
+
+  virtual-open-frame:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Build unchanged virtual programs and Headless test host
+        run: |
+          g++ -o tools/worker12/worker.exe '@tools/worker12/sources.txt'
+          if ($LASTEXITCODE) { exit 1 }
+          $worker = (Resolve-Path tools/worker12/worker.exe).Path
+          dotnet build studio/app/Headless -c Release -p:WorkerPath=$worker
+          if ($LASTEXITCODE) { exit 1 }
+          foreach ($v in 'vm413', 'vm404') { g++ -O2 -std=c++17 -w -static -o tools/vm_frame/$v.exe tools/vm_frame/$v.cpp; if ($LASTEXITCODE) { exit 1 } }
+      # A single normal launch initializes the content-addressed executable cache
+      # before the original four simultaneous test processes start. It also
+      # independently repeats the precise case that failed the full Windows CI.
+      - name: Verify 404 on virtual firmware and initialize the shared cache
+        run: |
+          $env:KEEP = Join-Path $env:RUNNER_TEMP 'open-frame/404-first'
+          New-Item -ItemType Directory -Force $env:KEEP | Out-Null
+          node studio/app/tests/open_frame.cjs 404
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Re-run original injector opening acceptance on all four virtual blocks
+        run: |
+          $env:KEEP = Join-Path $env:RUNNER_TEMP 'open-frame/four'
+          New-Item -ItemType Directory -Force $env:KEEP | Out-Null
+          node studio/app/tests/open_frame.cjs
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: open-frame-virtual-logs
+          path: '${{ runner.temp }}/open-frame'
+          if-no-files-found: ignore
