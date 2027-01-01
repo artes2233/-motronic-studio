@@ -113,7 +113,7 @@ function opening(d){
 function solve(X,y){const n=X[0].length,A=Array.from({length:n},(_,i)=>[...Array.from({length:n},(_,j)=>X.reduce((s,r)=>s+r[i]*r[j],0)),...Array.from({length:n},(_,j)=>+(i===j)),X.reduce((s,r,k)=>s+r[i]*y[k],0)])
   for(let i=0;i<n;i++){let b=i;for(let k=i+1;k<n;k++)if(Math.abs(A[k][i])>Math.abs(A[b][i]))b=k;if(Math.abs(A[b][i])<1e-6)return null;[A[i],A[b]]=[A[b],A[i]];const d=A[i][i];A[i]=A[i].map(v=>v/d);for(let k=0;k<n;k++)if(k!==i){const g=A[k][i];A[k]=A[k].map((v,j)=>v-g*A[i][j])}}
   const c=A.map(r=>r[2*n]);return{c,inv:A.map((r,i)=>r[n+i]),rest:X.map((r,k)=>y[k]-r.reduce((s,v,i)=>s+v*c[i],0))}}
-/** Table 9 with the found slope: at the usual voltage it stays as it is, outside the breakpoints bracketing measured voltages it goes on level. */
+/** Table 9 with the found slope: at the usual voltage it stays as it is, beyond the qualified extent it goes on level. */
 /** The table of the opening time: number 9 in the M3.1, found by its title in the other programs (40 in the 413 and the M3, 22 in the V8, «Задержка форсунки от напряжения» in MS40). */
 const openMap=()=>byId(9)
 // Bosch: an axis of 0.0681 V and cells of 0.01 ms; Siemens: 0.1 V and 0.032 ms, eight cells
@@ -121,7 +121,14 @@ function openPlan(o){
   const m=openMap(),[volt,ms]=ms41()?[.10196,.0426667]:sie()?[.1,.032]:[.0681,.01],axis=m.axes[0].raw.map(x=>x*volt)
   // The ECU interpolates between adjacent breakpoints. Keep the requested line over every segment that overlaps the measured voltage range; clipping a bounding node to the measured edge would flatten part of that line inside the range.
   // Retain the existing flat extrapolation beyond the bounding nodes and the 0.3 V margin elsewhere.
-  const left=axis.filter(v=>v<=o.volts[0]),right=axis.filter(v=>v>=o.volts[1]),lo=Math.min(o.volts[0]-.3,left.length?Math.max(...left):o.volts[0]),hi=Math.max(o.volts[1]+.3,right.length?Math.min(...right):o.volts[1])
+  let lo=o.volts[0]-.3,hi=o.volts[1]+.3
+  // Only the qualified V8 family uses this correction. Other families have
+  // their own observed estimator behavior and retain the calibrated rule.
+  if(state.file?.block.family==='404'){
+    const left=axis.filter(v=>v<=o.volts[0]),right=axis.filter(v=>v>=o.volts[1])
+    if(left.length)lo=Math.min(lo,Math.max(...left))
+    if(right.length)hi=Math.max(hi,Math.min(...right))
+  }
   const next=axis.map((v,i)=>{const at=Math.max(lo,Math.min(hi,v));return Math.max(0,Math.min(255,Math.round(rd(cal,m,i)+o.slope*(o.usual-at)/ms)))})
   return next.some((v,i)=>v!==rd(cal,m,i))?[{m,next}]:[]
 }
