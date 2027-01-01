@@ -1,0 +1,24 @@
+name: Injector opening plan – offline interpolation
+on:
+  push:
+    branches: [dot/404-opening-interpolation-20270102]
+    paths:
+      - studio/app/ui/analyze.js
+      - studio/app/tests/open_plan_interpolation.cjs
+      - .github/workflows/open-plan-interpolation.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify actual 404 axis interpolation, rounding, and byte bounds
+        run: node studio/app/tests/open_plan_interpolation.cjs
