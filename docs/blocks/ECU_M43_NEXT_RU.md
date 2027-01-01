@@ -13,3 +13,15 @@
 Каталог: прежние 98 JSON descriptors сохранены, добавлен один именованный reference descriptor конструируемый в Core; fixture содержит 99 IDs, compiled check явно требует 120 уникальных runtime ID и отсутствие live capabilities нового 277. Существующие проверки не ослаблены. История и границы: [M43_661_QUALIFIED_CPU_RU.md](M43_661_QUALIFIED_CPU_RU.md), [M43_661_S510_FEEDBACK_RU.md](M43_661_S510_FEEDBACK_RU.md), [M17_277_IDENTITY_RU.md](M17_277_IDENTITY_RU.md). 
 
 Новая ветка запускает narrow tests C535/old 276, S510, 277 identity, RAW и catalog union. Full Windows CI не запускается. Для поздних блоков, как и прежде, остаётся неизвестный внешний аппаратный интерфейс S702. Нативный двигатель поздних блоков и физический автомобиль не подтверждены. 
+
+## Приёмка объединённого exact code commit
+
+`f242cd62ec243a73b82f4bce2e07d6e9f271189b`: **5/5 targeted SUCCESS**, проверены именно на объединённой версии:
+
+- [C535 qualified CPU + old 276 53205732731](https://github.com/artes2233/-motronic-studio/actions/runs/53205732731).
+- [S510 component + strict PCB reference 53205732782](https://github.com/artes2233/-motronic-studio/actions/runs/53205732782).
+- [277 identity + real Chromium 53205732699](https://github.com/artes2233/-motronic-studio/actions/runs/53205732699).
+- [RAW regression 53205732647](https://github.com/artes2233/-motronic-studio/actions/runs/53205732647).
+- [Catalog union, original files and exact 99/120 53205732682](https://github.com/artes2233/-motronic-studio/actions/runs/53205732682).
+
+Все 21 изменённых путей проверены после создания коммита: 14 точных blobs, 7 запланированных workflow/docs содержаний; никакой другой файл не перенесён. Следующий коммит обновляет только этот отчёт; код остаётся точным. Branch-only S510 и identity workflows могут повторно стартовать на docs-only коммите. Full Windows workflow не запускается.
