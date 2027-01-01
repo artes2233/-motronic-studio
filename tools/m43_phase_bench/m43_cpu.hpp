@@ -5,6 +5,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -13,14 +14,15 @@ namespace motronic::m43::cpu {
 using std::array; using std::vector; using std::function; using std::swap;
 using u8=std::uint8_t; using u16=std::uint16_t; using u64=std::uint64_t;
 #include "../worker12/core51.inc"
-enum class Stop { Ready, Budget, UnsupportedOpcode, ExternalInput, SerialInput, SerialOutput, UnknownSramByte, UnmodeledCpuPeripheral };
-struct Status { Stop reason=Stop::Ready; u64 instructions=0, machineCycles=0, outputAttempts=0, sramReads=0, sramWrites=0; bool imageUnchanged=true; };
+enum class Stop { Ready, Budget, UnsupportedOpcode, ExternalInput, ExternalOutput, SerialInput, SerialOutput, UnknownSramByte, UnmodeledCpuPeripheral };
+struct Status { Stop reason=Stop::Ready; u64 instructions=0, machineCycles=0, outputAttempts=0, sramReads=0, sramWrites=0; bool imageUnchanged=true; std::optional<u16> firstExternalRead,firstExternalWrite; };
 inline const char* name(Stop s) {
     switch(s) {
     case Stop::Ready:return "READY";
     case Stop::Budget:return "BUDGET";
     case Stop::UnsupportedOpcode:return "UNSUPPORTED_OPCODE";
     case Stop::ExternalInput:return "EXTERNAL_INPUT_UNAVAILABLE";
+    case Stop::ExternalOutput:return "EXTERNAL_OUTPUT_UNMODELED";
     case Stop::SerialInput:return "SERIAL_INPUT_UNAVAILABLE";
     case Stop::SerialOutput:return "SERIAL_OUTPUT_UNAVAILABLE";
     case Stop::UnknownSramByte:return "SRAM_BYTE_UNINITIALIZED";
@@ -52,10 +54,10 @@ class Session {
     const vector<u8> code_;
     Cpu51 cpu_;
     Sram6264 ramChip_;
-    const bool chipEnabled_,timedAdcEnabled_;
+    const bool chipEnabled_,timedAdcEnabled_,haltOnExternalOutput_;
     Status status_;
 public:
-    Session(const vector<u8>& rom,const vector<u8>& mask,bool isolatedSramChip=false,bool isolatedTimedAdc=false) : code_(assemble(rom,mask)),chipEnabled_(isolatedSramChip),timedAdcEnabled_(isolatedTimedAdc) { powerCycle(); }
+    Session(const vector<u8>& rom,const vector<u8>& mask,bool isolatedSramChip=false,bool isolatedTimedAdc=false,bool haltOnExternalOutput=false) : code_(assemble(rom,mask)),chipEnabled_(isolatedSramChip),timedAdcEnabled_(isolatedTimedAdc),haltOnExternalOutput_(haltOnExternalOutput) { powerCycle(); }
     Session(const Session&)=delete;
     Session& operator=(const Session&)=delete;
     void powerCycle() {
@@ -72,10 +74,12 @@ public:
             cpu_.onRamRead=[this](u16 a)->u8{++status_.sramReads;auto v=ramChip_.read(a,false,true,false,true);if(!v.value)throw Halt{Stop::UnknownSramByte};return *v.value;};
             cpu_.onRamWrite=[this](u16 a,u8 v){++status_.sramWrites;if(!ramChip_.write(a,false,true,false,v))throw Halt{Stop::UnmodeledCpuPeripheral};};
         }
-        cpu_.onIn=[](u16)->u8{throw Halt{Stop::ExternalInput};};
+        cpu_.onIn=[this](u16 a)->u8{if(!status_.firstExternalRead)status_.firstExternalRead=a;throw Halt{Stop::ExternalInput};};
         cpu_.onSerialRead=[]()->u8{throw Halt{Stop::SerialInput};};
         cpu_.onSerial=[](u8){throw Halt{Stop::SerialOutput};};
-        cpu_.onOut=[this](u16,u8){++status_.outputAttempts;};
+        // Record addresses only, never values or serial payloads. The stricter
+        // mode stops before an unmodeled external write can be assumed effective.
+        cpu_.onOut=[this](u16 a,u8){if(!status_.firstExternalWrite)status_.firstExternalWrite=a;++status_.outputAttempts;if(haltOnExternalOutput_)throw Halt{Stop::ExternalOutput};};
         cpu_.reset();
     }
     Status status()const{return status_;}
