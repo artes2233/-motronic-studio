@@ -165,7 +165,7 @@ public sealed class Firmware
             if (k.Code.StartsWith("0 261 ", StringComparison.Ordinal) && k.Code.IndexOf(", ", StringComparison.Ordinal) is var comma && comma >= 0) program = k.Code[(comma + 2)..];
             if (d.Length == 524288)
             {
-                string Identity(int at, string prefix) { var v = System.Text.Encoding.ASCII.GetString(d, at, 10); return v.StartsWith(prefix, StringComparison.Ordinal) && v.All(char.IsAsciiDigit) ? v : ""; }
+                string Identity(int at, string prefix) { var v = System.Text.Encoding.ASCII.GetString(d, at, 10); return v.StartsWith(prefix, StringComparison.Ordinal) && v.All(c => c >= '0' && c <= '9') ? v : ""; }
                 hw = Identity(0xFCD8, "0261"); sw = Identity(0x830E, "1037");
             }
         }

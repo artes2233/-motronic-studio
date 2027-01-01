@@ -140,3 +140,6 @@ jobs:
           }
           EOF
           dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/archive-input/firmware/archive/ME7.x" "$GITHUB_WORKSPACE/public-me72/02_CARS/BMW/BMW_ME72_M62TU_V8"
+
+      - name: Compile exact passport code for Windows 7 target framework (.NET 6)
+        run: dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release -p:Win7=true
