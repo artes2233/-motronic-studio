@@ -72,6 +72,7 @@ jobs:
           using System.Security.Cryptography;
           using System.Buffers.Binary;
           using System.Text.RegularExpressions;
+          using System.Text.Json;
           static string Sha(byte[] d)=>Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant();
           static string CalId(byte[] d,int a){
             if(a+16>d.Length)return "";
@@ -107,7 +108,24 @@ jobs:
                 }
                 Console.WriteLine($"OPEN {n}: {ident}, {k.Id}, size={d.Length}, SHA={Sha(d)}, areas={k.Areas.Length}, sums={ok}/{k.Sums.Length}, byteIdentical={exp}, {reset}");
                 if(ok==k.Sums.Length&&exp)exact++;else incomplete++;
-              }catch(InvalidOperationException e){rejected++;Console.WriteLine($"REJECT {n}: {ident}, size={d.Length}, SHA={Sha(d)}, reason={(e.Message.StartsWith("Похоже на")?"shape/checksum":"not recognized")}");}
+              }catch(InvalidOperationException e){
+                rejected++;Console.WriteLine($"REJECT {n}: {ident}, size={d.Length}, SHA={Sha(d)}, reason={(e.Message.StartsWith("Похоже на")?"shape/checksum":"not recognized")}");
+                if(d.Length==32768){
+                  foreach(var cand in Block.All.Where(x=>x.Id.StartsWith("bms46")&&x.Size==d.Length)){
+                    using var json=JsonDocument.Parse(cand.Json);
+                    bool Matches(JsonElement a){
+                      int at=a.GetProperty("at").GetInt32();var b=Convert.FromHexString(a.GetProperty("hex").GetString()!);
+                      return at>=0&&at+b.Length<=d.Length&&d.AsSpan(at,b.Length).SequenceEqual(b);
+                    }
+                    bool signature=json.RootElement.GetProperty("sign").EnumerateArray().All(Matches);
+                    if(signature){
+                      var shapes=json.RootElement.GetProperty("shape").EnumerateArray().ToArray();
+                      Console.WriteLine($"SIGNATURE candidate {cand.Id}: shape {shapes.Count(Matches)}/{shapes.Length}, cal checksum {cand.Sums.Count(s=>Block.Stored(d,s)==Block.Total(d,s))}/{cand.Sums.Length}");
+                    }
+                  }
+                  Console.WriteLine("PARTIAL_FAILURE "+e.Message);
+                }
+              }
             }
           }
           Console.WriteLine($"BMS inventory: exact open/export={exact}, checksum/export mismatch={incomplete}, rejected={rejected}");
