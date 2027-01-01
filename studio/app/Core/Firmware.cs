@@ -39,7 +39,7 @@ public sealed class Firmware
 
     public Edit Prepare(int addr, byte[] expected, byte[] next)
     {
-        if (Block.ReferenceOnly) throw new InvalidOperationException("Эта раскладка 8592 пока только для просмотра; назначение карт требует проверки.");
+        if (Block.ReferenceOnly) throw new InvalidOperationException("Эта раскладка пока только для просмотра; назначение карт требует проверки.");
         CheckRange(addr, next.Length);
         if (expected.Length != next.Length || !_data.AsSpan(addr, expected.Length).SequenceEqual(expected))
             throw new InvalidOperationException("Карта уже изменилась. Обновите её и повторите правку.");
@@ -87,6 +87,7 @@ public sealed class Firmware
     {
         if (Block.Ms41) return (Litres41(Block, OriginalCal()), 1);
         if (Block.Id == "m17_277b") return (1.8, 1);
+        if (Block.Id.StartsWith("402_", StringComparison.Ordinal)) return (Block.Engine == "M50B20" ? 2.0 : 2.5, 1);
         if (Block.M17 is { } m) return (m.Of(_original).EndsWith("b16", StringComparison.Ordinal) ? 1.6 : 1.8, 1);
         if (!Block.Full) return (Block.Id switch { "413m3" or "404ews" or "484" => 3.0, "404" => 4.0, "ms40_0" or "ms40_1" => 2.0, _ => 2.5 }, 1);
         int k = _original[0x6A16] | _original[0x6A17] << 8;
@@ -137,6 +138,7 @@ public sealed class Firmware
         bool m31 = k.Family == "m31";
         string hw = "", sw = "", bmw = "", vin = "";
         if (m31) { hw = Text(0x7DF6, 10); sw = Text(0x7E00, 10); bmw = Text(0x7E0A, 7); vin = Vin(0x7EBA); }
+        else if (k.Id.StartsWith("402_", StringComparison.Ordinal)) { hw = Text(0x7E16, 10); sw = Text(0x7E20, 10); bmw = Text(0x7E2A, 7); }
         else if (!k.Mass && !k.FileOnly)
         {
             // 0261xxxxxx 1267xxxxxx and the BMW number in a row, written forwards or backwards
