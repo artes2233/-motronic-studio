@@ -1,7 +1,7 @@
 name: V12 independent mechanical coordination and original 352 boundary
 on:
   push:
-    branches: ['dot/v12-dual-bank-20270101', 'dot/ecu-integration-20270102']
+    branches: ['dot/v12-dual-bank-20270101', 'dot/ecu-integration-20270102', 'dot/ecu-integration-next-20270102']
     paths: ['tools/v12_bench/**', '.github/workflows/v12-coordination.yml']
   workflow_dispatch:
 permissions:

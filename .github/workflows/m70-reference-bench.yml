@@ -1,7 +1,7 @@
 name: Original M70 352 CPU and file profile qualification
 on:
   push:
-    branches: ['dot/ecu-bench-completion-20270101', 'dot/ecu-integration-20270102']
+    branches: ['dot/ecu-bench-completion-20270101', 'dot/ecu-integration-20270102', 'dot/ecu-integration-next-20270102']
     paths: ['tools/m70_bench/**', '.github/workflows/m70-reference-bench.yml', 'studio/app/Core/**', 'studio/app/data/**', 'tools/worker12/core51.inc', 'tools/worker12/m17.inc']
   workflow_dispatch:
 permissions:

@@ -1,7 +1,7 @@
 name: ECU catalog union, original offline files
 on:
   push:
-    branches: ['dot/ecu-integration-20270102']
+    branches: ['dot/ecu-integration-next-20270102']
   workflow_dispatch:
 permissions:
   contents: read
@@ -372,6 +372,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/dot/ecu-integration-20270102
+          test "$GITHUB_REF" = refs/heads/dot/ecu-integration-next-20270102
           git diff --exit-code -- studio/app/data/blocks.json
           echo "Generated catalog already exact; no repository write"

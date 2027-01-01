@@ -153,11 +153,22 @@ public sealed class Firmware
             return v.Contains('?') || v.Distinct().Count() < 3 ? "" : v;
         }
         bool m31 = k.Family == "m31";
-        string hw = "", sw = "", bmw = "", vin = "";
+        string hw = "", sw = "", bmw = "", vin = "", program = k.Code;
         if (m31) { hw = Text(0x7DF6, 10); sw = Text(0x7E00, 10); bmw = Text(0x7E0A, 7); vin = Vin(0x7EBA); }
         else if (k.Id.StartsWith("402_", StringComparison.Ordinal)) { hw = Text(0x7E16, 10); sw = Text(0x7E20, 10); bmw = Text(0x7E2A, 7); }
         else if (k.Id.StartsWith("m13_6c_", StringComparison.Ordinal)) { hw = Text(0x1F02, 10); sw = Text(0x1F0C, 10); bmw = Text(0x1F16, 7); }
         else if (k.Id == "ms41_1429373_0659") { bmw = System.Text.Encoding.ASCII.GetString(d,0x6025,7); sw = System.Text.Encoding.ASCII.GetString(d,0x1400C,4); }
+        else if (k.Id.StartsWith("me72_", StringComparison.Ordinal))
+        {
+            // Layout titles name a representative hardware variant, not necessarily this file.
+            // The 64 KB calibration window does not contain the full image identification fields.
+            if (k.Code.StartsWith("0 261 ", StringComparison.Ordinal) && k.Code.IndexOf(", ", StringComparison.Ordinal) is var comma && comma >= 0) program = k.Code[(comma + 2)..];
+            if (d.Length == 524288)
+            {
+                string Identity(int at, string prefix) { var v = System.Text.Encoding.ASCII.GetString(d, at, 10); return v.StartsWith(prefix, StringComparison.Ordinal) && v.All(char.IsAsciiDigit) ? v : ""; }
+                hw = Identity(0xFCD8, "0261"); sw = Identity(0x830E, "1037");
+            }
+        }
         else if (!k.Mass && !k.FileOnly)
         {
             // 0261xxxxxx 1267xxxxxx and the BMW number in a row, written forwards or backwards
@@ -176,7 +187,7 @@ public sealed class Firmware
         var bad = k.Sums.Where(s => Block.Total(d, s) != Block.Stored(d, s)).ToArray(); var one = bad.FirstOrDefault() ?? k.Sums[0];
         return new
         {
-            block = k.Title, engine = k.Engine, program = k.Code, hw, sw, bmw, vin, full = m31,
+            block = k.Title, engine = k.Engine, program, hw, sw, bmw, vin, full = m31,
             zb = m31 ? Num(0x7ED5) : "", typ = m31 ? Num(0x7ED1) : "", swNr = m31 ? Num(0x7ECB) : "",
             co = !m31 || d[co] == 0xFF ? (int?)null : d[co] - 128, dealer = m31 ? d[0x7DE2] << 8 | d[0x7DE3] : 0,
             am = k.Id != "7951" || d.Skip(0x7996).Take(5).All(x => x == 0xFF) ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],

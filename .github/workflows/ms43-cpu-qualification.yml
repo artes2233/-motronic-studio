@@ -1,7 +1,7 @@
 name: MS43 C167 reset qualification
 on:
   push:
-    branches: ['dot/ms43-cpu-qualification-20270101', 'dot/ecu-integration-20270102']
+    branches: ['dot/ms43-cpu-qualification-20270101', 'dot/ecu-integration-20270102', 'dot/ecu-integration-next-20270102']
     paths:
       - 'tools/ms43_cpu/**'
       - '.github/workflows/ms43-cpu-qualification.yml'

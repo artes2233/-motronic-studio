@@ -1,0 +1,86 @@
+name: ME7.2 candidate C167 mapping qualification
+on:
+  push:
+    branches: ['dot/me72-cpu-qualification-20270102', 'dot/ecu-integration-next-20270102']
+    paths:
+      - 'tools/ms43_cpu/**'
+      - '.github/workflows/me72-cpu-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  me72-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/worker12/openc166
+            tools/ms43_cpu
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/ME7.x/0261204620_350411_Stok.bin
+            /firmware/archive/ME7.x/0261204620_350476_Stok.bin
+            /firmware/archive/ME7.x/0261204620_350516_Stok.bin
+            /firmware/archive/ME7.x/0261204620_356367_Stok.bin
+            /firmware/archive/ME7.x/0261204620_368125_Stok.BIN
+            /firmware/archive/ME7.x/0261207106_368125_Stok.bin
+            /firmware/archive/Прочее/большой образ/c6668528_Ca430066_Stok.bin
+            /firmware/archive/Прочее/Siemens MS4x/84c33204_Ca0110C6_2.8L_Stok.bin
+      - name: Strict candidate execution and unrelated family regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          core=tools/worker12/openc166
+          g++ -std=c++20 -O0 -fsanitize=undefined -fno-sanitize-recover=all -I"$core" tools/ms43_cpu/probe.cpp "$core/disasm.cpp" "$core/isa/isa.cpp" "$core/sim/cpu.cpp" "$core/sim/machine.cpp" -o "$RUNNER_TEMP/probe"
+          cd "$GITHUB_WORKSPACE/archive-input/firmware/archive/ME7.x"
+          cat > "$RUNNER_TEMP/me72.sha" <<'EOF'
+          82a2812e81a13c81e11b43fa4cd60139d4a92c23789cadab2bc723fbc1adf074  0261204620_350411_Stok.bin
+          846f7d86b640f3239fff6fe5bd6f36f77d2bac82920858d7b83f95297a8bb75e  0261204620_350476_Stok.bin
+          34b2c339f6dbc2aeefa3ce369c44c6fd3beb5209932d0722483cf5099cf01f21  0261204620_350516_Stok.bin
+          8230b855012cacbafe6334337a0822f18fa25b776aadd1834234dc0074b358f3  0261204620_356367_Stok.bin
+          0b568f466e5084cf382bc9c84cf88bf68673e67f435481af6f54ed114ba60e07  0261204620_368125_Stok.BIN
+          0154403f8f9a3d55cf411a0daaa2652e6676906f809f2413aa98e0ac9193017b  0261207106_368125_Stok.bin
+          EOF
+          sha256sum -c "$RUNNER_TEMP/me72.sha"
+          blocked=0
+          bounded=0
+          while read -r sha name; do
+            echo "$name"
+            set +e
+            result=$("$RUNNER_TEMP/probe" "$name" ME72 2>&1)
+            status=$?
+            set -e
+            echo "$result"
+            if [[ "$name" == *368125* ]]; then
+              test "$status" = 0
+              for picon in 0 1; do
+                grep -Fx "C167 CPU_ONLY picon=$picon steps=3 cycles=10 flash_reads=17 write_attempts=1 outside=0 unmodeled=0 stop=EXTERNAL_BUS_BOUNDARY cold_repeat=PASS ROM=UNCHANGED ENGINE=NOT_RUN" <<< "$result"
+              done
+              test "$(grep -Fxc 'ME72 board clock=24000000 boundary= ADDRSEL3=0 BUSCON3=0 flash_write_address=9218' <<< "$result")" = 2
+              ((bounded+=1))
+            else
+              test "$status" = 3
+              grep -Fx 'BLOCKED_ERASED_PREFIX: first 32KiB absent; no candidate reset execution' <<< "$result"
+              ((blocked+=1))
+            fi
+          done < "$RUNNER_TEMP/me72.sha"
+          test "$blocked" = 4
+          test "$bounded" = 2
+          sha256sum -c "$RUNNER_TEMP/me72.sha"
+          echo "PASS corpus: 4 erased reset sectors explicitly rejected, 2 repeatable candidate traces, no completed engine"
+          cd ..
+          ms43=$("$RUNNER_TEMP/probe" "Прочее/большой образ/c6668528_Ca430066_Stok.bin")
+          grep -Fx "C167 CPU_ONLY picon=0 steps=33 cycles=124 flash_reads=132 write_attempts=0 outside=0 unmodeled=1 stop=UNMODELED_REGISTER_OR_BUS cold_repeat=PASS ROM=UNCHANGED ENGINE=NOT_RUN" <<< "$ms43"
+          grep -Fx "C167 CPU_ONLY picon=1 steps=39 cycles=148 flash_reads=156 write_attempts=0 outside=0 unmodeled=2 stop=UNMODELED_REGISTER_OR_BUS cold_repeat=PASS ROM=UNCHANGED ENGINE=NOT_RUN" <<< "$ms43"
+          ms42=$("$RUNNER_TEMP/probe" "Прочее/Siemens MS4x/84c33204_Ca0110C6_2.8L_Stok.bin" MS42)
+          for picon in 0 1; do
+            grep -Fx "C167 CPU_ONLY picon=$picon steps=28 cycles=112 flash_reads=112 write_attempts=0 outside=0 unmodeled=1 stop=UNMODELED_REGISTER_OR_BUS cold_repeat=PASS ROM=UNCHANGED ENGINE=NOT_RUN" <<< "$ms42"
+          done
+          test "$(grep -Fxc 'MS42 board clock=20000000 boundary=CS3 010000H write ADDRSEL3=100 BUSCON3=84af' <<< "$ms42")" = 2
+          echo "PASS prior MS42/MS43 trace"

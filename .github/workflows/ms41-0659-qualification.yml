@@ -1,7 +1,7 @@
 name: Qualify exact MS41 ID59 calibration structures
 on:
   push:
-    branches: ['dot/siemens-missing-stock-research-20270101', 'dot/ecu-integration-20270102']
+    branches: ['dot/siemens-missing-stock-research-20270101', 'dot/ecu-integration-20270102', 'dot/ecu-integration-next-20270102']
     paths: ['.github/workflows/ms41-0659-qualification.yml','studio/app/data/gen_ms41_0659_reference.py','studio/app/data/ms41_0659_reference.json','studio/app/Core/**']
   workflow_dispatch:
 permissions:
