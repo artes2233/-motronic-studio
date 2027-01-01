@@ -39,6 +39,28 @@ static void testInputs(){
     assert(q.cpuState().sfr[0x8a]==1&&q.imageUnchanged());
     std::cout<<"PASS old harness: crank edges="<<q.ckpEdges()<<" positive CRC captures="<<crankRises
         <<" cam edges="<<q.cmpEdges()<<" external T0 sampled count="<<camFalls<<" MODEL_ONLY\n";
+    // Same source + same CPU session, dropout is no new CKP edge (held last
+    // logical state), never an invented electrical fault waveform.
+    const auto holdCrc=crc(q),holdCkp=q.ckpEdges();
+    harness.sensorFaults(true,false);
+    for(const auto& e:harness.step(600000,200)){
+        assert(e.signal==Wire::Cam);
+        const auto target=start+static_cast<std::uint64_t>(std::llround(e.us));
+        while(q.machineCycles()<target)assert(q.step());
+        assert(q.applyShaft(e));
+    }
+    while(q.machineCycles()<start+1200000)assert(q.step());
+    assert(crc(q)==holdCrc&&q.ckpEdges()==holdCkp&&q.cmpEdges()==4&&q.cpuState().sfr[0x8a]==2);
+    harness.sensorFaults(false,false);
+    unsigned restored=0;
+    for(const auto& e:harness.step(600000,200)){
+        const auto target=start+static_cast<std::uint64_t>(std::llround(e.us));
+        while(q.machineCycles()<target)assert(q.step());
+        assert(q.applyShaft(e));
+        if(e.signal==Wire::Crank&&e.high){assert(crc(q)==timer2(q));++restored;}
+    }
+    assert(restored==116&&q.ckpEdges()==holdCkp*2&&q.cmpEdges()==6&&q.cpuState().sfr[0x8a]==3);
+    std::cout<<"PASS same CPU model CKP dropout no new capture, resumed captures="<<restored<<" T0 retains cam count=3 MODEL_ONLY\\n";
     Q bits(image({0xa2,0x90,0xa2,0xb4,0x80,0xfe}),source(),true);
     assert(bits.seedShaft(true,false));assert(bits.step()&&bits.cpuState().cy());
     assert(bits.step()&&!bits.cpuState().cy());
