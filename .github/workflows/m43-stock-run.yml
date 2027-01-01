@@ -1,0 +1,45 @@
+name: M43 fresh stock 276 and strict late ROM control
+on:
+  push:
+    branches: ['dot/m43-8051-disasm-20270102']
+    paths:
+      - '.github/workflows/m43-stock-run.yml'
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            firmware/m17
+            tools/m43_phase_bench
+            tools/worker12
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/M5.2 661/
+            /firmware/archive/Прочее/старый дамп без ID/277check.BIN
+            /firmware/archive/Прочее/старый дамп без ID/316_914_276__ori.bin
+      - name: Fresh known stock early 276 virtual engine control
+        run: |
+          set -euo pipefail
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          python tools/m43_phase_bench/run_control_276.py "$legacy/316_914_276__ori.bin" firmware/m17/mask.bin
+      - name: Strict boundary only for original stock late M43 archives
+        run: |
+          set -euo pipefail
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          mask=firmware/m17/mask.bin
+          sha256sum "$mask" "$legacy/316_914_276__ori.bin" "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN" > "$RUNNER_TEMP/before"
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_bus_boundary.cpp -o "$RUNNER_TEMP/bus"
+          for rom in "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN"; do
+            echo "$rom"
+            "$RUNNER_TEMP/bus" "$rom" "$mask"
+          done
+          sha256sum -c "$RUNNER_TEMP/before"
