@@ -24,6 +24,17 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /firmware/archive/ME7.x/
+      - uses: actions/checkout@v4
+        with:
+          repository: kaivyy/ApexECUVault
+          ref: 9fb8f2f511bbd6db9794d3b4a580bcb22df09b0b
+          path: public-me72
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /02_CARS/BMW/BMW_ME72_M62TU_V8/5a01_7539336.bin
+            /02_CARS/BMW/BMW_ME72_M62TU_V8/Me7.2_m62tub44_e53.bin
+            /02_CARS/BMW/BMW_ME72_M62TU_V8/540iME72_5A01_v2.xdf
+            /02_CARS/BMW/BMW_ME72_M62TU_V8/6901.6902.ME72.xdf
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
@@ -46,6 +57,11 @@ jobs:
           using System.Text.Json;
           static string Sha(byte[] d)=>Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant();
           static bool Has(byte[] d,string s)=>d.AsSpan().IndexOf(Encoding.ASCII.GetBytes(s))>=0;
+          static string IdAt(byte[] d,int a,string prefix){
+            if(a+10>d.Length)return "";
+            string s=Encoding.ASCII.GetString(d,a,10);
+            return s.StartsWith(prefix)&&s.All(char.IsAsciiDigit)?s:"";
+          }
           var files=new[]{
             ("0261204620_350411_Stok.bin","82a2812e81a13c81e11b43fa4cd60139d4a92c23789cadab2bc723fbc1adf074"),
             ("0261204620_350476_Stok.bin","846f7d86b640f3239fff6fe5bd6f36f77d2bac82920858d7b83f95297a8bb75e"),
@@ -67,6 +83,7 @@ jobs:
                 if(!fw.Read(at,len).SequenceEqual(f.AsSpan(at,len).ToArray()))throw new Exception("Area mismatch");
               int ok=k.Sums.Count(s=>Block.Stored(f,s)==Block.Total(f,s));
               bool same=fw.Export().SequenceEqual(d),factorySame=fw.ExportFactory().SequenceEqual(d);
+              Console.WriteLine($"IDENT {name}: HW@FCD8={IdAt(d,0xFCD8,"0261")}, SW@830E={IdAt(d,0x830E,"1037")}");
               Console.WriteLine($"OPEN {name}: {k.Id}, {k.Title}, {k.Code}, HW text={hw}, SW text={sw}, SHA={sha}, items={k.Areas.Length}, sums={ok}/{k.Sums.Length}, export={same}, factoryExport={factorySame}");
               if(ok!=k.Sums.Length||!same||!factorySame){mismatch++;Console.WriteLine($"MISMATCH {name}: existing profile recognized, unchanged export not fully verified");}
               else accepted++;
@@ -77,6 +94,20 @@ jobs:
             }
           }
           Console.WriteLine($"ME72 inventory: {accepted} exact open/export, {mismatch} mismatch, {unknown} rejected");
-          if(accepted+mismatch+unknown!=files.Length)throw new Exception("Incomplete archive scan");
+          if(accepted!=files.Length||mismatch!=0||unknown!=0)throw new Exception("Archive file-open regression");
+          var pub=args[1];
+          foreach(var name in new[]{"5a01_7539336.bin","Me7.2_m62tub44_e53.bin"}){
+            var p=Path.Combine(pub,name);
+            if(!File.Exists(p)){Console.WriteLine($"PUBLIC candidate absent {name}");continue;}
+            var d=File.ReadAllBytes(p);
+            if(d.Length!=524288){Console.WriteLine($"PUBLIC candidate not full {name}: {d.Length} bytes SHA={Sha(d)}");continue;}
+            try{
+              var (k,f)=Block.Detect(d);var fw=new Firmware();fw.Load(d,name);
+              int ok=k.Sums.Count(s=>Block.Stored(f,s)==Block.Total(f,s));
+              bool areas=k.Areas.All(x=>fw.Read(x.At,x.Len).SequenceEqual(d.AsSpan(x.At,x.Len).ToArray()));
+              bool same=fw.Export().SequenceEqual(d)&&fw.ExportFactory().SequenceEqual(d);
+              Console.WriteLine($"PUBLIC candidate {name}: {k.Id}, HW={IdAt(d,0xFCD8,\"0261\")}, SW={IdAt(d,0x830E,\"1037\")}, SHA={Sha(d)}, items={k.Areas.Length}, areas={areas}, sums={ok}/{k.Sums.Length}, export={same}; stock provenance not proven by file label alone");
+            }catch(InvalidOperationException){Console.WriteLine($"PUBLIC candidate unsupported {name}: SHA={Sha(d)}");}
+          }
           EOF
-          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/archive-input/firmware/archive/ME7.x"
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/archive-input/firmware/archive/ME7.x" "$GITHUB_WORKSPACE/public-me72/02_CARS/BMW/BMW_ME72_M62TU_V8"
