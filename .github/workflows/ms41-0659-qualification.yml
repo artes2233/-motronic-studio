@@ -1,0 +1,57 @@
+name: Qualify exact MS41 ID59 calibration structures
+on:
+  push:
+    branches: ['dot/siemens-missing-stock-research-20270101']
+    paths: ['.github/workflows/ms41-0659-qualification.yml','studio/app/data/gen_ms41_0659_reference.py','studio/app/data/ms41_0659_reference.json','studio/app/Core/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          repository: Rustle333/Siemens-MS41
+          ref: 43e25f13afef5f069c93b46f3f79abddafc84297
+          path: rr-id59
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /MS41 ECU Definitions.xml
+      - name: Read original stock calibration shape metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 30 'https://drive.google.com/uc?export=download&id=1JrsSjuMhON5nkUENvbF3WokaNEUpKnQg' -o "$RUNNER_TEMP/ms410659.bin"
+          echo 'ee1f0e61762e3db62bac47535990a1f4ca636852f8fe30d9b044ea5a4bf3c606  '"$RUNNER_TEMP/ms410659.bin" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/ms410659.bin" <<'PY'
+          import xml.etree.ElementTree as E, json, sys
+          from pathlib import Path
+          d=Path(sys.argv[1]).read_bytes()
+          assert len(d)==262144
+          x=E.parse('rr-id59/MS41 ECU Definitions.xml').getroot()
+          base=next(r for r in x.findall('rom') if r.findtext('romid/xmlid')=='BMWMS41BASE')
+          rr=next(r for r in x.findall('rom') if r.findtext('romid/ecuid')=='1429373' and r.findtext('romid/filesize')=='24kb')
+          names=['Fuel Injection - Base','Ignition Timing - Base','Ignition Timing - Base - VANOS Correction','Fuel Injection - Open Loop Enrichment','Fuel Injection - Base - VANOS Correction','IACV - PWM','IACV - Latency','IACV - Cranking','VANOS - Min. Load (Light Throttle) (AT)','VANOS - Min. Load (Light Throttle) (MT)','VANOS - On/Off (Heavy Throttle) (MS41.1/MS41.0)']
+          for name in names:
+              bt=next(t for t in base.findall('table') if t.get('name')==name)
+              rt=next(t for t in rr.findall('table') if t.get('name')==name)
+              z=int(rt.get('storageaddress'),16)+0x14000
+              print('QUAL',name,bt.get('storagetype'),bt.get('sizex'),bt.get('sizey'),hex(z),'pre',d[z-6:z].hex())
+              for a in rt.findall('table'):
+                  atr=next(t for t in bt.findall('table') if t.get('type')==a.get('type'))
+                  at=int(a.get('storageaddress'),16)+0x14000
+                  print('AXIS',a.get('type'),atr.get('storagetype'),atr.get('sizex'),atr.get('sizey'),hex(at),'pre',d[at-3:at].hex())
+          blocks=json.loads(Path('studio/app/data/blocks.json').read_text())
+          for b in blocks:
+              if b['id'].startswith('ms41'):
+                  print('PROFILE',b['id'],b['engine'],b['start'],b['end'],b['sums'], 'first_dynamic', next((m for m in b['maps'] if m['axes']),None))
+          PY
