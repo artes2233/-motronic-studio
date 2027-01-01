@@ -76,6 +76,7 @@ static string to_hex(const vector<u8>& v) {
 #include "ms40.inc"
 #include "m17.inc"
 #include "late_m173.inc"
+#include "late_m173_reset.inc"
 #if __cplusplus >= 202002L // the tools that look into the 8051 programs include this file on their own, as C++17 and without the processor of MS41
 #include "openc166/sim/peripherals.hpp" // MIT, see openc166/LICENSE
 #include "ms41.inc"
@@ -768,7 +769,8 @@ struct CoupledOwner {
 int main(int argc, char** argv) {
     string rom_path = "7951.bin";
     string mask_path = "mask.bin", car_path, m17, m173Board;
-    bool m173Requested=false;
+    bool m173Requested=false, m173Reset=false, m173ReferenceRequested=false;
+    string m173Reference;
     bool selftest = false;
     bool v8 = false, ms40 = false; // 404 and 484
     unsigned knock[2] = {0, 0}; // where the program keeps the retard of each cylinder: the zone, the quick part
@@ -781,6 +783,12 @@ int main(int argc, char** argv) {
         else if (a == "--car" && i + 1 < argc) car_path = argv[++i];
         else if (a == "--v8") v8 = true;
         else if (a == "--ms40") ms40 = true;
+        else if (a == "--m173-reset-prefix") m173Reset=true;
+        else if (a == "--m173-reset-reference") {
+            if(i+1>=argc){cerr<<"ERR late_m173_reset_reference_required\n";return 2;}
+            m173Reference=argv[++i];m173ReferenceRequested=true;
+            if(m173Reference.empty()){cerr<<"ERR late_m173_reset_reference_required\n";return 2;}
+        }
         else if (a == "--m173-board") {
             if(i+1>=argc){cerr<<"ERR late_m173_board_required\n";return 2;}
             m173Board=argv[++i];m173Requested=true;
@@ -791,6 +799,13 @@ int main(int argc, char** argv) {
         else if (a == "--meter" && i + 1 < argc) meter = static_cast<unsigned>(strtoul(argv[++i], nullptr, 16)) & 0xFFFE;
     }
 
+    if(m173Reset){
+        if(!m173Requested||!m17.empty()||v8||ms40||selftest||!car_path.empty()){
+            cerr<<"ERR late_m173_reset_explicit_profile_required\n";return 2;
+        }
+        return late_m173_reset::run(rom_path,mask_path,m173Board,m173Reference);
+    }
+    if(m173ReferenceRequested){cerr<<"ERR late_m173_reset_reference_requires_prefix_mode\n";return 2;}
     // Recognize the exact known 64 KiB M1.7.3 images before the legacy size-based
     // 80C196 dispatch. Explicit late board requests always fail closed on mismatch.
     if(ifstream f(rom_path,ios::binary|ios::ate); f && f.tellg()==65536){
