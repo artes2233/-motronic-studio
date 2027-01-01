@@ -689,7 +689,7 @@ def ms45():
         sums = [dict(a=C + 0x240, b=C + 0x7C8, at=C + L['mo3'], hi=True, kind='o', parts=[]), dict(a=C + 0x200, b=C + 0x1D000, at=C + 0x100, hi=True, kind='q', parts=[])]
         out.append(dict(id='ms45_' + L['id'].lower(), title=title, engine=engine, code=L['id'] + 'S', size=0x100000, base=0, start=C, end=C + 0x1D000, sums=sums, sign=[dict(at=C + 0x13, hex=(L['id'] + 'S').encode().hex())], same=[], shape=[dict(at=a, hex=h) for a, h in sorted(shape.items())],
                         ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name=title.split(',')[0]), cells={}, desc=0, windows=[[C, 0x1D000]], maps=maps,
-                        caution='У BMW есть ещё электронная подпись, пересчитать её может только BMW. Записывайте файл программой, которая подпись не проверяет.'))
+                        caution='Электронная подпись BMW не проверена: экспорт не подтверждает пригодность к программированию блока.'))
     return out
 B = [
  block('7951', '0 261 200 405 и 403', 'M50B25', '1/153 1905', 0x6A00, 0x799C, hisum(I['7951'], 0x6A00, 0x799C), signs(I['7951'], (0x78CE, 2)), [(0x78CE, 200)], 'Сток 7951', stock(), 0x8000),

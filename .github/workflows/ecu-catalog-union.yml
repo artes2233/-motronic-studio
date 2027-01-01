@@ -1,0 +1,385 @@
+name: ECU catalog union, original offline files
+on:
+  push:
+    branches: ['dot/ecu-catalog-union-20270101']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  qualify-union:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ROM: archive-input/firmware/archive/0261200352/Bmw 850i 5.0i 300HP 0261200352 356566.bin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            docs/blocks
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/M3.1 402/
+            /firmware/archive/M5.2 661/
+            /firmware/archive/Прочее/старый дамп без ID/277check.BIN
+            /firmware/archive/0261200172/
+            /firmware/archive/0261200179/
+            /firmware/archive/0261203282/
+            /firmware/archive/0261200352/
+            /firmware/archive/Остальное/BMW Motronic/M20B20 M1.3/
+            /firmware/archive/Остальное/BMW Motronic/M20B25/M1.3/
+            /firmware/archive/Остальное/BMW Motronic/M30B30/M1.3/
+            /firmware/archive/Остальное/BMW Motronic/M30B35/M1.3/
+            /firmware/archive/Прочее/Siemens MS43/
+            /firmware/archive/Прочее/большой образ/c6668528_Ca430066_Stok.bin
+      - uses: actions/checkout@v4
+        with:
+          repository: pazi88/Siemens_ms45_RR-definitions
+          ref: d7efaf0920e610880975b96247ef4c4d0ca449e2
+          path: ms45-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Stock ROMs/MS45.1 325i manual.bin
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Regenerate combined main catalogue and verify exact ID union and preserved restrictions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp studio/app/data/blocks.json "$RUNNER_TEMP/old-blocks.json"
+          python studio/app/data/build_blocks.py > "$RUNNER_TEMP/catalog-build.log"
+          python - "$RUNNER_TEMP/old-blocks.json" <<'PY'
+          import json, pathlib, sys
+          root=pathlib.Path('studio/app/data')
+          load=lambda p: json.loads(pathlib.Path(p).read_text(encoding='utf-8'))
+          old=load(sys.argv[1]); main=load(root/'blocks.json')
+          extras=[load(root/f) for f in ('m17_277b_block.json','m31_402_blocks.json','m13_6c_profiles.json')]
+          assert len(main)==68 and list(map(len,extras))==[1,6,7]
+          allrows=main+sum(extras,[])
+          got=[x['id'] for x in allrows]; expected=load(root/'catalog_union_ids.json')
+          assert len(got)==82 and sorted(got)==expected and len(set(got))==82
+          new={x['id']:x for x in main}
+          for previously in old:
+              assert previously['id'] in new
+              prior=dict(previously); now=dict(new[prior['id']])
+              if prior['id'].startswith('ms45_'):
+                  prior.pop('caution',None); now.pop('caution',None)
+              assert prior==now, 'Existing profile changed: '+prior['id']
+          assert all(x['referenceOnly'] and x['proto']['kind']=='file' and not x.get('bench17') for x in extras[0]+extras[2])
+          assert all(x['mapEditOnly'] and not x.get('referenceOnly') and x['proto']['kind']=='file' and not x.get('bench17') for x in extras[1])
+          for name in ('ms43_430064','ms43_430066','ms45_4570lm00'):
+              assert new[name]['proto']['kind']=='file' and not new[name].get('bench17')
+          print('PASS exact 82 source IDs; unchanged previous profiles; preserved reference-only and restricted-edit flags')
+          PY
+      - name: Regenerate reference catalogs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python studio/app/data/gen_m13_6c.py archive-input/firmware/archive studio/app/data/m13_6c_manifest.json "$RUNNER_TEMP/m13.json"
+          cmp "$RUNNER_TEMP/m13.json" studio/app/data/m13_6c_profiles.json
+      - name: Verify actual file-open entry point
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release
+          testdir="$RUNNER_TEMP/m13check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Text.Json;
+          using var records=JsonDocument.Parse(File.ReadAllBytes(args[0]));
+          static bool Rejected(Action f){try{f();return false;}catch(InvalidOperationException){return true;}}
+          var count=0;
+          foreach(var e in records.RootElement.EnumerateArray()){
+            string sw=e.GetProperty("sw").GetString()!, hw=e.GetProperty("hw").GetString()!, bmw=e.GetProperty("bmw").GetString()!, engine=e.GetProperty("engine").GetString()!;
+            string id="m13_6c_"+hw[^3..]+"_"+sw[^4..];
+            var d=File.ReadAllBytes(Path.Combine(args[1],e.GetProperty("path").GetString()!));
+            var (k,f)=Block.Detect(d);
+            int expected=sw[^4..] switch { "5518"=>217,"5734"=>218,"6203"=>214,"6459"=>171,"5549"=>177,"5796"=>177,"6460"=>171,_=>0};
+            if(k.Id!=id||!k.ReferenceOnly||k.MapEditOnly||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||k.Maps.Length!=expected)
+              throw new Exception("Wrong profile/capability "+id);
+            if(k.Sums.Length!=1 || Block.Total(f,k.Sums[0])!=Block.Stored(f,k.Sums[0]))
+              throw new Exception("Checksum "+id);
+            var fw=new Firmware(); fw.Load(d,id);
+            if(fw.Engine().Litres!=(engine switch {"M20B20"=>2.0,"M20B25"=>2.5,"M30B30"=>3.0,"M30B35"=>3.5,_=>0.0})) throw new Exception("Engine "+id);
+            using var passport=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
+            if(passport.RootElement.GetProperty("hw").GetString()!=hw || passport.RootElement.GetProperty("sw").GetString()!=sw || passport.RootElement.GetProperty("bmw").GetString()!=bmw)
+              throw new Exception("IDENT "+id);
+            foreach(var (at,len) in k.Areas)
+                if(!fw.Read(at,len).SequenceEqual(d.AsSpan(at,len).ToArray())) throw new Exception("Value "+id);
+            if(!fw.Export().SequenceEqual(d)||!fw.ExportFactory().SequenceEqual(d))throw new Exception("Export changed "+id);
+            var raw=k.Maps[0].Addr;var before=fw.Read(raw,1);var next=new byte[]{(byte)(before[0]^1)};
+            if(!Rejected(()=>{fw.Prepare(raw,before,next);})||!Rejected(()=>fw.Commit(new[]{new Firmware.Edit(raw,before,next)}))||!fw.Export().SequenceEqual(d)) throw new Exception("Mutation admitted "+id);
+            var changed=(byte[])d.Clone();changed[raw]^=1;changed=k.Fix(changed);
+            if(!Rejected(()=>{Block.Detect(changed);}))throw new Exception("Unknown modified input "+id);
+            var cal=fw.Cal();cal[raw-k.Start]^=1;
+            if(!Rejected(()=>fw.Load(d,id,cal)))throw new Exception("Invalid project accepted "+id);
+            if(!Rejected(()=>{fw.ExportZeroCal(14400);}))throw new Exception("ZeroCal available "+id);
+            Console.WriteLine($"PASS {id}: {k.Maps.Length} tables; exact checksum, unchanged export, no writes or live capabilities");
+            count++;
+          }
+          var wrong=File.ReadAllBytes(Path.Combine(args[1],"0261200179/M30.BIN"));
+          if(!Rejected(()=>{Block.Detect(wrong);}))throw new Exception("Bad archive M30 checksum accepted");
+          if(count!=9||Block.All.Count(b=>b.Id.StartsWith("m13_6c_"))!=7)throw new Exception("Profile count");
+          Console.WriteLine("PASS: 9 actual archived inputs, 7 reference-only profiles; no physical/engine start claim");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/studio/app/data/m13_6c_manifest.json" "$GITHUB_WORKSPACE/archive-input/firmware/archive"
+      - name: Verify the existing M42 282 profile, untouched
+        shell: bash
+        run: |
+          set -euo pipefail
+          testdir="$RUNNER_TEMP/282check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Text.Json;
+          using System.Security.Cryptography;
+          var d=File.ReadAllBytes(args[0]);
+          if(Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant()!="f257ee9b16264f5564029df5796e33318e33902066f9e40261eee9a72529cf11")
+            throw new Exception("Wrong archive input");
+          var (k,f)=Block.Detect(d);
+          if(k.Id!="m17_590"||k.Maps.Length!=179||!k.FileOnly||Block.Stored(f,k.Sums[0])!=0x4E5C) throw new Exception("Unexpected profile");
+          if(k.Sums.Any(s=>Block.Total(f,s)!=Block.Stored(f,s))||!k.Factory(f))
+            throw new Exception("Bad checksum/program match");
+          var fw=new Firmware(); fw.Load(d,"0261203282_1267357626");
+          using var pp=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
+          Console.WriteLine(pp.RootElement.GetRawText());
+          foreach(var (at,len) in k.Areas)
+            if(!fw.Read(at,len).SequenceEqual(d.AsSpan(at,len).ToArray()))throw new Exception("Wrong map values");
+          Console.WriteLine($"PASS 282: actual ID={k.Id}, engine={k.Engine}, SW={k.Code}, maps={k.Maps.Length}, checksum={Block.Stored(f,k.Sums[0]):X4}");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/archive-input/firmware/archive/0261203282/0261203282_1267357626_5A44_BMW_318i.bin"
+      - name: Regenerate and compare all six profiles from exact archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          python studio/app/data/gen_402.py archive-input/firmware/archive studio/app/data/402_manifest.json "$RUNNER_TEMP/regen402.json"
+          cmp "$RUNNER_TEMP/regen402.json" studio/app/data/m31_402_blocks.json
+      - name: Build Core and validate all fifteen original inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release
+          testdir="$RUNNER_TEMP/402check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Text.Json;
+          using var records=JsonDocument.Parse(File.ReadAllBytes(args[0]));
+          var count=0;
+          foreach(var e in records.RootElement.EnumerateArray()){
+            string sw=e.GetProperty("sw").GetString()!, engine=e.GetProperty("engine").GetString()!;
+            string id="402_"+sw[^4..]+"_"+engine[3..].ToLowerInvariant();
+            var d=File.ReadAllBytes(Path.Combine(args[1],e.GetProperty("path").GetString()!));
+            var (k,f)=Block.Detect(d);
+            int expected=sw is "1267357027" or "1267357098" ? 101 : 103;
+            if(k.Id!=id||k.ReferenceOnly||!k.MapEditOnly||k.EditRanges.Length!=7||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||k.Maps.Length!=expected)
+              throw new Exception("Wrong profile/capability "+id);
+            if(k.Sums.Length!=1 || Block.Total(f,k.Sums[0])!=Block.Stored(f,k.Sums[0]))
+              throw new Exception("Checksum "+id);
+            var fw=new Firmware(); fw.Load(d,id);
+            if(fw.Engine().Litres!=(engine=="M50B20"?2.0:2.5)) throw new Exception("Engine "+id);
+            using var passport=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
+            if(passport.RootElement.GetProperty("hw").GetString()!="0261200402" || passport.RootElement.GetProperty("sw").GetString()!=sw)
+              throw new Exception("IDENT "+id);
+            foreach(var (at,len) in k.Areas)
+                if(!fw.Read(at,len).SequenceEqual(d.AsSpan(at,len).ToArray())) throw new Exception("Value "+id);
+            static bool Rejected(Action f){try{f();return false;}catch(InvalidOperationException){return true;}}
+            var sum=k.Sums[0];
+            foreach(var (at,len) in k.EditRanges){
+                var before=fw.Read(at,1);var after=new byte[]{(byte)(before[0]^1)};
+                var edit=fw.Prepare(at,before,after);
+                fw.Commit(new[]{edit});
+                var exported=fw.Export();
+                if(exported[at]!=after[0] || Block.Total(exported,sum)!=Block.Stored(exported,sum)) throw new Exception("Edit/sum "+id);
+                for(int i=0;i<d.Length;i++)
+                    if(i!=at && (i<sum.At||i>=sum.At+sum.Width) && exported[i]!=d[i])
+                        throw new Exception("Unexpected change "+id);
+                if(Block.Detect(exported).Block.Id!=id) throw new Exception("Reopen "+id);
+                var wrong=(byte[])exported.Clone();wrong[at]^=1;
+                if(!Rejected(()=>{Block.Detect(wrong);})) throw new Exception("Bad checksum admitted");
+                fw.CommitUndo();
+                if(!fw.Export().SequenceEqual(d))throw new Exception("Undo "+id);
+                fw.CommitRedo();
+                if(!fw.Export().SequenceEqual(exported)) throw new Exception("Redo "+id);
+                fw.CommitUndo();
+            }
+            var raw=k.Maps.First(m=>!k.CanEditRange(m.Addr,1)).Addr;
+            var rawBefore=fw.Read(raw,1);var rawAfter=new byte[]{(byte)(rawBefore[0]^1)};
+            if(!Rejected(()=>{fw.Prepare(raw,rawBefore,rawAfter);}))throw new Exception("Unqualified map edit "+id);
+            var allowed=k.EditRanges[0].At;
+            var okBefore=fw.Read(allowed,1);
+            if(!Rejected(()=>fw.Commit(new[]{new Firmware.Edit(allowed,okBefore,new byte[]{(byte)(okBefore[0]^1)}),new Firmware.Edit(raw,rawBefore,rawAfter)})) || !fw.Export().SequenceEqual(d))
+                throw new Exception("Nonatomic rejected batch "+id);
+            var changed=(byte[])d.Clone();changed[raw]^=1;changed=k.Fix(changed);
+            if(!Rejected(()=>{Block.Detect(changed);}))throw new Exception("Unknown modified input "+id);
+            var cal=fw.Cal();cal[raw-k.Start]^=1;
+            if(!Rejected(()=>fw.Load(d,id,cal)))throw new Exception("Invalid project accepted "+id);
+            if(!Rejected(()=>{fw.ExportZeroCal(14400);}))throw new Exception("ZeroCal available "+id);
+            Console.WriteLine($"PASS {id}: {k.Maps.Length} maps; 7 qualified offline edits, verified checksum/reopen/undo, protected remainder");
+            count++;
+          }
+          if(count!=15||Block.All.Count(b=>b.Id.StartsWith("402_"))!=6)throw new Exception("Profile count");
+          Console.WriteLine("PASS: all fifteen inputs, 105 offline map-value edits, no physical/engine start claim");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/studio/app/data/402_manifest.json" "$GITHUB_WORKSPACE/archive-input/firmware/archive"
+      - name: Validate and regenerate the exact 277 reference profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          rom="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID/277check.BIN"
+          # Generator is tested against the layout input on this branch.
+          # No firmware is modified or exported.
+          python studio/app/data/gen_277b.py "$rom" docs/blocks/maps_m17.json "$RUNNER_TEMP/regen.json"
+          cmp "$RUNNER_TEMP/regen.json" studio/app/data/m17_277b_block.json
+      - name: Compile real core and assert reference gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release
+          testdir="$RUNNER_TEMP/m43-check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          var data=File.ReadAllBytes(args[0]);
+          var (k,f)=Block.Detect(data);
+          if(k.Id!="m17_277b"||!k.ReferenceOnly||k.Bench||k.Diag||k.Maps.Length!=133)
+              throw new Exception("Wrong profile/capability");
+          var fw=new Firmware();
+          fw.Load(data,"277 reference");
+          var at=k.Maps[0].Addr;
+          var old=fw.Read(at,1);
+          bool denied=false;
+          try{fw.Prepare(at,old,new byte[]{(byte)(old[0]^1)});}catch(InvalidOperationException){denied=true;}
+          if(!denied||!fw.Export().SequenceEqual(data)) throw new Exception("Reference edit/export mismatch");
+          var changed=(byte[])data.Clone();changed[at]^=1;
+          denied=false;
+          try{Block.Detect(changed);}catch(InvalidOperationException){denied=true;}
+          if(!denied)throw new Exception("Changed input accepted");
+          Console.WriteLine("PASS 277 exact reference, 133 maps, edit denied, no bench");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID/277check.BIN"
+      - name: Test actual firmware opening entry, no edit and no false bench
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release
+          testdir="$RUNNER_TEMP/m70-check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          byte[] image = File.ReadAllBytes(args[0]);
+          var (k, file) = Block.Detect(image);
+          if(k.Id!="m17_352" || !k.FileOnly || k.Bench || k.Diag || k.M17!=null || k.Maps.Length!=132)
+              throw new Exception("Wrong file profile or false bench capability");
+          if(!file.SequenceEqual(image) || k.Sums.Any(s=>Block.Total(image,s)!=Block.Stored(image,s)))
+              throw new Exception("Wrong original");
+          var f=new Firmware();
+          f.Load(image,"M70 original");
+          if(!f.Export().SequenceEqual(image)) throw new Exception("Export changed unchanged input");
+          Console.WriteLine("PASS exact 352 file entry: 132 descriptors, checksum, byte-exact export, bench NOT_AVAILABLE");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -c Release -- "$GITHUB_WORKSPACE/$ROM"
+      - name: Check compiled union and genuine MS43 and M43 offline inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          testdir="$RUNNER_TEMP/union-check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Text.Json;
+          var wanted=JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[0]))!;
+          var all=Block.All;
+          if(all.Select(k=>k.Id).Distinct().Count()!=all.Length || wanted.Any(id=>all.Count(b=>b.Id==id)!=1)) throw new Exception("Duplicate or missing runtime ID");
+          foreach (var id in wanted.Where(x=>x.StartsWith("402_")||x.StartsWith("m13_6c_")||x is "m17_277b" or "ms43_430064" or "ms43_430066" or "ms45_4570lm00")){
+            var k=all.Single(b=>b.Id==id);
+            if(!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0)throw new Exception("Live capability: "+id);
+          }
+          Console.WriteLine($"PASS compiled catalog: all {wanted.Length} source IDs and {all.Length-wanted.Length} derived windows");
+          string archive=args[1];
+          static bool Reject(Action a){try{a();return false;}catch(InvalidOperationException){return true;}}
+          foreach(var src in new[]{"c464650r_Ca430064_Stok_Cal.bin","c464850f_Ca430064_Stok.bin","c464x53j_Ca430064_Stok_Cal.bin"}){
+            var d=File.ReadAllBytes(Path.Combine(archive,"Прочее/Siemens MS43",src));
+            var k=Block.Parted(d);
+            if(k?.Id!="ms43_430064" || !Reject(()=>Block.Join(d,_=>null))) throw new Exception("Wrong partial/full gate: "+src);
+            Console.WriteLine("PASS 430064 partial-only, no full program substitution: "+src);
+          }
+          static void Exact(string path,string id,int mapCount,string? sha=null){
+            var d=File.ReadAllBytes(path);var (k,f)=Block.Detect(d);
+            if(sha!=null&&Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(d)).ToLowerInvariant()!=sha)throw new Exception("Original SHA: "+path);
+            if(k.Id!=id||k.Maps.Length!=mapCount||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||!d.SequenceEqual(f))
+                throw new Exception("Wrong file profile: "+path);
+            if(k.Sums.Any(s=>Block.Total(f,s)!=Block.Stored(f,s)))throw new Exception("Checksum: "+path);
+            var fw=new Firmware();fw.Load(d,Path.GetFileName(path));
+            foreach(var (at,len) in k.Areas)if(!fw.Read(at,len).SequenceEqual(d.AsSpan(at,len).ToArray()))throw new Exception("Map bytes: "+path);
+            if(sha!=null&&(!fw.Export().SequenceEqual(d)||!fw.ExportFactory().SequenceEqual(d)))throw new Exception("Unchanged export: "+path);
+            Console.WriteLine("PASS genuine file "+k.Id+": "+Path.GetFileName(path));
+          }
+          Exact(Path.Combine(archive,"Прочее/большой образ/c6668528_Ca430066_Stok.bin"),"ms43_430066",2479,"4abc66f85c152df7209b552120a6f29dbf79cd9cfb903fa6778c4f6062915666");
+          foreach(var src in new[]{"KAT.BIN","M43.BIN","M43_KAT.BIN"})Exact(Path.Combine(archive,"M5.2 661",src),"m17_660",218);
+          Exact(args[2],"ms45_4570lm00",82,"dbb3b51dc8a01868cf811fcfddbf9f447a49f91bb52add88e05c5ed8c9a81d4b");
+          Console.WriteLine("MS45 4570LM: full stock-candidate file; no physical/engine start claim");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/studio/app/data/catalog_union_ids.json" "$GITHUB_WORKSPACE/archive-input/firmware/archive" "$GITHUB_WORKSPACE/ms45-input/Stock ROMs/MS45.1 325i manual.bin"
+      - name: Persist only the verified generated catalog on the integration branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/dot/ecu-catalog-union-20270101
+          if git diff --quiet -- studio/app/data/blocks.json; then
+            echo "Generated catalog already exact"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- studio/app/data/blocks.json
+          test "$(git diff --cached --name-only)" = studio/app/data/blocks.json
+          git commit -m 'Regenerate verified 68-profile primary catalog (82 total)'
+          git push origin HEAD:refs/heads/dot/ecu-catalog-union-20270101
