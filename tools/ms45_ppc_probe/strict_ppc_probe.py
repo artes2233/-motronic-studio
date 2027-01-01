@@ -9,7 +9,7 @@ import argparse, hashlib, json
 from pathlib import Path
 from unicorn import Uc, UcError, UC_ARCH_PPC, UC_MODE_PPC32, UC_MODE_BIG_ENDIAN
 from unicorn import UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC
-from unicorn import UC_HOOK_MEM_WRITE, UC_HOOK_MEM_INVALID
+from unicorn import UC_HOOK_MEM_WRITE, UC_HOOK_MEM_READ, UC_HOOK_MEM_INVALID
 from unicorn.ppc_const import (UC_CPU_PPC32_603, UC_PPC_REG_PC, UC_PPC_REG_0,
                                UC_PPC_REG_LR, UC_PPC_REG_CTR, UC_PPC_REG_CR)
 import unicorn
@@ -42,6 +42,7 @@ class Strict:
         self.rom_reads = self.ram_reads = self.ram_writes = 0
         self.trace = []
         self.pending_write = None
+        self.pending_read = None
 
     def g(self, i):
         return self.reg[i]
@@ -60,11 +61,13 @@ class Strict:
         if inside(a,n,BASE,BASE+SIZE):
             if not fetch:
                 self.rom_reads += 1
+                self.pending_read=(a,n)
             return int.from_bytes(self.rom[a-BASE:a-BASE+n],"big")
         if not fetch and inside(a,n,RAM_LO,RAM_HI):
             if any(a+i not in self.ram for i in range(n)):
                 raise Stop("UNINITIALIZED_SRAM", {"address":hex(a),"width":n})
             self.ram_reads += 1
+            self.pending_read=(a,n)
             bb=[self.ram[a+i] for i in range(n)]
             return None if None in bb else int.from_bytes(bytes(bb),"big")
         raise Stop("UNMODELED_FETCH" if fetch else "UNMODELED_READ", {"address":hex(a),"width":n})
@@ -100,6 +103,7 @@ class Strict:
 
     def step(self):
         self.pending_write=None
+        self.pending_read=None
         pc=self.pc
         w=self.read(pc,4,fetch=True)
         op=w>>26
@@ -188,13 +192,16 @@ def verified_run(rom, poison):
     uc.reg_write(UC_PPC_REG_LR,poison)
     uc.reg_write(UC_PPC_REG_CTR,poison)
     uc.reg_write(UC_PPC_REG_CR,poison)
-    writes=[]; invalid=[]
+    writes=[]; reads=[]; invalid=[]
     def hook_write(_,access,a,n,v,ud):
         writes.append((a,n,v&((1<<(8*n))-1)))
+    def hook_read(_,access,a,n,v,ud):
+        reads.append((a,n))
     def hook_invalid(_,access,a,n,v,ud):
         invalid.append((a,n))
         return False
     uc.hook_add(UC_HOOK_MEM_WRITE,hook_write)
+    uc.hook_add(UC_HOOK_MEM_READ,hook_read)
     uc.hook_add(UC_HOOK_MEM_INVALID,hook_invalid)
     reason=None;detail=None;stop_pc=None
     for _ in range(128):
@@ -204,12 +211,13 @@ def verified_run(rom, poison):
         except Stop as exc:
             reason,detail=exc.reason,exc.detail
             break
-        writes.clear();invalid.clear()
+        writes.clear();reads.clear();invalid.clear()
         try:
             uc.emu_start(pc,0,count=1)
         except UcError as exc:
             raise AssertionError(f"generic PPC engine disagreed at {pc:#x}: {exc}") from exc
         if invalid: raise AssertionError("unexpected generic engine memory access")
+        assert reads==([s.pending_read] if s.pending_read else []), f"unexpected data read at {pc:#x}"
         assert uc.reg_read(UC_PPC_REG_PC)==s.pc, f"PC mismatch at {pc:#x}"
         for i,v in enumerate(s.reg):
             if v is not None: assert uc.reg_read(UC_PPC_REG_0+i)==v, f"GPR{i} mismatch at {pc:#x}"
@@ -241,7 +249,7 @@ def verify_boundaries(rom):
             assert exc.reason==expected,(exc.reason,expected)
         else:
             raise AssertionError("strict boundary unexpectedly permitted")
-    rejected(lambda:s.read(0x0030c288,2),"UNMODELED_READ")
+    rejected(lambda:s.read(0x002fc288,2),"UNMODELED_READ")
     rejected(lambda:s.write(0x0030c288,2,0),"UNMODELED_WRITE")
     rejected(lambda:s.write(BASE,4,0),"ROM_WRITE_REJECTED")
     rejected(lambda:s.read(RAM_LO,4),"UNINITIALIZED_SRAM")
@@ -265,8 +273,12 @@ def main():
     repeat=verified_run(rom,0xeac86420)
     assert first==repeat,"prefix depends on unconstrained initial values"
     assert a.rom.read_bytes()==rom,"input file changed"
-    assert first["executed"]>10, "no meaningful qualified instruction prefix"
-    assert first["reason"] not in ("STEP_LIMIT","UNKNOWN_STATE"),"unresolved CPU prefix not a device boundary"
+    assert first["executed"]==30
+    assert first["stop_pc"]=="0xfff03330" and first["reason"]=="UNMODELED_READ"
+    assert first["detail"]=={"address":"0x2fc288","width":2}
+    assert (first["rom_reads"],first["sram_reads"],first["sram_writes"])==(1,1,6)
+    # Retain known registers for repeat equality but do not publish ROM data.
+    first["known_register_count"]=len(first.pop("known_gprs"))
     print(json.dumps(first,indent=2))
     print("PASS exact ROM, independent PPC instruction-state checks, two different poison initial states, unchanged ROM, stopped before unmapped or unsupported behavior")
 
