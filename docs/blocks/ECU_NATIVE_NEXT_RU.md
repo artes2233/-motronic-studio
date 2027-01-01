@@ -25,3 +25,16 @@
 - **MS45.1 4570LM00:** строгое default UNKNOWN 30 инструкций до RSR; два явно условных POR/HRESET history 42/42 с одним read и фактическим W1C write RSR, следующий read16 MPIOSMDR недоступен. Сравнительное ядро PPC603 не MPC555, RCW/pinmux/уровни платы не подтверждены. Не объявлять аппаратный запуск.
 
 Во всех новых направлениях **ENGINE_NOT_RUN / PHYSICAL_NOT_RUN**. Модель или CI не заменяют квалификацию реального периферийного устройства. Для следующего этапа нужен конкретный физический материал из соответствующих отчётов. Текущая приёмка не подменяет тесты прежнего рабочего 276, 520 и других старых стендов, а результаты строк карты не увеличивают количество исходных профилей.
+
+## Приёмка объединённого exact code commit
+
+`12f174b9ba29473353be01e58c333c4e709b2976`: **7/7 targeted SUCCESS**. Проверены результаты каждого workflow на этом commit, а не на source branches:
+
+- [M70 352 + 520 comparison 53197268029](https://github.com/artes2233/-motronic-studio/actions/runs/53197268029).
+- [MS42/MS43/ME7.2 external reset matrix 53197267920](https://github.com/artes2233/-motronic-studio/actions/runs/53197267920).
+- [M5.2 KN bounded surrogate 53197267908](https://github.com/artes2233/-motronic-studio/actions/runs/53197267908).
+- [BMS46 clock evidence 53197267905](https://github.com/artes2233/-motronic-studio/actions/runs/53197267905).
+- [M43 ordinary periphery + prior control 53197267917](https://github.com/artes2233/-motronic-studio/actions/runs/53197267917).
+- [MS45 strict PPC32 external reset 53197267950](https://github.com/artes2233/-motronic-studio/actions/runs/53197267950), [MS45 conditional RSR 53197267892](https://github.com/artes2233/-motronic-studio/actions/runs/53197267892).
+
+27 путей сравнения точной интеграции с базой и все их Git blobs проверены: перенос без изменения исполняемого кода, изменены только target workflow branch lists/документация. Тесты не ослаблены. Полный Windows workflow на новой ветке не запущен. Данный последующий commit меняет только эту документацию; нативный/физический пуск по-прежнему не подтверждён.
