@@ -21,8 +21,10 @@ function compare(a,b){
   return{rows,rest}
 }
 const sign=(v,d)=>(v>0?'+':'')+v.toFixed(d)
-async function take(m,from){ // a table together with its breakpoints, in pieces the ECU link accepts
-  const parts=[...axisBytes(m),[m.addr,cells(m)*step(m)]].sort((x,y)=>x[0]-y[0]),runs=[]
+const takeAllowed=m=>!block.referenceOnly&&(!block.mapEditOnly||block.editRanges?.some(([a,n])=>m.addr>=a&&m.addr+cells(m)*step(m)<=a+n))
+async function take(m,from){ // limited profiles only copy documented table values, never axes
+  if(!takeAllowed(m))throw Error('Эта карта только для просмотра.')
+  const parts=[...(block.mapEditOnly?[]:axisBytes(m)),[m.addr,cells(m)*step(m)]].sort((x,y)=>x[0]-y[0]),runs=[]
   for(const[at,n]of parts){const l=runs[runs.length-1];if(l&&l[0]+l[1]===at)l[1]+=n;else runs.push([at,n])} // an axis right in front of its table goes in the same step
   for(const[at,n]of runs)for(let i=at-calStart,b=i+n;i<b;i+=512){const j=Math.min(b,i+512),x=cal.slice(i,j),y=from.slice(i,j);if(x.some((v,k)=>v!==y[k]))takeCal(await api('write',{addr:calStart+i,expected:hex(x),next:hex(y)}))}
   toast('Взято из '+target()[0]+': '+m.title)
@@ -32,7 +34,7 @@ function compared(){
   $('cmpSum').textContent=rows.length||rest?`Отличий от ${name}: таблиц ${kinds}, констант ${rows.length-kinds}${rest?`, байт с неизвестным назначением ${rest}`:''}${other&&$('cmpWith').value==='other'&&other.passport.code?`. Код программы там не стоковый: ${other.passport.code} байт`:''}.`:`Калибровки такие же, как у ${name}.`
   $('cmpTable').replaceChildren(...rows.length?[el('tr',{},...['Карта','Ячеек','В среднем','Сильнее всего: там → здесь',''].map((t,i)=>el('th',{textContent:t,className:i>0&&i<4?'n':''}))),...rows.map(({m,n,axes,mean,top,A,B})=>{
     const s=scaleOf(m,top[1]),one=cells(m)===1,d=Math.max(s.dec,1)
-    return el('tr',{},el('td',{},el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}}),...axes?[el('div',{className:'warnText',textContent:n?'Отличаются и точки осей':'Отличаются только точки осей'})]:[]),el('td',{className:'n',textContent:one||!n?'':n}),el('td',{className:'n',textContent:one||!n?'':sign(mean,d)+' '+s.unit}),el('td',{className:'n',textContent:n?`${show(m,B[top[1]],top[1])} → ${show(m,A[top[1]],top[1])} ${s.unit}`:''}),el('td',{},el('button',{textContent:'Взять оттуда',title:'Заменить эту карту значениями из '+name,onclick:act(()=>take(m,b))})))})]:[])
+    return el('tr',{},el('td',{},el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}}),...axes?[el('div',{className:'warnText',textContent:n?'Отличаются и точки осей':'Отличаются только точки осей'})]:[]),el('td',{className:'n',textContent:one||!n?'':n}),el('td',{className:'n',textContent:one||!n?'':sign(mean,d)+' '+s.unit}),el('td',{className:'n',textContent:n?`${show(m,B[top[1]],top[1])} → ${show(m,A[top[1]],top[1])} ${s.unit}`:''}),el('td',{},el('button',{textContent:'Взять оттуда',disabled:!takeAllowed(m),title:takeAllowed(m)?'Заменить эту карту значениями из '+name:'Только просмотр',onclick:act(()=>take(m,b))})))})]:[])
 }
 async function passport(){
   const x=await api('passport'),ok=!x.sumsBad,sum=!ok?x.sums>1?`не сходится: ${x.sumsBad} из ${x.sums}. При сохранении программа исправит`:`в файле ${x.sumStored}, по содержимому ${x.sumReal}. При сохранении программа её исправит`:x.sums>1?`все ${x.sums} сходятся`:x.sumReal+', сходится'
