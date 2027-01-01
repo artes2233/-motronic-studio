@@ -125,6 +125,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Public stock archive advertised by OpenMS41. The normal anonymous
+          # download endpoint may refuse access; no login or alternate route.
+          mkdir -p "$RUNNER_TEMP/openms41"
+          for record in "id59-1429373|1JrsSjuMhON5nkUENvbF3WokaNEUpKnQg" "id59|1LlJpyG8RTvysRVC3_KFRjkIBYSvXgyNp"; do
+            name="${record%%|*}"; id="${record##*|}"; dest="$RUNNER_TEMP/openms41/$name.bin"
+            if curl -fsSL --max-time 25 "https://drive.google.com/uc?export=download&id=$id" -o "$dest" && { [ "$(stat -c%s "$dest")" = 262144 ] || [ "$(stat -c%s "$dest")" = 24576 ]; }; then
+              echo "Public anonymous stock download size qualified: $name"
+            else
+              rm -f "$dest"; echo "Public stock unavailable without sign-in or size mismatch: $name"
+            fi
+          done
+          echo "Secondary ROM filename matches (union metadata only):"
+          git ls-tree -r --name-only HEAD | grep -Ei '(^|/)(E001|E101|Z001|Z101)([_. /-]|$)|87C51GB' || true
           testdir="$RUNNER_TEMP/siemenscheck"
           mkdir -p "$testdir"
           cat > "$testdir/Check.csproj" <<EOF
@@ -151,10 +164,12 @@ jobs:
               bool same=k.Areas.All(p=>fw.Read(p.At,p.Len).SequenceEqual(f.AsSpan(p.At,p.Len).ToArray()));
               if(!same)throw new Exception("Area mismatch");
               int matched=k.Sums.Count(x=>Block.Total(f,x)==Block.Stored(f,x));
+              if(k.Id.StartsWith("ms40_"))foreach(var sum in k.Sums)Console.WriteLine($"SUM {label}: {sum.At:X} stored={Block.Stored(f,sum):X} computed={Block.Total(f,sum):X}");
               Console.WriteLine($"OPEN {label}: {k.Id}, {k.Engine}, code {k.Code}, {d.Length} bytes, SHA={Sha(d)}, {k.Areas.Length} areas exact, checksum {matched}/{k.Sums.Length}, factory={k.Factory(f)}");
-            }catch(InvalidOperationException){
+            }catch(InvalidOperationException e){
               if(expected!=null)throw;
-              Console.WriteLine($"NOT_RECOGNIZED {label}: {d.Length} bytes, SHA={Sha(d)}");
+              string reason=e.Message.StartsWith("Похоже на")?"SHAPE_MISMATCH":"UNKNOWN_OR_UNSUPPORTED";
+              Console.WriteLine($"NOT_RECOGNIZED {label}: {reason}, {d.Length} bytes, SHA={Sha(d)}");
             }
           }
           foreach(var (id,sha) in new[]{
@@ -173,6 +188,11 @@ jobs:
             "Прочее/Siemens MS4x/ms40.1 считано с машины.BIN"}){
             Open(File.ReadAllBytes(Path.Combine(aroot,path)),Path.GetFileName(path));
           }
+          var ref0=File.ReadAllBytes(Path.Combine(args[0],"ms40_0.bin"));
+          var other0=File.ReadAllBytes(Path.Combine(aroot,"Прочее/Siemens MS4x/ms40.0.BIN"));
+          var profile0=Block.Detect(ref0).Block;
+          int Diff(int a,int z)=>Enumerable.Range(a,z-a).Count(i=>ref0[i]!=other0[i]);
+          Console.WriteLine($"MS40.0 different archive file: {Diff(0,ref0.Length)} differing bytes total; before-calibration {Diff(0,profile0.Start)}, in-calibration {Diff(profile0.Start,profile0.End)}, after-calibration {Diff(profile0.End,ref0.Length)}. No mutation.");
           var want41=new HashSet<string>{"0643","0659","0985"};
           var want42=new HashSet<string>(StringComparer.OrdinalIgnoreCase){"CA0110CA","CA0110C7","CA0110C6","CA0110AD"};
           foreach(var root in args.Skip(1)){
@@ -211,4 +231,4 @@ jobs:
           }
           EOF
           dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/firmware/blocks" "$GITHUB_WORKSPACE/archive-input/firmware/archive" \
-            "$GITHUB_WORKSPACE/public-0" "$GITHUB_WORKSPACE/public-1" "$GITHUB_WORKSPACE/public-2" "$GITHUB_WORKSPACE/public-3" "$GITHUB_WORKSPACE/public-4" "$GITHUB_WORKSPACE/public-5"
+            "$GITHUB_WORKSPACE/public-0" "$GITHUB_WORKSPACE/public-1" "$GITHUB_WORKSPACE/public-2" "$GITHUB_WORKSPACE/public-3" "$GITHUB_WORKSPACE/public-4" "$GITHUB_WORKSPACE/public-5" "$RUNNER_TEMP/openms41"
