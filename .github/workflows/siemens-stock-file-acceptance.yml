@@ -63,6 +63,7 @@ jobs:
             foreach(var sum in k.Sums)
               if(Block.Total(f,sum)!=Block.Stored(f,sum))throw new Exception($"Bad checksum {sw} at {sum.At:X}: {Block.Total(f,sum):X} != {Block.Stored(f,sum):X}");
             var fw=new Firmware();fw.Load(d,sw);
+            if((sw=="430066"&&(k.Id!="ms43_430066"||k.Maps.Length!=2479))||(sw=="4570LM"&&(k.Id!="ms45_4570lm00"||k.Maps.Length!=82)))throw new Exception("Unexpected map count/profile "+sw);
             foreach(var (at,len) in k.Areas)
               if(!fw.Read(at,len).SequenceEqual(d.AsSpan(at,len).ToArray()))throw new Exception("Wrong table bytes "+sw);
             if(!fw.Export().SequenceEqual(d)||!fw.ExportFactory().SequenceEqual(d))throw new Exception("Unchanged export differs "+sw);
@@ -86,6 +87,7 @@ jobs:
               if(at<0||at+bytes.Length>d.Length||!d.AsSpan(at,bytes.Length).SequenceEqual(bytes))throw new Exception("Part shape mismatch "+at);
               shapes++;
             }
+            if(sw=="430064"&&(k.Id!="ms43_430064"||k.Areas.Length!=2430||shapes!=594))throw new Exception("Unexpected 430064 count/profile");
             if(!Reject(()=>{Block.Join(d,_=>null);})||!Reject(()=>{new Firmware().Load(d,sw);}))throw new Exception("Partial incorrectly opened as full");
             Console.WriteLine($"PASS PART {sw} {k.Id}: {d.Length} bytes SHA={Sha(d)}, {k.Areas.Length} declared tables within part, {shapes} exact shapes, {checks} calibration sums. Full-file open correctly blocked without matching original program.");
           }
@@ -111,6 +113,7 @@ jobs:
             int idAt=d.Length==1048576?0x40013:0x13;
             if(!d.AsSpan(idAt,lm.Length).SequenceEqual(lm))return;
             Console.WriteLine("Stock 4570LM candidate: "+name+" ("+d.Length+")");
+            if(d.Length!=1048576||Sha(d)!="dbb3b51dc8a01868cf811fcfddbf9f447a49f91bb52add88e05c5ed8c9a81d4b")throw new Exception("Unexpected 4570LM source");
             if(d.Length==1048576)Full(d,"4570LM",2);
             else Part(d,"4570LM",2);
             verified++;
@@ -127,6 +130,7 @@ jobs:
                 }
             }
           }
+          if(verified!=1)throw new Exception("Expected one exact 4570LM full input");
           Console.WriteLine($"4570LM verified candidates: {verified}, original-sized stocks examined: {examined}");
           EOF
           dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/archive-input/firmware/archive" "$GITHUB_WORKSPACE/public-stock/Stock ROMs"
