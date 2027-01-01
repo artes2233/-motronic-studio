@@ -38,15 +38,25 @@ static bool same(const Trace&a,const Trace&b){
     return true;
 }
 int main(int argc,char** argv){
-    if(argc!=3)return 2;
+    if(argc!=3&&argc!=4)return 2;
+    const bool control=argc==4&&std::string(argv[3])=="control520";
+    if(argc==4&&!control)return 2;
     try{
         const auto rom=readFile(argv[1]),mask=readFile(argv[2]);check(rom.size()==32768&&mask.size()==8192,"original lengths");
         auto code=assemble(rom,mask);
         auto strict=trace(code,true),passive=trace(code,false);
         check(strict.stop=="EXTERNAL_OUTPUT_UNMODELED"&&!strict.events.empty()&&strict.events.size()==1&&!strict.events[0].input,"strict boundary");
-        check(passive.stop=="EXTERNAL_INPUT_UNAVAILABLE"&&passive.steps==2372&&passive.cycles==3768&&passive.events.size()==14&&passive.events.back().input,"legacy observed boundary");
+        check(passive.stop=="EXTERNAL_INPUT_UNAVAILABLE"&&passive.events.back().input,"observed input boundary");
+        check(strict.events.front().address==0xa081&&passive.events.back().address==0xa040,"unexpected peripheral decode access");
+        if(!control){
+            check(strict.steps==12&&strict.cycles==18&&strict.events.front().pc==0x600c,"352 strict boundary");
+            check(passive.steps==2372&&passive.cycles==3768&&passive.events.size()==14&&passive.events.back().pc==0x6153,"352 observed boundary");
+        }else{
+            check(strict.events.front().pc==0x5c0c&&passive.events.back().pc==0x5cea,"520 observed bus boundary");
+        }
         check(same(strict,trace(code,true))&&same(passive,trace(code,false)),"trace failed repeat");
         check(readFile(argv[1])==rom&&readFile(argv[2])==mask,"input mutation");
+        std::cout<<"PROFILE "<<(control?"M40_520_REFERENCE":"M70_352_REFERENCE")<<"\n";
         print("STRICT",strict);print("TRACE_ONLY",passive);
         std::cout<<"PASS original ROM bus boundary; empty device delivery; no native engine work\n";
     }catch(const std::exception&e){std::cerr<<e.what()<<"\n";return 1;}
