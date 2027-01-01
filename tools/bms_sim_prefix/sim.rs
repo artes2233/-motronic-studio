@@ -66,7 +66,7 @@ impl MappedPeripheral for Window {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mc683xx_cpu32::cycles::Cycle;
+    use mc683xx_cpu32::Cycle;
     use mc683xx_target::Address;
     fn word(a:u32)->BusCycle {BusCycle::new(Address(a),Size::Word,FunctionCode::SupervisorData,Cycle::ZERO)}
     #[test]fn normal_reset() {
