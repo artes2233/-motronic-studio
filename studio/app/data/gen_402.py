@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build exact-image, view-only 402 profiles from the owner's archive.
+"""Build 402 profiles with offline edits restricted to named, scaled tables from the owner's archive.
 Layout, axes and sums are validated on every input. No firmware changes.
 Names/scales for the documented maps are corroborated by data positions in
 the independent Motronic 3.1 402 SW 7098 description; other roles stay unknown.
@@ -74,7 +74,7 @@ def parse(d, rec):
         if info:
             title,group,r,c,scale=info;assert (r,c)==(rows,cols)
             proof='xdf' if rec['sw']=='1267357098' else 'twin'
-            note='Назначение и формула по опубликованному описанию 402/7098; адрес, оси и размеры сверены в этом файле, физически не проверено. Только просмотр.'
+            note='Назначение и формула по опубликованному описанию 402/7098; адрес, оси и размеры сверены в этом файле, физически не проверено. Редактирование только в документированных числовых шкалах.'
         else:
             title=f'Таблица {j+1:03d} ({u:04X})';group='Назначение неизвестно';scale=None;proof='none'
             note='Штатный указатель, заголовки осей и точная длина таблицы проверены. Назначение и единицы значений не установлены. Только просмотр.'
@@ -86,15 +86,29 @@ def parse(d, rec):
     assert Counter(m['cols']>1 for m in maps)==Counter({False:74 if early else 76,True:27})
     maps.sort(key=lambda m:(not m['main'],m['group'],m['addr']))
     ident='402_'+rec['sw'][-4:]+'_'+rec['engine'][3:].lower()
-    return dict(id=ident,title=f"Bosch 0 261 200 402 / {rec['sw']} ({rec['engine']}, справочно)",engine=rec['engine'],
+    # Only values of the 7 independently documented scaled maps may differ.
+    # Everything else (including axes, pointers, code and undocumented tables)
+    # is covered by the immutable-image fingerprint.
+    edit_ranges=sorted([[m["addr"],m["rows"]*m["cols"]] for m in maps if m["main"] and m["scale"] is not None])
+    assert len(edit_ranges)==7
+    holes=sorted(edit_ranges+[[end,2]])
+    parts=[]; position=0
+    for at,num in holes:
+        assert position < at
+        parts.append([position,at-position])
+        position=at+num
+    parts.append([position,len(d)-position])
+    immutable_hash=hashlib.sha256(b"".join(d[a:a+n] for a,n in parts)).hexdigest()
+    return dict(id=ident,title=f"Bosch 0 261 200 402 / {rec['sw']} ({rec['engine']}, файл)",engine=rec['engine'],
         code=rec['sw'],size=len(d),base=0,start=0x6b00,end=end,
         sums=[dict(a=0x6b00,b=end,at=end,hi=True)],sign=[dict(at=directory,hex=d[directory:directory+2*n].hex())],
-        shape=shape,same=[],program=dict(sha=rec['sha'],parts=[[0,len(d)]]),
-        ref='Точный образ из архива владельца',refCode=False,referenceOnly=True,dir=0,
+        shape=shape,same=[],program=dict(sha=immutable_hash,parts=parts),editRanges=edit_ranges,
+        ref='Образ из архива владельца, ограниченная офлайн-правка',refCode=False,referenceOnly=False,mapEditOnly=True,dir=0,
+        caution='402: только офлайн. Правка семи документированных карт, остальные и все оси только просмотр. Запуск и физические шкалы не проверены.',
         proto=dict(kind='file',name='Bosch Motronic 3.1'),cells={},desc=0,maps=maps)
 
 def signature(p):
-    return (p['sign'],p['shape'],p['sums'],[(m['id'],m['rows'],m['cols'],
+    return (p['sign'],p['shape'],p['sums'],p['editRanges'],p['program']['parts'],[(m['id'],m['rows'],m['cols'],
             [(a['var'],a['at'],len(a['raw'])) for a in m['axes']]) for m in p['maps']])
 
 if __name__=='__main__':
@@ -108,7 +122,7 @@ if __name__=='__main__':
     for key,ps in sorted(groups.items()):
         p=ps[0]
         assert all(signature(q)==signature(p) for q in ps)
-        p['program']['sha']=' '.join(sorted(q['program']['sha'] for q in ps))
+        p['program']['sha']=' '.join(sorted(set(q['program']['sha'] for q in ps)))
         profiles.append(p)
         print(key,len(ps),'images',len(p['maps']),'maps',sum(m['main'] for m in p['maps']),'named')
     assert len(profiles)==6 and len(records)==15
