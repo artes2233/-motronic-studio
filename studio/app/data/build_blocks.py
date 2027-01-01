@@ -594,8 +594,8 @@ def m17():
         out.append(dict(id=L['id'], title=title, engine=engine, code=code, size=L['size'], base=0, start=L['start'], end=L['end'], sums=sums, sign=[dict(at=a, hex=h) for a, h in L.get('sign') or [L['dir']]], same=[], shape=sorted(shape, key=lambda s: s['at']), **(dict(program=dict(sha=' '.join(L['program']['sha']), parts=[[a, b - a] for a, b in L['program']['parts']])) if 'program' in L else {}),
                         ref='Файл, каким его открыли', refCode=False, dir=0, proto=dict(kind='file', name=title.split(',')[0].replace('Motronic', 'Bosch Motronic')), cells={}, desc=0, **(dict(bench17=dict(engine=BENCH17[L['id']][0], kind=BENCH17[L['id']][1], meter=place(L, 'Air Flow Meter - Factors'), dead=place(L, 'Fuel - Injector Dead Time'), **(dict(by=BENCH17[L['id']][2]) if len(BENCH17[L['id']]) > 2 else {}))) if L['id'] in BENCH17 else {}), maps=maps))
     return out
-# ---------------------------------------------------------------- Siemens BMS43 and BMS46, the late blocks of M43: files only. Places in docs/blocks/maps_bms.json, names in namesbms.py
-BMS = dict(bms46_f000=('Siemens BMS46', 'M43TU B16 и B19 в E46 и поздних E36', 'F000', 0x8040, 0xFFFA), bms46_ef00=('Siemens BMS46, программа EF00', 'M43TU B16 и B19', 'EF00', 0x8040, 0xFFFA), bms46_d100=('Siemens BMS46, программа D100', 'M43TU B16 и B19', 'D100', 0x8040, 0xFFFA), bms43=('Siemens BMS43', 'M43 B16 и B18 в поздних E36 и Z3', 'BE00', 0x2000, 0x45E4))
+# ---------------------------------------------------------------- Bosch BMS43 and BMS46, the late blocks of M43: files only. Places in docs/blocks/maps_bms.json, names in namesbms.py
+BMS = dict(bms46_f000=('Bosch BMS46', 'M43TU B16 и B19 в E46 и поздних E36', 'F000', 0x8040, 0xFFFA), bms46_ef00=('Bosch BMS46, программа EF00', 'M43TU B16 и B19', 'EF00', 0x8040, 0xFFFA), bms46_d100=('Bosch BMS46, программа D100', 'M43TU B16 и B19', 'D100', 0x8040, 0xFFFA), bms43=('Bosch BMS43', 'M43 B16 и B18 в поздних E36 и Z3', 'BE00', 0x2000, 0x45E4))
 def bms():
     out, J = [], json.load(open(root/'docs/blocks/maps_bms.json', encoding='utf-8'))
     for L in J['layouts']:
@@ -614,7 +614,7 @@ def bms():
         assert len({m['title'] for m in maps}) == len(maps), L['id']; rank = {g: n for n, g in enumerate(NB.LEAD)}
         maps.sort(key=lambda m: (not m['main'], rank[m['group']], order[m['id']], m['title'])); sums = [dict(a=s['parts'][0][0], b=s['parts'][-1][1], at=s['at'], hi=True, kind='c', init=0, parts=s['parts']) for s in L['sums']]
         out.append(dict(id=L['id'], title=title, engine=engine, code=code, size=L['size'], base=0, start=lo, end=hi, sums=sums, sign=[dict(at=L['sign'][0], hex=L['sign'][1])], same=[], shape=sorted(shape, key=lambda s: s['at']), ref='Файл, каким его открыли', refCode=False, dir=0,
-                        proto=dict(kind='file', mass=L['id'] != 'bms43', name='Siemens BMS'), cells={}, desc=0, **(dict(windows=[[0x8000, 0x8000], [0x8010, 0x8000]]) if L['id'] != 'bms43' else {}), maps=maps))
+                        proto=dict(kind='file', mass=L['id'] != 'bms43', name='Bosch BMS'), cells={}, desc=0, **(dict(windows=[[0x8000, 0x8000], [0x8010, 0x8000]]) if L['id'] != 'bms43' else {}), maps=maps))
     return out
 # ---------------------------------------------------------------- Bosch M5.2 (M44 and M62), files only. Facts in docs/blocks/maps_m52.json, names in names_m52.py. Checksums CRC-16/XMODEM.
 M52 = dict(m52_40=('0 261 203 667 (ПО 40)', 'M44 (318is, 318ti, Z3), Европа'), m52_34=('0 261 203 667 (ПО 34)', 'M44 (318ti Compact), Европа'), m52_23=('0 261 203 667 и 668 (ПО 23)', 'M44 (318is, 318ti, Z3 1.9), США'),
