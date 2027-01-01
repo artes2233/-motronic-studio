@@ -34,6 +34,7 @@ jobs:
           sparse-checkout: |
             /firmware/archive/M5.2 661/
             /firmware/archive/Прочее/старый дамп без ID/277check.BIN
+            /firmware/archive/Прочее/старый дамп без ID/316_914_276__ori.bin
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
@@ -102,3 +103,10 @@ jobs:
           check "$dir/KAT.BIN" full64
           check "$dir/M43.BIN" full64
           check "$dir/M43_KAT.BIN" full64
+      - name: Compare five original images with strict and legacy input conditions
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          python tools/m43_phase_bench/run_start_compare.py firmware/m17/mask.bin "$legacy/316_914_276__ori.bin" "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN"
