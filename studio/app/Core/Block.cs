@@ -205,6 +205,22 @@ public sealed class Block
         }
         if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 128, 256 или 512 КБ, для Siemens MS45 1 МБ. Настройки отдельно: MS41 24 КБ, MS42 32 КБ, MS43 и ME7.2 64 КБ, MS45 116 КБ.");
         if (b == null) throw new InvalidOperationException($"Эту прошивку программа пока не знает.{Named(file)} Из блоков на {(file.Length == 1048576 ? "1 МБ" : file.Length / 1024 + " КБ")} поддерживаются: {string.Join("; ", All.Where(x => x.Size == file.Length).Select(x => x.Title).Distinct())}. В других программах карты лежат по другим адресам.");
+        // BMS46 may repeat the calibration identifier: a real 0x8010
+        // Galletto window can match both the 0x8000 and 0x8010 signatures.
+        // Only resolve that specific ambiguity by every declared shape and
+        // the native calibration sum. Never fall back to a different family,
+        // invent a relocated layout, or accept ambiguous/bad-sum windows.
+        if (file.Length == 32768 && b.Id.StartsWith("bms46_", StringComparison.Ordinal))
+        {
+            var windows = All.Where(x => x.Size == file.Length && x.Id.StartsWith("bms46_", StringComparison.Ordinal) && x.Known(file)).ToArray();
+            if (windows.Length > 1)
+            {
+                var confirmed = windows.Where(x => x._shape.Length > 0 && x._shape.All(s => s.At >= 0 && (long)s.At + s.Bytes.Length <= file.Length && file.AsSpan(s.At, s.Bytes.Length).SequenceEqual(s.Bytes))
+                    && x.Sums.Length > 0 && x.Sums.All(sum => Total(file, sum) == Stored(file, sum))).ToArray();
+                if (confirmed.Length != 1) throw new InvalidOperationException("Похоже на BMS46, но окно 8000/8010 неоднозначно или не прошло проверку формы и контрольной суммы; файл не открыт.");
+                b = confirmed[0];
+            }
+        }
         b = b.Current(file); b.Check(file);
         return (b, file);
     }
