@@ -94,6 +94,9 @@ jobs:
             var d=File.ReadAllBytes(Path.Combine(args[0],name));
             if(d.Length!=524288||Sha(d)!=sha)throw new Exception("Wrong source "+name);
             var parts=name.Split('_');bool hw=Has(d,parts[0]),sw=Has(d,"1037"+parts[1]);
+            bool blankReset=d.AsSpan(0,32768).ToArray().All(b=>b==0xFF);
+            if(blankReset!=(parts[1]!="368125"))throw new Exception("Unexpected reset-sector provenance");
+            Console.WriteLine($"FILE PROVENANCE {name}: reset-prefix={(blankReset?"BLOCKED_ERASED_PREFIX":"nonblank, boot not verified")}");
             try{
               var (k,f)=Block.Detect(d);var fw=new Firmware();fw.Load(d,name);
               if(!k.Id.StartsWith("me72")||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0)throw new Exception("Unexpected profile/capabilities");
