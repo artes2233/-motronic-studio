@@ -89,7 +89,7 @@ jobs:
                 fw.CommitUndo();
             }
             var raw=k.Maps.First(m=>!k.CanEditRange(m.Addr,1)).Addr;
-            var rawBefore=fw.Read(raw,1),rawAfter=new byte[]{(byte)(rawBefore[0]^1)};
+            var rawBefore=fw.Read(raw,1);var rawAfter=new byte[]{(byte)(rawBefore[0]^1)};
             if(!Rejected(()=>{fw.Prepare(raw,rawBefore,rawAfter);}))throw new Exception("Unqualified map edit "+id);
             var allowed=k.EditRanges[0].At;
             var okBefore=fw.Read(allowed,1);
