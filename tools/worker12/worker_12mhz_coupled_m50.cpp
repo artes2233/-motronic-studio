@@ -75,6 +75,7 @@ static string to_hex(const vector<u8>& v) {
 #undef BIT
 #include "ms40.inc"
 #include "m17.inc"
+#include "late_m173.inc"
 #if __cplusplus >= 202002L // the tools that look into the 8051 programs include this file on their own, as C++17 and without the processor of MS41
 #include "openc166/sim/peripherals.hpp" // MIT, see openc166/LICENSE
 #include "ms41.inc"
@@ -766,7 +767,8 @@ struct CoupledOwner {
 
 int main(int argc, char** argv) {
     string rom_path = "7951.bin";
-    string mask_path = "mask.bin", car_path, m17;
+    string mask_path = "mask.bin", car_path, m17, m173Board;
+    bool m173Requested=false;
     bool selftest = false;
     bool v8 = false, ms40 = false; // 404 and 484
     unsigned knock[2] = {0, 0}; // where the program keeps the retard of each cylinder: the zone, the quick part
@@ -779,11 +781,29 @@ int main(int argc, char** argv) {
         else if (a == "--car" && i + 1 < argc) car_path = argv[++i];
         else if (a == "--v8") v8 = true;
         else if (a == "--ms40") ms40 = true;
+        else if (a == "--m173-board") {
+            if(i+1>=argc){cerr<<"ERR late_m173_board_required\n";return 2;}
+            m173Board=argv[++i];m173Requested=true;
+            if(m173Board!="660"&&m173Board!="661"){cerr<<"ERR late_m173_board_unknown\n";return 2;}
+        }
         else if (a == "--m17" && i + 1 < argc) m17 = argv[++i]; // Motronic 1.3 and 1.7: what m17.inc has to know of the block
         else if (a == "--knock" && i + 2 < argc) for (unsigned& k : knock) k = static_cast<unsigned>(strtoul(argv[++i], nullptr, 16)) & 0x1FFF;
         else if (a == "--meter" && i + 1 < argc) meter = static_cast<unsigned>(strtoul(argv[++i], nullptr, 16)) & 0xFFFE;
     }
 
+    // Recognize the exact known 64 KiB M1.7.3 images before the legacy size-based
+    // 80C196 dispatch. Explicit late board requests always fail closed on mismatch.
+    if(ifstream f(rom_path,ios::binary|ios::ate); f && f.tellg()==65536){
+        auto image=load_file(rom_path,65536);
+        auto id=late_m173::identify(image);
+        if(id){
+            if((m173Requested&&m173Board!=id->board)||!m17.empty()||v8||ms40||selftest||!car_path.empty()){
+                cerr<<"ERR late_m173_conflicting_profile\n";return 2;
+            }
+            return late_m173::run(image,mask_path,*id);
+        }
+    }
+    if(m173Requested){cerr<<"ERR late_m173_unqualified_image\n";return 2;}
     if (!m17.empty()) return f17::run(rom_path, car_path, mask_path, m17);
 #if __cplusplus >= 202002L
     if (ifstream f(rom_path, ios::binary | ios::ate); f && f.tellg() == 262144) return f41::run(rom_path, car_path);
