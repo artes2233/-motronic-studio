@@ -7,6 +7,9 @@ on:
       - studio/app/tests/open_plan_interpolation.cjs
       - .github/workflows/open-plan-interpolation.yml
   workflow_dispatch:
+concurrency:
+  group: open-plan-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -41,9 +44,18 @@ jobs:
           dotnet build studio/app/Headless -c Release -p:WorkerPath=$worker
           if ($LASTEXITCODE) { exit 1 }
           foreach ($v in 'vm413', 'vm404') { g++ -O2 -std=c++17 -w -static -o tools/vm_frame/$v.exe tools/vm_frame/$v.cpp; if ($LASTEXITCODE) { exit 1 } }
-      - name: Re-run original injector opening acceptance on virtual firmware only
+      # A single normal launch initializes the content-addressed executable cache
+      # before the original four simultaneous test processes start. It also
+      # independently repeats the precise case that failed the full Windows CI.
+      - name: Verify 404 on virtual firmware and initialize the shared cache
         run: |
-          $env:KEEP = Join-Path $env:RUNNER_TEMP 'open-frame'
+          $env:KEEP = Join-Path $env:RUNNER_TEMP 'open-frame/404-first'
+          New-Item -ItemType Directory -Force $env:KEEP | Out-Null
+          node studio/app/tests/open_frame.cjs 404
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Re-run original injector opening acceptance on all four virtual blocks
+        run: |
+          $env:KEEP = Join-Path $env:RUNNER_TEMP 'open-frame/four'
           New-Item -ItemType Directory -Force $env:KEEP | Out-Null
           node studio/app/tests/open_frame.cjs
           if ($LASTEXITCODE) { exit 1 }
