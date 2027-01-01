@@ -9,3 +9,13 @@
 | Регрессии прежней обычной периферии | Отдельно повторяются прежние 660/661/661KAT stock CPU и early 276, shaft capture/dropout/recovery; [предшествующая проверка](ECU_M43_BOARD_NEXT_RU.md) содержит границы. |
 
 Нет новых CPU wiring / подключения SRAM chip к execution, не моделируется функция CE1/S702/S550. Нельзя выдавать SRAM model-only за дальнейшие native instructions или работающий двигатель. Не подтверждён штатный UI engine launch для 660/661/277; не трогали разрешение запуска, BIN, main. Full Windows не запускаем. Для аппаратной квалификации требуются документы/пассивные осциллограммы точной ревизии платы и контактов; наличие адресной защёлки и условной модели памяти CE decode не доказывает.
+
+## Приёмка объединённого exact code commit
+
+`339d25025ae97a0bcf08fb64145a135d910da935`: **3/3 targeted CI SUCCESS**:
+
+- [SRAM pin-cycle, latch, ordinary peripheral + strict CPU boundaries 53214075596](https://github.com/artes2233/-motronic-studio/actions/runs/53214075596).
+- [660 CPU photo qualification, 661/661KAT and early 276 53214075566](https://github.com/artes2233/-motronic-studio/actions/runs/53214075566).
+- [661 old harness to qualified CPU + dropout/recovery and 276 53214075678](https://github.com/artes2233/-motronic-studio/actions/runs/53214075678).
+
+Все 9 изменённых путей сверены: 4 exact source blobs, 3 target workflow branch-list additions, 2 Markdown записи. Этот последующий коммит меняет только отчёт; branch-only SRAM workflow может повториться. Full Windows не запущен. Native late engine NOT_RUN, CE1 и CPU wiring неизвестны.
