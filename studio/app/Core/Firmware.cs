@@ -39,7 +39,9 @@ public sealed class Firmware
 
     public Edit Prepare(int addr, byte[] expected, byte[] next)
     {
+        if (Block.ReferenceOnly) throw new InvalidOperationException("Эта раскладка пока только для просмотра; назначение карт требует проверки.");
         CheckRange(addr, next.Length);
+        if (!Block.CanEditRange(addr, next.Length)) throw new InvalidOperationException("Этот участок 402 доступен только для просмотра. Правка разрешена лишь для семи документированных таблиц.");
         if (expected.Length != next.Length || !_data.AsSpan(addr, expected.Length).SequenceEqual(expected))
             throw new InvalidOperationException("Карта уже изменилась. Обновите её и повторите правку.");
         return new Edit(addr, expected, next);
@@ -52,6 +54,17 @@ public sealed class Firmware
     /// <summary>Consecutive steps with the same merge key and range become one undo step (an AutoTune run).</summary>
     public void Commit(Edit[] e, object? merge = null)
     {
+        if (Block.MapEditOnly)
+        {
+            // Preflight the whole transaction before changing any byte.
+            var ordered=e.OrderBy(x=>x.Addr).ToArray();
+            for(int i=0;i<ordered.Length;i++)
+            {
+                var x=ordered[i];
+                if (!Block.CanEditRange(x.Addr,x.After.Length) || x.Before.Length!=x.After.Length || !_data.AsSpan(x.Addr,x.Before.Length).SequenceEqual(x.Before) || i>0 && (long)ordered[i-1].Addr+ordered[i-1].After.Length>x.Addr)
+                    throw new InvalidOperationException("Недопустимая или устаревшая правка 402.");
+            }
+        }
         foreach (var x in e) Put(x);
         if (merge != null && ReferenceEquals(merge, _merge) && e.Length == 1 && _undo.TryPeek(out var top) && top.Length == 1 && top[0].Addr == e[0].Addr && top[0].After.Length == e[0].After.Length)
         { _undo.Pop(); _undo.Push(new[] { new Edit(e[0].Addr, top[0].Before, e[0].After) }); }
@@ -60,7 +73,7 @@ public sealed class Firmware
     }
     public void CommitUndo() { var e = _undo.Pop(); foreach (var x in e.Reverse()) Put(Back(x)); _redo.Push(e); _merge = null; }
     public void CommitRedo() { var e = _redo.Pop(); foreach (var x in e) Put(x); _undo.Push(e); _merge = null; }
-    private void Put(Edit e) { e.After.CopyTo(_data, e.Addr); Revision++; }
+    private void Put(Edit e) { if (!Block.CanEditRange(e.Addr, e.After.Length)) throw new InvalidOperationException("Этот участок пока только для просмотра."); e.After.CopyTo(_data, e.Addr); Revision++; }
 
     public byte[] Original() => (byte[])_original.Clone();
     /// <param name="cal">Calibration of a saved project; null: as in the file.</param>
@@ -68,6 +81,10 @@ public sealed class Firmware
     {
         var (k, d) = Block.Detect(file); file = d;
         if (cal != null && cal.Length != k.End - k.Start && !(k.Moved.Length > 0 && cal.Length == k.PlainSize)) throw new InvalidOperationException("Проект не подходит к своей прошивке: размер карт другой.");
+        if (k.ReferenceOnly && cal != null && !cal.AsSpan().SequenceEqual(file.AsSpan(k.Start, k.End-k.Start))) throw new InvalidOperationException("Справочный профиль принимает только исходную калибровку.");
+        if (k.MapEditOnly && cal != null)
+            for (int i=0;i<cal.Length;i++) if (cal[i]!=file[k.Start+i] && !k.CanEditRange(k.Start+i,1))
+                throw new InvalidOperationException("Проект 402 изменил защищённую область.");
         Block = k;
         _data = (byte[])file.Clone(); cal?.CopyTo(_data, k.Start);
         _original = (byte[])file.Clone();
@@ -77,13 +94,15 @@ public sealed class Firmware
     }
 
     /// <summary>The same project with the owner's Full Online inside.</summary>
-    public byte[] ExportZeroCal(int baud) => Block.Fix(ZeroCal.With(Block, Ms40Air.Moved(Block, _data), baud)); // an MS40 addition for another air meter of the first version moves out of the way
+    public byte[] ExportZeroCal(int baud) => (Block.ReferenceOnly || Block.MapEditOnly) ? throw new InvalidOperationException("Этот профиль не поддерживает Zero Cal.") : Block.Fix(ZeroCal.With(Block, Ms40Air.Moved(Block, _data), baud)); // an MS40 addition for another air meter of the first version moves out of the way
     /// <summary>The same project without Full Online, if it is one the app can take out.</summary>
-    public byte[] ExportFactory() => Block.Fix((byte[])ZeroCal.Without(Block, _data).Clone());
+    public byte[] ExportFactory() => Block.ReferenceOnly ? Original() : Block.MapEditOnly ? Export() : Block.Fix((byte[])ZeroCal.Without(Block, _data).Clone());
     /// <summary>Displacement by the injector constant of the opened file: the 2.0 programs carry 46176 or 46296, the 2.5 ones 43478.</summary>
     public (double Litres, double Injectors) Engine()
     {
         if (Block.Ms41) return (Litres41(Block, OriginalCal()), 1);
+        if (Block.Id == "m17_277b") return (1.8, 1);
+        if (Block.Id.StartsWith("402_", StringComparison.Ordinal)) return (Block.Engine == "M50B20" ? 2.0 : 2.5, 1);
         if (Block.M17 is { } m) return (m.Of(_original).EndsWith("b16", StringComparison.Ordinal) ? 1.6 : 1.8, 1);
         if (!Block.Full) return (Block.Id switch { "413m3" or "404ews" or "484" => 3.0, "404" => 4.0, "ms40_0" or "ms40_1" => 2.0, _ => 2.5 }, 1);
         int k = _original[0x6A16] | _original[0x6A17] << 8;
@@ -102,7 +121,7 @@ public sealed class Firmware
     }
 
     /// <summary>Image for the chip: calibration checksums recalculated.</summary>
-    public byte[] Export() => Block.Fix((byte[])_data.Clone());
+    public byte[] Export() => Block.ReferenceOnly ? Original() : Block.Fix((byte[])_data.Clone());
 
     /// <summary>Breakpoints stored in front of a table: input register, count, steps. A point is 256 minus the steps from it to the end.</summary>
     /// <param name="at">Where the table begins in the calibration, counted from its first byte.</param>
@@ -134,6 +153,7 @@ public sealed class Firmware
         bool m31 = k.Family == "m31";
         string hw = "", sw = "", bmw = "", vin = "";
         if (m31) { hw = Text(0x7DF6, 10); sw = Text(0x7E00, 10); bmw = Text(0x7E0A, 7); vin = Vin(0x7EBA); }
+        else if (k.Id.StartsWith("402_", StringComparison.Ordinal)) { hw = Text(0x7E16, 10); sw = Text(0x7E20, 10); bmw = Text(0x7E2A, 7); }
         else if (!k.Mass && !k.FileOnly)
         {
             // 0261xxxxxx 1267xxxxxx and the BMW number in a row, written forwards or backwards

@@ -1,0 +1,131 @@
+name: M43 reference profile and ROM image
+on:
+  push:
+    branches: ['dot/m43-phase-bench-20270101']
+    paths:
+      - 'studio/app/Core/**'
+      - 'studio/app/data/m17_277b_block.json'
+      - 'studio/app/data/gen_277b.py'
+      - 'tools/m43_phase_bench/**'
+      - '.github/workflows/m43-reference-bench.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference-and-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            docs/blocks
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+            tools/m43_phase_bench
+            tools/worker12
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/M5.2 661/
+            /firmware/archive/Прочее/старый дамп без ID/277check.BIN
+            /firmware/archive/Прочее/старый дамп без ID/316_914_276__ori.bin
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Validate and regenerate the exact 277 reference profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          rom="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID/277check.BIN"
+          # Generator is tested against the layout input on this branch.
+          # No firmware is modified or exported.
+          python studio/app/data/gen_277b.py "$rom" docs/blocks/maps_m17.json "$RUNNER_TEMP/regen.json"
+          cmp "$RUNNER_TEMP/regen.json" studio/app/data/m17_277b_block.json
+      - name: Compile real core and assert reference gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release
+          testdir="$RUNNER_TEMP/m43-check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          var data=File.ReadAllBytes(args[0]);
+          var (k,f)=Block.Detect(data);
+          if(k.Id!="m17_277b"||!k.ReferenceOnly||k.Bench||k.Diag||k.Maps.Length!=133)
+              throw new Exception("Wrong profile/capability");
+          var fw=new Firmware();
+          fw.Load(data,"277 reference");
+          var at=k.Maps[0].Addr;
+          var old=fw.Read(at,1);
+          bool denied=false;
+          try{fw.Prepare(at,old,new byte[]{(byte)(old[0]^1)});}catch(InvalidOperationException){denied=true;}
+          if(!denied||!fw.Export().SequenceEqual(data)) throw new Exception("Reference edit/export mismatch");
+          var changed=(byte[])data.Clone();changed[at]^=1;
+          denied=false;
+          try{Block.Detect(changed);}catch(InvalidOperationException){denied=true;}
+          if(!denied)throw new Exception("Changed input accepted");
+          Console.WriteLine("PASS 277 exact reference, 133 maps, edit denied, no bench");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID/277check.BIN"
+      - name: Test complete original M1.7.3 chip images (without executing DME)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic tools/m43_phase_bench/test_m173_rom.cpp -o "$RUNNER_TEMP/rom_check"
+          "$RUNNER_TEMP/rom_check" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN" "$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID/277check.BIN"
+      - name: Execute initial CPU instructions on four original images
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          mask=firmware/m17/mask.bin
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/reset_probe.cpp -o "$RUNNER_TEMP/reset_probe"
+          check() {
+            output=$("$RUNNER_TEMP/reset_probe" "$1" "$mask")
+            echo "$output"
+            test "$output" = "layout=$2 completed_steps=76 machine_cycles=126 ignored_external_writes=17 stop=external_read image_unchanged=yes engine_start=NOT_RUN"
+          }
+          check "$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID/277check.BIN" legacy32
+          check "$dir/KAT.BIN" full64
+          check "$dir/M43.BIN" full64
+          check "$dir/M43_KAT.BIN" full64
+      - name: Compare five original images with strict and legacy input conditions
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          python tools/m43_phase_bench/run_start_compare.py firmware/m17/mask.bin "$legacy/316_914_276__ori.bin" "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN"
+      - name: Verify real early 276 start and CKP loss recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/m43_phase_bench/run_control_276.py "$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID/316_914_276__ori.bin" firmware/m17/mask.bin
+      - name: Verify model-only logical crank and cam edges
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_sensor_edges.cpp -o "$RUNNER_TEMP/sensor_edges"
+          "$RUNNER_TEMP/sensor_edges"
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_m43_phase.cpp -o "$RUNNER_TEMP/phase_test"
+          "$RUNNER_TEMP/phase_test"
+      - name: Check read-only start status provenance contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_start_status_monitor.cpp -o "$RUNNER_TEMP/start_status"
+          "$RUNNER_TEMP/start_status"
