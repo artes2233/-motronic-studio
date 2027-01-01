@@ -101,6 +101,7 @@ public sealed class Firmware
     public (double Litres, double Injectors) Engine()
     {
         if (Block.Ms41) return (Litres41(Block, OriginalCal()), 1);
+        if (Block.Id == "ms41_1429373_0659") return (0, 0); // unknown engine displacement and injectors, reference-only
         if (Block.Id == "m17_277b") return (1.8, 1);
         if (Block.Id.StartsWith("402_", StringComparison.Ordinal)) return (Block.Engine == "M50B20" ? 2.0 : 2.5, 1);
         if (Block.Id.StartsWith("m13_6c_", StringComparison.Ordinal)) return (Block.Engine switch { "M20B20" => 2.0, "M20B25" => 2.5, "M30B30" => 3.0, "M30B35" => 3.5, _ => throw new InvalidOperationException("Unknown M1.3 engine") }, 1);
@@ -156,6 +157,7 @@ public sealed class Firmware
         if (m31) { hw = Text(0x7DF6, 10); sw = Text(0x7E00, 10); bmw = Text(0x7E0A, 7); vin = Vin(0x7EBA); }
         else if (k.Id.StartsWith("402_", StringComparison.Ordinal)) { hw = Text(0x7E16, 10); sw = Text(0x7E20, 10); bmw = Text(0x7E2A, 7); }
         else if (k.Id.StartsWith("m13_6c_", StringComparison.Ordinal)) { hw = Text(0x1F02, 10); sw = Text(0x1F0C, 10); bmw = Text(0x1F16, 7); }
+        else if (k.Id == "ms41_1429373_0659") { bmw = System.Text.Encoding.ASCII.GetString(d,0x6025,7); sw = System.Text.Encoding.ASCII.GetString(d,0x1400C,4); }
         else if (!k.Mass && !k.FileOnly)
         {
             // 0261xxxxxx 1267xxxxxx and the BMW number in a row, written forwards or backwards
