@@ -12,12 +12,12 @@ static unsigned timer2(const Q&q){auto&s=q.cpuState().sfr;return unsigned(s[C::T
 static void testInputs(){
     // 661 actual TTL connector routes, logical generated phase intentionally not OEM calibration.
     Q q(image({0x75,0x89,0x05,0x75,0x88,0x10,0x75,0xc1,0x01,0x75,0xc8,0x41,0x80,0xfe}),source(),true);
-    for(int i=0;i<4;++i)assert(q.step()); // T0 counter mode1, Timer2 up, CC0 capture positive
     const auto start=q.machineCycles();
     assert(q.seedShaft(true,false)&&!q.seedShaft(true,false));
-    assert(!q.applyShaft({1,Wire::Crank,67,false})); // future
-    assert(!q.applyShaft({0,Wire::Crank,44,false})); // wrong pin
-    assert(!q.applyShaft({0,Wire::Crank,67,true})); // duplicate level
+    for(int i=0;i<4;++i)assert(q.step()); // T0 counter mode1, Timer2 up, CC0 capture positive
+    assert(!q.applyShaft({double(q.machineCycles()+1),Wire::Crank,67,false})); // future
+    assert(!q.applyShaft({double(q.machineCycles()),Wire::Crank,44,false})); // wrong pin
+    assert(!q.applyShaft({double(q.machineCycles()),Wire::Crank,67,true})); // duplicate level
     PlantHarness harness(Board::M173_661,120,30);
     auto edges=harness.step(600000,200);
     unsigned crankRises=0,camFalls=0;
@@ -49,8 +49,8 @@ static void testInputs(){
     // Count the same logical cam falling edge across implemented T0 modes.
     for(unsigned mode=0;mode<3;++mode){
       Q counter(image({0x75,0x89,u8(4|mode),0x75,0x8a,u8(mode==0?0x1f:0xff),0x75,0x8c,0xff,0x75,0x88,0x10,0x80,0xfe}),source(),true);
-      for(int i=0;i<4;++i)assert(counter.step());assert(counter.seedShaft(true,true));
-      assert(counter.applyShaft({0,Wire::Cam,16,false}));
+      assert(counter.seedShaft(true,true));for(int i=0;i<4;++i)assert(counter.step());
+      assert(counter.applyShaft({double(counter.machineCycles()),Wire::Cam,16,false}));
       assert(counter.step()&&(counter.cpuState().sfr[C::TCON]&0x20));
       assert(counter.cpuState().sfr[0x8a]==(mode==2?0xff:0));
       assert(counter.cpuState().sfr[0x8c]==(mode==2?0xff:0));
