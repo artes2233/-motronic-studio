@@ -50,8 +50,11 @@ struct Owner {
     /// what: engine, first address and end of the calibration, air meter, dead time of the injectors, 13 or 17, with h where the resting air conditioning reads high and c where channel 5 is the CO screw instead of the oxygen sensor
     void init(const string& path, const string& car, const string& mask, const string& what) {
         auto rom = load_file(path, 0x8000); stock = car.empty() ? rom : load_file(car, 0x8000); auto m = load_file(mask, 0x2000); istringstream s(what); string name, kind; char x;
-        getline(s, name, ','); s >> hex >> start >> x >> end >> x >> meter >> x >> dead >> x >> kind; old = kind[0] == '1' && kind[1] == '3'; acHigh = kind.find('h') != string::npos; pot = kind.find('c') != string::npos;
-        for (auto& e : Engines) if (name == e.name) engine = e;
+        getline(s, name, ',');
+        const auto engineIt = find_if(Engines.begin(), Engines.end(), [&](const auto& e) { return name == e.name; });
+        if (engineIt == Engines.end()) throw runtime_error("unsupported four-cylinder engine profile: " + name);
+        if (!(s >> hex >> start >> x >> end >> x >> meter >> x >> dead >> x >> kind) || kind.size() < 2) throw runtime_error("invalid M1.7 bench profile");
+        engine = *engineIt; old = kind[0] == '1' && kind[1] == '3'; acHigh = kind.find('h') != string::npos; pot = kind.find('c') != string::npos;
         copy(m.begin(), m.end(), c.code.begin()); copy(rom.begin() + 0x2000, rom.end(), c.code.begin() + 0x2000); copy(rom.begin(), rom.end(), c.code.begin() + 0x8000);
         auto& b = plant.build; b.cylinders = 4; b.airPerCylinder = engine.litres / 4 * Air; b.inertia = 0.16; b.friction = 14.5; b.frictionPerRpm = 0.0016; b.pumping = 11.0; b.starterNm = 55.0;
         b.breathing = 0.62; b.maxNm = 260; b.topRpm = 7400; b.sparkZero = 106.5; b.sparkStep = -0.75; b.sparkLater = engine.later; b.wet = 0.6; b.crankKeeps = 0.52; b.crankRuns = 0.5; b.crankEvens = 0.25; b.thickOil = 0.03; b.oilBend = 3.0; b.runNm = 2.5; b.coldRunNm = 8.0; b.quick = true;
