@@ -1,0 +1,30 @@
+name: BMS46 read-only nominal clock evidence
+on:
+  push:
+    branches: ['dot/bms46-clock-evidence-20270102','dot/ecu-integration-next-20270102']
+    paths: ['.github/workflows/bms-clock-evidence.yml','tools/bms_clock_evidence/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/bms_clock_evidence
+      - uses: actions/checkout@v4
+        with:
+          repository: Bartek0x00/BMS46-Wiki
+          ref: a23f6f4d5e61ed571b5565bbd89c7487cbf93f81
+          path: stock-bms
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /full/01119700F000Q28G.bin
+            /full/01119700F000P2AG.bin
+            /full/01119700F000P2FG.bin
+            /full/01119700F000O2AG.bin
+      - name: Qualify static SCI and clock configuration observations
+        run: python3 tools/bms_clock_evidence/evidence.py stock-bms/full
