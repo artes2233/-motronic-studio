@@ -12,25 +12,34 @@ struct Cpu51 {
     function<void(int, bool)> onPin;              // a pin of port 1 changed
     function<void(u16, u8)> onOut;                // a write to the output chips, A000 and up
     function<u8(u16)> onIn;
+    function<u8(u16)> onRamRead; // optional chip model within existing decoded aperture
+    function<void(u16,u8)> onRamWrite;
     function<void(u8)> onSerial;
+    function<u8()> onSerialRead; // optional, default legacy behavior unchanged
     u8 serialIn = 0; bool bad = false;
+    bool timed_adc = false; // opt-in C515 functional timing, legacy immediate ADC retained
+    bool adc_pending=false; unsigned adc_remaining=0; u8 adc_sample=0;
+    u64 adc_completed=0;
+    function<u8(unsigned,u8)> onAdcSource; // channel, DAPR; returns a qualified RAW result
+    bool standard_timer01 = false; // opt-in, do not alter established virtual benches
     vector<bool>* seen = nullptr;                 // the bytes of the image that the program read as data
     enum : u8 { P0 = 0x80, SP = 0x81, DPL = 0x82, DPH = 0x83, TCON = 0x88, P1 = 0x90, SCON = 0x98, SBUF = 0x99, P2 = 0xA0, IEN0 = 0xA8, IP0 = 0xA9, IEN1 = 0xB8, IP1 = 0xB9, IRCON = 0xC0, CCEN = 0xC1, T2CON = 0xC8, CRCL = 0xCA, TL2 = 0xCC, TH2 = 0xCD, PSW = 0xD0, ADCON = 0xD8, ADDAT = 0xD9, ACC = 0xE0, B = 0xF0 };
     static constexpr u8 CapLow[4] = {0xCA, 0xC2, 0xC4, 0xC6}, Hit[4] = {0x04, 0x08, 0x10, 0x20};
 
     void reset() {
         sfr.fill(0); sfr[SP] = 7; for (u8 p : {0x80, 0x90, 0xA0, 0xB0, 0xE8, 0xF8}) sfr[p] = 0xFF;
-        pc = 0; depth = 0; half = false; set_pins(0xFF); // the RAM keeps what it had
+        pc = 0; depth = 0; half = false; adc_pending=false; adc_remaining=0; adc_completed=0; set_pins(0xFF); // the RAM keeps what it had
     }
     u8 parity() const { return static_cast<u8>(__builtin_popcount(sfr[ACC]) & 1); }
     u8 latch(u8 a) const { return a < 0x80 ? ram[a] : a == PSW ? static_cast<u8>((sfr[PSW] & 0xFE) | parity()) : sfr[a]; }
     u8 pull4 = 0xFF, pull5 = 0xFF;                // what stands outside on ports 4 and 5: a zero bit holds the pin low when the program reads it
-    u8 rd(u8 a) const { return a == SBUF ? serialIn : a == 0xE8 ? sfr[a] & pull4 : a == 0xF8 ? sfr[a] & pull5 : latch(a); }
+    u8 rd(u8 a) const { return a == SBUF ? (onSerialRead ? onSerialRead() : serialIn) : a == 0xE8 ? sfr[a] & pull4 : a == 0xF8 ? sfr[a] & pull5 : latch(a); }
     void wr(u8 a, u8 v) {
         if (a < 0x80) { ram[a] = v; return; }
+        if(timed_adc && a==ADCON) v=static_cast<u8>((v&~0x10)|(sfr[ADCON]&0x10)); // BSY is read-only
         sfr[a] = v;
         switch (a) {
-        case ADDAT + 1: sfr[ADDAT] = adc[sfr[ADCON] & 7]; sfr[IRCON] |= 1; break; // DAPR starts the converter
+        case ADDAT + 1: if(timed_adc){adc_pending=true;adc_remaining=0;}else{sfr[ADDAT] = adc[sfr[ADCON] & 7]; sfr[IRCON] |= 1;} break; // DAPR starts conversion
         case P1: { u8 keep = 0; for (int i = 1; i < 4; ++i) if (mode(i) == 2) keep |= static_cast<u8>(1 << i); set_pins(static_cast<u8>((v & ~keep) | (pins1 & keep))); break; }
         case SBUF: if (onSerial) onSerial(v); break;
         case 0xCA: case 0xC2: case 0xC4: case 0xC6: if (int i = a == 0xCA ? 0 : (a - 0xC0) / 2; mode(i) == 3) { sfr[a] = sfr[TL2]; sfr[a + 1] = sfr[TH2]; } break;
@@ -44,8 +53,8 @@ struct Cpu51 {
         line = high; if (high != bool(sfr[T2CON] & 0x40)) return;
         sfr[IRCON] |= 4; if ((sfr[CCEN] & 3) == 1) { sfr[CRCL] = sfr[TL2]; sfr[CRCL + 1] = sfr[TH2]; }
     }
-    u8 xr(u16 a) const { return a < 0x400 ? xram[a] : onIn ? onIn(a) : 0; }
-    void xw(u16 a, u8 v) { if (a < 0x400) xram[a] = v; else if (onOut) onOut(a, v); }
+    u8 xr(u16 a) const { return a < 0x400 ? (onRamRead ? onRamRead(a) : xram[a]) : onIn ? onIn(a) : 0; }
+    void xw(u16 a, u8 v) { if (a < 0x400) { if(onRamWrite)onRamWrite(a,v); else xram[a] = v; } else if (onOut) onOut(a, v); }
     u8 bitbyte(u8 b) const { return b < 0x80 ? static_cast<u8>(0x20 + (b >> 3)) : static_cast<u8>(b & 0xF8); }
     bool rbit(u8 b) const { return rd(bitbyte(b)) >> (b & 7) & 1; }
     void wbit(u8 b, bool on) { u8 a = bitbyte(b), m = static_cast<u8>(1 << (b & 7)), v = latch(a); wr(a, on ? v | m : v & ~m); }
@@ -66,10 +75,49 @@ struct Cpu51 {
         u8 a = sfr[ACC]; int c = cy(), r = a - b - c; u8 p = sfr[PSW] & 0x3B;
         if (r < 0) p |= 0x80; if ((a & 15) - (b & 15) - c < 0) p |= 0x40; if ((a ^ b) & (a ^ r) & 0x80) p |= 4; sfr[PSW] = p; sfr[ACC] = static_cast<u8>(r);
     }
+    void beginAdc() {
+        const unsigned ch=sfr[ADCON]&7;
+        adc_sample=onAdcSource?onAdcSource(ch,sfr[ADDAT+1]):adc[ch];
+        adc_remaining=13; sfr[ADCON]|=0x10;
+    }
+    void tickAdc(int c) {
+        if(!timed_adc)return;
+        // The first sample is taken at the next instruction boundary; 13
+        // machine cycles thereafter (ACMOS). Sub-cycle sampling and exact
+        // interrupt lead are not modeled.
+        if(adc_pending){adc_pending=false;beginAdc();return;}
+        for(int i=0;i<c;++i){
+            if(!adc_remaining)continue;
+            if(--adc_remaining==0){
+                sfr[ADDAT]=adc_sample; sfr[IRCON]|=1; ++adc_completed;
+                sfr[ADCON]&=static_cast<u8>(~0x10);
+                if(sfr[ADCON]&8)beginAdc();
+            }
+        }
+    }
     void tick(int c) {
-        for (int t = 0; t < 2; ++t) if (sfr[TCON] & (0x10 << 2 * t)) { // timers 0 and 1, 16 bits
-            unsigned v = (sfr[0x8C + t] << 8 | sfr[0x8A + t]) + static_cast<unsigned>(c); if (v > 0xFFFF) sfr[TCON] |= static_cast<u8>(0x20 << 2 * t);
-            sfr[0x8C + t] = static_cast<u8>(v >> 8); sfr[0x8A + t] = static_cast<u8>(v);
+        tickAdc(c);
+        for (int t = 0; t < 2; ++t) if (sfr[TCON] & (0x10 << 2 * t)) {
+            // Original engine benches keep their historical 16-bit model.
+            // CPU qualification mode implements the 8051 internal-clock modes 0/1/2.
+            const unsigned cfg = (sfr[0x89] >> (4 * t)) & 15;
+            const unsigned mode = standard_timer01 ? cfg & 3 : 1;
+            if (standard_timer01 && ((cfg & 12) || mode == 3))
+                throw std::runtime_error("timer01 external input or split mode unmodeled");
+            auto& lo=sfr[0x8A+t]; auto& hi=sfr[0x8C+t];
+            bool overflow=false;
+            if (mode==0) {
+                const unsigned v=(unsigned(hi)<<5 | (lo&31))+unsigned(c);
+                overflow=v>=8192; hi=static_cast<u8>(v>>5);
+                lo=static_cast<u8>((lo&0xE0)|(v&31));
+            } else if (mode==1) {
+                const unsigned v=(unsigned(hi)<<8 | lo)+unsigned(c);
+                overflow=v>=65536; hi=static_cast<u8>(v>>8);lo=static_cast<u8>(v);
+            } else {
+                // Auto-reload must also account for cycles after overflow.
+                for(int i=0;i<c;++i) { if(lo==255){lo=hi;overflow=true;}else ++lo; }
+            }
+            if(overflow) sfr[TCON] |= static_cast<u8>(0x20 << 2*t);
         }
         u8 con = sfr[T2CON]; if ((con & 3) != 1) return;
         int by = c; if (con & 0x80) { int all = c + half; by = all >> 1; half = all & 1; } if (!by) return;

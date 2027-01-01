@@ -1,0 +1,121 @@
+name: Original M70 352 CPU and file profile qualification
+on:
+  push:
+    branches: ['dot/ecu-bench-completion-20270101', 'dot/ecu-integration-20270102']
+    paths: ['tools/m70_bench/**', '.github/workflows/m70-reference-bench.yml', 'studio/app/Core/**', 'studio/app/data/**', 'tools/worker12/core51.inc', 'tools/worker12/m17.inc']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ROM: archive-input/firmware/archive/0261200352/Bmw 850i 5.0i 300HP 0261200352 356566.bin
+      CONTROL: archive-input/firmware/archive/Остальное/BMW Motronic/M40B18 M1.7/1739039.bin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            docs/blocks
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+            tools/worker12
+            tools/m43_phase_bench
+            tools/m70_bench
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/0261200352/
+            /firmware/archive/Остальное/BMW Motronic/M40B18 M1.7/1739039.bin
+      - name: Pin original ROM, program identity and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, hashlib, json, pathlib
+          d = pathlib.Path(os.environ["ROM"]).read_bytes()
+          mask = pathlib.Path("firmware/m17/mask.bin").read_bytes()
+          assert hashlib.sha256(d).hexdigest() == "e439262406b3764b6643ce2406c563f9edc75fe97098dbf89c9ada8309a0b2b1"
+          assert hashlib.sha256(mask).hexdigest() == "7091b4dea15a6c35b52609a3ac5db0f4f8196629f0bd2cd388b112c7e2396e62"
+          assert len(d) == 32768 and len(mask) == 8192
+          p = next(x for x in json.loads(pathlib.Path("docs/blocks/maps_m17.json").read_text())["layouts"] if x["id"] == "m17_352")
+          h = hashlib.sha256(b"".join(d[a:b] for a,b in p["program"]["parts"])).hexdigest()
+          assert h == "7bb2d061c49e27dde61fd8be14b8d4d25be7ea9ae47466cf03d5e6ee3a77e028" and h in p["program"]["sha"]
+          a,s = p["dir"]
+          assert d[a:a+len(bytes.fromhex(s))] == bytes.fromhex(s)
+          assert len(p["items"]) == 132 and p["label"] == 0x1e00
+          assert (0xb51f+sum(d[:0x1e00])+sum(d[0x2000:])) & 65535 == int.from_bytes(d[0x1e00:0x1e02],"big") == 0x0e76
+          print("PASS 352 exact image, directory, program and checksum")
+          PY
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Test actual firmware opening entry, no edit and no false bench
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release
+          testdir="$RUNNER_TEMP/m70-check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          byte[] image = File.ReadAllBytes(args[0]);
+          var (k, file) = Block.Detect(image);
+          if(k.Id!="m17_352" || !k.FileOnly || k.Bench || k.Diag || k.M17!=null || k.Maps.Length!=132)
+              throw new Exception("Wrong file profile or false bench capability");
+          if(!file.SequenceEqual(image) || k.Sums.Any(s=>Block.Total(image,s)!=Block.Stored(image,s)))
+              throw new Exception("Wrong original");
+          var f=new Firmware();
+          f.Load(image,"M70 original");
+          if(!f.Export().SequenceEqual(image)) throw new Exception("Export changed unchanged input");
+          Console.WriteLine("PASS exact 352 file entry: 132 descriptors, checksum, byte-exact export, bench NOT_AVAILABLE");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -c Release -- "$GITHUB_WORKSPACE/$ROM"
+      - name: Run two independent genuine CPU probes to unavailable input
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m70_bench/probe352.cpp -o "$RUNNER_TEMP/probe352"
+          result=$("$RUNNER_TEMP/probe352" "$ROM" firmware/m17/mask.bin)
+          echo "$result"
+          grep -Fx "CPU_1 stop=EXTERNAL_INPUT_UNAVAILABLE instructions=2372 cycles=3768 output_attempts=13 rom=UNCHANGED engine=NOT_RUN" <<< "$result"
+          grep -Fx "CPU_2 stop=EXTERNAL_INPUT_UNAVAILABLE instructions=2372 cycles=3768 output_attempts=13 rom=UNCHANGED engine=NOT_RUN" <<< "$result"
+          grep -Fx "PASS two independent bounded CPU sessions; EML=NOT_MODELED; physical=NOT_RUN" <<< "$result"
+          sha256sum "$ROM" firmware/m17/mask.bin
+
+      - name: Reject unsupported V12 engine and run exact M40 control
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "9a5a6983dbc9c73b471989e8a9e1f14b35801671b208c300799912d793e8e406  $CONTROL" | sha256sum -c -
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m70_bench/m17_engine_gate.cpp -o "$RUNNER_TEMP/m17_gate"
+          "$RUNNER_TEMP/m17_gate" "$ROM" firmware/m17/mask.bin reject
+          "$RUNNER_TEMP/m17_gate" "$CONTROL" firmware/m17/mask.bin control > "$RUNNER_TEMP/control520.log"
+          python3 - "$RUNNER_TEMP/control520.log" <<'PY'
+          import pathlib, sys
+          frames={}
+          for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
+              if line.startswith("FRAME "):
+                  d=dict(v.split("=",1) for v in line.split()[1:] if "=" in v)
+                  frames[int(d["idx"])] = {k:float(d[k]) for k in ("rpm","ecu_rpm","starter","fuel_gs","resets")}
+          print(frames)
+          assert frames and all(f["resets"]==0 for f in frames.values())
+          assert frames[25]["rpm"]==0
+          assert frames[75]["starter"]==0 and frames[75]["rpm"]>700
+          assert 950<frames[475]["rpm"]<1250 and frames[475]["fuel_gs"]>0
+          assert frames[725]["rpm"]>3000 and frames[725]["fuel_gs"]>frames[475]["fuel_gs"]
+          assert frames[925]["rpm"]==0 and frames[925]["fuel_gs"]==0
+          print("PASS exact M40 520 start, idle, load, stop; V12 not modeled")
+          PY

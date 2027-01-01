@@ -122,7 +122,8 @@ public sealed class Block
         using var extra = JsonDocument.Parse(Res.Bytes("m17_277b_block.json"));
         using var m402 = JsonDocument.Parse(Res.Bytes("m31_402_blocks.json"));
         using var m13six = JsonDocument.Parse(Res.Bytes("m13_6c_profiles.json"));
-        return d.RootElement.EnumerateArray().Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
+        using var m41ref = JsonDocument.Parse(Res.Bytes("ms41_0659_reference.json"));
+        return d.RootElement.EnumerateArray().Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).Concat(m41ref.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
         {
             int I(JsonElement e, string k) => e.GetProperty(k).GetInt32();
             string S(string k) => b.GetProperty(k).GetString()!;

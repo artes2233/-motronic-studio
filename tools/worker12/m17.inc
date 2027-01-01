@@ -8,6 +8,7 @@
 //   RAM: 3B speed / 40, 40 load, 50 spark, 28.5 throttle closed, 28.4 full throttle, 36-3A the sensors
 namespace f17 {
 #include "core51.inc"
+#include "m17_idle_observation.inc"
 
 /// One engine. BMW gives torque and power at one speed each; the filling between them is this bench's own illustration.
 /// load: the reading of RAM 40 at a filling of 1. msPerLoad: net injection for lambda 1, both measured on the factory maps of the block.
@@ -22,7 +23,12 @@ static const vector<Engine> Engines{
 static constexpr double Air = 1.25; // grams a litre of the cylinder takes in at a filling of 1: fitted so that the factory maps give the torque BMW names
 
 struct Owner {
-    Cpu51 c; M50B25CoupledPlant plant; Engine engine = Engines[0];
+    Cpu51 c; M50B25CoupledPlant plant; QualifiedIdleTarget520 idleTarget;
+#ifdef MOTRONIC_M17_BENCH_OBSERVE
+    // Passive local test-only hook; not compiled into the worker.
+    function<void(const Cpu51&)> observeBeforeInstruction;
+#endif
+     Engine engine = Engines[0];
     static constexpr u64 Ms = 1000, Slot = 40 * Ms;
     vector<u8> stock; vector<bool> seen = vector<bool>(0x10000), kept = seen; // stock: the file as it was opened, its air meter and injectors are the ones on the engine
     struct Table { unsigned at, len; u64 used; }; vector<Table> tables; // the tables of the app and when the program last read them
@@ -49,9 +55,12 @@ struct Owner {
     }
     /// what: engine, first address and end of the calibration, air meter, dead time of the injectors, 13 or 17, with h where the resting air conditioning reads high and c where channel 5 is the CO screw instead of the oxygen sensor
     void init(const string& path, const string& car, const string& mask, const string& what) {
-        auto rom = load_file(path, 0x8000); stock = car.empty() ? rom : load_file(car, 0x8000); auto m = load_file(mask, 0x2000); istringstream s(what); string name, kind; char x;
-        getline(s, name, ','); s >> hex >> start >> x >> end >> x >> meter >> x >> dead >> x >> kind; old = kind[0] == '1' && kind[1] == '3'; acHigh = kind.find('h') != string::npos; pot = kind.find('c') != string::npos;
-        for (auto& e : Engines) if (name == e.name) engine = e;
+        auto rom = load_file(path, 0x8000); stock = car.empty() ? rom : load_file(car, 0x8000); auto m = load_file(mask, 0x2000); idleTarget.configure(rom, stock, m, what); istringstream s(what); string name, kind; char x;
+        getline(s, name, ',');
+        const auto engineIt = find_if(Engines.begin(), Engines.end(), [&](const auto& e) { return name == e.name; });
+        if (engineIt == Engines.end()) throw runtime_error("unsupported four-cylinder engine profile: " + name);
+        if (!(s >> hex >> start >> x >> end >> x >> meter >> x >> dead >> x >> kind) || kind.size() < 2) throw runtime_error("invalid M1.7 bench profile");
+        engine = *engineIt; old = kind[0] == '1' && kind[1] == '3'; acHigh = kind.find('h') != string::npos; pot = kind.find('c') != string::npos;
         copy(m.begin(), m.end(), c.code.begin()); copy(rom.begin() + 0x2000, rom.end(), c.code.begin() + 0x2000); copy(rom.begin(), rom.end(), c.code.begin() + 0x8000);
         auto& b = plant.build; b.cylinders = 4; b.airPerCylinder = engine.litres / 4 * Air; b.inertia = 0.16; b.friction = 14.5; b.frictionPerRpm = 0.0016; b.pumping = 11.0; b.starterNm = 55.0;
         b.breathing = 0.62; b.maxNm = 260; b.topRpm = 7400; b.sparkZero = 106.5; b.sparkStep = -0.75; b.sparkLater = engine.later; b.wet = 0.6; b.crankKeeps = 0.52; b.crankRuns = 0.5; b.crankEvens = 0.25; b.thickOil = 0.03; b.oilBend = 3.0; b.runNm = 2.5; b.coldRunNm = 8.0; b.quick = true;
@@ -91,11 +100,15 @@ struct Owner {
                     if (!teeth) { lastTurnMs = turnMs; lastShots = turnShots; turnMs = 0; turnShots = 0; turnBegan = c.now; }
                 }
             } else nextFall = 0;
-            c.step(); if (c.bad) { ++resets; c.bad = false; c.reset(); }
+#ifdef MOTRONIC_M17_BENCH_OBSERVE
+            if (observeBeforeInstruction) observeBeforeInstruction(c);
+#endif
+            idleTarget.observe(c);
+            c.step(); if (c.bad) { idleTarget.beginSlot(); ++resets; c.bad = false; c.reset(); }
         }
     }
     void run_slot() {
-        inputs(); array<u8, 10> spark{}; begun = c.now; lowSum = 0; shots = 0; u64 end = begun + Slot; double from = crankRpm;
+        idleTarget.beginSlot(); inputs(); array<u8, 10> spark{}; begun = c.now; lowSum = 0; shots = 0; u64 end = begun + Slot; double from = crankRpm;
         for (int i = 1; i <= 10; ++i) { crankRpm = from + (plant.rpm - from) * i / 10; upto(begun + Slot * i / 10); spark[i - 1] = c.ram[0x50]; }
         nth_element(spark.begin(), spark.begin() + 5, spark.end()); // the program works in this cell too: the middle one of ten readings is the angle it uses
         if (!(c.pins1 & 0x80)) lowSum += c.now - max(lowSince, begun); (void)end; open = clamp_d(static_cast<double>(lowSum) / Slot, 0, 1);
@@ -118,13 +131,13 @@ struct Owner {
         cout << fixed << setprecision(2) << "FRAME idx=" << slots << " t=" << c.now * 12 << " rpm=" << p.rpm << " tps=" << p.tpsPct << " air_gs=" << p.airGs << " fuel_gs=" << p.fuelGs << " afr=" << p.afr << " ign=" << p.ignDeg << " nm=" << p.torqueNm
              << " ect=" << p.ectC << " vbatt=" << p.vbatt << " ecu_fuel_word=" << (ran && p.ecu.frames ? static_cast<int>(ti()) : 0) << " ecu_load_ms=" << static_cast<double>(c.ram[0x40]) << " ecu_rpm=" << c.ram[0x3B] * 40 << " ecu_cut=" << int(p.ecu.fuelCut()) << " ecu_start=" << int(p.ecu.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100 << " starter=" << int(p.crankSeconds > 0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm << " adc=" << int(c.adc[0]) << "," << int(c.adc[1]) << "," << int(c.adc[4]) << "," << int(c.adc[5])
-             << " iat=" << p.iatC << " idle_target=0 purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line= kw=0 out=0 uses=" << uses() << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
+             << " iat=" << p.iatC << " idle_target=" << (ran && (c.ram[0x28]&0x20) ? idleTarget.rpm : 0) << " purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line= kw=0 out=0 uses=" << uses() << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
     }
 };
-static int run(const string& path, const string& car, const string& mask, const string& what) {
-    auto keep = make_unique<Owner>(); Owner& o = *keep; auto& p = o.plant; o.init(path, car, mask, what);
+static int run(const string& path, const string& car, const string& mask, const string& what, bool timed_adc=false) {
+    auto keep = make_unique<Owner>(); Owner& o = *keep; auto& p = o.plant; o.init(path, car, mask, what);o.c.timed_adc=timed_adc;
     { // the program turns the air meter into a load with a constant of its own: found once, by turning a second box at 3000 rpm with a known code
-        auto probe = make_unique<Owner>(); probe->init(car.empty() ? path : car, "", mask, what); /* the file as it was opened: an edit of the air meter table has to show */ auto& q = *probe; q.c.adc = {140, 197, 185, 65, 120, 95, 0, 1}; q.crankRpm = 200; q.plant.tpsPct = 30; q.upto(1500 * Owner::Ms); q.crankRpm = 3000; q.upto(3000 * Owner::Ms);
+        auto probe = make_unique<Owner>(); probe->init(car.empty() ? path : car, "", mask, what); /* the file as it was opened: an edit of the air meter table has to show */ auto& q = *probe; q.c.timed_adc=timed_adc; q.c.adc = {140, 197, 185, 65, 120, 95, 0, 1}; q.crankRpm = 200; q.plant.tpsPct = 30; q.upto(1500 * Owner::Ms); q.crankRpm = 3000; q.upto(3000 * Owner::Ms);
         double load = max<double>(1, q.c.ram[0x40]); o.flowPerGs = q.flow[140] / load / 3000 * o.engine.load * 60.0 / (2 * o.engine.litres / 4 * Air) ;
     }
     string text;
@@ -139,7 +152,7 @@ static int run(const string& path, const string& car, const string& mask, const 
             string a, was, now; s >> a >> was >> now; unsigned long from = strtoul(a.c_str(), nullptr, 16), n = now.size() / 2;
             if (now.empty() || now.size() % 2 || was.size() != now.size() || (was + now).find_first_not_of("0123456789abcdef") != string::npos || from < o.start || n > 512 || from + n > o.end) cout << "ERR write_format\n";
             else if (string is = o.hexs(&o.c.code[from], n); is != was) cout << "ERR stale_expected current=" << is << "\n";
-            else { for (size_t i = 0; i < n; ++i) o.c.code[from + i] = static_cast<u8>(stoul(now.substr(2 * i, 2), nullptr, 16)); cout << "WROTE " << o.hexs(&o.c.code[from], n) << "\n"; }
+            else { o.idleTarget.invalidate(); for (size_t i = 0; i < n; ++i) o.c.code[from + i] = static_cast<u8>(stoul(now.substr(2 * i, 2), nullptr, 16)); cout << "WROTE " << o.hexs(&o.c.code[from], n) << "\n"; }
         }
         else if (cmd == "MAPS") { // the tables of the app, address and length in bytes: FRAME then tells which of them the program reads
             o.tables.clear(); string a; unsigned n = 0; while (s >> a >> n) { unsigned long from = strtoul(a.c_str(), nullptr, 16); if (n < 1 || from < o.start || from + n > o.end) { o.tables.clear(); break; } o.tables.push_back({static_cast<unsigned>(from), n, 0}); }
@@ -157,3 +170,4 @@ static int run(const string& path, const string& car, const string& mask, const 
     return 0;
 }
 } // namespace
+
