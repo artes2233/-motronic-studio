@@ -1,0 +1,93 @@
+name: Bosch M1.3 six-cylinder reference files
+on:
+  push:
+    branches: ['dot/ecu-file-completion-20270101']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check-m13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/0261200172/
+            /firmware/archive/0261200179/
+            /firmware/archive/Остальное/BMW Motronic/M20B20 M1.3/
+            /firmware/archive/Остальное/BMW Motronic/M20B25/M1.3/
+            /firmware/archive/Остальное/BMW Motronic/M30B30/M1.3/
+            /firmware/archive/Остальное/BMW Motronic/M30B35/M1.3/
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Regenerate reference catalogs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python studio/app/data/gen_m13_6c.py archive-input/firmware/archive studio/app/data/m13_6c_manifest.json "$RUNNER_TEMP/m13.json"
+          cmp "$RUNNER_TEMP/m13.json" studio/app/data/m13_6c_profiles.json
+      - name: Verify actual file-open entry point
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release
+          testdir="$RUNNER_TEMP/m13check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Text.Json;
+          using var records=JsonDocument.Parse(File.ReadAllBytes(args[0]));
+          static bool Rejected(Action f){try{f();return false;}catch(InvalidOperationException){return true;}}
+          var count=0;
+          foreach(var e in records.RootElement.EnumerateArray()){
+            string sw=e.GetProperty("sw").GetString()!, hw=e.GetProperty("hw").GetString()!, bmw=e.GetProperty("bmw").GetString()!, engine=e.GetProperty("engine").GetString()!;
+            string id="m13_6c_"+hw[^3..]+"_"+sw[^4..];
+            var d=File.ReadAllBytes(Path.Combine(args[1],e.GetProperty("path").GetString()!));
+            var (k,f)=Block.Detect(d);
+            int expected=sw[^4..] switch { "5518"=>217,"5734"=>218,"6203"=>214,"6459"=>171,"5549"=>177,"5796"=>177,"6460"=>171,_=>0};
+            if(k.Id!=id||!k.ReferenceOnly||k.MapEditOnly||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||k.Maps.Length!=expected)
+              throw new Exception("Wrong profile/capability "+id);
+            if(k.Sums.Length!=1 || Block.Total(f,k.Sums[0])!=Block.Stored(f,k.Sums[0]))
+              throw new Exception("Checksum "+id);
+            var fw=new Firmware(); fw.Load(d,id);
+            if(fw.Engine().Litres!=(engine switch {"M20B20"=>2.0,"M20B25"=>2.5,"M30B30"=>3.0,"M30B35"=>3.5,_=>0.0})) throw new Exception("Engine "+id);
+            using var passport=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
+            if(passport.RootElement.GetProperty("hw").GetString()!=hw || passport.RootElement.GetProperty("sw").GetString()!=sw || passport.RootElement.GetProperty("bmw").GetString()!=bmw)
+              throw new Exception("IDENT "+id);
+            foreach(var (at,len) in k.Areas)
+                if(!fw.Read(at,len).SequenceEqual(d.AsSpan(at,len).ToArray())) throw new Exception("Value "+id);
+            if(!fw.Export().SequenceEqual(d)||!fw.ExportFactory().SequenceEqual(d))throw new Exception("Export changed "+id);
+            var raw=k.Maps[0].Addr;var before=fw.Read(raw,1);var next=new byte[]{(byte)(before[0]^1)};
+            if(!Rejected(()=>{fw.Prepare(raw,before,next);})||!Rejected(()=>fw.Commit(new[]{new Firmware.Edit(raw,before,next)}))||!fw.Export().SequenceEqual(d)) throw new Exception("Mutation admitted "+id);
+            var changed=(byte[])d.Clone();changed[raw]^=1;changed=k.Fix(changed);
+            if(!Rejected(()=>{Block.Detect(changed);}))throw new Exception("Unknown modified input "+id);
+            var cal=fw.Cal();cal[raw-k.Start]^=1;
+            if(!Rejected(()=>fw.Load(d,id,cal)))throw new Exception("Invalid project accepted "+id);
+            if(!Rejected(()=>{fw.ExportZeroCal(14400);}))throw new Exception("ZeroCal available "+id);
+            Console.WriteLine($"PASS {id}: {k.Maps.Length} tables; exact checksum, unchanged export, no writes or live capabilities");
+            count++;
+          }
+          var wrong=File.ReadAllBytes(Path.Combine(args[1],"0261200179/M30.BIN"));
+          if(!Rejected(()=>{Block.Detect(wrong);}))throw new Exception("Bad archive M30 checksum accepted");
+          if(count!=9||Block.All.Count(b=>b.Id.StartsWith("m13_6c_"))!=7)throw new Exception("Profile count");
+          Console.WriteLine("PASS: 9 actual archived inputs, 7 reference-only profiles; no physical/engine start claim");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/studio/app/data/m13_6c_manifest.json" "$GITHUB_WORKSPACE/archive-input/firmware/archive"
