@@ -11,3 +11,18 @@
 2. Обычный actual Headless/API с новым worker для exact раннего 277/7982, 276/7914 и public 276/7981, Chromium identity/RAW/refusal/byte-exact export.
 
 Поздний 277/8592, 660/661 сохраняют прежние file-only / unavailable engine capabilities. S702 CE1 и физический ordinary peripheral wiring по-прежнему неизвестны. Никакие разрешения запуска, транспорт, BIN и main не изменены. Full Windows CI не запускается; physical vehicle NOT_TESTED. 
+
+## Фактическая приёмка объединённого worker
+
+Начальный интеграционный commit `72dca8c6f475cd08ff14a0f95e98220e78f40fd9`: [late CLI + Windows 53217896459](https://github.com/artes2233/-motronic-studio/actions/runs/53217896459) SUCCESS. Early regression initial run [53217896306](https://github.com/artes2233/-motronic-studio/actions/runs/53217896306) остановился до тестов: sparse-checkout не имел новых header dependencies `tools/m43_phase_bench` и `tools/v12_mcs51_audit`. Исправлены **только две строки списка sparse-checkout**, ни один тест не удалён, исполняемый код не менялся. Exact corrected code/CI commit `c12dfb3084055cfb1eb8ea37384e72acbfd6e727`:
+
+- [53218113835](https://github.com/artes2233/-motronic-studio/actions/runs/53218113835) **SUCCESS**: [Linux actual CLI 164802137069](https://github.com/artes2233/-motronic-studio/actions/runs/53218113835/job/164802137069), [Windows shipped worker build 164802136769](https://github.com/artes2233/-motronic-studio/actions/runs/53218113835/job/164802136769), EXE 2 867 200 bytes. Все три exact 660/661 ROM: 12 instructions/18 cycles, A081, CPU_ONLY, ROM UNCHANGED, ENGINE_NOT_RUN. Старые 276 и 413 byte-equivalent baseline, input SHA unchanged.
+- [53218113861/job164802136942](https://github.com/artes2233/-motronic-studio/actions/runs/53218113861/job/164802136942) **SUCCESS**: normal API с merged worker и Chromium identity. Фактические новые выборки из лога:
+
+| Profile | Start model RPM | Idle model / ECU RPM | Idle AFR model | Load model / ECU RPM | Loaded AFR model | Resets |
+|---|---:|---:|---:|---:|---:|---:|
+| 277/7982 | 986.21 | 918.28 / 880 | 14.58 | 4627.63 / 4600 | 14.63 | 0 |
+| 276/7914 | 942.50 | 864.53 / 840 | 14.62 | 4521.12 / 4520 | 14.66 | 0 |
+| 276/7981 | 940.86 | 916.80 / 880 | 14.62 | 4520.90 / 4520 | 14.64 | 0 |
+
+Tracking native cells 512 hex chars у всех, exact unchanged download and refusal late/modified 277 подтверждены. **2/2 targeted workflows / 3/3 jobs SUCCESS** на corrected commit. Сверено восемь путей; 4 exact source blobs, два narrow workflows и две Markdown записи. Только dependency checkout добавился к первоначальной интеграции. Этот последующий коммит меняет только отчёт; branch-only late route может повториться. Full Windows application CI не запускался; физический автомобиль не проверен.
