@@ -9,6 +9,8 @@ struct Cpu51 {
     u16 pc = 0; u64 now = 0;
     int level[8], depth = 0; bool half = false;
     u8 pins1 = 0xFF, line = 1;                    // port 1 as it stands on the pins; the crank signal on P1.0
+    function<bool(u8,bool)> filterBitRead; // optional qualified pin-level read (non-RMW)
+    function<unsigned(unsigned,bool)> sampleT0; // opt-in external T0 sampled count events
     function<u8(u8,u8)> filterSfrWrite; // optional variant-qualified SFR rules; legacy empty
     function<void(int, bool)> onPin;              // a pin of port 1 changed
     function<void(u16, u8)> onOut;                // a write to the output chips, A000 and up
@@ -58,7 +60,7 @@ struct Cpu51 {
     u8 xr(u16 a) const { return a < 0x400 ? (onRamRead ? onRamRead(a) : xram[a]) : onIn ? onIn(a) : 0; }
     void xw(u16 a, u8 v) { if (a < 0x400) { if(onRamWrite)onRamWrite(a,v); else xram[a] = v; } else if (onOut) onOut(a, v); }
     u8 bitbyte(u8 b) const { return b < 0x80 ? static_cast<u8>(0x20 + (b >> 3)) : static_cast<u8>(b & 0xF8); }
-    bool rbit(u8 b) const { return rd(bitbyte(b)) >> (b & 7) & 1; }
+    bool rbit(u8 b) const { const bool value=(rd(bitbyte(b)) >> (b & 7)) & 1; return filterBitRead?filterBitRead(b,value):value; }
     void wbit(u8 b, bool on) { u8 a = bitbyte(b), m = static_cast<u8>(1 << (b & 7)), v = latch(a); wr(a, on ? v | m : v & ~m); }
     u8& rn(int n) { return ram[(sfr[PSW] & 0x18) + (n & 7)]; }
     bool cy() const { return sfr[PSW] >> 7; }
@@ -99,25 +101,30 @@ struct Cpu51 {
     }
     void tick(int c) {
         tickAdc(c);
+        const unsigned cfg0=sfr[0x89]&15;
+        const bool extT0=standard_timer01&&(sfr[TCON]&0x10)&&(cfg0&4)&&!(cfg0&8)&&(cfg0&3)!=3;
+        const unsigned sampledT0=sampleT0?sampleT0(static_cast<unsigned>(c),extT0):0;
         for (int t = 0; t < 2; ++t) if (sfr[TCON] & (0x10 << 2 * t)) {
             // Original engine benches keep their historical 16-bit model.
             // CPU qualification mode implements the 8051 internal-clock modes 0/1/2.
             const unsigned cfg = (sfr[0x89] >> (4 * t)) & 15;
             const unsigned mode = standard_timer01 ? cfg & 3 : 1;
-            if (standard_timer01 && ((cfg & 12) || mode == 3))
+            const bool countExternal=standard_timer01&&bool(cfg&4);
+            if (standard_timer01 && ((cfg&8)||mode==3||(countExternal&&(t!=0||!sampleT0))))
                 throw std::runtime_error("timer01 external input or split mode unmodeled");
+            const unsigned by=countExternal?sampledT0:static_cast<unsigned>(c);
             auto& lo=sfr[0x8A+t]; auto& hi=sfr[0x8C+t];
             bool overflow=false;
             if (mode==0) {
-                const unsigned v=(unsigned(hi)<<5 | (lo&31))+unsigned(c);
+                const unsigned v=(unsigned(hi)<<5 | (lo&31))+by;
                 overflow=v>=8192; hi=static_cast<u8>(v>>5);
                 lo=static_cast<u8>((lo&0xE0)|(v&31));
             } else if (mode==1) {
-                const unsigned v=(unsigned(hi)<<8 | lo)+unsigned(c);
+                const unsigned v=(unsigned(hi)<<8 | lo)+by;
                 overflow=v>=65536; hi=static_cast<u8>(v>>8);lo=static_cast<u8>(v);
             } else {
                 // Auto-reload must also account for cycles after overflow.
-                for(int i=0;i<c;++i) { if(lo==255){lo=hi;overflow=true;}else ++lo; }
+                for(unsigned i=0;i<by;++i) { if(lo==255){lo=hi;overflow=true;}else ++lo; }
             }
             if(overflow) sfr[TCON] |= static_cast<u8>(0x20 << 2*t);
         }
