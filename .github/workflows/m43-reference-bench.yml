@@ -1,13 +1,14 @@
 name: M43 reference profile and ROM image
 on:
   push:
-    branches: ['dot/m43-phase-bench-20270101', 'dot/m43-cpu-qualification-20270101', 'dot/m43-periphery-20270101']
+    branches: ['dot/m43-phase-bench-20270101', 'dot/m43-cpu-qualification-20270101', 'dot/m43-periphery-20270101', 'dot/m43-adc-20270101']
     paths:
       - 'studio/app/Core/**'
       - 'studio/app/data/m17_277b_block.json'
       - 'studio/app/data/gen_277b.py'
       - 'tools/m43_phase_bench/**'
       - 'tools/worker12/core51.inc'
+      - 'tools/worker12/m17.inc'
       - '.github/workflows/m43-reference-bench.yml'
   workflow_dispatch:
 permissions:
@@ -160,3 +161,18 @@ jobs:
             grep -Fx "PASS SRAM 16422 checks, connector 82 checks, CPU SRAM lifecycle PASS" <<< "$output"
             grep -Fx "candidate_cpu_sram steps=76 cycles=126 reads=0 writes=3 stop=EXTERNAL_INPUT_UNAVAILABLE ROM=UNCHANGED engine=NOT_RUN" <<< "$output"
           done
+
+      - name: Verify timed C515 ADC and original early 276 virtual engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_adc515.cpp -o "$RUNNER_TEMP/test_adc515"
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          for rom in "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN"; do
+            result=$("$RUNNER_TEMP/test_adc515" "$rom" firmware/m17/mask.bin)
+            echo "$result"
+            grep -Fx "PASS 271 ADC conversion/timing checks" <<< "$result"
+            grep -Fx "strict ROM steps=76 cycles=126 stop=EXTERNAL_INPUT_UNAVAILABLE engine=NOT_RUN" <<< "$result"
+          done
+          python tools/m43_phase_bench/run_control_276_timed_adc.py "$legacy/316_914_276__ori.bin" firmware/m17/mask.bin
