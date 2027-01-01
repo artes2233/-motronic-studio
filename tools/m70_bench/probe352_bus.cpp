@@ -52,8 +52,12 @@ int main(int argc,char** argv){
             check(strict.steps==12&&strict.cycles==18&&strict.events.front().pc==0x600c,"352 strict boundary");
             check(passive.steps==2372&&passive.cycles==3768&&passive.events.size()==14&&passive.events.back().pc==0x6153,"352 observed boundary");
         }else{
-            check(strict.events.front().pc==0x5c0c&&passive.events.back().pc==0x5cea,"520 observed bus boundary");
+            check(strict.steps==12&&strict.cycles==18&&strict.events.front().pc==0x5c0c,"520 strict boundary");
+            check(passive.steps==2349&&passive.cycles==3733&&passive.events.size()==14&&passive.events.back().pc==0x5cea,"520 observed bus boundary");
         }
+        const vector<u16> expected=control?vector<u16>{0xa081,0xa010,0xa011,0xa040,0xa041,0xa002,0xa003,0xa004,0xa005,0xa008,0xa009,0xa021,0xa020}
+            :vector<u16>{0xa081,0xa010,0xa011,0xa040,0xa041,0xa009,0xa021,0xa020,0xa002,0xa003,0xa004,0xa005,0xa008};
+        for(size_t i=0;i<expected.size();++i)check(!passive.events[i].input&&passive.events[i].address==expected[i],"peripheral sequence mismatch");
         check(same(strict,trace(code,true))&&same(passive,trace(code,false)),"trace failed repeat");
         check(readFile(argv[1])==rom&&readFile(argv[2])==mask,"input mutation");
         std::cout<<"PROFILE "<<(control?"M40_520_REFERENCE":"M70_352_REFERENCE")<<"\n";
