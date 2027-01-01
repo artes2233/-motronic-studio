@@ -106,6 +106,8 @@ $('star').onclick=()=>{toPane(0);fav.has(map.id)?fav.delete(map.id):fav.add(map.
 function star(){const on=fav.has(map.id);$('star').textContent=on?'★':'☆';$('star').title=on?'Убрать из избранных':'В избранные';$('star').setAttribute('aria-pressed',on)}
 function list(){
   const q=$('search').value.trim().toLowerCase(),box=$('mapList'),top=box.scrollTop,kids=[]
+  // A qualified read-only catalogue can have no physically named main tables yet.
+  const onlyMain=level==='novice'&&(!block.referenceOnly||maps.some(m=>m.main));
   const item=m=>{const n=changed(m),b=el('button',{className:'map'+(using(m)?' live':''),title:using(m)?'ЭБУ сейчас читает эту карту':'',onclick:()=>pick(m)},...m.std?[el('span',{},...titled(m))]:[m.title]);if(n)b.append(el('i',{textContent:n,title:'Изменено ячеек'}));if(m===mainMap())b.setAttribute('aria-current','true');return b}
   for(const b of document.querySelectorAll('[data-list]'))b.setAttribute('aria-pressed',b.dataset.list===listMode)
   const only=(id,on)=>{const b=document.querySelector(`[data-list=${id}]`);b.hidden=!on&&listMode!==id;return!b.hidden};$('listMode').hidden=![only('live',!!live),only('fav',fav.size>0)].some(Boolean) // a filter with nothing to show stays away
@@ -113,14 +115,14 @@ function list(){
   if(!q&&listMode==='live'&&!live)kids.push(el('p',{className:'muted',textContent:'Здесь будут карты, которые ЭБУ читает в эту секунду. Запустите двигатель на стенде или подключитесь к машине.'}))
   else if(!q&&listMode==='fav'){kids.push(...maps.filter(m=>fav.has(m.id)).map(item));if(!kids.length)kids.push(el('p',{className:'muted',textContent:'Пока пусто. Откройте карту и нажмите звёздочку рядом с её названием.'}))}
   else if(!q&&listMode==='live'){const f=maps.filter(using);let g='';for(const m of[...f].sort((a,b)=>b.main-a.main||a.group.localeCompare(b.group))){const h=m.main?'Главные':m.group;if(h!==g)kids.push(el('h3',{textContent:g=h}));kids.push(item(m))}}
-  else if(q){const f=maps.filter(m=>(level!=='novice'||m.main)&&(m.title+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()+' '+m.note+' '+(m.std||'')).toLowerCase().includes(q));kids.push(...f.map(item));if(!f.length)kids.push(el('p',{className:'muted',textContent:'Ничего не нашлось.'}))}
+  else if(q){const f=maps.filter(m=>(!onlyMain||m.main)&&(m.title+' '+m.group+' №'+noOf(m)+' '+addrOf(m).toLowerCase()+' '+m.note+' '+(m.std||'')).toLowerCase().includes(q));kids.push(...f.map(item));if(!f.length)kids.push(el('p',{className:'muted',textContent:'Ничего не нашлось.'}))}
   else{
     let g='';for(const m of maps.filter(m=>m.main)){if(m.group!==g)kids.push(el('h3',{textContent:g=m.group}));kids.push(item(m))}
-    for(const[head,isConst]of level==='novice'?[]:[['Остальные таблицы',false],['Константы',true]]){kids.push(el('h3',{textContent:head}))
+    for(const[head,isConst]of onlyMain?[]:[['Остальные таблицы',false],['Константы',true]]){kids.push(el('h3',{textContent:head}))
     for(const g of[...new Set(maps.map(m=>m.group))]){const f=maps.filter(m=>!m.main&&!!m.const===isConst&&m.group===g),key=head+g;if(!f.length)continue
       const late=maps.length>800&&!openGroups.has(key),d=el('details',{open:openGroups.has(key)},el('summary',{textContent:`${g} (${f.length})`}),...late?[]:f.map(item));d.ontoggle=()=>{if(d.open&&d.children.length<2)d.append(...f.map(item));d.open?openGroups.add(key):openGroups.delete(key)};kids.push(d)}} // thousands of tables: a closed group is filled when it is opened
   }
-  if(level==='novice'&&!q&&listMode==='all')kids.push(el('p',{className:'muted',textContent:`Ещё ${maps.filter(m=>!m.main).length} карт и констант есть в подробном виде: меню «Вид».`}))
+  if(onlyMain&&!q&&listMode==='all')kids.push(el('p',{className:'muted',textContent:`Ещё ${maps.filter(m=>!m.main).length} карт и констант есть в подробном виде: меню «Вид».`}))
   box.replaceChildren(...kids);box.scrollTop=top;tabShow()
 }
 const past=[],next=[]
