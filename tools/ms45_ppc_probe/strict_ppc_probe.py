@@ -20,6 +20,9 @@ ENTRY = BASE + 0x100
 # MPC555 ISB=0 candidate: 26 KiB SRAM; no initial bytes are assumed.
 RAM_LO, RAM_HI = 0x003F9800, 0x00400000
 MASK = 0xffffffff
+RSR = 0x002FC288
+# Explicit conditional reset histories, not values read from a physical ECU.
+RESET_SCENARIOS = {"POR_DEFAULT":0x0038, "EXTERNAL_HRESET_WITH_UNCLEARED_POR_FLAGS":0x8038}
 
 class Stop(Exception):
     def __init__(self, reason, detail=None):
@@ -32,7 +35,7 @@ def inside(addr, size, lo, hi):
     return lo <= addr and size > 0 and addr + size <= hi
 
 class Strict:
-    def __init__(self, rom):
+    def __init__(self, rom, reset_source=None):
         self.rom = rom
         self.pc = ENTRY
         self.reg = [None] * 32
@@ -43,6 +46,9 @@ class Strict:
         self.trace = []
         self.pending_write = None
         self.pending_read = None
+        self.reset_source=reset_source
+        self.rsr_value=RESET_SCENARIOS[reset_source] if reset_source else None
+        self.rsr_reads=self.rsr_writes=0
 
     def g(self, i):
         return self.reg[i]
@@ -63,6 +69,10 @@ class Strict:
                 self.rom_reads += 1
                 self.pending_read=(a,n)
             return int.from_bytes(self.rom[a-BASE:a-BASE+n],"big")
+        if not fetch and a==RSR and n==2 and self.rsr_value is not None:
+            self.pending_read=(a,n)
+            self.rsr_reads+=1
+            return self.rsr_value
         if not fetch and inside(a,n,RAM_LO,RAM_HI):
             if any(a+i not in self.ram for i in range(n)):
                 raise Stop("UNINITIALIZED_SRAM", {"address":hex(a),"width":n})
@@ -75,6 +85,15 @@ class Strict:
     def write(self,a,n,v):
         if a % n:
             raise Stop("UNALIGNED_ACCESS", {"address":hex(a),"width":n})
+        if a==RSR and n==2 and self.rsr_value is not None:
+            # Table 7-3: sticky flags are write-one-to-clear. For the two
+            # explicit reset histories RSRK is open from POR (section 8.9.3.2),
+            # with no intervening key access, and reserved bits stay zero.
+            v=self.known(v,"RSR bus write")
+            self.rsr_value &= ~(v&0xfff8)
+            self.pending_write=(a,n,v)
+            self.rsr_writes+=1
+            return
         if not inside(a,n,RAM_LO,RAM_HI):
             raise Stop("ROM_WRITE_REJECTED" if inside(a,n,BASE,BASE+SIZE) else "UNMODELED_WRITE", {"address":hex(a),"width":n})
         bb=[None]*n if v is None else list((v & ((1<<(8*n))-1)).to_bytes(n,"big"))
@@ -119,6 +138,14 @@ class Strict:
             x=self.g(rt)
             self.reg[ra]=None if x is None else x|(imm<<(16 if op==25 else 0))
             name="oris" if op==25 else "ori"
+        elif op==21:
+            sh=(w>>11)&31; mb=(w>>6)&31; me=(w>>1)&31
+            mask=sum(1<<(31-i) for i in range(32) if (mb<=i<=me if mb<=me else i>=mb or i<=me))
+            x=self.g(rt)
+            v=None if x is None else (((x<<sh)|(x>>(32-sh)))&MASK)&mask
+            self.reg[ra]=v
+            if w&1: self.compare(0,v,0,True)
+            name="rlwinm"
         elif op==18:
             delta=sx(w&0x03fffffc,26)
             if w&1: self.lr=nxt
@@ -175,8 +202,8 @@ class Strict:
         self.trace.append((pc,name,nxt))
         return pc,w
 
-def verified_run(rom, poison):
-    s=Strict(rom)
+def verified_run(rom, poison, reset_source=None):
+    s=Strict(rom,reset_source)
     # 603 is a generic instruction-level cross-check, NOT the MPC555 model.
     uc=Uc(UC_ARCH_PPC, UC_MODE_PPC32|UC_MODE_BIG_ENDIAN)
     uc.ctl_set_cpu_model(UC_CPU_PPC32_603)
@@ -186,6 +213,9 @@ def verified_run(rom, poison):
     page_lo=RAM_LO&~0xfff
     uc.mem_map(page_lo,RAM_HI-page_lo,UC_PROT_READ|UC_PROT_WRITE)
     uc.mem_write(page_lo,bytes([poison&255])*(RAM_HI-page_lo))
+    if reset_source:
+        uc.mem_map(RSR&~0xfff,0x1000,UC_PROT_READ|UC_PROT_WRITE)
+        uc.mem_write(RSR,s.rsr_value.to_bytes(2,"big"))
     # Poison only unconstrained state; the independent tracker forbids reliance
     # on it for addresses, branching or comparison.
     for i in range(32): uc.reg_write(UC_PPC_REG_0+i,(poison+i*0x10101)&MASK)
@@ -230,10 +260,21 @@ def verified_run(rom, poison):
             assert [(aa,nn) for aa,nn,_ in writes]==[(a,n)], f"unexpected write at {pc:#x}"
             if v is not None:
                 assert int.from_bytes(uc.mem_read(a,n),"big")==v&((1<<(8*n))-1)
+            if a==RSR:
+                # Independently verify the actual bus write first, then reflect
+                # documented sticky-register behavior in the comparison core.
+                uc.mem_write(RSR,s.rsr_value.to_bytes(2,"big"))
         else: assert not writes, f"unexpected write at {pc:#x}"
     else: reason="STEP_LIMIT"
     assert bytes(uc.mem_read(BASE,SIZE))==rom, "mapped ROM changed"
-    return {"reason":reason,"detail":detail,"stop_pc":hex(stop_pc),
+    saved=None
+    if reset_source:
+        loc=0x003fa0a0  # observed normal scratch RAM save in exact prefix
+        if all(s.ram.get(loc+i) is not None for i in range(2)):
+            saved=int.from_bytes(bytes(s.ram[loc+i] for i in range(2)),"big")
+    return {"reset_source":reset_source,"rsr_initial":RESET_SCENARIOS.get(reset_source),
+            "rsr_final":s.rsr_value,"rsr_reads":s.rsr_reads,"rsr_writes":s.rsr_writes,"rsr_saved":saved,
+            "reason":reason,"detail":detail,"stop_pc":hex(stop_pc),
             "executed":len(s.trace),"rom_reads":s.rom_reads,
             "sram_reads":s.ram_reads,"sram_writes":s.ram_writes,
             "rom_sha":hashlib.sha256(rom).hexdigest(),"trace":[[hex(a),n,hex(b)] for a,n,b in s.trace],
@@ -260,6 +301,7 @@ def verify_boundaries(rom):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("rom",type=Path)
+    parser.add_argument("--rsr-candidates",action="store_true",help="run explicit documented RSR histories, after unchanged strict-default acceptance")
     a=parser.parse_args()
     rom=a.rom.read_bytes()
     if len(rom)!=SIZE or hashlib.sha256(rom).hexdigest()!=SHA:
@@ -281,6 +323,18 @@ def main():
     first["known_register_count"]=len(first.pop("known_gprs"))
     print(json.dumps(first,indent=2))
     print("PASS exact ROM, independent PPC instruction-state checks, two different poison initial states, unchanged ROM, stopped before unmapped or unsupported behavior")
+    if a.rsr_candidates:
+        for reset in RESET_SCENARIOS:
+            result=verified_run(rom,0x13579bdf,reset)
+            assert result==verified_run(rom,0xeac86420,reset)
+            assert a.rom.read_bytes()==rom
+            assert result["executed"]>30 and result["reason"] in ("UNMODELED_READ","UNMODELED_WRITE")
+            assert result["detail"]["address"]!=hex(RSR)
+            assert result["rsr_reads"]==1 and result["rsr_writes"]==1 and result["rsr_final"]==0
+            assert result["rsr_saved"]==RESET_SCENARIOS[reset]
+            result["known_register_count"]=len(result.pop("known_gprs"))
+            print(json.dumps(result,indent=2))
+            print("PASS conditional "+reset+" exact RSR model and next boundary")
 
 if __name__=="__main__":
     main()
