@@ -22,6 +22,8 @@
 
 `tools/ms45_ppc_probe/strict_ppc_probe.py` принимает только точный SHA. Независимый малый декодер целочисленного подмножества проверяет известные GPR/LR/CTR/CR, диапазоны памяти и каждую поддерживаемую инструкцию. Значения сохранённых, но не инициализированных регистров остаются непрозрачными и не могут участвовать в адресе/ветвлении без доказанного значения. Сверка шагов использует внешний [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/tree/2.1.4), GPL-2.0; колесо Linux x86_64, SHA256 `9d6e6dea140560de4ebd8446661f7ef84a357d428c14a3ef09dacd306ec8c239`. **Сравнительное ядро PPC603, не MPC555**. [QEMU upstream](https://github.com/qemu/qemu/blob/master/target/ppc/cpu-models.c) имеет имя mpc555 как alias mpc5xx, но готовая плата MS45 не квалифицирована. Никакого ядра не скопировано в репозиторий; зависимость устанавливается в CI.
 
+Повторная проверка с жёсткими ожиданиями 30 шагов, точного RSR и каждого чтения: [run 53196665482](https://github.com/artes2233/-motronic-studio/actions/runs/53196665482), commit fa49aab514fbd49dd7572e7427da0cc9f0ad0442 — SUCCESS.
+
 Фактический [run 53196421819](https://github.com/artes2233/-motronic-studio/actions/runs/53196421819) (e8ad703256d7cee108fe3b657bad80b82de2f17d) — SUCCESS:
 
 | Показатель | Результат |
