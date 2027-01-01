@@ -91,3 +91,56 @@ jobs:
           Console.WriteLine("PASS: 9 actual archived inputs, 7 reference-only profiles; no physical/engine start claim");
           EOF
           dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/studio/app/data/m13_6c_manifest.json" "$GITHUB_WORKSPACE/archive-input/firmware/archive"
+  check-282-pr15:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/project-thread-923riq
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/0261203282/
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Verify the existing M42 282 profile, untouched
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          testdir="$RUNNER_TEMP/282check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Text.Json;
+          using System.Security.Cryptography;
+          var d=File.ReadAllBytes(args[0]);
+          if(Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant()!="f257ee9b16264f5564029df5796e33318e33902066f9e40261eee9a72529cf11")
+            throw new Exception("Wrong archive input");
+          var (k,f)=Block.Detect(d);
+          if(k.Sums.Any(s=>Block.Total(f,s)!=Block.Stored(f,s))||!k.Factory(f))
+            throw new Exception("Bad checksum/program match");
+          var fw=new Firmware(); fw.Load(d,"0261203282_1267357626");
+          using var pp=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
+          Console.WriteLine(pp.RootElement.GetRawText());
+          foreach(var (at,len) in k.Areas)
+            if(!fw.Read(at,len).SequenceEqual(d.AsSpan(at,len).ToArray()))throw new Exception("Wrong map values");
+          Console.WriteLine($"PASS 282: actual ID={k.Id}, engine={k.Engine}, SW={k.Code}, maps={k.Maps.Length}, checksum={Block.Stored(f,k.Sums[0]):X4}");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/archive-input/firmware/archive/0261203282/0261203282_1267357626_5A44_BMW_318i.bin"
