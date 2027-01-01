@@ -1,7 +1,7 @@
 name: M43 reference profile and ROM image
 on:
   push:
-    branches: ['dot/m43-phase-bench-20270101', 'dot/m43-cpu-qualification-20270101', 'dot/m43-periphery-20270101', 'dot/m43-adc-20270101', 'dot/ecu-integration-20270102', 'dot/ecu-integration-next-20270102', 'dot/m43-bus-boundary-20270102', 'dot/ecu-integration-repair-20270102']
+    branches: ['dot/m43-phase-bench-20270101', 'dot/m43-cpu-qualification-20270101', 'dot/m43-periphery-20270101', 'dot/m43-adc-20270101', 'dot/ecu-integration-20270102', 'dot/ecu-integration-next-20270102', 'dot/m43-bus-boundary-20270102', 'dot/ecu-integration-repair-20270102', 'dot/m43-661-board-analog-20270102']
     paths:
       - 'studio/app/Core/**'
       - 'studio/app/data/m17_277b_block.json'
@@ -189,3 +189,15 @@ jobs:
             echo "$rom"
             "$RUNNER_TEMP/bus_boundary" "$rom" firmware/m17/mask.bin
           done
+
+      - name: Verify documented 661 circuit and compare exact original startup PPI writes
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_m173_661_pcb.cpp -o "$RUNNER_TEMP/pcb661"
+          mask=firmware/m17/mask.bin
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          sha256sum "$mask" "$legacy/316_914_276__ori.bin" "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN" > "$RUNNER_TEMP/pcb661-before"
+          "$RUNNER_TEMP/pcb661" "$mask" "$legacy/316_914_276__ori.bin" "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN"
+          sha256sum -c "$RUNNER_TEMP/pcb661-before"
