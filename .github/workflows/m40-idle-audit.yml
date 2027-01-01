@@ -1,0 +1,114 @@
+name: M40 520 original dynamic idle qualification
+on:
+  push:
+    branches: ['dot/ecu-bench-completion-20270101', 'dot/ecu-integration-20270102']
+    paths: ['tools/m70_bench/m40_idle_audit.cpp', 'tools/worker12/m17*.inc', '.github/workflows/m40-idle-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  idle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ROM520: archive-input/firmware/archive/Остальное/BMW Motronic/M40B18 M1.7/1739039.bin
+      ROM522: archive-input/firmware/archive/Остальное/BMW Motronic/M40B16/M1.7/1739038.bin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            docs/blocks
+            firmware/m17
+            tools/worker12
+            tools/vm_frame/ms40
+            tools/m43_phase_bench
+            tools/m70_bench
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/Остальное/BMW Motronic/M40B18 M1.7/1739039.bin
+            /firmware/archive/Остальное/BMW Motronic/M40B16/M1.7/1739038.bin
+      - name: Pin exact archive and distinguish qualified 520 from 522 program mismatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, os, hashlib
+          layout = json.loads(pathlib.Path("docs/blocks/maps_m17.json").read_text())["layouts"]
+          for block, env, digest, chk, expected_match in [
+              ("m17_520a","ROM520","9a5a6983dbc9c73b471989e8a9e1f14b35801671b208c300799912d793e8e406",0x7015,True),
+              ("m17_522","ROM522","0740871579d013f2f2847835c616920ff3c0489a48153dd84679eefeb0ddc2ae",0x6a5e,False)
+          ]:
+              d=pathlib.Path(os.environ[env]).read_bytes()
+              p=next(v for v in layout if v["id"]==block)
+              assert len(d)==32768 and hashlib.sha256(d).hexdigest()==digest
+              assert (0xb51f+sum(d[:0x1f00])+sum(d[0x2000:]))&65535 == int.from_bytes(d[0x1f00:0x1f02],"big") == chk
+              a,h=p["dir"]; v=bytes.fromhex(h); assert d[a:a+len(v)]==v
+              prog=hashlib.sha256(b"".join(d[a:b] for a,b in p["program"]["parts"])).hexdigest()
+              assert (prog in p["program"]["sha"]) == expected_match
+              print(block, "exact archived file", digest, "program", prog, "qualified" if expected_match else "PROGRAM_MISMATCH")
+          assert hashlib.sha256(pathlib.Path("firmware/m17/mask.bin").read_bytes()).hexdigest()=="7091b4dea15a6c35b52609a3ac5db0f4f8196629f0bd2cd388b112c7e2396e62"
+          PY
+      - name: Observe original CPU and engine, isolate load threshold with read-only fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m70_bench/m40_idle_audit.cpp -o "$RUNNER_TEMP/m40"
+          "$RUNNER_TEMP/m40" "$ROM520" firmware/m17/mask.bin 520 > "$RUNNER_TEMP/520.log"
+          "$RUNNER_TEMP/m40" "$ROM522" firmware/m17/mask.bin 522 > "$RUNNER_TEMP/522.log"
+          python3 - "$RUNNER_TEMP/520.log" "$RUNNER_TEMP/522.log" <<'PY'
+          import pathlib, sys
+          def parse(path):
+              frames, evidence, fixtures={}, {}, {}
+              for line in pathlib.Path(path).read_text().splitlines():
+                  print(line)
+                  if not line.startswith(("FRAME ","IDLE_EVIDENCE ","FIXTURE_ONLY ")):continue
+                  d=dict(v.split("=",1) for v in line.split()[1:] if "=" in v)
+                  if line.startswith("FRAME "):frames[int(d["idx"])]=d
+                  elif line.startswith("IDLE_EVIDENCE "):evidence[d["stage"]]=d
+                  else:fixtures[int(d["index"])]=d
+              return frames,evidence,fixtures
+          a,ea,fa=parse(sys.argv[1]); b,eb,fb=parse(sys.argv[2])
+          for frames in (a,b):
+              assert all(x["resets"]=="0" for x in frames.values())
+              assert float(frames[1625]["rpm"])==float(frames[1625]["fuel_gs"])==0
+              assert frames[1625]["idle_target"]=="0"
+          for ix,stage in [(475,"warm18"),(1525,"warm60")]:
+              assert 1000 < float(a[ix]["rpm"]) < 1200
+              assert 950 < int(a[ix]["idle_target"]) < 1100
+              assert a[ix]["idle_target"]==ea[stage]["observed_target_rpm"]
+              assert ea[stage]["load_checks"]==ea[stage]["load_at_or_below_threshold"]
+              assert 740<float(b[ix]["rpm"])<900 and b[ix]["idle_target"]=="0"
+              assert eb[stage]["observed_target_rpm"]=="800"
+          for e,f in ((ea,fa),(eb,fb)):
+              vals=[e[i] for i in ("fixtureA","fixtureB","fixtureC")]
+              assert all(x["gate_threshold_raw"]=="26" and x["fine_ecu_rpm"]=="1100" for x in vals)
+              assert vals[0]["observed_target_rpm"]==vals[1]["observed_target_rpm"]==vals[2]["observed_target_rpm"]
+              assert int(vals[0]["gate_load_raw"])<26<int(vals[1]["gate_load_raw"])
+              assert vals[0]["gate_load_raw"]==vals[2]["gate_load_raw"]
+              assert vals[0]["load_checks"]==vals[0]["load_at_or_below_threshold"]==vals[2]["load_at_or_below_threshold"]
+              assert vals[1]["load_at_or_below_threshold"]=="0"
+              assert all(x["closed"]=="1" and x["adc_tps"]=="35" and x["model"]=="NOT_RUN" for x in f.values())
+          print("PASS exact 520 named idle target; 522 program mismatch never published; load-gate A/B/A; no ROM changes")
+          PY
+      - name: Native worker command entry and stop freshness
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 tools/worker12/worker_12mhz_coupled_m50.cpp -o "$RUNNER_TEMP/worker"
+          printf 'SET_COOLANT 85\nSLOT 25\nSTART_ENGINE\nSLOT 450\nSTOP_ENGINE\nSLOT 100\nBYE\n' |
+            "$RUNNER_TEMP/worker" --rom "$ROM520" --mask firmware/m17/mask.bin --m17 m40b18,42d0,5ba0,4720,48c8,17h > "$RUNNER_TEMP/worker520.log"
+          cat "$RUNNER_TEMP/worker520.log"
+          python3 - "$RUNNER_TEMP/worker520.log" <<'PY'
+          import pathlib,sys
+          f = [dict(v.split("=",1) for v in line.split()[1:] if "=" in v)
+               for line in pathlib.Path(sys.argv[1]).read_text().splitlines() if line.startswith("FRAME ")]
+          assert len(f)==3
+          assert f[0]["idle_target"]==f[2]["idle_target"]=="0"
+          assert f[1]["idle_target"]=="1000" and f[1]["ecu_rpm"]=="1080"
+          assert all(x["resets"]=="0" for x in f)
+          print("PASS native worker production entry uses fresh qualified target")
+          PY

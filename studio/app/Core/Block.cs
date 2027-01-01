@@ -122,8 +122,10 @@ public sealed class Block
         using var extra = JsonDocument.Parse(Res.Bytes("m17_277b_block.json"));
         using var m402 = JsonDocument.Parse(Res.Bytes("m31_402_blocks.json"));
         using var m13six = JsonDocument.Parse(Res.Bytes("m13_6c_profiles.json"));
+        using var m1xarc = JsonDocument.Parse(Res.Bytes("m1x_archive_profiles.json"));
+        using var m11six = JsonDocument.Parse(Res.Bytes("m11_6c_profiles.json"));
         using var m41ref = JsonDocument.Parse(Res.Bytes("ms41_0659_reference.json"));
-        return d.RootElement.EnumerateArray().Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).Concat(m41ref.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
+        return d.RootElement.EnumerateArray().Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).Concat(m41ref.RootElement.EnumerateArray()).Concat(m11six.RootElement.EnumerateArray()).Concat(m1xarc.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
         {
             int I(JsonElement e, string k) => e.GetProperty(k).GetInt32();
             string S(string k) => b.GetProperty(k).GetString()!;
@@ -183,10 +185,27 @@ public sealed class Block
 
     private bool Known(byte[] f) => f.Length == Size && _sign.All(s => f.AsSpan(s.At, s.Bytes.Length).SequenceEqual(s.Bytes)) && (!(ReferenceOnly || MapEditOnly) || KnowsProgram && Factory(f));
 
+    // A legacy signature may also match a different HW/SW (for example
+    // 174/5575). Exact archive reference identities must be resolved before
+    // the more general layouts and must never fall through on a bad SHA.
+    // Scope this gate to the new archive profiles; all previous detection
+    // ordering and the BMS46 window check remain unchanged.
+    private static Block? Recognize(byte[] file)
+    {
+        var candidates = All.Where(x => x.Id.StartsWith("m1x_arc_", StringComparison.Ordinal) && file.Length == x.Size &&
+            x._sign.Any(s => s.At == 0x1F02 && s.Bytes.Length >= 20 &&
+                file.AsSpan(s.At, 20).SequenceEqual(s.Bytes.AsSpan(0, 20)))).ToArray();
+        if (candidates.Length == 0) return All.FirstOrDefault(x => x.Known(file));
+        var exact = candidates.Where(x => x.ReferenceOnly && x.Known(file)).ToArray();
+        if (exact.Length != 1)
+            throw new InvalidOperationException("Архивный идентификатор известен, но точное побайтовое совпадение не установлено. Файл не открыт.");
+        return exact[0];
+    }
+
     /// <summary>Recognise the program and refuse a file whose tables are not where the catalogue expects them.</summary>
     public static (Block Block, byte[] File) Detect(byte[] file)
     {
-        var b = All.FirstOrDefault(x => x.Known(file));
+        var b = Recognize(file);
         if (b == null && file.Length == 65536)
         {
             var lo = file[..32768]; var hi = file[32768..];
@@ -196,7 +215,7 @@ public sealed class Block
             var half = same || hi.All(v => v == 0xFF) ? lo : lo.All(v => v == 0xFF) ? hi : null;
             if (half == null && All.Any(x => x.Known(lo) || x.Known(hi)))
                 throw new InvalidOperationException("В файле 64 КБ две разные прошивки. Откройте нужную половину отдельным файлом 32 КБ.");
-            if (half != null) { file = half; b = All.FirstOrDefault(x => x.Known(half)); }
+            if (half != null) { file = half; b = Recognize(half); }
         }
         if (b == null && file.Length % 2 == 0)
         {
@@ -205,6 +224,22 @@ public sealed class Block
         }
         if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 128, 256 или 512 КБ, для Siemens MS45 1 МБ. Настройки отдельно: MS41 24 КБ, MS42 32 КБ, MS43 и ME7.2 64 КБ, MS45 116 КБ.");
         if (b == null) throw new InvalidOperationException($"Эту прошивку программа пока не знает.{Named(file)} Из блоков на {(file.Length == 1048576 ? "1 МБ" : file.Length / 1024 + " КБ")} поддерживаются: {string.Join("; ", All.Where(x => x.Size == file.Length).Select(x => x.Title).Distinct())}. В других программах карты лежат по другим адресам.");
+        // BMS46 may repeat the calibration identifier: a real 0x8010
+        // Galletto window can match both the 0x8000 and 0x8010 signatures.
+        // Only resolve that specific ambiguity by every declared shape and
+        // the native calibration sum. Never fall back to a different family,
+        // invent a relocated layout, or accept ambiguous/bad-sum windows.
+        if (file.Length == 32768 && b.Id.StartsWith("bms46_", StringComparison.Ordinal))
+        {
+            var windows = All.Where(x => x.Size == file.Length && x.Id.StartsWith("bms46_", StringComparison.Ordinal) && x.Known(file)).ToArray();
+            if (windows.Length > 1)
+            {
+                var confirmed = windows.Where(x => x._shape.Length > 0 && x._shape.All(s => s.At >= 0 && (long)s.At + s.Bytes.Length <= file.Length && file.AsSpan(s.At, s.Bytes.Length).SequenceEqual(s.Bytes))
+                    && x.Sums.Length > 0 && x.Sums.All(sum => Total(file, sum) == Stored(file, sum))).ToArray();
+                if (confirmed.Length != 1) throw new InvalidOperationException("Похоже на BMS46, но окно 8000/8010 неоднозначно или не прошло проверку формы и контрольной суммы; файл не открыт.");
+                b = confirmed[0];
+            }
+        }
         b = b.Current(file); b.Check(file);
         return (b, file);
     }

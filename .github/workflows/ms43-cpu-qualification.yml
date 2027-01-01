@@ -1,0 +1,40 @@
+name: MS43 C167 reset qualification
+on:
+  push:
+    branches: ['dot/ms43-cpu-qualification-20270101', 'dot/ecu-integration-20270102', 'dot/ecu-integration-next-20270102']
+    paths:
+      - 'tools/ms43_cpu/**'
+      - '.github/workflows/ms43-cpu-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reset-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/worker12/openc166
+            tools/ms43_cpu
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/Прочее/большой образ/c6668528_Ca430066_Stok.bin
+      - name: Exact source and passive C167 qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          rom="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/большой образ/c6668528_Ca430066_Stok.bin"
+          test "$(sha256sum "$rom" | cut -d' ' -f1)" = 4abc66f85c152df7209b552120a6f29dbf79cd9cfb903fa6778c4f6062915666
+          core=tools/worker12/openc166
+          g++ -std=c++20 -O0 -fsanitize=undefined -fno-sanitize-recover=all -I"$core" tools/ms43_cpu/probe.cpp "$core/disasm.cpp" "$core/isa/isa.cpp" "$core/sim/cpu.cpp" "$core/sim/machine.cpp" -o "$RUNNER_TEMP/probe"
+          result=$("$RUNNER_TEMP/probe" "$rom")
+          echo "$result"
+          grep -Fx "C167 CPU_ONLY picon=0 steps=33 cycles=124 flash_reads=132 write_attempts=0 outside=0 unmodeled=1 stop=UNMODELED_REGISTER_OR_BUS cold_repeat=PASS ROM=UNCHANGED ENGINE=NOT_RUN" <<< "$result"
+          grep -Fx "C167 CPU_ONLY picon=1 steps=39 cycles=148 flash_reads=156 write_attempts=0 outside=0 unmodeled=2 stop=UNMODELED_REGISTER_OR_BUS cold_repeat=PASS ROM=UNCHANGED ENGINE=NOT_RUN" <<< "$result"
+          test "$(sha256sum "$rom" | cut -d' ' -f1)" = 4abc66f85c152df7209b552120a6f29dbf79cd9cfb903fa6778c4f6062915666

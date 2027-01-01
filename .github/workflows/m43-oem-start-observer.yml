@@ -1,0 +1,52 @@
+name: M43 OEM status observer
+on:
+  push:
+    branches: ['dot/m43-oem-start-observer-20270102', 'dot/ecu-integration-next-20270102']
+    paths:
+      - 'studio/app/Core/**'
+      - 'studio/app/data/m17_277b_block.json'
+      - 'studio/app/data/gen_277b.py'
+      - 'tools/m43_phase_bench/**'
+      - '.github/workflows/m43-oem-start-observer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference-and-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            docs/blocks
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+            tools/m43_phase_bench
+            tools/worker12
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/M5.2 661/
+            /firmware/archive/Прочее/старый дамп без ID/277check.BIN
+            /firmware/archive/Прочее/старый дамп без ID/316_914_276__ori.bin
+      - name: Verify OEM status observer and existing monitor contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_oem_start_observer.cpp -o "$RUNNER_TEMP/observer"
+          "$RUNNER_TEMP/observer"
+          g++ -std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_start_status_monitor.cpp -o "$RUNNER_TEMP/status"
+          "$RUNNER_TEMP/status"
+      - name: Original ROM CPU boundary and OEM unavailable
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          legacy="$GITHUB_WORKSPACE/archive-input/firmware/archive/Прочее/старый дамп без ID"
+          python tools/m43_phase_bench/run_start_compare.py firmware/m17/mask.bin "$legacy/316_914_276__ori.bin" "$legacy/277check.BIN" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN"

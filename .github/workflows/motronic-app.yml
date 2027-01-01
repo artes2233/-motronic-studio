@@ -1,7 +1,7 @@
 name: Motronic Studio (app)
 on:
   push:
-    branches: [main, feat/studio-app, feat/ui-views, feat/view-workshop, feat/blocks-all, feat/ms41, feat/clean-ui, feat/ms41-tune, feat/blocks-m54-m43, feat/smooth-replay, feat/blocks-m40-m62, dot/ecu-catalog-union-20270101]
+    branches: [main, feat/studio-app, feat/ui-views, feat/view-workshop, feat/blocks-all, feat/ms41, feat/clean-ui, feat/ms41-tune, feat/blocks-m54-m43, feat/smooth-replay, feat/blocks-m40-m62, dot/ecu-catalog-union-20270101, dot/ecu-integration-20270102, dot/ecu-integration-repair-20270102]
     paths: ['studio/app/**', 'tools/worker12/**', 'tools/vm_frame/**', 'tools/calculation_trace/**', 'tools/calibration_audit/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-app.yml']
   workflow_dispatch:
 permissions:

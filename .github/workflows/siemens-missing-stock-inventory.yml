@@ -1,7 +1,7 @@
 name: Missing Siemens stock inventory and file checks
 on:
   push:
-    branches: ['dot/siemens-missing-stock-research-20270101']
+    branches: ['dot/siemens-missing-stock-research-20270101', 'dot/ecu-integration-20270102']
   workflow_dispatch:
 permissions:
   contents: read

@@ -14,6 +14,7 @@ using namespace std;
 using u8=uint8_t;using u16=uint16_t;using u64=uint64_t;
 struct Stop{const char* reason;};
 #include "core51_guard.inc"
+#include "oem_start_observer.hpp"
 static vector<u8> read_file(const char* p){ifstream f(p,ios::binary);if(!f)throw runtime_error("missing image");return {istreambuf_iterator<char>(f),istreambuf_iterator<char>()};}
 int main(int argc,char**argv){
  if(argc!=4)return 2;
@@ -42,6 +43,14 @@ int main(int argc,char**argv){
    
    c.step();if(c.bad){why="unsupported_opcode";break;}
  }}catch(Stop& e){why=e.reason;}
- cout<<"SUMMARY "<<argv[1]<<" "<<mode<<" completed="<<n<<" cycles="<<c.now<<" app_steps="<<application<<" distinct_pc="<<seen.size()<<" standard_input_reads="<<reads<<" external_writes="<<writes<<" stop="<<why<<" unchanged="<<(c.code==old)<<" engine_start=NOT_RUN\n";
+ motronic::m43::OemStartObserver observer;
+ using namespace motronic::m43;
+ const auto t=std::chrono::steady_clock::now();
+ observer.open("bounded-cpu-comparison",t);
+ const auto boundary=why=="unmodeled_external_input"?Boundary::ExternalPeripheral:
+    why=="serial_boundary"?Boundary::SerialBoundary:
+    why=="instruction_budget"?Boundary::InstructionBudget:Boundary::Other;
+ auto chain=observer.poll(t,std::chrono::milliseconds(500),boundary,true);
+ cout<<"SUMMARY "<<argv[1]<<" "<<mode<<" completed="<<n<<" cycles="<<c.now<<" app_steps="<<application<<" distinct_pc="<<seen.size()<<" standard_input_reads="<<reads<<" external_writes="<<writes<<" stop="<<why<<" unchanged="<<(c.code==old)<<" engine_start=NOT_RUN dme_permission="<<display(chain.dme_status)<<" oem_chain="<<evidence(chain.inventory.matched)<<" source="<<evidence(chain.inventory.source)<<" cpu_boundary="<<boundary_name(chain.boundary)<<"\n";
  return c.code==old?0:1;
 }

@@ -1,0 +1,157 @@
+name: BMS43 BMS46 original file qualification
+on:
+  push:
+    branches: ['dot/bms46-stock-cpu32-acceptance-20270101', 'dot/ecu-integration-next-20270102']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          repository: Bartek0x00/BMS46-Wiki
+          ref: a23f6f4d5e61ed571b5565bbd89c7487cbf93f81
+          path: bartek
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /full/
+            /partial/
+            /README.md
+      - uses: actions/checkout@v4
+        with:
+          repository: ady-zaporojanu/BMS46-Q28G-Research
+          ref: 9fefaad37049026ca52b1a2981c27744af5f9984
+          path: q28g
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /materials/library/firmware/d3c3abb52362_01119700F000Q28G_CANONICAL.bin
+            /materials/library/firmware/8d30695c887a_01119700EF00Q20G.bin
+            /materials/library/firmware/59dcde4f3278_59dcde4f32786248_1455922094142652582__VEHICLE_BMS46_1430633_partial.bin
+            /materials/library/firmware/cf291dd1b497_q28g_calibration_8000.bin
+            /materials/library/firmware/709a4c3e15ea_PARTIAL_01119700F000Q28G.bin
+      - uses: actions/checkout@v4
+        with:
+          repository: GT-Drones/ECUuntoucher
+          ref: 78d4f5c45492a9c89b0ec667878d073473700fad
+          path: definitions
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /README.md
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Current file-open and checksum qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'BMS43/46 metadata paths in documented source (names only):'
+          git -C definitions ls-tree -r --name-only HEAD | grep -Ei '(BMS43|BMS46|BE00|D100).*(\.bin|\.ori|\.rom|\.json)$' || true
+          echo 'Board image or hardware document paths (names only):'
+          git -C bartek ls-tree -r --name-only HEAD | grep -Ei '(hardware|board|pcb|cpu).*(\.jpg|\.png|\.jpeg|\.md)$' || true
+          testdir="$RUNNER_TEMP/bmscheck"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Text;
+          using System.Security.Cryptography;
+          using System.Buffers.Binary;
+          using System.Text.RegularExpressions;
+          using System.Text.Json;
+          static bool Reject(Action x){try{x();return false;}catch(InvalidOperationException){return true;}}
+          static string Sha(byte[] d)=>Convert.ToHexString(SHA256.HashData(d)).ToLowerInvariant();
+          static string CalId(byte[] d,int a){
+            if(a+16>d.Length)return "";
+            string s=Encoding.ASCII.GetString(d,a,16);
+            return Regex.IsMatch(s,@"^0111(8300BE00|9700(F000|EF00|D100))[A-Z0-9]{4}$")?s:"";
+          }
+          static string Name(string p)=>Regex.Replace(Path.GetFileName(p),@"(?i)(WBA|WBS|WAP)[A-Z0-9]{14}","[VIN_REDACTED]");
+          foreach(var k in Block.All.Where(x=>x.Id.StartsWith("bms")))
+            Console.WriteLine($"PROFILE {k.Id}: {k.Size} bytes, {k.Maps.Length} items, {k.Sums.Length} checksums, fileOnly={k.FileOnly}");
+          int exact=0,incomplete=0,rejected=0;
+          var acceptedShas=new HashSet<string>();var windows8010=new HashSet<string>();bool d100=false,window8000=false;
+          foreach(var root in args){
+            foreach(var p in Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories)){
+              if(p.Contains(Path.DirectorySeparatorChar+".git"+Path.DirectorySeparatorChar))continue;
+              string n=Name(p);long sz=new FileInfo(p).Length;
+              if(sz!=131072&&sz!=262144&&sz!=32768)continue;
+              if(Regex.IsMatch(n,"tuned|modded|immo|ews|flames|pops|fake|simulated|test|patch|virgin|error|offline|v12[0-9]",RegexOptions.IgnoreCase))continue;
+              var d=File.ReadAllBytes(p);
+              string ident=sz==131072?CalId(d,0x2000):sz==262144?CalId(d,0x8010):CalId(d,0x10);
+              if(sz==32768&&ident=="")ident=CalId(d,0);
+              if(ident==""){Console.WriteLine($"SKIP unidentified {n}: size={sz} SHA={Sha(d)}");continue;}
+              try{
+                var(k,f)=Block.Detect(d);var fw=new Firmware();fw.Load(d,n);
+                if(!k.Id.StartsWith("bms")||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||k.Size!=d.Length)throw new Exception("Unexpected profile or live capability");
+                using var pp=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
+                if(pp.RootElement.GetProperty("program").GetString()!=ident)throw new Exception("Exact data identifier missing from passport");
+                bool areas=k.Areas.All(x=>fw.Read(x.At,x.Len).SequenceEqual(d.AsSpan(x.At,x.Len).ToArray()));
+                if(!areas)throw new Exception("Area mismatch");
+                int ok=k.Sums.Count(x=>Block.Total(f,x)==Block.Stored(f,x));
+                bool exp=fw.Export().SequenceEqual(d)&&fw.ExportFactory().SequenceEqual(d);
+                string reset="PARTIAL_NO_RESET";
+                if(d.Length!=32768){
+                  uint ssp=BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(0,4)),pc=BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(4,4));
+                  bool blank=d.AsSpan(0,8).ToArray().All(b=>b==255);
+                  reset=blank?"BLOCKED_ERASED_RESET_VECTORS":pc<d.Length&&pc%2==0&&ssp!=uint.MaxValue?$"CANDIDATE_RESET_VECTOR SSP={ssp:X8} PC={pc:X8}":"BLOCKED_RESET_VECTOR_OUTSIDE_OR_INVALID";
+                }
+                Console.WriteLine($"OPEN {n}: {ident}, {k.Id}, size={d.Length}, SHA={Sha(d)}, areas={k.Areas.Length}, sums={ok}/{k.Sums.Length}, byteIdentical={exp}, {reset}");
+                if(ok==k.Sums.Length&&exp){
+                  exact++;acceptedShas.Add(Sha(d));
+                  if(Sha(d)=="59dcde4f32786248d86b4765657c46d234fd6ae93a6f436ffad8edfe7fc0aaa0")d100=k.Id=="bms46_d100_8000";
+                  if(Sha(d)=="cf291dd1b497fdc55fbe165327680d34d75debf86134242e7d98b354c504885f")window8000=k.Id=="bms46_f000_8000";
+                  if(k.Id.EndsWith("_8010",StringComparison.Ordinal)){
+                    windows8010.Add(Sha(d));
+                    // Verify corrupted checksums cannot disambiguate the
+                    // repeated signature and no alternate window is accepted.
+                    var bad=(byte[])d.Clone();bad[k.Sums[0].At]^=1;
+                    if(!Reject(()=>{Block.Detect(bad);}))throw new Exception("Ambiguous window accepted invalid checksum");
+                    using var cat=JsonDocument.Parse(k.Json);
+                    int at=cat.RootElement.GetProperty("shape").EnumerateArray().First().GetProperty("at").GetInt32();
+                    var shape=(byte[])d.Clone();shape[at]^=1;
+                    if(!Reject(()=>{Block.Detect(shape);}))throw new Exception("Ambiguous window accepted wrong shape");
+                  }
+                }else incomplete++;
+              }catch(InvalidOperationException e){
+                rejected++;Console.WriteLine($"REJECT {n}: {ident}, size={d.Length}, SHA={Sha(d)}, reason={(e.Message.StartsWith("Похоже на")?"shape/checksum":"not recognized")}");
+                if(d.Length==32768){
+                  foreach(var cand in Block.All.Where(x=>x.Id.StartsWith("bms46")&&x.Size==d.Length)){
+                    using var json=JsonDocument.Parse(cand.Json);
+                    bool Matches(JsonElement a){
+                      int at=a.GetProperty("at").GetInt32();var b=Convert.FromHexString(a.GetProperty("hex").GetString()!);
+                      return at>=0&&at+b.Length<=d.Length&&d.AsSpan(at,b.Length).SequenceEqual(b);
+                    }
+                    bool signature=json.RootElement.GetProperty("sign").EnumerateArray().All(Matches);
+                    if(signature){
+                      var shapes=json.RootElement.GetProperty("shape").EnumerateArray().ToArray();
+                      Console.WriteLine($"SIGNATURE candidate {cand.Id}: shape {shapes.Count(Matches)}/{shapes.Length}, cal checksum {cand.Sums.Count(s=>Block.Stored(d,s)==Block.Total(d,s))}/{cand.Sums.Length}");
+                    }
+                  }
+                  Console.WriteLine("PARTIAL_FAILURE "+e.Message);
+                }
+              }
+            }
+          }
+          Console.WriteLine($"BMS inventory: exact open/export={exact}, checksum/export mismatch={incomplete}, rejected={rejected}");
+          if(exact!=18||acceptedShas.Count!=15||windows8010.Count!=6||incomplete!=1||rejected!=1||!d100||!window8000)throw new Exception($"BMS acceptance regression: exact {exact}, unique {acceptedShas.Count}, 8010 {windows8010.Count}, mismatch {incomplete}, rejected {rejected}, D100 {d100}, 8000 {window8000}");
+          Console.WriteLine("PASS BMS 6 unique 8010 original windows now open; invalid sums and shape rejected; 8000 and D100 unchanged");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/bartek/full" "$GITHUB_WORKSPACE/bartek/partial" "$GITHUB_WORKSPACE/q28g/materials/library/firmware"
+
+      - name: Compile BMS file recognition and passport for Win7 net6.0
+        run: dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release -p:Win7=true
