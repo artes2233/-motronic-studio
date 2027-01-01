@@ -32,10 +32,9 @@ fn main()->Result<(),Box<dyn std::error::Error>> {
     let mut terminal=false;
     for i in 0..16{
         let before=machine.cpu.registers.pc;
-        let run=machine.run_limited(Limits{
-            instructions:Some(1),steps:Some(1),cycles:Some(Cycles::from_clocks(256)),
-            ..Limits::default()
-        });
+        let mut limits=Limits::default();
+        limits.instructions=Some(1);limits.steps=Some(1);limits.cycles=Some(Cycles::from_clocks(256));
+        let run=machine.run_limited(limits);
         clocks+=run.cycles.clocks();
         println!("STEP {} PC {:?} -> {:?}; clocks={} stop={}",i+1,before,machine.cpu.registers.pc,run.cycles.clocks(),run.end);
         match run.end{
