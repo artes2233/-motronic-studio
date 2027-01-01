@@ -6,8 +6,9 @@
 #include <optional>
 namespace motronic::m43::board661 {
 namespace clock = motronic::v12::c515;
-// Opt-in for qualified 661 PCB, never an automatic engine or authorization provider.
-// Ordinary WDT/clock and modeled ADC only; default CPU and old 276 worker unchanged.
+// Opt-in C535-family CPU for documented 661 or photo-matched 660 S700.
+// Only 661 has qualified board clock frequency/DC ADC model; 660 is CPU-only.
+// Default CPU and old 276 worker unchanged; no automatic engine or authorization provider.
 class QualifiedCpu535 {
 public:
     enum class Halt { Ready, ExternalWrite, ExternalRead, RamUnavailable, AdcUnavailable,
@@ -16,6 +17,7 @@ private:
     cpu::Cpu51 c_;
     Watchdog535 wd_;
     clock::ClockOut clk_{clock::Device::Sab80C535};
+    const Board board_;
     AnalogModel analog_;
     const cpu::vector<cpu::u8> image_;
     Watchdog535::Action action_=Watchdog535::Action::Ordinary;
@@ -70,8 +72,11 @@ private:
     }
 public:
     QualifiedCpu535(cpu::vector<cpu::u8> image,PlantInputs inputs,bool reference)
-        :analog_(Board::M173_661,inputs,reference),image_(std::move(image)){
-        if(image_.size()!=65536)throw std::invalid_argument("661 requires a full code image");
+        :QualifiedCpu535(Board::M173_661,std::move(image),inputs,reference){}
+    QualifiedCpu535(Board board,cpu::vector<cpu::u8> image,PlantInputs inputs,bool reference)
+        :board_(board),analog_(board,inputs,reference),image_(std::move(image)){
+        if(board_!=Board::M173_661&&board_!=Board::M173_660)throw std::invalid_argument("unqualified C535 board");
+        if(image_.size()!=65536)throw std::invalid_argument("M1.7.3 requires a full code image");
         powerCycle();
     }
     QualifiedCpu535(const QualifiedCpu535&)=delete;
@@ -117,6 +122,9 @@ public:
         return clk_.sample(c_.sfr[C::ADCON],c_.sfr[C::P1],phase,
             halted_==Halt::WatchdogReset?clock::Mode::Reset:clock::Mode::Active);
     }
-    std::optional<double> clockHz()const{return clk_.frequency(12'000'000.0);}
+    Board board()const{return board_;}
+    // The 660 photo identifies identical S700 marking, not Q700 crystal frequency.
+    // CLKOUT logical phase is the CPU rule; do not assume a physical frequency on 660.
+    std::optional<double> clockHz()const{return clk_.frequency(board_==Board::M173_661?std::optional<double>{12'000'000.0}:std::nullopt);}
 };
 }
