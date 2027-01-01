@@ -20,6 +20,9 @@ jobs:
             firmware/7951
             firmware/m17
             tools/worker12
+            tools/vm_frame
+            tools/calculation_trace
+            tools/calibration_audit
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
