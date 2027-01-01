@@ -103,6 +103,7 @@ public sealed class Firmware
         if (Block.Ms41) return (Litres41(Block, OriginalCal()), 1);
         if (Block.Id == "m17_277b") return (1.8, 1);
         if (Block.Id.StartsWith("402_", StringComparison.Ordinal)) return (Block.Engine == "M50B20" ? 2.0 : 2.5, 1);
+        if (Block.Id.StartsWith("m13_6c_", StringComparison.Ordinal)) return (Block.Engine switch { "M20B20" => 2.0, "M20B25" => 2.5, "M30B30" => 3.0, "M30B35" => 3.5, _ => throw new InvalidOperationException("Unknown M1.3 engine") }, 1);
         if (Block.M17 is { } m) return (m.Of(_original).EndsWith("b16", StringComparison.Ordinal) ? 1.6 : 1.8, 1);
         if (!Block.Full) return (Block.Id switch { "413m3" or "404ews" or "484" => 3.0, "404" => 4.0, "ms40_0" or "ms40_1" => 2.0, _ => 2.5 }, 1);
         int k = _original[0x6A16] | _original[0x6A17] << 8;
@@ -154,6 +155,7 @@ public sealed class Firmware
         string hw = "", sw = "", bmw = "", vin = "";
         if (m31) { hw = Text(0x7DF6, 10); sw = Text(0x7E00, 10); bmw = Text(0x7E0A, 7); vin = Vin(0x7EBA); }
         else if (k.Id.StartsWith("402_", StringComparison.Ordinal)) { hw = Text(0x7E16, 10); sw = Text(0x7E20, 10); bmw = Text(0x7E2A, 7); }
+        else if (k.Id.StartsWith("m13_6c_", StringComparison.Ordinal)) { hw = Text(0x1F02, 10); sw = Text(0x1F0C, 10); bmw = Text(0x1F16, 7); }
         else if (!k.Mass && !k.FileOnly)
         {
             // 0261xxxxxx 1267xxxxxx and the BMW number in a row, written forwards or backwards
