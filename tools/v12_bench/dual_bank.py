@@ -6,6 +6,7 @@ the native qualification path. Values are illustrative, not BMW calibration.
 from dataclasses import dataclass, asdict
 from eml_contract import native_inventory
 from eml_sensor_model import Excitation, snapshot as eml_sensor_snapshot
+from crank_reference import Motion, validate_phases, validate_availability, snapshot as crank_snapshot
 from math import exp, isfinite, pi
 from enum import Enum
 
@@ -53,7 +54,11 @@ class Controls:
     intake_factor: tuple[float,float] = (1.0,1.0)
     # Detached external sensor circuit stimuli; separate from voltage_v battery.
     sensor_rails: tuple[Excitation,Excitation,Excitation] = (Excitation(),Excitation(),Excitation())
+    # Per-bank reference pickup availability for the detached MODEL_ONLY trace.
+    # Does not decide ECU combustion or protection behaviour.
+    crank_pickup_available: tuple[bool,bool] = (True,True)
     def validate(self):
+        validate_availability(self.crank_pickup_available)
         if len(self.sensor_rails)!=3 or any(not isinstance(r,Excitation) for r in self.sensor_rails):
             raise ValueError("three external sensor excitations")
         bounded(self.pedal, 0,1,"pedal")
@@ -115,8 +120,11 @@ class Shaft:
         starter_effective=starter_nm*clamp(1.-self.omega*RPM_PER_RAD_S/450.,0.,1.)
         total=work_nm+starter_effective-friction-brake_nm
         prev=self.omega
-        self.omega=max(0.,prev+total/profile.inertia_kg_m2*dt)
-        self.angle_deg+=(prev+self.omega)*.5*180/pi*dt
+        # Same torque integration, but integrate only up to zero speed when the
+        # brake stops the shaft within a step. This avoids phantom teeth.
+        self.motion=Motion(old_angle,prev*180/pi,total/profile.inertia_kg_m2*180/pi,dt)
+        self.omega=self.motion.end_dps*pi/180
+        self.angle_deg=self.motion.end_deg
         # Absolute mathematical TDC opportunities: not observed spark output.
         first=int(old_angle//60)+1
         last=int(self.angle_deg//60)
@@ -144,10 +152,13 @@ class EmlModel:
             self.throttle[i]+=(target[i]-self.throttle[i])*alpha
 
 class Bench:
-    def __init__(self, profile, mode: Mode, run_id: str, *, balancing=True):
+    def __init__(self, profile, mode: Mode, run_id: str, *, balancing=True, wheel_phase_deg=None):
         if profile not in PROFILES: raise ValueError("unsupported mechanical profile")
         if mode not in (Mode.MODEL_ONLY,Mode.NATIVE_BLOCKED): raise ValueError("mode")
-        if not run_id: raise ValueError("run identity")
+        if not isinstance(run_id,str) or not run_id: raise ValueError("run identity")
+        validate_phases(wheel_phase_deg)
+        self.wheel_phase_deg=wheel_phase_deg
+        self.elapsed_s=0.
         self.profile=PROFILES[profile]
         self.mode=mode
         self.run_id=run_id
@@ -211,7 +222,11 @@ class Bench:
                             "spark":x.spark if x else None,"model_torque_nm":torque})
             bank_torque.append(sum(bank))
         events=self.shaft.advance(dt,self.profile,sum(bank_torque),ctrl.starter_nm,ctrl.brake_nm)
-        # Phase opportunities do not imply sparks, and pickups derive only
+        crank_reference=crank_snapshot(self.profile.name,self.run_id,self.seq,self.shaft.motion,self.elapsed_s,
+            phases=self.wheel_phase_deg,available=ctrl.crank_pickup_available,
+            native_blocked=self.mode is Mode.NATIVE_BLOCKED)
+        self.elapsed_s+=dt
+        # Phase opportunities do not imply sparks, and cylinder ID references derive only
         # from fixture ignition; no physical pin or waveform is synthesized.
         by_cylinder={x["cylinder"]:x for x in cyl}
         refs=[{"crank_deg":angle,"cylinder":c,"source":"MODEL_FIXTURE_REFERENCE"}
@@ -235,6 +250,7 @@ class Bench:
                 "eml_external_sensor_model":eml_sensor_snapshot(self.profile.name,ctrl.pedal,
                     tuple(s.throttle_fraction for s in sensors),
                     native_blocked=self.mode is Mode.NATIVE_BLOCKED,rails=ctrl.sensor_rails),
+                "crank_reference_model":crank_reference,
                 "rpm":self.shaft.omega*RPM_PER_RAD_S,
                 "crank_deg":self.shaft.angle_deg,"sensors":sensors,
                 "banks":[{"bank":i+1,"source":"MODEL_FIXTURE" if r else "UNAVAILABLE",
