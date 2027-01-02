@@ -1,0 +1,205 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+
+namespace MotronicNative {
+// One CPU, one shaft, one diagnostic store. No serial-port dependency.
+// Map bodies live in virtual calibration memory, not physical Zero Cal RAM.
+internal sealed class VirtualEcuLoop : IDisposable {
+ readonly object gate=new object();
+ readonly MapBodyIndex index;
+ readonly byte[] image;
+ readonly ApproxM50 plant;
+ readonly EngineCoupling coupling;
+ readonly V3LambdaTransport lambda=new V3LambdaTransport();
+ readonly IStandPipe pipe;
+ readonly Thread thread;
+ readonly bool paced;
+ readonly Stopwatch clock=Stopwatch.StartNew();
+ readonly IacReceiptReader iac=new IacReceiptReader(true);
+ readonly LogicalIoReceiptReader io=new LogicalIoReceiptReader(true);
+ readonly Queue<object> log=new Queue<object>();
+ readonly Dictionary<string,bool> faults=new Dictionary<string,bool>();
+ readonly HashSet<string> activeFaults=new HashSet<string>();
+ internal readonly string Id=Guid.NewGuid().ToString("N");
+ string state="STARTING",error="";
+ long slot,tick,steps,revision,crankUntil;
+ int pedal,load=11,intake,undoId;
+ byte[] undo;
+ bool stop,crank,disposed;
+ object sample,lastEdit,actuator;
+ IacWindowReceipt previousIac;
+ LogicalIoWindowReceipt previousIo;
+ int? angle;
+ V3LambdaTransport.Report gas;
+ double sensorC=20;
+ internal VirtualEcuLoop(Stock stock,MapBodyIndex maps,int[] ntc,IStandPipe worker,int coolant,int air,bool pace=true) {
+  Data.Need(maps.VerifyB25(stock),"VIRTUAL_ROM_IDENTITY");
+  Data.Need(coolant>=0&&coolant<=100&&air>=0&&air<=50&&ntc.Length==1024,"VIRTUAL_TEMPERATURE");
+  index=maps;image=(byte[])stock.Bytes.Clone();pipe=worker;paced=pace;intake=air;
+  plant=new ApproxM50(ntc);
+  plant.ResetStationary(coolant);plant.Set(0,air);
+  plant.UncalibratedCoupling=true;plant.GeometricStart=true;
+  plant.V3Model=true;plant.V3WithLg1=true;plant.IacHypothesis=1;
+  plant.EnableThermalComponent(20);
+  coupling=new EngineCoupling(Id,true,false,true);
+  thread=new Thread(Pump){IsBackground=true,Name="Virtual ECU "+Id};
+  thread.Start();
+ }
+ static string Hex(byte[] b){return BitConverter.ToString(b).Replace("-","").ToLowerInvariant();}
+ MapBody Map(int id){Data.Need(id>=1&&id<=99,"MAP_ID");return index.Entries[id-1];}
+ byte[] Body(int id){var m=Map(id);return image.Skip(m.Start-0x8000).Take(m.End-m.Start).ToArray();}
+ static byte[] Bytes(string s,int n) {
+  Data.Need(s!=null&&s.Length==n*2&&s.All(c=>c>='0'&&c<='9'||c>='a'&&c<='f'),"WHOLE_MAP_LOWERCASE_HEX");
+  return Enumerable.Range(0,n).Select(i=>Convert.ToByte(s.Substring(i*2,2),16)).ToArray();
+ }
+ void Active(){Data.Need(!stop&&!disposed&&(state=="ACTIVE"||state=="STARTING"),"VIRTUAL_NOT_ACTIVE");}
+ void User(string s){Data.Need(s=="user","EXPLICIT_USER_ACTION_REQUIRED");}
+ void Apply(int id,string expected,string next,bool rollback) {
+  Active();var before=Body(id);var after=Bytes(next,before.Length);
+  Data.Need(expected==Hex(before),"STALE_MAP_READ_AGAIN");
+  // Pump and requests use the same lock: this exchange occurs between complete CPU windows.
+  pipe.Send("2 "+id+" "+expected+" "+next);
+  string ack=pipe.ReadLine();
+  if(ack!="A "+id+" "+next){Fail("VIRTUAL_MAP_READBACK "+ack);throw new IOException(error);}
+  if(!rollback){undo=before;undoId=id;}else{undo=null;undoId=0;}
+  var m=Map(id);Array.Copy(after,0,image,m.Start-0x8000,after.Length);revision++;
+  lastEdit=new{mapId=id,revision=revision,appliedBeforeSlot=slot,readback=true,firmwareRead=(object)null,undo=rollback};
+ }
+ internal object Dispatch(string[] a) {
+  lock(gate) {
+   Data.Need(a.Length>=2&&a[1]==Id,"STALE_VIRTUAL_SESSION");
+   switch(a[0]) {
+    case "state":Data.Need(a.Length==2,"ARGUMENTS");return ViewLocked();
+    case "log":Data.Need(a.Length==2,"ARGUMENTS");return new{run=Id,source="VIRTUAL_FIRMWARE",clock="12 MHz CPU; model seconds",samples=log.ToArray()};
+    case "diagnostics":Data.Need(a.Length==2,"ARGUMENTS");return Diagnostics();
+    case "input":
+     Data.Need(a.Length==6,"ARGUMENTS");User(a[5]);Active();
+     int p=int.Parse(a[2]),l=int.Parse(a[3]),t=int.Parse(a[4]);
+     Data.Need(p>=0&&p<=100&&l>=0&&l<=60&&t>=0&&t<=50,"VIRTUAL_INPUT_RANGE");
+     pedal=p;load=l;intake=t;return ViewLocked();
+    case "crank":Data.Need(a.Length==3,"ARGUMENTS");User(a[2]);Active();crank=true;return ViewLocked();
+    case "stop":Data.Need(a.Length==3,"ARGUMENTS");User(a[2]);stop=true;sample=null;return ViewLocked();
+    case "map":
+     Data.Need(a.Length==3,"ARGUMENTS");Active();int id=int.Parse(a[2]);
+     return new{run=Id,mapId=id,data=Body(id).Select(b=>(int)b).ToArray(),revision=revision,source="VIRTUAL_FIRMWARE_CALIBRATION_MEMORY"};
+    case "apply":
+     Data.Need(a.Length==6,"ARGUMENTS");User(a[5]);Apply(int.Parse(a[2]),a[3],a[4],false);return ViewLocked();
+    case "rollback":
+     Data.Need(a.Length==3,"ARGUMENTS");User(a[2]);Data.Need(undo!=null,"NO_ROLLBACK");
+     Apply(undoId,Hex(Body(undoId)),Hex(undo),true);return ViewLocked();
+    case "clear":
+     Data.Need(a.Length==3,"ARGUMENTS");User(a[2]);Active();faults.Clear();
+     foreach(var f in activeFaults)faults[f]=true;
+     return Diagnostics();
+    case "fault":
+     Data.Need(a.Length==5,"ARGUMENTS");User(a[4]);Active();
+     Data.Need(new[]{"injector_open","ignition_missing","maf_disconnect"}.Contains(a[2])&&(a[3]=="on"||a[3]=="off"),"VIRTUAL_FAULT");
+     if(a[3]=="on"){activeFaults.Add(a[2]);faults[a[2]]=true;}
+     else {activeFaults.Remove(a[2]);if(faults.ContainsKey(a[2]))faults[a[2]]=false;}
+     return Diagnostics();
+    case "actuator":
+     Data.Need(a.Length==4,"ARGUMENTS");User(a[3]);Active();
+     Data.Need(plant.Rpm<40&&!plant.Starter,"ACTUATOR_TEST_REQUIRES_STOPPED_ENGINE");
+     Data.Need(a[2]=="idle","ACTUATOR_NOT_IMPLEMENTED");
+     // Only the idle-air mechanism has a rest-position model. No invented pump pressure/current.
+     plant.TestIdleOpening(80);
+     actuator=new{name="idle",source="VIRTUAL_ACTUATOR_TEST_MODEL",commandOpeningPercent=80,observedOpeningPercent=plant.Iacv,slot=slot};
+     return Diagnostics();
+    default:throw new InvalidDataException("VIRTUAL_OPERATION");
+   }
+  }
+ }
+ internal object View(){lock(gate)return ViewLocked();}
+ object ViewLocked(){return new{run=Id,source="VIRTUAL_FIRMWARE",state=state,error=error,
+  firmware_sha=Data.B25,plant="PARAMETERIZED_M50B25_NOT_HARDWARE_CALIBRATED",
+  calibrationMemory="VIRTUAL_MAP_BODY_OVERLAY_NOT_ZERO_CAL_RAM",can_apply=!stop&&(state=="ACTIVE"||state=="STARTING"),
+  rollback=undo!=null,revision=revision,clockMs=clock.ElapsedMilliseconds,nativeHz=MapClock.NativeHz,
+  sample=!stop&&state=="ACTIVE"?sample:null,lastEdit=lastEdit,diagnostics=Diagnostics()};}
+ object Diagnostics(){return new{run=Id,source="VIRTUAL_RUNTIME_MONITOR_NOT_KW71_DTC",identity=new{firmwareSha=Data.B25,processor="MCS96",profile="B25_COMPAT_12MHZ"},
+  faults=faults.Select(f=>new{code=f.Key,active=f.Value,stored=true}).ToArray(),actuator=actuator,
+  supported=new[]{"identity","live","faults","clear","fault_simulation","idle_test"},
+  realEcuUnknown=new[]{"fault_clear","actuator_tests","adaptations","ram_cell_from_stock_telemetry"}};}
+ void Fail(string why){state="FAULTED";error=why;sample=null;stop=true;undo=null;}
+ static long N(string s,long max){return IacReceiptReader.Number(s,max);}
+ void Step() {
+  if(crank){crank=false;if(plant.Rpm<500)crankUntil=slot+125;}
+  if(plant.Rpm>650)crankUntil=0;
+  plant.Starter=slot<crankUntil;plant.Set(pedal,intake);plant.Load=load;
+  plant.CoupledActuation=coupling.Next(Id,slot,tick,previousIo,angle,plant.CylinderAirflow,plant.Rpm);
+  if(activeFaults.Contains("injector_open")){plant.CoupledActuation.FuelGs=0;plant.CoupledActuation.FuelPerCycleGrams=0;}
+  if(activeFaults.Contains("ignition_missing"))plant.CoupledActuation.Angle=null;
+  // Missing VM windows never fall back to a host fuel/ignition/idle controller.
+  if(previousIac!=null){double span=previousIac.End-previousIac.Start;plant.SetIacLogic(previousIac.Hso2.HighTicks/span,previousIac.Hso3.HighTicks/span);}
+  for(int i=0;i<4;i++){
+   plant.Step(.01,null);
+   bool fired=plant.LastCoupledStep.CombustionJ>0;
+   sensorC+=( (fired?650:20)-sensorC)*(1-Math.Exp(-.01/(fired?18:35)));
+   gas=lambda.Step(plant.Time,.01,V3LambdaTransport.DelayS(plant.Airflow),sensorC,fired&&plant.ModelFuelCapacityGs>0?(double?)(plant.Afr/14.7):null);
+  }
+  var raw=plant.RawNow();
+  if(gas!=null&&gas.Volts.HasValue)raw[3]=(int)Math.Max(0,Math.Min(1023,Math.Round(gas.Volts.Value/.00125)));
+  else raw[3]=360; // explicit floating/cold narrowband electrical model, not reported lambda
+  if(activeFaults.Contains("maf_disconnect"))raw[0]=0;
+  long rpm=(long)Math.Round(plant.Rpm*1000);
+  Data.Need(rpm>=0&&rpm<=6800000,"PLANT_OUT_OF_RANGE");
+  pipe.Send("1 "+rpm+" "+String.Join(" ",raw));
+  var hits=new List<BodyHit>();long end=0,retired=0;int[] ram=null;
+  for(;;) {
+   var line=pipe.ReadLine();Data.Need(line!=null,"VIRTUAL_WORKER_EOF");var a=line.Split(' ');
+   if(a[0]=="J1"){iac.Read(a);continue;}
+   if(a[0]=="J2"){io.Read(a);continue;}
+   if(a[0]=="H"){
+    Data.Need(a.Length==7&&hits.Count<99,"MAP_RECEIPT");
+    var h=new BodyHit{Id=(int)N(a[1],99),Count=(int)N(a[2],360000),Tick=N(a[3],long.MaxValue),PC=(int)N(a[4],65535),Address=(int)N(a[5],65535),Raw=(int)N(a[6],255)};
+    var m=Map(h.Id);Data.Need(h.Count>0&&h.Tick>=tick&&h.Tick<(slot+1)*MapClock.NativeSlotTicks+200&&m.CellAt(h.Address,out h.Row,out h.Col)&&image[h.Address-0x8000]==h.Raw&&!hits.Any(x=>x.Id==h.Id),"MAP_READ_NOT_CURRENT_IMAGE");
+    hits.Add(h);continue;
+   }
+   Data.Need(a.Length==15&&a[0]=="S"&&N(a[1],long.MaxValue)==slot&&N(a[2],long.MaxValue)==tick&&N(a[5],6800000)==rpm&&N(a[6],99)==hits.Count,"VM_FRAME");
+   end=N(a[3],long.MaxValue);retired=N(a[4],long.MaxValue);
+   Data.Need(end>tick&&end>=(slot+1)*MapClock.NativeSlotTicks&&end<(slot+1)*MapClock.NativeSlotTicks+200&&retired>steps,"VM_CLOCK");
+   ram=a.Skip(7).Select(x=>(int)N(x,255)).ToArray();break;
+  }
+  previousIac=iac.Confirm(slot,tick,end);previousIo=io.Confirm(slot,tick,end);angle=ram[3];
+  if(lastEdit!=null){
+   var e=Data.Obj(Data.Json().DeserializeObject(Data.Json().Serialize(lastEdit)));
+   if(e["firmwareRead"]==null){
+    int id=Convert.ToInt32(e["mapId"]);var h=hits.FirstOrDefault(x=>x.Id==id);
+    if(h!=null)e["firmwareRead"]=new{slot=slot,nativeTick=h.Tick,address=h.Address,raw=h.Raw,pc=h.PC};
+    lastEdit=e;
+   }
+  }
+  sample=new{run=Id,source="VIRTUAL_FIRMWARE",quality="CPU_OBSERVED_WITH_PARAMETERIZED_PLANT",slot=slot,nativeStart=tick,nativeEnd=end,modelTimeS=plant.Time,
+   rpm=plant.Rpm,coolantC=plant.Ect,throttle=pedal,load=load,intakeC=intake,torqueNm=plant.Torque,brakeNm=plant.BrakeNm,
+   afr=plant.CoupledActuation.State=="ACTIVE_HYPOTHESIS"?(double?)plant.Afr:null,
+   lambda=gas==null?null:gas.LastArrivedModelLambda,lambdaStatus=gas==null?"UNAVAILABLE":gas.State.ToString(),
+   running=plant.Running,starter=plant.Starter,
+   ecu=new{rawFuel=previousIo.FuelAccepted>0?(int?)previousIo.LastFuelWord:null,angleRaw=angle,
+    angleDeg=plant.CoupledActuation.Angle,idleHso2=(double)previousIac.Hso2.HighTicks/(end-tick),idleHso3=(double)previousIac.Hso3.HighTicks/(end-tick),
+    consumedSlot=plant.CoupledActuation.FromSlot>=0?(long?)plant.CoupledActuation.FromSlot:null,coupling=plant.CoupledActuation.State},
+   activeCells=hits.Select(h=>new{mapId=h.Id,row=h.Row,col=h.Col,address=h.Address,raw=h.Raw,nativeTick=h.Tick,pc=h.PC}).ToArray()};
+  state="ACTIVE";log.Enqueue(sample);while(log.Count>15000)log.Dequeue();
+  tick=end;steps=retired;slot++;
+ }
+ void Pump(){
+  try{
+   while(true){
+    long started=clock.ElapsedMilliseconds;
+    lock(gate){if(stop)break;Step();}
+    int wait=(int)(40-(clock.ElapsedMilliseconds-started));if(paced&&wait>0)Thread.Sleep(wait);
+   }
+   lock(gate){
+    if(state!="FAULTED"){
+     pipe.Send("0 0 0 0 0 0 0 0");Data.Need(pipe.ReadLine()=="OFF "+slot+" "+tick&&pipe.Join()==0,"VIRTUAL_OFF_NOT_CONFIRMED");
+     state="STOPPED";sample=null;
+    }
+   }
+  }catch(Exception e){lock(gate)Fail(e.GetBaseException().Message);}
+  finally{pipe.Dispose();}
+ }
+ public void Dispose(){lock(gate){if(disposed)return;disposed=true;stop=true;sample=null;}if(!thread.Join(2500)){pipe.Stop();thread.Join(1000);}}
+}
+}
