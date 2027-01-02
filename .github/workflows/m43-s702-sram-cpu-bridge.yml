@@ -38,6 +38,7 @@ jobs:
           sparse-checkout: |
             tools
             firmware/m17
+            docs/blocks/maps_m17.json
       - uses: actions/checkout@v4
         with:
           ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
