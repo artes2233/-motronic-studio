@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   qualify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -38,10 +38,10 @@ jobs:
           set -euo pipefail
           curl -fsSL --max-time 30 'https://drive.google.com/uc?export=download&id=1JrsSjuMhON5nkUENvbF3WokaNEUpKnQg' -o "$RUNNER_TEMP/ms410659.bin"
           echo 'ee1f0e61762e3db62bac47535990a1f4ca636852f8fe30d9b044ea5a4bf3c606  '"$RUNNER_TEMP/ms410659.bin" | sha256sum -c -
-          python3 studio/app/data/gen_ms41_0659_reference.py "$RUNNER_TEMP/ms410659.bin" 'rr-id59/MS41 ECU Definitions.xml' "$RUNNER_TEMP/generated.json"
-          cmp "$RUNNER_TEMP/generated.json" studio/app/data/ms41_0659_reference.json
           curl -fsSL --max-time 30 'https://drive.google.com/uc?export=download&id=1LlJpyG8RTvysRVC3_KFRjkIBYSvXgyNp' -o "$RUNNER_TEMP/ms410659_part.bin"
           echo 'b9abaa97baf9b8d69728396024399deca98500b875cf7d2f41f06efaed168332  '"$RUNNER_TEMP/ms410659_part.bin" | sha256sum -c -
+          python3 studio/app/data/gen_ms41_0659_reference.py "$RUNNER_TEMP/ms410659.bin" 'rr-id59/MS41 ECU Definitions.xml' "$RUNNER_TEMP/ms410659_part.bin" "$RUNNER_TEMP/generated.json"
+          cmp "$RUNNER_TEMP/generated.json" studio/app/data/ms41_0659_reference.json
           testdir="$RUNNER_TEMP/0659core"
           mkdir -p "$testdir"
           cat > "$testdir/Check.csproj" <<EOF
@@ -73,9 +73,17 @@ jobs:
           if(!Reject(()=>fw.Load(d,"altered project",cal)))throw new Exception("Altered project admitted");
           if(!Reject(()=>{fw.ExportZeroCal(14400);}))throw new Exception("Unexpected transport export");
           var changed=(byte[])d.Clone();changed[addr]^=1;
-          if(!Reject(()=>{Block.Detect(changed);})||!Reject(()=>{Block.Detect(part);})||!Reject(()=>{new Firmware().Load(part,"part");}))
-            throw new Exception("Unknown full or partial accepted");
-          Console.WriteLine($"PASS MS41.0 0659 exact reference: {k.Maps.Length} maps, {k.Sums.Length} checksum matches, unchanged export, no writes/bench/diag/transport, partial rejected");
+          if(!Reject(()=>{Block.Detect(changed);})||!Reject(()=>{Block.Detect(d[0x14000..0x1A000]);}))
+            throw new Exception("Unknown full or wrong contiguous partial accepted");
+          var (pk,pf)=Block.Detect(part);
+          if(pk.Id!="ms41_1429373_0659_cal24"||!pk.CalibrationOnly||!pk.ReferenceOnly||!pk.FileOnly||pk.MapEditOnly||pk.Bench||pk.Diag||pk.CarWays.Length!=0||pk.Tunes||pk.KnowsProgram||pk.Factory(pf)||pk.Part.Length!=0||pk.Maps.Length!=10||pk.Sums.Length!=15||pk.Sums.Any(s=>Block.Stored(pf,s)!=Block.Total(pf,s)))
+            throw new Exception("Standalone qualification or capability mismatch");
+          if(!Block.IsStandaloneCalibration(part)||!Block.ResolveCalibrationInput(part,_=>throw new Exception("must not join cached full file")).SequenceEqual(part)) throw new Exception("Partial wrongly joined");
+          var fwPart=new Firmware();fwPart.Load(part,"independent 24 KB");
+          if(!fwPart.Export().SequenceEqual(part)||!fwPart.ExportFactory().SequenceEqual(part)||fwPart.Engine()!=(0d,0d)) throw new Exception("Partial export or unknown engine mismatch");
+          var partCal=fwPart.Cal();partCal[pk.Maps[0].Addr]^=1;
+          if(!Reject(()=>fwPart.Load(part,"altered project",partCal))) throw new Exception("Altered partial project admitted");
+          Console.WriteLine($"PASS MS41.0 0659 exact reference: {k.Maps.Length} maps, {k.Sums.Length} checksum matches, unchanged export, no writes/bench/diag/transport, wrong contiguous slice rejected; independent 24 KB PASS");
           EOF
           dotnet run --project "$testdir/Check.csproj" -- "$RUNNER_TEMP/ms410659.bin" "$RUNNER_TEMP/ms410659_part.bin"
       - name: Exact file/API and engineering-RAW browser presentation
@@ -83,6 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           dotnet build studio/app/Headless -c Release -p:WorkerPath=/nonexistent/ms41-file-test
-          npm install --prefix "$RUNNER_TEMP/pw" playwright
+          npm install --prefix "$RUNNER_TEMP/pw" playwright@1.55.0
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
           PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/ms41_0659_scaled.cjs "$RUNNER_TEMP/ms410659.bin"
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/ms41_0659_scaled.cjs "$RUNNER_TEMP/ms410659.bin" "$RUNNER_TEMP/ms410659_part.bin"

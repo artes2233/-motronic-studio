@@ -54,7 +54,7 @@ const siemens=()=>block.proto.tele==='ms40',ms41=()=>block.proto.tele==='ms41',f
 // The 402 uses different descriptor meanings than 403/405. Its validated
 // catalogue carries the axis metadata; unknown descriptors stay RAW even
 // when the same register number has a physical meaning on another ECU.
-const reference0659=()=>block?.id==='ms41_1429373_0659'
+const reference0659=()=>block?.id==='ms41_1429373_0659'||block?.id==='ms41_1429373_0659_cal24'
 const is402=()=>block.id.startsWith('402_')
 const protected402=m=>!!m&&is402()&&!block.editRanges?.some(([a,n])=>m.addr>=a&&m.addr+cells(m)*step(m)<=a+n)
 const ax=a=>((reference0659()||(block?.id==='ms45_4570lg23_ref'&&Number.isInteger(a.at)))&&rawMode)?{t:(a.t||'Ось')+' (RAW)',f:x=>x}:is402()?{t:a.t||('Дескриптор '+a.var+', RAW'),f:x=>+(x*(a.k??1)+(a.b??0)).toFixed(a.dec??0)}:AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
@@ -436,7 +436,7 @@ function track(s){
   if(live&&($('follow').checked||replay.playing())&&!pane&&!using(map)&&seen('editor')){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
   const bar=[key,!!live,map.id,s.source,!!s.paused,!!s.frame].join('|');if(bar===barKey)return;barKey=bar
   if(m173AddrTool.applies()){$('liveNow').className='muted';$('liveNow').textContent='Нет подтверждённых чтений ячеек 660/661 от ЭБУ в этом сеансе. Цвет таблицы показывает значения BIN, не трекинг.';$('liveUse').replaceChildren();return}
-  if(siemensViewOnly()||s.source==='none'||is402()||block.calibrationOnly){$('liveNow').className='muted';$('liveNow').textContent=siemensViewOnly()?'Справочный файл: только просмотр. Подтверждённого источника рабочей точки нет.':block.calibrationOnly?`Только просмотр ${block.size/1024} КБ калибровок; программа ЭБУ отсутствует, стенд недоступен.`:fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
+  if(siemensViewOnly()||s.source==='none'||is402()||block.calibrationOnly){$('liveNow').className='muted';$('liveNow').textContent=block.calibrationOnly?`Только просмотр ${block.size/1024} КБ калибровок; программа ЭБУ отсутствует, стенд недоступен.`:siemensViewOnly()?'Справочный файл: только просмотр. Подтверждённого источника рабочей точки нет.':fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
   if(s.paused){$('liveNow').className='muted';$('liveNow').textContent='Пауза: последняя подтверждённая рабочая точка, новых кадров нет.';return}
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'

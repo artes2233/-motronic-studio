@@ -6,12 +6,14 @@ linear RomRaider engineering scales. No ambiguous correction multiplier is
 assigned a physical unit. Never write the ROM, derive a transport or import
 switch/diagnostic tables.
 """
+import copy
 import hashlib
 import json
 import sys
 from pathlib import Path
 import xml.etree.ElementTree as E
 
+PART_SHA = "b9abaa97baf9b8d69728396024399deca98500b875cf7d2f41f06efaed168332"
 SHA = "ee1f0e61762e3db62bac47535990a1f4ca636852f8fe30d9b044ea5a4bf3c606"
 XML_SHA = "8f9c848a88607f63d331b26234427bbb7f59d59749cb1963add4f1431d9e0c88"
 BASE = 0x14000
@@ -162,6 +164,54 @@ def create(d,xml):
     print('Qualified',len(maps),'tables, 8 display scales, 2 RAW; ',len(sums),'matching CRCs;',len(shapes),'shape records')
     return [out]
 
+def standalone(full, partial, profile):
+    """Admit only the independent public 24 KiB acquisition, never build a ROM.
+
+    MS41 tools return 16 KiB of calibrations followed by the separate 8 KiB
+    segment. Only maps/axes/CRC in the first segment are presented. The two
+    windows are compared as evidence; all 24 KiB of the original input file
+    are retained on export. The last 8 KiB is NOT treated as executable code.
+    """
+    assert len(partial)==0x6000 and hashlib.sha256(partial).hexdigest()==PART_SHA, "Wrong standalone acquisition"
+    assert partial[:0x4000]==full[0x14000:0x18000], "First segment differs"
+    assert partial[0x4000:]==full[0x10000:0x12000], "Second segment differs"
+    assert partial!=full[0x14000:0x1A000], "A contiguous slice is not this read"
+    out=copy.deepcopy(profile)
+    out.update(id='ms41_1429373_0659_cal24',
+        title='Siemens MS41.0, ID59 / 0659 — калибровки 24 КБ (чтение)',
+        code='0659 / ID59 (только калибровки)',size=len(partial),base=BASE,
+        start=0,end=profile['end']-BASE,calibrationOnly=True,referenceSha=PART_SHA,
+        ref='Точное независимое чтение OpenMS41, 24 КБ',
+        caution='24 КБ калибровок, не полный файл 256 КБ. Два сегмента подтверждены сравнением с независимым полным образом; 15 CRC только калибровочной цепочки. Полный программный код отсутствует; запись и стенд недоступны.')
+    del out['program']
+    # The complete image identifies BMW 1429373 at 0x6025. That field is not
+    # present in the calibration acquisition, so do not inherit its identity.
+    out['sign']=[dict(at=0xC,hex=partial[0xC:0x10].hex())]
+    assert partial[0xC:0x10]==b'0659'
+    def local(v,width=0):
+        v-=BASE
+        assert 0<=v<=0x4000-width, "Descriptor escapes first segment"
+        return v
+    for shape in out['shape']:
+        raw=bytes.fromhex(shape['hex'])
+        shape['at']=local(shape['at'],len(raw))
+        assert partial[shape['at']:shape['at']+len(raw)]==raw
+    for s in out['sums']:
+        for k,width in [('a',0),('b',0),('at',2),('seed',2)]: s[k]=local(s[k],width)
+        seed=int.from_bytes(partial[s['seed']:s['seed']+2],'big')
+        assert crc16(partial,s['a'],s['b'],seed)==le(partial,s['at'])
+    for m in out['maps']:
+        m['addr']=local(m['addr'],m['rows']*m['cols']*m['bits']//8)
+        for a in m['axes']:
+            w=2 if a['enc']=='word' else 1
+            a['at']=local(a['at'],len(a['raw'])*w)
+            assert [le(partial,a['at']+i*w,w) for i in range(len(a['raw']))]==a['raw']
+    assert out['end']<=0x4000 and len(out['sums'])==15
+    print('Qualified independent 24 KiB MS41 acquisition: 10 maps, 15 CRCs; no complete program')
+    return out
+
 if __name__=='__main__':
-    source,xml,out=map(Path,sys.argv[1:])
-    out.write_text(json.dumps(create(source.read_bytes(),xml),ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
+    source,xml,part,out=map(Path,sys.argv[1:])
+    full=source.read_bytes(); rows=create(full,xml)
+    rows.append(standalone(full,part.read_bytes(),rows[0]))
+    out.write_text(json.dumps(rows,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')

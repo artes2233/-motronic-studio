@@ -112,7 +112,7 @@ public sealed class Firmware
     {
         if (Block.Ms41) return (Litres41(Block, OriginalCal()), 1);
         if (Block.Id.StartsWith("m11_6c_", StringComparison.Ordinal) || Block.Id.StartsWith("m1x_arc_", StringComparison.Ordinal)) return (0, 0); // exact archive reference; physical engine parameters unqualified
-        if (Block.Id == "ms41_1429373_0659") return (0, 0); // unknown engine displacement and injectors, reference-only
+        if (Block.Id is "ms41_1429373_0659" or "ms41_1429373_0659_cal24") return (0, 0); // unknown engine displacement and injectors, reference-only
         if (Block.Id == "m17_277b") return (1.8, 1);
         if (Block.Id == "m17_660") return (M173Image.Inspect(_original) is {ExactArchive:true} m173
             ? m173.Hardware=="0261203660"?1.6:1.8 : 0, 1); // nominal archive application, never 2.5 fallback
@@ -215,6 +215,7 @@ public sealed class Firmware
         else if (k.Id.StartsWith("402_", StringComparison.Ordinal)) { hw = Text(0x7E16, 10); sw = Text(0x7E20, 10); bmw = Text(0x7E2A, 7); }
         else if (k.Id.StartsWith("m13_6c_", StringComparison.Ordinal) || k.Id.StartsWith("m11_6c_", StringComparison.Ordinal) || k.Id.StartsWith("m1x_arc_", StringComparison.Ordinal)) { hw = Text(0x1F02, 10); sw = Text(0x1F0C, 10); bmw = Text(0x1F16, 7); }
         else if (k.Id == "ms41_1429373_0659") { bmw = System.Text.Encoding.ASCII.GetString(d,0x6025,7); sw = System.Text.Encoding.ASCII.GetString(d,0x1400C,4); }
+        else if (k.Id == "ms41_1429373_0659_cal24" && k.MatchesCalibrationReference(d)) { sw = System.Text.Encoding.ASCII.GetString(d,0xC,4); program = sw + " / ID59 (только калибровки)"; }
         else if (k.Id.StartsWith("me72_", StringComparison.Ordinal))
         {
             // Layout titles name a representative hardware variant, not necessarily this file.

@@ -490,7 +490,9 @@ public sealed class Block
 
     private void Check(byte[] f)
     {
-        if (CalibrationOnly && (Sums.Length != 2 || Sums.Any(s => Total(f,s) != Stored(f,s)))) throw new InvalidOperationException("Контрольные суммы отдельного файла калибровок не совпадают.");
+        // Existing standalone MS43/M44 have exactly two sums; the independently
+        // verified MS41/0659 segmented read contains the complete 15-record calibration chain.
+        if (CalibrationOnly && (Sums.Length != (Id == "ms41_1429373_0659_cal24" ? 15 : 2) || Sums.Any(s => Total(f,s) != Stored(f,s)))) throw new InvalidOperationException("Контрольные суммы отдельного файла калибровок не совпадают.");
         if (MapEditOnly && Sums.Any(s => Total(f,s) != Stored(f,s))) throw new InvalidOperationException("Контрольная сумма 402 не совпадает. Неизвестная или повреждённая прошивка.");
         foreach (var (at, bytes) in _shape)
             if (!f.AsSpan(at, bytes.Length).SequenceEqual(bytes)) throw new InvalidOperationException($"Похоже на {Title}, но карты лежат по другим адресам или другого размера. Программа показала бы их неверно, поэтому файл не открыт.");
