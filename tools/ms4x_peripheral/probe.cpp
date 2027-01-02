@@ -2,6 +2,7 @@
 // No external ASIC replies, bootloader entry, transport, auth or engine signals.
 #include "sim/machine.hpp"
 #include "c167_intent.hpp"
+#include "c167_bus_observation.hpp"
 #include "normal_reset.hpp"
 #include <algorithm>
 #include <fstream>
@@ -37,10 +38,17 @@ public:
 };
 static Bytes file(const char*path){std::ifstream f(path,std::ios::binary);if(!f)throw std::runtime_error("ROM missing");return {std::istreambuf_iterator<char>(f),{}};}
 static const char* label(Stop s){switch(s){case Stop::None:return "BUDGET";case Stop::Unmodelled:return "UNMODELED_REGISTER_OR_BUS";case Stop::Undefined:return "UNSUPPORTED_OPCODE";case Stop::Reset:return "RESET";case Stop::Idle:return "IDLE";case Stop::PowerDown:return "POWER_DOWN";default:return "OTHER_STOP";}}
-struct Result{
-    std::uint64_t instructions=0,cycles=0,reads=0,writes=0,outside=0,unmodelled=0,disabledAccess=0;std::string stop, boundary;std::uint16_t addrsel3=0,buscon3=0,buscon0=0,rp0h=0,initial_buscon0=0,initial_syscon=0;Addr writeAddress=0, boundaryAddress=0, boundaryPC=0;bool boundaryWrite=false;bool operator==(const Result&)const=default;
+struct RegisterObservation{
+    std::uint64_t instruction; Addr address; std::uint16_t value;
+    bool operator==(const RegisterObservation&)const=default;
 };
-static Result probe(const Bytes& image,bool pinConfig,unsigned clock,std::optional<ms4x::NormalReset> reset=std::nullopt){
+struct Result{
+    std::uint64_t instructions=0,cycles=0,reads=0,writes=0,outside=0,unmodelled=0,disabledAccess=0;std::string stop, boundary;std::uint16_t addrsel3=0,buscon3=0,buscon0=0,rp0h=0,initial_buscon0=0,initial_syscon=0;Addr writeAddress=0, boundaryAddress=0, boundaryPC=0;bool boundaryWrite=false;std::uint16_t syscon=0;
+    unsigned observedAccessBytes=0;
+    std::vector<RegisterObservation> configWrites;
+    bool operator==(const Result&)const=default;
+};
+static Result probe(const Bytes& image,bool pinConfig,unsigned clock,std::optional<ms4x::NormalReset> reset=std::nullopt,bool observeBus=false){
     auto f=std::make_shared<StrictFlash>(image);
     Board board;board.name="Candidate C167 CPU map";board.cpu=oc166::isa::Cpu::C167;board.clock_hz=clock;
     board.iram_start=0xf600;board.chip_selects[0]=f;board.interrupts=c167_interrupts();
@@ -57,24 +65,76 @@ static Result probe(const Bytes& image,bool pinConfig,unsigned clock,std::option
         out.initial_buscon0=cpu.sfr_peek(reg::BUSCON0);out.initial_syscon=cpu.sfr_peek(reg::SYSCON);
         if(reset&&(out.initial_buscon0!=reset->buscon0 || out.initial_syscon!=reset->syscon || cpu.sfr_peek(reg::RP0H)!=reset->rp0h))
             throw std::runtime_error("reset registers differ from documented values");
+        if(observeBus)cpu.on_access=[&](const Access& a){
+            if(a.kind!=AccessKind::Write)return;
+            // Documented EBC configuration SFRs only, never unknown device payload.
+            if(a.address==reg::SYSCON || a.address==reg::ADDRSEL1+4 || a.address==reg::BUSCON1+4){
+                if(a.size!=2)throw std::runtime_error("unsupported partial configuration write");
+                out.configWrites.push_back({cpu.instructions(),a.address,cpu.sfr_peek(a.address)});
+            }
+            const auto& u=cpu.unmodelled();
+            if(!u.empty()&&u.front().write&&u.front().what.starts_with("CS3")&&a.address==u.front().address){
+                if(out.observedAccessBytes)throw std::runtime_error("duplicate CS3 observer event");
+                out.observedAccessBytes=a.size;
+            }
+        };
         out.stop=label(cpu.run(100000));
     }catch(const Boundary&){out.stop=f->disabledAccess?"DISABLED_CS0_BOUNDARY":"EXTERNAL_BUS_BOUNDARY";}
     out.disabledAccess=f->disabledAccess;
     out.instructions=cpu.instructions();out.cycles=cpu.cycles();out.reads=f->reads;out.writes=f->writeAttempts;out.writeAddress=f->writeAddress;out.outside=f->outside;out.unmodelled=cpu.unmodelled().size(); if(out.unmodelled){const auto& u=cpu.unmodelled().front();out.boundary=u.what+(u.write?" write":" read");out.boundaryAddress=u.address;out.boundaryPC=u.pc;out.boundaryWrite=u.write;std::cerr<<"first "<<out.boundary<<"\n";}
     out.addrsel3=cpu.sfr_peek(oc166::sim::reg::ADDRSEL1+4);out.buscon3=cpu.sfr_peek(oc166::sim::reg::BUSCON1+4);
-    out.buscon0=cpu.sfr_peek(oc166::sim::reg::BUSCON0);out.rp0h=cpu.sfr_peek(oc166::sim::reg::RP0H);
+    out.buscon0=cpu.sfr_peek(oc166::sim::reg::BUSCON0);out.rp0h=cpu.sfr_peek(oc166::sim::reg::RP0H);out.syscon=cpu.sfr_peek(reg::SYSCON);
     if(f->image()!=image)throw std::runtime_error("ROM modified");
     return out;
 }
 int main(int argc,char**argv){
     if(argc!=2 && argc!=3 && argc!=4)return 2;
     const bool matrix=argc==4 && std::string(argv[3])=="--external-reset-matrix";
-    if(argc==4&&!matrix)return 2;
+    const bool observeBus=argc==4 && std::string(argv[3])=="--cs3-bus-observation";
+    if(argc==4&&!matrix&&!observeBus)return 2;
+    if(observeBus && std::string(argv[2])=="ME72")return 2;
     unsigned clock=24000000;
     if(argc>=3){if(std::string(argv[2])=="MS42")clock=20000000;else if(std::string(argv[2])!="ME72" && std::string(argv[2])!="MS43")return 2;}
     try{
         auto image=file(argv[1]);if(image.size()!=524288)throw std::runtime_error("requires complete 512KiB image");
         if(argc>=3 && std::string(argv[2])=="ME72" && std::all_of(image.begin(),image.begin()+32768,[](auto b){return b==0xff;})){std::cerr<<"BLOCKED_ERASED_PREFIX: first 32KiB absent; no candidate reset execution\n";return 3;}
+        if(observeBus){
+            // Reproduce the already qualified conditional prefix without
+            // tracing, then with the read-only CPU access observer.
+            auto baseline=probe(image,true,clock),t=probe(image,true,clock,std::nullopt,true);
+            auto repeat=probe(image,true,clock,std::nullopt,true);
+            if(!(t==repeat) || t.instructions!=baseline.instructions || t.cycles!=baseline.cycles ||
+               t.boundary!=baseline.boundary || t.boundaryPC!=baseline.boundaryPC ||
+               t.boundaryAddress!=baseline.boundaryAddress || t.unmodelled!=baseline.unmodelled ||
+               t.addrsel3!=baseline.addrsel3 || t.buscon3!=baseline.buscon3 ||
+               t.syscon!=baseline.syscon || t.buscon0!=baseline.buscon0 ||
+               t.rp0h!=baseline.rp0h || t.stop!=baseline.stop ||
+               t.writes || t.outside || t.disabledAccess || !t.boundaryWrite ||
+               !t.boundary.starts_with("CS3") || !t.observedAccessBytes)
+                throw std::runtime_error("observed boundary disagrees with original conditional prefix");
+            const auto shape=ms4x::describe_write(t.addrsel3,t.buscon3,t.syscon,
+                                                t.boundaryAddress,t.observedAccessBytes);
+            if(!shape)throw std::runtime_error("unqualified CPU write shape");
+            for(const auto& w:t.configWrites)std::cout<<"EBC_CONFIG_WRITE step="<<w.instruction
+                <<" SFR="<<std::hex<<w.address<<" value="<<w.value<<std::dec<<"\n";
+            std::cout<<"CS3_BUS_OBSERVATION target="<<argv[2]<<" steps="<<t.instructions
+                <<" model_cycles="<<t.cycles<<" pc="<<std::hex<<t.boundaryPC<<" addr="<<t.boundaryAddress
+                <<" ADDRSEL3="<<t.addrsel3<<" BUSCON3="<<t.buscon3<<" SYSCON="<<t.syscon<<std::dec
+                <<" access_bytes="<<shape->access_bytes<<" bus_bits="<<shape->bus_bits
+                <<" logical_cycle_intent="<<shape->cycle_count<<" lanes="<<ms4x::lane_name(shape->lanes)
+                <<" multiplexed="<<shape->multiplexed<<" ALE_extended="<<shape->ale_lengthened
+                <<" RW_delay_TCL="<<shape->rw_delay_tcl<<" tristate_waits="<<shape->tristate_wait_states
+                <<" memory_waits=";
+            if(shape->memory_wait_states)std::cout<<*shape->memory_wait_states;else std::cout<<"READY";
+            std::cout<<" BHE_pin_enabled="<<shape->byte_enable_pin
+                <<" write_config="<<(shape->separate_write_strobes?"WRL_WRH":"WR_BHE")
+                <<" CS_unlatched="<<shape->cs_unlatched
+                <<" raw_reserved_BUSCON3="<<std::hex<<shape->raw_reserved_buscon_bits<<std::dec
+                <<" reserved_hardware=UNVERIFIED"
+                <<" board_net=UNVERIFIED physical_pins=UNKNOWN data_payload=OMITTED no_reply=YES"
+                <<" cold_repeat=PASS original_boundary=UNCHANGED ROM=UNCHANGED ENGINE=NOT_RUN\n";
+            return 0;
+        }
         if(matrix){
             // Explicit candidates; no physical strap is assumed. Five CS lines + four segment address
             // lines, both WRC states, all four bus types. 8MHz crystal documented for Siemens:

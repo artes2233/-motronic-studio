@@ -1,0 +1,77 @@
+name: MS42 MS43 passive C167 CS3 bus observation
+on:
+  push:
+    branches: [dot/motronic-complete-work-20270102]
+    paths:
+      - tools/ms4x_peripheral/**
+      - .github/workflows/ms4x-cs3-bus-observation.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  passive-cs3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/worker12/openc166
+            tools/ms4x_peripheral
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/Прочее/Siemens MS4x/
+            /firmware/archive/Прочее/большой образ/c6668528_Ca430066_Stok.bin
+      - name: Documented C167 write shape and existing component tests
+        run: |
+          set -euo pipefail
+          for test in c167_bus_observation_test board_chips_test mux_test normal_reset_test; do
+            g++ -std=c++20 -O0 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all "tools/ms4x_peripheral/$test.cpp" -o "$RUNNER_TEMP/$test"
+            "$RUNNER_TEMP/$test"
+          done
+          core=tools/worker12/openc166
+          g++ -std=c++20 -O0 -fsanitize=undefined -fno-sanitize-recover=all -I"$core" tools/ms4x_peripheral/probe.cpp "$core/disasm.cpp" "$core/isa/isa.cpp" "$core/sim/cpu.cpp" "$core/sim/machine.cpp" -o "$RUNNER_TEMP/probe"
+      - name: Seven exact original files, same unsupported boundary
+        run: |
+          set -euo pipefail
+          cd archive-input/firmware/archive/Прочее
+          cat > "$RUNNER_TEMP/sha" <<'EOF'
+          f021f4fdbc2a2aafb2c803f2197a62c322cbad7621e82f53d05fe9de4d6c3155  Siemens MS4x/84ad2224_Ca0110AD_2.8L_Stok.bin
+          14931526c49b51946f8cfe7512c429ac2bece67b39cc62d5a58ae2fd495ccf69  Siemens MS4x/84ad3204_Ca0110AD_Stok.bin
+          dc4cce2a0d6585b3af862e0e762d0d9b98d4f3d77886030162f91997ae7257db  Siemens MS4x/84ad320k_Ca0110AD_2.8L_Stok.bin
+          f127e63518f9d102e7846c6e16e62a808960856b5c05829f95fa51b5002507b7  Siemens MS4x/84ad3224_Ca0110AD_2.8L_Stok.bin
+          21af2aaa1bfc04f142e6b467ff38cb6e34b8b8b8b6a79dbfdce24a447e07fd65  Siemens MS4x/84ads20f_Ca0110AD_2.8L_Stok.bin
+          9e0e6dae6c0b4ebe969a85d90608f3837f808df38522a46f5c08c014427b708b  Siemens MS4x/84c33204_Ca0110C6_2.8L_Stok.bin
+          4abc66f85c152df7209b552120a6f29dbf79cd9cfb903fa6778c4f6062915666  большой образ/c6668528_Ca430066_Stok.bin
+          EOF
+          sha256sum -c "$RUNNER_TEMP/sha"
+          while read -r sha name; do
+            echo "$name"
+            if [[ "$name" == *430066* ]]; then
+              result=$("$RUNNER_TEMP/probe" "$name" MS43 --cs3-bus-observation)
+              echo "$result"
+              grep -Fx 'EBC_CONFIG_WRITE step=13 SFR=ff12 value=e200' <<<"$result"
+              grep -Fx 'EBC_CONFIG_WRITE step=14 SFR=ff12 value=e286' <<<"$result"
+              grep -Fx 'EBC_CONFIG_WRITE step=18 SFR=fe1c value=800' <<<"$result"
+              grep -Fx 'EBC_CONFIG_WRITE step=26 SFR=ff18 value=8500' <<<"$result"
+              grep -Fx 'EBC_CONFIG_WRITE step=27 SFR=ff18 value=85ae' <<<"$result"
+              grep -Fx 'CS3_BUS_OBSERVATION target=MS43 steps=39 model_cycles=148 pc=2da0 addr=80000 ADDRSEL3=800 BUSCON3=85ae SYSCON=e286 access_bytes=2 bus_bits=16 logical_cycle_intent=1 lanes=LOW_HIGH multiplexed=0 ALE_extended=0 RW_delay_TCL=1 tristate_waits=0 memory_waits=1 BHE_pin_enabled=0 write_config=WRL_WRH CS_unlatched=0 raw_reserved_BUSCON3=100 reserved_hardware=UNVERIFIED board_net=UNVERIFIED physical_pins=UNKNOWN data_payload=OMITTED no_reply=YES cold_repeat=PASS original_boundary=UNCHANGED ROM=UNCHANGED ENGINE=NOT_RUN' <<<"$result"
+            else
+              result=$("$RUNNER_TEMP/probe" "$name" MS42 --cs3-bus-observation)
+              echo "$result"
+              grep -Fx 'EBC_CONFIG_WRITE step=6 SFR=ff12 value=e200' <<<"$result"
+              grep -Fx 'EBC_CONFIG_WRITE step=7 SFR=ff12 value=e206' <<<"$result"
+              grep -Fx 'EBC_CONFIG_WRITE step=10 SFR=fe1c value=100' <<<"$result"
+              grep -Fx 'EBC_CONFIG_WRITE step=18 SFR=ff18 value=8400' <<<"$result"
+              grep -Fx 'EBC_CONFIG_WRITE step=19 SFR=ff18 value=84af' <<<"$result"
+              grep -Fx 'CS3_BUS_OBSERVATION target=MS42 steps=28 model_cycles=112 pc=6c6 addr=10000 ADDRSEL3=100 BUSCON3=84af SYSCON=e206 access_bytes=1 bus_bits=16 logical_cycle_intent=1 lanes=LOW multiplexed=0 ALE_extended=0 RW_delay_TCL=1 tristate_waits=0 memory_waits=0 BHE_pin_enabled=0 write_config=WR_BHE CS_unlatched=0 raw_reserved_BUSCON3=0 reserved_hardware=UNVERIFIED board_net=UNVERIFIED physical_pins=UNKNOWN data_payload=OMITTED no_reply=YES cold_repeat=PASS original_boundary=UNCHANGED ROM=UNCHANGED ENGINE=NOT_RUN' <<<"$result"
+            fi
+            test "$(grep -Fc EBC_CONFIG_WRITE <<<"$result")" = 5
+          done < "$RUNNER_TEMP/sha"
+          sha256sum -c "$RUNNER_TEMP/sha"
