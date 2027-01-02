@@ -24,28 +24,31 @@ public:
 private:
     struct Channel {
         Result r;
-        Level previous;
+        Level previousActive;
         std::optional<TimeUs> start;
         void sample(TimeUs t,Level enable,Level high) {
-            if(!enable || !*enable || !high){
-                if(start || (previous && !*previous))r.incomplete=true;
-                if(!enable || !high)r.incomplete=true;
-                previous.reset();
+            // S500 is active only if enabled with the channel selected LOW.
+            // Either a gate or a selector transition can end the interval.
+            // Missing levels are gaps. Do not join across them.
+            if(!enable.has_value() || !high.has_value()){
+                r.incomplete=true;
+                previousActive.reset();
                 start.reset();
                 return;
             }
             r.unobserved=false;
-            if(!previous){
-                if(!*high)r.incomplete=true; // left-censored or enabled mid-pulse
-            }else if(*previous && !*high){
+            const bool active=*enable && !*high;
+            if(!previousActive.has_value()){
+                if(active)r.incomplete=true; // no observed onset
+            }else if(!*previousActive && active){
                 start=t;
-            }else if(!*previous && *high && start){
-                if(!r.completed){r.firstOn=start; r.firstOff=t;}
+            }else if(*previousActive && !active && start.has_value()){
+                if(!r.completed){r.firstOn=start;r.firstOff=t;}
                 ++r.completed;
                 r.totalUs+=t-*start;
                 start.reset();
             }
-            previous=high;
+            previousActive=active;
         }
     };
     std::optional<TimeUs> last_;

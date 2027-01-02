@@ -38,7 +38,31 @@ static void selfTest(){
     m.observe({15,false,{true,true,true,true}});
     check(m.result(1).completed==1 && m.result(1).totalUs==7 && !m.result(1).incomplete);
     check(m.result(2).completed==1 && m.result(2).totalUs==3);
-    for(unsigned i:{3,4})check(!m.result(i).completed && m.result(i).incomplete);
+    check(!m.result(3).completed && m.result(3).incomplete);
+    check(m.result(4).completed==1 && m.result(4).totalUs==4 && m.result(4).incomplete);
+    Monitor gate(b);
+    gate.observe({0,false,{true,true,true,true}});
+    gate.observe({1,false,{false,true,true,false}});
+    gate.observe({3,true,{false,true,true,false}});
+    gate.observe({9,false,{false,true,true,false}});
+    gate.observe({10,false,{true,false,false,true}});
+    gate.observe({12,true,{true,false,false,true}});
+    gate.observe({20,false,{true,false,false,true}});
+    for(unsigned i=1;i<=4;++i){
+        const auto r=gate.result(i);
+        check(!r.incomplete && r.completed==1 && r.totalUs==((i==1 || i==4)?6:8));
+    }
+    Monitor disabled(b);
+    disabled.observe({0,false,{true,true,true,true}});
+    disabled.observe({1,false,{false,false,false,false}});
+    disabled.observe({2,false,{true,true,true,true}});
+    for(unsigned i=1;i<=4;++i)check(!disabled.result(i).completed);
+    Monitor switchOver(b);
+    switchOver.observe({0,false,{false,true,true,true}});
+    switchOver.observe({3,true,{false,true,true,true}});
+    switchOver.observe({8,true,{true,false,true,true}});
+    switchOver.observe({12,false,{true,true,true,true}});
+    check(switchOver.result(1).totalUs==5 && switchOver.result(2).totalUs==4);
     Monitor onlyEnable(b);
     for(unsigned i=0;i<6;++i)onlyEnable.observe({i,bool(i%2),{}});
     for(unsigned i=1;i<=4;++i)check(onlyEnable.result(i).unobserved && !onlyEnable.result(i).completed);
