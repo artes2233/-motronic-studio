@@ -2,7 +2,7 @@ name: V12 separate EML archive and DME topology
 on:
   push:
     branches: ['dot/global-app-repair-20270102', 'dot/motronic-complete-work-20270102']
-    paths: ['studio/app/Core/**','studio/app/ui/file.js','studio/app/tests/v12_eml_file.cjs','.github/workflows/v12-eml-file.yml']
+    paths: ['studio/app/Core/**','studio/app/ui/file.js','studio/app/ui/index.html','studio/app/ui/v12_pair.js','studio/app/tests/v12_pair_file.cjs','studio/app/tests/v12_eml_file.cjs','.github/workflows/v12-eml-file.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,3 +44,4 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/pw" playwright
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
           PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/v12_eml_file.cjs "$EML" "$DME"
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/v12_pair_file.cjs "$EML" "$DME" firmware/7951/7951.bin

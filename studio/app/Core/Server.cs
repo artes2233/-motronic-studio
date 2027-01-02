@@ -68,6 +68,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/log.js", () => Results.Bytes(Res.Bytes("ui/log.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/parts.js", () => Results.Bytes(Res.Bytes("ui/parts.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/file.js", () => Results.Bytes(Res.Bytes("ui/file.js"), "text/javascript; charset=utf-8"));
+        _app.MapGet("/v12_pair.js", () => Results.Bytes(Res.Bytes("ui/v12_pair.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/engine.js", () => Results.Bytes(Res.Bytes("ui/engine.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/looks.js", () => Results.Bytes(Res.Bytes("ui/looks.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/looks.css", () => Results.Bytes(Res.Bytes("ui/looks.css"), "text/css; charset=utf-8"));
