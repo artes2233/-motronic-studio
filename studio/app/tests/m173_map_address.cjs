@@ -11,10 +11,17 @@ const files=process.argv.slice(2),shas=['92307b09c3573b0b95fc925ecdabf13f4f28b5b
   assert.equal(await p.locator('#m173Addr').isVisible(),false)
   const put=async(file)=>{await p.setInputFiles('#openFile',file);await p.waitForFunction(n=>fileName.textContent===n&&state.file?.source===n,path.basename(file))}
   const search=async(a)=>{await p.fill('#m173Hex',a);await p.click('#m173Find');return p.locator('#m173Result').innerText()}
+  const runs=new Set()
   for(const file of files){
    const d=fs.readFileSync(file);assert(shas.includes(crypto.createHash('sha256').update(d).digest('hex')))
    await put(file);await p.click('[data-page=tune]');assert(!(await p.locator('#m173Addr').evaluate(e=>e.open)));assert.equal(await p.locator('#m173Result').innerText(),'')
-   await p.click('#m173Addr summary');await p.click('#m173Extra')
+   await p.click('#m173Addr summary');assert.equal(await p.locator('#m173Coverage').innerText(),'')
+   await p.click('#m173Probe');await p.waitForFunction(()=>!!document.querySelector('#m173Coverage').dataset.run)
+   const summary=await p.locator('#m173Coverage').innerText(),tag=await p.locator('#m173Coverage').evaluate(e=>({...e.dataset}))
+   assert.match(summary,/Прочитано ячеек: 0/);assert.match(summary,/12 инструкций, 18 циклов/);assert.match(summary,/Двигатель не запускался/)
+   assert.equal(tag.sha,crypto.createHash('sha256').update(d).digest('hex'));assert.match(tag.run,/^[0-9a-f]{32}$/);assert(!runs.has(tag.run));runs.add(tag.run)
+   assert.deepEqual(await p.evaluate(()=>[state.source,state.frame,livePoint()]),['none',null,null])
+   await p.click('#m173Extra')
    const cells=await p.locator('#m173Result td').allTextContents();assert.deepEqual(cells,Array.from(d.subarray(0x5324,0x5329),String))
    assert.match(await search('0x5328'),/ячейка 5 из 5/);assert.match(await search('531F'),/Ось 0x38, точка 1/);assert.match(await search('531D'),/Заголовок оси/)
    assert.match(await search('5329'),/не входит|не тело|не ячейка/);assert.match(await search('GG'),/Введите адрес/)
@@ -32,6 +39,16 @@ const files=process.argv.slice(2),shas=['92307b09c3573b0b95fc925ecdabf13f4f28b5b
    assert.deepEqual(Buffer.from(snapshot),d)
    console.log('PASS '+path.basename(file)+': ROM lookup, body/axis, transpose, five real RAW bytes, no live cursor; byte-exact export')
   }
+  // An in-flight response for B cannot paint A, even if B is opened again.
+  let parked,release;const arrived=new Promise(r=>parked=r),hold=new Promise(r=>release=r)
+  await p.route('**/api/m173/cpu',async route=>{const response=await route.fetch();parked();await hold;await route.fulfill({response})})
+  await p.click('#m173Probe');await arrived
+  await put(files[0]);await put(files[2])
+  const replied=p.waitForResponse(r=>r.url().endsWith('/api/m173/cpu'));release();await replied
+  await p.waitForFunction(()=>!document.querySelector('#m173Probe').disabled)
+  await p.click('#m173Addr summary');assert.equal(await p.locator('#m173Coverage').innerText(),'')
+  assert.equal(await p.locator('#m173Coverage').getAttribute('data-run'),null)
+  console.log('PASS 3 distinct CPU-only run IDs; 3 measured zeros, 0 engine frames; delayed foreign response discarded')
   assert.deepEqual(errs,[])
  } finally {if(browser)await browser.close();srv.kill()}
 })().catch(e=>{console.error(e);process.exitCode=1})

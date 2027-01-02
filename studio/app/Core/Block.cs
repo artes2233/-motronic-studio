@@ -238,10 +238,14 @@ public sealed class Block
     // Header data, not proof of originality or of runtime capability.
     internal static (string Hw, string Sw, string Bmw)? M17Header(byte[] f)
     {
-        if(f.Length != 32768) return null;
+        if(f.Length is not (32768 or 65536)) return null;
+        // The three archive M1.7.3 images carry the same reversed identity
+        // fields at FF02, independently of the earlier 32 KiB M1.7.2 layout.
+        int at=f.Length==65536?0xFF02:0x1F02;
         string Read(int a,int n) => new(f.AsSpan(a,n).ToArray().Reverse().Select(b => (char)b).ToArray());
-        string hw=Read(0x1F02,10), sw=Read(0x1F0C,10), bmw=Read(0x1F16,7);
-        if(hw is not ("0261203276" or "0261203277") || !sw.StartsWith("126735",StringComparison.Ordinal)
+        string hw=Read(at,10), sw=Read(at+10,10), bmw=Read(at+20,7);
+        bool knownHw=f.Length==65536?hw is "0261203660" or "0261203661":hw is "0261203276" or "0261203277";
+        if(!knownHw || !sw.StartsWith("126735",StringComparison.Ordinal)
             || !sw.All(c=>c>='0' && c<='9')) return null;
         return (hw,sw,bmw.All(c=>c>='0' && c<='9')?bmw:"");
     }

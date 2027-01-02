@@ -150,6 +150,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/history/note", (int n, string? text) => Ok(_session.PointNote(n, text ?? "")));
         _app.MapPost("/api/history/restore", (int n) => Ok(_session.Restore(n)));
         _app.MapGet("/api/passport", () => Ok(_session.Passport()));
+        _app.MapPost("/api/m173/cpu", async () => Ok(await _session.ProbeM173Cpu()));
         _app.MapPost("/api/raw/inspect", async (HttpRequest r, string? profile) =>
             Ok(RawInspector.Inspect(await File(r, RawInspector.MaxBytes, "RAW: максимум 16 МиБ."), profile)));
     }

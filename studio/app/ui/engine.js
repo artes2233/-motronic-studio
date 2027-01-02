@@ -80,10 +80,56 @@ const engineView=(()=>{
       coil[i].classList.toggle('on',live&&(a>690||a<14));inj[i].classList.toggle('on',live&&!f.cut&&a>300&&a<300+Math.min(200,20+(mass()?f.loadMs/63:f.loadMs)*22))}
     for(const[i,t]of[...g.wheel.children].entries())t.setAttribute('y',407+((i*12+phase*.3)%102))
   }
-  function tick(now){raf=0;if($('engine').hidden)return;const f=F(),dt=Math.min(.05,(now-last)/1000);last=now;if(run()&&!state.paused&&!matchMedia('(prefers-reduced-motion: reduce)').matches){phase=(phase+f.rpm*6*dt/20)%72000;pose(true)}else pose(false);raf=requestAnimationFrame(tick)}
+  function tick(now){raf=0;if($('engine').hidden||m43Block())return;const f=F(),dt=Math.min(.05,(now-last)/1000);last=now;if(run()&&!state.paused&&!matchMedia('(prefers-reduced-motion: reduce)').matches){phase=(phase+f.rpm*6*dt/20)%72000;pose(true)}else pose(false);raf=requestAnimationFrame(tick)}
   // ---- live values and the card of the chosen part
   let shown=''
-  function update(){const pl=$('plate');if(pl)pl.textContent=(m31()?'M3.1 · ':'')+block.id.slice(0,4).toUpperCase();
+  // M43 deliberately has no inherited M50 piston animation or inferred sensor states.
+  // The one session frame that feeds the other panels is also used here. No second worker or polling transport.
+  let m43Box, m43Rows, m43Status, m43Title, m43Note
+  function m43Update(){
+    if(!m43Box){
+      m43Title=el('h2',{})
+      m43Status=el('p',{id:'m43Status'})
+      m43Note=el('p',{id:'m43Note',className:'muted'})
+      const table=el('table',{id:'m43Rows'});table.style.borderCollapse='collapse';table.style.width='100%'
+      m43Rows={}
+      for(const [key,label] of [
+        ['run','Сеанс'],['t','Время виртуального прогона'],['ecuRpm','Обороты ЭБУ'],['rpm','Обороты модели'],
+        ['load','Нагрузка ЭБУ (число ЭБУ)'],['reset','Перезапуски виртуального ЭБУ'],
+        ['tps','Дроссель модели'],['ect','ОЖ модели'],['afr','AFR модели'],['torque','Момент модели'],
+        ['diag','Штатная диагностика'],['tune','Автонастройка'],['car','Связь с машиной']
+      ]){
+        const value=el('td',{id:'m43-'+key,textContent:'—'});value.style.padding='8px';value.style.textAlign='right';value.style.borderBottom='1px solid var(--line)'
+        const name=el('th',{scope:'row',textContent:label});name.style.padding='8px';name.style.textAlign='left';name.style.fontWeight='normal';name.style.borderBottom='1px solid var(--line)'
+        table.append(el('tr',{},name,value));m43Rows[key]=value
+      }
+      m43Box=el('section',{id:'m43Session',ariaLabel:'Единый сеанс M43'},m43Title,m43Status,m43Note,table)
+      m43Box.setAttribute('aria-label','Единый сеанс M43')
+      Object.assign(m43Box.style,{gridArea:'1 / 1 / -1 / -1',overflow:'auto',padding:'12px',minWidth:'0'})
+      $('engine').append(m43Box)
+    }
+    const b=state.file.block,f=m43Frame(),put=(node,v)=>{if(node.textContent!==v)node.textContent=v}
+    put(m43Title,'M43 — '+b.title)
+    const status=f?(state.paused?'PAUSED':'LIVE'):'UNAVAILABLE'
+    m43Box.dataset.status=status
+    m43Box.dataset.run=f?state.run:''
+    m43Box.dataset.seq=f?String(state.seq):''
+    put(m43Status,f?status+' · виртуальный ЭБУ и модель, один кадр':'UNAVAILABLE · свежего кадра действующего ЭБУ нет')
+    m43Status.className=f?'good':'warnText'
+    put(m43Note,!b.bench?'Для этого образа доступны карты файла. Исполнение двигателя и поток данных ещё не подтверждены. CPU-only проверка не является запуском двигателя.':f?'Обороты ЭБУ и состояние модели приведены раздельно. Показания модели не являются измерениями автомобиля.':state.source==='replay'?'Открыта запись. Архивные кадры не считаются текущим сеансом.':'Включите виртуальный двигатель. Прочерк означает, что значение сейчас не получено.')
+    const value=(x,d=0,u='')=>Number.isFinite(x)?x.toFixed(d)+(u?' '+u:''):'—'
+    const v={run:f?state.run:'—',t:f?value(f.t,2,'с'):'—',ecuRpm:f?value(f.ecuRpm,0,'об/мин'):'—',rpm:f?value(f.rpm,0,'об/мин'):'—',
+      load:f?value(f.loadMs):'—',reset:f?value(f.resets):'—',tps:f?value(f.tps,0,'%'):'—',ect:f?value(f.ect,1,'°C'):'—',
+      afr:f&&f.rpm>300&&f.wide<25?value(f.wide,2):'—',torque:f?value(f.net,1,'Н·м'):'—',
+      diag:b.diag?'Доступна в профиле':'UNAVAILABLE',tune:b.tune?'Доступна в профиле':'UNAVAILABLE',car:b.carBauds.length?'Доступна в профиле':'UNAVAILABLE'}
+    for(const k in v)put(m43Rows[k],v[k])
+  }
+  function update(){
+    const m43=m43Block()
+    svg.parentElement.hidden=$('engine').querySelector('.hint').hidden=$('part').hidden=m43
+    if(m43Box)m43Box.hidden=!m43
+    if(m43){shown='';m43Update();return}
+    const pl=$('plate');if(pl)pl.textContent=(m31()?'M3.1 · ':'')+block.id.slice(0,4).toUpperCase();
     if(!pist.length)draw();if(!raf){last=performance.now();raf=requestAnimationFrame(tick)}
     const f=F(),chips=svg.querySelectorAll('.chip');$('mayBreak').hidden=car();$('slowNote').textContent=(car()?'Показания с вашей машины. Прочерк: этого ЭБУ по проводу не сообщает. ':'')+(run()?'Движение замедлено в 20 раз.':'')
     for(const c of chips){const k=c.dataset.k,p=P[k],bad=broken(p.k||k);p.val.textContent=f?bad&&FAULT[k]&&!/нет сигнала|отключён/.test(p.v(f))?p.v(f)+' (обрыв)':p.v(f):'—';c.classList.toggle('bad',!!bad);c.classList.toggle('cur',k===sel);c.setAttribute('aria-pressed',k===sel);c.setAttribute('aria-label',p.t+': '+p.val.textContent)}

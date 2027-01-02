@@ -1,7 +1,7 @@
 name: M43 late ROM address navigator
 on:
   push:
-    branches: ['dot/m43-map-support-20270102']
+    branches: ['dot/m43-map-support-20270102', 'dot/m43-support-integrated-20270102']
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dotnet build studio/app/Headless/MotronicApp.Headless.csproj -c Release
+          dotnet build studio/app/Headless/MotronicApp.Headless.csproj -c Release -p:WorkerPath="$RUNNER_TEMP/worker"
           npm install --prefix "$RUNNER_TEMP/pw" playwright
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
           inputs="stock-inputs/firmware/archive/M5.2 661"

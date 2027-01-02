@@ -1,0 +1,58 @@
+name: M43 same-session UI acceptance
+on:
+  push:
+    branches: ['dot/m43-ui-support-20270102', 'dot/m43-support-integrated-20270102']
+    paths:
+      - 'studio/app/**'
+      - '.github/workflows/m43-session-ui.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  session-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            tools/worker12
+            tools/vm_frame
+            tools/m43_phase_bench
+            tools/v12_mcs51_audit
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/M5.2 661/
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Pinned ordinary reference images
+        run: |
+          curl -fLsS --retry 3 'https://raw.githubusercontent.com/KaraZajac/KAT-Dumps/9f263cf14a41837dfbdfc75c09abdb991d07b742/ecu-files/BMW/318/Bmw318i%200261203277-1267357982.std' -o "$RUNNER_TEMP/7982.std"
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          printf '%s  %s\n' d13b0e7bcdae56a0f5c18e19eb80624a32958d0dd4d1de5ad80ea5acd634efd3 "$RUNNER_TEMP/7982.std" 92307b09c3573b0b95fc925ecdabf13f4f28b5baa5565bf2eaed80a31c417daf "$dir/KAT.BIN" 50e30e78bf4af8ec78658d3a1c46cc979d68e56ee9a05e4c622abf59d5f0f530 "$dir/M43.BIN" 119440ac26873b94d871f5131676266c38193dd12895bccf5498c859e8df7a8c "$dir/M43_KAT.BIN" > "$RUNNER_TEMP/chk"
+          sha256sum -c "$RUNNER_TEMP/chk"
+      - name: Compile the shipped worker and Headless application
+        run: |
+          g++ -o "$RUNNER_TEMP/worker" @tools/worker12/sources.txt
+          dotnet build studio/app/Headless -c Release -p:WorkerPath="$RUNNER_TEMP/worker"
+          node --check studio/app/ui/app.js
+          node --check studio/app/ui/engine.js
+      - name: Browser test of current session, logging, stop and late file switch
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          dir="$GITHUB_WORKSPACE/archive-input/firmware/archive/M5.2 661"
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" M43_STOCK_405="$GITHUB_WORKSPACE/firmware/7951/7951.bin" node studio/app/tests/m43_session_ui.cjs "$RUNNER_TEMP/7982.std" "$dir/KAT.BIN" "$dir/M43.BIN" "$dir/M43_KAT.BIN"
+          sha256sum -c "$RUNNER_TEMP/chk"

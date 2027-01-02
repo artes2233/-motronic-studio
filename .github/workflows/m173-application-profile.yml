@@ -1,0 +1,57 @@
+name: M1.7.3 application profile and CPU observation
+on:
+  push:
+    branches: ['dot/m43-profiles-support-20270102', 'dot/m43-support-integrated-20270102']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact-profiles:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            tools/worker12
+            tools/vm_frame
+            tools/m43_phase_bench
+            tools/v12_mcs51_audit
+            firmware/m17
+            firmware/7951
+            firmware/blocks
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/M5.2 661/
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build and test the normal Linux headless application
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -o tools/worker12/worker @tools/worker12/sources.txt
+          dotnet build studio/app/Headless -c Release -p:WorkerPath="$PWD/tools/worker12/worker"
+          python studio/app/tests/m173_profiles.py studio/app/Headless/bin/Release/net8.0/MotronicApp.Headless.dll "archive-input/firmware/archive/M5.2 661" firmware/7951/7951.bin
+      - name: Build and test the normal Windows headless application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          g++ -o tools/worker12/worker.exe '@tools/worker12/sources.txt'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $worker = (Resolve-Path tools/worker12/worker.exe).Path
+          dotnet build studio/app/Headless -c Release "-p:WorkerPath=$worker"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python studio/app/tests/m173_profiles.py studio/app/Headless/bin/Release/net8.0/MotronicApp.Headless.dll "archive-input/firmware/archive/M5.2 661" firmware/7951/7951.bin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

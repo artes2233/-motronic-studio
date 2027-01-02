@@ -120,7 +120,9 @@
     <div id="tabs" role="tablist" aria-label="Открытые карты" hidden></div>
     <div class="mapHead"><button id="star" aria-label="В избранные"></button><h1 id="mapTitle"></h1><span id="proof" class="proof"></span><span id="editing"></span><span class="hist"><button id="back" title="Предыдущая карта, Alt+←" aria-label="Предыдущая карта">‹</button><button id="forth" title="Следующая карта, Alt+→" aria-label="Следующая карта">›</button></span><span class="undoBox"><button id="undo" title="Отменить, Ctrl+Z" aria-label="Отменить">↶</button><button id="redo" title="Повторить, Ctrl+Y" aria-label="Повторить">↷</button></span>
       <details id="mapMore" class="pop"><summary title="Как показать эту таблицу">Таблица</summary><div><label class="check" title="На сколько ячейки отличаются. С чем сравнивать, выбирается на странице «Файл». Клавиша D"><input type="checkbox" id="diff"> Показать разницу</label><label class="check" title="Числа, как они хранятся в ЭБУ"><input type="checkbox" id="raw"> Сырые числа</label><button id="swap" title="Обороты по строкам или по столбцам">Поменять оси</button></div></details></div>
-    <details id="m173Addr" hidden><summary>Найти ячейку по адресу ROM</summary>
+    <details id="m173Addr" hidden><summary>Чтения CPU и поиск ячейки ROM</summary>
+      <button id="m173Probe" type="button">Проверить чтения CPU</button>
+      <div id="m173Coverage" aria-live="polite"></div>
       <label>Адрес (HEX) <input id="m173Hex" type="text" maxlength="6" spellcheck="false" placeholder="5324"></label>
       <button id="m173Find" type="button">Найти</button>
       <button id="m173Extra" type="button">Таблица 0x5324</button>

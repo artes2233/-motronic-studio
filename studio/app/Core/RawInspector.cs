@@ -16,7 +16,8 @@ public static class RawInspector
         // Only architecture candidates supported by existing repository evidence.
         // The exact physical board is never inferred from a calibration signature.
         var cpu = b.Full ? "MCS-96 / 80C196KB (candidate)"
-            : b.Id is "m17_660" or "m17_277b" or "m17_277_7982" or "m17_276" ? "80C515 / 8051 (candidate)"
+            : b.Id == "m17_660" ? "SAB80C535 / 8051 (candidate)"
+            : b.Id is "m17_277b" or "m17_277_7982" or "m17_276" ? "80C515 / 8051 (candidate)"
             : b.Id.StartsWith("m52_", StringComparison.Ordinal) && !b.Id.StartsWith("m52_474", StringComparison.Ordinal)
                 ? "87C196KN / MCS-96 (candidate)" : "UNKNOWN";
         return new Profile(b.Id, b.Title, b.Size, b.Family, cpu, "UNKNOWN");
@@ -49,7 +50,7 @@ public static class RawInspector
                         valid = detected.Sums.Count(s => Block.Total(input,s)==Block.Stored(input,s));
                         integrity = valid==total ? "PASS" : "FAIL";
                     }
-                    reference = ((detected.Id is "m17_277_7982" or "m17_277b") && detected.ReferenceOnly && detected.Factory(input)) || (detected.HasRef && detected.Ref.AsSpan().SequenceEqual(input)) ? "EXACT_REFERENCE"
+                    reference = (detected.Id=="m17_660" && M173Image.Inspect(input) is {ExactArchive:true}) || ((detected.Id is "m17_277_7982" or "m17_277b") && detected.ReferenceOnly && detected.Factory(input)) || (detected.HasRef && detected.Ref.AsSpan().SequenceEqual(input)) ? "EXACT_REFERENCE"
                         : detected.HasRef ? "DIFFERS_FROM_REFERENCE" : "UNAVAILABLE";
                 }
             }
