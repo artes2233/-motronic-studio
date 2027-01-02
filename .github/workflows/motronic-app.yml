@@ -30,6 +30,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 8.0.x }
+      # Fail on a stale independent trace pin immediately, not after the long UI/bench suite.
+      - name: Check exact pinned stock calculation trace inputs
+        run: python -c "import sys; sys.path.insert(0, 'tools/calculation_trace'); from explain import verify; verify()"
       - name: Build the virtual ECU and run its self-test on the stock 7951
         run: |
           g++ -o tools/worker12/worker.exe '@tools/worker12/sources.txt'
@@ -43,9 +46,10 @@ jobs:
           dotnet build studio/app/Headless -c Release -p:WorkerPath=$worker
           if ($LASTEXITCODE) { exit 1 }
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
+          if ($LASTEXITCODE) { exit 1 }
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
-          foreach ($t in 'home', 'layout', 'desk', 'why', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'file_session', 'original_export', 'catalog_runtime', 'log_profile_guard.unit', 'log_profile_guard', 'replay_source_identity', 'session_replay_owner', 'catalog_keyboard', 'm173_archive.unit', 'blocks', 'tracker', 'diag', 'm31', 'm50tu', 'knock', 'ms40', 'ms41', 'files4x', 'files17', 'pull', 'views', 'quiet') { $o = node studio/app/tests/$t.cjs 2>&1; $o; if ($LASTEXITCODE) { $m = (($o | Select-Object -Last 20) -join ' / ') -replace '[\r\n]', ' '; Write-Output "::error title=$t::$m"; exit 1 } }
+          foreach ($t in 'home', 'layout', 'desk', 'why', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'file_session', 'original_export', 'catalog_runtime', 'log_profile_guard.unit', 'log_profile_guard', 'replay_source_identity', 'session_replay_owner', 'diag_project_metadata', 'catalog_keyboard', 'm173_archive.unit', 'blocks', 'tracker', 'diag', 'm31', 'm50tu', 'knock', 'ms40', 'ms41', 'files4x', 'files17', 'pull', 'views', 'quiet') { $o = node studio/app/tests/$t.cjs 2>&1; $o; if ($LASTEXITCODE) { $m = (($o | Select-Object -Last 20) -join ' / ') -replace '[\r\n]', ' '; Write-Output "::error title=$t::$m"; exit 1 } }
       - name: Zero Cal and the map tracker against the running code
         run: |
           $worker = (Resolve-Path tools/worker12/worker.exe).Path
@@ -117,9 +121,10 @@ jobs:
           dotnet build studio/app/Headless -c Release -p:WorkerPath=$worker
           if ($LASTEXITCODE) { exit 1 }
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
+          if ($LASTEXITCODE) { exit 1 }
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
-          foreach ($t in 'tune_frame', 'notes', 'analyze', 'tune', 'logtune', 'own_engine') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($t in 'tune_frame', 'notes', 'analyze', 'tune', 'logtune', 'own_engine') { $o = node studio/app/tests/$t.cjs 2>&1; $o; if ($LASTEXITCODE) { $m = (($o | Select-Object -Last 20) -join ' / ') -replace '[\r\n]', ' '; Write-Output "::error title=$t::$m"; exit 1 } }
 
   # Pictures of every view of the window, kept on the branch <branch>-shots so that they can be looked at without downloading an artifact.
   view-shots:
@@ -143,6 +148,7 @@ jobs:
           $o = dotnet build studio/app/Headless -c Release -p:WorkerPath=$worker 2>&1
           if ($LASTEXITCODE) { Tell 'build' ($o | Select-String 'error'); exit 1 }
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
+          if ($LASTEXITCODE) { exit 1 }
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
           $shots = Join-Path $env:RUNNER_TEMP 'shots'; New-Item -ItemType Directory -Force $shots | Out-Null; $env:SHOTS = $shots
@@ -197,12 +203,13 @@ jobs:
           dotnet publish studio/app/Headless -c Release -r win-x86 --self-contained true -p:Win7=true -p:WorkerPath=$worker -o headless7
           if ($LASTEXITCODE) { exit 1 }
           npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright@1.29.1
+          if ($LASTEXITCODE) { exit 1 }
           node $env:RUNNER_TEMP/pw/node_modules/playwright/cli.js install chromium
           if ($LASTEXITCODE) { exit 1 }
           $env:PLAYWRIGHT109 = "$env:RUNNER_TEMP/pw/node_modules/playwright"
           $env:PLAYWRIGHT = "./chromium109.cjs"
           $env:HEADLESS = (Resolve-Path headless7/MotronicApp.Headless.exe).Path
-          foreach ($t in 'home', 'layout', 'desk', 'why', 'notes', 'analyze', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'file_session', 'original_export', 'catalog_runtime', 'log_profile_guard.unit', 'log_profile_guard', 'replay_source_identity', 'session_replay_owner', 'catalog_keyboard', 'm173_archive.unit', 'blocks', 'tracker', 'diag', 'm50tu', 'ms40', 'ms41', 'files4x', 'files17', 'pull', 'views', 'quiet') { node studio/app/tests/$t.cjs; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($t in 'home', 'layout', 'desk', 'why', 'notes', 'analyze', 'projects', 'guard', 'modes', 'looks', 'log', 'parts', 'ui', 'file', 'file_session', 'original_export', 'catalog_runtime', 'log_profile_guard.unit', 'log_profile_guard', 'replay_source_identity', 'session_replay_owner', 'diag_project_metadata', 'catalog_keyboard', 'm173_archive.unit', 'blocks', 'tracker', 'diag', 'm50tu', 'ms40', 'ms41', 'files4x', 'files17', 'pull', 'views', 'quiet') { $o = node studio/app/tests/$t.cjs 2>&1; $o; if ($LASTEXITCODE) { $m = (($o | Select-Object -Last 20) -join ' / ') -replace '[\r\n]', ' '; Write-Output "::error title=$t::$m"; exit 1 } }
       - name: Publish one EXE and run it
         run: |
           $worker = (Resolve-Path w32/worker32.exe).Path

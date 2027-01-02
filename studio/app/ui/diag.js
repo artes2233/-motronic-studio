@@ -74,7 +74,11 @@ const field=(raw,k)=>raw.match(new RegExp('(?:^| )'+k+'=(\\S+)'))?.[1]
 let busy=false,panel='ident',ident=[],wire=[],dpoll=0,lastJob=null,actionScope=null
 // Recording playback never owns a diagnostic session. A same-block reconnect
 // is a new source, so discard old numbers, DTCs, wire and output descriptions.
-const diagKey=()=>JSON.stringify([state.source,state.diagOwner,state.file?.block.id,state.file?.project,!!state.link,state.car?.stage])
+// Project creation/rename is metadata of the same attached ECU. Switching
+// projects/files requires disconnecting (which rotates the diagnostic owner).
+// Keep the disconnected project in the display key, but do not drop a real
+// in-flight reply just because the first calibration edit created its project.
+const diagKey=()=>JSON.stringify([state.source,state.diagOwner,state.file?.block.id,state.diagOwner?null:state.file?.project,!!state.link,state.car?.stage])
 const diagReady=()=>!replay.on()&&!!state.diagOwner&&(state.source==='virtual'&&(!state.link||m41())||state.source==='car'&&state.car?.stage==='live'&&(state.car.stock||state.car.fast))
 class StaleDiag extends Error{}
 async function job(n,a,len){
@@ -126,7 +130,7 @@ const faults=r=>{const x=r.raw.match(/(?:^| )payload=([0-9a-f]*)(?= |$)/i)?.[1];
 const onCar=()=>state.source==='car'
 const running=()=>diagReady()&&state.frame?.rpm>50
 
-const diag=fn=>act(async()=>{if(busy||!diagReady())return;const scope=diagKey();busy=true;actionScope=scope;$('diagInfo').textContent='Опрашиваю ЭБУ…';try{await fn();if(scope===diagKey()&&diagReady())$('diagInfo').textContent='Готово.'}catch(e){if(!(e instanceof StaleDiag)&&scope===diagKey()){ $('diagInfo').textContent='';throw e }}finally{actionScope=null;busy=false;diagState()}})
+const diag=fn=>act(async()=>{if(busy||!diagReady())return;const scope=diagKey();busy=true;actionScope=scope;$('diagInfo').textContent='Опрашиваю ЭБУ…';try{await fn();if(scope===diagKey()&&diagReady())$('diagInfo').textContent='Готово.'}catch(e){if(scope===diagKey()){if(e instanceof StaleDiag){$('diagInfo').textContent=e.message}else{$('diagInfo').textContent='';throw e}}}finally{actionScope=null;busy=false;diagState()}})
 const btn=(text,fn,cls='')=>el('button',{textContent:text,className:cls,onclick:fn})
 const p=(text,cls='')=>el('p',{textContent:text,className:cls})
 /** Buttons that destroy something ask once more in place. */

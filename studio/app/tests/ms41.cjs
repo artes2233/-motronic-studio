@@ -28,8 +28,36 @@ async function one(id,file){
   assert.equal(await p.evaluate(async()=>{apply(await api('bench',{what:'litres',value:3.2}));return[state.bench.litres,[...litres.options].filter(o=>!o.hidden).map(o=>o.value)].join()}),'3.2,0,2.5,2,2.8,3.2');await p.evaluate(async()=>apply(await api('bench',{what:'litres',value:0})))
   {const m=k.maps.find(m=>m.title==='Характеристика ДМРВ'),d=Buffer.from(toy);for(let i=0;i<256;i++)d.writeUInt16LE((i*40>>8>>2)<<8|(i*40&255)>>2,m.addr+2*i);for(const s of k.sums)d.writeUInt16LE(crc(d,s),s.at);await p.setInputFiles('#openFile',bin('torn.bin',d));await toast('Похоже, файл испорчен');for(let i=0;i<256;i++)d.writeUInt16LE(i*10,m.addr+2*i);for(const s of k.sums)d.writeUInt16LE(crc(d,s),s.at);await open('sound.bin',d);assert.equal(await p.evaluate(()=>meterFalls(orig)),0);await p.setInputFiles('#openFile',bin('own.bin',toy));await until(()=>fileName.textContent==='own.bin')};ok('an S52 by hand, a torn curve of the air meter is named')
   // the fault page: ten bytes a fault, the list as the program on the bench gave it with the throttle sensor unplugged; the answers are put in here, the engine stands
-  {const card=await p.evaluate(async()=>{const real=window.fetch;window.fetch=(u,o)=>/api\/job\/7/.test(u)?Promise.resolve(new Response(JSON.stringify({id:7,status:'READ',raw:'status=READ payload=0c7101281c14b3ff0000419801281704b5880000fa210128000000000000 raw=a003',ident:[]}),{headers:{'Content-Type':'application/json'}})):real(u,o);go('diag');$('check').click();for(let i=0;i<60&&!document.querySelector('#dtc .fault');i++)await new Promise(r=>setTimeout(r,50));window.fetch=real;const jobs=[...document.querySelectorAll('#diagMenu button')].filter(b=>b.dataset.panel&&!b.hidden).map(b=>b.dataset.panel);const t=[...document.querySelectorAll('#dtc .fault')].map(x=>x.textContent);[...document.querySelectorAll('#diagMenu button')].find(b=>b.dataset.panel==='parts').click();const parts=document.querySelectorAll('#actuators tr').length;for(const n of jobs)[...document.querySelectorAll('#diagMenu button')].find(b=>b.dataset.panel===n).click();return{t,jobs,parts}})
-   assert.match(card.t[0],/Датчик положения дросселяесть сейчас.*напряжение выше.*обороты 896 об\/мин, нагрузка 109 мг, двигатель 86 °C, дроссель 4\.97 В.*Код 12, P0121/);assert.match(card.t[1],/Датчик распредвалабыла раньше.*неправдоподобен.*P0340/);assert.match(card.t[2],/Вентиляция бака/);assert(!card.jobs.includes('co')&&card.jobs.includes('parts'),card.jobs.join());assert.equal(card.parts,id==='ms41_3'?16:11);await p.click('[data-page=tune]');ok('the fault page names what the program stored, and has the outputs of this block')}
+  {const card=await p.evaluate(async()=>{
+    // A labelled response-format fixture: no backend diagnostic request is
+    // forwarded, no engine or transport started. The production owner guard
+    // still applies to the synthetic connection and its matching/stale replies.
+    const real=window.fetch,original=await api('state'),owner='fixture-ms41-dtc-owner'
+    const mock={...original,source:'virtual',diagOwner:owner,diag:true,frame:null};let wrong=true,sent=0
+    const json=x=>Promise.resolve(new Response(JSON.stringify(x),{headers:{'Content-Type':'application/json'}}))
+    window.fetch=(u,o)=>{
+      if(/api\/state(?:\?|$)/.test(u))return json(mock)
+      if(/api\/job\//.test(u)){
+        sent++;const q=new URL(u,location.href)
+        if(!q.pathname.endsWith('/7')||q.searchParams.get('owner')!==owner)throw Error('unexpected diagnostic fixture request')
+        return json({id:7,status:'READ',raw:'status=READ payload=0c7101281c14b3ff0000419801281704b5880000fa210128000000000000 raw=a003',ident:[],owner:wrong?'stale-fixture-owner':owner})
+      }
+      return real(u,o)
+    }
+    const wait=async f=>{for(let i=0;i<80;i++){if(f())return;await new Promise(r=>setTimeout(r,50))}throw Error('diagnostic fixture timeout')}
+    try{
+      apply(mock);go('diag');document.querySelector('[data-panel=faults]').click()
+      $('check').click();await wait(()=>$('diagInfo').textContent.includes('Ответ другого сеанса'))
+      const stale=document.querySelectorAll('#dtc .fault').length
+      wrong=false;$('check').click();await wait(()=>document.querySelectorAll('#dtc .fault').length===3)
+      const jobs=[...document.querySelectorAll('#diagMenu button')].filter(b=>b.dataset.panel&&!b.hidden).map(b=>b.dataset.panel)
+      const t=[...document.querySelectorAll('#dtc .fault')].map(x=>x.textContent)
+      document.querySelector('[data-panel=parts]').click();const parts=document.querySelectorAll('#actuators tr').length
+      for(const n of jobs)document.querySelector('[data-panel='+n+']').click()
+      return{t,jobs,parts,stale,sent}
+    }finally{window.fetch=real;apply(original)}
+  })
+   assert.equal(card.stale,0);assert.equal(card.sent,2);assert.match(card.t[0],/Датчик положения дросселяесть сейчас.*напряжение выше.*обороты 896 об\/мин, нагрузка 109 мг, двигатель 86 °C, дроссель 4\.97 В.*Код 12, P0121/);assert.match(card.t[1],/Датчик распредвалабыла раньше.*неправдоподобен.*P0340/);assert.match(card.t[2],/Вентиляция бака/);assert(!card.jobs.includes('co')&&card.jobs.includes('parts'),card.jobs.join());assert.equal(card.parts,id==='ms41_3'?16:11);await p.click('[data-page=tune]');ok('the fault page names what the program stored, and has the outputs of this block')}
   assert.deepEqual(await p.evaluate(()=>[cmpStock.hidden,gateOf('auto')[0],gateOf('diag'),trimGateFor.f()[0]]),[true,'Нужен работающий двигатель или готовая запись',null,`Для ${k.title} такого нет`]);ok('what is not made for this block yet says so')
   // the page of the tuning with answers put in here: three tables with their percents, the curve of the meter in its own units, one number for the injectors
   {const got=await p.evaluate(async()=>{const real=window.fetch,set=tuneSet(),m=id=>maps.find(x=>x.id===id),base=Math.min(...set.map(t=>m(t.id).addr)),meter=m(20000+0x2B4A),raw=[...Array(256).keys()].map(i=>rd(cal,meter,i));let goal='tables'
