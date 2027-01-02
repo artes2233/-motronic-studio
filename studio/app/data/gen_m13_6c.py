@@ -33,6 +33,67 @@ def axis(d, a, z):
     return dict(var='N', t=f'Ось {code:02X}, RAW', k=1, b=0, dec=0,
                 at=a+2, raw=raw, no=f'{code:02X}'), a+2+n
 
+
+# Names from the public Rustle333/M1.3 173 (705) definition are hypotheses.
+# See docs/blocks/M13_6C_HINTS_RU.md. No expression, unit or write access is imported.
+_HINTS_6203 = {
+    0x4C14: 'Характеристика датчика ОЖ',
+    0x4C69: 'Задержка открытия форсунки',
+    0x4CF9: 'Топливо по температуре воздуха, 1',
+    0x4D41: 'Обогащение при разгоне',
+    0x4D94: 'Топливо на холостом ходу',
+    0x4DB8: 'Топливо при полном газе, 1',
+    0x4E46: 'Прогрев при частичной нагрузке',
+    0x4E54: 'Прогрев на холостом ходу',
+    0x4E97: 'Топливо по температуре воздуха, 2',
+    0x4ED1: 'Топливо при полном газе, 2',
+    0x515E: 'Топливо при частичной нагрузке, верхний диапазон 1',
+    0x51DA: 'Топливо при частичной нагрузке, нижний диапазон 1',
+    0x5274: 'Топливо при частичной нагрузке, верхний диапазон 2',
+    0x536A: 'Топливо при частичной нагрузке, нижний диапазон 2',
+    0x546A: 'Возобновление подачи топлива с кондиционером',
+    0x54F6: 'Возобновление подачи топлива',
+    0x558E: 'УОЗ на холостом ходу, МКПП или P/N',
+    0x55A8: 'УОЗ при полном газе',
+    0x5983: 'УОЗ при частичной нагрузке, верхний диапазон',
+    0x5B15: 'УОЗ при частичной нагрузке, нижний диапазон',
+    0x6190: 'Обороты ХХ, АКПП в D/R',
+    0x619A: 'Обороты ХХ, АКПП в D/R с кондиционером',
+    0x61A4: 'Обороты ХХ, МКПП или P/N',
+}
+_ECT_6C = {'172_5518': 0x4BDC, '172_5734': 0x4C14, '178_6459': 0x4A04,
+           '179_5549': 0x48E4, '179_5796': 0x48E4, '179_6460': 0x4A04}
+
+
+def reference_hints(d, rec, maps):
+    key = rec['hw'][-3:] + '_' + rec['sw'][-4:]
+    if key == '173_6203':
+        if (rec['dir'] != 0x4860 or rec['num'] != 223 or
+                hashlib.sha256(d[0x4860:0x6252]).hexdigest() !=
+                '3d8f0509c026778f441d3af78da1895d06d8974029eaa5633a8bf01e4b6be8ef'):
+            return
+        names = _HINTS_6203
+        evidence = 'Каталог и данные таблиц совпадают с 173 SW5705.'
+    elif key in _ECT_6C:
+        addr = _ECT_6C[key]
+        if (word(d, rec['dir'] + 2) != addr - 14 or
+                hashlib.sha256(d[addr-14:addr+12]).hexdigest() !=
+                '61029e9a059504338f1d1cf8610ad077041809b7fba7c695376310ec8c257e8a'):
+            return
+        names = {addr: _HINTS_6203[0x4C14]}
+        evidence = 'Совпали позиция в каталоге, заголовок, ось и данные одной кривой с 173 SW5705.'
+    else:
+        return
+    by_addr = {m['addr']: m for m in maps}
+    if not names.keys() <= by_addr.keys():
+        raise ValueError('Incomplete M1.3 reference layout: ' + key)
+    for addr, label in names.items():
+        m = by_addr[addr]
+        m['title'] = f"Предп. {label} · {m['title']}"
+        m['note'] = ('Гипотеза по RomRaider Rustle333/M1.3. ' + evidence +
+                     ' Назначение не проверено по исполняемому коду. Единицы RAW, только просмотр.')
+
+
 def parse(d, rec):
     assert len(d)==32768 and hashlib.sha256(d).hexdigest()==rec['sha'], 'Wrong archive reference'
     for a,n,key in [(0x1f02,10,'hw'),(0x1f0c,10,'sw'),(0x1f16,7,'bmw')]:
@@ -79,6 +140,7 @@ def parse(d, rec):
     assert len({m['id'] for m in maps})==len(maps)
     assert all(z<=a for (_,z),(a,_) in zip(ranges,ranges[1:]))
     assert all(min(p)<=a<z<=end for a,z in ranges)
+    reference_hints(d, rec, maps)
     ident='m13_6c_'+rec['hw'][-3:]+'_'+rec['sw'][-4:]
     return dict(id=ident,title=f"Bosch Motronic 1.3, {rec['hw']} / {rec['sw']} (справочно)",
                 engine=rec['engine'],code=rec['sw'],size=len(d),base=0,start=p[0],end=end,
