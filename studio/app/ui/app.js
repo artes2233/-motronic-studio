@@ -26,7 +26,7 @@ const bytes=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),hex=a=>[...a].m
 const cells=m=>m.rows*m.cols,step=m=>m.bits/8,limit=m=>m.bits===16?65535:255
 const rd=(src,m,i)=>{const o=m.addr-calStart+i*step(m);return m.bits===16?m.be?src[o]<<8|src[o+1]:src[o]|src[o+1]<<8:src[o]} // be: the high byte comes first
 // scale.per: the unit depends on the row axis (coil charge time is stored as a crank angle)
-const scaleOf=(m,i=0)=>rawMode||!m.scale?{k:1,b:0,unit:m.scale?'сырое число':'число ЭБУ',dec:0}:m.scale.per?{...m.scale,k:m.scale.k/m.axes[0].raw[Math.floor(i/m.cols)]}:m.scale
+const scaleOf=(m,i=0)=>rawMode||!m.scale?{k:1,b:0,unit:m.scale?'сырое число':'число ЭБУ',dec:0}:m.scale.per?{...m.scale,k:m.scale.k/m.axes[0].raw[Math.floor(i/m.cols)]}:m50MafCurve(m)?{...m.scale,dec:2}:m.scale
 // scale.sgn: the program reads the number as a signed one. scale.ntc: the code of a Siemens temperature input, no straight line. scale.inv: the number is a time, the speed is this constant divided by it.
 const signed=(m,v)=>scaleOf(m).sgn&&v>limit(m)/2?v-limit(m)-1:v
 const inUnits=(m,v,i)=>{const s=scaleOf(m,i);return s.ntc?ntcAt(v):s.inv?s.inv/Math.max(v,1):signed(m,v)*s.k+s.b}
@@ -57,7 +57,12 @@ const siemens=()=>block.proto.tele==='ms40',ms41=()=>block.proto.tele==='ms41',f
 const reference0659=()=>block?.id==='ms41_1429373_0659'||block?.id==='ms41_1429373_0659_cal24'
 const is402=()=>block.id.startsWith('402_')
 const protected402=m=>!!m&&is402()&&!block.editRanges?.some(([a,n])=>m.addr>=a&&m.addr+cells(m)*step(m)<=a+n)
-const ax=a=>((reference0659()||(block?.id==='ms45_4570lg23_ref'&&Number.isInteger(a.at)))&&rawMode)?{t:(a.t||'Ось')+' (RAW)',f:x=>x}:is402()?{t:a.t||('Дескриптор '+a.var+', RAW'),f:x=>+(x*(a.k??1)+(a.b??0)).toFixed(a.dec??0)}:AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
+// Exact layout only: 7951's own XDF supplies the unsigned RAW knot labels,
+// not proof that the catalogue's physical conversions have been measured.
+const m50XdfMap=m=>block.id==='7951'&&!!m&&m.id>=1&&m.id<=99&&m.axes.every(a=>Number.isInteger(a.at))
+const m50MafCurve=m=>block.id==='7951'&&!!m&&m.id===100&&m.addr===0x6BFC&&m.rows===32&&m.cols===8&&m.bits===16&&!m.be&&m.scale?.k===.25&&m.scale.b===0&&m.axes?.[0]?.var==='MAF'&&m.axes?.[1]?.var==='+'
+const m50RawAxis=a=>block.id==='7951'&&(Number.isInteger(a.at)&&!a.enc||a.var==='MAF'||a.var==='+')
+const ax=a=>rawMode&&m50RawAxis(a)?{t:a.var==='MAF'?'Индекс АЦП0, RAW':a.var==='+'?'Смещение индекса, RAW':'Ось '+a.var+', RAW',f:x=>a.var==='+'?'+'+x:x}:((reference0659()||(block?.id==='ms45_4570lg23_ref'&&Number.isInteger(a.at)))&&rawMode)?{t:(a.t||'Ось')+' (RAW)',f:x=>x}:is402()?{t:a.t||('Дескриптор '+a.var+', RAW'),f:x=>+(x*(a.k??1)+(a.b??0)).toFixed(a.dec??0)}:block.id==='7951'&&a.var==='MAF'?{...AX.MAF,t:'Расчётное напряжение ДМРВ, В ≈'}:AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
 // M43 uses the ordinary shared session only. File/reference mode and a CPU-only probe can never qualify as a live engine frame.
 const m43Block=(b=state.file?.block)=>/^M43(?:\s|B|$)/i.test(b?.engine||'')
 function m43Frame(s=state){
@@ -66,7 +71,7 @@ function m43Frame(s=state){
 }
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
 let swapped=store.get('swap','')==='1'
-const shortUnit=a=>{const t=ax(a).t;return a.var==='CD'?'об/мин':t.includes(', ')?t.split(', ').pop():t}
+const shortUnit=a=>{const t=ax(a).t;return rawMode&&m50RawAxis(a)?'RAW':a.var==='CD'?'об/мин':t.includes(', ')?t.split(', ').pop():t}
 /** The air meter curve is one row of 256 points. It is shown folded, 32 lines of 8 as in the file descriptions, or as one column of 256. */
 const folded=m=>/^MAF5?$/.test(m.axes[0].var)
 // Only the independently verified 6901 calibration layout (including its exact-size
@@ -248,12 +253,25 @@ const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t))
 const PROOF={rawdef:['по описанию, RAW','Адрес и структура подтверждены точным опубликованным описанием; физическая шкала не установлена. Приведены исходные числа.'],bench:['проверено на стенде','Значение проверено на работающей прошивке 7951 на виртуальном стенде.'],sister:['по описанию M3.3.1','Название и формула взяты из опубликованных описаний Motronic M3.3.1. На стенде не проверено.'],twin:['по аналогии с 7951','В списке этого блока на том же месте стоит таблица с теми же осями, что в 7951, часто с теми же числами. Название и единицы взяты оттуда, на этом блоке отдельно не проверялись.'],m402:['по описанию 402/7098','Назначение и шкала взяты из описания 402/7098. Адрес, оси и размеры сверены в этой версии; физически не проверено.'],vm:['проверено на виртуальном ЭБУ блока','Таблицу изменили на виртуальном ЭБУ этого самого блока, и изменилось именно то, что говорит название.'],none:['назначение неизвестно','Известны только адрес, размер и оси. Числа показаны как есть.'],xdf:['по чужому описанию','Название и шкала взяты из описаний и разборов прошивки, которые сделали другие люди. На стенде пока не проверены.'],code:['выведено из кода','Роль и единицы восстановлены по коду прошивки, на стенде не проверены. Меняйте с осторожностью.']}
 const UNIT={'×':'множитель, 1.00 = как есть','°':'градусы, больше = искра раньше','° позже':'на сколько градусов позже искра','%':'проценты','% топлива':'сколько топлива добавить, %','мс':'миллисекунды','об/мин':'обороты в минуту','с':'секунды','° цикла':'градусы рабочего цикла, 720° = полный'}
 function table(){inPane(0,drawMain);deskCal();info()}
+function sameStockDescriptor(m){
+  if(!cal||!stockCal)return false
+  return m.axes.every(a=>{const i=a.at-calStart-2,n=a.raw.length+2;return i>=0&&i+n<=cal.length&&i+n<=stockCal.length&&cal.subarray(i,i+n).every((v,k)=>v===stockCal[i+k])})
+}
+function m50Review(m){
+  if(m50XdfMap(m))return 'XDF 7951 (RAW): '+(sameStockDescriptor(m)?'оси совпадают с заводским файлом':'оси текущего файла отличаются от эталона')+'. Физическая шкала — отдельно от геометрии XDF.'+(m.axes.some(a=>a.var==='CD')?' CD × 40 об/мин.':'')+' Другие шкалы по источникам каталога.'+(m.id===87?' Отдельный XDF MAF/Idle: порог сравнения ×10 об/мин, не заданный ХХ.':m.id===91?' Не путать с порогом №87 (0x7802).':'')
+  if(m50MafCurve(m))return '256 слов LE16 (XDF: индекс и RAW). Вольты — расчёт по входу; кг/ч ≈ RAW/4 по сравнению с Bosch 025/B20, не измеренная кривая Bosch 011/B25.'
+  if(block.id==='7951'&&(m.id===101||m.id===102||m.id>=203&&m.id<=251)){
+    if(m.id===207||m.id===208)return 'Хранение — беззнаковое слово; сравнение в ЭБУ — знаковое. Нормировка внутреннего слова не является измеренным процентом топлива.'
+    return 'Константа из 51 позиции KB44: точное RAW-хранение; физический смысл и шкала — по источнику каталога, не доказаны одним совпадением байтов.'
+  }
+  return ''
+}
 function drawMain(){
-  $('mapTitle').replaceChildren(...titled(map));star();$('mapNote').textContent=$('mapNote').title=map.note||'Точное назначение и единицы не подтверждены.'
+  $('mapTitle').replaceChildren(...titled(map));star();$('mapNote').textContent=$('mapNote').title=[map.note||'Точное назначение и единицы не подтверждены.',m50Review(map)].filter(Boolean).join(' ')
   $('partsGo').hidden=!(m31()?[9,100,102,204]:block.proto.kind==='frame'?[1000,1001]:[]).includes(map.id)
   const hp=helpOf(map);$('mapHelp').replaceChildren(...hp?[el('p',{},el('b',{textContent:'Прибавить: '}),hp.more+'.'),el('p',{},el('b',{textContent:'Убавить: '}),hp.less+'.')]:[])
   const p=PROOF[map.proof];$('proof').textContent=p[0];$('proof').title=p[1];$('proof').className='proof '+map.proof
-  const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('axisOn').replaceChildren(...[['diff','разница ×'],['raw','сырые числа ×']].filter(([id])=>$(id).checked).map(([id,t])=>el('button',{textContent:t,title:'Показать обычные значения',onclick:()=>$(id).click()})));$('mafView').hidden=!foldable(map);$('mafView').title=me72MafCurve(map)?'512 точек MLHFM, напряжение index×5/512, до отдельного MLOFS':'Та же кривая: таблицей по 8 точек в строке или одним столбцом';for(const b of $('mafView').children){b.setAttribute('aria-pressed',(b.dataset.long==='1')===curveLong(map));b.textContent=me72MafCurve(map)?b.dataset.long==='1'?'512×1':'32×16':b.dataset.long==='1'?'256×1':'32×8'}me72MafCsv.hidden=!me72MafCurve(map);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)+(me72MafCurve(map)?' (MLHFM до MLOFS)':'')].filter(Boolean).join('   ·   ')
+  const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('axisOn').replaceChildren(...[['diff','разница ×'],['raw','сырые числа ×']].filter(([id])=>$(id).checked).map(([id,t])=>el('button',{textContent:t,title:'Показать обычные значения',onclick:()=>$(id).click()})));$('mafView').hidden=!foldable(map);$('mafView').title=me72MafCurve(map)?'512 точек MLHFM, напряжение index×5/512, до отдельного MLOFS':'Та же кривая: таблицей по 8 точек в строке или одним столбцом';for(const b of $('mafView').children){b.setAttribute('aria-pressed',(b.dataset.long==='1')===curveLong(map));b.textContent=me72MafCurve(map)?b.dataset.long==='1'?'512×1':'32×16':b.dataset.long==='1'?'256×1':'32×8'}me72MafCsv.hidden=!me72MafCurve(map);m50MafCsv.hidden=!m50MafCurve(map);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)+(me72MafCurve(map)?' (MLHFM до MLOFS)':m50MafCurve(map)&&!rawMode?' (оценка RAW/4)':'')].filter(Boolean).join('   ·   ')
   fill($('grid'));m173Archive.paint($('grid'),map,V);$('raw').parentElement.hidden=!map.scale&&!reference0659();const cn=$('grid').querySelector('.corner');if(cn)cn.title=$('axisX').textContent;fitRows();trace();guardPaint()
 }
 const difference=B=>diffMode&&B?i=>+show(map,rd(cal,map,i),i)-+show(map,rd(B,map,i),i):null
@@ -263,8 +281,11 @@ function fill(grid){
   let lo=1/0,hi=-1/0;for(let i=0;i<cells(map);i++){const v=signed(map,rd(cal,map,i));lo=Math.min(lo,v);hi=Math.max(hi,v)}
   let far=0;if(D)for(let i=0;i<cells(map);i++)far=Math.max(far,Math.abs(D(i)))
   const head=el('tr',{},el('th',{className:'corner',textContent:V.row?`${shortUnit(V.row)} ${V.up?'↑':'↓'}`:''})),body=el('tbody'),q=range()
-  for(let c=0;c<V.C;c++)head.append(el('th',{scope:'col',textContent:ax(V.col).f(V.col.raw[c])}))
-  for(let r=0;r<V.R;r++){const tr=el('tr',{},el('th',{scope:'row',textContent:V.row?ax(V.row).f(V.rowRaw(r)):''}))
+  // The stored XDF knots are always available without replacing a calibrated
+  // axis, including after transposition or descending-load presentation.
+  const knotTip=(a,x)=>a&&m50RawAxis(a)?a.var+' = '+x+' RAW; ось из файла, не измерение':''
+  for(let c=0;c<V.C;c++)head.append(el('th',{scope:'col',textContent:ax(V.col).f(V.col.raw[c]),title:knotTip(V.col,V.col.raw[c])}))
+  for(let r=0;r<V.R;r++){const tr=el('tr',{},el('th',{scope:'row',textContent:V.row?ax(V.row).f(V.rowRaw(r)):'',title:V.row?knotTip(V.row,V.rowRaw(r)):''}))
     for(let c=0;c<V.C;c++){const i=V.idx(r,c),v=rd(cal,map,i),td=el('td',{textContent:show(map,v,i)});td.dataset.r=r;td.dataset.c=c
       if(D){const x=D(i);td.textContent=Math.abs(x)<1e-9?'·':(x>0?'+':'−')+Math.abs(x).toFixed(s.dec);td.style.background=heat(far?.5+x/far/2:.5)}else td.style.background=heat(hi>lo?(signed(map,v)-lo)/(hi-lo):.5);if(v!==rd(orig,map,i))td.classList.add('chg');edge(td,q);tr.append(td)}
     body.append(tr)}
@@ -353,11 +374,24 @@ me72MafCsv.onclick=()=>{
   const url=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv'}))
   el('a',{href:url,download:'ME72_6901_MLHFM_original.csv'}).click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
+// Export the original opened file, not unsaved modifications. The factory
+// voltage is a calculated lower-bin value, while RAW/4 is explicitly an
+// estimated flow conversion. A project-specific direct input does not turn
+// either quantity into a physical sensor measurement.
+const m50MafCsv=el('button',{id:'m50MafCsv',textContent:'Исходная кривая CSV',title:'256 индексов, RAW16, расчёт заводского входа и оценка RAW/4. Только исходные байты открытого файла.',hidden:true})
+me72MafCsv.after(m50MafCsv)
+m50MafCsv.onclick=()=>{
+  if(!m50MafCurve(map))return
+  const lines=['index,adc10_lower_code,factory_input_voltage_V_estimate,raw_LE16,estimated_kg_h_raw_div4']
+  for(let i=0;i<256;i++){const v=rd(orig,map,i);lines.push([i,4*i,(1.899+4*i*.003175).toFixed(6),v,(v/4).toFixed(2)].join(','))}
+  const url=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv'}))
+  el('a',{href:url,download:'7951_MAF_opened_file_curve.csv'}).click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
 for(const b of $('mafView').children)b.onclick=()=>{ // the same cell stays selected
   if(me72MafCurve(map)){me72Long=b.dataset.long==='1';store.set('me72maf512',me72Long?'1':'')}else{long=b.dataset.long==='1';store.set('maf256',long?'1':'')}
   panes.forEach((p,k)=>inPane(k,()=>{if(map&&foldable(map)){const i=V.idx(sel.r1,sel.c1);V=view(map);const{r,c}=spotOf(V,i);sel={r0:r,c0:c,r1:r,c1:c}}}))
   trail=[];table();surface();$('grid').querySelector('td.sel')?.scrollIntoView({block:'nearest'})}
-$('raw').onchange=e=>{rawMode=e.target.checked;table()}
+$('raw').onchange=e=>{rawMode=e.target.checked;table();surface()}
 let diffMode=false
 $('diff').onchange=e=>{diffMode=e.target.checked;table()}
 /** Space, as in MaxxECU: jump to the cell the engine is in, hold to stay with it. */
@@ -491,10 +525,30 @@ function trace(){
 // ---- surface
 let yaw=-.65,tilt=.95
 function surface(){
-  const cv=$('surface'),w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(!map||w<50||h<50)return;const g=fit(cv,w,h)
+  const cv=$('surface'),w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight
+  let mafLegend=$('m50CurveLegend');if(mafLegend)mafLegend.hidden=true
+  cv.setAttribute('aria-label','Трёхмерный вид карты')
+  if(!map||w<50||h<50)return;const g=fit(cv,w,h)
   let lo=1/0,hi=-1/0;for(let i=0;i<cells(map);i++){const v=signed(map,rd(cal,map,i));lo=Math.min(lo,v);hi=Math.max(hi,v)}
   const R=V.R,C=V.C,z=(r,c)=>hi>lo?(at(r,c)-lo)/(hi-lo):.5,css=getComputedStyle(document.documentElement),line=css.getPropertyValue('--ink')
   if(C<2&&R<2)return
+  if(m50MafCurve(map)&&V.long&&R===256&&C===1){
+    const left=62,right=w-15,top=26,bottom=h-27;if(right<=left||bottom<=top)return
+    const val=i=>rawMode?at(i,0):at(i,0)/4
+    const mn=Math.min(...Array.from({length:256},(_,i)=>val(i))),mx=Math.max(...Array.from({length:256},(_,i)=>val(i)))
+    const yy=v=>bottom-(mx===mn?.5:(v-mn)/(mx-mn))*(bottom-top),xx=i=>left+i/255*(right-left)
+    g.strokeStyle=line;g.lineWidth=1;g.beginPath();g.moveTo(left,top);g.lineTo(left,bottom);g.lineTo(right,bottom);g.stroke()
+    // HTML labels stay readable in narrow panels, use the app font, and
+    // remain accessible even when the browser cannot render canvas fonts.
+    if(!mafLegend){mafLegend=el('div',{id:'m50CurveLegend'});Object.assign(mafLegend.style,{position:'absolute',inset:'0',pointerEvents:'none',color:'var(--ink)',fontSize:'11px'});cv.parentElement.append(mafLegend)}
+    const label=(t,style)=>{const e=el('span',{textContent:t});Object.assign(e.style,{position:'absolute',whiteSpace:'nowrap',...style});return e}
+    const title=rawMode?'ДМРВ RAW16':'ДМРВ, кг/ч (оценка)'
+    const xmin=rawMode?'0 RAW':mafVolt(0).toFixed(2)+' В ≈',xmax=rawMode?'255 RAW':mafVolt(255).toFixed(2)+' В ≈'
+    mafLegend.replaceChildren(label(title,{left:left+'px',top:'3px'}),label(mx.toFixed(rawMode?0:2),{right:(w-left+4)+'px',top:(top-7)+'px'}),label(mn.toFixed(rawMode?0:2),{right:(w-left+4)+'px',top:(bottom-7)+'px'}),label(xmin,{left:left+'px',top:(bottom+5)+'px'}),label(xmax,{right:(w-right)+'px',top:(bottom+5)+'px'}))
+    mafLegend.hidden=false;cv.setAttribute('aria-label',title+', '+xmin+' — '+xmax)
+    g.strokeStyle=css.getPropertyValue('--acc');g.lineWidth=2;g.beginPath();for(let i=0;i<256;i++)g[i?'lineTo':'moveTo'](xx(i),yy(val(i)));g.stroke()
+    const p=livePoint();if(p){const i=Math.max(0,Math.min(255,p.r)),a=Math.floor(i),b=Math.min(255,a+1),v=val(a)+(val(b)-val(a))*(i-a);g.beginPath();g.arc(xx(i),yy(v),5,0,7);g.fillStyle=line;g.fill()}return
+  }
   if(me72MafCurve(map)&&V.long&&R===512&&C===1){
     const left=62,right=w-15,top=26,bottom=h-27
     if(right<=left||bottom<=top)return

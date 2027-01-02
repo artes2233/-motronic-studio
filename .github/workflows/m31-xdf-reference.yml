@@ -1,0 +1,29 @@
+name: 7951 original XDF and RAW view
+on:
+  workflow_dispatch:
+  push:
+    branches: [dot/motronic-complete-work-20270102]
+    paths: ['studio/app/ui/app.js', 'studio/app/tests/m31_7951_xdf_reference.cjs', 'studio/app/data/maps.json', 'studio/app/data/blocks.json', 'calibration/xdf/7951_B25_*.xdf', '.github/workflows/m31-xdf-reference.yml']
+permissions:
+  contents: read
+jobs:
+  exact-offline:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Exact stock XDF, normal offline API and Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Headless -c Release
+          npm install --prefix "$RUNNER_TEMP/pw" playwright@1.55.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/m31_7951_xdf_reference.cjs
