@@ -117,9 +117,10 @@ $('star').onclick=()=>{toPane(0);fav.has(map.id)?fav.delete(map.id):fav.add(map.
 function star(){const on=fav.has(map.id);$('star').textContent=on?'★':'☆';$('star').title=on?'Убрать из избранных':'В избранные';$('star').setAttribute('aria-pressed',on)}
 function list(){
   const q=$('search').value.trim().toLowerCase(),box=$('mapList'),top=box.scrollTop,kids=[]
+  const focused=q&&box.contains(document.activeElement)?document.activeElement.dataset.mapId:null
   // A qualified read-only catalogue can have no physically named main tables yet.
   const onlyMain=level==='novice'&&(!block.referenceOnly||maps.some(m=>m.main));
-  const item=m=>{const n=changed(m),b=el('button',{className:'map'+(using(m)?' live':''),title:using(m)?'ЭБУ сейчас читает эту карту':'',onclick:()=>pick(m)},...m.std?[el('span',{},...titled(m))]:[m.title]);if(n)b.append(el('i',{textContent:n,title:'Изменено ячеек'}));if(m===mainMap())b.setAttribute('aria-current','true');return b}
+  const item=m=>{const n=changed(m),b=el('button',{className:'map'+(using(m)?' live':''),title:using(m)?'ЭБУ сейчас читает эту карту':'',onclick:()=>pick(m)},...m.std?[el('span',{},...titled(m))]:[m.title]);b.dataset.mapId=String(m.id);if(n)b.append(el('i',{textContent:n,title:'Изменено ячеек'}));if(m===mainMap())b.setAttribute('aria-current','true');return b}
   for(const b of document.querySelectorAll('[data-list]'))b.setAttribute('aria-pressed',b.dataset.list===listMode)
   const only=(id,on)=>{const b=document.querySelector(`[data-list=${id}]`);b.hidden=!on&&listMode!==id;return!b.hidden};$('listMode').hidden=![only('live',!!live),only('fav',fav.size>0)].some(Boolean) // a filter with nothing to show stays away
   document.querySelector('[data-list=live]').textContent=live?`В работе ${maps.filter(using).length}`:'В работе'
@@ -135,6 +136,15 @@ function list(){
   }
   if(onlyMain&&!q&&listMode==='all')kids.push(el('p',{className:'muted',textContent:`Ещё ${maps.filter(m=>!m.main).length} карт и констант есть в подробном виде: меню «Вид».`}))
   box.replaceChildren(...kids);box.scrollTop=top;tabShow()
+  // Filtered result buttons are rebuilt with map status. Keep keyboard focus on
+  // the same result (never on a new result at the same index) after a refresh.
+  if(focused!==null&&focused!==undefined){
+    const b=mapResults().find(x=>x.dataset.mapId===focused)
+    ;(b||$('search')).focus({preventScroll:true})
+  }
+  const count=q?mapResults().length:0,help=$('searchHelp'),msg=!q?'':count===1?'1 карта · Enter — открыть':count?count+' · ↑/↓ — выбрать, Enter — открыть':'Нет совпадений'
+  if(help.textContent!==msg)help.textContent=msg
+  help.hidden=!q
 }
 const past=[],next=[]
 function walk(from,to){const id=from.pop(),m=maps.find(x=>x.id===id);if(!m)return;to.push(map.id);const keep=[past.slice(),next.slice()];pick(m);past.splice(0,99,...keep[0]);next.splice(0,99,...keep[1]);histShow()}
@@ -728,7 +738,36 @@ document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go)
 addEventListener('pointerdown',e=>document.querySelectorAll('.pop[open]').forEach(d=>d.contains(e.target)||(d.open=false)))
 addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.pop[open]').forEach(d=>d.open=false)
   else if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&(e.code==='KeyS'||e.code==='KeyO')){e.preventDefault();const b=$(e.code==='KeyS'?'save':'open');if(!b.disabled)b.click()}})
+// Catalogue keyboard navigation is deliberately separate from the table editor
+// and the existing global Ctrl+K command palette. A typed query is not an edit.
+function mapResults(){return [...$('mapList').querySelectorAll('button.map')]}
+const focusMapResult=b=>{b.focus({preventScroll:true});b.scrollIntoView({block:'nearest'})}
+const plainMapKey=e=>!e.defaultPrevented&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey
 $('search').oninput=list
+$('search').onkeydown=e=>{
+  if(!plainMapKey(e)||!$('search').value.trim())return
+  const results=mapResults()
+  if(e.key==='Enter'){e.preventDefault();if(results.length===1)results[0].click()}
+  else if(results.length&&(e.key==='ArrowDown'||e.key==='ArrowUp')){
+    e.preventDefault();focusMapResult(e.key==='ArrowDown'?results[0]:results[results.length-1])
+  }
+}
+$('mapList').onkeydown=e=>{
+  if(!plainMapKey(e)||!$('search').value.trim())return
+  const results=mapResults(),i=results.indexOf(e.target)
+  if(i<0)return
+  if(e.key==='Escape'){e.preventDefault();$('search').focus()}
+  else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();const j=i+(e.key==='ArrowDown'?1:-1)
+    if(j<0)$('search').focus();else if(j<results.length)focusMapResult(results[j])
+  }
+}
+addEventListener('keydown',e=>{
+  if(!plainMapKey(e)||e.key!=='/'||!map||!seen('maps'))return
+  const search=$('search'),target=e.target
+  if(!search.getClientRects().length||document.querySelector('dialog[open],.pop[open]')||target instanceof Element&&target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'))return
+  e.preventDefault();e.stopPropagation();search.focus();search.select()
+},true)
 $('open').onclick=$('homeOpen').onclick=()=>$('openFile').click();$('homeSave').onclick=()=>$('save').click()
 $('quick').onclick=()=>source==='bench'?$('start').click():go('home')
 $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await load(f)})

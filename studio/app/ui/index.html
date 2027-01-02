@@ -112,7 +112,8 @@
     <label class="check"><input id="firstMaps" type="checkbox"> При запуске сразу открывать карты</label></div>
 </section>
   <section class="mod" data-mod="maps" data-title="Список карт"><div class="maps modBody">
-    <input id="search" type="search" placeholder="Найти карту" aria-label="Найти карту">
+    <input id="search" type="search" placeholder="Найти карту (/)" aria-label="Найти карту" aria-keyshortcuts="/" aria-describedby="searchHelp">
+    <small id="searchHelp" class="muted" role="status" hidden></small>
     <div class="seg" id="listMode" role="group" aria-label="Какие карты показать"><button data-list="all">Все</button><button data-list="fav">Избранные</button><button data-list="live" title="Карты, которые ЭБУ читает в эту секунду">В работе</button></div>
     <div id="mapList"></div>
   </div></section>
