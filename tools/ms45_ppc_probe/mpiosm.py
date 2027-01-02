@@ -109,6 +109,9 @@ class MPIOSM:
         if epoch is not self._epoch:
             raise Unavailable("stale or foreign GPIO observation")
         self._pad = sample
+        # Rotate after each accepted sample as well: a previously captured
+        # read intent is no longer current even without a register write.
+        self._epoch = object()
 
     def _reg(self, addr, width):
         if type(width) is not int or width != 2 or type(addr) is not int or addr not in (DR, DDR, TPCR):
@@ -146,3 +149,43 @@ class MPIOSM:
         else:
             self.pinmux = value
         self._invalidate()
+
+
+@dataclass(frozen=True)
+class ReadIntent:
+    """Captured halfword observation, not permission to continue native CPU."""
+    address: int
+    bits: KnownBits
+    _port: MPIOSM
+    _epoch: object
+
+    def _current(self):
+        if self._epoch is not self._port.observation_epoch:
+            raise Unavailable("stale GPIO read intent")
+
+    def require_complete(self):
+        """Ordinary component-level read; unknown bits cannot become zero."""
+        self._current()
+        return self.bits.exact()
+
+    def report(self):
+        # Do not report a numeric value for an incomplete observation.
+        self._current()
+        return {
+            "address": hex(self.address),
+            "width": 2,
+            "known_mask": f"0x{self.bits.known:04x}",
+            "missing_mask": f"0x{ALL ^ self.bits.known:04x}",
+            "value": self.bits.value if self.bits.known == ALL else None,
+        }
+
+
+def observe_halfword(port, address, width=2):
+    """Inspect the common functional halfword interface.
+
+    The exact ROM probe uses this to report boundaries only; synthetic
+    component tests may consume its exact observation as a halfword.
+    """
+    if type(port) is not MPIOSM:
+        raise ValueError("expected MPIOSM component")
+    return ReadIntent(address, port.read_bits(address, width), port, port.observation_epoch)

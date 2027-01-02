@@ -6,7 +6,7 @@ test independently proves that the real image still stops at unknown GPIO.
 """
 import unittest
 
-from mpiosm import ALL, DR, DDR, TPCR, KnownBits, MPIOSM, Silicon, Unavailable
+from mpiosm import ALL, DR, DDR, TPCR, KnownBits, MPIOSM, Silicon, Unavailable, observe_halfword
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_PPC32, UC_MODE_BIG_ENDIAN
 from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_INVALID
 from unicorn.ppc_const import UC_CPU_PPC32_603, UC_PPC_REG_3, UC_PPC_REG_4, UC_PPC_REG_5, UC_PPC_REG_PC
@@ -120,6 +120,24 @@ class GPIOTests(unittest.TestCase):
             port.observe_pads(KnownBits(0, ALL), other.observation_epoch)
         self.assertEqual(port.read_bits(DR), KnownBits(0, 0))
 
+    def test_captured_read_intent_expires_after_new_observation_or_state(self):
+        port = MPIOSM()
+        port.observe_pads(KnownBits(0, ALL), port.observation_epoch)
+        prior = observe_halfword(port, DR)
+        self.assertEqual(prior.require_complete(), 0)
+        port.observe_pads(KnownBits(1, ALL), port.observation_epoch)
+        with self.assertRaises(Unavailable):
+            prior.require_complete()
+        with self.assertRaises(Unavailable):
+            prior.report()
+        current = observe_halfword(port, DR)
+        self.assertEqual(current.require_complete(), 1)
+        port.write16(DDR, 1)
+        with self.assertRaises(Unavailable):
+            current.require_complete()
+        with self.assertRaises(Unavailable):
+            observe_halfword(port, DR).require_complete()
+
     def test_reject_unsupported_without_mutation(self):
         port = MPIOSM()
         port.observe_pads(KnownBits(0, ALL), port.observation_epoch)
@@ -178,7 +196,7 @@ class GPIOTests(unittest.TestCase):
         def read(addr, expected):
             nonlocal accepted
             reads.clear(); writes.clear()
-            actual = port.read16(addr)  # refuses unknown before instruction
+            actual = observe_halfword(port, addr).require_complete()  # same boundary observer, no unknown data
             self.assertEqual(actual, expected)  # independent fixture expectation
             uc.mem_write(addr, actual.to_bytes(2, "big"))
             uc.reg_write(UC_PPC_REG_4, addr)

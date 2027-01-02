@@ -13,6 +13,8 @@ from unicorn import UC_HOOK_MEM_WRITE, UC_HOOK_MEM_READ, UC_HOOK_MEM_INVALID
 from unicorn.ppc_const import (UC_CPU_PPC32_603, UC_PPC_REG_PC, UC_PPC_REG_0,
                                UC_PPC_REG_LR, UC_PPC_REG_CTR, UC_PPC_REG_CR)
 import unicorn
+from mpiosm import (MPIOSM, DR as MPIOSM_DR, DDR as MPIOSM_DDR,
+                    TPCR as MPIOSM_TPCR, KnownBits, Unavailable, observe_halfword)
 
 SHA = "dbb3b51dc8a01868cf811fcfddbf9f447a49f91bb52add88e05c5ed8c9a81d4b"
 BASE, SIZE = 0xFFF00000, 0x100000
@@ -49,6 +51,10 @@ class Strict:
         self.reset_source=reset_source
         self.rsr_value=RESET_SCENARIOS[reset_source] if reset_source else None
         self.rsr_reads=self.rsr_writes=0
+        # Documented component reset candidate; no board pad observation.
+        # This object is used ONLY to classify the actual blocked access.
+        self._gpio=MPIOSM()
+        self.gpio_boundary=None
 
     def g(self, i):
         return self.reg[i]
@@ -73,6 +79,22 @@ class Strict:
             self.pending_read=(a,n)
             self.rsr_reads+=1
             return self.rsr_value
+        if not fetch and a==MPIOSM_DR and n==2:
+            intent=observe_halfword(self._gpio,a,n)
+            self.gpio_boundary=intent.report()
+            self.gpio_boundary.update({
+                "status":"BOARD_PAD_OBSERVATION_UNAVAILABLE",
+                "model":"CONDITIONAL_RESET_COMPONENT",
+                "direction_candidate":self._gpio.read16(MPIOSM_DDR),
+                "pinmux_candidate":self._gpio.read16(MPIOSM_TPCR),
+                "silicon":self._gpio.silicon.value,
+                "native_response_supplied":False,
+            })
+            # Deliberately never supply a result to the exact ROM, even
+            # if a separate component can compute complete synthetic input.
+            # A board source and pinmux for this exact HW/revision/run must
+            # be qualified separately before any native continuation.
+            raise Stop("UNMODELED_READ", {"address":hex(a),"width":n})
         if not fetch and inside(a,n,RAM_LO,RAM_HI):
             if any(a+i not in self.ram for i in range(n)):
                 raise Stop("UNINITIALIZED_SRAM", {"address":hex(a),"width":n})
@@ -279,6 +301,7 @@ def verified_run(rom, poison, reset_source=None):
             "sram_reads":s.ram_reads,"sram_writes":s.ram_writes,
             "rom_sha":hashlib.sha256(rom).hexdigest(),"trace":[[hex(a),n,hex(b)] for a,n,b in s.trace],
             "known_gprs":{str(i):hex(v) for i,v in enumerate(s.reg) if v is not None},
+            "gpio_boundary":s.gpio_boundary,
             "engine":"NOT_RUN","board_reset":"UNVERIFIED_EXTERNAL_HIGH_CANDIDATE"}
 
 def verify_boundaries(rom):
@@ -312,6 +335,37 @@ def verify_boundaries(rom):
         rejected(lambda:candidate.read(0x00306100,2),"UNMODELED_READ")
     print("PASS conditional RSR W1C and unknown parallel-port boundary negative checks")
 
+def verify_gpio_observation_interface():
+    # This fixture is synthetic and never passed to Strict / stock ROM.
+    # The same observe_halfword function handles the actual blocked read.
+    component=MPIOSM()
+    unknown=observe_halfword(component,MPIOSM_DR)
+    assert unknown.report()=={"address":"0x306100","width":2,"known_mask":"0x0000",
+                              "missing_mask":"0xffff","value":None}
+    try:
+        unknown.require_complete()
+    except Unavailable:
+        pass
+    else:
+        raise AssertionError("unknown GPIO unexpectedly supplied a word")
+    component.observe_pads(KnownBits(0x8000,0x8001),component.observation_epoch)
+    partial=observe_halfword(component,MPIOSM_DR)
+    assert partial.report()["known_mask"]=="0x8001" and partial.report()["value"] is None
+    try:
+        partial.require_complete()
+    except Unavailable:
+        pass
+    else:
+        raise AssertionError("partial GPIO unexpectedly supplied a word")
+    component.observe_pads(KnownBits(0x5aa5,0xffff),component.observation_epoch)
+    complete=observe_halfword(component,MPIOSM_DR)
+    assert complete.require_complete()==0x5aa5
+    assert complete.report()["missing_mask"]=="0x0000"
+    component.observe_pads(KnownBits(0,0xffff),component.observation_epoch)
+    assert observe_halfword(component,MPIOSM_DR).require_complete()==0
+    print("PASS shared GPIO observation interface: unknown/partial refused, explicit synthetic complete and sampled zero distinguished")
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("rom",type=Path)
@@ -325,6 +379,7 @@ def main():
     assert int.from_bytes(rom[0x100:0x104],"big")==0x4bf032ce
     assert unicorn.__version__=="2.1.4", "unqualified comparison core version"
     verify_boundaries(rom)
+    verify_gpio_observation_interface()
     first=verified_run(rom,0x13579bdf)
     repeat=verified_run(rom,0xeac86420)
     assert first==repeat,"prefix depends on unconstrained initial values"
@@ -332,6 +387,7 @@ def main():
     assert first["executed"]==30
     assert first["stop_pc"]=="0xfff03330" and first["reason"]=="UNMODELED_READ"
     assert first["detail"]=={"address":"0x2fc288","width":2}
+    assert first["gpio_boundary"] is None
     assert (first["rom_reads"],first["sram_reads"],first["sram_writes"])==(1,1,6)
     # Retain known registers for repeat equality but do not publish ROM data.
     first["known_register_count"]=len(first.pop("known_gprs"))
@@ -347,6 +403,14 @@ def main():
             assert (result["rom_reads"],result["sram_reads"],result["sram_writes"])==(1,1,7)
             assert result["rsr_reads"]==1 and result["rsr_writes"]==1 and result["rsr_final"]==0
             assert result["rsr_saved"]==RESET_SCENARIOS[reset]
+            assert result["gpio_boundary"]=={
+                "address":"0x306100","width":2,"known_mask":"0x0000",
+                "missing_mask":"0xffff","value":None,
+                "status":"BOARD_PAD_OBSERVATION_UNAVAILABLE",
+                "model":"CONDITIONAL_RESET_COMPONENT",
+                "direction_candidate":0,"pinmux_candidate":0,
+                "silicon":"UNKNOWN","native_response_supplied":False,
+            }
             result["known_register_count"]=len(result.pop("known_gprs"))
             print(json.dumps(result,indent=2))
             print("PASS conditional "+reset+" exact RSR model and next boundary")
