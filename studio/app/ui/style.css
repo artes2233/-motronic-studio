@@ -221,3 +221,14 @@ button.file{border:0;background:none;padding:5px 8px;text-align:left;overflow:hi
 .mapHead{flex-wrap:nowrap}.mapHead h1{min-width:0}.mapHead>:not(h1){flex:none}.mapHead #editing{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* a narrow panel keeps the name of the map whole: how well it is proved is a dot of the same colour, the words come under the mouse */
 @container panel (max-width:600px){.mapHead .proof{font-size:0;width:11px;height:11px;padding:0;border-radius:50%;background:currentColor}}
+
+#rom173{font-size:13px;color:var(--soft);max-height:35%;overflow:auto;flex:none}
+#rom173 .tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#rom173 summary{cursor:pointer}
+#inputs173 input{width:5em}
+#maps173{max-width:min(100%,340px)}
+#slot173{width:110px}
+#grid td.read173{outline:3px solid var(--ok);outline-offset:-3px;box-shadow:inset 0 0 0 1px var(--bg)}
+@container panel (max-height:580px){
+  .editor:has(>#rom173:not([hidden])){display:flex;flex-direction:column}
+}

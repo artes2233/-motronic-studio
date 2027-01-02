@@ -96,7 +96,7 @@ const named=(m,t)=>m.title===t||m.title===t+` (${m.std})`,titled=m=>m.std&&m.tit
 function meterFalls(d){const m=maps.find(m=>named(m,'Характеристика ДМРВ'));if(!m||cells(m)<64)return 0;let n=0;for(let i=1;i<cells(m);i++){const a=rd(d,m,i-1),b=rd(d,m,i);if(b<a*.98-1)n++}return n}
 async function openCal(c){await useBlock(c.block,c.layout);takeCal(c);if(block.moved?.length&&!openCal.told){openCal.told=true;toast(`В чипе есть заводское обновление BMW: ${block.moved.length} таблиц перенесены. Показаны те, с которыми ЭБУ работает.`)}if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
 let guardFor=''
-function takeCal(c){calStart=c.start;air40=c.air40??null;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
+function takeCal(c){m173.reset(c);calStart=c.start;air40=c.air40??null;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
 
 // ---- list
 const openGroups=new Set
@@ -142,7 +142,7 @@ function drawMain(){
   const hp=helpOf(map);$('mapHelp').replaceChildren(...hp?[el('p',{},el('b',{textContent:'Прибавить: '}),hp.more+'.'),el('p',{},el('b',{textContent:'Убавить: '}),hp.less+'.')]:[])
   const p=PROOF[map.proof];$('proof').textContent=p[0];$('proof').title=p[1];$('proof').className='proof '+map.proof
   const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('axisOn').replaceChildren(...[['diff','разница ×'],['raw','сырые числа ×']].filter(([id])=>$(id).checked).map(([id,t])=>el('button',{textContent:t,title:'Показать обычные значения',onclick:()=>$(id).click()})));$('mafView').hidden=!folded(map);for(const b of $('mafView').children)b.setAttribute('aria-pressed',(b.dataset.long==='1')===long);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
-  fill($('grid'));$('raw').parentElement.hidden=!map.scale;const cn=$('grid').querySelector('.corner');if(cn)cn.title=$('axisX').textContent;fitRows();trace();guardPaint()
+  fill($('grid'));$('raw').parentElement.hidden=!map.scale;const cn=$('grid').querySelector('.corner');if(cn)cn.title=$('axisX').textContent;fitRows();trace();guardPaint();m173.paint()
 }
 const difference=B=>diffMode&&B?i=>+show(map,rd(cal,map,i),i)-+show(map,rd(B,map,i),i):null
 /** The cells of the current pane. */
@@ -308,7 +308,7 @@ function track(s){
   const map=mainMap();if(!map)return
   if(live&&($('follow').checked||replay.playing())&&!pane&&!using(map)&&seen('editor')){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
   const bar=[key,!!live,map.id,s.source].join('|');if(bar===barKey)return;barKey=bar
-  if(s.source==='none'){$('liveNow').className='muted';$('liveNow').textContent=fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
+  if(s.source==='none'){$('liveNow').className='muted';$('liveNow').textContent=fileOnly()&&!old17()?(block.id==='m17_660'?'Откройте «Что читает ЭБУ» в карте для наблюдения за чтениями виртуального процессора.':'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.'):'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
   n.replaceChildren(...(!live?[old17()&&s.source==='replay'?'В записи нет того, какие карты читал ЭБУ. Это видно на работающем стенде.':s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
@@ -390,7 +390,7 @@ function apply(s){
   if(!s?.file)return // an answer without the file: the program was restarting (seen once on Windows 7)
   if(s.source&&replay.on())s=replay.over(s)
   if(s.seq<lastSeq)return // an answer that was overtaken by a newer one
-  const fresh=s.seq!==lastSeq;lastSeq=s.seq;state=s;track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
+  const fresh=s.seq!==lastSeq;lastSeq=s.seq;state=s;m173.sync(s);track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
   document.querySelectorAll('.g b').forEach((b,i)=>{const v=f?G[i][2](f):null;const ok=typeof v==='number'&&Number.isFinite(v),g=b.parentElement,[lo,hi]=G[i][4];b.textContent=ok?v.toFixed(G[i][3]).replace(/^-(?=[0.]*$)/,''):'—';g.style.setProperty('--v',ok?Math.max(0,Math.min(1,(v-lo)/(hi-lo))).toFixed(4):0);g.classList.toggle('off',!ok)})
   $('gauges').hidden=!on||page==='road'||seen('dials');gaugeShow()
   const files=!s.file.block.bench,ran=prevSource!=='none',mode=s.source==='virtual'?'bench':car?'car':''

@@ -47,6 +47,7 @@ public sealed class Server : IAsyncDisposable
             c.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
             return Results.Content(Encoding.UTF8.GetString(Res.Bytes("ui/index.html")).Replace("%KEY%", _key), "text/html; charset=utf-8");
         });
+        _app.MapGet("/m173.js", () => Results.Bytes(Res.Bytes("ui/m173.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/app.js", () => Results.Bytes(Res.Bytes("ui/app.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/notes.js", () => Results.Bytes(Res.Bytes("ui/notes.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/analyze.js", () => Results.Bytes(Res.Bytes("ui/analyze.js"), "text/javascript; charset=utf-8"));
@@ -77,6 +78,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/api/catalog", () => Results.Bytes(_session.Catalog(), "application/json"));
         _app.MapGet("/api/why", (string? run, double? t) => Results.Bytes(_session.Steps(run, t), "application/json"));
         _app.MapGet("/why.js", () => Results.Bytes(Res.Bytes("ui/why.js"), "text/javascript; charset=utf-8"));
+        _app.MapPost("/api/m173/reads", (Session.ReadInputs x) => Ok(_session.Read173(x)));
         _app.MapGet("/api/cal", () => Ok(_session.Cal()));
         _app.MapGet("/api/state", () => Ok(_session.State()));
         _app.MapGet("/api/log", () => Ok(_session.Log()));

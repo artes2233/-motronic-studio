@@ -62,7 +62,8 @@ struct Cpu51 {
     u16 dptr() const { return static_cast<u16>(sfr[DPH] << 8 | sfr[DPL]); }
     u8 fetch() { return code[pc++]; }
     void jump(bool on) { auto r = static_cast<signed char>(fetch()); if (on) pc = static_cast<u16>(pc + r); }
-    u8 movc(u16 a) { if (seen) (*seen)[a] = true; return code[a]; }
+    function<void(u16)> observedMovc; // read-only trace, late 64 KiB profiles
+    u8 movc(u16 a) { if (observedMovc) observedMovc(a); if (seen) (*seen)[a] = true; return code[a]; }
     void add(u8 b, int c) {
         u8 a = sfr[ACC]; int r = a + b + c; u8 p = sfr[PSW] & 0x3B;
         if (r > 255) p |= 0x80; if ((a & 15) + (b & 15) + c > 15) p |= 0x40; if ((a ^ r) & (b ^ r) & 0x80) p |= 4; sfr[PSW] = p; sfr[ACC] = static_cast<u8>(r);

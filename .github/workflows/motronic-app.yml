@@ -1,7 +1,7 @@
 name: Motronic Studio (app)
 on:
   push:
-    branches: [main, feat/studio-app, feat/ui-views, feat/view-workshop, feat/blocks-all, feat/ms41, feat/clean-ui, feat/ms41-tune, feat/blocks-m54-m43, feat/smooth-replay, feat/blocks-m40-m62, dot/ecu-catalog-union-20270101]
+    branches: [main, dot/studio-m43-660-661-20270102, feat/studio-app, feat/ui-views, feat/view-workshop, feat/blocks-all, feat/ms41, feat/clean-ui, feat/ms41-tune, feat/blocks-m54-m43, feat/smooth-replay, feat/blocks-m40-m62, dot/ecu-catalog-union-20270101]
     paths: ['studio/app/**', 'tools/worker12/**', 'tools/vm_frame/**', 'tools/calculation_trace/**', 'tools/calibration_audit/**', 'firmware/7951/**', 'firmware/blocks/**', '.github/workflows/motronic-app.yml']
   workflow_dispatch:
 permissions:
@@ -33,6 +33,8 @@ jobs:
       - name: Build the virtual ECU and run its self-test on the stock 7951
         run: |
           g++ -o tools/worker12/worker.exe '@tools/worker12/sources.txt'
+          if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/m173_reads.cjs (Resolve-Path tools/worker12/worker.exe).Path
           if ($LASTEXITCODE) { exit 1 }
           $out = & tools/worker12/worker.exe --selftest --rom firmware/7951/7951.bin --mask firmware/7951/mask.bin
           $out | Select-Object -Last 3

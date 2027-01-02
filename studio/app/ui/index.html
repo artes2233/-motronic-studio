@@ -123,6 +123,17 @@
     <p id="mapNote"></p>
     <div id="mapHelp"></div>
     <button id="partsGo" class="link" hidden>Стоит другой ДМРВ или форсунки? Открыть мастер</button>
+    <div id="rom173" hidden>
+      <div class="tools"><button id="run173" class="primary">Что читает ЭБУ</button>
+        <span id="tag173"></span><button id="clear173" hidden>Очистить</button></div>
+      <details id="adc173"><summary>Входы виртуального АЦП · 0–255</summary><div class="tools" id="inputs173"></div></details>
+      <div id="status173" role="status"></div>
+      <div class="tools" id="watch173" hidden>
+        <select id="maps173" aria-label="Прочитанные карты"></select>
+        <button id="play173">Обзор</button><input type="range" min="0" max="49" value="0" id="slot173" aria-label="Окно чтений">
+        <output id="time173"></output><button id="csv173">CSV</button>
+      </div>
+    </div>
     <div class="axisRow"><span id="axisX"></span><span id="axisOn"></span><div class="seg" id="mafView" role="group" aria-label="Вид кривой ДМРВ" title="Та же кривая: таблицей по 8 точек в строке или одним столбцом" hidden><button data-long="">32×8</button><button data-long="1">256×1</button></div></div>
     <div class="gridWrap" id="gridWrap" tabindex="0" aria-label="Таблица карты. Стрелки двигают выделение, плюс и минус меняют значение"><table id="grid" class="cells"></table><canvas id="trace" aria-hidden="true"></canvas></div>
     <div class="editFoot"><p class="hint" id="hint"></p>
@@ -295,5 +306,5 @@
 <dialog id="riskBox" aria-labelledby="riskTitle"><h2 id="riskTitle"></h2><div id="riskList"></div><p class="muted">Сравнение с открытым файлом. Пороги: ориентир программы, а не норма BMW. Детонацию она не слышит.</p><div class="tools"><button id="riskClose" class="primary">Вернуться к картам</button><button id="riskSave">Всё равно сохранить</button></div></dialog>
 <dialog id="findBox" aria-label="Найти"><input id="findText" type="search" placeholder="Карта, панель или команда" aria-label="Карта, панель или команда"><div id="findList" role="listbox"></div></dialog>
 <div id="toast" role="status"></div>
-<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/looks.js"></script><script src="/app.js"></script><script src="/views.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/replay.js"></script><script src="/study.js"></script><script src="/pull.js"></script><script src="/trim.js"></script><script src="/why.js"></script><script src="/notes.js"></script><script src="/analyze.js"></script><script src="/modules.js"></script><script src="/dock.js"></script>
+<script src="/sound.js"></script><script src="/activity.js"></script><script src="/engine.js"></script><script src="/looks.js"></script><script src="/m173.js"></script><script src="/app.js"></script><script src="/views.js"></script><script src="/diag.js"></script><script src="/file.js"></script><script src="/car.js"></script><script src="/tabs.js"></script><script src="/modes.js"></script><script src="/project.js"></script><script src="/log.js"></script><script src="/guard.js"></script><script src="/parts.js"></script><script src="/replay.js"></script><script src="/study.js"></script><script src="/pull.js"></script><script src="/trim.js"></script><script src="/why.js"></script><script src="/notes.js"></script><script src="/analyze.js"></script><script src="/modules.js"></script><script src="/dock.js"></script>
 </body></html>
