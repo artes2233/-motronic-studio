@@ -42,4 +42,3 @@ jobs:
         run: |
           dotnet build studio/app/Headless -c Release
           node studio/app/tests/m13_six_adc_file.cjs archive-input/firmware/archive
-

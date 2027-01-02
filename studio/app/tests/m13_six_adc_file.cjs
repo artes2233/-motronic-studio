@@ -33,4 +33,3 @@ const digest=d=>crypto.createHash('sha256').update(d).digest('hex')
   console.log('PASS 19 exact archives loaded by normal /api/open, passports and byte-identical exports, engine/diagnostic/transport capabilities stay unavailable')
  }finally{srv.kill()}
 })().catch(e=>{console.error('FAIL',e);process.exitCode=1})
-
