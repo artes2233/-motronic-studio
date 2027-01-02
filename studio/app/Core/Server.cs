@@ -18,7 +18,7 @@ public sealed class Server : IAsyncDisposable
     public sealed record WriteBody(int Addr, string Expected, string Next);
     public sealed record LogBody(string Csv, string Name, double From, double To, AutoTune.Options Options);
     public sealed record ArmBody(bool On, bool Push);
-    public sealed record ControlBody(string What, double Value);
+    public sealed record ControlBody(string What, double Value, string? Owner = null);
     public sealed record SensorBody(string Name, int[]? Curve);
     public sealed record Air40Body(double[]? K);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -89,7 +89,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/api/zerocal", (int baud) => { _session.Export(baud, false); return Ok(new { ok = true }); }); // the reason of a refusal, before the download starts
         _app.MapPost("/api/ecu/start", (double coolant, int? baud) => { _session.StartVirtual(coolant, baud ?? 0); return Ok(_session.State()); });
         _app.MapPost("/api/ecu/stop", () => { _session.StopVirtual(); return Ok(_session.State()); });
-        _app.MapPost("/api/control", (ControlBody x) => { _session.Control(x.What, x.Value); return Ok(_session.State()); });
+        _app.MapPost("/api/control", (ControlBody x) => { _session.Control(x.What, x.Value, x.Owner); return Ok(_session.State()); });
         _app.MapPost("/api/bench", (ControlBody x) => { _session.Bench(x.What, x.Value); return Ok(_session.State()); });
         _app.MapPost("/api/bench/engine", (LogBody x) => Ok(_session.Engine(x.Csv, x.Name)));
         _app.MapPost("/api/bench/ride", (LogBody x) => Ok(_session.Ride(x.Csv, x.Name, x.From, x.To)));

@@ -1,0 +1,47 @@
+name: Stock 7951 virtual control ownership
+on:
+  push:
+    branches: [main, feat/studio-app, dot/motronic-complete-work-20270102]
+    paths:
+      - 'studio/app/Core/Session.cs'
+      - 'studio/app/Core/Server.cs'
+      - 'studio/app/ui/app.js'
+      - 'studio/app/tests/virtual_control_owner.cjs'
+      - 'studio/app/tests/server.cjs'
+      - 'tools/worker12/**'
+      - 'firmware/7951/**'
+      - '.github/workflows/virtual-control-owner.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stock-7951-ownership:
+    # Playwright 1.55 has no Ubuntu 26.04 Chromium support.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            tools/worker12
+            tools/vm_frame
+            tools/m43_phase_bench
+            tools/v12_mcs51_audit
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Check exact stock input and build the unchanged worker
+        run: |
+          printf '%s  %s\n' 57302f5be00760fae50a1a4e033a19ba7206b0709201f44d5e21f086f4536822 firmware/7951/7951.bin 5923ed1baf97bf52dcd9b01f62e9414239412af846ad310ae63c539a473e61b8 firmware/7951/mask.bin | sha256sum -c -
+          g++ -o "$RUNNER_TEMP/worker" @tools/worker12/sources.txt
+          dotnet build studio/app/Headless -c Release -p:WorkerPath="$RUNNER_TEMP/worker"
+      - name: Sustained real session and delayed-control ownership regression
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" playwright@1.55.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/virtual_control_owner.cjs

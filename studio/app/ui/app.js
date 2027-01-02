@@ -4,6 +4,10 @@ const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(t
 const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}}
 async function api(path,body,raw){
   const post=body!==undefined
+  // All ordinary virtual controls are bound to the attached source. The
+  // speed setting intentionally remains available before the engine starts.
+  if(path==='control'&&post&&body.what!=='speed'&&body.owner===undefined)
+    body={...body,owner:state.source==='virtual'?state.diagOwner||'':''}
   const r=await fetch('/api/'+path,{method:post?'POST':'GET',headers:{'X-Key':KEY,...(post&&!raw?{'Content-Type':'application/json'}:{})},body:post?(raw?body:JSON.stringify(body)):undefined})
   const j=await r.json().catch(()=>({error:'Программа не отвечает.'}))
   if(!r.ok)throw Error(j.error||'Ошибка '+r.status)
@@ -597,7 +601,22 @@ let fwFor='';function fwModes(l){const k=l.join()+state.file?.block.family;if(k=
 $('start').onclick=act(async()=>{hear();$('start').disabled=true;try{apply(await api('ecu/start?coolant='+$('coolant').value+'&baud='+$('fwMode').value,{}))}finally{$('start').disabled=false}})
 $('stop').onclick=act(async()=>apply(await api('ecu/stop',{})))
 $('crank').onclick=act(()=>{hear();return api('control',{what:'start',value:1})})
-const slider=(id,out,unit)=>{let busy=false,want=null;const send=async()=>{if(busy||want===null)return;busy=true;const v=want;want=null;try{await api('control',{what:id,value:v})}catch(e){toast(e.message)}busy=false;send()};$(id).oninput=e=>{$(out).textContent=e.target.value+unit;want=+e.target.value;send()}}
+const slider=(id,out,unit)=>{
+  let busy=false,want=null
+  const current=o=>state.source==='virtual'&&!!o&&state.diagOwner===o
+  const send=async()=>{
+    if(busy||want===null)return
+    const v=want;want=null
+    // A pending slider event belongs to the previous engine even if its
+    // predecessor returns after another source has been attached.
+    if(!current(v.owner))return
+    busy=true
+    try{await api('control',{what:id,value:v.value,owner:v.owner})}
+    catch(e){if(current(v.owner))toast(e.message)}
+    finally{busy=false;send()}
+  }
+  $(id).oninput=e=>{const owner=state.diagOwner;if(!current(owner))return;$(out).textContent=e.target.value+unit;want={value:+e.target.value,owner};send()}
+}
 slider('pedal','pedalOut','%');slider('load','loadOut',' Н·м')
 
 $('speed').onchange=act(async()=>{await api('control',{what:'speed',value:+$('speed').value});$('speed').blur()})

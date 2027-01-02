@@ -409,10 +409,15 @@ public sealed partial class Session : IDisposable
 
     private VirtualEcu Ecu() => _ecu ?? throw new InvalidOperationException("Сначала запустите виртуальный ЭБУ.");
 
-    public void Control(string what, double value)
+    public void Control(string what, double value, string? owner = null)
     {
         lock (_gate)
         {
+            // UI inputs carry the owner at the moment of the gesture, not
+            // when a queued HTTP request finally reaches the application.
+            // Keep the existing owner-less local API compatible.
+            if (owner != null && (_ecu == null || owner.Length == 0 || owner != _diagOwner))
+                throw new InvalidOperationException("Сеанс виртуального ЭБУ сменился; команда не применена.");
             if (what == "speed") { _speed = value is 0 or 1 or 2 or 5 ? value : throw new InvalidOperationException("Скорость стенда: 1, 2, 5 или максимум."); _seq++; return; }
             var e = Ecu();
             string v = value.ToString("F1", CultureInfo.InvariantCulture);
