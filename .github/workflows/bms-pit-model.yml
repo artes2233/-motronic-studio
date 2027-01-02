@@ -1,0 +1,34 @@
+name: BMS46 ordinary periodic timer model
+on:
+  push:
+    branches: ['dot/motronic-complete-work-20270102']
+    paths: ['.github/workflows/bms-pit-model.yml','tools/bms_pit_model/**','docs/blocks/BMS46_PIT_MODEL_RU.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/bms_pit_model
+      - uses: actions/checkout@v4
+        with:
+          repository: Bartek0x00/BMS46-Wiki
+          ref: a23f6f4d5e61ed571b5565bbd89c7487cbf93f81
+          path: stock-bms
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /full/01119700F000Q28G.bin
+            /full/01119700F000P2AG.bin
+            /full/01119700F000P2FG.bin
+            /full/01119700F000O2AG.bin
+      - name: Exact archive and manual-derived PIT tests
+        env:
+          BMS_PIT_STOCK_DIR: stock-bms/full
+        run: python3 -B tools/bms_pit_model/test_pit.py
+      - name: Static timer intent and separate conditional scenarios, no CPU
+        run: python3 -B tools/bms_pit_model/observe.py stock-bms/full
