@@ -21,7 +21,7 @@ public sealed class Why : IWhy
     private readonly List<Map> _maps = new();
     private static readonly JsonSerializerOptions Plain = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
-    public static IWhy? For(Block b) => b.Full ? new Why(b) : b.Proto is { Tele: "413" or "404" } ? new WhyFrame(b) : b.Siemens ? new WhyMs40(b) : b.Ms41 ? new WhyMs41(b) : null;
+    public static IWhy? For(Block b) => b.Full ? new Why(b) : b.Proto is { Tele: "413" or "404" } ? new WhyFrame(b) : b.Siemens ? new WhyMs40(b) : b.Ms41 ? new WhyMs41(b) : b.M17 != null ? new WhyM17(b) : null;
     public Why(Block block)
     {
         using var d = JsonDocument.Parse(block.Json);
