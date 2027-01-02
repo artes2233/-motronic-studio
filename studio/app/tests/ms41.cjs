@@ -55,10 +55,20 @@ async function one(id,file){
       document.querySelector('[data-panel=parts]').click();const parts=document.querySelectorAll('#actuators tr').length
       for(const n of jobs)document.querySelector('[data-panel='+n+']').click()
       return{t,jobs,parts,stale,sent}
-    }finally{window.fetch=real;apply(original)}
+    }finally{
+      window.fetch=real
+      // The last mocked polling response can still be in flight. A real,
+      // same-value offline bench setting advances the server sequence so no
+      // fixture state can be applied after the actual disconnected state.
+      const restored=await api('bench',{what:'litres',value:original.bench.litres})
+      if(restored.source!=='none'||restored.diagOwner||restored.seq<=mock.seq)throw Error('fixture cleanup did not restore disconnected backend')
+      apply(restored)
+      await wait(()=>state.source==='none'&&!state.diagOwner&&state.seq>=restored.seq)
+    }
   })
    assert.equal(card.stale,0);assert.equal(card.sent,2);assert.match(card.t[0],/Датчик положения дросселяесть сейчас.*напряжение выше.*обороты 896 об\/мин, нагрузка 109 мг, двигатель 86 °C, дроссель 4\.97 В.*Код 12, P0121/);assert.match(card.t[1],/Датчик распредвалабыла раньше.*неправдоподобен.*P0340/);assert.match(card.t[2],/Вентиляция бака/);assert(!card.jobs.includes('co')&&card.jobs.includes('parts'),card.jobs.join());assert.equal(card.parts,id==='ms41_3'?16:11);await p.click('[data-page=tune]');ok('the fault page names what the program stored, and has the outputs of this block')}
-  assert.deepEqual(await p.evaluate(()=>[cmpStock.hidden,gateOf('auto')[0],gateOf('diag'),trimGateFor.f()[0]]),[true,'Нужен работающий двигатель или готовая запись',null,`Для ${k.title} такого нет`]);ok('what is not made for this block yet says so')
+  await until(()=>state.source==='none'&&!state.diagOwner)
+  assert.deepEqual(await p.evaluate(()=>[cmpStock.hidden,gateOf('auto')?.[0],gateOf('diag'),trimGateFor.f()?.[0]]),[true,'Нужен работающий двигатель или готовая запись',null,`Для ${k.title} такого нет`]);ok('what is not made for this block yet says so')
   // the page of the tuning with answers put in here: three tables with their percents, the curve of the meter in its own units, one number for the injectors
   {const got=await p.evaluate(async()=>{const real=window.fetch,set=tuneSet(),m=id=>maps.find(x=>x.id===id),base=Math.min(...set.map(t=>m(t.id).addr)),meter=m(20000+0x2B4A),raw=[...Array(256).keys()].map(i=>rd(cal,meter,i));let goal='tables'
     const T=t=>{const n=cells(m(t.id)),f=v=>Array(n).fill(v);return{id:t.id,name:t.name,start:m(t.id).addr-base,error:f(8),data:f(1),sure:f(90),pm:f(1),visits:f(3),time:f(2),noise:f(1),weak:f(''),was:[...Array(n).keys()].map(i=>rd(cal,m(t.id),i))}}
