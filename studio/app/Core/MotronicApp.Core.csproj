@@ -19,6 +19,7 @@
     <EmbeddedResource Include="../data/m1x_archive_profiles.json" LogicalName="m1x_archive_profiles.json" />
     <EmbeddedResource Include="../data/m11_6c_profiles.json" LogicalName="m11_6c_profiles.json" />
     <EmbeddedResource Include="../data/ms41_0659_reference.json" LogicalName="ms41_0659_reference.json" />
+    <EmbeddedResource Include="../data/ms45_lg23_reference.json" LogicalName="ms45_lg23_reference.json" />
     <EmbeddedResource Include="../data/zerocal.json" LogicalName="zerocal.json" />
     <EmbeddedResource Include="../../../firmware/blocks/*.bin" LogicalName="block/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../../firmware/7951/7951.bin" LogicalName="block/7951.bin" />

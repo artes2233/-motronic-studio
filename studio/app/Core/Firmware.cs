@@ -90,7 +90,7 @@ public sealed class Firmware
         _original = (byte[])file.Clone();
         // These file-only layout descriptors have no independently verified program
         // image. Their shape match is not proof of stock executable code.
-        CodeIsStock = !(Block.FileOnly && M52OrBms(Block) && !Block.KnowsProgram)
+        CodeIsStock = Block.Id != "ms45_4570lg23_ref" && !(Block.FileOnly && M52OrBms(Block) && !Block.KnowsProgram)
             && Block.Factory(Block.Ms41 ? ZeroCal.Without(Block, file) : file);
         Name = name;
         _undo.Clear(); _redo.Clear(); _merge = null; Revision++;
@@ -262,7 +262,9 @@ public sealed class Firmware
             am = k.Id != "7951" || d.Skip(0x7996).Take(5).All(x => x == 0xFF) ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
             update = k.Moved.Length, sums = k.Sums.Length, sumsBad = bad.Length, sumStored = one is null ? "" : Block.Stored(d, one).ToString("X" + 2 * one.Width), sumReal = one is null ? "" : Block.Total(d, one).ToString("X" + 2 * one.Width),
             file = k.FileOnly, calibrationOnly = k.CalibrationOnly, imageBytes = d.Length, part = k.Part.Sum(p => p.Len) / 1024, zc = k.FileOnly ? "" : ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
-            codeKnown = k.KnowsProgram, code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : !k.HasRef && k.KnowsProgram && k.Factory(k.Ms41 ? ZeroCal.Without(k, d) : d) ? 0 : (int?)null // Full Online itself is named above, not counted as a foreign change
+            checksumEvidence = k.Id == "ms45_4570lg23_ref" ? "PARTIAL_CHECKSUM_EVIDENCE" : null,
+            referenceExact = k.Id == "ms45_4570lg23_ref" && k.Factory(d),
+            codeKnown = k.Id != "ms45_4570lg23_ref" && k.KnowsProgram, code = k.Id == "ms45_4570lg23_ref" ? null : k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : !k.HasRef && k.KnowsProgram && k.Factory(k.Ms41 ? ZeroCal.Without(k, d) : d) ? 0 : (int?)null // Full Online itself is named above, not counted as a foreign change
         };
     }
     private static string Flip(string s) => new(s.Reverse().ToArray());

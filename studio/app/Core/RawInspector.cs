@@ -69,9 +69,9 @@ public static class RawInspector
                     {
                         total = detected.Sums.Length;
                         valid = detected.Sums.Count(s => Block.Total(input,s)==Block.Stored(input,s));
-                        integrity = valid==total ? "PASS" : "FAIL";
+                        integrity = valid==total ? detected.Id == "ms45_4570lg23_ref" ? "PARTIAL_CHECKSUM_EVIDENCE" : "PASS" : "FAIL";
                     }
-                    reference = detected.MatchesCalibrationReference(input) || ((detected.Id is "m17_277_7982" or "m17_277b") && detected.ReferenceOnly && detected.Factory(input)) || (detected.HasRef && detected.Ref.AsSpan().SequenceEqual(input)) ? "EXACT_REFERENCE"
+                    reference = detected.MatchesCalibrationReference(input) || ((detected.Id is "m17_277_7982" or "m17_277b" or "ms45_4570lg23_ref") && detected.ReferenceOnly && detected.Factory(input)) || (detected.HasRef && detected.Ref.AsSpan().SequenceEqual(input)) ? "EXACT_REFERENCE"
                         : detected.HasRef ? "DIFFERS_FROM_REFERENCE" : "UNAVAILABLE";
                 }
             }

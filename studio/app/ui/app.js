@@ -175,7 +175,8 @@ function setSel(r,c){picked=map;sel={r0:r,c0:c,r1:r,c1:c};paintSel();panes[pane]
 function paintSel(){const q=range();for(const td of panes[pane].grid.querySelectorAll('td'))edge(td,q);info()}
 /** The tools for cells come with a selection the user has made. A map that was only opened says in their place what can be done. */
 let picked=null
-function cellBar(){hint();const on=!block.calibrationOnly&&!!map&&picked===map&&!protected402(map),q=range(),n=(q.b-q.a+1)*(q.d-q.c+1);$('cellBar').hidden=!on;$('hint').hidden=on;if(!on){$('cellMore').open=false;return}
+const lg23ViewOnly=()=>block?.id==='ms45_4570lg23_ref'
+function cellBar(){hint();const on=!lg23ViewOnly()&&!block.calibrationOnly&&!!map&&picked===map&&!protected402(map),q=range(),n=(q.b-q.a+1)*(q.d-q.c+1);$('cellBar').hidden=!on;$('hint').hidden=on;if(!on){$('cellMore').open=false;return}
   $('cellCount').textContent=n%10===1&&n%100!==11?`${n} ячейка`:n%10>1&&n%10<5&&(n%100<12||n%100>14)?`${n} ячейки`:`${n} ячеек`;for(const b of document.querySelectorAll('#cellBar [data-op=smooth],#cellBar [data-op=lerp]'))b.hidden=n<2}
 const take_=()=>{picked=map;cellBar()}
 $('setValue').oninput=()=>$('cellSet').hidden=!$('setValue').value.trim()
@@ -183,7 +184,7 @@ $('setValue').oninput=()=>$('cellSet').hidden=!$('setValue').value.trim()
 const cellMenu=el('div',{id:'cellMenu',hidden:true});cellMenu.setAttribute('role','menu');document.body.append(cellMenu)
 function cellMenuAt(x,y){
   const q=range(),many=(q.b-q.a+1)*(q.d-q.c+1)>1,item=(t,f,k='')=>{const b=el('button',{onclick:()=>{cellMenu.hidden=true;f();panes[pane].wrap.focus({preventScroll:true})}},el('span',{textContent:t}),el('small',{textContent:k}));b.setAttribute('role','menuitem');return b}
-  cellMenu.replaceChildren(...(block.calibrationOnly||protected402(map))?[]:[item('Прибавить',OPS.inc,'+'),item('Убавить',OPS.dec,'−'),item('Увеличить на 2%',OPS['pct+']),item('Уменьшить на 2%',OPS['pct-']),...many?[item('Сгладить',OPS.smooth,'S'),item('Выровнять между краями',OPS.lerp,'I')]:[]],item('Скопировать',()=>{panes[pane].wrap.focus({preventScroll:true});document.execCommand('copy')},'Ctrl+C'),...(block.calibrationOnly||protected402(map))?[]:[item('Вернуть как в файле',OPS.revert)])
+  cellMenu.replaceChildren(...(lg23ViewOnly()||block.calibrationOnly||protected402(map))?[]:[item('Прибавить',OPS.inc,'+'),item('Убавить',OPS.dec,'−'),item('Увеличить на 2%',OPS['pct+']),item('Уменьшить на 2%',OPS['pct-']),...many?[item('Сгладить',OPS.smooth,'S'),item('Выровнять между краями',OPS.lerp,'I')]:[]],item('Скопировать',()=>{panes[pane].wrap.focus({preventScroll:true});document.execCommand('copy')},'Ctrl+C'),...(lg23ViewOnly()||block.calibrationOnly||protected402(map))?[]:[item('Вернуть как в файле',OPS.revert)])
   cellMenu.hidden=false;cellMenu.style.left=Math.min(x,innerWidth-cellMenu.offsetWidth-8)+'px';cellMenu.style.top=Math.max(8,Math.min(y,innerHeight-cellMenu.offsetHeight-8))+'px';cellMenu.firstChild.focus()}
 cellMenu.onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(e.key==='Escape'){cellMenu.hidden=true;panes[pane].wrap.focus({preventScroll:true})}else if(d){e.preventDefault();const l=[...cellMenu.children];l[(l.indexOf(document.activeElement)+d+l.length)%l.length].focus()}}
 addEventListener('pointerdown',e=>{if(!cellMenu.contains(e.target))cellMenu.hidden=true},true)
@@ -198,6 +199,7 @@ function info(){
 // ---- edit
 let chain=Promise.resolve()
 function write(fn){ // edits are serialized; each one compares the bytes it was computed from, on the map and cells that were chosen when it was asked for
+  if(lg23ViewOnly())return toast('Справочный LG23 доступен только для просмотра.')
   if(block.calibrationOnly)return toast('Этот файл калибровок открыт только для просмотра.')
   const mine={map,V,sel:{...sel}}
   chain=chain.then(async()=>{const now={map,V,sel};let job;({map,V,sel}=mine);try{job=work(fn)}finally{({map,V,sel}=now)}if(job)takeCal(await api('write',job))}).catch(async e=>{toast(e.message);try{takeCal(await api('cal'))}catch{}})
@@ -440,7 +442,7 @@ function noRec(box,on,quiet){box.hidden=!on;box.parentElement.classList.toggle('
   const b=(t,f,c='')=>el('button',{textContent:t,className:c,onclick:f})
   box.replaceChildren(el('h1',{textContent:'Записи пока нет'}),el('p',{className:'muted',textContent:'Откройте журнал из файла или запустите мотор на стенде. С машины запись идёт после подключения.'}),
     el('div',{className:'srcRow'},b('Открыть запись…',()=>$('logFile').click(),'primary'),...state.file.block.bench?[b('Запустить стенд',()=>{setSource('bench');$('start').click()})]:[],b('Подключить машину',()=>{setSource('car');go('home')})))}
-function hint(){$('hint').textContent=block.calibrationOnly?'Только просмотр. Выделите ячейки и скопируйте значения; изменение недоступно.':protected402(map)?'402: только просмотр. Назначение и шкала этой таблицы не подтверждены для правки; значения можно выделить и скопировать.':state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
+function hint(){$('hint').textContent=lg23ViewOnly()?'Справочный LG23: только просмотр и копирование значений.':block.calibrationOnly?'Только просмотр. Выделите ячейки и скопируйте значения; изменение недоступно.':protected402(map)?'402: только просмотр. Назначение и шкала этой таблицы не подтверждены для правки; значения можно выделить и скопировать.':state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
 let frames=0,sound=null,wasDrive=false,source=store.get('src','file'),switched=0
 function knobs(p,l){$('pedal').value=p;$('load').value=l;$('pedalOut').textContent=Math.round(p)+'%';$('loadOut').textContent=Math.round(l)+' Н·м'}
 const volume=()=>+$('vol').value/100
@@ -654,7 +656,7 @@ $('open').onclick=$('homeOpen').onclick=()=>$('openFile').click();$('homeSave').
 $('quick').onclick=()=>source==='bench'?$('start').click():go('home')
 $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await load(f)})
 async function load(f){if(f.size>1048576)throw Error('Файл больше 1 МБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(seen('ref'))reference();if(seen('file'))fileShown();if(!['editor','ref','file','home'].some(seen))go('tune');{const n=meterFalls(orig);toast(n>2?`Открыто: ${f.name}. Кривая ДМРВ в нём проваливается в ${n} местах. Похоже, файл испорчен: не записывайте его в блок, пока не исправите кривую.`:`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}}
-const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(block.calibrationOnly?'Исходные калибровки 64 КБ сохранены без изменения байтов и контрольных сумм.':`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Full Online на ${zc} бод`:''} сохранён в «Загрузки».`)}
+const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(lg23ViewOnly()?'Исходный справочный LG23 сохранён побайтно, без пересчёта.':block.calibrationOnly?'Исходные калибровки 64 КБ сохранены без изменения байтов и контрольных сумм.':`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Full Online на ${zc} бод`:''} сохранён в «Загрузки».`)}
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))
 theme(store.get('theme','dark'),store.get('paint','look'),store.get('dense',''))

@@ -1,0 +1,37 @@
+name: MS45 LG23 exact offline reference
+on:
+  workflow_dispatch:
+  push:
+    branches: [dot/me72-ms45-offline-next-20270102, dot/global-app-repair-20270102]
+    paths: ['studio/app/**', '.github/workflows/ms45-lg23-reference.yml']
+permissions:
+  contents: read
+jobs:
+  exact-reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: pazi88/Siemens_ms45_RR-definitions
+          ref: d7efaf0920e610880975b96247ef4c4d0ca449e2
+          path: lg23-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Stock ROMs/2002 325i m56 stock auto.bin
+            /RR-definitions/MS45 ECU Definitions.xml
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Exact catalogue regeneration and offline API
+        shell: bash
+        run: |
+          set -euo pipefail
+          rom='lg23-input/Stock ROMs/2002 325i m56 stock auto.bin'
+          python studio/app/data/gen_ms45_lg23.py "$rom" 'lg23-input/RR-definitions/MS45 ECU Definitions.xml' "$RUNNER_TEMP/lg23.json"
+          cmp "$RUNNER_TEMP/lg23.json" studio/app/data/ms45_lg23_reference.json
+          dotnet build studio/app/Headless -c Release
+          node studio/app/tests/ms45_lg23_reference.cjs "$rom"

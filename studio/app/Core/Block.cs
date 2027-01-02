@@ -132,10 +132,11 @@ public sealed class Block
         using var m1xarc = JsonDocument.Parse(Res.Bytes("m1x_archive_profiles.json"));
         using var m11six = JsonDocument.Parse(Res.Bytes("m11_6c_profiles.json"));
         using var m41ref = JsonDocument.Parse(Res.Bytes("ms41_0659_reference.json"));
+        using var lg23ref = JsonDocument.Parse(Res.Bytes("ms45_lg23_reference.json"));
         var templates = d.RootElement.EnumerateArray().ToArray();
         var early277 = Early277(templates.Single(x => x.GetProperty("id").GetString() == "m17_276"));
         var part430064 = Standalone430064(templates.Single(x => x.GetProperty("id").GetString() == "ms43_430064"));
-        return templates.Select(x=>x.GetProperty("id").GetString()=="m17_276" ? Narrow276Label(x) : x).Append(early277).Append(part430064).Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).Concat(m41ref.RootElement.EnumerateArray()).Concat(m11six.RootElement.EnumerateArray()).Concat(m1xarc.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
+        return templates.Select(x=>x.GetProperty("id").GetString()=="m17_276" ? Narrow276Label(x) : x).Append(early277).Append(part430064).Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).Concat(m41ref.RootElement.EnumerateArray()).Concat(lg23ref.RootElement.EnumerateArray()).Concat(m11six.RootElement.EnumerateArray()).Concat(m1xarc.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
         {
             int I(JsonElement e, string k) => e.GetProperty(k).GetInt32();
             string S(string k) => b.GetProperty(k).GetString()!;
