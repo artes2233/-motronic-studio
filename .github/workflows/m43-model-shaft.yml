@@ -1,0 +1,26 @@
+name: M43 independent model shaft kinematics
+on:
+  push:
+    branches: ['dot/motronic-complete-work-20270102', 'dot/m43-model-next-20270103']
+    paths:
+      - 'tools/m43_phase_bench/m43_sensor_edges.hpp'
+      - 'tools/m43_phase_bench/m43_model_shaft_trace.hpp'
+      - 'tools/m43_phase_bench/test_model_shaft_trace.cpp'
+      - 'tools/m43_phase_bench/test_sensor_edges.cpp'
+      - '.github/workflows/m43-model-shaft.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shaft-model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/m43_phase_bench
+      - name: Existing constant-speed and isolated model-ramp checks
+        run: |
+          for t in test_sensor_edges test_model_shaft_trace; do
+            g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -fno-sanitize-recover=all "tools/m43_phase_bench/$t.cpp" -o "$RUNNER_TEMP/$t"
+            "$RUNNER_TEMP/$t"
+          done

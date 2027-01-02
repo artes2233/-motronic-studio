@@ -64,5 +64,54 @@ public:
         phase_=end; time_+=dt_us;
         return out;
     }
+    // Independent engine-side linear RPM ramp. Integrate crank angle and
+    // invert its monotonic progression for edge timestamps. No ECU inputs.
+    std::vector<SensorEdge> advanceRamp(std::uint64_t dt_us,double start_rpm,double end_rpm) {
+        if (!std::isfinite(start_rpm)||!std::isfinite(end_rpm)||start_rpm<0||end_rpm<0||
+            start_rpm>10000||end_rpm>10000||dt_us>10000000||
+            (dt_us==0&&start_rpm!=end_rpm))
+            throw std::invalid_argument("speed or timestep");
+        if(start_rpm==end_rpm)return advance(dt_us,start_rpm);
+        std::vector<SensorEdge> out;
+        const long double v0=static_cast<long double>(start_rpm)*6.L/1000000.L;
+        const long double v1=static_cast<long double>(end_rpm)*6.L/1000000.L;
+        const long double dt=dt_us;
+        const long double travel=(v0+v1)*dt/2;
+        const long double end=phase_+travel;
+        if(travel>0) {
+            const long double accel=(v1-v0)/dt;
+            auto emit = [&](long double a,Sensor sensor,bool high) {
+                if(a>phase_+1e-9L && a<=end+1e-9L) {
+                    const long double distance=std::min(a-phase_,travel);
+                    // Cancellation-free positive root, valid also when one
+                    // endpoint is zero. Clamp rounding at an interval boundary.
+                    const long double v=std::sqrt(std::max(0.L,v0*v0+2*accel*distance));
+                    const long double elapsed=std::clamp(2*distance/(v0+v),0.L,dt);
+                    out.push_back({static_cast<double>(time_+elapsed),sensor,high});
+                }
+            };
+            if(!crank_fault_) {
+                auto first=static_cast<std::uint64_t>(std::floor(phase_/6.L));
+                auto last=static_cast<std::uint64_t>(std::floor((end+1e-9L)/6.L));
+                for(auto i=first;i<=last;++i) if(i%60<58) {
+                    emit(i*6.L,Sensor::crank,true);
+                    emit(i*6.L+3.L,Sensor::crank,false);
+                }
+            }
+            if(!cam_fault_) {
+                auto first=static_cast<std::uint64_t>(std::floor(phase_/720.L));
+                auto last=static_cast<std::uint64_t>(std::floor((end+1e-9L)/720.L));
+                for(auto i=first;i<=last;++i) {
+                    emit(i*720.L+cam_rise_,Sensor::cam,true);
+                    emit(i*720.L+cam_fall_,Sensor::cam,false);
+                }
+            }
+            std::sort(out.begin(),out.end(),[](const auto& a,const auto& b) {
+                return a.us!=b.us ? a.us<b.us : a.sensor<b.sensor;
+            });
+        }
+        phase_=end; time_+=dt_us;
+        return out;
+    }
 };
 }
