@@ -55,6 +55,9 @@ private:
     void clearHistory() { history_={}; }
 public:
     explicit SramPinCycle(std::optional<Timing> timing) : timing_(timing) {}
+    // Separate CPU transactions cannot borrow an address or timing phase
+    // from a preceding request. Preserve the chip and monotonic clock.
+    void beginTransaction() { clearHistory();latch_.invalidate(); }
     // Returns a result only from observed complete samples. No automatic
     // CPU bus requests and no write on initial low /WE.
     Result observe(const Pins& p) {

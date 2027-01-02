@@ -1,6 +1,7 @@
 #pragma once
 #include "m43_cpu.hpp"
 #include "m173_661_pcb.hpp"
+#include "m173_661_sram_cpu_bridge.hpp"
 #include "c535_watchdog.hpp"
 #include "../v12_mcs51_audit/c515_clockout.hpp"
 #include <optional>
@@ -29,6 +30,7 @@ private:
     std::vector<bool> codeDataRead_;
     struct Shaft { bool ckp,cmp,sampledCmp,pendingT0=false; std::uint64_t origin=0,ckpEdges=0,cmpEdges=0; };
     std::optional<Shaft> shaft_;
+    std::optional<m173_661::SramCpuBridge> sram_;
     static constexpr std::uint8_t wdBit=0x40;
     using A=Watchdog535::Action;
     using C=cpu::Cpu51;
@@ -87,8 +89,17 @@ private:
         }
         c_.onOut=[this](auto a,auto){stopAt(Halt::ExternalWrite,a);};
         c_.onIn=[this](auto a)->std::uint8_t{stopAt(Halt::ExternalRead,a);};
-        c_.onRamWrite=[this](auto a,auto){stopAt(Halt::RamUnavailable,a);};
-        c_.onRamRead=[this](auto a)->std::uint8_t{stopAt(Halt::RamUnavailable,a);};
+        c_.onRamWrite=[this](auto a,auto data){
+            if(!sram_||sram_->transfer(a,data,c_.now).state!=m173_661::SramPinCycle::State::Written)
+                stopAt(Halt::RamUnavailable,a);
+        };
+        c_.onRamRead=[this](auto a)->std::uint8_t{
+            if(sram_) {
+                auto res=sram_->transfer(a,std::nullopt,c_.now);
+                if(res.state==m173_661::SramPinCycle::State::Driven&&res.value)return *res.value;
+            }
+            stopAt(Halt::RamUnavailable,a);
+        };
         c_.onSerial=[](auto){throw Halt::SerialUnavailable;};
         c_.onSerialRead=[]()->std::uint8_t{throw Halt::SerialUnavailable;};
         c_.onAdcSource=[this](unsigned ch,std::uint8_t range)->std::uint8_t {
@@ -111,7 +122,19 @@ public:
         c_=C{};
         if(!codeDataRead_.empty()){std::fill(codeDataRead_.begin(),codeDataRead_.end(),false);c_.seen=&codeDataRead_;}
         wd_=Watchdog535{};c_.code=image_;bind();c_.reset();sync();
-        action_=A::Ordinary;halted_=Halt::Ready;instructions_=adcSamples_=0;address_.reset();shaft_.reset();
+        action_=A::Ordinary;halted_=Halt::Ready;instructions_=adcSamples_=0;address_.reset();shaft_.reset();sram_.reset();
+    }
+    // Explicit, board-specific laboratory interface. A source must provide
+    // current independently observed pin cycles; the normal shipped CPU
+    // receives none and keeps its existing strict external boundary.
+    bool attachSramPinSource(m173_661::SramPinCycle::Timing timing,
+                             m173_661::SramCpuBridge::Source source){
+        if(board_!=Board::M173_661||instructions_||c_.now||
+           halted_!=Halt::Ready||sram_||!timing.valid()||!source)return false;
+        sram_.emplace(timing,std::move(source));return true;
+    }
+    m173_661::SramCpuBridge::Counts sramCounts()const{
+        return sram_?sram_->counts():m173_661::SramCpuBridge::Counts{};
     }
     bool observeCodeDataFromReset(){
         if(instructions_||c_.now||halted_!=Halt::Ready)return false;

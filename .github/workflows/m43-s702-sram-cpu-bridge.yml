@@ -1,0 +1,52 @@
+name: M43 661 conditional MOVX SRAM integration
+on:
+  push:
+    branches: ['dot/m43-s702-board-next-20270102']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cpu-bridge:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/m43_phase_bench
+            tools/worker12
+            tools/v12_mcs51_audit
+      - name: CPU MOVX, pin-cycle and ordinary CPU regression
+        shell: bash
+        run: |
+          set -eu
+          flags=()
+          if [ "$RUNNER_OS" = Linux ]; then flags=(-fsanitize=undefined -fno-sanitize-recover=all); fi
+          for test in m173_661_sram_cpu_bridge m173_661_sram_pin_cycle qualified_c535 c535_timer2; do
+            g++ -std=c++17 -O2 "${flags[@]}" "tools/m43_phase_bench/test_${test}.cpp" -o "$RUNNER_TEMP/$test"
+            "$RUNNER_TEMP/$test"
+          done
+  strict-stock-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: stock-inputs
+          sparse-checkout: |
+            firmware/archive/M5.2 661
+      - name: Exact stock worker keeps unmodeled ASIC boundary
+        shell: bash
+        run: |
+          set -eu
+          g++ @tools/worker12/sources.txt -o "$RUNNER_TEMP/worker"
+          python3 tools/m43_phase_bench/test_m173_map_reads.py "$RUNNER_TEMP/worker" . "stock-inputs/firmware/archive/M5.2 661"
