@@ -1,7 +1,7 @@
 'use strict'
 // A finished recording runs again: while the replay is on, the whole window shows its moment instead of the live engine. The point goes over the maps, the dials move, the chart follows.
 const replay=(()=>{
-let on=false,play=false,t=0,wall=0,moved=true,own='',rows=[],trailAt=0
+let on=false,play=false,t=0,wall=0,moved=true,rows=[],trailAt=0
 const len=()=>rows.at(-1)?.[0]||0,ok=x=>typeof x==='number'&&Number.isFinite(x)
 function idx(x){let a=0,b=rows.length-1;while(a<b){const m=a+b+1>>1;if(rows[m][0]<=x)a=m;else b=m-1}return a} // the last row at or before x
 /** Once a recording: what the strip under it needs, and how long a silence may be before it is a break of the line. The fast mode of the factory programs stops the frames
@@ -36,17 +36,18 @@ const plain=r=>({t:r[0],rpm:r[1]??0,ecuRpm:r[1]??0,loadMs:r[2],wide:r[3]??99,ign
 /** The state of the program with the moment of the recording in it. */
 function step(){const w=performance.now();if(play){t+=(w-wall)/1000*+$('rpSpeed').value;moved=true;if(t>=len()){t=len();play=false;face_()}}wall=w}
 function over(s){
+  if(id!==journal.get().id||journal.mapMismatch()){stop();return s}
   step();const{r,gap}=at(),f={...plain(r),track:track(r)},was=moved;moved=false;broken=gap
   if(was){journal.mark(t);if(Math.abs(t-trailAt)>1.5)trail=[];trailAt=t;if(seen('chart')){const d=rows.slice(idx(t-70)+(rows[0]?.[0]>t-70?0:1),idx(t)+1),k=Math.max(1,Math.floor(d.length/500));roll.length=0;roll.push(...d.filter((_,i)=>i%k===0).map(plain))}
     queueMicrotask(()=>{if(map&&on){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}ride()}})}
   return{...s,source:'replay',frame:f,link:null,car:null,error:'',recording:false,seq:lastSeq+(was?1:0)}}
 /** While it plays, the point on the table moves with every picture of the screen, not only with each turn of the loop (every 80 ms and more): the rest of the window follows the loop. */
 let raf=0,broken=false
-function anim(){raf=0;if(!on||!play)return;step();if(state.source==='replay'){const{r,gap}=at();broken=gap;state.frame={...plain(r),track:track(r)};const k=block.proto.kind==='frame';ram=(!k?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(state.frame.track);if(map&&seen('editor'))inPane(0,trace)}
+function anim(){raf=0;if(!on||!play)return;if(id!==journal.get().id||journal.mapMismatch()){stop();return}step();if(state.source==='replay'){const{r,gap}=at();broken=gap;state.frame={...plain(r),track:track(r)};const k=block.proto.kind==='frame';ram=(!k?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(state.frame.track);if(map&&seen('editor'))inPane(0,trace)}
   draw();if(play)raf=requestAnimationFrame(anim)}
-function start(){if(on||!rows.length)return;on=true;roll.length=0;trail=[];document.body.classList.add('replaying');face_();if(own!==block.id)toast(`Запись от другого блока (${own}): точка на картах может стоять не там.`)}
+function start(){if(id!==journal.get().id||journal.mapMismatch())return false;if(on)return true;if(!rows.length)return false;on=true;roll.length=0;trail=[];document.body.classList.add('replaying');face_();return true}
 function stop(){if(!on){return}on=play=false;lastSeq=-1;prevSource='none';roll.length=0;trail=[];document.body.classList.remove('replaying');journal.mark(null);face_()}
-function seek(x){if(!rows.length)return;start();t=Math.max(0,Math.min(len(),x));moved=true;wall=performance.now();draw()}
+function seek(x){if(!rows.length)return;t=Math.max(0,Math.min(len(),x));if(!start()){stop();journal.mark(t);return}moved=true;wall=performance.now();draw()}
 const clock=x=>`${Math.floor(x/60)}:${(x%60).toFixed(1).replace('.',',').padStart(4,'0')}`
 const face_=()=>{$('rpPlay').textContent=play?'Пауза':'Проиграть';$('rpLive').hidden=!on}
 let drawn=''
@@ -62,14 +63,14 @@ function draw(){
   g.fillStyle=C('--warn');for(let i=k;i<rows.length;i+=k)if(rows[i][5]>75)g.fillRect(X(rows[i-k][0]),h-3,Math.max(1,X(rows[i][0])-X(rows[i-k][0])+.5),3)
   g.fillStyle=C('--ok');for(const m of meta.marks)g.fillRect(X(m)-1,0,2,h)
   if(on){g.fillStyle=C('--acc');g.fillRect(X(t)-1.5,0,3,h)}}
-$('rpPlay').onclick=()=>{if(play)play=false;else{start();if(t>=len()-.05)t=0;play=true;wall=performance.now();if(!raf)raf=requestAnimationFrame(anim)}face_()};$('rpBack').onclick=()=>seek(t-1);$('rpNext').onclick=()=>seek(t+1)
+$('rpPlay').onclick=()=>{if(play)play=false;else{if(!start())return;if(t>=len()-.05)t=0;play=true;wall=performance.now();if(!raf)raf=requestAnimationFrame(anim)}face_()};$('rpBack').onclick=()=>seek(t-1);$('rpNext').onclick=()=>seek(t+1)
 $('rpLive').onclick=()=>{stop();journal.toLive()}
 // Use the current displayed rectangle, not offsetX (which depends on the event target/capture).
 // Match the one-pixel margins used to draw the timeline, including if the browser scales the canvas.
 const cv=$('rpBar'),to=e=>{const r=cv.getBoundingClientRect(),w=cv.clientWidth;if(r.width>0&&w>2)seek(((e.clientX-r.left)*w/r.width-1)/(w-2)*len())};cv.onpointerdown=e=>{if(e.button!==0)return;to(e);cv.setPointerCapture(e.pointerId);cv.onpointermove=to};cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=()=>cv.onpointermove=null
 cv.onkeydown=e=>{const d={ArrowLeft:-.2,ArrowRight:.2,PageDown:-5,PageUp:5}[e.key];if(d){e.preventDefault();seek(t+d)}else if(e.key===' '){e.preventDefault();$('rpPlay').click()}}
 /** Every turn of the loop: another recording may have been chosen in the journal. */
-let id='';function tick(){const a=journal.get(),none=journal.live();if(id!==a.id){id=a.id;stop();rows=none?[]:a.d;prep();own=a.block||block.id;t=0;face_()}$('replay').hidden=none||page==='road'&&!on;if(!none)draw()}
+let id='';function tick(){const a=journal.get(),none=journal.live();if(id!==a.id){id=a.id;stop();rows=none?[]:a.d;prep();t=0;face_()}const mismatch=journal.mapMismatch();if(mismatch&&on)stop();$('replay').hidden=none||!!mismatch||page==='road'&&!on;if(!none&&!mismatch)draw()}
 face_()
 return{on:()=>on,modes,main41,playing:()=>on&&play,over,seek,stop,tick,time:()=>t}
 })()

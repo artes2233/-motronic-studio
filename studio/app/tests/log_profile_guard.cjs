@@ -24,6 +24,13 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('a
   assert.equal(await p.locator('#logSide button',{hasText:'Показать на карте'}).count(),0)
   assert(await p.locator('#logSide').innerText().then(s=>s.includes('другого блока')))
   console.log('PASS foreign log time cursor remains usable without a current-map button')
+  // A chart cursor must not silently enter global replay with a different unit/profile.
+  await p.mouse.click(chart.x+chart.width*.6,chart.y+Math.min(100,chart.height/2))
+  await until(()=>!replay.on()&&state.source==='none')
+  assert(await p.locator('#replay').isHidden())
+  assert.equal(await p.evaluate(()=>journal.data().length),20)
+  console.log('PASS foreign chart cursor cannot fabricate a global replay frame')
+
   await open('unit.csv','7951','mg');await p.click('[data-lv=map]');await until(()=>journal.usable().length===0&&!logGrid.querySelector('td')&&logTableInfo.textContent.includes('единицы'))
   assert.equal(await p.evaluate(()=>journal.data().length),20);console.log('PASS same ECU but mismatched load unit is not projected')
   await open('match2.csv','7951','ms');await until(()=>journal.usable().length>0&&[...logGrid.querySelectorAll('td')].some(n=>n.textContent))

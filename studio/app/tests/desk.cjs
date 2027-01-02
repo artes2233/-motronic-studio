@@ -2,7 +2,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('assert'),fs=require('fs'),path=require('path'),shots=process.env.SHOTS
 // A made-up drive, 60 s at 20 a second: the speed goes up and down three times, the load follows the pedal, the mixture is richer with the load. No recording of anybody's car.
 const rows=[...Array(1200).keys()].map(i=>{const t=i/20,k=Math.abs(t%20-10)/10,rpm=1000+5000*(1-k),tps=t%20<10?(t<30?30:90):0,load=tps?1.5+tps/15:1;return{t,rpm,load,tps,ign:40-load*3,afr:tps?15-load/2:14.7}})
-const at=t=>rows[Math.min(rows.length-1,Math.floor(t*20+1e-6))],csv='source=TEST cal=0\nTime_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,FuelWord,Air_kgh\n'+rows.map(r=>[r.t.toFixed(2),r.rpm.toFixed(0),r.load.toFixed(2),r.afr.toFixed(2),r.ign.toFixed(2),r.tps,85,'',13.8,1500,(r.rpm*r.load/60).toFixed(1)].join()).join('\n')+'\n'
+const at=t=>rows[Math.min(rows.length-1,Math.floor(t*20+1e-6))],csv='source=VIRTUAL_12MHZ_7951 cal=0 fixture=synthetic\nTime_s,RPM,Load_ms,AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,FuelWord,Air_kgh\n'+rows.map(r=>[r.t.toFixed(2),r.rpm.toFixed(0),r.load.toFixed(2),r.afr.toFixed(2),r.ign.toFixed(2),r.tps,85,'',13.8,1500,(r.rpm*r.load/60).toFixed(1)].join()).join('\n')+'\n'
 ;(async()=>{
  const srv=require('./server.cjs')({MOTRONIC_FAST:'1'}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
  const b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>m.type()==='error'&&!/400/.test(m.text())&&errors.push(m.text()))
