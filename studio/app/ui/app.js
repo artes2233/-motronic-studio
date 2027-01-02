@@ -48,6 +48,12 @@ function ntcAt(x){const r=1000*x/(256-Math.min(255,x));if(!(r>0))return 130;let 
 const ntc=x=>Math.round(ntcAt(x))
 const siemens=()=>block.proto.tele==='ms40',ms41=()=>block.proto.tele==='ms41',fileOnly=()=>block.proto.kind==='file',m31=()=>block.proto.kind==='r',old17=()=>!!block.bench17/* Motronic 1.3 and 1.7 with a bench */,mass=()=>siemens()||ms41()||!!block.proto.mass // mass: the load is milligrams of air a stroke, the injection comes in microseconds
 const ax=a=>AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
+// M43 uses the ordinary shared session only. File/reference mode and a CPU-only probe can never qualify as a live engine frame.
+const m43Block=(b=state.file?.block)=>/^M43(?:\s|B|$)/i.test(b?.engine||'')
+function m43Frame(s=state){
+  const b=s.file?.block,f=s.frame
+  return m43Block(b)&&b.id===block.id&&b.bench&&s.source==='virtual'&&typeof s.run==='string'&&s.run&&f&&Number.isFinite(f.t)?f:null
+}
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
 let swapped=store.get('swap','')==='1'
 const shortUnit=a=>{const t=ax(a).t;return a.var==='CD'?'об/мин':t.includes(', ')?t.split(', ').pop():t}
@@ -385,7 +391,7 @@ const BENCH_ONLY=[2,6] // mixture and torque: the ECU does not know them, only t
 $('gauges').replaceChildren(...G.map(([n,u])=>el('div',{className:'g'},el('span',{textContent:n}),el('b',{textContent:'—'}),el('small',{textContent:u}))));document.querySelectorAll('.g').forEach((g,i)=>{const[n,,,,[lo,hi],red]=G[i];g.style.setProperty('--hue',`var(${hueName(n)},var(--ink))`);g.style.setProperty('--r',red?(red-lo)/(hi-lo):1)}) // --v: where the reading stands on its scale, --r: where the red begins
 function gaugeShow(){document.querySelectorAll('.g').forEach((g,i)=>g.hidden=!gaugeOn.has(i)||state.source==='car'&&BENCH_ONLY.includes(i))}
 const roll=[]
-let lastSeq=-1,prevSource='none'
+let lastSeq=-1,prevSource='none',prevRun='',prevBlock=''
 function apply(s){
   if(!s?.file)return // an answer without the file: the program was restarting (seen once on Windows 7)
   if(s.source&&replay.on())s=replay.over(s)
@@ -407,14 +413,14 @@ function apply(s){
   $('crank').hidden=!on||!f||f.rpm>400||f.cranking||s.source==='replay'
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car&&s.source!=='replay';saveTick(s.file)
   $('open').title=on&&!car?'Сначала выключите двигатель':'Ctrl+O'
-  if(on!==(prevSource!=='none')){trail=[];roll.length=0;if(on)knobs(0,0);hint()}prevSource=s.source
+  if(on!==(prevSource!=='none')||m43Block(s.file.block)&&(s.source==='virtual'&&s.run!==prevRun||s.file.block.id!==prevBlock)){trail=[];roll.length=0;if(on)knobs(0,0);hint()}prevSource=s.source;prevRun=s.run;prevBlock=s.file.block.id
   pageGate()
   const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:tuneState.on&&tuneState.options.goal!=='tables'?'Проехать для настройки':'Проехать';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
   roadTick();hardware(s.bench);if(document.activeElement!==$('speed'))$('speed').value=String(s.bench.speed);$('speedOut').textContent=(on&&s.bench.speed!==1&&!s.paused?s.bench.reached.toFixed(1).replace('.',','):s.bench.speed||'макс')+'×'
   if(s.error&&fresh)toast(s.error)
   if(s.recording&&!wasRec)tape=[];if(f&&fresh&&s.recording)tape.push(f)
   if(f&&fresh&&s.source!=='replay'){f.trim=s.car?.trim;roll.push(f);if(roll.length>900)roll.shift();if(map){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[];ride()}};why(s)
-  $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on||s.source==='replay'
+  $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on||s.source==='replay'||m43Block(s.file.block)&&s.source==='virtual'&&!s.recording&&!m43Frame(s)
   if(wasRec&&!s.recording)logNew=logPick?'keep':true;if(wasRec!==s.recording)logPick=false;wasRec=s.recording // logPick: another recording was chosen before the window heard of the end
   $('logInfo').textContent=s.recording?`Идёт запись, кадров: ${s.logCount}`+(s.marks?`, меток: ${s.marks}`:''):on?'Запись после остановки сама сохраняется в проекте.':''
   diagTick();homeTick(s)
@@ -428,11 +434,11 @@ function homeTick(s){
   mark('stMotor',on,false);mark('stStart',on,true);mark('stBenchGo',false,on);$('start').hidden=on;$('benchSay').textContent=on?$('ecuState').textContent+'. Газ и нагрузка в строке сверху.':'Программа ЭБУ настоящая, мотор считает модель. В машину ничего не идёт.'
 }
 /** An empty journal and an empty analysis show how to get a recording and nothing else. */
-function noRec(box,on,quiet){box.hidden=!on;box.parentElement.classList.toggle('empty',on);const k=[quiet,state.file.block.bench].join();if(!on||box.dataset.k===k)return;box.dataset.k=k
+function noRec(box,on,quiet){box.hidden=!on;box.parentElement.classList.toggle('empty',on);const k=[quiet,state.file.block.id,state.file.block.bench,state.file.block.carBauds.length].join();if(!on||box.dataset.k===k)return;box.dataset.k=k
   if(quiet)return box.replaceChildren(el('p',{className:'muted',textContent:'Разбор появится здесь, как только будет запись.'}))
   const b=(t,f,c='')=>el('button',{textContent:t,className:c,onclick:f})
-  box.replaceChildren(el('h1',{textContent:'Записи пока нет'}),el('p',{className:'muted',textContent:'Откройте журнал из файла или запустите мотор на стенде. С машины запись идёт после подключения.'}),
-    el('div',{className:'srcRow'},b('Открыть запись…',()=>$('logFile').click(),'primary'),...state.file.block.bench?[b('Запустить стенд',()=>{setSource('bench');$('start').click()})]:[],b('Подключить машину',()=>{setSource('car');go('home')})))}
+  box.replaceChildren(el('h1',{textContent:'Записи пока нет'}),el('p',{className:'muted',textContent:'Откройте журнал из файла. Запись новых данных доступна только при подключённом источнике.'}),
+    el('div',{className:'srcRow'},b('Открыть запись…',()=>$('logFile').click(),'primary'),...state.file.block.bench?[b('Запустить стенд',()=>{setSource('bench');$('start').click()})]:[],...state.file.block.carBauds.length?[b('Подключить машину',()=>{setSource('car');go('home')})]:[]))}
 function hint(){$('hint').textContent=state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
 let frames=0,sound=null,wasDrive=false,source=store.get('src','file'),switched=0
 function knobs(p,l){$('pedal').value=p;$('load').value=l;$('pedalOut').textContent=Math.round(p)+'%';$('loadOut').textContent=Math.round(l)+' Н·м'}
@@ -621,6 +627,13 @@ function gateOf(page){
   if(!['engine','auto','diag'].includes(page)||!state.file)return page==='trim'?trimGate():null
   const b=state.file.block,what={engine:'Рисунок двигателя показывает датчики живьём.',auto:'Автонастройка ездит на разных режимах, измеряет смесь и предлагает правки карт.',diag:'Диагностика читает ошибки и показания, проверяет узлы.'}[page]
   if(b.family==='404'&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор V8. Работают карты, стенд, журнал, приборы и чтение из машины.`]
+  // A functional four-cylinder session card or a clear unavailable state;
+  // never render the M50 six-cylinder simulation for an M43 image.
+  if(m43Block(b)&&page==='engine')return null
+  if(m43Block(b)&&!(page==='auto'?b.tune:b.diag))return[
+    page==='auto'?'Автонастройка: UNAVAILABLE':'Диагностика: UNAVAILABLE',
+    what+' Для этого профиля штатный источник этого раздела пока не подтверждён. Данные не имитируются.'
+  ]
   if(old17()&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор на четыре цилиндра. Работают карты, стенд, прокатка, журнал и приборы.`]
   if(old17())return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, прокатка и журнал.`]
   if(b.bench&&page!=='engine'&&!(page==='auto'?b.tune:b.diag))return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, ${b.family==='404'?'':'рисунок двигателя, '}журнал и чтение из машины.`]
