@@ -1,0 +1,40 @@
+name: M43 late ROM address navigator
+on:
+  push:
+    branches: ['dot/m43-map-support-20270102']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          sparse-checkout: |
+            firmware/archive/M5.2 661
+          path: stock-inputs
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Actual open, ROM cell navigation, three archived files
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Headless/MotronicApp.Headless.csproj -c Release
+          npm install --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          inputs="stock-inputs/firmware/archive/M5.2 661"
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/m173_map_address.cjs "$inputs/KAT.BIN" "$inputs/M43.BIN" "$inputs/M43_KAT.BIN"

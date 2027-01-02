@@ -1,0 +1,35 @@
+// Full stock files are supplied by CI from a pinned archive, not fixtures or EWS variants.
+const fs=require('fs'),path=require('path'),assert=require('assert/strict'),crypto=require('crypto')
+const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),server=require('./server.cjs')
+const files=process.argv.slice(2),shas=['92307b09c3573b0b95fc925ecdabf13f4f28b5baa5565bf2eaed80a31c417daf','50e30e78bf4af8ec78658d3a1c46cc979d68e56ee9a05e4c622abf59d5f0f530','119440ac26873b94d871f5131676266c38193dd12895bccf5498c859e8df7a8c']
+;(async()=>{
+ assert.equal(files.length,3);const srv=server();let browser
+ try{
+  const url=await new Promise((y,n)=>{srv.stdout.once('data',b=>y(String(b).trim()));srv.once('error',n)})
+  browser=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{})
+  const p=await browser.newPage({viewport:{width:1440,height:940}}),errs=[];p.on('pageerror',e=>errs.push(e.message));await p.goto(url);await p.waitForSelector('#grid td')
+  assert.equal(await p.locator('#m173Addr').isVisible(),false)
+  const put=async(file)=>{await p.setInputFiles('#openFile',file);await p.waitForFunction(n=>fileName.textContent===n&&state.file?.source===n,path.basename(file))}
+  const search=async(a)=>{await p.fill('#m173Hex',a);await p.click('#m173Find');return p.locator('#m173Result').innerText()}
+  for(const file of files){
+   const d=fs.readFileSync(file);assert(shas.includes(crypto.createHash('sha256').update(d).digest('hex')))
+   await put(file);await p.click('[data-page=tune]');assert(!(await p.locator('#m173Addr').evaluate(e=>e.open)));assert.equal(await p.locator('#m173Result').innerText(),'')
+   await p.click('#m173Addr summary');await p.click('#m173Extra')
+   const cells=await p.locator('#m173Result td').allTextContents();assert.deepEqual(cells,Array.from(d.subarray(0x5324,0x5329),String))
+   assert.match(await search('0x5328'),/ячейка 5 из 5/);assert.match(await search('531F'),/Ось 0x38, точка 1/);assert.match(await search('531D'),/Заголовок оси/)
+   assert.match(await search('5329'),/не входит|не тело|не ячейка/);assert.match(await search('GG'),/Введите адрес/)
+   // Pick a genuine multi-dimensional map, find an interior byte, select it; repeat after swapping axes.
+   const m=await p.evaluate(()=>maps.find(m=>m.rows>3&&m.cols>3&&m.bits===8)),i=m.cols+2,a=m.addr+i
+   for(let round=0;round<2;round++){
+     const t=await search(a.toString(16));assert(t.includes(m.title)&&t.includes('RAW '+d[a]))
+     await p.locator('#m173Result button').first().click()
+     assert.deepEqual(await p.evaluate(()=>[map.id,V.idx(sel.r1,sel.c1),livePoint(),!!document.querySelector('#mapList .live')]),[m.id,i,null,false])
+     if(round===0){await p.click('#mapMore summary');await p.click('#swap');await p.locator('#mapMore').evaluate(e=>{e.open=false})}
+   }
+   const snapshot=await p.evaluate(async()=>{const f=await fetch('/api/save?k='+KEY);return Array.from(new Uint8Array(await f.arrayBuffer()))})
+   assert.deepEqual(Buffer.from(snapshot),d)
+   console.log('PASS '+path.basename(file)+': ROM lookup, body/axis, transpose, five real RAW bytes, no live cursor; byte-exact export')
+  }
+  assert.deepEqual(errs,[])
+ } finally {if(browser)await browser.close();srv.kill()}
+})().catch(e=>{console.error(e);process.exitCode=1})

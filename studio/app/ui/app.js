@@ -96,7 +96,7 @@ const named=(m,t)=>m.title===t||m.title===t+` (${m.std})`,titled=m=>m.std&&m.tit
 function meterFalls(d){const m=maps.find(m=>named(m,'Характеристика ДМРВ'));if(!m||cells(m)<64)return 0;let n=0;for(let i=1;i<cells(m);i++){const a=rd(d,m,i-1),b=rd(d,m,i);if(b<a*.98-1)n++}return n}
 async function openCal(c){await useBlock(c.block,c.layout);takeCal(c);if(block.moved?.length&&!openCal.told){openCal.told=true;toast(`В чипе есть заводское обновление BMW: ${block.moved.length} таблиц перенесены. Показаны те, с которыми ЭБУ работает.`)}if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
 let guardFor=''
-function takeCal(c){calStart=c.start;air40=c.air40??null;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
+function takeCal(c){calStart=c.start;air40=c.air40??null;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();m173AddrTool.reset();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
 
 // ---- list
 const openGroups=new Set
@@ -130,6 +130,48 @@ function walk(from,to){const id=from.pop(),m=maps.find(x=>x.id===id);if(!m)retur
 const histShow=()=>{$('back').disabled=!past.length;$('forth').disabled=!next.length}
 $('back').onclick=()=>walk(past,next);$('forth').onclick=()=>walk(next,past)
 function pick(m){toPane(0);const kept=tabPick(m,map,sel);if(map&&map!==m){past.push(map.id);if(past.length>50)past.shift();next.length=0}histShow();map=m;V=view(m);sel=kept||{r0:0,c0:0,r1:0,c1:0};picked=kept?m:null;trail=[];if(!m.main)openGroups.add((m.const?'Константы':'Остальные таблицы')+m.group);store.set('map-'+block.id,m.id);list();table();surface();$('gridWrap').focus({preventScroll:true})}
+
+// Offline ROM address navigator for the late four-cylinder Bosch layout. A typed
+// address is not evidence of MOVC and must never create a live/tracking event.
+const m173AddrTool=(()=>{
+  const applies=()=>block.id==='m17_660', hex4=v=>'0x'+v.toString(16).toUpperCase().padStart(4,'0')
+  const reset=()=>{const box=$('m173Addr');box.hidden=!applies();box.open=false;$('m173Hex').value='';$('m173Result').replaceChildren()}
+  const byte=a=>a>=calStart&&a<calStart+orig.length?orig[a-calStart]:null
+  // Two submitted XDFs agree on this byte span. Prove it again in the open
+  // image: directory slots 95/96, 38/05 axis header, and end before next header.
+  const word=a=>(byte(a)===null||byte(a+1)===null)?null:byte(a)*256+byte(a+1)
+  const extra=()=>word(0x4510+95*2)===0x531D&&word(0x4510+96*2)===0x5329&&word(0x531D)===0x3805
+  function choose(m,i){pick(m);for(let r=0;r<V.R;r++)for(let c=0;c<V.C;c++)if(V.idx(r,c)===i){setSel(r,c);const td=$('grid').querySelector('td[data-r="'+r+'"][data-c="'+c+'"]');td?.scrollIntoView({block:'nearest',inline:'nearest'});return}}
+  function find(){
+    const out=$('m173Result');out.replaceChildren()
+    if(!applies()||!orig)return
+    const s=$('m173Hex').value.trim();if(!/^(?:0x)?[0-9a-f]{1,4}$/i.test(s)){out.textContent='Введите адрес ROM от 0000 до FFFF (HEX).';return}
+    const a=parseInt(s,16),items=[],tag=hex4(a)
+    for(const m of maps){const stride=m.bits/8,delta=a-m.addr
+      if(delta>=0&&delta<m.rows*m.cols*stride){
+        const i=Math.floor(delta/stride),viewNow=view(m);let pos=''
+        for(let r=0;r<viewNow.R;r++)for(let c=0;c<viewNow.C;c++)if(viewNow.idx(r,c)===i)pos='строка '+(r+1)+', столбец '+(c+1)
+        items.push(el('div',{},el('b',{textContent:m.title+': '}),pos+' · RAW '+rd(orig,m,i),
+          el('button',{textContent:'Выбрать в таблице',onclick:()=>choose(m,i)})))
+      }
+      for(const ax of m.axes){if(!Number.isInteger(ax.at))continue
+        if(a>=ax.at&&a<ax.at+ax.raw.length)items.push(el('div',{textContent:'Ось «'+ax.t+'» карты «'+m.title+'», байт '+(a-ax.at+1)+'. Это не ячейка значений.'}))
+      }
+    }
+    if(extra()&&a>=0x531D&&a<0x5329){
+      if(a<0x5324)items.push(el('div',{textContent:a<0x531F?'Заголовок оси 0x38, пять точек; не тело карты.':'Ось 0x38, точка '+(a-0x531F+1)+'. Это не ячейка значений.'}))
+      else {
+        const row=el('tr'),head=el('tr')
+        for(let j=0;j<5;j++){const addr=0x5324+j;head.append(el('th',{scope:'col',textContent:hex4(addr)}));row.append(el('td',{textContent:String(byte(addr)),className:addr===a?'sel':''}))}
+        items.push(el('div',{},el('b',{textContent:'Справочная таблица 1×5, ячейка '+(a-0x5324+1)+' из 5'}),el('table',{className:'cells'},el('thead',{},head),el('tbody',{},row)),el('small',{textContent:'Ось 0x38 (температура ОЖ по XDF). Значения из BIN, RAW. Назначение и физическая шкала результата не подтверждены.'})))
+      }
+    }
+    out.replaceChildren(el('b',{textContent:tag+' · '+$('fileName').textContent}),...(items.length?items:[el('div',{textContent:'Адрес не входит в тело или ось известной карты этого файла.'})]))
+  }
+  $('m173Find').onclick=find;$('m173Extra').onclick=()=>{$('m173Hex').value='5324';find()}
+  $('m173Hex').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find()}}
+  return{applies,reset}
+})()
 
 // ---- table
 const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t))
@@ -293,7 +335,7 @@ const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
   return/^[0-9A-F]{2}$/.test(n)?ram(parseInt(n,16)):null}
 /** The camshaft is early when bits 2 and 3 of E2 agree; on MS40.1 the program itself says so in C9.2, from the camshaft sensor. */
 const vanos=()=>ms41()?state.frame?.vanos===1:siemens()?(ram(0xC9)>>2&1)===1:(ram(0xE2)>>2&1)===(ram(0xE2)>>3&1)
-const using=m=>!!live&&live.has(m.id)
+const using=m=>!m173AddrTool.applies()&&!!live&&live.has(m.id)
 // Tables that replace each other: exactly one of a row works at a time.
 let trackOwn=null,rules=null // trackOwn: MS41, its cells stand in the catalogue. rules: tables of a frame program that can be judged at all
 const TURNS7=[[28,31,25,27,26],[47,55,58,57],[90,91,88,89],[63,64,65],[81,79,80],[60,61],[10,11,12],[50,52],[77,78],[15,16,19],[17,18,20,21]]
@@ -303,11 +345,12 @@ let liveKey='',barKey=''
 /** MS41: the bench itself says which tables the program has read in the last second, one bit each in the order of the list. */
 const usesOf=h=>{const on=new Set;for(let i=0;i<maps.length;i++)if(parseInt(h?.[i>>2]||'0',16)>>3-(i&3)&1)on.add(maps[i].id);return on}
 function track(s){
-  const t=s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(t):()=>null;live=old17()?s.frame?.uses&&s.frame.rpm>0?usesOf(s.frame.uses):null:!(t&&s.frame.rpm>0)?null:ms41()?s.source==='replay'?replay.main41():usesOf(s.frame.uses):!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):siemens()?s.source==='replay'?replay.modes(rules,block.id==='ms40_1'):activeSiemens(ram,rules,block.id==='ms40_1'):activeFrame(ram,rules)
+  const t=s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(t):()=>null;live=m173AddrTool.applies()?null:old17()?s.frame?.uses&&s.frame.rpm>0?usesOf(s.frame.uses):null:!(t&&s.frame.rpm>0)?null:ms41()?s.source==='replay'?replay.main41():usesOf(s.frame.uses):!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):siemens()?s.source==='replay'?replay.modes(rules,block.id==='ms40_1'):activeSiemens(ram,rules,block.id==='ms40_1'):activeFrame(ram,rules)
   const key=live?[...live].sort((a,b)=>a-b).join():'';if(key!==liveKey){liveKey=key;list()}
   const map=mainMap();if(!map)return
   if(live&&($('follow').checked||replay.playing())&&!pane&&!using(map)&&seen('editor')){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
   const bar=[key,!!live,map.id,s.source].join('|');if(bar===barKey)return;barKey=bar
+  if(m173AddrTool.applies()){$('liveNow').className='muted';$('liveNow').textContent='Нет подтверждённых чтений ячеек 660/661 от ЭБУ в этом сеансе. Цвет таблицы показывает значения BIN, не трекинг.';$('liveUse').replaceChildren();return}
   if(s.source==='none'){$('liveNow').className='muted';$('liveNow').textContent=fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
