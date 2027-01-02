@@ -2,8 +2,8 @@ namespace MotronicApp;
 
 /// <summary>
 /// The factory diagnostics of Siemens MS42 and MS43 on the table: the program runs on tools/worker12/ms43.inc with its ignition on and no engine, and answers DS2 as the workshop
-/// tester asks it (9600 baud, 8E1, address 12). Tried there on 0110C6, 0110AD, 430037, 430055 and 430056: 00 names, 04 00 the number of stored faults, 04 n ten bytes for each from the
-/// n-th on, 05 erase. What the bytes of a fault mean is not read in these programs yet, so they are shown as they come. There is no path from here to a real ECU.
+/// tester asks it (9600 baud, 8E1, address 12). Tried there on 0110C6, 0110AD, 430037 and 430055: 00 names, 04 00 the number of stored faults, 04 n ten bytes for each from the
+/// n-th on, 05 erase. The MS43 answers so only while its monitoring processor plays along (Monitor in ms43.inc); without it the program resets and gives up on it. What the bytes of a fault mean is not read in these programs yet, so they are shown as they come. There is no path from here to a real ECU.
 /// </summary>
 public static class Workshop43
 {

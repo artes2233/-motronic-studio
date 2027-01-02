@@ -825,6 +825,7 @@ constexpr std::uint16_t kSscEn = 1u << 15, kSscMs = 1u << 14, kSscBsy = 1u << 12
 
 void Ssc::attach(Machine& m) {
     SfrHook con;
+    con.write = [this](Machine& mm, Addr, std::uint16_t, std::uint16_t) { slave_load(mm); };
     m.set_hook(SSCCON, con);
     m.set_hook(SSCBR, SfrHook{});
     SfrHook tb;
@@ -840,11 +841,34 @@ void Ssc::attach(Machine& m) {
 }
 
 void Ssc::reset(bool) {
-    busy_ = tb_full_ = false;
+    busy_ = tb_full_ = loaded_ = false;
+}
+
+void Ssc::slave_load(Machine& m) {
+    const std::uint16_t con = m.sfr_get(SSCCON);
+    if (!(con & kSscEn) || (con & kSscMs) || loaded_ || !tb_full_) return;
+    shift_ = tb_;
+    tb_full_ = false;
+    loaded_ = true;
+    m.schedule(*this, 2, 1);  // TIR a moment later, as the chip moves the word on its own clock: a PEC that wrote TB would otherwise clear the new request with its own
+}
+
+std::optional<std::uint16_t> Ssc::slave_transfer(Machine& m, std::uint16_t in) {
+    const std::uint16_t con = m.sfr_get(SSCCON);
+    if (!(con & kSscEn) || (con & kSscMs)) return std::nullopt;
+    const std::uint16_t mask = static_cast<std::uint16_t>((1u << ((con & 0xF) + 1u)) - 1u);
+    const std::uint16_t out = loaded_ ? static_cast<std::uint16_t>(shift_ & mask) : mask;
+    loaded_ = false;
+    ++transfers_;
+    m.sfr_set(SSCRB, static_cast<std::uint16_t>(in & mask));
+    set_ir(m, SSCRIC);
+    slave_load(m);
+    return out;
 }
 
 void Ssc::start(Machine& m) {
     const std::uint16_t con = m.sfr_get(SSCCON);
+    if ((con & kSscEn) && !(con & kSscMs)) { slave_load(m); return; }
     if (!(con & kSscEn) || !(con & kSscMs) || !tb_full_) return;
     shift_ = tb_;
     tb_full_ = false;
@@ -856,7 +880,8 @@ void Ssc::start(Machine& m) {
     m.schedule(*this, bits * bit, 0);
 }
 
-void Ssc::event(Machine& m, std::uint32_t) {
+void Ssc::event(Machine& m, std::uint32_t tag) {
+    if (tag == 1) { set_ir(m, SSCTIC); return; }
     busy_ = false;
     const std::uint16_t con = m.sfr_get(SSCCON);
     const std::uint16_t mask = static_cast<std::uint16_t>((1u << ((con & 0xF) + 1u)) - 1u);
@@ -874,6 +899,7 @@ void Ssc::save(StateWriter& w) const {
     w.put(tb_);
     w.put(shift_);
     w.put(transfers_);
+    w.put(loaded_);
 }
 
 void Ssc::load(StateReader& r) {
@@ -882,6 +908,7 @@ void Ssc::load(StateReader& r) {
     r.get(tb_);
     r.get(shift_);
     r.get(transfers_);
+    r.get(loaded_);
 }
 
 // ---- PWM -------------------------------------------------------------------

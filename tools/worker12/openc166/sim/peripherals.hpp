@@ -9,6 +9,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <deque>
 #include <string_view>
 #include <vector>
@@ -254,6 +255,10 @@ public:
 
     std::function<std::uint16_t(std::uint16_t sent, std::uint16_t p6)> reply;
     std::uint64_t transfers() const { return transfers_; }
+    // Motronic Studio: slave mode (SSCCON.MS clear), the master on the other end clocks one word. The word that TB had moved into the shift register
+    // goes out (FFFFH when nothing was there), 'in' lands in RB with RIR, and the next word waiting in TB moves to the shift register with TIR.
+    // Nothing happens while the channel is off or a master itself; then the answer is empty. The Siemens MS43 is the slave of its monitoring processor.
+    std::optional<std::uint16_t> slave_transfer(Machine& m, std::uint16_t in);
 
 private:
     void start(Machine& m);
@@ -262,6 +267,8 @@ private:
     std::uint16_t tb_ = 0;
     std::uint16_t shift_ = 0;
     std::uint64_t transfers_ = 0;
+    bool loaded_ = false;  // slave mode: a word waits in the shift register for the master's clock
+    void slave_load(Machine& m);
 };
 
 // The PWM module: four channels, each with a 16-bit timer PTx counting
