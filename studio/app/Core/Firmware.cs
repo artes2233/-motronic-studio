@@ -12,6 +12,8 @@ public sealed class Firmware
     public sealed record Edit(int Addr, byte[] Before, byte[] After);
 
     private byte[] _data = (byte[])Stock.Clone();
+    // Generation changes even when a project is reopened with identical bytes and revision.
+    internal long OpenGeneration { get; private set; }
     private byte[] _original = (byte[])Stock.Clone();
     private readonly Stack<Edit[]> _undo = new(), _redo = new(); // one step may touch several tables
     private object? _merge;
@@ -87,6 +89,7 @@ public sealed class Firmware
                 throw new InvalidOperationException("Проект 402 изменил защищённую область.");
         Block = k;
         _data = (byte[])file.Clone(); cal?.CopyTo(_data, k.Start);
+        OpenGeneration++;
         _original = (byte[])file.Clone();
         // These file-only layout descriptors have no independently verified program
         // image. Their shape match is not proof of stock executable code.
@@ -107,6 +110,9 @@ public sealed class Firmware
         if (Block.Id.StartsWith("m11_6c_", StringComparison.Ordinal) || Block.Id.StartsWith("m1x_arc_", StringComparison.Ordinal)) return (0, 0); // exact archive reference; physical engine parameters unqualified
         if (Block.Id == "ms41_1429373_0659") return (0, 0); // unknown engine displacement and injectors, reference-only
         if (Block.Id == "m17_277b") return (1.8, 1);
+        if (Block.Id == "m17_660") return (M173Image.Inspect(_original) is {ExactArchive:true} m173
+            ? m173.Hardware=="0261203660"?1.6:1.8 : 0, 1); // nominal archive application, never 2.5 fallback
+
         if (Block.Id.StartsWith("402_", StringComparison.Ordinal)) return (Block.Engine == "M50B20" ? 2.0 : 2.5, 1);
         if (Block.Id.StartsWith("m13_6c_", StringComparison.Ordinal)) return (Block.Engine switch { "M20B20" => 2.0, "M20B25" => 2.5, "M30B30" => 3.0, "M30B35" => 3.5, _ => throw new InvalidOperationException("Unknown M1.3 engine") }, 1);
         if (Block.M17 is { } m) return (m.Of(_original).EndsWith("b16", StringComparison.Ordinal) ? 1.6 : 1.8, 1);
@@ -198,8 +204,10 @@ public sealed class Firmware
         }
         bool m31 = k.Family == "m31";
         string hw = "", sw = "", bmw = "", vin = "", program = k.Code;
+        var lateM173=k.Id=="m17_660"?M173Image.Inspect(d):null;
         if (m31) { hw = Text(0x7DF6, 10); sw = Text(0x7E00, 10); bmw = Text(0x7E0A, 7); vin = Vin(0x7EBA); }
         else if ((k.Id is "m17_276" or "m17_277b" or "m17_277_7982") && Block.M17Header(d) is {} m17) { hw=m17.Hw; sw=m17.Sw; bmw=m17.Bmw; }
+        else if(lateM173 is {} late) { hw=late.Hardware; sw=late.Software; bmw=late.Bmw; program=sw; }
         else if (k.Id.StartsWith("402_", StringComparison.Ordinal)) { hw = Text(0x7E16, 10); sw = Text(0x7E20, 10); bmw = Text(0x7E2A, 7); }
         else if (k.Id.StartsWith("m13_6c_", StringComparison.Ordinal) || k.Id.StartsWith("m11_6c_", StringComparison.Ordinal) || k.Id.StartsWith("m1x_arc_", StringComparison.Ordinal)) { hw = Text(0x1F02, 10); sw = Text(0x1F0C, 10); bmw = Text(0x1F16, 7); }
         else if (k.Id == "ms41_1429373_0659") { bmw = System.Text.Encoding.ASCII.GetString(d,0x6025,7); sw = System.Text.Encoding.ASCII.GetString(d,0x1400C,4); }
@@ -247,7 +255,7 @@ public sealed class Firmware
         var bad = k.Sums.Where(s => Block.Total(d, s) != Block.Stored(d, s)).ToArray(); var one = bad.FirstOrDefault() ?? k.Sums.FirstOrDefault();
         return new
         {
-            block = k.Title, engine = k.Engine, program, hw, sw, bmw, vin, full = m31,
+            block = k.Title, engine = lateM173?.EngineHint ?? k.Engine, program, hw, sw, bmw, vin, full = m31, m173 = lateM173,
             // The catalogue identifies an image for a DME family, not a physical bank.
             // The V12 topology does not imply that both independent modules or EML are present.
             v12 = k.Id is "m17_352" or "m171_069" ? new

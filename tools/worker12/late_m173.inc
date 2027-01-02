@@ -1,6 +1,10 @@
 // Exact-stock late M1.7.3 admission for the existing worker executable.
 // This is the qualified ordinary CPU runtime, not a coupled engine profile.
+#define MOTRONIC_M43_PIN_OBSERVE
 #include "../m43_phase_bench/qualified_c535.hpp"
+#undef MOTRONIC_M43_PIN_OBSERVE
+#include "../m43_phase_bench/m173_port_capture.hpp"
+#include "late_m173_map_bodies.hpp"
 
 namespace late_m173 {
 using Board=motronic::m43::Board;
@@ -39,6 +43,40 @@ static int run(const vector<u8>& image,const string& maskPath,const Identity& id
         auto code=motronic::m43::cpu::assemble(image,mask);
         // No live ADC reference, sensor, shaft, or external device is supplied.
         auto q=make_unique<Q>(id.kind,std::move(code),motronic::m43::PlantInputs{},false);
+        if(!q->observeCodeDataFromReset())throw runtime_error("map observer not armed at reset");
+        const auto imageSha=f17::idle_observation_sha256(image);
+        std::array<motronic::m43::board661::PortCapture,8> pins{};
+        q->observePinChanges([&](int pin,bool level){
+            if(pin>=1&&pin<=7)pins[pin].edge(q->machineCycles(),level);
+        });
+        auto portObs=[&](){
+            cout<<"M173_PORT_OBS source=CPU_PIN_LATCH scope=RESET_TO_STATUS sha256="
+                <<imageSha<<" board="<<id.board<<" sw="<<id.sw<<" instructions="
+                <<q->instructions()<<" cycles="<<q->machineCycles();
+            for(int pin:{2,3,5}){
+                const auto& v=pins[pin];
+                cout<<" p1"<<pin<<'=';
+                if(!v.valid)cout<<"UNAVAILABLE";
+                else cout<<v.changes<<'/'<<v.complete<<'/'<<v.zeroWidth<<'/'<<(!v.high?1:0);
+            }
+            cout<<" stop="<<stopName(q->halted())<<" engine=NOT_RUN s500=UNAVAILABLE physical_spark=UNAVAILABLE\n"<<flush;
+        };
+        // Separate from FRAME: this is cumulative CPU-only coverage, not an
+        // online working point. No reads outside documented table bodies.
+        auto reportMapReads=[&](){
+            cout<<"M173_MAP_READS source=CPU_MOVC_COVERAGE scope=RESET_TO_STATUS sha256="
+                <<imageSha<<" board="<<id.board<<" sw="<<id.sw<<" instructions="
+                <<q->instructions()<<" cycles="<<q->machineCycles()<<" cells=";
+            unsigned count=0;
+            for(const auto& m:late_m173_maps::bodies)for(unsigned i=0;i<m.cells;++i)
+                if(q->sawCodeData(static_cast<uint16_t>(m.first+i))){
+                    if(count++)cout<<',';
+                    cout<<hex<<m.first<<':'<<i<<dec; // map body HEX : zero-based cell HEX
+                }
+            if(!count)cout<<"NONE";
+            cout<<" count="<<count<<" stop="<<stopName(q->halted())
+                <<" engine=NOT_RUN live_cursor=UNAVAILABLE\n"<<flush;
+        };
         auto status=[&](){
             cout<<"M173_CPU_STATUS board="<<id.board<<" sw="<<id.sw
                 <<" cpu=SAB80C535 instructions="<<q->instructions()<<" cycles="<<q->machineCycles()
@@ -54,6 +92,8 @@ static int run(const vector<u8>& image,const string& maskPath,const Identity& id
         while(getline(cin,text)){
             istringstream s(text);string cmd,extra;if(!(s>>cmd))continue;
             if(cmd=="STATUS" && !(s>>extra)){status();}
+            else if(cmd=="M173_MAP_READS" && !(s>>extra)){reportMapReads();}
+            else if(cmd=="M173_PORT_OBS" && !(s>>extra)){portObs();}
             else if(cmd=="RUN_CPU_STEPS"){
                 unsigned n;
                 if(!(s>>n)||n==0||n>100000||(s>>extra)){cout<<"ERR cpu_step_range\n"<<flush;continue;}

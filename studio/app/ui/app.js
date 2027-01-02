@@ -53,6 +53,12 @@ const siemens=()=>block.proto.tele==='ms40',ms41=()=>block.proto.tele==='ms41',f
 const is402=()=>block.id.startsWith('402_')
 const protected402=m=>!!m&&is402()&&!block.editRanges?.some(([a,n])=>m.addr>=a&&m.addr+cells(m)*step(m)<=a+n)
 const ax=a=>is402()?{t:a.t||('Дескриптор '+a.var+', RAW'),f:x=>+(x*(a.k??1)+(a.b??0)).toFixed(a.dec??0)}:AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
+// M43 uses the ordinary shared session only. File/reference mode and a CPU-only probe can never qualify as a live engine frame.
+const m43Block=(b=state.file?.block)=>/^M43(?:\s|B|$)/i.test(b?.engine||'')
+function m43Frame(s=state){
+  const b=s.file?.block,f=s.frame
+  return m43Block(b)&&b.id===block.id&&b.bench&&s.source==='virtual'&&typeof s.run==='string'&&s.run&&f&&Number.isFinite(f.t)?f:null
+}
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
 let swapped=store.get('swap','')==='1'
 const shortUnit=a=>{const t=ax(a).t;return a.var==='CD'?'об/мин':t.includes(', ')?t.split(', ').pop():t}
@@ -101,7 +107,7 @@ const named=(m,t)=>m.title===t||m.title===t+` (${m.std})`,titled=m=>m.std&&m.tit
 function meterFalls(d){const m=maps.find(m=>named(m,'Характеристика ДМРВ'));if(!m||cells(m)<64)return 0;let n=0;for(let i=1;i<cells(m);i++){const a=rd(d,m,i-1),b=rd(d,m,i);if(b<a*.98-1)n++}return n}
 async function openCal(c){await useBlock(c.block,c.layout);takeCal(c);if(block.moved?.length&&!openCal.told){openCal.told=true;toast(`В чипе есть заводское обновление BMW: ${block.moved.length} таблиц перенесены. Показаны те, с которыми ЭБУ работает.`)}if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
 let guardFor=''
-function takeCal(c){calStart=c.start;air40=c.air40??null;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
+function takeCal(c){calStart=c.start;air40=c.air40??null;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();m173AddrTool.reset(c);$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
 
 // ---- list
 const openGroups=new Set
@@ -135,6 +141,69 @@ function walk(from,to){const id=from.pop(),m=maps.find(x=>x.id===id);if(!m)retur
 const histShow=()=>{$('back').disabled=!past.length;$('forth').disabled=!next.length}
 $('back').onclick=()=>walk(past,next);$('forth').onclick=()=>walk(next,past)
 function pick(m){toPane(0);const kept=tabPick(m,map,sel);if(map&&map!==m){past.push(map.id);if(past.length>50)past.shift();next.length=0}histShow();map=m;V=view(m);sel=kept||{r0:0,c0:0,r1:0,c1:0};picked=kept?m:null;trail=[];if(!m.main)openGroups.add((m.const?'Константы':'Остальные таблицы')+m.group);store.set('map-'+block.id,m.id);list();table();surface();$('gridWrap').focus({preventScroll:true})}
+
+// Offline ROM address navigator for the late four-cylinder Bosch layout. A typed
+// address is not evidence of MOVC and must never create a live/tracking event.
+const m173AddrTool=(()=>{
+  const applies=()=>block.id==='m17_660', hex4=v=>'0x'+v.toString(16).toUpperCase().padStart(4,'0')
+  let epoch=0,expectedSha=null,revision=null
+  const clearCoverage=()=>{const c=$('m173Coverage');c.replaceChildren();delete c.dataset.run;delete c.dataset.sha;$('m173Probe').disabled=false}
+  const reset=c=>{epoch++;expectedSha=c.m173Sha256??null;revision=c.revision;const box=$('m173Addr');box.hidden=!applies();box.open=false;$('m173Hex').value='';$('m173Result').replaceChildren();clearCoverage()}
+  const byte=a=>a>=calStart&&a<calStart+orig.length?orig[a-calStart]:null
+  // Two submitted XDFs agree on this byte span. Prove it again in the open
+  // image: directory slots 95/96, 38/05 axis header, and end before next header.
+  const word=a=>(byte(a)===null||byte(a+1)===null)?null:byte(a)*256+byte(a+1)
+  const extra=()=>word(0x4510+95*2)===0x531D&&word(0x4510+96*2)===0x5329&&word(0x531D)===0x3805
+  function choose(m,i){pick(m);for(let r=0;r<V.R;r++)for(let c=0;c<V.C;c++)if(V.idx(r,c)===i){setSel(r,c);const td=$('grid').querySelector('td[data-r="'+r+'"][data-c="'+c+'"]');td?.scrollIntoView({block:'nearest',inline:'nearest'});return}}
+  function find(){
+    const out=$('m173Result');out.replaceChildren()
+    if(!applies()||!orig)return
+    const s=$('m173Hex').value.trim();if(!/^(?:0x)?[0-9a-f]{1,4}$/i.test(s)){out.textContent='Введите адрес ROM от 0000 до FFFF (HEX).';return}
+    const a=parseInt(s,16),items=[],tag=hex4(a)
+    for(const m of maps){const stride=m.bits/8,delta=a-m.addr
+      if(delta>=0&&delta<m.rows*m.cols*stride){
+        const i=Math.floor(delta/stride),viewNow=view(m);let pos=''
+        for(let r=0;r<viewNow.R;r++)for(let c=0;c<viewNow.C;c++)if(viewNow.idx(r,c)===i)pos='строка '+(r+1)+', столбец '+(c+1)
+        items.push(el('div',{},el('b',{textContent:m.title+': '}),pos+' · RAW '+rd(orig,m,i),
+          el('button',{textContent:'Выбрать в таблице',onclick:()=>choose(m,i)})))
+      }
+      for(const ax of m.axes){if(!Number.isInteger(ax.at))continue
+        if(a>=ax.at&&a<ax.at+ax.raw.length)items.push(el('div',{textContent:'Ось «'+ax.t+'» карты «'+m.title+'», байт '+(a-ax.at+1)+'. Это не ячейка значений.'}))
+      }
+    }
+    if(extra()&&a>=0x531D&&a<0x5329){
+      if(a<0x5324)items.push(el('div',{textContent:a<0x531F?'Заголовок оси 0x38, пять точек; не тело карты.':'Ось 0x38, точка '+(a-0x531F+1)+'. Это не ячейка значений.'}))
+      else {
+        const row=el('tr'),head=el('tr')
+        for(let j=0;j<5;j++){const addr=0x5324+j;head.append(el('th',{scope:'col',textContent:hex4(addr)}));row.append(el('td',{textContent:String(byte(addr)),className:addr===a?'sel':''}))}
+        items.push(el('div',{},el('b',{textContent:'Справочная таблица 1×5, ячейка '+(a-0x5324+1)+' из 5'}),el('table',{className:'cells'},el('thead',{},head),el('tbody',{},row)),el('small',{textContent:'Ось 0x38 (температура ОЖ по XDF). Значения из BIN, RAW. Назначение и физическая шкала результата не подтверждены.'})))
+      }
+    }
+    out.replaceChildren(el('b',{textContent:tag+' · '+$('fileName').textContent}),...(items.length?items:[el('div',{textContent:'Адрес не входит в тело или ось известной карты этого файла.'})]))
+  }
+  $('m173Probe').onclick=async()=>{
+    const e=epoch,out=$('m173Coverage'),btn=$('m173Probe');clearCoverage();btn.disabled=true;out.textContent='Ожидание ответа CPU…'
+    try{
+      const report=await api('m173/cpu',{});if(e!==epoch||!applies())return
+      const cov=report.mapReads
+      if(report.status!=='OBSERVED'||report.source!=='CPU_ONLY'||report.engine!=='NOT_RUN'||!expectedSha||report.sha256!==expectedSha||report.revision!==revision||
+        !/^[0-9a-f]{32}$/.test(report.runId||'')||cov?.runId!==report.runId||cov?.source!=='CPU_MOVC_COVERAGE'||cov?.scope!=='RESET_TO_STATUS'||!Array.isArray(cov.cells)){
+        out.textContent='Нет измерения чтения ячеек'+(report.reason?' ('+report.reason+')':'')+'.';return
+      }
+      out.dataset.sha=report.sha256;out.dataset.run=report.runId
+      out.replaceChildren(el('b',{textContent:'Прочитано ячеек: '+cov.cells.length}),el('div',{textContent:'От сброса до остановки CPU: '+report.instructions+' инструкций, '+report.cycles+' циклов. Двигатель не запускался. Это не текущая рабочая точка.'}))
+      const ports=report.portReads, pinValid=p=>p&&Number.isSafeInteger(p.edges)&&p.edges>=0&&Number.isSafeInteger(p.completeLow)&&p.completeLow>=0&&Number.isSafeInteger(p.zeroWidth)&&p.zeroWidth>=0&&typeof p.openLow==='boolean'&&p.edges===2*(p.completeLow+p.zeroWidth)+Number(p.openLow)
+      if(ports?.runId===report.runId&&ports?.source==='CPU_PIN_LATCH'&&ports?.scope==='RESET_TO_STATUS'&&ports?.s500==='UNAVAILABLE'&&ports?.physicalSpark==='UNAVAILABLE'&&['p12','p13','p15'].every(k=>pinValid(ports[k]))){
+        out.append(el('div',{textContent:'Логические выходы CPU (не силовые): P1.2 — '+ports.p12.completeLow+', P1.3 — '+ports.p13.completeLow+', P1.5 — '+ports.p15.completeLow+' полных LOW. S500 / физическая искра: нет наблюдения.'}))
+      }else out.append(el('div',{textContent:'Логические выходы CPU: нет измерения.'}))
+      for(const cell of cov.cells)out.append(el('button',{textContent:hex4(cell.body)+' ['+cell.index+']',onclick:()=>{if(e!==epoch)return;$('m173Hex').value=(cell.body+cell.index).toString(16);find()}}))
+    }catch(err){if(e===epoch)out.textContent='Нет измерения чтения ячеек: '+err.message}
+    finally{if(e===epoch)btn.disabled=false}
+  }
+  $('m173Find').onclick=find;$('m173Extra').onclick=()=>{$('m173Hex').value='5324';find()}
+  $('m173Hex').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find()}}
+  return{applies,reset}
+})()
 
 // ---- table
 const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t))
@@ -302,7 +371,7 @@ const liveVar=a=>{const n=a.var??a // an axis or just the name of a cell
   return/^[0-9A-F]{2}$/.test(n)?ram(parseInt(n,16)):null}
 /** The camshaft is early when bits 2 and 3 of E2 agree; on MS40.1 the program itself says so in C9.2, from the camshaft sensor. */
 const vanos=()=>ms41()?state.frame?.vanos===1:siemens()?(ram(0xC9)>>2&1)===1:(ram(0xE2)>>2&1)===(ram(0xE2)>>3&1)
-const using=m=>!!live&&live.has(m.id)
+const using=m=>!m173AddrTool.applies()&&!!live&&live.has(m.id)
 // Tables that replace each other: exactly one of a row works at a time.
 let trackOwn=null,rules=null // trackOwn: MS41, its cells stand in the catalogue. rules: tables of a frame program that can be judged at all
 const TURNS7=[[28,31,25,27,26],[47,55,58,57],[90,91,88,89],[63,64,65],[81,79,80],[60,61],[10,11,12],[50,52],[77,78],[15,16,19],[17,18,20,21]]
@@ -312,11 +381,12 @@ let liveKey='',barKey=''
 /** MS41: the bench itself says which tables the program has read in the last second, one bit each in the order of the list. */
 const usesOf=h=>{const on=new Set;for(let i=0;i<maps.length;i++)if(parseInt(h?.[i>>2]||'0',16)>>3-(i&3)&1)on.add(maps[i].id);return on}
 function track(s){
-  const t=is402()?null:s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(t):()=>null;live=old17()?s.frame?.uses&&s.frame.rpm>0?usesOf(s.frame.uses):null:!(t&&s.frame.rpm>0)?null:ms41()?s.source==='replay'?replay.main41():usesOf(s.frame.uses):!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):siemens()?s.source==='replay'?replay.modes(rules,block.id==='ms40_1'):activeSiemens(ram,rules,block.id==='ms40_1'):activeFrame(ram,rules)
+  const t=is402()?null:s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(t):()=>null;live=m173AddrTool.applies()?null:old17()?s.frame?.uses&&s.frame.rpm>0?usesOf(s.frame.uses):null:!(t&&s.frame.rpm>0)?null:ms41()?s.source==='replay'?replay.main41():usesOf(s.frame.uses):!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):siemens()?s.source==='replay'?replay.modes(rules,block.id==='ms40_1'):activeSiemens(ram,rules,block.id==='ms40_1'):activeFrame(ram,rules)
   const key=live?[...live].sort((a,b)=>a-b).join():'';if(key!==liveKey){liveKey=key;list()}
   const map=mainMap();if(!map)return
   if(live&&($('follow').checked||replay.playing())&&!pane&&!using(map)&&seen('editor')){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
   const bar=[key,!!live,map.id,s.source].join('|');if(bar===barKey)return;barKey=bar
+  if(m173AddrTool.applies()){$('liveNow').className='muted';$('liveNow').textContent='Нет подтверждённых чтений ячеек 660/661 от ЭБУ в этом сеансе. Цвет таблицы показывает значения BIN, не трекинг.';$('liveUse').replaceChildren();return}
   if(s.source==='none'||is402()||block.calibrationOnly){$('liveNow').className='muted';$('liveNow').textContent=block.calibrationOnly?'Только просмотр 64 КБ калибровок; программа ЭБУ отсутствует, стенд недоступен.':fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
@@ -394,7 +464,7 @@ const BENCH_ONLY=[2,6] // mixture and torque: the ECU does not know them, only t
 $('gauges').replaceChildren(...G.map(([n,u])=>el('div',{className:'g'},el('span',{textContent:n}),el('b',{textContent:'—'}),el('small',{textContent:u}))));document.querySelectorAll('.g').forEach((g,i)=>{const[n,,,,[lo,hi],red]=G[i];g.style.setProperty('--hue',`var(${hueName(n)},var(--ink))`);g.style.setProperty('--r',red?(red-lo)/(hi-lo):1)}) // --v: where the reading stands on its scale, --r: where the red begins
 function gaugeShow(){document.querySelectorAll('.g').forEach((g,i)=>g.hidden=!gaugeOn.has(i)||state.source==='car'&&BENCH_ONLY.includes(i))}
 const roll=[]
-let lastSeq=-1,prevSource='none'
+let lastSeq=-1,prevSource='none',prevRun='',prevBlock=''
 function apply(s){
   if(!s?.file)return // an answer without the file: the program was restarting (seen once on Windows 7)
   if(s.source&&replay.on())s=replay.over(s)
@@ -416,14 +486,14 @@ function apply(s){
   $('crank').hidden=!on||!f||f.rpm>400||f.cranking||s.source==='replay'
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car&&s.source!=='replay';saveTick(s.file)
   $('open').title=on&&!car?'Сначала выключите двигатель':'Ctrl+O'
-  if(on!==(prevSource!=='none')){trail=[];roll.length=0;if(on)knobs(0,0);hint()}prevSource=s.source
+  if(on!==(prevSource!=='none')||m43Block(s.file.block)&&(s.source==='virtual'&&s.run!==prevRun||s.file.block.id!==prevBlock)){trail=[];roll.length=0;if(on)knobs(0,0);hint()}prevSource=s.source;prevRun=s.run;prevBlock=s.file.block.id
   pageGate()
   const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:tuneState.on&&tuneState.options.goal!=='tables'?'Проехать для настройки':'Проехать';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
   roadTick();hardware(s.bench);if(document.activeElement!==$('speed'))$('speed').value=String(s.bench.speed);$('speedOut').textContent=(on&&s.bench.speed!==1&&!s.paused?s.bench.reached.toFixed(1).replace('.',','):s.bench.speed||'макс')+'×'
   if(s.error&&fresh)toast(s.error)
   if(s.recording&&!wasRec)tape=[];if(f&&fresh&&s.recording)tape.push(f)
   if(f&&fresh&&s.source!=='replay'){f.trim=s.car?.trim;roll.push(f);if(roll.length>900)roll.shift();if(map){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[];ride()}};why(s)
-  $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on||s.source==='replay'
+  $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on||s.source==='replay'||m43Block(s.file.block)&&s.source==='virtual'&&!s.recording&&!m43Frame(s)
   if(wasRec&&!s.recording)logNew=logPick?'keep':true;if(wasRec!==s.recording)logPick=false;wasRec=s.recording // logPick: another recording was chosen before the window heard of the end
   $('logInfo').textContent=s.recording?`Идёт запись, кадров: ${s.logCount}`+(s.marks?`, меток: ${s.marks}`:''):on?'Запись после остановки сама сохраняется в проекте.':''
   diagTick();homeTick(s)
@@ -437,11 +507,11 @@ function homeTick(s){
   mark('stMotor',on,false);mark('stStart',on,true);mark('stBenchGo',false,on);$('start').hidden=on;$('benchSay').textContent=on?$('ecuState').textContent+'. Газ и нагрузка в строке сверху.':'Программа ЭБУ настоящая, мотор считает модель. В машину ничего не идёт.'
 }
 /** An empty journal and an empty analysis show how to get a recording and nothing else. */
-function noRec(box,on,quiet){box.hidden=!on;box.parentElement.classList.toggle('empty',on);const k=[quiet,state.file.block.bench].join();if(!on||box.dataset.k===k)return;box.dataset.k=k
+function noRec(box,on,quiet){box.hidden=!on;box.parentElement.classList.toggle('empty',on);const k=[quiet,state.file.block.id,state.file.block.bench,state.file.block.carBauds.length].join();if(!on||box.dataset.k===k)return;box.dataset.k=k
   if(quiet)return box.replaceChildren(el('p',{className:'muted',textContent:'Разбор появится здесь, как только будет запись.'}))
   const b=(t,f,c='')=>el('button',{textContent:t,className:c,onclick:f})
-  box.replaceChildren(el('h1',{textContent:'Записи пока нет'}),el('p',{className:'muted',textContent:'Откройте журнал из файла или запустите мотор на стенде. С машины запись идёт после подключения.'}),
-    el('div',{className:'srcRow'},b('Открыть запись…',()=>$('logFile').click(),'primary'),...state.file.block.bench?[b('Запустить стенд',()=>{setSource('bench');$('start').click()})]:[],b('Подключить машину',()=>{setSource('car');go('home')})))}
+  box.replaceChildren(el('h1',{textContent:'Записи пока нет'}),el('p',{className:'muted',textContent:'Откройте журнал из файла. Запись новых данных доступна только при подключённом источнике.'}),
+    el('div',{className:'srcRow'},b('Открыть запись…',()=>$('logFile').click(),'primary'),...state.file.block.bench?[b('Запустить стенд',()=>{setSource('bench');$('start').click()})]:[],...state.file.block.carBauds.length?[b('Подключить машину',()=>{setSource('car');go('home')})]:[]))}
 function hint(){$('hint').textContent=lg23ViewOnly()?'Справочный LG23: только просмотр и копирование значений.':block.calibrationOnly?'Только просмотр. Выделите ячейки и скопируйте значения; изменение недоступно.':protected402(map)?'402: только просмотр. Назначение и шкала этой таблицы не подтверждены для правки; значения можно выделить и скопировать.':state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
 let frames=0,sound=null,wasDrive=false,source=store.get('src','file'),switched=0
 function knobs(p,l){$('pedal').value=p;$('load').value=l;$('pedalOut').textContent=Math.round(p)+'%';$('loadOut').textContent=Math.round(l)+' Н·м'}
@@ -630,6 +700,13 @@ function gateOf(page){
   if(!['engine','auto','diag'].includes(page)||!state.file)return page==='trim'?trimGate():null
   const b=state.file.block,what={engine:'Рисунок двигателя показывает датчики живьём.',auto:'Автонастройка ездит на разных режимах, измеряет смесь и предлагает правки карт.',diag:'Диагностика читает ошибки и показания, проверяет узлы.'}[page]
   if(b.family==='404'&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор V8. Работают карты, стенд, журнал, приборы и чтение из машины.`]
+  // A functional four-cylinder session card or a clear unavailable state;
+  // never render the M50 six-cylinder simulation for an M43 image.
+  if(m43Block(b)&&page==='engine')return null
+  if(m43Block(b)&&!(page==='auto'?b.tune:b.diag))return[
+    page==='auto'?'Автонастройка: UNAVAILABLE':'Диагностика: UNAVAILABLE',
+    what+' Для этого профиля штатный источник этого раздела пока не подтверждён. Данные не имитируются.'
+  ]
   if(old17()&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор на четыре цилиндра. Работают карты, стенд, прокатка, журнал и приборы.`]
   if(old17())return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, прокатка и журнал.`]
   if(b.bench&&page!=='engine'&&!(page==='auto'?b.tune:b.diag))return[page==='auto'?'Автонастройка для этого блока ещё не сделана':'Диагностика для этого блока ещё не сделана',what+` Для ${b.title} работают карты, стенд, ${b.family==='404'?'':'рисунок двигателя, '}журнал и чтение из машины.`]

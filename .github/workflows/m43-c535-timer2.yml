@@ -1,0 +1,25 @@
+name: C535 internal Timer2 and compare qualification
+on:
+  push:
+    branches: ['dot/motronic-complete-work-20270102', 'dot/global-app-repair-20270102', 'dot/m43-c535-reference-20270102', 'dot/m43-hardware-increment-20270102']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  timer2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/m43_phase_bench
+            tools/worker12
+            tools/v12_mcs51_audit
+      - name: Executable CPU fixtures with UBSan and existing controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          for test in c535_timer2 qualified_c535 qualified_c535_shaft m173_map_reads; do
+            g++ -std=c++20 -O2 -fsanitize=undefined -fno-sanitize-recover=all "tools/m43_phase_bench/test_${test}.cpp" -o "$RUNNER_TEMP/$test"
+            "$RUNNER_TEMP/$test"
+          done

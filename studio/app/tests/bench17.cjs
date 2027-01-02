@@ -15,7 +15,7 @@ const toy=number=>{const d=Buffer.alloc(k.size,0x20);for(const x of[...k.sign,..
    await open(n+'.bin',toy(n));assert.deepEqual(await p.evaluate(()=>[state.file.block.bench,state.file.block.tune,state.file.block.diag,state.file.engine,state.file.block.carBauds.length]),[true,null,false,l,0]);await start(20);await until(()=>state.frame?.t>1)
    assert.deepEqual(await p.evaluate(()=>[state.frame.cells.length,state.frame.uses.length,state.frame.vanos]),[512,Math.ceil(k.maps.length/4),null]);await stop();await until(()=>state.source==='none')}
   ok('the number in the file chooses the engine, the bench answers with the cells of the processor')
-  assert(await p.evaluate(async()=>{for(const[w,v]of[['litres',2.5]])try{await bench(w,v);return false}catch(e){return /по прошивке/.test(e.message)}}));await p.evaluate(()=>go('engine'));await until(()=>/рядной шестёрки/.test(dock.gates.engine.textContent));await p.click('[data-page=tune]')
+  assert(await p.evaluate(async()=>{for(const[w,v]of[['litres',2.5]])try{await bench(w,v);return false}catch(e){return /по прошивке/.test(e.message)}}));await p.evaluate(()=>go('engine'));await until(()=>document.querySelector('#m43Session')?.dataset.status==='UNAVAILABLE'&&document.querySelector('#m43-ecuRpm')?.textContent==='—');await p.click('[data-page=tune]')
   assert(!/Стенда для этого блока/.test(await p.evaluate(()=>fileOn.textContent)));ok('what this bench has not is said')
   for(const f of mine){const name=path.basename(f),say=t=>`${name}: ${t}`
    await open(name,fs.readFileSync(f));await start(85);await until(()=>state.frame?.rpm>500&&!state.frame.start);await later(20)
