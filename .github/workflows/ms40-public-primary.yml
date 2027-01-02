@@ -1,0 +1,89 @@
+name: Public MS40 primary archive file acceptance
+on:
+  push:
+    branches: ['dot/ms40-public-primary-20270102']
+    paths: ['.github/workflows/ms40-public-primary.yml','docs/blocks/MS40_PUBLIC_PRIMARY_REFERENCE_RU.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify-ms40:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Fetch exact five published primary archives without publishing firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/ms40" <<'PY'
+          import pathlib, io, sys, urllib.request, hashlib, zipfile
+          from concurrent.futures import ThreadPoolExecutor
+          root=pathlib.Path(sys.argv[1]); root.mkdir()
+          rows=[
+            ('s015106','c45fcdd607d88bc8fea7eaa87243c0edcb4b5b450165258c9ad198c3ec0caadb'),
+            ('s095106','0d0a984115a911c55dea9e44b6048ad0beae64f51dc558133126607a920e1f0e'),
+            ('s105112','311f6e909a474ae9c61315a7935d1a4b93df6c384885d1426357fc47a018d6ef'),
+            ('s145112','e217f41769658742c44aaf83a0bfa6c1097e3410e52c2e6ca3803f681853e1fd'),
+            ('s155111','ac98e5b085a5c99dfc955c7e081d28b562509a2b14e0f550ee3211efddf69f55')
+          ]
+          def read(row):
+              name,sha=row
+              for attempt in range(3):
+                  try:
+                      req=urllib.request.Request('https://bmw-oldschool.ru/wp-content/uploads/2016/02/'+name+'.zip',headers={'User-Agent':'Mozilla/5.0'})
+                      data=urllib.request.urlopen(req,timeout=30).read()
+                      z=zipfile.ZipFile(io.BytesIO(data))
+                      entries=[i for i in z.infolist() if not i.is_dir()]
+                      assert len(entries)==1 and entries[0].file_size==65536
+                      d=z.read(entries[0]); assert hashlib.sha256(d).hexdigest()==sha
+                      (root/(name+'.bin')).write_bytes(d)
+                      print(name,len(d),sha)
+                      return
+                  except Exception:
+                      if attempt==2: raise
+          with ThreadPoolExecutor(max_workers=5) as p:list(p.map(read,rows))
+          PY
+      - name: Actual existing profile opening and unchanged export
+        shell: bash
+        run: |
+          set -euo pipefail
+          testdir="$RUNNER_TEMP/ms40-check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Text.Json;
+          foreach(var (name,id,num) in new[]{("s015106","ms40_0",2),("s095106","ms40_0",2),("s105112","ms40_1",14),("s145112","ms40_1",14),("s155111","ms40_1",14)}){
+            byte[] d=File.ReadAllBytes(Path.Combine(args[0],name+".bin"));
+            byte[] baseline=(byte[])d.Clone();
+            var (k,raw)=Block.Detect(d);
+            if(k.Id!=id||k.Sums.Length!=num||!d.SequenceEqual(raw))throw new Exception("Wrong profile "+name);
+            if(k.Factory(d)||!k.KnowsProgram)throw new Exception("Improper factory identity "+name);
+            int sumOk=k.Sums.Count(s=>Block.Total(d,s)==Block.Stored(d,s));
+            if(sumOk!=num)throw new Exception("Checksum "+name);
+            var fw=new Firmware();fw.Load(d,name);
+            foreach(var (at,len) in k.Areas)if(!fw.Read(at,len).SequenceEqual(baseline.AsSpan(at,len).ToArray()))throw new Exception("Wrong area "+name);
+            if(!fw.Export().SequenceEqual(baseline)||!d.SequenceEqual(baseline))throw new Exception("Unchanged export "+name);
+            using var pp=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
+            var p=pp.RootElement;
+            if(p.GetProperty("sumsBad").GetInt32()!=0||p.GetProperty("sums").GetInt32()!=num||p.GetProperty("program").GetString()!=k.Code)throw new Exception("Passport checksum/profile "+name);
+            Console.WriteLine($"PASS {name} {k.Id} maps={k.Maps.Length} checksums={sumOk}/{num} factory={k.Factory(d)} exact_export=true ident_program={k.Code} hw={p.GetProperty("hw").GetString()} sw={p.GetProperty("sw").GetString()} bench_capability={k.Bench} diag_capability={k.Diag} tunes_capability={k.Tunes} file_only={k.FileOnly} car_ways_count={k.CarWays.Length}; bench/engine/transport NOT_RUN");
+          }
+          Console.WriteLine("PASS five existing primary inputs; no new IDs, no reference change");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$RUNNER_TEMP/ms40"
