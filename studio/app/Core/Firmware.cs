@@ -15,6 +15,9 @@ public sealed class Firmware
     // Generation changes even when a project is reopened with identical bytes and revision.
     internal long OpenGeneration { get; private set; }
     private byte[] _original = (byte[])Stock.Clone();
+    private byte[]? _fileCatalog;
+    internal byte[] Catalog => _fileCatalog ?? Block.Json;
+    internal string? CatalogVariant => _fileCatalog == null ? null : Bms46Q28gCatalog.Variant;
     private readonly Stack<Edit[]> _undo = new(), _redo = new(); // one step may touch several tables
     private object? _merge;
 
@@ -91,6 +94,7 @@ public sealed class Firmware
         _data = (byte[])file.Clone(); cal?.CopyTo(_data, k.Start);
         OpenGeneration++;
         _original = (byte[])file.Clone();
+        _fileCatalog = Bms46Q28gCatalog.TryApply(Block, _original);
         // These file-only layout descriptors have no independently verified program
         // image. Their shape match is not proof of stock executable code.
         CodeIsStock = Block.Id != "ms45_4570lg23_ref" && !(Block.FileOnly && M52OrBms(Block) && !Block.KnowsProgram)
