@@ -154,6 +154,10 @@ public:
         }
         return false;
     }
+#ifdef MOTRONIC_M43_PIN_OBSERVE
+    // Test-only passive observer; does not change pin states or unknown I/O.
+    void observePinChanges(std::function<void(int,bool)> observer){c_.onPin=std::move(observer);}
+#endif
     std::uint64_t ckpEdges()const{return shaft_?shaft_->ckpEdges:0;}
     std::uint64_t cmpEdges()const{return shaft_?shaft_->cmpEdges:0;}
     Halt halted()const{return halted_;}
