@@ -26,7 +26,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Exact catalogue regeneration and offline API
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Exact catalogue regeneration, offline API and browser
         shell: bash
         run: |
           set -euo pipefail
@@ -34,4 +37,6 @@ jobs:
           python studio/app/data/gen_ms45_lg23.py "$rom" 'lg23-input/RR-definitions/MS45 ECU Definitions.xml' "$RUNNER_TEMP/lg23.json"
           cmp "$RUNNER_TEMP/lg23.json" studio/app/data/ms45_lg23_reference.json
           dotnet build studio/app/Headless -c Release
-          node studio/app/tests/ms45_lg23_reference.cjs "$rom"
+          npm install --prefix "$RUNNER_TEMP/pw" playwright@1.55.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/ms45_lg23_reference.cjs "$rom"

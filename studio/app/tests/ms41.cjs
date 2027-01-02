@@ -33,7 +33,7 @@ async function one(id,file){
     // forwarded, no engine or transport started. The production owner guard
     // still applies to the synthetic connection and its matching/stale replies.
     const real=window.fetch,original=await api('state'),owner='fixture-ms41-dtc-owner'
-    const mock={...original,source:'virtual',diagOwner:owner,diag:true,frame:null};let wrong=true,sent=0
+    const mock={...original,source:'virtual',diagOwner:owner,diag:true,frame:null,paused:true};let wrong=true,sent=0
     const json=x=>Promise.resolve(new Response(JSON.stringify(x),{headers:{'Content-Type':'application/json'}}))
     window.fetch=(u,o)=>{
       if(/api\/state(?:\?|$)/.test(u))return json(mock)

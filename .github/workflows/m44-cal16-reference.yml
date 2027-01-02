@@ -1,6 +1,9 @@
 name: Exact M44 standalone calibration files
 on:
   workflow_dispatch:
+  push:
+    branches: [dot/motronic-complete-work-20270102]
+    paths: ['studio/app/**', '.github/workflows/m44-cal16-reference.yml']
 permissions:
   contents: read
 jobs:
