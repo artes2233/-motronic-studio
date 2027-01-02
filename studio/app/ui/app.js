@@ -544,6 +544,7 @@ let yaw=-.65,tilt=.95,curveFontRequested=false
 function surface(){
   const cv=$('surface'),w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight
   let mafLegend=$('m50CurveLegend');if(mafLegend)mafLegend.hidden=true
+  let m44Legend=$('m44CurveLegend');if(m44Legend)m44Legend.hidden=true
   cv.setAttribute('aria-label','Трёхмерный вид карты')
   if(!map||w<50||h<50)return;const g=fit(cv,w,h)
   let lo=1/0,hi=-1/0;for(let i=0;i<cells(map);i++){const v=signed(map,rd(cal,map,i));lo=Math.min(lo,v);hi=Math.max(hi,v)}
@@ -574,12 +575,21 @@ function surface(){
     const mn=Math.min(...Array.from({length:R},(_,i)=>val(i))),mx=Math.max(...Array.from({length:R},(_,i)=>val(i)))
     const yy=v=>bottom-(mx===mn?.5:(v-mn)/(mx-mn))*(bottom-top),xx=i=>left+i/(R-1)*(right-left)
     g.strokeStyle=line;g.lineWidth=1;g.beginPath();g.moveTo(left,top);g.lineTo(left,bottom);g.lineTo(right,bottom);g.stroke()
-    // Use the already bundled web font: a local fallback font may not be available.
-    g.fillStyle=line;g.font='500 11px Golos, sans-serif'
-    if(!curveFontRequested&&document.fonts?.load){curveFontRequested=true;document.fonts.load('500 11px Golos','ДМРВ M44 кг/ч 0123456789 В MLHFM').then(()=>{if(map&&(m44MafCurve(map)||me72MafCurve(map)))surface()}).catch(()=>{})}
-    g.textAlign='left';g.fillText(me72Curve?(rawMode?'MLHFM RAW':'MLHFM, кг/ч до MLOFS'):(rawMode?'ДМРВ M44 RAW':'ДМРВ M44, кг/ч (XDF)'),left,14)
-    g.textAlign='right';g.fillText(mn.toFixed(rawMode?0:d),left-4,bottom);g.fillText(mx.toFixed(rawMode?0:d),left-4,top+4)
-    g.textAlign='left';g.fillText('0 В',left,bottom+15);g.textAlign='right';g.fillText((me72Curve?'4.9902':'4.9805')+' В',right,bottom+15)
+    if(m44Curve){
+      // HTML labels stay visible with the app font even without canvas font rendering.
+      if(!m44Legend){m44Legend=el('div',{id:'m44CurveLegend'});Object.assign(m44Legend.style,{position:'absolute',inset:'0',pointerEvents:'none',color:'var(--ink)',fontSize:'11px'});cv.parentElement.append(m44Legend)}
+      const label=(textContent,style)=>{const e=el('span',{textContent});Object.assign(e.style,{position:'absolute',whiteSpace:'nowrap',...style});return e}
+      const title=rawMode?'ДМРВ M44 RAW':'ДМРВ M44, кг/ч (XDF)',xmin='0 В',xmax='4.9805 В'
+      m44Legend.replaceChildren(label(title,{left:left+'px',top:'3px'}),label(mx.toFixed(rawMode?0:d),{right:(w-left+4)+'px',top:(top-7)+'px'}),label(mn.toFixed(rawMode?0:d),{right:(w-left+4)+'px',top:(bottom-7)+'px'}),label(xmin,{left:left+'px',top:(bottom+5)+'px'}),label(xmax,{right:(w-right)+'px',top:(bottom+5)+'px'}))
+      m44Legend.hidden=false;cv.setAttribute('aria-label',title+', '+xmin+' — '+xmax)
+    }else{
+      // Preserve the existing ME7.2 curve and its text.
+      g.fillStyle=line;g.font='500 11px Golos, sans-serif'
+      if(!curveFontRequested&&document.fonts?.load){curveFontRequested=true;document.fonts.load('500 11px Golos','0123456789 В MLHFM').then(()=>{if(map&&me72MafCurve(map))surface()}).catch(()=>{})}
+      g.textAlign='left';g.fillText(rawMode?'MLHFM RAW':'MLHFM, кг/ч до MLOFS',left,14)
+      g.textAlign='right';g.fillText(mn.toFixed(rawMode?0:d),left-4,bottom);g.fillText(mx.toFixed(rawMode?0:d),left-4,top+4)
+      g.textAlign='left';g.fillText('0 В',left,bottom+15);g.textAlign='right';g.fillText('4.9902 В',right,bottom+15)
+    }
     g.strokeStyle=css.getPropertyValue('--acc');g.lineWidth=2;g.beginPath();for(let i=0;i<R;i++)g[i?'lineTo':'moveTo'](xx(i),yy(val(i)));g.stroke();return
   }
   if(R<2||C<2){const n=Math.max(R,C),zz=i=>R<2?z(0,i):z(i,0),m=14;g.strokeStyle=css.getPropertyValue('--acc');g.lineWidth=2;g.beginPath();for(let c=0;c<n;c++)g[c?'lineTo':'moveTo'](m+c/(n-1)*(w-2*m),h-m-zz(c)*(h-2*m));g.stroke();const p=livePoint();if(p){const x=R<2?p.c:p.r,a=Math.floor(x),b=Math.min(n-1,a+1),v=zz(a)+(zz(b)-zz(a))*(x-a);g.beginPath();g.arc(m+x/(n-1)*(w-2*m),h-m-v*(h-2*m),5,0,7);g.fillStyle=line;g.fill()}return}
