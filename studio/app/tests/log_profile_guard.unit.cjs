@@ -25,5 +25,9 @@ const file=(id,unit,name=id+'.csv')=>({name,size:100,text:async()=>['source=VIRT
  block.id='402_7098_b25';await j.open(file(block.id,'ms'));assert.equal(j.usable().length,0);assert.ok(j.mapMismatch().includes('402'))
  assert.equal(j.data().length,2);j.showCell(maps[0],3);assert.equal(calls.length,3)
  console.log('PASS 402 matching log remains viewable but unqualified tracking stays disabled')
+ block.id='ms43_430064_cal64';block.calibrationOnly=true;await j.open(file(block.id,'ms'))
+ assert.equal(j.usable().length,0);assert.ok(j.mapMismatch().includes('калибровки'));assert.equal(j.data().length,2)
+ console.log('PASS calibration-only profile cannot create tracking from imported rows')
+
 
 })().catch(e=>{console.error('FAIL',e);process.exit(1)})
