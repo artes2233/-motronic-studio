@@ -1,0 +1,28 @@
+name: Original project image download
+on:
+  push:
+    branches: [dot/original-bin-export-20270102]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  original-export:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Build and test offline original download
+        shell: pwsh
+        run: |
+          dotnet build studio/app/Headless -c Release
+          if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/original_export.cjs
+          if ($LASTEXITCODE) { exit 1 }
+          npm install --no-save --prefix $env:RUNNER_TEMP/pw playwright-core@1.55.0
+          if ($LASTEXITCODE) { exit 1 }
+          $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
+          $env:BROWSER_CHANNEL = 'msedge'
+          node studio/app/tests/file.cjs
+          if ($LASTEXITCODE) { exit 1 }
