@@ -1,0 +1,30 @@
+name: Journal profile / load-unit guard
+on:
+  push:
+    branches:
+      - dot/log-profile-guard-20270102
+      - dot/motronic-complete-work-20270102
+    paths:
+      - studio/app/ui/log.js
+      - studio/app/ui/study.js
+      - studio/app/tests/log_profile_guard.cjs
+      - .github/workflows/log-profile-guard.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  file-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Build file-only Headless application
+        run: dotnet build studio/app/Headless -c Release
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Guard incompatible logs in the actual UI
+        run: PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/log_profile_guard.cjs
