@@ -182,7 +182,7 @@ jobs:
           set -euo pipefail
           python studio/app/data/gen_402.py archive-input/firmware/archive studio/app/data/402_manifest.json "$RUNNER_TEMP/regen402.json"
           cmp "$RUNNER_TEMP/regen402.json" studio/app/data/m31_402_blocks.json
-      - name: Build Core and validate all fifteen original inputs
+      - name: Build Core and validate all twenty-three qualified archive containers
         shell: bash
         run: |
           set -euo pipefail
@@ -203,14 +203,21 @@ jobs:
           foreach(var e in records.RootElement.EnumerateArray()){
             string sw=e.GetProperty("sw").GetString()!, engine=e.GetProperty("engine").GetString()!;
             string id="402_"+sw[^4..]+"_"+engine[3..].ToLowerInvariant();
-            var d=File.ReadAllBytes(Path.Combine(args[1],e.GetProperty("path").GetString()!));
-            var (k,f)=Block.Detect(d);
+            var source=File.ReadAllBytes(Path.Combine(args[1],e.GetProperty("path").GetString()!));
+            var d=source;
+            if(e.TryGetProperty("imageSha",out var imageSha)){
+                if(source.Length!=65536||!source.AsSpan(0,32768).SequenceEqual(source.AsSpan(32768)))throw new Exception("Not identical mirror");
+                d=source[..32768];
+                if(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(d)).ToLowerInvariant()!=imageSha.GetString())throw new Exception("Normalized image SHA");
+            }
+            var (k,f)=Block.Detect(source);
+            if(!f.SequenceEqual(d))throw new Exception("Unexpected normalized image");
             int expected=sw is "1267357027" or "1267357098" ? 101 : 103;
             if(k.Id!=id||k.ReferenceOnly||!k.MapEditOnly||k.EditRanges.Length!=7||!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0||k.Maps.Length!=expected)
               throw new Exception("Wrong profile/capability "+id);
             if(k.Sums.Length!=1 || Block.Total(f,k.Sums[0])!=Block.Stored(f,k.Sums[0]))
               throw new Exception("Checksum "+id);
-            var fw=new Firmware(); fw.Load(d,id);
+            var fw=new Firmware(); fw.Load(source,id);
             if(fw.Engine().Litres!=(engine=="M50B20"?2.0:2.5)) throw new Exception("Engine "+id);
             using var passport=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
             if(passport.RootElement.GetProperty("hw").GetString()!="0261200402" || passport.RootElement.GetProperty("sw").GetString()!=sw)
