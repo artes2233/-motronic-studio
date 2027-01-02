@@ -49,6 +49,11 @@ jobs:
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
           $env:BROWSER_CHANNEL = 'msedge'
           $env:MOTRONIC_PORTS = 'none'
+          # Windows Git may turn the pinned Python source's LF bytes into CRLF.
+          # Materialize the Git blob itself (not PowerShell's text redirection) so
+          # the existing strict SHA-256 check stays against the canonical bytes.
+          node -e "const fs=require('node:fs'),{execFileSync}=require('node:child_process'),d=process.argv[1],f='tools/build_m52_xdf.py'; fs.writeFileSync(d+'/'+f,execFileSync('git',['-C',d,'cat-file','blob','b30599eba0cfa93a9f8df2c44b9e4b59fef3000c:'+f]));" "$env:GITHUB_WORKSPACE/m44-xdf-source"
+          if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/m44_cal16_reference.cjs $inputs
           if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/m44_maf_reference.cjs $inputs "$env:GITHUB_WORKSPACE/m44-xdf-source"
