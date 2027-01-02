@@ -181,7 +181,7 @@ public sealed class CarEcu : IDisposable
                 }
                 if (_link.Updates != seen)
                 {
-                    seen = _link.Updates; var f = _block.Proto is { } pr ? DecodeFrame(_block.Siemens ? _block.Id : pr.Tele, _link.Snapshot(now), now) : Decode(_link.Snapshot(now), now);
+                    seen = _link.Updates; var f = _block.Proto is { } pr ? DecodeFrame(_block.Siemens ? _block.Id : pr.Tele, _link.Snapshot(now), now) : _block.M17 != null ? Decode17(_link.Snapshot(now), now) : Decode(_link.Snapshot(now), now);
                     Show(f);
                 }
                 else if (now - _lastFrame > 5)
@@ -313,7 +313,7 @@ public sealed class CarEcu : IDisposable
                     _testUntil = 0; Say("live", "На связи по заводской диагностике, карты только читаются", 1);
                 }
                 int seen = k.Updates; k.Tick(0, Array.Empty<byte>()); if (k.Updates == seen) continue;
-                double now = _clock.Elapsed.TotalSeconds; var f = (_block.Proto is { } pr ? DecodeFrame(_block.Siemens ? _block.Id : pr.Tele, k.Snapshot(now), now) : Decode(k.Snapshot(now), now)) with { Adc = new[] { k.Maf } };
+                double now = _clock.Elapsed.TotalSeconds; var f = _block.M17 != null ? Decode17(k.Snapshot(now), now) : (_block.Proto is { } pr ? DecodeFrame(_block.Siemens ? _block.Id : pr.Tele, k.Snapshot(now), now) : Decode(k.Snapshot(now), now)) with { Adc = new[] { k.Maf } };
                 Show(f);
                 if (!_trusted && ++_cleanFrames >= 30 && now - _cleanFrom >= CleanSeconds) Trust();
             }
@@ -421,6 +421,22 @@ public sealed class CarEcu : IDisposable
         return NtcT[i - 1] + (NtcT[i] - NtcT[i - 1]) * Math.Log(r / NtcR[i - 1]) / Math.Log(NtcR[i] / NtcR[i - 1]);
     }
     private static readonly double[] NtcT = { -30, -20, -10, 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130 }, NtcR = { 26114, 15462, 9397, 5896, 3792, 2500, 1707, 1175, 834, 596, 436, 323, 243, 187, 144, 113, 89 };
+    /// <summary>Motronic 1.3 and 1.7: the inner RAM as far as it was read, then the converter channels 0 to 5. The scales are those of Workshop17, checked on the bench.</summary>
+    internal static Frame Decode17(string snap, double t)
+    {
+        var parts = snap.Split('|'); string cells = parts[0], adc = parts.Length > 1 ? parts[1] : "";
+        int C(int a) => cells.Length >= a * 2 + 2 && cells[a * 2] != '-' ? Convert.ToInt32(cells.Substring(a * 2, 2), 16) : -1;
+        int A(int ch) => adc.Length >= ch * 2 + 2 && adc[ch * 2] != '-' ? Convert.ToInt32(adc.Substring(ch * 2, 2), 16) : -1;
+        double S(int v, Func<int, double> k) => v < 0 ? double.NaN : k(v);
+        int rpm = Math.Max(0, C(0x3B)) * 40, flags = C(0x28), hi = C(0x5B), lo = C(0x5C); bool run = rpm > 0;
+        return Blank("", t) with
+        {
+            Rpm = rpm, EcuRpm = rpm, LoadMs = run ? S(C(0x40), x => x) : double.NaN, Ign = run ? S(C(0x50), x => 106.5 - .75 * x) : double.NaN,
+            FuelWord = run && hi >= 0 && lo >= 0 ? (int)(2.0 * (65536 - (hi << 8 | lo))) : 0, Start = run && flags >= 0 && (flags & 2) != 0,
+            Ect = S(A(3), Ntc), Iat = S(A(2), Ntc), Vbat = S(A(1), x => (x + 10) / 15.0), LambdaVolt = S(A(5), x => x / 210.0),
+            Adc = A(0) is >= 0 and var m ? new[] { m << 2 } : Array.Empty<int>()
+        };
+    }
     private static Frame Blank(string track, double t) => new(t, 0, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, 0, 0, false, false, false,
         double.NaN, double.NaN, 0, "", double.NaN, double.NaN, 0, double.NaN, Array.Empty<int>(), double.NaN, 0, 0, track, false, Array.Empty<int>());
     /// <summary>The 80C196KB programs in the scales of the owner's protocol. Spark: 78 - 0.75x on 413, 54 - 0.75x on 404 and 484. MS40 sends twelve words: speed, load, flow, injection, spark, air and coolant sensors, supply, throttle; what they are was read in its program and seen on the bench.</summary>

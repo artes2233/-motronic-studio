@@ -1,0 +1,30 @@
+// The factory diagnostics of Motronic 1.3 and 1.7 as on a car: the virtual ECU with its own program behind a serial port, woken at 5 baud by the level of the line (Linux, no window).
+// Live data, faults, erasing only after the clean minute, an output test with the engine off, the maps read back. No program of these blocks is in the repository:
+// BENCH17=<own files, separated by ;>, without them nothing is run. Usage: node car17.cjs <worker> [adapter delay ms]
+const {spawn}=require('child_process'),path=require('path'),fs=require('fs'),os=require('os'),assert=require('assert/strict'),wait=t=>new Promise(r=>setTimeout(r,t)),blocks=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/blocks.json')))
+const worker=path.resolve(process.argv[2]||path.join(__dirname,'../../../tools/worker12/worker')),delay=process.argv[3]||'0',mine=(process.env.BENCH17||'').split(';').filter(Boolean),MASK=path.join(__dirname,'../../../firmware/m17/mask.bin')
+function count(hex){const b=Buffer.from(hex,'hex'),n={};for(let i=0;i<b.length;i++){const l=b[i];if(l>=3&&l<=6&&b[i+l]===3&&(l===({1:6,3:6,8:4,9:3,6:3,7:3,5:3,4:4}[b[i+2]]??99))){n[b[i+2]]=(n[b[i+2]]||0)+1;i+=l}}return n}
+async function one(file){
+  const level=path.join(os.tmpdir(),`motronic_level17_${process.pid}_${path.basename(file).replace(/\W/g,'')}`)
+  // the block is told by the program itself; the worker needs it before the program runs
+  const probe=require('./server.cjs')({MOTRONIC_FAST:'1'}),purl=await new Promise(o=>probe.stdout.once('data',d=>o(String(d).trim()))),pkey=(await(await fetch(purl)).text()).match(/studio-key" content="([^"]+)/)[1]
+  let b;try{const r=await fetch(purl+'/api/open?name=x.bin',{method:'POST',headers:{'X-Key':pkey,'Content-Type':'application/octet-stream'},body:fs.readFileSync(file)});assert(r.ok);const id=(await(await fetch(purl+'/api/state',{headers:{'X-Key':pkey}})).json()).file.block.id;b=blocks.find(x=>x.id===id)}finally{probe.kill()}
+  const k=b.bench17,spec=[k.engine,b.start.toString(16),b.end.toString(16),k.meter.toString(16),k.dead.toString(16),k.kind].join(',')
+  const br=spawn('python3',[path.join(__dirname,'kw71_bridge.py'),worker,path.resolve(file),level,delay],{env:{...process.env,MOTRONIC_WORKER:'--m17 '+spec,MOTRONIC_MASK:MASK}}),q=[],lines=[];let buf='';br.stderr.on('data',d=>console.error(String(d)));br.stdout.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){const l=buf.slice(0,i);buf=buf.slice(i+1);q.length?q.shift()(l):lines.push(l)}})
+  const line=()=>lines.length?Promise.resolve(lines.shift()):new Promise(r=>q.push(r)),cmd=x=>{br.stdin.write(x+'\n');return line()},port=await line()
+  const srv=require('./server.cjs')({MOTRONIC_PORTS:port,MOTRONIC_BREAK:level}),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim()))),key=(await(await fetch(url)).text()).match(/studio-key" content="([^"]+)/)[1]
+  const api=async(p,x,bin)=>{const r=await fetch(url+'/api/'+p,{method:x===undefined?'GET':'POST',headers:{'X-Key':key,'Content-Type':bin?'application/octet-stream':'application/json'},body:x===undefined?undefined:bin?x:JSON.stringify(x)}),j=await r.json();if(!r.ok)throw Error(j.error);return j}
+  const state=()=>api('state'),until=async(f,t,what)=>{let s;for(const end=Date.now()+t;;){s=await state();if(f(s))return s;if(s.car?.stage==='error'||Date.now()>end)throw Error(`${what}: ${JSON.stringify(s.car)} ${JSON.stringify(s.frame)?.slice(0,300)}`);await wait(200)}}
+  const job=async(n,a='')=>{for(let i=0;;i++)try{return await api('job/'+n+a,{})}catch(e){if(i>2||!/оборвалась|Подождите/.test(e.message))throw e;await wait(3000)}},codes=r=>(r.raw.match(/payload=(\w*)/)?.[1].match(/.{10}/g)||[]).map(x=>parseInt(x.slice(0,2),16))
+  try{
+    await api('open?name=x.bin',fs.readFileSync(file),true);await cmd('start');await wait(6000);await api(`car/start?port=${encodeURIComponent(port)}&baud=0`,{});let s=await until(s=>s.car?.stage==='live'&&s.frame?.rpm>600,60000,'wake')
+    await wait(5000);s=await state();const f=s.frame,real=+await cmd('rpm');assert(Math.abs(f.rpm-real)<120&&f.loadMs>5&&f.vbat>11&&f.ect>40&&f.fuelWord>500,JSON.stringify(f)+' '+real);const rate=s.link.rate
+    const id6=s.car.ident||[];assert(id6.some(x=>/^026120\d{4}$/.test(x)),JSON.stringify(s.car))
+    await assert.rejects(job(8),/прогон/);const before=codes(await job(7));await cmd('fault ect 1');let seen=before;for(let i=0;i<20&&seen.length<=before.length;i++){await wait(1500);seen=codes(await job(7))}assert(seen.length>before.length,'coolant sensor fault: '+seen)
+    s=await until(s=>s.car.trusted,120000,'the clean minute');await cmd('fault ect 0');await wait(2000);await job(7);assert.equal((await job(8)).status,'OK');if(!((await state()).frame?.rpm>600))await cmd('start') /* the bench of 276 stalls with its coolant sensor off */;s=await until(s=>s.frame?.rpm>600,30000,'running before the injector test');await assert.rejects(job(9),/Заглушите/);await cmd('kill');await wait(2500)
+    s=await until(s=>s.car.stage==='live'&&s.frame?.rpm===0,60000,'engine off');assert.equal((await job(15)).status,'ACK');await until(s=>/Идёт проверка/.test(s.car.text),3000,'test');await job(33)
+    await until(s=>s.car.stage==='live'&&s.frame,60000,'after the test');await api('car/maps',{});s=await until(s=>s.car.stage==='live'&&s.car.differs!==null,900000,'maps');assert.equal(s.car.differs,0);await api('car/stop',{});await wait(500);const n=count(await cmd('sent'))
+    assert(n[5]===1&&n[4]===1&&Object.keys(n).every(x=>['1','3','4','5','6','7','8','9'].includes(x)),JSON.stringify(n))
+    console.log(`PASS ${b.id}: ${id6.slice(0,2).join(' ')}, ${rate} points a second, a fault seen and erased after the clean minute, purge valve tested, maps read back equal, by command ${JSON.stringify(n)}`)
+  }finally{srv.kill();br.kill();try{fs.unlinkSync(level)}catch{}}}
+;(async()=>{if(!mine.length){console.log('SKIP no BENCH17 files');return}let bad=0;for(const f of mine)await one(f).catch(e=>{bad++;console.error('FAIL',path.basename(f),e.message.slice(0,900),e.stack.split('\n').find(l=>/car17/.test(l)))});process.exit(bad?1:0)})()

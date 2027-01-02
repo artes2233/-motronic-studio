@@ -1,11 +1,11 @@
 """The virtual ECU with its factory program behind a pseudo-terminal, in real time and in 1 ms steps, with the echo of a single-wire K-Line.
 For tests/car_stock.cjs and car_diag_frame.cjs only. A pseudo-terminal carries no line level, so the slow wake-up address comes through a file: 0 = low, 1 = high.
-Usage: kw71_bridge.py worker image file [adapter delay, ms]. Commands on stdin: start, kill, pedal N, load N, off, on, echo 0/1, wake 0/1, injectors X, fault PART 0/1, frame, rpm, sent, stop."""
+Usage: kw71_bridge.py worker image file [adapter delay, ms]. MOTRONIC_MASK: another inner ROM (Motronic 1.3 and 1.7). Commands on stdin: start, kill, pedal N, load N, off, on, echo 0/1, wake 0/1, injectors X, fault PART 0/1, frame, rpm, sent, stop."""
 import os, pathlib, select, subprocess, sys, time, tty
 FW = pathlib.Path(__file__).resolve().parents[3]/'firmware'
 image, level = sys.argv[2], sys.argv[3]; delay = float(sys.argv[4])/1000 if len(sys.argv) > 4 else 0
 # the other programs: MOTRONIC_WORKER holds the arguments of their worker, for example "--meter d2a0" or "--v8 --meter c30c"
-p = subprocess.Popen([sys.argv[1], *os.environ.get('MOTRONIC_WORKER', '').split(), '--rom', image if os.path.isabs(image) else str(FW/image), '--mask', str(FW/'7951/mask.bin')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+p = subprocess.Popen([sys.argv[1], *os.environ.get('MOTRONIC_WORKER', '').split(), '--rom', image if os.path.isabs(image) else str(FW/image), '--mask', os.environ.get('MOTRONIC_MASK') or str(FW/'7951/mask.bin')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 def c(x): p.stdin.write(x + '\n'); p.stdin.flush(); return p.stdout.readline().strip()
 master, slave = os.openpty(); tty.setraw(slave); tty.setraw(master); print(os.ttyname(slave), flush=True)
 open(level, 'w').close(); seen, on, echo, wake, sent, rpm = 0, True, True, True, bytearray(), '0'

@@ -53,8 +53,8 @@ public sealed class Block
     /// <summary>Read-only connection to a real ECU. The factory image of 0800 is missing, its Full Online files are the owner's.</summary>
     public string[] Marks => FileOnly ? Array.Empty<string>() : Proto == null ? new[] { Mark + "7", Mark + "6", Mark + "5", Mark + "4", Mark + "3" } : Id == "413_0800" ? new[] { "ZCAL413-S1" } : ZeroCal.Kits.Where(k => k.Block == Id).Select(k => k.Mark).Distinct().ToArray();
     /// <summary>The factory diagnostics of this block can be read on a car: the protocol was checked on its own code.</summary>
-    public bool StockCar => Proto == null && Id is "7951" or "403" or "400" || Workshop.Fits(this);
-    public int[] CarBauds => FileOnly || Ms41 ? Array.Empty<int>() : Proto == null ? new[] { 2400, 14400, 31250 } : Id == "413_0800" ? new[] { 2400, 10400, 18750, 31250 } : ZeroCal.Bauds(this); // MS41: its live maps are for the bench, there is no link to a car yet
+    public bool StockCar => Proto == null && Id is "7951" or "403" or "400" || Workshop.Fits(this) || M17 != null; // Motronic 1.3 and 1.7: the same KW71 at 9600, checked against their programs on the bench only
+    public int[] CarBauds => FileOnly || Ms41 || M17 != null ? Array.Empty<int>() : Proto == null ? new[] { 2400, 14400, 31250 } : Id == "413_0800" ? new[] { 2400, 10400, 18750, 31250 } : ZeroCal.Bauds(this); // MS41: its live maps are for the bench, there is no link to a car yet
     /// <summary>What the window offers for a real ECU: 0 the factory diagnostics, 187500 the fast mode of the factory program, the rest Full Online.</summary>
     public int[] CarWays => (StockCar ? new[] { 0 } : Array.Empty<int>()).Concat(FastLink.Fits(this) ? new[] { FastLink.LineBaud } : Array.Empty<int>()).Concat(CarBauds).ToArray();
     /// <summary>Directory of tables in the image: the word at DirAt + number is the address of the table.</summary>

@@ -15,7 +15,7 @@ public sealed class StockLink : ILiveLink
     /// <summary>The 80C196KB programs load 18 where the 7951 has 19: 9868 baud. Three percent from 9600 is too much for eleven bits in a row.</summary>
     public const int FrameBaud = 9868;
     public static int BaudOf(Block b) => Workshop.Fits(b) && !b.Siemens ? FrameBaud : LineBaud;
-    private readonly Block _block; private readonly bool _frame;
+    private readonly Block _block; private readonly bool _frame, _m17;
     private readonly IWire _wire; private bool _rts = true;
     private readonly Action<byte[]> _approve; // sees every block before its first byte leaves
     private readonly Func<bool> _stop;
@@ -43,7 +43,7 @@ public sealed class StockLink : ILiveLink
     /// <summary>Air meter input, 0..1023; -1 until it is read.</summary>
     public int Maf { get; private set; } = -1;
 
-    public StockLink(IWire wire, Block block, Action<byte[]> approve, Func<bool> stop) { _block = block; _frame = Workshop.Fits(block); _wire = wire; _approve = approve; _stop = stop; }
+    public StockLink(IWire wire, Block block, Action<byte[]> approve, Func<bool> stop) { _block = block; _frame = Workshop.Fits(block); _m17 = block.M17 != null; _wire = wire; _approve = approve; _stop = stop; }
 
     private double Now => _clock.Elapsed.TotalSeconds;
     /// <summary>To the moment, within a millisecond: the 5 baud bits need it.</summary>
@@ -108,7 +108,7 @@ public sealed class StockLink : ILiveLink
     private byte[]? Ask(params byte[] body) { try { Say(body); var f = Hear(); return f[2] is 0x0A or 0x09 ? null : f[3..^1]; } catch (IOException e) { _awake = false; Lost++; Why = $"{e.Message} Вопрос {string.Join(" ", body.Select(x => x.ToString("X2")))}"; throw; } }
     private void Read(int addr, int n)
     {
-        int a = addr >= 0x4000 ? addr - 0x3E00 : addr; // the 7951 adds 3E00 to every address above 00FF; the others have no RAM up there
+        int a = addr >= 0x4000 && !_m17 ? addr - 0x3E00 : addr; // the 7951 adds 3E00 to every address above 00FF; the others have no RAM up there
         if (Ask(1, (byte)n, (byte)(a >> 8), (byte)a) is not { } d || d.Length != n) throw Gone("ЭБУ не отдал ячейки ОЗУ");
         double t = Now; for (int i = 0; i < n; i++) _ram[addr + i] = (d[i], t);
     }
@@ -134,7 +134,7 @@ public sealed class StockLink : ILiveLink
             var f = Hear(); if (f[2] == 9) break;
             id.Add(f[3..^1]); Say(9);
         }
-        Ident = Workshop.Names(id); Mark = string.Join(" ", id.Take(2)); _awake = true; _pointAt = Now;
+        Ident = Workshop.Names(id); Mark = string.Join(" ", Ident.Take(2)); _awake = true; _pointAt = Now;
     }
 
     /// <summary>One working point: registers CA..D5, the air meter and the spark angle, and in turn the oxygen sensor or one of the slower blocks for the map tracker.</summary>
@@ -148,6 +148,14 @@ public sealed class StockLink : ILiveLink
                 // command 12 tells most of it at once, in this order; load, spark and the flags are asked for apart, the oxygen loop and the knock control in turn
                 if (Ask(0x12) is not { Length: 17 } all) throw Gone("ЭБУ не отдал живые данные"); double t = Now; for (int i = 0; i < 17; i++) _ram[Live12[i]] = (all[i], t);
                 Read(0x9E, 2); Read(Spark, 1); Read(0xB6, 4); if (++_turn % 3 == 0) Read(0x236, 1); else if (_turn % 3 == 1) Read(0xBA, 16); else if (_turn % 6 == 2) Read(_block.Id == "ms40_1" ? 0x301 : 0x2FB, 6);
+                Done(); return;
+            }
+            if (_m17)
+            {
+                // Motronic 1.3 and 1.7 build the answer in cells the running engine uses too: more than 12 bytes at once come back damaged (Workshop17.Most).
+                // Flags, speed and load, the spark and the injection every time; the sensors one channel a turn.
+                Read(0x28, 1); Read(0x3B, 1); Read(0x40, 1); Read(0x50, 1); Read(0x5B, 2);
+                int ch = Adc17[_turn++ % Adc17.Length]; if (Ask(8, (byte)ch) is { Length: >= 2 } v) _adc[ch] = (v[1], Now);
                 Done(); return;
             }
             if (_frame)
@@ -171,11 +179,13 @@ public sealed class StockLink : ILiveLink
     private static readonly (int, int)[] Rest = { (0xB6, 20), (0x4114, 6), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x9E, 16), (0xB6, 20), (0x4006, 2), (0xB6, 20), (0x465A, 2), (0xB6, 20), (0x448F, 13), (0xB6, 20), (0x8C, 2), (0xB6, 20), (0x4640, 3), (0xB6, 20), (0x44DE, 14) }; // the flags most often
 
     private int Spark => _block.Id == "ms40_1" ? 0x2D9 : 0x2D3;
+    private static readonly int[] Adc17 = { 3, 4, 1, 2, 5, 0 }; // coolant, throttle, supply, air, oxygen sensor or CO screw, air meter
+    private readonly Dictionary<int, (byte B, double At)> _adc = new();
     private static readonly int[] Live12 = { 0x9A, 0x9B, 0x23E, 0x23D, 0x247, 0x296, 0x297, 0x21E, 0x21F, 0x240, 0x2A6, 0x26E, 0x23F, 0x243, 0x1EC, 0x26F, 0x270 };
     private static readonly (int, int)[] RestFrame = { (0xB6, 2), (0x8A, 2), (0xE2, 1), (0xB6, 2), (0x8A, 2), (0xB6, 24), (0xB6, 2), (0x8A, 2), (0xDC, 18) };
 
     // The learned correction comes round once in 18 slow turns: 25 s with a quick adapter, 45 s with one that waits 16 ms. It changes over minutes.
-    public string Snapshot(double now) => _block.Siemens ? Row(0x9A, 2) + Row(0x9E, 2) + Row(0x296, 2) + Row(0x21E, 2) + Row(Spark - 1, 2) + Row(0x23C, 2) + Row(0x23E, 2) + Row(0x240, 2) + Row(0x242, 2) + Row(0x2A6, 2) + Row(0x8A, 2) // in the order of FrameLink
+    public string Snapshot(double now) => _m17 ? Row(0, 256) + "|" + string.Concat(Enumerable.Range(0, 6).Select(c => _adc.TryGetValue(c, out var v) && Now - v.At < 5 ? v.B.ToString("X2") : "--")) : _block.Siemens ? Row(0x9A, 2) + Row(0x9E, 2) + Row(0x296, 2) + Row(0x21E, 2) + Row(Spark - 1, 2) + Row(0x23C, 2) + Row(0x23E, 2) + Row(0x240, 2) + Row(0x242, 2) + Row(0x2A6, 2) + Row(0x8A, 2) // in the order of FrameLink
         + "0000" + Row(0xB0, 32) + Row(_block.Id == "ms40_1" ? 0x301 : 0x2FB, 8) + Row(0x236, 1) : _frame ? Row(0xAE, 64) + Row(0x14CC, 2) + Row(0x8A, 2) : string.Concat(ZeroCalLink.Blocks.Select(b => string.Concat(Enumerable.Range(b.Addr, b.Len).Select(a =>
         _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCA and <= 0xD5 or 0xAE ? 2 : a is >= 0x4114 and <= 0x4119 ? 150 : 30) ? v.B.ToString("X2") : "--"))));
     private string Row(int from, int n) => string.Concat(Enumerable.Range(from, n).Select(a => _ram.TryGetValue(a, out var v) && Now - v.At < (a is >= 0xCC and <= 0xD8 or 0xAE or 0x14CC or 0x14CD ? 3 : 20) ? v.B.ToString("X2") : "--"));
@@ -188,7 +198,7 @@ public sealed class StockLink : ILiveLink
         var w = new byte[block.End - block.Start];
         for (int at = 0; at < w.Length;)
         {
-            int n = Math.Min(24, w.Length - at), a = (_frame ? 0 : 0x8000) + block.Start + at;
+            int n = Math.Min(_m17 ? Workshop17.Most : 24, w.Length - at), a = (_frame || _m17 ? 0 : 0x8000) + block.Start + at; // 1.3 and 1.7 ask for ROM as it stands in the file
             if (Ask(3, (byte)n, (byte)(a >> 8), (byte)a) is not { } d || d.Length != n) throw Gone("ЭБУ не отдал карты");
             d.CopyTo(w, at); at += n; progress((double)at / w.Length);
         }
@@ -202,6 +212,7 @@ public sealed class StockLink : ILiveLink
         string Num(double x) => x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         byte[] Talk(params byte[] body) { try { Say(body); return Hear(); } catch (IOException e) { _awake = false; Lost++; Why = e.Message + " Функция " + id; throw; } }
         if (_frame) return Workshop.Run(_block, id, a, n, body => Talk(body));
+        if (_m17) return Workshop17.Run(_block, id, a, n, body => Talk(body));
         byte[] Ram(int addr, int len) => Talk(1, (byte)len, (byte)(addr >> 8), (byte)addr);
         string Told(byte[] f, double scaled) => f[2] is 0x0A ? "status=NAK_0x0A" + Raw(f) : "status=READ scaled=" + Num(scaled) + Raw(f);
         int Adc(byte[] f) => f.Length > 5 ? f[3] << 8 | f[4] : -1;

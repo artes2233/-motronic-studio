@@ -22,6 +22,7 @@ jobs:
           mkdir -p $RUNNER_TEMP/vm && for v in vm413 vm404; do g++ -O2 -std=c++17 -w -o $RUNNER_TEMP/vm/$v tools/vm_frame/$v.cpp; done
           node studio/app/tests/car_corr.cjs $RUNNER_TEMP/vm
           node studio/app/tests/car_tune40.cjs $PWD/tools/worker12/worker ms40_0
+          node studio/app/tests/car17.cjs $PWD/tools/worker12/worker
   windows:
     runs-on: windows-latest
     timeout-minutes: 120

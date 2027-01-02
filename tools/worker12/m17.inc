@@ -139,6 +139,8 @@ struct Owner {
     /// The workshop tester at the other end of the line, KW71 as on M3.1: the address at 5 baud, then blocks in which every byte but the last is answered by its complement.
     /// The program itself wakes up, answers and hangs up. Cells read through it: see Core/Workshop17.cs.
     vector<u8> sent; size_t heard = 0; bool talking = false, lineLow = false; u8 seq = 0;
+    size_t lineSeen = 0; // what the program sent on the K-Line since the last report, for a tester behind a serial port
+    string line_out() { string h; for (; lineSeen < sent.size(); ++lineSeen) { static const char* x = "0123456789abcdef"; h += x[sent[lineSeen] >> 4]; h += x[sent[lineSeen] & 15]; } return h; }
     int hear(u64 within) { u64 end = c.now + within; while (heard >= sent.size()) { if (c.now >= end) return -1; advance(min(end, c.now + 200)); } u8 b = sent[heard++]; if (c.sending > 0) advance(c.now + static_cast<u64>(c.sending) + 1); return b; }
     void say(u8 b) { advance(c.now + 2500 + static_cast<u64>(c.byte_time())); c.receive(b); }
     bool block(vector<u8>& b, u64 within = 1500 * Ms) {
@@ -180,7 +182,7 @@ struct Owner {
         cout << fixed << setprecision(2) << "FRAME idx=" << slots << " t=" << c.now * 12 << " rpm=" << p.rpm << " tps=" << p.tpsPct << " air_gs=" << p.airGs << " fuel_gs=" << p.fuelGs << " afr=" << p.afr << " ign=" << p.ignDeg << " nm=" << p.torqueNm
              << " ect=" << p.ectC << " vbatt=" << p.vbatt << " ecu_fuel_word=" << (ran && p.ecu.frames ? static_cast<int>(ti()) : 0) << " ecu_load_ms=" << static_cast<double>(c.ram[0x40]) << " ecu_rpm=" << c.ram[0x3B] * 40 << " ecu_cut=" << int(p.ecu.fuelCut()) << " ecu_start=" << int(p.ecu.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100 << " starter=" << int(p.crankSeconds > 0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm << " adc=" << int(c.adc[0]) << "," << int(c.adc[1]) << "," << int(c.adc[4]) << "," << int(c.adc[5])
-             << " iat=" << p.iatC << " idle_target=" << (ran && (c.ram[0x28]&0x20) ? idleTarget.rpm : 0) << " purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line= kw=" << int(talking) << " out=" << outputs() << " uses=" << uses() << " listens=" << int(!pot && !p.noLambda && p.ectC >= 25) << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
+             << " iat=" << p.iatC << " idle_target=" << (ran && (c.ram[0x28]&0x20) ? idleTarget.rpm : 0) << " purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line=" << line_out() << " kw=" << int(talking) << " out=" << outputs() << " uses=" << uses() << " listens=" << int(!pot && !p.noLambda && p.ectC >= 25) << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
     }
 };
 static int run(const string& path, const string& car, const string& mask, const string& what, bool timed_adc=false) {
@@ -211,6 +213,14 @@ static int run(const string& path, const string& car, const string& mask, const 
         else if (cmd == "ROM_READS") { // calibration bytes read since the last call
             for (unsigned i = o.start; i < o.end; ++i) if (o.kept[i]) o.seen[i] = true; fill(o.kept.begin(), o.kept.end(), false);
             cout << "ROM_READS" << hex; for (unsigned i = o.start; i < o.end;) { if (!o.seen[i]) { ++i; continue; } unsigned from = i; while (i < o.end && o.seen[i]) ++i; cout << " " << from << "-" << i - 1; } cout << dec << "\n"; fill(o.seen.begin(), o.seen.end(), false);
+        }
+        else if (cmd == "KSEND") { // bytes from a tester behind a serial port, one after the other at the speed of the line; the answer comes in the "line" of later reports
+            string h; s >> h; for (size_t i = 0; i + 1 < h.size(); i += 2) o.say(static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16))); cout << "OK\n";
+        }
+        else if (cmd == "RUN_US") { // time in microseconds, with the level of the K-Line on the way: pairs of 0 or 1 and the millisecond it begins at
+            u64 n = 1000; s >> n; n = max<u64>(1, min<u64>(n, 200000)); u64 from = o.c.now; string x; u64 at;
+            while (s >> x >> at) { o.advance(from + min(n, at * Owner::Ms)); o.lineLow = x == "0"; }
+            o.advance(from + n); cout << "RUN rpm=" << o.plant.rpm << " line=" << o.line_out() << "\n";
         }
         else if (cmd == "KW71_HOLD") { // time passes with the session open: the tester acknowledges all the while, or the program hangs up
             int n = 2; s >> n; u64 end = o.c.now + Owner::Slot * static_cast<u64>(max(1, min(n, 50)));
