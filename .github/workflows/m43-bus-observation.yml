@@ -1,0 +1,64 @@
+name: M43 660/661 outbound bus and SRAM pin checks
+on:
+  push:
+    branches: ['dot/m43-660-661-bus-observation-20270102']
+    paths:
+      - 'tools/m43_phase_bench/**'
+      - '.github/workflows/m43-bus-observation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            firmware/m17
+            tools/m43_phase_bench
+            tools/v12_mcs51_audit
+            tools/worker12
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          persist-credentials: false
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/M5.2 661/
+      - name: Observe original CPU requests, check unknowns and default behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=tools/m43_phase_bench
+          a="archive-input/firmware/archive/M5.2 661"
+          m=firmware/m17/mask.bin
+          mkdir build-bus
+          printf '%s  %s\n' 92307b09c3573b0b95fc925ecdabf13f4f28b5baa5565bf2eaed80a31c417daf "$a/KAT.BIN" 50e30e78bf4af8ec78658d3a1c46cc979d68e56ee9a05e4c622abf59d5f0f530 "$a/M43.BIN" 119440ac26873b94d871f5131676266c38193dd12895bccf5498c859e8df7a8c "$a/M43_KAT.BIN" 7091b4dea15a6c35b52609a3ac5db0f4f8196629f0bd2cd388b112c7e2396e62 "$m" > build-bus/check
+          sha256sum -c build-bus/check
+          flags=(-std=c++17 -O1)
+          if [[ "$RUNNER_OS" == Linux ]]; then flags+=(-fsanitize=undefined -fno-sanitize-recover=all); fi
+          for t in m173_bus_trace qualified_c535 qualified_c535_shaft qualified_c660 m173_661_address_latch m173_661_sram_pin_cycle m173_strict_outputs; do
+            g++ "${flags[@]}" "$d/test_$t.cpp" -o "build-bus/$t.exe"
+          done
+          build-bus/m173_661_address_latch.exe
+          build-bus/m173_661_sram_pin_cycle.exe
+          build-bus/qualified_c660.exe "$a/KAT.BIN" "$m"
+          build-bus/m173_strict_outputs.exe "$a/KAT.BIN" "$m" 660
+          for rom in "$a/M43.BIN" "$a/M43_KAT.BIN"; do
+            build-bus/qualified_c535.exe "$rom" "$m"
+            build-bus/qualified_c535_shaft.exe "$rom" "$m"
+            build-bus/m173_strict_outputs.exe "$rom" "$m" 661
+          done
+          for run in 1 2; do
+            build-bus/m173_bus_trace.exe "$m" "$a/KAT.BIN" "$a/M43.BIN" "$a/M43_KAT.BIN" > "build-bus/$run.csv"
+            diff --strip-trailing-cr -u "$d/m173_bus_expected.csv" "build-bus/$run.csv"
+          done
+          sha256sum -c build-bus/check

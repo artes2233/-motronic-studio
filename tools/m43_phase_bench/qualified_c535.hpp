@@ -4,6 +4,9 @@
 #include "c535_watchdog.hpp"
 #include "../v12_mcs51_audit/c515_clockout.hpp"
 #include <optional>
+#ifdef MOTRONIC_M43_BUS_TRACE
+#include "m173_bus_trace.hpp"
+#endif
 namespace motronic::m43::board661 {
 namespace clock = motronic::v12::c515;
 // Opt-in C535-family CPU for documented 661 or photo-matched 660 S700.
@@ -75,6 +78,10 @@ private:
         }
         return counts;
     }
+#ifdef MOTRONIC_M43_BUS_TRACE
+    std::optional<BusTrace> trace_;
+    std::uint16_t instructionPc_=0;
+#endif
     void bind(){
         c_.standard_timer01=true;c_.timed_adc=true;
         c_.filterSfrWrite=[this](auto a,auto v){return filter(a,v);};
@@ -86,6 +93,20 @@ private:
         c_.onIn=[this](auto a)->std::uint8_t{stopAt(Halt::ExternalRead,a);};
         c_.onRamWrite=[this](auto a,auto){stopAt(Halt::RamUnavailable,a);};
         c_.onRamRead=[this](auto a)->std::uint8_t{stopAt(Halt::RamUnavailable,a);};
+#ifdef MOTRONIC_M43_BUS_TRACE
+        if(trace_) {
+            c_.onOut=[this](auto a,auto v){
+                if(!trace_->record({c_.now,instructionPc_,a,v,false}))stopAt(Halt::ExternalWrite,a);
+            };
+            c_.onRamWrite=[this](auto a,auto v){
+                if(!trace_->record({c_.now,instructionPc_,a,v,true}))stopAt(Halt::RamUnavailable,a);
+            };
+            c_.onIn=c_.onRamRead=[this](auto a)->std::uint8_t {
+                trace_->record({c_.now,instructionPc_,a,{},a<0x400});
+                stopAt(a<0x400?Halt::RamUnavailable:Halt::ExternalRead,a);
+            };
+        }
+#endif
         c_.onSerial=[](auto){throw Halt::SerialUnavailable;};
         c_.onSerialRead=[]()->std::uint8_t{throw Halt::SerialUnavailable;};
         c_.onAdcSource=[this](unsigned ch,std::uint8_t range)->std::uint8_t {
@@ -104,12 +125,29 @@ public:
     }
     QualifiedCpu535(const QualifiedCpu535&)=delete;
     QualifiedCpu535&operator=(const QualifiedCpu535&)=delete;
+#ifdef MOTRONIC_M43_BUS_TRACE
+    // Attach only at cold reset. No callbacks can supply data, CE, or port inputs.
+    void startTrace(BusTrace trace){
+        if(trace_ || instructions_ || c_.now || halted_!=Halt::Ready ||
+           trace.board()!=board_ || !trace.events().empty())
+            throw std::logic_error("trace requires a fresh matching session");
+        trace_.emplace(std::move(trace));
+        bind();
+    }
+    const BusTrace& busTrace()const{return trace_.value();}
+#endif
     void powerCycle(){
+#ifdef MOTRONIC_M43_BUS_TRACE
+        trace_.reset();
+#endif
         c_=C{};wd_=Watchdog535{};c_.code=image_;bind();c_.reset();sync();
         action_=A::Ordinary;halted_=Halt::Ready;instructions_=adcSamples_=0;address_.reset();shaft_.reset();
     }
     bool step(){
         if(halted_!=Halt::Ready)return false;
+#ifdef MOTRONIC_M43_BUS_TRACE
+        instructionPc_=c_.pc;
+#endif
         action_=classify();
         const auto cycles=static_cast<unsigned>(C::cycles(c_.code[c_.pc]));
         // Preflight WDT before attempting the instruction. If timeout can interrupt it,
