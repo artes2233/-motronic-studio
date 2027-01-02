@@ -1,5 +1,6 @@
 #pragma once
 #include "m43_cpu.hpp"
+#include "c535_irq_core_adapter.hpp"
 #include "m173_661_pcb.hpp"
 #include "c535_watchdog.hpp"
 #include "../v12_mcs51_audit/c515_clockout.hpp"
@@ -15,6 +16,7 @@ public:
                       SerialUnavailable, SfrUnavailable, WatchdogReset, CpuUnavailable };
 private:
     cpu::Cpu51 c_;
+    c535irq::CoreAdapter irq_;
     Watchdog535 wd_;
     clock::ClockOut clk_{clock::Device::Sab80C535};
     const Board board_;
@@ -80,6 +82,7 @@ private:
     }
     void bind(){
         c_.standard_timer01=true;c_.timed_adc=true;c_.qualified_timer2=true;
+        irq_.bind(c_);
         c_.filterSfrWrite=[this](auto a,auto v){return filter(a,v);};
         if(board_==Board::M173_661){
             c_.filterBitRead=[this](auto b,auto v){return readShaftBit(b,v);};
@@ -128,7 +131,7 @@ public:
         // no CPU/device write may be committed. Native board restart remains unqualified.
         auto next=wd_;
         if(!next.step(action_,cycles)){
-            wd_=next;c_.now+=cycles;c_.reset();sync();halted_=Halt::WatchdogReset;return false;
+            wd_=next;c_.now+=cycles;c_.reset();irq_.reset();sync();halted_=Halt::WatchdogReset;return false;
         }
         const auto oldTime=c_.now;
         try {
@@ -138,11 +141,12 @@ public:
             // Existing core accounts interrupt entry separately. No SFR write is invented.
             const auto extra=c_.now-oldTime-cycles;
             if(extra){wd_.elapse(static_cast<unsigned>(extra));if(wd_.resetActive()){
-                c_.reset();sync();halted_=Halt::WatchdogReset;return false;
+                c_.reset();irq_.reset();sync();halted_=Halt::WatchdogReset;return false;
             }}
             sync();++instructions_;return true;
         }catch(Halt why){halted_=why;return false;}
         catch(const std::runtime_error&){halted_=Halt::CpuUnavailable;return false;}
+        catch(const std::logic_error&){halted_=Halt::CpuUnavailable;return false;}
     }
     // Seed explicitly known logical levels at current CPU machine cycle, no synthetic edge.
     bool seedShaft(bool ckp,bool cmp){

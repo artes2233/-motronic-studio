@@ -26,6 +26,11 @@ struct Cpu51 {
     function<u8(unsigned,u8)> onAdcSource; // channel, DAPR; returns a qualified RAW result
     bool standard_timer01 = false; // opt-in, do not alter established virtual benches
     bool qualified_timer2 = false; // opt-in C515/535 internal Timer2; preserve old engine benches
+    // Opt-in machine-cycle IRQ arbiter. The ordinary legacy worker leaves
+    // this empty; the isolated C535 wrapper supplies reference decisions.
+    enum class IrqPhase { InstructionOther, InstructionFinal, ControlWriteFinal, RetiFinal, EntryCycle };
+    function<bool(IrqPhase)> qualifiedIrqCycle; // true means hardware entry is pending
+    bool irqControlWrite=false;
     vector<bool>* seen = nullptr;                 // the bytes of the image that the program read as data
     enum : u8 { P0 = 0x80, SP = 0x81, DPL = 0x82, DPH = 0x83, TCON = 0x88, P1 = 0x90, SCON = 0x98, SBUF = 0x99, P2 = 0xA0, IEN0 = 0xA8, IP0 = 0xA9, IEN1 = 0xB8, IP1 = 0xB9, IRCON = 0xC0, CCEN = 0xC1, T2CON = 0xC8, CRCL = 0xCA, TL2 = 0xCC, TH2 = 0xCD, PSW = 0xD0, ADCON = 0xD8, ADDAT = 0xD9, ACC = 0xE0, B = 0xF0 };
     static constexpr u8 CapLow[4] = {0xCA, 0xC2, 0xC4, 0xC6}, Hit[4] = {0x04, 0x08, 0x10, 0x20};
@@ -50,6 +55,15 @@ struct Cpu51 {
     void wr(u8 a, u8 v) {
         if (a < 0x80) { ram[a] = v; return; }
         if(filterSfrWrite) v=filterSfrWrite(a,v);
+        if(qualifiedIrqCycle){
+            if(a==IEN0||a==IEN1||a==IP0||a==IP1)irqControlWrite=true;
+            // Level-mode IE0/IE1 reflect the external source; software
+            // does not set or clear these flags by writing TCON.
+            if(a==TCON){
+                if(!(v&1))v=static_cast<u8>((v&~2)|(sfr[TCON]&2));
+                if(!(v&4))v=static_cast<u8>((v&~8)|(sfr[TCON]&8));
+            }
+        }
         if(timed_adc && a==ADCON) v=static_cast<u8>((v&~0x10)|(sfr[ADCON]&0x10)); // BSY is read-only
         if(qualified_timer2&&a==P1&&!(sfr[T2CON]&4)){
             const auto m=compareMask();v=static_cast<u8>((v&~m)|(sfr[P1]&m)); // compare mode 0 ignores software latch writes
@@ -156,8 +170,8 @@ struct Cpu51 {
             }
         }
     }
-    void tick(int c) {
-        tickAdc(c);
+    void tick(int c, bool skipAdc=false) {
+        if(!skipAdc)tickAdc(c);
         const unsigned cfg0=sfr[0x89]&15;
         const bool extT0=standard_timer01&&(sfr[TCON]&0x10)&&(cfg0&4)&&!(cfg0&8)&&(cfg0&3)!=3;
         const unsigned sampledT0=sampleT0?sampleT0(static_cast<unsigned>(c),extT0):0;
@@ -218,7 +232,30 @@ struct Cpu51 {
         return C[op];
     }
     void step() {
-        u8 op = fetch(); run(op); int c = cycles(op); now += static_cast<u64>(c); tick(c); if (sfr[IEN0] & 0x80) interrupts();
+        if(!qualifiedIrqCycle) {
+            u8 op = fetch(); run(op); int c = cycles(op); now += static_cast<u64>(c); tick(c); if (sfr[IEN0] & 0x80) interrupts();
+            return;
+        }
+        irqControlWrite=false;
+        const u8 op=fetch();run(op);const int c=cycles(op);
+        bool entering=false;
+        // Keep existing ADC launch at the end of the DAPR instruction
+        // while sampling ordinary IRQ flags after each actual model tick.
+        // Register writes retain the established instruction-boundary
+        // model; exact oscillator subphase ordering is not qualified.
+        const bool pendingAdcLaunch=timed_adc&&adc_pending;
+        for(int i=0;i<c;++i){
+            ++now;
+            const bool final=i+1==c;
+            tick(1,pendingAdcLaunch&&!final);
+            const auto phase=!final?IrqPhase::InstructionOther:
+                op==0x32?IrqPhase::RetiFinal:irqControlWrite?IrqPhase::ControlWriteFinal:IrqPhase::InstructionFinal;
+            entering=qualifiedIrqCycle(phase);
+        }
+        // The reference handles two entry cycles, including chaining a
+        // higher level at the final call cycle; no guest instruction runs
+        // between chained entries.
+        while(entering){++now;tick(1);entering=qualifiedIrqCycle(IrqPhase::EntryCycle);}
     }
     void run(u8 op) {
         u8& A = sfr[ACC];
@@ -250,7 +287,7 @@ struct Cpu51 {
         case 0x00: return;
         case 0x02: { u8 h = fetch(), l = fetch(); pc = static_cast<u16>(h << 8 | l); return; }
         case 0x12: { u8 h = fetch(), l = fetch(); push(static_cast<u8>(pc)); push(static_cast<u8>(pc >> 8)); pc = static_cast<u16>(h << 8 | l); return; }
-        case 0x22: case 0x32: { u8 h = pop(), l = pop(); pc = static_cast<u16>(h << 8 | l); if (op == 0x32 && depth) --depth; return; }
+        case 0x22: case 0x32: { u8 h = pop(), l = pop(); pc = static_cast<u16>(h << 8 | l); if (op == 0x32 && depth && !qualifiedIrqCycle) --depth; return; }
         case 0x03: A = static_cast<u8>(A >> 1 | A << 7); return;
         case 0x23: A = static_cast<u8>(A << 1 | A >> 7); return;
         case 0x13: { bool c = cy(); cy(A & 1); A = static_cast<u8>(A >> 1 | c << 7); return; }

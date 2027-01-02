@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for test in c535_timer2 c535_interrupt_reference qualified_c535 qualified_c535_shaft m173_map_reads; do
+          for test in c535_timer2 c535_interrupt_reference c535_irq_core_adapter qualified_c535 qualified_c535_shaft m173_map_reads; do
             g++ -std=c++20 -O2 -fsanitize=undefined -fno-sanitize-recover=all "tools/m43_phase_bench/test_${test}.cpp" -o "$RUNNER_TEMP/$test"
             "$RUNNER_TEMP/$test"
           done
