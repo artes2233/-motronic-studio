@@ -26,6 +26,8 @@ const files=process.argv.slice(2),shas=['92307b09c3573b0b95fc925ecdabf13f4f28b5b
      assert.deepEqual(await p.evaluate(()=>[map.id,V.idx(sel.r1,sel.c1),livePoint(),!!document.querySelector('#mapList .live')]),[m.id,i,null,false])
      if(round===0){await p.click('#mapMore summary');await p.click('#swap');await p.locator('#mapMore').evaluate(e=>{e.open=false})}
    }
+   // Regression: a previous run's foreign source/axis data must not mint a live cell here.
+   assert.deepEqual(await p.evaluate(()=>{track({source:'replay',seq:7733,run:'different',frame:{rpm:3500,uses:'FFFF'}});return [livePoint(),!!document.querySelector('#mapList .live')] }),[null,false])
    const snapshot=await p.evaluate(async()=>{const f=await fetch('/api/save?k='+KEY);return Array.from(new Uint8Array(await f.arrayBuffer()))})
    assert.deepEqual(Buffer.from(snapshot),d)
    console.log('PASS '+path.basename(file)+': ROM lookup, body/axis, transpose, five real RAW bytes, no live cursor; byte-exact export')

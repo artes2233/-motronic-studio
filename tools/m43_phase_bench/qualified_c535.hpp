@@ -24,6 +24,9 @@ private:
     Halt halted_=Halt::Ready;
     std::uint64_t instructions_=0,adcSamples_=0;
     std::optional<std::uint16_t> address_;
+    // Present only when the caller opts in before executing the first instruction.
+    // Cpu51 marks MOVC data operands in this bitmap, never instruction fetches.
+    std::vector<bool> codeDataRead_;
     struct Shaft { bool ckp,cmp,sampledCmp,pendingT0=false; std::uint64_t origin=0,ckpEdges=0,cmpEdges=0; };
     std::optional<Shaft> shaft_;
     static constexpr std::uint8_t wdBit=0x40;
@@ -105,8 +108,17 @@ public:
     QualifiedCpu535(const QualifiedCpu535&)=delete;
     QualifiedCpu535&operator=(const QualifiedCpu535&)=delete;
     void powerCycle(){
-        c_=C{};wd_=Watchdog535{};c_.code=image_;bind();c_.reset();sync();
+        c_=C{};
+        if(!codeDataRead_.empty()){std::fill(codeDataRead_.begin(),codeDataRead_.end(),false);c_.seen=&codeDataRead_;}
+        wd_=Watchdog535{};c_.code=image_;bind();c_.reset();sync();
         action_=A::Ordinary;halted_=Halt::Ready;instructions_=adcSamples_=0;address_.reset();shaft_.reset();
+    }
+    bool observeCodeDataFromReset(){
+        if(instructions_||c_.now||halted_!=Halt::Ready)return false;
+        codeDataRead_.assign(65536,false);c_.seen=&codeDataRead_;return true;
+    }
+    bool sawCodeData(std::uint16_t address)const{
+        return !codeDataRead_.empty()&&codeDataRead_[address];
     }
     bool step(){
         if(halted_!=Halt::Ready)return false;

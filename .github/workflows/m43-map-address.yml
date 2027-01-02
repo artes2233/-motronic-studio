@@ -17,6 +17,8 @@ jobs:
             firmware/blocks
             firmware/7951
             firmware/m17
+            tools
+            docs/blocks/maps_m17.json
       - uses: actions/checkout@v4
         with:
           ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
@@ -29,6 +31,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Measure operand reads through the real worker, not engine RPM
+        shell: bash
+        run: |
+          set -eu
+          g++ -std=c++20 -O2 tools/m43_phase_bench/test_m173_map_reads.cpp -o "$RUNNER_TEMP/semantics"
+          "$RUNNER_TEMP/semantics"
+          g++ @tools/worker12/sources.txt -o "$RUNNER_TEMP/worker"
+          python3 tools/m43_phase_bench/test_m173_map_reads.py "$RUNNER_TEMP/worker" . "stock-inputs/firmware/archive/M5.2 661"
       - name: Actual open, ROM cell navigation, three archived files
         shell: bash
         run: |
