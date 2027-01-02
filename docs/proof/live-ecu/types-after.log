@@ -1,4 +1,0 @@
-
-> motronic-studio-2@2.0.0-alpha.6 check
-> tsc -p tsconfig.json --noEmit
-

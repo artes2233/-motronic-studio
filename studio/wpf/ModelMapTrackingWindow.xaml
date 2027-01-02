@@ -1,9 +1,0 @@
-<Window x:Class="MotronicStudio.Wpf.ModelMapTrackingWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="clr-namespace:MotronicStudio.Wpf"
-        Title="Motronic Studio · Карта локальной модели" Width="1180" Height="760" MinWidth="760" MinHeight="540"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}">
-    <local:ModelMapTrackingPanel x:Name="TrackingPanel"/>
-</Window>

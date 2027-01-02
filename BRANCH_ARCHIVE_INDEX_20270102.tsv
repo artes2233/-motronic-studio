@@ -1,0 +1,244 @@
+branch	commit	status	evidence
+claude/all-blocks	cd51a2e218e3ca07b88678338f0822f404091ef5	KEEP_EXTERNAL	User or other development branch; not changed
+claude/diag-m13-m17	448ba8be716b411e8788a6a882cd4413f4cd26ff	KEEP_EXTERNAL	User or other development branch; not changed
+claude/dme-all-work	8329c402c78037b41078bbb2e594d28779f1795c	KEEP_EXTERNAL	User or other development branch; not changed
+claude/fix-old17-stub	9ca7090abba3b69bcbb90038825317b719dbeae8	KEEP_EXTERNAL	User or other development branch; not changed
+claude/m17-car	5284ddee792084e5fda5b881de0ed3153d4d9a6a	KEEP_EXTERNAL	User or other development branch; not changed
+claude/ms42-ms43-bms	9ab12d1e4e2e7705b76c05d285a9a728aba56178	KEEP_EXTERNAL	User or other development branch; not changed
+claude/next-blocks	60ce9de47321952c625b73063019aad19ca2ec81	KEEP_EXTERNAL	User or other development branch; not changed
+claude/project-thread-923riq	34eeb9ec87d8f5ac8be1f3020129e2aae6a87ce1	KEEP_EXTERNAL	User or other development branch; not changed
+claude/project-thread-exj3w9	9cee425ca9fd3545d6541188ad90ba318b3b203e	KEEP_OPEN_PR	Head or base of an open pull request
+claude/project-thread-menpt2	fff0caa1407b77ca9db1a66caa45d4b5fbeed665	KEEP_EXTERNAL	User or other development branch; not changed
+claude/project-thread-qxtyz2	7c1753f32180ecf4842fb0c16129a7192a738e9c	KEEP_EXTERNAL	User or other development branch; not changed
+docs/e34-research-20261227	edb095a4e90e05eb5d57784cf9d1b04c9868f314	KEEP_EXTERNAL	User or other development branch; not changed
+dot/404-opening-interpolation-20270102	2f4f1a94571d0254e9f180271bfabbb2f22e4d81	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/alpha5-cold-catalog-evidence	5188043b45fe09f18330d090ce721ff9f1aaa833	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha5-map-origin	82d1ea59b29a8b4a8cdd8101c525b693210266fb	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha5-modern-workspace-prototype	d9157069e0aa93cd94db0a19125882da25b4af93	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/alpha5-native-f0fc-proof	cf3ff498029e8e5c77d8a135f3bd8d2797e64523	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-acceptance	865816964a34450865dedc78f1ef25bb4aa71b1b	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-catalog-acceptance	09e54beb97aa6cb7101d3b993f726fd199db87d8	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-combined-acceptance	b3dc26cf68e22ff6af4f4f87ab24ba80e2202b8b	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-dis-functional-readiness	77995c75dc6d9da444c3883e5eda1730be7dfadd	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-engine-loop	120990b5e7b0c50a643b0fcf98bba3fd65f25ede	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-iac-paired-component	7682f8975832121f031770db8309319c213f6acb	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-integrated	b4cfc931bd5cd775332b3b97ac99b80af72bec2f	KEEP_OPEN_PR	Head or base of an open pull request
+dot/alpha6-integration	599a8c39800f31cb4301da74217928db56db5ba0	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-kline-connect	a5a938e33e770dd5160be4edc7554e085a06d924	KEEP_OPEN_PR	Head or base of an open pull request
+dot/alpha6-kw71-logger	758c1798b502c6194e9a60af3f3506bd69af53f7	KEEP_OPEN_PR	Head or base of an open pull request
+dot/alpha6-live-ecu	85463db9e6dd43578a8d832e41a59b1e9d129c9a	KEEP_OPEN_PR	Head or base of an open pull request
+dot/alpha6-native-window	32293a9dda3b9ac017aadf9166e757b2976d35aa	KEEP_OPEN_PR	Head or base of an open pull request
+dot/alpha6-physics-dtc-integrated	56901da316b4fd4d9eb77491fbf9d6fbec531016	KEEP_OPEN_PR	Head or base of an open pull request
+dot/alpha6-physics-integrated	ee477bd19346b72c939196d003410cd50c159deb	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-redesign	6045682851761af0eee3975ac6105af19c313408	KEEP_OPEN_PR	Head or base of an open pull request
+dot/alpha6-redesign-wip	49c544587292012aa6be7357aed27bc100da38b9	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/alpha6-release-source-gate	8640ac6dc693535204c20707159ef1e2cb372668	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-tracking	67363aa1ad58d8954105528a9bfb6f01a7b39c5a	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-unified	3e979632e78d3366fbf86ce655222bce2b6c81a1	KEEP_OPEN_PR	Head or base of an open pull request
+dot/alpha6-v3-load-air-stability	4f3aa2927c59583437f22c3e184090e98a3ee06a	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-wideband-aem	2e9f2b715961ad77f570b404b84fc847ea781303	KEEP_OPEN_PR	Head or base of an open pull request
+dot/alpha6-windows-packqa	38af02d6e41e8aa65478ba5d11d9dfad91678d62	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/alpha6-zerocal-protocol	204073c98652833c40a1e5cc8f31e8da64493d8f	KEEP_OPEN_PR	Head or base of an open pull request
+dot/b25-catalog-evidence-index	f93c89a587599e4fc5829b11b6113aed2b9faa37	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-cold-start-findings	2fcc2a786ac5dafdc195721daf81d6fe662dfc87	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-frost-prestart-contract	e8d16ae239f29bc5f42528c6cdcce90d8bf4a71c	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-iac-live-shadow	156e57807b2a170ac3ab20fed1ebf8b1d6380add	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-lambda-readiness-proof	25d48e133a400c5b70280faa74d2ec9319946d11	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-logical-output-audits	d4a02c2d00a80f63b774527808f2b11554587866	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-map56-receiver-contract	29e4c667f4f102e0e166ae55998a2d7f8049cce8	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-native-prestart-temperature	2c09b84d295cbce4e7b077011059bdaeaf8ede85	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-passive-actuation-evidence	a6a346c10b524f68cc53c89d57558bd01feaac06	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-stock-iat-only	36c3ad584efe96609c67b2fd0c8cef7213d7cd6e	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-stock-tps-only	fed0af5548830daa94cc18fc1c004a63de17e5ea	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-stock-worker-67s	0803ae916da8b38ebda3049d81fa0269f42c1e7a	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-two-winding-rotor	5844d45085ec78842bc280ba1ea648ce89670270	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/b25-warm-idle-findings	3477972f6e3606264ae52cb098eabd152158ddea	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/bms46-clock-evidence-20270102	6a4465a3e2350ac01dae67790e023b1913b14149	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/bms46-sim-prefix-20270102	c7632d34bd710b2d7e03522b7dc150240640b704	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/bms46-stock-cpu32-acceptance-20270101	f0d6dcfa7b0095d03c90f18777ccfbd70b6901b0	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/bosch-m3x-research-20261226	da55d891279379a93d6525b06da08f9b7e0de1b4	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/dis-34-diagnostics	03ba0af51d4352e88305697026afea438a4e3ce5	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/dis-34-local-completion	3d81f904d4cc40196b3918dba24ba24c72ba0bbb	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/dis-405-compatibility	42763166564a7d6db7e2b83ef9e2d7e21d8dfc7f	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/dis-native-readonly-next	22e850f5e32d6de81909fc0fc525df433dc7941b	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/dis-native-ten-validation	2ee56fbc6bd7837f3ed06770a31acc95644195c1	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/dis-status-last-proof	ef9918eeda6c8592533c7707db91adbcc80828df	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/dis-test-plan-final	e9b5abaec32e97a444ef3bfc8506abfea4fd931c	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/dis-workspace	16cb000e5c59cc4dce130cd723302654865e384e	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-402-mask-provenance-20270101	f2cc645b7dd7242f6e904cab751ec37d21a7fee6	ARCHIVE_CANDIDATE	exact changed tree already included
+dot/ecu-bench-completion-20270101	ae2c97e392001d7b4b6aca114b21ee2ee39692bc	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/ecu-catalog-union-20270101	1955f747c7c0f74de1564daba63f00af3e88ecb0	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-completion-audit-20270101	29814c255d6276c2ec86c5f90b188920ce84c074	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/ecu-file-completion-20270101	d9cde23b23dd252b200d0653a6024eedcf70f0e9	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-integration-20270102	66d81c54033414ee8640770c160adadbdad2558e	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-integration-next-20270102	d6a1427cf7ddd7f5aeb30543ab13dafba9edf811	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-integration-repair-20270102	5471a635e3f9f530c1b37fd95516eda241d9f726	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-m17-early277-next-20270102	a1322f4a9fde3388c12c0c1f523e1443e0f4e1c1	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-m17-worker-next-20270102	954b179a5c8dd46eab91f9b2a47cf4789717fa7e	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-m43-board-next-20270102	7163f8c02451d995c4a62a7519c7b38989551163	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-m43-next-20270102	31a52f77c4581187167de83b53d05963223c6e24	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-m43-sram-next-20270102	438f387d595dc7af6b9bd96c8ca61a7f71d0bda2	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-native-next-20270102	cf29b89e7eb6ed44f7076d61fd456d43fecde4ae	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/ecu-native-tools-20270102	2d90e2a466a9da4f4271f6af39a053471cd096e9	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/engine-feedback-native-witness	7144e73e0baa5d9488899673cb09757b654e2182	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/engine-feedback-start-stall	a8b94d86aa932ecc9c34c583e4b9036f85fd354f	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/engine-thermal-completion	88c1e5c3ee4772306de47be4d6c31f143dd46cd7	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/engine-v3-plant-integration	d32ba946e32abf9cef553c08240908fa7b8e6c8d	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/engine-virtual-catch	8396c9dc162f874d999e70ca7c61203d35d24c26	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/firmware-reference	046c80bbe48c3d41511b9d87feec3aea38773967	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/kb44-complete-archive	5a3ba5ef2c846272f882299f0615b6ffec1752f9	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/kb44-windows-acceptance	a8d05cdff6012290aeecc0d50c89e815bc199ab1	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/lg1-calibration-contract	e4ac25d263b02f14fda9610fa17d8dbb0a7b25ae	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/log-profile-guard-20270102	f7aa2af4cb912308ab60b5b5414806b7a372dd83	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m11-stock-reference-20270102	0a7d516bb5dda81aa1fd63bbc318758b255f9608	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m13-six-m20-m30-20270102	38418e5b467bb90dcd1d83d920541d352d27ea36	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m17-277-7982-stock-runtime-20270102	035fd68ff01cdc9b84dad7fef954880f2b6668e1	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m17-277-hardware-history-20270102	05ca89a238b2d53988b5463b5fa59c2de2ff02b1	ARCHIVE_CANDIDATE	exact changed tree already included
+dot/m17-277-identity-20270102	0c742185382f371509f37d569a1c25cddbb87b7d	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m1x-archive-extra-20270102	9bcd61912c61d65f7a5b09989a358e311bcd42ce	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-660-661-bus-observation-20270102	7ba732238e22fb86ee4ea1c6a971a06a6c7c110b	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-660-661-worker-route-20270102	46104a364b48345ae1b27be7e13e8dd30663dbf0	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-660-cpu-board-proof-20270102	09c3899f4b0c1e85876501d05ae96cbd0d5f75ef	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/m43-661-board-analog-20270102	301025d7b384c5e237c4327f3bf8f99296748e40	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/m43-661-egs-pin-proof-20270102	fd0243f9ab746e4bc2de722583ab53102a1e4fae	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-661-egs-selector-route-20270102	e29c2686c0392fed33a76ef45785b54ca29cbab5	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/m43-661-qualified-cpu-20270102	7ed1b3963be5a4ab8a34b09e9bf517737c3e1ae2	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-661-s510-feedback-20270102	d89841cc414788d581b26d11c9b5065273a87593	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/m43-661-s702-address-latch-20270102	7f5599655fc24d7ad067326743bd3220d4611a13	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/m43-661-selector-shaft-20270102	0a18b1a7ee60e2e86f544230627418a3df0c7716	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/m43-661-shaft-path-20270102	64903fe6f54a10a79593660b0f2b68537be51f4d	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-661-sram-pin-cycle-20270102	b9090251791c30fd63d4a987c2de1d81c3e80196	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/m43-8051-disasm-20270102	51af87f3745d25bc703c4c39940b757410bee57e	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/m43-adc-20270101	bccc39df50aa971e72284884a8b31a06cf65df8e	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-bounded-reset-prefix-20270102	33748c18f20d09d7244cd777dc440d4088e7a4ff	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/m43-bus-boundary-20270102	8c6e54d6d9b665153ad2aef20f59a02f0e176375	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-c535-reference-20270102	c74f0c10c2f9b82a527c36a9ac953169698a0e26	ARCHIVE_CANDIDATE	ancestor of qualified M43 merge
+dot/m43-cpu-qualification-20270101	9fff230535664feda02496a20c2eb7b82c6b9567	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-hardware-increment-20270102	fa352563dd8a56b56a1398767aca3b85c4fea047	ARCHIVE_CANDIDATE	ancestor of qualified M43 merge
+dot/m43-map-support-20270102	dd900205fb0922ac007d495f4fc0aa2bb8c3688b	ARCHIVE_CANDIDATE	ancestor of qualified M43 merge
+dot/m43-native-output-observation-20270102	50d60c4c67196af379a42611f4aa1ce173922841	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-oem-start-observer-20270102	8cf582c8f5585b140a55f1519f67f0af71213632	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-old-all-blocks-audit-20270102	22d4cc2ae352a5a7b455ba95b309f3db0dce647b	ARCHIVE_CANDIDATE	exact changed tree already included
+dot/m43-peripheral-external-20270102	db6dec13510f7f20f180376fdba96ed800d1abb0	ARCHIVE_CANDIDATE	ancestor of qualified M43 merge
+dot/m43-periphery-20270101	44a698d2db0e0f75bcc68663f301fec6ff987a87	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-phase-bench-20270101	e4ea45be0aea0d3baadc88eb2315c19e3e10410a	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/m43-profiles-support-20270102	658978388fe8ed7fe2467d746a065644c2928bea	ARCHIVE_CANDIDATE	ancestor of qualified M43 merge
+dot/m43-reuse-bench-20270102	779a5d8026d1a8f7ff77c6805eff63f44dc657a9	ARCHIVE_CANDIDATE	ancestor of qualified M43 merge
+dot/m43-s702-board-next-20270102	1a7e2e377cbd7955ecb44f93706211757f0a8d05	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/m43-s702-oem-source-audit-20270102	ca9fcdc3149ede8249af487b771ec6bf9f1e04c3	ARCHIVE_CANDIDATE	exact changed tree already included
+dot/m43-support-integrated-20270102	be3fbc20d3ed4d54b2a7075c2611104c1c177e25	ARCHIVE_CANDIDATE	ancestor of qualified M43 merge
+dot/m43-ui-support-20270102	b2c36a10b797983a0ac8d17936817656e5b8efdf	ARCHIVE_CANDIDATE	ancestor of qualified M43 merge
+dot/m50b25-energy-bound-research	10d66fd2dd4f975f74f58d9b81d4c55f238ff023	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/m50b25-part-throttle-audit	e6e6a2a0a7a109bf87c1f7a50ba0f3394b51c9ae	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/m50b25-thermal-balance	4f331745e800f2ab98ac6fb5b08cce364b715128	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/m50b25-wot-candidate	1c1039e29e18cd4ed00d96ebcf98bc16d570e189	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/m52-kn-prefix-20270102	9d22f739c53a2ae0925866a7c4aa4bc0ddc0d0a0	ARCHIVE_CANDIDATE	exact changed tree already included
+dot/map-coverage-12mhz-proof	d7384efa2db70286f97657d777cfced5488c433b	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/map-coverage-bd7e-cause	4bd94f8c6b309a124c3782ae72aaf8b6defe4c33	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/map-missing-trigger-proof	1d63e1d448093ed4110c7b617fd35404b196b667	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/me72-cpu-qualification-20270102	00afdebcb630d1e07670d8cf8963cf8598864311	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/me72-stock-acceptance-20270101	bbb7c6e54c8fe0bbcd09572d920e13afdcfbb1de	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/mixture-corrections-ui	4e377fd857ab98083fe2b6e3ec6bb5c21be25d56	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/mixture-recommendation-review	4d9e14a16cf7b8961813e07ec0a361f80e9ca156	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/motronic-402-catalog-20270101	e0b7e73d60d34484099072ac1760ac2f3cba2117	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/motronic-complete-work-20270102	04c5f54576111b46bdf3ca0cab37bc7180dee888	KEEP_ACTIVE	Main or canonical integrated branch
+dot/ms40-public-primary-20270102	efbcf846f8918be91cafa409bbead754d223bd26	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/ms42-cpu-qualification-20270101	1f434b83f5a559d70ad9840c5c7e4661959383b3	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/ms43-cpu-qualification-20270101	89bc5eb0a55a1a5f082bf3bb7fa9bae15460081a	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/ms45-ppc-prefix-20270102	3f6a728db542b0b75a264696139c1020990ffff5	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/ms45-rsr-candidate-20270102	1cf6a784da54a4c16cfd1f560a4a44a6191ee104	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/ms4x-board-pins-20270102	c91951b11555000da989db85748558444f5c2e9c	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/ms4x-cs3-peripheral-20270102	2971347d044e881a6386e7288995d69c53c8ae99	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/ms4x-normal-reset-20270102	2e33871661427bf520babe74a8240a407eb02c79	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/native-proof-readiness	bc3e7ca4be0d6bc3c335fd8df504fdca757ce34f	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/qa-b25-prestart-integration	7a3697eae5e3a7c70e277535b89a8f84dbbe5bca	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/qa-engine-coupling-integration	787af83f113aef4e3b09f7346b75f846a802b275	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/qa-lg1-integration	a65b96dc78d9a07c38ba4d584d9c5813dccfaf10	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/raw-file-inspector-20270102	047617dff6121e64f6bb06e1b49af9f5acd47841	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/res-unpack-race-20270102	d39472eceb2fb7ab169303935ecccba561f21d1e	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/roadmap-autotune	68409f38a4a60c14153a917ee1af51e490cc037b	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-calibration-coverage	958789b3651cec801561ebf31d205a5c41df1058	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-calibration-editor	4cfdd16dff04249a4402b13dcea2c85b3cb3ef8e	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-cold-start	06e5dd4dc18e543d075c68b3cdc34aa96861244d	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-datalogger	04351c36f1fcada7feccbb5314ea166f1ac73937	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-diagnostics	b83d3092e055ec0cfc73b4949966f3ebc06c6684	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-ecu-explorer	0b8d1d1a00397afe7ab009e1bf0ea2cb8cd328d3	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-engine-coupling	fefc673e2b593a2824edeea5dbff898c7a2cd889	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-engine-torque	7d6cfe5e06c1aa4fa538b99b4849b2bce102d45c	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-idle-feedback	9e84acf05210cc7819f59d033d868ddadf413691	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-map-impact	fa60519d738fcdd6c6b0c5acc29c563f7d068b38	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-mixture-evidence	67dc161fd18fb882b0b49b508bb563e443068889	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/roadmap-virtual-dyno	a1316b1176a1437e26255d30c5f898bda486550e	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/siemens-file-validation-20270101	6be7d467a68c65c4875a11da4c99c97ba8da5275	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/siemens-missing-stock-research-20270101	72576e479d6546cd95f0d4cb9e034d710e477a93	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/siemens-ms40-telemetry-20261226	4386db11dbc6239a80a1f9df787b77b065786ecd	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/siemens-ms41-ms42-ms43-20270102	a518b47a77b14ada2e6deb5736420b7037ba2e7e	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/siemens-ms41-telemetry-20261226	547dd43769a5c871d61daa013fd9b6672a3673ac	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/siemens-research-20261226	fc357a0b19baf241f9a53ccf85ac7db17d692561	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-datalogger-integration	f72dd081f720a8cd2ecdee17e1c7ba25db75778f	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-diagnostic-status	c680b9410cc51fbe4724f4c55cf686d6ae196d11	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-dis-logger-mixture-integration	9be6690ab832aa6866190197c5ac86c70e76f7b9	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-engine-interactive	535d96e8ac2a5f0da0fee008e1d3bb49c7d37124	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-host-session	8082baa64241f38ef2e75723d232a3f9082378f9	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-m43-660-661-20270102	0a8121965d0fbaad4bfbd45cd5bf811d6b91b4b8	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/studio-map-read-tracker	d0c768ad110b736aa2d591601c268f358ea7a371	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-maps-interactive	6f05d3a6d60fe688b79c2db3f12e42e4c21b418b	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-modern-engine-alpha6	e97c492fbb3b0c7151503d72cb5b419c3dedc161	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-modern-maps-alpha6	c6f3dab93443d3ae152d0dc6b292476cb3104ab8	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-modern-shell-alpha6	39d1a3022563ef655e2aa91c71ba42b80bc0b593	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-native-qa	8575dfb0268d744d4e9fa3b9762e0107f80cb784	ARCHIVE_CANDIDATE	exact changed tree already included
+dot/studio-stock-virtual-fuel-view	958230c931020f5e225724843936cf75d58b58d9	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-clock12	52edab9a891e9a180b14a9cf6d05f29d2f4cd715	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-clock12-ci-audit	8466d50cdffac97b5ff81cb6e73f88c6ed7a8b68	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-closed-tps	5b64861731371336019549c64278d38b215bc4d8	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-current-map-evidence	ab4c44e031e0f3ff92ed33898644e4129d1d7fd2	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-diagnostic-status-integration	ce08074de3a5583d5b5e8c05e2a96b96cc7493e2	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-dis-shorttest	ff94e8d39feb790f5400e185bc0bb8d489633a70	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-dme31-panel	e9b4d2830855ea68a1cef8b3c5f79019571f673c	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-dme31-session	d3b50d92f2c1d35bb0925c809ab4435e57b39bad	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-dyno-sound	f73c79b3a8897235da51268b3cf66ec69828ee8b	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-fault-journal	575573a79acd6f2c27730f59f685573ee5df6420	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-long-session-acceptance	c7598582f3b925cb832bee439c169bccd6d46465	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-map-evidence-export	9bd42d2572cbd5686d46c3b785c689c6003d85ed	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-map-evidence-tracker	c1ef075c4addd4391e4f04422e08fec9d60f12f7	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-phase-recovery	8ad4f7b16ea1814210228207d705cbea95714e71	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-rpm-compat	323b5b6cdd39388f3f6f2bd44e98a96b1f3ff230	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-v2-xdf-cells	aed0c691afb071f13fdcf34861202b3dfe574591	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio-workspace-interactive	4fada639106e3980c8815efb5d3bd150ebddfd29	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio136-validation-candidates	64cf8a7c3abc62786630bc98e993beb635e4ce4b	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/studio136-virtual-bench	680efd9a08390e33466a320d7c529cd2fb825c84	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/v12-352-bus-qualification-20270102	91c03a77c83f32b73dc65c626c4fdc383c3550d9	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/v12-dual-bank-20270101	fd05acc35f54ce94722a11b43cc24eff1c570e36	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/v12-eml-external-sensors-20270102	de14418851bebf5950961bb9987aef2cc882093d	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/v12-eml-prefix-20270101	24afc428bd6d5d88e6033954c9f3411034051d5d	KEEP_UNREVIEWED	Not established redundant; may contain distinct work or evidence
+dot/v12-mcs51-disasm-20270102	342333038eb883c67b9cd8de2e48252b47233263	ARCHIVE_CANDIDATE	code identical; only CI branch trigger differed
+dot/v3-cold-catch-validation	e95dcb2c51fb38f2da1a347064f16c2f198f30d2	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/v3-cold-iac-witness	e4372df92df2c45039f0ec4fd2ddb47375e5ee33	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/v3-sensor-compatibility	6bc1f1a1265d38cb87470b71d8588ffc41ae2812	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/zero-cal-14400-ram99	5c2576a85ba255d64bd586fe60f59534ad91bddd	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/zero-cal-readonly-evidence	9f944d4a7cd6fc39af21d33627c537d79e03887a	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+dot/zero-cal-virtual-kline-read-pilot	4336f22481c7e5cb24dfd1c32617f112d633acc9	ARCHIVE_CANDIDATE	ancestor of previous consolidated commit
+feat/7951-calculation-trace	16fdd9c1c8d5e17ba8659254afdf81189cc71d70	KEEP_EXTERNAL	User or other development branch; not changed
+feat/7951-calibration-audit	9b1a8c86572c65115ce9b0410e1f93587aca83e7	KEEP_EXTERNAL	User or other development branch; not changed
+feat/alpha6-start	64e387c0bdc9fbd2c868adfbc1c2f4b0ff1b1afe	KEEP_EXTERNAL	User or other development branch; not changed
+feat/autotune-blocks	59bc9b2a08f5ce186bcf89a174df057d3eaab6b3	KEEP_EXTERNAL	User or other development branch; not changed
+feat/blocks-all	f1b8d7df332e1708bb8319db3698d33241704323	KEEP_EXTERNAL	User or other development branch; not changed
+feat/blocks-m40-m62	686b16afe792a4302ca71f7616583c973c4e3769	KEEP_EXTERNAL	User or other development branch; not changed
+feat/blocks-m54-m43	92c88fed641039f133af24f5b795fff31cdeb76e	KEEP_EXTERNAL	User or other development branch; not changed
+feat/clean-ui	0652680d43387e0361b6cd297c644d6e543f86a5	KEEP_EXTERNAL	User or other development branch; not changed
+feat/kw71-uart-dtc-provider	4f7f5c24e9b8126d17370e212e9571b4fe300db9	KEEP_EXTERNAL	User or other development branch; not changed
+feat/m173-and-blocks-bench	ce20966501d20584245bec6d782da684c4472547	KEEP_EXTERNAL	User or other development branch; not changed
+feat/ms41	4142dca35ec3ca2daa177ad88d370604232356dd	KEEP_EXTERNAL	User or other development branch; not changed
+feat/ms41-tune	521ebe1ae0d2959569260f778d72419d65940198	KEEP_EXTERNAL	User or other development branch; not changed
+feat/smooth-replay	72a5eb3fe9a0dfebe863bfdc3e74219081aadc9d	KEEP_EXTERNAL	User or other development branch; not changed
+feat/studio-app	94ccd53019816a10e9be0a5acdcfb7a70dc1d96e	KEEP_OPEN_PR	Head or base of an open pull request
+feat/ui-views	8078f92d05204134f2e913dc7291b00af5cf8114	KEEP_EXTERNAL	User or other development branch; not changed
+feat/ui-views-shots	6dad1c3113156aa5539bf17914beabda27c0b37a	KEEP_EXTERNAL	User or other development branch; not changed
+feat/view-workshop	cee45f57fce47385136bee8c11c5c05c9c33aab8	KEEP_EXTERNAL	User or other development branch; not changed
+feat/view-workshop-shots	f270ac67e5b14228d7ded9be85658d73001708af	KEEP_EXTERNAL	User or other development branch; not changed
+feat/virtual-ecu-loop	904b225400932bad59e3ff1f19f282bdd65d7069	KEEP_EXTERNAL	User or other development branch; not changed
+feat/wpf-shell	bcdd4369b40afbd75b0e7b24494d4b657be794a3	KEEP_EXTERNAL	User or other development branch; not changed
+main	cd51a2e218e3ca07b88678338f0822f404091ef5	KEEP_ACTIVE	Main or canonical integrated branch
+studio/alpha4	3ec0033a1ce79a5cdc939c955afc1abd185855b6	KEEP_EXTERNAL	User or other development branch; not changed
+studio/alpha5	79140ad4522fe5c5e99916586c41f265a00b00b8	KEEP_EXTERNAL	User or other development branch; not changed
+studio/v2-desktop	9dee00a70a31269659202785ad04fd11e9cc86bc	KEEP_EXTERNAL	User or other development branch; not changed

@@ -1,2 +1,0 @@
-mode 1 RI/FE/OE/queued-TX PASS
-mode 3 RI/FE/OE/queued-TX PASS
