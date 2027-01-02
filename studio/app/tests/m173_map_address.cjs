@@ -9,7 +9,12 @@ const files=process.argv.slice(2),shas=['92307b09c3573b0b95fc925ecdabf13f4f28b5b
   browser=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{})
   const p=await browser.newPage({viewport:{width:1440,height:940}}),errs=[];p.on('pageerror',e=>errs.push(e.message));await p.goto(url);await p.waitForSelector('#grid td')
   assert.equal(await p.locator('#m173Addr').isVisible(),false)
-  const put=async(file)=>{await p.setInputFiles('#openFile',file);await p.waitForFunction(n=>fileName.textContent===n&&state.file?.source===n,path.basename(file))}
+  const put=async(file,alias=null)=>{
+   const name=alias??path.basename(file),opened=p.waitForResponse(r=>new URL(r.url()).pathname==='/api/open');
+   await p.setInputFiles('#openFile',alias?{name,mimeType:'application/octet-stream',buffer:fs.readFileSync(file)}:file);
+   const http=await opened;assert.equal(http.status(),200);const result=await http.json();
+   await p.waitForFunction(([title,source])=>fileName.textContent===title&&state.file?.source===source,[result.name,name]);
+  }
   const search=async(a)=>{await p.fill('#m173Hex',a);await p.click('#m173Find');return p.locator('#m173Result').innerText()}
   const runs=new Set()
   for(const file of files){
@@ -40,11 +45,15 @@ const files=process.argv.slice(2),shas=['92307b09c3573b0b95fc925ecdabf13f4f28b5b
    console.log('PASS '+path.basename(file)+': ROM lookup, body/axis, transpose, five real RAW bytes, no live cursor; byte-exact export')
   }
   // An in-flight response for B cannot paint A, even if B is opened again.
-  let parked,release;const arrived=new Promise(r=>parked=r),hold=new Promise(r=>release=r)
-  await p.route('**/api/m173/cpu',async route=>{const response=await route.fetch();parked();await hold;await route.fulfill({response})})
-  await p.click('#m173Probe');await arrived
-  await put(files[0]);await put(files[2])
-  const replied=p.waitForResponse(r=>r.url().endsWith('/api/m173/cpu'));release();await replied
+  // Gate delivery of the real, fully received backend reply in the page,
+  // without intercepting Chromium routing or blocking unrelated requests.
+  await p.evaluate(()=>{const net=window.fetch.bind(window);window.fetch=async(...args)=>{
+   const response=await net(...args);if(!String(args[0]).endsWith('/api/m173/cpu'))return response
+   await response.clone().arrayBuffer();await new Promise(ok=>{window.releaseM173Test=ok});return response
+  }})
+  await p.click('#m173Probe');await p.waitForFunction(()=>typeof window.releaseM173Test==='function')
+  await put(files[0],'reopened-A.bin');await put(files[2],'reopened-B.bin')
+  await p.evaluate(async()=>{window.releaseM173Test();await new Promise(a=>requestAnimationFrame(()=>requestAnimationFrame(a)))})
   await p.waitForFunction(()=>!document.querySelector('#m173Probe').disabled)
   await p.click('#m173Addr summary');assert.equal(await p.locator('#m173Coverage').innerText(),'')
   assert.equal(await p.locator('#m173Coverage').getAttribute('data-run'),null)
