@@ -56,6 +56,42 @@ private:
     void next_out() { if (cnt > 0) { out = (data >> (cnt - 1)) & 1; --cnt; if (cnt == 0) { addr = (addr + 1) & 0x3FF; data = words[addr]; cnt = 16; } } }
 };
 
+// The electronic throttle: a DC motor on an H-bridge, its drive the duty of PWM channel 2 with P6.5 giving the direction (drive = PW2 / (PP2 + 1) - P6.5, the reading of
+// github.com/dader34/ms43-emu, checked in 430055), against the springs that hold the plate at its limp-home point. Two sensors: 1 rises from 068 and 2 falls from 39C,
+// about 0.1 degree a count. The numbers of the plate are plausible ones, not measured; the program closes the loop around them itself.
+struct Throttle {
+    double deg = 4.9, vel = 0, drive = 0; static constexpr double Limp = 4.9, Top = 85, PerCount = 14 * 0.0073;
+    void step(Machine& m, Pwm& pwm, double dt) {
+        const double pp = m.sfr_get(0xF03C) + 1.0, pw = pwm.shadow(2), on = (m.sfr_get(0xFF30) & 0x0004) != 0; // PWMCON0 PTR2: channel 2 runs
+        drive = on ? pw / pp - ((m.sfr_get(0xFFCC) >> 5) & 1) : 0;
+        // a geared motor: its speed follows the drive (back-EMF), the springs pull the plate back to limp-home; full drive holds it about 100 degrees from there
+        const double vmax = 1200, spring = 12;
+        for (int i = 0; i < 10; ++i) {
+            const double h = dt / 10; vel = vmax * drive - spring * (deg - Limp); deg += vel * h;
+            if (deg < 0) { deg = 0; vel = 0; } else if (deg > Top) { deg = Top; vel = 0; }
+        }
+    }
+    u16 sensor1() const { return static_cast<u16>(std::clamp(0x68 + deg / PerCount, 0.0, 1023.0)); }
+    u16 sensor2() const { return static_cast<u16>(std::clamp(0x39C - deg / PerCount, 0.0, 1023.0)); }
+};
+
+// The sensors of the board as counts of the A/D converter. The two temperatures are NTCs behind multiplexer A on channel 13 (slot 1 intake air, slot 3 coolant, slots 0 and 2 get
+// the coolant too), the address of the slot in bits 0-2 of the latch; the curves are what 430055 itself makes of the counts (swept on this bench: the DS2 status block gives the
+// temperature as 0.75 x - 48). The pedal has two sensors: 1 on channel 10, 2 on channel 6 at about half the voltage, scaled in the program as (count - 0A7) x 4822H / 256 and
+// (count - 065) x 9044H / 256, 100 % being FFFF.
+struct Sensors43 {
+    double coolant = 20, air = 20, pedal = 0;
+    static double counts(const double (&t)[15], double c) { // t: degrees for counts 040, 080, ... 3C0, falling
+        if (c >= t[0]) return 0x40; if (c <= t[14]) return 0x3C0;
+        for (int i = 0; i < 14; ++i) if (c <= t[i] && c >= t[i + 1]) return 0x40 * (i + 1) + 0x40 * (t[i] - c) / (t[i] - t[i + 1]);
+        return 0x200;
+    }
+    u16 cool() const { static const double t[15] = {138.8, 109.5, 93.0, 81.0, 71.2, 63.8, 56.2, 49.5, 42.8, 36.0, 29.2, 22.5, 14.2, 4.5, -9.8}; return static_cast<u16>(counts(t, coolant)); }
+    u16 iat() const { static const double t[15] = {126.0, 99.0, 83.2, 72.0, 63.0, 54.8, 48.0, 42.0, 35.2, 29.2, 22.5, 15.0, 8.2, -1.5, -16.5}; return static_cast<u16>(counts(t, air)); }
+    u16 pedal1() const { return static_cast<u16>(std::clamp(0xA7 + pedal / 100 * 65535 * 256 / 0x4822, 0.0, 1023.0)); }
+    u16 pedal2() const { return static_cast<u16>(std::clamp(0x65 + pedal / 100 * 65535 * 256 / 0x9044, 0.0, 1023.0)); }
+};
+
 struct Monitor {
     u8 state = 0x12, q = 0, bits = 0; bool inframe = false; int left = 0; u64 next = 0; u8 out[9]{}; u64 frames = 0;
     static constexpr u64 Gap = 480; // cycles between the bytes, 20 us: time for the PEC of the C167
@@ -91,7 +127,7 @@ struct Monitor {
 
 
 struct Owner {
-    unique_ptr<Machine> box; Asc0* line = nullptr; Ssc* spi = nullptr; Monitor mon; shared_ptr<Latch> latch; Eeprom93c86 ee; bool ms42 = false;
+    unique_ptr<Machine> box; Asc0* line = nullptr; Ssc* spi = nullptr; Monitor mon; shared_ptr<Latch> latch; Eeprom93c86 ee; Throttle plate; Sensors43 in; Adc* adc = nullptr; Pwm* pwm = nullptr; u64 plate_at = 0, asked = 0; bool booted = false; vector<u8> shown; bool ms42 = false;
     static constexpr u64 Ms = 24000, Slot = 40 * Ms; // cycles
     void init(const string& path) {
         auto img = load_file(path, 0x80000);
@@ -100,16 +136,25 @@ struct Owner {
         b.chip_selects[0] = make_shared<Rom>("flash", img, 0x7FFFF);
         // the MS43 sizes its RAM at start-up: it opens a 128 KB window at 040000 and writes to its upper half, so a smaller RAM would mirror those writes over its variables
         for (int i = 1; i < 5; ++i) b.chip_selects[static_cast<size_t>(i)] = make_shared<Ram>("cs" + to_string(i), 0x20000, 0x1FFFF);
-        if (!ms42) { latch = make_shared<Latch>(); b.chip_selects[3] = latch; latch->changed = [this](u8 was, u8 now) { if ((was & 0x80) && !(now & 0x80)) ee.deselect(); }; }
+        if (!ms42) { latch = make_shared<Latch>(); b.chip_selects[3] = latch; latch->changed = [this](u8 was, u8 now) { if ((was & 0x80) && !(now & 0x80)) ee.deselect(); if ((was ^ now) & 7) mux(); }; }
         if (ms42) { Region r; r.start = 0xE000; r.size = 0x800; r.xpercon_bit = Region::kXpenOnly; r.device = make_shared<Ram>("xram", 0x800, 0x7FF); b.internal.push_back(r); }
-        box = make_unique<Machine>(move(b)); line = box->find_device<Asc0>(); spi = box->find_device<Ssc>();
+        box = make_unique<Machine>(move(b)); line = box->find_device<Asc0>(); spi = box->find_device<Ssc>(); adc = box->find_device<Adc>(); pwm = box->find_device<Pwm>();
         if (!ms42) { // the EEPROM answers while its select (latch bit 7) is high; its ready line P3.8 stays high, as after a finished write
             spi->reply = [this](u16 sent, u16) -> u16 { return latch->v & 0x80 ? ee.word(sent, 16) : u16{0xFFFF}; };
             auto* ports = box->find_device<Ports>(); ports->set_input(*box, ports->find("P3"), 0x0100, 0x0100);
         }
-        box->reset(Machine::ResetKind::PowerOn);
+        box->reset(Machine::ResetKind::PowerOn); feed();
     }
-    void upto(u64 end) { while (box->cycles() < end) { box->run_until(box->instructions() + (mon.inframe ? 100 : 2000)); if (!ms42) mon.tick(*box, *spi); } }
+    void upto(u64 end) {
+        while (box->cycles() < end) {
+            box->run_until(box->instructions() + (mon.inframe ? 100 : 2000)); if (ms42) continue;
+            mon.tick(*box, *spi);
+            if (box->cycles() - plate_at >= 12000) { plate.step(*box, *pwm, static_cast<double>(box->cycles() - plate_at) / 24e6); plate_at = box->cycles(); adc->set_input(12, plate.sensor1()); adc->set_input(11, plate.sensor2()); }
+        }
+    }
+    void mux() { const int a = latch->v & 7; adc->set_input(13, a == 1 ? in.iat() : in.cool()); }
+    void feed() { if (ms42) return; adc->set_input(10, in.pedal1()); adc->set_input(6, in.pedal2()); adc->set_input(12, plate.sensor1()); adc->set_input(11, plate.sensor2()); mux(); }
+    void boot() { if (!booted) { booted = true; upto(2500 * Ms); } } // the program tests its RAM and comes up in about two seconds
     /// <summary>One question of the tester and the answer, as far as it came within the time.</summary>
     vector<u8> ask(vector<u8> body, u64 within) {
         body.insert(body.begin(), {u8{0x12}, static_cast<u8>(body.size() + 3)}); u8 x = 0; for (u8 c : body) x ^= c; body.push_back(x); line->take_output(); // address and length first, the XOR of all last
@@ -124,16 +169,26 @@ struct Owner {
         return got;
     }
     void frame() {
-        cout << fixed << setprecision(2) << "FRAME idx=0 t=" << box->cycles() / 2 << " rpm=0.00 tps=0.00 ect=20.00 vbatt=12.00 ecu_rpm=0 ecu_fuel_word=0 resets=" << (ms42 ? 0 : int(box->peek8(0xE7EA))) << " monitor=" << (ms42 ? 0 : int(box->peek8(0xE027))) << "\n";
+        // what the program itself reports, from its DS2 status block 0B 03 (the same places in 430037 and 430055): pedal bytes 3-4 and throttle 5-6 of FFFF, intake air 9 and coolant 10
+        // as 0.75 x - 48. It is asked once a second, as a tester would, so the values lag by up to that.
+        if (!ms42 && (shown.empty() || box->cycles() >= asked + 1000 * Ms)) { auto g = ask({0x0B, 0x03}, 300 * Ms); asked = box->cycles(); if (g.size() >= 17 && g[2] == 0xA0) shown.assign(g.begin() + 3, g.end() - 1); }
+        auto at = [&](size_t i) { return i < shown.size() ? shown[i] : u8{0}; };
+        const bool own = shown.size() >= 11; const double ect = own ? at(10) * 0.75 - 48 : in.coolant, iat = own ? at(9) * 0.75 - 48 : in.air;
+        const double ped = own ? (at(3) << 8 | at(4)) * 100.0 / 65535 : 0, tps = own ? (at(5) << 8 | at(6)) * 100.0 / 65535 : 0;
+        cout << fixed << setprecision(2) << "FRAME idx=0 t=" << box->cycles() / 2 << " rpm=0.00 tps=" << tps << " ect=" << ect << " iat=" << iat << " pedal=" << ped << " vbatt=12.00 ecu_rpm=0 ecu_fuel_word=0 resets="
+             << (ms42 ? 0 : int(box->peek8(0xE7EA))) << " monitor=" << (ms42 ? 0 : int(box->peek8(0xE027))) << " plate=" << plate.deg<< " plate_drive=" << plate.drive << "\n";
     }
 };
 
 static int run(const string& path) {
     auto keep = make_unique<Owner>(); Owner& o = *keep; o.init(path);
-    o.upto(2500 * Owner::Ms); // the program tests its RAM and comes up in about two seconds
     string text;
     while (getline(cin, text)) {
         istringstream s(text); string cmd; if (!(s >> cmd)) continue;
+        if (cmd == "SET_COOLANT" || cmd == "SET_AIR" || cmd == "SET_PEDAL") { // before the first slot they are what the program finds at switch-on
+            double v = 0; s >> v; (cmd == "SET_COOLANT" ? o.in.coolant : cmd == "SET_AIR" ? o.in.air : o.in.pedal) = cmd == "SET_PEDAL" ? clamp(v, 0.0, 100.0) : clamp(v, -40.0, 140.0); o.feed(); cout << "SET_OK\n" << flush; continue;
+        }
+        if (cmd != "BYE" && cmd != "OFF") o.boot();
         if (cmd == "SLOT" || cmd == "RUN_SLOTS") { int n = 1; s >> n; o.upto(o.box->cycles() + Owner::Slot * static_cast<u64>(clamp(n, 1, 500))); o.frame(); }
         else if (cmd == "DS2") { // one question, as on MS41: the body in hex, without the address, the length and the sum; then ms to wait for the answer
             string h; int within = 1500; s >> h; if (!(s >> within) || within < 5 || within > 5000) within = 1500; vector<u8> b; for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back(static_cast<u8>(stoul(h.substr(i, 2), nullptr, 16)));

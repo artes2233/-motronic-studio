@@ -115,7 +115,7 @@ public sealed partial class Session : IDisposable
             var ecu = new VirtualEcu(baud == 0 ? _fw.ExportFactory() : _fw.ExportZeroCal(baud), _fw.Block, _fw.Original()) { OnFrame = Lived };
             try
             {
-                if (_fw.Block.OnTable) { _run = Guid.NewGuid().ToString("N")[..8]; ecu.Run(1); goto started; } // on the table: nothing to fit, no engine to crank
+                if (_fw.Block.OnTable) { ecu.Command(FormattableString.Invariant($"SET_COOLANT {Math.Clamp(coolant, -30, 110):F1}")); _run = Guid.NewGuid().ToString("N")[..8]; ecu.Run(1); goto started; } // on the table: ignition on, nothing to fit, no engine to crank
                 ecu.Command(FormattableString.Invariant($"SET_COOLANT {Math.Clamp(coolant, -30, 110):F1}"));
                 ecu.Watch(_fw.Block); FitOwn(ecu); Fit(ecu); FitSensor(ecu); FitOpening(ecu); if (_volt > 0 || Own != null) FitVolt(ecu);
                 foreach (var x in _broken) ecu.Command($"SET_FAULT {x} 1");
