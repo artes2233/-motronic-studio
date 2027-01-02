@@ -50,9 +50,10 @@ const siemens=()=>block.proto.tele==='ms40',ms41=()=>block.proto.tele==='ms41',f
 // The 402 uses different descriptor meanings than 403/405. Its validated
 // catalogue carries the axis metadata; unknown descriptors stay RAW even
 // when the same register number has a physical meaning on another ECU.
+const reference0659=()=>block?.id==='ms41_1429373_0659'
 const is402=()=>block.id.startsWith('402_')
 const protected402=m=>!!m&&is402()&&!block.editRanges?.some(([a,n])=>m.addr>=a&&m.addr+cells(m)*step(m)<=a+n)
-const ax=a=>is402()?{t:a.t||('Дескриптор '+a.var+', RAW'),f:x=>+(x*(a.k??1)+(a.b??0)).toFixed(a.dec??0)}:AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
+const ax=a=>reference0659()&&rawMode?{t:(a.t||'Ось')+' (RAW)',f:x=>x}:is402()?{t:a.t||('Дескриптор '+a.var+', RAW'),f:x=>+(x*(a.k??1)+(a.b??0)).toFixed(a.dec??0)}:AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
 // M43 uses the ordinary shared session only. File/reference mode and a CPU-only probe can never qualify as a live engine frame.
 const m43Block=(b=state.file?.block)=>/^M43(?:\s|B|$)/i.test(b?.engine||'')
 function m43Frame(s=state){
@@ -241,7 +242,7 @@ function drawMain(){
   const hp=helpOf(map);$('mapHelp').replaceChildren(...hp?[el('p',{},el('b',{textContent:'Прибавить: '}),hp.more+'.'),el('p',{},el('b',{textContent:'Убавить: '}),hp.less+'.')]:[])
   const p=PROOF[map.proof];$('proof').textContent=p[0];$('proof').title=p[1];$('proof').className='proof '+map.proof
   const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('axisOn').replaceChildren(...[['diff','разница ×'],['raw','сырые числа ×']].filter(([id])=>$(id).checked).map(([id,t])=>el('button',{textContent:t,title:'Показать обычные значения',onclick:()=>$(id).click()})));$('mafView').hidden=!folded(map);for(const b of $('mafView').children)b.setAttribute('aria-pressed',(b.dataset.long==='1')===long);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
-  fill($('grid'));m173Archive.paint($('grid'),map,V);$('raw').parentElement.hidden=!map.scale;const cn=$('grid').querySelector('.corner');if(cn)cn.title=$('axisX').textContent;fitRows();trace();guardPaint()
+  fill($('grid'));m173Archive.paint($('grid'),map,V);$('raw').parentElement.hidden=!map.scale&&!reference0659();const cn=$('grid').querySelector('.corner');if(cn)cn.title=$('axisX').textContent;fitRows();trace();guardPaint()
 }
 const difference=B=>diffMode&&B?i=>+show(map,rd(cal,map,i),i)-+show(map,rd(B,map,i),i):null
 /** The cells of the current pane. */
@@ -270,7 +271,8 @@ function paintSel(){const q=range();for(const td of panes[pane].grid.querySelect
 /** The tools for cells come with a selection the user has made. A map that was only opened says in their place what can be done. */
 let picked=null
 const lg23ViewOnly=()=>block?.id==='ms45_4570lg23_ref'
-function cellBar(){hint();const on=!lg23ViewOnly()&&!block.calibrationOnly&&!!map&&picked===map&&!protected402(map),q=range(),n=(q.b-q.a+1)*(q.d-q.c+1);$('cellBar').hidden=!on;$('hint').hidden=on;if(!on){$('cellMore').open=false;return}
+const siemensViewOnly=()=>lg23ViewOnly()||reference0659()
+function cellBar(){hint();const on=!siemensViewOnly()&&!block.calibrationOnly&&!!map&&picked===map&&!protected402(map),q=range(),n=(q.b-q.a+1)*(q.d-q.c+1);$('cellBar').hidden=!on;$('hint').hidden=on;if(!on){$('cellMore').open=false;return}
   $('cellCount').textContent=n%10===1&&n%100!==11?`${n} ячейка`:n%10>1&&n%10<5&&(n%100<12||n%100>14)?`${n} ячейки`:`${n} ячеек`;for(const b of document.querySelectorAll('#cellBar [data-op=smooth],#cellBar [data-op=lerp]'))b.hidden=n<2}
 const take_=()=>{picked=map;cellBar()}
 $('setValue').oninput=()=>$('cellSet').hidden=!$('setValue').value.trim()
@@ -278,7 +280,7 @@ $('setValue').oninput=()=>$('cellSet').hidden=!$('setValue').value.trim()
 const cellMenu=el('div',{id:'cellMenu',hidden:true});cellMenu.setAttribute('role','menu');document.body.append(cellMenu)
 function cellMenuAt(x,y){
   const q=range(),many=(q.b-q.a+1)*(q.d-q.c+1)>1,item=(t,f,k='')=>{const b=el('button',{onclick:()=>{cellMenu.hidden=true;f();panes[pane].wrap.focus({preventScroll:true})}},el('span',{textContent:t}),el('small',{textContent:k}));b.setAttribute('role','menuitem');return b}
-  cellMenu.replaceChildren(...(lg23ViewOnly()||block.calibrationOnly||protected402(map))?[]:[item('Прибавить',OPS.inc,'+'),item('Убавить',OPS.dec,'−'),item('Увеличить на 2%',OPS['pct+']),item('Уменьшить на 2%',OPS['pct-']),...many?[item('Сгладить',OPS.smooth,'S'),item('Выровнять между краями',OPS.lerp,'I')]:[]],item('Скопировать',()=>{panes[pane].wrap.focus({preventScroll:true});document.execCommand('copy')},'Ctrl+C'),...(lg23ViewOnly()||block.calibrationOnly||protected402(map))?[]:[item('Вернуть как в файле',OPS.revert)])
+  cellMenu.replaceChildren(...(siemensViewOnly()||block.calibrationOnly||protected402(map))?[]:[item('Прибавить',OPS.inc,'+'),item('Убавить',OPS.dec,'−'),item('Увеличить на 2%',OPS['pct+']),item('Уменьшить на 2%',OPS['pct-']),...many?[item('Сгладить',OPS.smooth,'S'),item('Выровнять между краями',OPS.lerp,'I')]:[]],item('Скопировать',()=>{panes[pane].wrap.focus({preventScroll:true});document.execCommand('copy')},'Ctrl+C'),...(siemensViewOnly()||block.calibrationOnly||protected402(map))?[]:[item('Вернуть как в файле',OPS.revert)])
   cellMenu.hidden=false;cellMenu.style.left=Math.min(x,innerWidth-cellMenu.offsetWidth-8)+'px';cellMenu.style.top=Math.max(8,Math.min(y,innerHeight-cellMenu.offsetHeight-8))+'px';cellMenu.firstChild.focus()}
 cellMenu.onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(e.key==='Escape'){cellMenu.hidden=true;panes[pane].wrap.focus({preventScroll:true})}else if(d){e.preventDefault();const l=[...cellMenu.children];l[(l.indexOf(document.activeElement)+d+l.length)%l.length].focus()}}
 addEventListener('pointerdown',e=>{if(!cellMenu.contains(e.target))cellMenu.hidden=true},true)
@@ -293,7 +295,7 @@ function info(){
 // ---- edit
 let chain=Promise.resolve()
 function write(fn){ // edits are serialized; each one compares the bytes it was computed from, on the map and cells that were chosen when it was asked for
-  if(lg23ViewOnly())return toast('Справочный LG23 доступен только для просмотра.')
+  if(siemensViewOnly())return toast('Справочный Siemens доступен только для просмотра.')
   if(block.calibrationOnly)return toast('Этот файл калибровок открыт только для просмотра.')
   const mine={map,V,sel:{...sel}}
   chain=chain.then(async()=>{const now={map,V,sel};let job;({map,V,sel}=mine);try{job=work(fn)}finally{({map,V,sel}=now)}if(job)takeCal(await api('write',job))}).catch(async e=>{toast(e.message);try{takeCal(await api('cal'))}catch{}})
@@ -350,7 +352,7 @@ wrap.addEventListener('paste',e=>{e.preventDefault();const rows=e.clipboardData.
 grid.oncontextmenu=e=>{const t=cellOf(e);if(!t)return;e.preventDefault();toPane(k);const q=range(),r=+t.dataset.r,c=+t.dataset.c;if(r<q.a||r>q.b||c<q.c||c>q.d||picked!==map)setSel(r,c);cellMenuAt(e.clientX,e.clientY)}
 grid.onpointerdown=e=>{const t=cellOf(e);if(!t||e.button===2)return;toPane(k);picked=map;drag=k+1;sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;if(!e.shiftKey){sel.r0=sel.r1;sel.c0=sel.c1}paintSel();wrap.focus({preventScroll:true});e.preventDefault()}
 grid.onpointerover=e=>{const t=cellOf(e);if(drag===k+1&&t){sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;paintSel()}}
-grid.ondblclick=e=>{if(!lg23ViewOnly()&&!block.calibrationOnly&&cellOf(e)&&!protected402(map)){$('setValue').value=show(map,at(sel.r1,sel.c1),V.idx(sel.r1,sel.c1));$('setValue').select()}}
+grid.ondblclick=e=>{if(!siemensViewOnly()&&!block.calibrationOnly&&cellOf(e)&&!protected402(map)){$('setValue').value=show(map,at(sel.r1,sel.c1),V.idx(sel.r1,sel.c1));$('setValue').select()}}
 wrap.onkeydown=e=>{
   const mv={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key]
   if(mv||e.key.length===1&&!e.altKey&&!e.metaKey&&(!e.ctrlKey||/^Key[AV]$/.test(e.code)))take_()
@@ -359,7 +361,7 @@ wrap.onkeydown=e=>{
   else if(e.ctrlKey||e.altKey||e.metaKey)return
   else if(e.key==='+'||e.key==='=')OPS.inc();else if(e.key==='-')OPS.dec();else if(e.code==='KeyS')OPS.smooth();else if(e.code==='KeyI')OPS.lerp();else if(e.code==='KeyH')OPS.lineH();else if(e.code==='KeyV')OPS.lineV()
   else if(e.code==='Space')toLive();else if(e.code==='KeyF')$('follow').click();else if(e.code==='KeyD')$('diff').click()
-  else if(!lg23ViewOnly()&&!block.calibrationOnly&&/^[0-9]$/.test(e.key)&&!protected402(map)){$('setValue').value=e.key;$('setValue').focus()}
+  else if(!siemensViewOnly()&&!block.calibrationOnly&&/^[0-9]$/.test(e.key)&&!protected402(map)){$('setValue').value=e.key;$('setValue').focus()}
   else return
   e.preventDefault()
 }}
@@ -412,7 +414,7 @@ function track(s){
   if(live&&($('follow').checked||replay.playing())&&!pane&&!using(map)&&seen('editor')){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
   const bar=[key,!!live,map.id,s.source].join('|');if(bar===barKey)return;barKey=bar
   if(m173AddrTool.applies()){$('liveNow').className='muted';$('liveNow').textContent='Нет подтверждённых чтений ячеек 660/661 от ЭБУ в этом сеансе. Цвет таблицы показывает значения BIN, не трекинг.';$('liveUse').replaceChildren();return}
-  if(s.source==='none'||is402()||block.calibrationOnly){$('liveNow').className='muted';$('liveNow').textContent=block.calibrationOnly?'Только просмотр 64 КБ калибровок; программа ЭБУ отсутствует, стенд недоступен.':fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
+  if(reference0659()||s.source==='none'||is402()||block.calibrationOnly){$('liveNow').className='muted';$('liveNow').textContent=reference0659()?'Справочный файл: только просмотр. Подтверждённого источника рабочей точки нет.':block.calibrationOnly?'Только просмотр 64 КБ калибровок; программа ЭБУ отсутствует, стенд недоступен.':fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
   n.replaceChildren(...(!live?[old17()&&s.source==='replay'?'В записи нет того, какие карты читал ЭБУ. Это видно на работающем стенде.':s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
@@ -505,7 +507,7 @@ function apply(s){
   $('srcSwitch').hidden=seen('home');$('follow').parentElement.hidden=!on
   $('blockTag').textContent=blockShort(s.file.block)+(car?', машина':s.source==='replay'?', запись':on?', стенд':'');$('fileOn').textContent=`Сейчас открыт «${s.file.name}», ${/^(ms4|file)/.test(s.file.block.family)?"":"Motronic "}${s.file.block.title}, ${s.file.block.engine}.`+(files?' Стенда для этого блока ещё нет.':'')
   carTick(s)
-  const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.source==='replay'?'Повтор записи':s.error?'Остановился':!on?({file:'Правим файл',bench:'Стенд, мотор выключен',car:'Машина не подключена'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut||performance.now()-cutAt<400&&f.tps>4?(f.cut&&(cutAt=performance.now()),f.tps>4?'Отсечка':'Сброс газа'):'Работает'
+  const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.source==='replay'?'Повтор записи':s.error?'Остановился':!on?({file:reference0659()?'Просмотр файла':'Правим файл',bench:'Стенд, мотор выключен',car:'Машина не подключена'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut||performance.now()-cutAt<400&&f.tps>4?(f.cut&&(cutAt=performance.now()),f.tps>4?'Отсечка':'Сброс газа'):'Работает'
   $('linkInfo').textContent=s.link?.live?`${s.link.baud} бод, ${s.link.rate.toFixed(0)} раз/с, правок ${s.link.writes}`:s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms41:'M52 с VANOS',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]||s.file.block.engine.split(' ')[0]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
   $('ecuNote').textContent=!on||!f||car?'':[(/^(413|ms41)$/.test(s.file.block.family)||s.file.block.id==='ms40_1')&&f.rpm>300?`VANOS ${vanos()?'включён':'выключен'}.`:'',f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
   $('crank').hidden=!on||!f||f.rpm>400||f.cranking||s.source==='replay'
@@ -537,7 +539,7 @@ function noRec(box,on,quiet){box.hidden=!on;box.parentElement.classList.toggle('
   const b=(t,f,c='')=>el('button',{textContent:t,className:c,onclick:f})
   box.replaceChildren(el('h1',{textContent:'Записи пока нет'}),el('p',{className:'muted',textContent:'Откройте журнал из файла. Запись новых данных доступна только при подключённом источнике.'}),
     el('div',{className:'srcRow'},b('Открыть запись…',()=>$('logFile').click(),'primary'),...state.file.block.bench?[b('Запустить стенд',()=>{setSource('bench');$('start').click()})]:[],...state.file.block.carBauds.length?[b('Подключить машину',()=>{setSource('car');go('home')})]:[]))}
-function hint(){$('hint').textContent=lg23ViewOnly()?'Справочный LG23: только просмотр и копирование значений.':block.calibrationOnly?'Только просмотр. Выделите ячейки и скопируйте значения; изменение недоступно.':protected402(map)?'402: только просмотр. Назначение и шкала этой таблицы не подтверждены для правки; значения можно выделить и скопировать.':state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
+function hint(){$('hint').textContent=siemensViewOnly()?'Справочный Siemens: только просмотр и копирование значений.':block.calibrationOnly?'Только просмотр. Выделите ячейки и скопируйте значения; изменение недоступно.':protected402(map)?'402: только просмотр. Назначение и шкала этой таблицы не подтверждены для правки; значения можно выделить и скопировать.':state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
 let frames=0,sound=null,wasDrive=false,source=store.get('src','file'),switched=0
 function knobs(p,l){$('pedal').value=p;$('load').value=l;$('pedalOut').textContent=Math.round(p)+'%';$('loadOut').textContent=Math.round(l)+' Н·м'}
 const volume=()=>+$('vol').value/100
@@ -787,7 +789,7 @@ $('open').onclick=$('homeOpen').onclick=()=>$('openFile').click();$('homeSave').
 $('quick').onclick=()=>source==='bench'?$('start').click():go('home')
 $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await load(f)})
 async function load(f){if(f.size>1048576)throw Error('Файл больше 1 МБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(seen('ref'))reference();if(seen('file'))fileShown();if(!['editor','ref','file','home'].some(seen))go('tune');{const n=meterFalls(orig);toast(n>2?`Открыто: ${f.name}. Кривая ДМРВ в нём проваливается в ${n} местах. Похоже, файл испорчен: не записывайте его в блок, пока не исправите кривую.`:`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}}
-const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(lg23ViewOnly()?'Исходный справочный LG23 сохранён побайтно, без пересчёта.':block.calibrationOnly?'Исходные калибровки 64 КБ сохранены без изменения байтов и контрольных сумм.':`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Full Online на ${zc} бод`:''} сохранён в «Загрузки».`)}
+const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(siemensViewOnly()?'Исходный справочный Siemens сохранён побайтно, без пересчёта.':block.calibrationOnly?'Исходные калибровки 64 КБ сохранены без изменения байтов и контрольных сумм.':`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Full Online на ${zc} бод`:''} сохранён в «Загрузки».`)}
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))
 theme(store.get('theme','dark'),store.get('paint','look'),store.get('dense',''))

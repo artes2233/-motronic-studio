@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Build a SHA-pinned, read-only catalogue for one original MS41.0/0659.
 Validate only explicitly selected dynamic RomRaider ID59 tables with
-stored axis pointers, dimensions, and increasing RAW axes. Never write
-the ROM, derive a new transport, use a calibration as full firmware,
-or import unsupported unit conversions or switch/diagnostic tables.
+stored axis pointers, dimensions, increasing RAW axes and explicitly named
+linear RomRaider engineering scales. No ambiguous correction multiplier is
+assigned a physical unit. Never write the ROM, derive a transport or import
+switch/diagnostic tables.
 """
 import hashlib
 import json
@@ -12,6 +13,7 @@ from pathlib import Path
 import xml.etree.ElementTree as E
 
 SHA = "ee1f0e61762e3db62bac47535990a1f4ca636852f8fe30d9b044ea5a4bf3c606"
+XML_SHA = "8f9c848a88607f63d331b26234427bbb7f59d59749cb1963add4f1431d9e0c88"
 BASE = 0x14000
 SELECT = {
     "Fuel Injection - Base": ("Топливо: базовая таблица (RAW)", "Топливо"),
@@ -24,6 +26,28 @@ SELECT = {
     "IACV - Cranking": ("РХХ: пуск (RAW)", "Холостой ход"),
     "VANOS - Min. Load (Light Throttle) (AT)": ("VANOS: минимальная нагрузка, АКПП (RAW)", "VANOS"),
     "VANOS - Min. Load (Light Throttle) (MT)": ("VANOS: минимальная нагрузка, МКПП (RAW)", "VANOS"),
+}
+# Explicitly checked base-table scaling tuples:
+# expression, RR units, positive gain, offset, Studio unit, decimals.
+# The two VANOS corrections have an offset but XML's "Multiplier" is
+# ambiguous (zero at unsigned midpoint); do not guess a physical unit.
+VALUE_SCALE = {
+    "Fuel Injection - Base": ("x*.0053", "Injector Pulsewidth (ms)", .0053, 0, "мс", 2),
+    "Ignition Timing - Base": ("(x*.375)-23.6", "°BTDC", .375, -23.6, "° до ВМТ", 2),
+    "Fuel Injection - Open Loop Enrichment": ("x*.392", "Enrichment (%)", .392, 0, "%", 1),
+    "IACV - PWM": ("x*(100/65535)", "IACV PWM Duty Cycle %", 100/65535, 0, "%", 1),
+    "IACV - Latency": ("(x-128)*(200/255)", "%", 200/255, -128*(200/255), "%", 0),
+    "IACV - Cranking": ("x*(100/255)", "%", 100/255, 0, "%", 0),
+    "VANOS - Min. Load (Light Throttle) (AT)": ("x*(1389/255)", "mg/stroke [Limit = 1389]", 1389/255, 0, "мг/ход", 0),
+    "VANOS - Min. Load (Light Throttle) (MT)": ("x*(1389/255)", "mg/stroke [Limit = 1389]", 1389/255, 0, "мг/ход", 0),
+}
+AXIS_SCALE = {
+    ("Load", "x*(1389/65535)", "mg/stroke [Limit = 1389]"): (1389/65535, 0, "Нагрузка, мг воздуха на ход", 0),
+    ("Engine Speed", "x", "RPM"): (1, 0, "Обороты, об/мин", 0),
+    ("Engine Speed", "x*32", "RPM"): (32, 0, "Обороты, об/мин", 0),
+    ("IACV", "x*(100/65535)", "%"): (100/65535, 0, "РХХ, %", 1),
+    ("Battery", "x*.10196", "Volts"): (.10196, 0, "Напряжение, В", 1),
+    ("Coolant Temperature", "x*.75-48", "°C"): (.75, -48, "Температура ОЖ, °C", 0),
 }
 # Excluded: static/switch/config/limits and any safety- or diagnostics-related
 # functions. The heavy-throttle VANOS entry has ambiguous second dimension.
@@ -60,6 +84,7 @@ def create(d,xml):
     assert len(d)==262144 and hashlib.sha256(d).hexdigest()==SHA, "Wrong stock input"
     assert d[0x6025:0x602C]==b"1429373" and d[BASE+0xC:BASE+0x10]==b"0659"
     sums,end=checksums(d)
+    assert hashlib.sha256(Path(xml).read_bytes()).hexdigest()==XML_SHA, "Wrong pinned definition"
     root=E.parse(xml).getroot()
     base=next(r for r in root.findall('rom') if r.findtext('romid/xmlid')=='BMWMS41BASE')
     rom=next(r for r in root.findall('rom') if r.findtext('romid/ecuid')=='1429373' and r.findtext('romid/filesize')=='24kb')
@@ -70,6 +95,7 @@ def create(d,xml):
         rt=next(t for t in rom.findall('table') if t.get('name')==name)
         z=int(rt.get('storageaddress'),16)+BASE
         w={'uint8':1,'uint16':2}[bt.get('storagetype')]
+        assert w==1 or bt.get('endian')=='little', (name,'value endian')
         rows=int(bt.get('sizey')); cols=int(bt.get('sizex','1'))
         kinds=['Y Axis'] if cols==1 else ['X Axis','Y Axis']
         n=len(kinds)
@@ -80,6 +106,7 @@ def create(d,xml):
             ba=next(t for t in bt.findall('table') if t.get('type')==kind)
             rr_at=int(ra.get('storageaddress'),16)
             aw={'uint8':1,'uint16':2}[ba.get('storagetype')]
+            assert aw==1 or ba.get('endian')=='little', (name,kind,'axis endian')
             count=cols if kind=='X Axis' else rows
             p=le(d,z-2*n+2*i)
             # Exact definition may point at the length field or first value.
@@ -92,15 +119,34 @@ def create(d,xml):
             raw=[le(d,at+aw*k,aw) for k in range(count)]
             assert all(a<b for a,b in zip(raw,raw[1:])),(name,kind,"nonmonotonic")
             shapes[length_at]=d[length_at:at].hex()
-            axes.append(dict(var='N',t=('Ось X' if kind=='X Axis' else 'Ось Y')+', RAW',k=1,b=0,dec=0,at=at,
-                             enc='word' if aw==2 else 'byte',raw=raw,no=f'{p:04X}'))
+            sc=ba.find('scaling')
+            k,b,label,dec=AXIS_SCALE[(ba.get('name'),sc.get('expression'),sc.get('units'))]
+            assert k>0
+            axes.append(dict(var='N',t=label,k=k,b=b,dec=dec,at=at,
+                             enc='word' if aw==2 else 'byte',raw=raw,no=f'{p:04X}',be=False))
         # Studio expects row (Y) before column (X).
         axes.reverse()
         shapes[z-2*n]=d[z-2*n:z].hex()
         ranges.append((z,z+rows*cols*w))
+        scale=None
+        proof='none'
+        note='Точный ID59: указатели осей, размеры и шкалы осей сверены с источником. Единица поправки VANOS не подтверждена: значения RAW. Только просмотр.'
+        sc=bt.find('scaling')
+        if name in VALUE_SCALE:
+            expr,units,k,b,unit,dec=VALUE_SCALE[name]
+            assert (sc.get('expression'),sc.get('units'))==(expr,units),(name,'value scale mismatch')
+            raw_values=[le(d,z+i*w,w) for i in range(rows*cols)]
+            assert all(0<=v<(1<<(8*w)) for v in raw_values)
+            scale=dict(k=k,b=b,unit=unit,dec=dec)
+            title=title.removesuffix(' (RAW)')
+            proof='xdf'
+            note='Точный ID59: указатели, размеры, порядок байтов и шкала из закреплённого RomRaider XML. Физически не проверено, только просмотр.'
+        else:
+            ambiguous={'Ignition Timing - Base - VANOS Correction':'(x-128)*.392','Fuel Injection - Base - VANOS Correction':'(x-32768)*.001526'}
+            assert sc.get('units')=='Multiplier' and sc.get('expression')==ambiguous[name]
         maps.append(dict(id=100000+z,addr=z,rows=rows,cols=cols,bits=8*w,axes=axes,
-                         title=title,group=group,main=True,proof='none',scale=None,no='',
-                         note='Точное описание ID59: указатели осей и размеры сверены с оригиналом. Только RAW и просмотр.'))
+                         title=title,group=group,main=True,proof=proof,scale=scale,no='',be=False,
+                         note=note))
     assert len(maps)==len(SELECT)
     ranges.sort()
     assert all(z<=a for (_,z),(a,_) in zip(ranges,ranges[1:]))
@@ -110,9 +156,10 @@ def create(d,xml):
         same=[],shape=[dict(at=a,hex=h) for a,h in sorted(shapes.items())],
         program=dict(sha=SHA,parts=[[0,len(d)]]),
         ref='Точный полный stock BIN OpenMS41',refCode=False,referenceOnly=True,dir=0,desc=0,
-        caution='Справочный просмотр: 10 структурно проверенных таблиц; физические шкалы, полный каталог и стенд не подтверждены.',
+        caution='Справочный просмотр: 10 таблиц, 8 шкал значений и все шкалы осей из точного RomRaider XML; 2 поправки VANOS оставлены RAW. Физически не проверено, полный каталог и стенд не подтверждены.',
         proto=dict(kind='file',name='Siemens MS41.0'),cells={},maps=maps)
-    print('Qualified',len(maps),'tables',len(sums),'matching CRCs;',len(shapes),'shape records')
+    assert sum(m['scale'] is not None for m in maps)==8
+    print('Qualified',len(maps),'tables, 8 display scales, 2 RAW; ',len(sums),'matching CRCs;',len(shapes),'shape records')
     return [out]
 
 if __name__=='__main__':
