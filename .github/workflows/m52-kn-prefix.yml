@@ -1,4 +1,4 @@
-name: M52 bounded Kx candidate prefix
+name: M52 bounded prefix and ordinary watchdog observation
 on:
   push:
     paths:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 jobs:
   exact-source:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -19,3 +19,8 @@ jobs:
           persist-credentials: false
       - name: Trace exact public images without modifying source
         run: python3 tools/m52_kn_prefix/prefix.py --source candidate-source --profiles studio/app/data/blocks.json
+      - name: Documented watchdog model and exact identity negatives
+        env:
+          M44_SOURCE_DIR: candidate-source
+          M44_PROFILES: studio/app/data/blocks.json
+        run: python3 -B tools/m52_kn_prefix/test_watchdog.py

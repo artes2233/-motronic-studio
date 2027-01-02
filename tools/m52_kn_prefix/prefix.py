@@ -5,13 +5,10 @@ import hashlib
 import json
 from pathlib import Path
 import binascii
+from watchdog_evidence import observe as observe_watchdog
 
-REF="771d3a02f169a09d5be160cbc56563faf6f9aeec"
-INPUTS={
- "1429924 - EU 318ti Compact - fullread.bin":"7548921b1a714ce4eacc2c290f49807a07504daa3590755fd972d66fce3dfb1f",
- "1439322 - EU m5.2 - fullread.bin":"19b41b242d06b37c02afe789bd33407da08c86150bceac993c3e254ffdcbad69",
- "1430342 - USA z3 1.9L - fullread.bin":"20698906f7e56833e95459c43a99c2f9c6e92f61335a099b19549ece74fcc672",
-}
+from source_identity import REF, INPUTS, PROFILE_BY_NAME
+
 # Intel 272258-002, sections 4.1.7.3, 13.5.4, appendix A. Kx/Jx/CA only.
 def candidate_prefix(rom):
     pc=0x2080
@@ -58,12 +55,13 @@ def report(name,rom,profiles):
                 stored=int.from_bytes(rom[s["at"]:s["at"]+2],"big" if s["hi"] else "little")
                 checks.append({"range":[s["a"],s["b"]],"stored":stored,"calculated":calc,"match":calc==stored})
             matches.append({"profile":p["id"],"checks":checks})
-    expected={"1429924":"m52_34","1439322":"m52_40","1430342":"m52_23"}[name.split()[0]]
+    expected=PROFILE_BY_NAME[name.split()[0]]
     if len(matches)!=1 or matches[0]["profile"]!=expected or len(matches[0]["checks"])!=2 or not all(c["match"] for c in matches[0]["checks"]):
         raise ValueError("source profile CRC qualification mismatch")
     result={"name":name,"sha256":sha,"bytes":len(rom),"profile_checks":matches,
             "kn_status":"BLOCKED_EXACT_KN_RESET_AND_BOARD_MAP",
-            "candidate":candidate_prefix(rom)}
+            "candidate":candidate_prefix(rom),
+            "watchdog_evidence":observe_watchdog(rom, expected)}
     assert hashlib.sha256(rom).hexdigest()==sha
     return result
 
@@ -87,13 +85,23 @@ def main():
     args=a.parse_args()
     self_test()
     profiles=json.loads(args.profiles.read_text())
-    reports=[report(n,(args.source/n).read_bytes(),profiles) for n in INPUTS]
+    reports=[]
+    for n in INPUTS:
+        path=args.source/n
+        source=path.read_bytes()
+        reports.append(report(n,source,profiles))
+        if path.read_bytes()!=source:
+            raise RuntimeError("input modified during observation")
     for r in reports:
         z=r["candidate"]
         if r["name"].startswith("1430342"):
             assert (z["retired"],z["pc"],z["wd_clears"],z["stop"])==(1,0x2083,0,"KX_WATCHDOG_SEQUENCE_UNQUALIFIED")
         else:
             assert z["retired"]==0 and z["stop"]=="ERASED_CANDIDATE_RESET"
+    # New static evidence never grants a KN runtime path.
+    assert all(r["watchdog_evidence"]["kn_watchdog_semantics"]=="UNKNOWN"
+               and r["watchdog_evidence"]["native_cpu"]=="NOT_RUN"
+               and not r["watchdog_evidence"]["internal_otp_verified"] for r in reports)
     print(json.dumps(reports,indent=2,ensure_ascii=False))
 
 if __name__=="__main__":
