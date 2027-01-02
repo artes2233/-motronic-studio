@@ -15,7 +15,12 @@ const root=path.join(__dirname,'../../..')
     for(const file of paths){
       const d=read(file),name=path.basename(file)
       await api('open?name='+encodeURIComponent(name),d,true)
-      const before=await api('state'),history=await api('history'),passport=await api('passport')
+      // Opening schedules a background project save. Snapshot only after that operation settles;
+      // keep the full before/after equality assertion on export, including saved timestamp.
+      let before=await api('state'),deadline=Date.now()+15000
+      while(!before.file.saved&&Date.now()<deadline){assert(!before.file.saveError,before.file.saveError);await new Promise(r=>setTimeout(r,50));before=await api('state')}
+      assert(before.file.saved,file+' project autosave did not finish')
+      const history=await api('history'),passport=await api('passport')
       const exported=await download('save/original')
       assert(exported.data.equals(d),file+' original export differs')
       assert(exported.name.includes('_original.bin'),file+' download filename')

@@ -47,6 +47,7 @@ public sealed class Server : IAsyncDisposable
             c.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
             return Results.Content(Encoding.UTF8.GetString(Res.Bytes("ui/index.html")).Replace("%KEY%", _key), "text/html; charset=utf-8");
         });
+        _app.MapGet("/m173_archive.js", () => Results.Bytes(Res.Bytes("ui/m173_archive.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/app.js", () => Results.Bytes(Res.Bytes("ui/app.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/notes.js", () => Results.Bytes(Res.Bytes("ui/notes.js"), "text/javascript; charset=utf-8"));
         _app.MapGet("/analyze.js", () => Results.Bytes(Res.Bytes("ui/analyze.js"), "text/javascript; charset=utf-8"));

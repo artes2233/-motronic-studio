@@ -48,3 +48,9 @@ jobs:
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
           inputs="stock-inputs/firmware/archive/M5.2 661"
           PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/m173_map_address.cjs "$inputs/KAT.BIN" "$inputs/M43.BIN" "$inputs/M43_KAT.BIN"
+      - name: Offline MOVC archive viewer, no execution requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/m173_archive.unit.cjs
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/m173_archive.cjs "stock-inputs/firmware/archive/M5.2 661/KAT.BIN"
