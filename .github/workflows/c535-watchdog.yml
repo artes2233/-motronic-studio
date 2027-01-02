@@ -1,0 +1,21 @@
+name: C535 ordinary watchdog component
+on:
+  push:
+    branches: ['dot/m43-8051-disasm-20270102', 'dot/ecu-native-tools-20270102']
+    paths:
+      - 'tools/m43_phase_bench/c535_watchdog.hpp'
+      - 'tools/m43_phase_bench/test_c535_watchdog.cpp'
+      - '.github/workflows/c535-watchdog.yml'
+permissions:
+  contents: read
+jobs:
+  component:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/m43_phase_bench
+      - name: Compile and execute standalone silicon-manual cases
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/test_c535_watchdog.cpp -o "$RUNNER_TEMP/test_wdt"
+          "$RUNNER_TEMP/test_wdt"

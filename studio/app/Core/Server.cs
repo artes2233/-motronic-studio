@@ -150,6 +150,8 @@ public sealed class Server : IAsyncDisposable
         _app.MapPost("/api/history/note", (int n, string? text) => Ok(_session.PointNote(n, text ?? "")));
         _app.MapPost("/api/history/restore", (int n) => Ok(_session.Restore(n)));
         _app.MapGet("/api/passport", () => Ok(_session.Passport()));
+        _app.MapPost("/api/raw/inspect", async (HttpRequest r, string? profile) =>
+            Ok(RawInspector.Inspect(await File(r, RawInspector.MaxBytes, "RAW: максимум 16 МиБ."), profile)));
     }
 
     private static async Task<byte[]> File(HttpRequest r, int max = 1048576, string big = "Файл больше 1 МБ, это не прошивка такого блока.")

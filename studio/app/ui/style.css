@@ -221,3 +221,6 @@ button.file{border:0;background:none;padding:5px 8px;text-align:left;overflow:hi
 .mapHead{flex-wrap:nowrap}.mapHead h1{min-width:0}.mapHead>:not(h1){flex:none}.mapHead #editing{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* a narrow panel keeps the name of the map whole: how well it is proved is a dot of the same colour, the words come under the mouse */
 @container panel (max-width:600px){.mapHead .proof{font-size:0;width:11px;height:11px;padding:0;border-radius:50%;background:currentColor}}
+
+/* RAW metadata and unbroken hashes must not enlarge the File panel grid track. */
+#rawPanel{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}#rawPanel>*{min-width:0;max-width:100%}#rawProfile{display:block;width:100%;max-width:100%;min-width:0}#rawInfo{table-layout:fixed}#rawInfo td{overflow-wrap:anywhere;word-break:break-word}#rawInfo td:first-child{width:38%}#rawHex{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
