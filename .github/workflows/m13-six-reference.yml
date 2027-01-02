@@ -1,7 +1,7 @@
 name: Bosch M1.3 six-cylinder reference files
 on:
   push:
-    branches: ['dot/ecu-file-completion-20270101']
+    branches: ['dot/ecu-file-completion-20270101', 'dot/motronic-complete-work-20270102']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +32,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
       - name: Regenerate reference catalogs
         shell: bash
         run: |
@@ -93,6 +96,12 @@ jobs:
           Console.WriteLine("PASS: 9 actual archived inputs, 7 reference-only profiles; no physical/engine start claim");
           EOF
           dotnet run --project "$testdir/Check.csproj" -- "$GITHUB_WORKSPACE/studio/app/data/m13_6c_manifest.json" "$GITHUB_WORKSPACE/archive-input/firmware/archive"
+      - name: Confirm reference-only hints through the normal file API
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Headless -c Release
+          node studio/app/tests/m13_6c_hints_file.cjs "$GITHUB_WORKSPACE/archive-input/firmware/archive"
   check-282-pr15:
     runs-on: ubuntu-latest
     timeout-minutes: 12
