@@ -79,7 +79,7 @@ let busy=false,panel='ident',ident=[],wire=[],dpoll=0,lastJob=null,actionScope=n
 // Keep the disconnected project in the display key, but do not drop a real
 // in-flight reply just because the first calibration edit created its project.
 const diagKey=()=>JSON.stringify([state.source,state.diagOwner,state.file?.block.id,state.diagOwner?null:state.file?.project,!!state.link,state.car?.stage])
-const diagReady=()=>!replay.on()&&!!state.diagOwner&&(state.source==='virtual'&&(!state.link||m41())||state.source==='car'&&state.car?.stage==='live'&&(state.car.stock||state.car.fast))
+const diagReady=()=>!!state.file?.block.diag&&!replay.on()&&!!state.diagOwner&&(state.source==='virtual'&&(!state.link||m41())||state.source==='car'&&state.car?.stage==='live'&&(state.car.stock||state.car.fast))
 class StaleDiag extends Error{}
 async function job(n,a,len){
   if(!diagReady())throw new StaleDiag('Нет текущего сеанса диагностики.')
@@ -217,7 +217,7 @@ function faultCard41(b){
 async function coVersion(lambda){const was=cal[coByte()-calStart],now=lambda?was|CO_BIT:was&~CO_BIT;takeCal(await api('write',{addr:coByte(),expected:hex([was]),next:hex([now])}));diagState()}
 function click(){try{const v=volume();if(!v)return;const c=sound?.ctx||(click.ctx??=new AudioContext()),g=c.createGain(),b=c.createBuffer(1,900,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<900;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/110);const s=c.createBufferSource();s.buffer=b;g.gain.value=v*.5;s.connect(g).connect(c.destination);s.start()}catch{}}
 /** Ignition on, engine stopped, stock code: what a workshop tester needs for actuator tests. */
-const ignition=act(async()=>{if(replay.on()||state.source==='replay')return;if(state.source==='none'||state.link)apply(await api('diag/start',{}));else await api('control',{what:'kill',value:0});await loadState();diagState()})
+const ignition=act(async()=>{if(!state.file?.block.diag||replay.on()||state.source==='replay')return;if(state.source==='none'||state.link)apply(await api('diag/start',{}));else await api('control',{what:'kill',value:0});await loadState();diagState()})
 const loadState=async()=>apply(await api('state'))
 let shownFor='';
 function openPanel(id){
@@ -231,15 +231,15 @@ function diagState(){
     ident=[];wire=[];lastJob=null;$('wire').textContent='Пока ничего не передавали.';$('diagInfo').textContent=''
     return openPanel(panel)
   }
-  const s=state,car=onCar(),recorded=s.source==='replay'||replay.on(),off=recorded||s.source==='none'||car&&s.car.stage!=='live',zc=!car&&!!s.link&&!m41(),rot=running(),fast=car&&!!s.car.fast,shut=car&&!s.car.trusted;$('diag').classList.toggle('shut',shut)
-  $('dgLink').textContent=recorded?'Запись · диагностика недоступна':car?off?'Жду ЭБУ':'Машина на связи':off?'Зажигание выключено':zc?'Линию держит Full Online':s.diag?'Связь с ЭБУ есть':'Связь откроется сама';$('dgLink').className='badge '+(!recorded&&s.diag?'on':'')
+  const s=state,car=onCar(),recorded=s.source==='replay'||replay.on(),unavailable=!s.file?.block.diag,off=unavailable||recorded||s.source==='none'||car&&s.car.stage!=='live',zc=!car&&!!s.link&&!m41(),rot=running(),fast=car&&!!s.car.fast,shut=car&&!s.car.trusted;$('diag').classList.toggle('shut',shut)
+  $('dgLink').textContent=recorded?'Запись · диагностика недоступна':unavailable?'Диагностика недоступна':car?off?'Жду ЭБУ':'Машина на связи':off?'Зажигание выключено':zc?'Линию держит Full Online':s.diag?'Связь с ЭБУ есть':'Связь откроется сама';$('dgLink').className='badge '+(!unavailable&&!recorded&&s.diag?'on':'')
   $('dgEngine').textContent=off?'':rot?`Мотор работает, ${Math.round(s.frame.rpm)} об/мин`:'Зажигание включено, мотор заглушен'
-  $('dgIgn').hidden=recorded||car||!(off||zc);$('dgIgn').textContent=zc?'Перейти к диагностике':'Включить зажигание';$('dgCrank').hidden=car||off||zc||rot;$('dgKill').hidden=car||off||zc||!rot
-  $('dgWhy').textContent=recorded?'Запись не является сеансом ЭБУ. Диагностические запросы недоступны.':car?s.car.stage!=='live'?s.car.text:fast?'Быстрый режим: линия L не нужна, номера, ошибки и память читаются прямо из ЭБУ. Стирание ошибок и проверка узлов работают только при обычном подключении, «заводская», с линией L.':shut?`Идёт прогон только на чтение, осталось ${s.car.clean} с. Читать можно всё, стирание ошибок и проверка узлов откроются после него.`:'Прогон на чтение пройден. Стирание ошибок и проверка узлов открыты, программирование ПЗУ закрыто.':zc?'Full Online и диагностика не работают одновременно: после входа в онлайн ЭБУ не отвечает тестеру до выключения зажигания. Кнопка выключит и включит зажигание на стоковой программе, правки карт останутся.':off?'Здесь диагностика виртуального ЭБУ. Для машины выберите вверху «Машина».':''
+  $('dgIgn').hidden=unavailable||recorded||car||!(off||zc);$('dgIgn').textContent=zc?'Перейти к диагностике':'Включить зажигание';$('dgCrank').hidden=car||off||zc||rot;$('dgKill').hidden=car||off||zc||!rot
+  $('dgWhy').textContent=recorded?'Запись не является сеансом ЭБУ. Диагностические запросы недоступны.':unavailable?'У этого профиля пока нет подтверждённого источника диагностики. Данные не имитируются.':car?s.car.stage!=='live'?s.car.text:fast?'Быстрый режим: линия L не нужна, номера, ошибки и память читаются прямо из ЭБУ. Стирание ошибок и проверка узлов работают только при обычном подключении, «заводская», с линией L.':shut?`Идёт прогон только на чтение, осталось ${s.car.clean} с. Читать можно всё, стирание ошибок и проверка узлов откроются после него.`:'Прогон на чтение пройден. Стирание ошибок и проверка узлов открыты, программирование ПЗУ закрыто.':zc?'Full Online и диагностика не работают одновременно: после входа в онлайн ЭБУ не отвечает тестеру до выключения зажигания. Кнопка выключит и включит зажигание на стоковой программе, правки карт останутся.':off?'Здесь диагностика виртуального ЭБУ. Для машины выберите вверху «Машина».':''
   $('diagPanel').inert=!diagReady();for(const b of $('diagPanel').querySelectorAll('[data-job]')){const n=+b.dataset.job,never=car&&([28,29,32].includes(n)||fast&&n>7);b.disabled=never||shut&&(n===8||n>=9&&n<=17||n>=35&&n<=39||n===31);b.title=never&&fast?'Нужно обычное подключение, «заводская», с линией L':never?'На машине закрыто: обычный адаптер не даёт напряжения программирования, а ячейки ПЗУ не стереть':b.disabled?'Откроется после прогона только на чтение':''}
   for(const b of $('diagMenu').children)if(b.dataset.panel)b.hidden=(sie()||m41())&&b.dataset.panel==='co'||car&&(b.dataset.panel==='breaks'||fast&&!FAST.includes(b.dataset.panel));if((sie()||m41())&&panel==='co'||car&&(panel==='breaks'||fast&&!FAST.includes(panel)))openPanel('faults')
   let no=0;for(const b of $('diagMenu').children)if(b.dataset.panel&&!b.hidden)b.firstChild.textContent=++no
-  $('dgEnd').disabled=!diagReady()||!s.diag;$('dgEnd').hidden=fast||recorded;PANELS[panel][2]?.()
+  $('dgEnd').disabled=!diagReady()||!s.diag;$('dgEnd').hidden=unavailable||fast||recorded;PANELS[panel][2]?.()
 }
 $('diagMenu').prepend(...Object.entries(PANELS).map(([id,x],i)=>{const b=btn('',()=>openPanel(id));b.dataset.panel=id;b.append(el('i',{textContent:i+1}),x[0]);return b}))
 $('dgIgn').onclick=ignition;$('dgKill').onclick=act(async()=>{if(!diagReady())return;await api('control',{what:'kill',value:0})});$('dgCrank').onclick=act(async()=>{if(!diagReady())return;hear();await api('control',{what:'start',value:0})})

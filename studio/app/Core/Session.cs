@@ -109,13 +109,20 @@ public sealed partial class Session : IDisposable
 
     private void NeedCar() { if (_fw.Block.CarWays.Length == 0) throw new InvalidOperationException($"Для {_fw.Block.Title} связи с машиной ещё нет."); }
     private void NeedBench() { if (!_fw.Block.Bench) throw new InvalidOperationException($"Для {_fw.Block.Title} стенда ещё нет."); }
+    private void NeedDiagnostics() { if (!_fw.Block.Diag) throw new InvalidOperationException($"Диагностика для {_fw.Block.Title} ещё не сделана."); }
     /// <param name="baud">0: factory program, the tracker reads the emulator directly. Otherwise Full Online R4, everything over the K-line.</param>
-    public void StartVirtual(double coolant, int baud = 0, bool crank = true)
+    public void StartVirtual(double coolant, int baud = 0, bool crank = true, int? diagnosticRevision = null)
     {
         lock (_gate)
         {
             if (_ecu != null) throw new InvalidOperationException("ЭБУ уже подключён.");
             if (_car != null) throw new InvalidOperationException("Сначала отключитесь от машины.");
+            if (diagnosticRevision != null)
+            {
+                NeedDiagnostics();
+                if (diagnosticRevision != _fw.Revision)
+                    throw new InvalidOperationException("Открытая прошивка изменилась. Повторите запрос диагностики.");
+            }
             NeedBench();
             _error = ""; _last = null; _paused = false; _diagOpen = false;
             if ((_fw.Block.Siemens || _fw.Block.Ms41 || FrameBench.Windowed(_fw.Block)) && baud != 0) { if (!ZeroCal.Bauds(_fw.Block).Contains(baud)) throw new InvalidOperationException($"Full Online для {_fw.Block.Title}: {string.Join(", ", ZeroCal.Bauds(_fw.Block))} бод."); } // the owner's frame Full Online, maps in RAM
@@ -848,15 +855,17 @@ public sealed partial class Session : IDisposable
     /// <summary>Ignition on for the workshop session. Full Online answers no KW71 until the next ignition cycle, so it is restarted on stock code.</summary>
     public object DiagStart()
     {
-        double ect;
+        double ect; int revision;
         lock (_gate)
         {
+            NeedDiagnostics();
             if (_car != null) throw new InvalidOperationException("Диагностика машины пока не подключена.");
             ect = _last is { } f && double.IsFinite(f.Ect) ? f.Ect : 20;
+            revision = _fw.Revision;
             if (_ecu is { Link: null }) return State();
         }
         StopVirtual();
-        StartVirtual(ect, 0, crank: false);
+        StartVirtual(ect, 0, crank: false, diagnosticRevision: revision);
         return State();
     }
 
