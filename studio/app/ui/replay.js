@@ -52,14 +52,21 @@ const face_=()=>{$('rpPlay').textContent=play?'Пауза':'Проиграть';
 let drawn=''
 function draw(){
   const cv=$('rpBar'),w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(w<40||!rows.length)return;$('rpTime').textContent=`${clock(on?t:0)} из ${clock(len())}`+(on&&broken?', связь прерывалась':'');cv.setAttribute('aria-valuenow',t.toFixed(1));cv.setAttribute('aria-valuemax',len().toFixed(1))
-  const key=[w,h,on,t.toFixed(2),rows.length,look,broken].join();if(key===drawn)return;drawn=key;const g=fit(cv,w,h),css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n),X=x=>x/(len()||1)*(w-2)+1,top=meta.top,k=Math.max(1,Math.floor(rows.length/1500))
+  // Keep the CSS box on the flex line even before the next draw (e.g. the play button changes its text).
+  // Resize only the backing store; fit() would freeze the old CSS width until the loop draws again.
+  const d=devicePixelRatio||1,key=[w,h,d,on,t.toFixed(2),rows.length,look,broken].join();if(key===drawn)return;drawn=key
+  const bw=Math.round(w*d),bh=Math.round(h*d);if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh}
+  const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h)
+  const css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue(n),X=x=>x/(len()||1)*(w-2)+1,top=meta.top,k=Math.max(1,Math.floor(rows.length/1500))
   g.fillStyle=C('--line');g.beginPath();g.moveTo(1,h);for(let i=0;i<rows.length;i+=k)g.lineTo(X(rows[i][0]),h-2-(rows[i][1]||0)/top*(h-6));g.lineTo(w-1,h);g.fill()
   g.fillStyle=C('--warn');for(let i=k;i<rows.length;i+=k)if(rows[i][5]>75)g.fillRect(X(rows[i-k][0]),h-3,Math.max(1,X(rows[i][0])-X(rows[i-k][0])+.5),3)
   g.fillStyle=C('--ok');for(const m of meta.marks)g.fillRect(X(m)-1,0,2,h)
   if(on){g.fillStyle=C('--acc');g.fillRect(X(t)-1.5,0,3,h)}}
 $('rpPlay').onclick=()=>{if(play)play=false;else{start();if(t>=len()-.05)t=0;play=true;wall=performance.now();if(!raf)raf=requestAnimationFrame(anim)}face_()};$('rpBack').onclick=()=>seek(t-1);$('rpNext').onclick=()=>seek(t+1)
 $('rpLive').onclick=()=>{stop();journal.toLive()}
-const cv=$('rpBar'),to=e=>seek((e.offsetX-1)/(cv.clientWidth-2)*len());cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);to(e);cv.onpointermove=to};cv.onpointerup=cv.onpointercancel=()=>cv.onpointermove=null
+// Use the current displayed rectangle, not offsetX (which depends on the event target/capture).
+// Match the one-pixel margins used to draw the timeline, including if the browser scales the canvas.
+const cv=$('rpBar'),to=e=>{const r=cv.getBoundingClientRect(),w=cv.clientWidth;if(r.width>0&&w>2)seek(((e.clientX-r.left)*w/r.width-1)/(w-2)*len())};cv.onpointerdown=e=>{if(e.button!==0)return;to(e);cv.setPointerCapture(e.pointerId);cv.onpointermove=to};cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=()=>cv.onpointermove=null
 cv.onkeydown=e=>{const d={ArrowLeft:-.2,ArrowRight:.2,PageDown:-5,PageUp:5}[e.key];if(d){e.preventDefault();seek(t+d)}else if(e.key===' '){e.preventDefault();$('rpPlay').click()}}
 /** Every turn of the loop: another recording may have been chosen in the journal. */
 let id='';function tick(){const a=journal.get(),none=journal.live();if(id!==a.id){id=a.id;stop();rows=none?[]:a.d;prep();own=a.block||block.id;t=0;face_()}$('replay').hidden=none||page==='road'&&!on;if(!none)draw()}
