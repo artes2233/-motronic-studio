@@ -1,0 +1,139 @@
+name: Public MS40 primary archive file acceptance
+on:
+  push:
+    branches: ['dot/ms40-public-primary-20270102', 'dot/motronic-complete-work-20270102']
+    paths: ['.github/workflows/ms40-public-primary.yml','docs/blocks/MS40_PUBLIC_PRIMARY_REFERENCE_RU.md','studio/app/Core/**','studio/app/data/**','firmware/blocks/**']
+  workflow_dispatch:
+    inputs:
+      check_upstream:
+        description: 'Also verify the three public-only inputs (fails explicitly if source unavailable)'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  qualify-ms40:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        input_set: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.check_upstream && '["pinned","public-only"]' || '["pinned"]') }}
+    env:
+      MS40_INPUT_SET: ${{ matrix.input_set }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        if: matrix.input_set == 'pinned'
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/Прочее/старый дамп без ID/S105112.BIN
+            /firmware/archive/Прочее/старый дамп без ID/S145112.BIN
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Verify exact two pinned archive inputs without network mirror
+        if: matrix.input_set == 'pinned'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/ms40" <<'PY'
+          import hashlib, pathlib, sys
+          root=pathlib.Path(sys.argv[1]); root.mkdir()
+          src=pathlib.Path('archive-input/firmware/archive/Прочее/старый дамп без ID')
+          for name, sha in [
+              ('s105112','311f6e909a474ae9c61315a7935d1a4b93df6c384885d1426357fc47a018d6ef'),
+              ('s145112','e217f41769658742c44aaf83a0bfa6c1097e3410e52c2e6ca3803f681853e1fd')]:
+              d=(src/(name.upper()+'.BIN')).read_bytes()
+              if len(d)!=65536 or hashlib.sha256(d).hexdigest()!=sha:
+                  raise SystemExit('Pinned MS40 input identity mismatch: '+name)
+              (root/(name+'.bin')).write_bytes(d)
+              print('Pinned input identity verified:',name,sha)
+          PY
+      - name: Fetch exact three public-only primary archives without publishing firmware
+        if: matrix.input_set == 'public-only' && github.event_name == 'workflow_dispatch' && inputs.check_upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/ms40" <<'PY'
+          import pathlib, io, sys, urllib.request, hashlib, zipfile
+          from concurrent.futures import ThreadPoolExecutor
+          root=pathlib.Path(sys.argv[1]); root.mkdir()
+          rows=[
+            ('s015106','c45fcdd607d88bc8fea7eaa87243c0edcb4b5b450165258c9ad198c3ec0caadb'),
+            ('s095106','0d0a984115a911c55dea9e44b6048ad0beae64f51dc558133126607a920e1f0e'),
+            ('s155111','ac98e5b085a5c99dfc955c7e081d28b562509a2b14e0f550ee3211efddf69f55')
+          ]
+          def read(row):
+              name,sha=row
+              for attempt in range(3):
+                  try:
+                      req=urllib.request.Request('https://bmw-oldschool.ru/wp-content/uploads/2016/02/'+name+'.zip',headers={'User-Agent':'Mozilla/5.0'})
+                      data=urllib.request.urlopen(req,timeout=30).read()
+                      z=zipfile.ZipFile(io.BytesIO(data))
+                      entries=[i for i in z.infolist() if not i.is_dir()]
+                      assert len(entries)==1 and entries[0].file_size==65536
+                      d=z.read(entries[0]); assert hashlib.sha256(d).hexdigest()==sha
+                      (root/(name+'.bin')).write_bytes(d)
+                      print(name,len(d),sha)
+                      return
+                  except Exception as exc:
+                      if attempt==2:
+                          raise RuntimeError(f'UPSTREAM_UNAVAILABLE_OR_INVALID: {name}; no test executed for this input') from exc
+          with ThreadPoolExecutor(max_workers=5) as p:list(p.map(read,rows))
+          PY
+      - name: Declare public-only scope
+        if: matrix.input_set == 'pinned'
+        run: echo 'Pinned inputs only. The three public-only inputs require manual dispatch check_upstream; no claim of their current availability.'
+      - name: Actual existing profile opening and unchanged export
+        if: matrix.input_set == 'pinned' || (github.event_name == 'workflow_dispatch' && inputs.check_upstream)
+        shell: bash
+        run: |
+          set -euo pipefail
+          testdir="$RUNNER_TEMP/ms40-check"
+          mkdir -p "$testdir"
+          cat > "$testdir/Check.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/studio/app/Core/MotronicApp.Core.csproj"/></ItemGroup>
+          </Project>
+          EOF
+          cat > "$testdir/Program.cs" <<'EOF'
+          using MotronicApp;
+          using System.Text.Json;
+          var profileSet=args[1];
+          if(profileSet is not ("pinned" or "public-only"))throw new Exception("Unknown input set");
+          var seen=0;
+          foreach(var (name,id,num) in new[]{("s015106","ms40_0",2),("s095106","ms40_0",2),("s105112","ms40_1",14),("s145112","ms40_1",14),("s155111","ms40_1",14)}){
+            bool pinned=name is "s105112" or "s145112";
+            if(pinned!=(profileSet=="pinned"))continue;
+            seen++;
+            byte[] d=File.ReadAllBytes(Path.Combine(args[0],name+".bin"));
+            byte[] baseline=(byte[])d.Clone();
+            var (k,raw)=Block.Detect(d);
+            if(k.Id!=id||k.Sums.Length!=num||!d.SequenceEqual(raw))throw new Exception("Wrong profile "+name);
+            if(k.Factory(d)||!k.KnowsProgram)throw new Exception("Improper factory identity "+name);
+            int sumOk=k.Sums.Count(s=>Block.Total(d,s)==Block.Stored(d,s));
+            if(sumOk!=num)throw new Exception("Checksum "+name);
+            var fw=new Firmware();fw.Load(d,name);
+            foreach(var (at,len) in k.Areas)if(!fw.Read(at,len).SequenceEqual(baseline.AsSpan(at,len).ToArray()))throw new Exception("Wrong area "+name);
+            if(!fw.Export().SequenceEqual(baseline)||!d.SequenceEqual(baseline))throw new Exception("Unchanged export "+name);
+            using var pp=JsonDocument.Parse(JsonSerializer.Serialize(fw.Passport()));
+            var p=pp.RootElement;
+            if(p.GetProperty("sumsBad").GetInt32()!=0||p.GetProperty("sums").GetInt32()!=num||p.GetProperty("program").GetString()!=k.Code)throw new Exception("Passport checksum/profile "+name);
+            Console.WriteLine($"PASS {name} {k.Id} maps={k.Maps.Length} checksums={sumOk}/{num} factory={k.Factory(d)} exact_export=true ident_program={k.Code} hw={p.GetProperty("hw").GetString()} sw={p.GetProperty("sw").GetString()} bench_capability={k.Bench} diag_capability={k.Diag} tunes_capability={k.Tunes} file_only={k.FileOnly} car_ways_count={k.CarWays.Length}; bench/engine/transport NOT_RUN");
+          }
+          if(seen!=(profileSet=="pinned"?2:3))throw new Exception("Wrong input count");
+          Console.WriteLine($"PASS {seen} exact {profileSet} primary inputs; no new IDs, no reference change");
+          EOF
+          dotnet run --project "$testdir/Check.csproj" -- "$RUNNER_TEMP/ms40" "$MS40_INPUT_SET"

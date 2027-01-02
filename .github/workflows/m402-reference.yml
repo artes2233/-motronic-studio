@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   check-402:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.55 Chromium is supported on this LTS runner
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -121,5 +121,5 @@ jobs:
           set -euo pipefail
           dotnet build studio/app/Headless -c Release
           npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.55.0
-          node "$RUNNER_TEMP/pw/node_modules/playwright/cli.js" install chromium
+          node "$RUNNER_TEMP/pw/node_modules/playwright/cli.js" install --with-deps chromium
           PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/files402.cjs "$GITHUB_WORKSPACE/archive-input/firmware/archive"
