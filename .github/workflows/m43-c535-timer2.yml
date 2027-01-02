@@ -1,7 +1,7 @@
 name: C535 internal Timer2 and compare qualification
 on:
   push:
-    branches: ['dot/m43-c535-reference-20270102']
+    branches: ['dot/m43-c535-reference-20270102', 'dot/m43-hardware-increment-20270102']
   workflow_dispatch:
 permissions:
   contents: read

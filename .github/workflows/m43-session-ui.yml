@@ -1,7 +1,7 @@
 name: M43 same-session UI acceptance
 on:
   push:
-    branches: ['dot/m43-ui-support-20270102', 'dot/m43-support-integrated-20270102', 'dot/m43-reuse-bench-20270102', 'dot/m43-c535-reference-20270102']
+    branches: ['dot/m43-ui-support-20270102', 'dot/m43-support-integrated-20270102', 'dot/m43-reuse-bench-20270102', 'dot/m43-c535-reference-20270102', 'dot/m43-hardware-increment-20270102']
     paths:
       - 'studio/app/**'
       - '.github/workflows/m43-session-ui.yml'
