@@ -170,6 +170,11 @@ public:
         return out;
     }
     Stage stage() const {return stage_;}
+    std::optional<std::uint64_t> next_deadline() const {
+        if(stage_==Stage::Sampling)return sample_clock_;
+        if(stage_==Stage::Converting)return finish_clock_;
+        return std::nullopt;
+    }
     bool adcir() const {return conversion_irq_;}
     bool adeir() const {return overrun_irq_;}
     void clear_requests(){conversion_irq_=overrun_irq_=false;}
