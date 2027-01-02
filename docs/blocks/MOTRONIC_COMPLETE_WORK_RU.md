@@ -35,3 +35,17 @@
 ## Приёмка и ограничения
 
 В этой новой ветке запускаются пять targeted CI: bounded reset + actual late CLI + Windows worker build, ранний 277/API + Chromium, selector/shaft, EGS route и native output observation. Не изменены реальные firmware/mask, main, security controls, обычные UI допуски или private inputs. Full Windows приложение запускается только отдельной проверкой после узких регрессий. 
+
+## Фактическая приёмка объединённого exact code commit
+
+`5b6a69775890e595a2e0e61319b9246c0a4c5706`: **5/5 целевых workflows, 6/6 jobs SUCCESS**, именно на общей ветке:
+
+- [Selector + CKP 53222918551](https://github.com/artes2233/-motronic-studio/actions/runs/53222918551).
+- [EGS route 53222918590](https://github.com/artes2233/-motronic-studio/actions/runs/53222918590).
+- [Native output observation 53222918574](https://github.com/artes2233/-motronic-studio/actions/runs/53222918574): независимые ранние CPU transitions при model starter, 2/2 injector and 1 coil complete pulses для каждого из двух контролей; late 660/661 12/18, no port transitions/CKP accepted, NOT_RUN. Не физическая измеренная искра/ток.
+- [8KiB/late bounded reset + actual CLI + Windows worker 53222918581](https://github.com/artes2233/-motronic-studio/actions/runs/53222918581): оба jobs success, Windows executable 2 872 320 bytes. Три exact stock late ROM всё ещё A081/CPU_ONLY/NOT_RUN, early 276 and 413 output byte-equivalent, bounded diagnostics no stdin consumption, normal admission unchanged.
+- [Early 277 + 276 normal API and Chromium 53222918561](https://github.com/artes2233/-motronic-studio/actions/runs/53222918561): actual new sample 277/7982 start 885.21 model RPM, idle 895.17/880 model/ECU, load 4649.26/4640, AFR 14.75 model loaded, resets0, tracking native 512 hex cells; оба ранних 276 passed, late8592 unavailable, read-only exact export and RAW/refusal verified.
+
+Проверены все 20 изменённых путей: 11 exact source blobs, пять narrow workflow branch-list additions, две Markdown redactions private metadata, две сводные документации. Предыдущие verified code branches входят в ancestry; ни один новый firmware file не перенесён.
+
+После завершения этих narrow CI **единственный полный Motronic Studio app CI запрошен** добавлением имени этой ветки в существующий full workflow. Все full test jobs остаются без изменений; статус не считается PASS, пока не завершится. Этот последующий commit добавляет только trigger и отчёт, не меняет исполняемый код; branch-only bounded reset и EGS могут повторно стартовать как узкие jobs.
