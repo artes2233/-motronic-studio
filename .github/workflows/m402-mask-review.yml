@@ -1,0 +1,33 @@
+name: 402 offline mask provenance review
+on:
+  push:
+    branches: ['dot/motronic-complete-work-20270102']
+    paths:
+      - tools/m402_mask_review/**
+      - studio/app/data/402_manifest.json
+      - .github/workflows/m402-mask-review.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/m402_mask_review/
+            /studio/app/data/402_manifest.json
+            /firmware/7951/mask.bin
+            /firmware/m17/mask.bin
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/M3.1 402/
+      - name: Exact external input cases, synthetic nonqualifying receipts, and real foreign ROM negatives
+        run: python3 tools/m402_mask_review/test_review.py archive-input/firmware/archive
