@@ -1,0 +1,70 @@
+// Actual Headless + existing stock 7951 virtual ECU. Ignition-only, pause,
+// recording and ordinary stock file opening. No actuation, transport or map writes.
+// The mixed CSV and missed-poll route are deliberate negative contract fixtures.
+const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('node:assert/strict'),path=require('node:path')
+;(async()=>{
+ const srv=require('./server.cjs')(),url=await new Promise((ok,no)=>{srv.stdout.once('data',d=>ok(String(d).trim()));srv.once('exit',n=>no(Error('server exited '+n)))})
+ const b=await chromium.launch(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE,args:['--no-sandbox']}:process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{})
+ const p=await b.newPage({viewport:{width:1440,height:860}}),errors=[]
+ p.on('pageerror',e=>errors.push(e.message))
+ const until=(f,a)=>p.waitForFunction(f,a,{timeout:30000}),backend=()=>p.evaluate(()=>api('state'))
+ const ok=t=>console.log('PASS',t),pick=async n=>p.click('[data-page='+n+']')
+ const call=async(q,o={})=>p.evaluate(async({q,o})=>{const s=await api(q,o);if(s.file)apply(s);return s},{q,o})
+ const csv=()=>p.evaluate(async()=>{const r=await fetch('/api/log.csv',{headers:{'X-Key':KEY}});if(!r.ok)throw Error(await r.text());return r.text()})
+ const times=()=>p.evaluate(()=>({t:state.frame?.t,roll:roll.map(f=>f.t),tape:tape.map(f=>f.t),count:state.logCount}))
+ const unique=x=>x.every((v,i)=>i===0||v>x[i-1])
+ async function openStock(file,id){await p.setInputFiles('#openFile',path.join(__dirname,'../../../firmware',file));await until(id=>state.file.block.id===id&&block.id===id,id)}
+ try{
+  await p.goto(url);await until(()=>state.file?.block.id==='7951'&&state.source==='none')
+  const empty=await p.evaluate(async()=>{const r=await fetch('/api/log.csv',{headers:{'X-Key':KEY}});return{ok:r.ok,text:await r.text()}})
+  assert(!empty.ok&&/Запись ещё не начиналась/.test(empty.text),'empty recorder must not export fictitious ECU identity')
+  await pick('diag');await p.click('#dgIgn');await until(()=>state.source==='virtual'&&state.frame&&state.diagOwner)
+  const a=await backend(),run=a.run
+  assert.match(run,/^[0-9a-f]{8}$/)
+  await call('record?on=true');await until(()=>state.logCount>=12&&roll.length>=4&&tape.length>=3)
+  await call('control',{what:'pause',value:1});await until(()=>state.paused)
+  const before=await times();assert(before.count>=12&&before.roll.length>=4&&before.tape.length>=3)
+  // A state-changing HTTP command increments seq without advancing the ECU.
+  for(let i=0;i<5;i++)await call('control',{what:'pause',value:1})
+  await call('record?on=true');await p.waitForTimeout(300)
+  const after=await times()
+  assert.deepEqual(after,before,'paused state revisions duplicated samples or restarted recording')
+  assert(unique(after.roll)&&unique(after.tape));assert.match(await p.locator('#ecuState').innerText(),/Пауза/)
+  ok('paused source does not duplicate roll/tape frames; repeated record-on preserves captured samples')
+  await call('record?on=false');const held=await csv()
+  assert.match(held,new RegExp('^source=VIRTUAL_12MHZ_7951 cal=[0-9A-F]{8} run='+run+'\\n'))
+  assert.match(held.split('\n')[1],/^Time_s,RPM,Load_ms,/)
+  assert(held.trim().split('\n').length>=14)
+  const tt=held.trim().split('\n').slice(2).map(r=>+r.split(',')[0]);assert(unique(tt),'actual captured clock must be strictly ordered')
+  ok('recorded CSV uses actual stock 7951 owner/run, unchanged legacy header and monotonic sample clock')
+  // Deliberately hide the intermediate disconnected poll. The actual backend
+  // stops and starts an entirely new stock 7951 owner. A stale state fixture
+  // merely delays the poll; it is never treated as a new real source.
+  const cached=await backend();await p.route('**/api/state',r=>r.fulfill({json:cached}))
+  const successor=await p.evaluate(async()=>{await api('ecu/stop',{});const s=await api('diag/start',{});apply(s);return s})
+  assert.equal(successor.source,'virtual');assert.notEqual(successor.run,run);assert.notEqual(successor.diagOwner,a.diagOwner)
+  const immediately=await times();assert(immediately.roll.length<=1,'old owner history survived direct connected-to-connected transition')
+  assert(immediately.roll.every(t=>t<=successor.frame?.t),'previous owner timestamps are still visible')
+  await p.unroute('**/api/state');await until(r=>state.run===r&&state.frame&&roll.length>=2,successor.run)
+  const next=await times();assert(unique(next.roll)&&next.roll[0]<before.roll.at(-1),'new owner starts a new trace at its own clock')
+  assert.equal(await csv(),held,'new run rewrote prior recording metadata or rows')
+  ok('real same-block replacement owner clears rolling history even when UI misses disconnect, old export byte-identical')
+  await call('ecu/stop');await until(()=>state.source==='none')
+  await openStock('blocks/403.bin','403');assert.equal(await csv(),held,'different 403 relabeled old log')
+  await openStock('blocks/ms40_0.bin','ms40_0');assert.equal(await csv(),held,'different load units relabeled old log')
+  await pick('log');await p.setInputFiles('#logFile',{name:'actual-7951.csv',mimeType:'text/csv',buffer:Buffer.from(held)})
+  await until(()=>journal.get().id==='file:actual-7951.csv')
+  assert.equal(await p.evaluate(()=>journal.get().block),'7951');assert.equal(await p.evaluate(()=>journal.get().unit),'ms')
+  assert.match(await p.evaluate(()=>journal.mapMismatch()),/другого блока/);assert.equal(await p.evaluate(()=>journal.usable().length),0)
+  ok('actual old recording remains 7951/ms after 403 and MS40 file open; no projection to foreign map')
+  await openStock('7951/7951.bin','7951')
+  const mixed=held.replace(/ cal=[0-9A-F]{8}/,' cal=MIXED cal_start=01234567 cal_end=89ABCDEF')
+  await pick('analyze');await p.setInputFiles('#anLog',{name:'mixed-negative.csv',mimeType:'text/csv',buffer:Buffer.from(mixed)})
+  await until(()=>journal.get().id==='file:mixed-negative.csv')
+  assert.match(await p.evaluate(()=>journal.mapMismatch()),/Калибровки менялись/)
+  const denied=await p.evaluate(csv=>api('tune/log',{csv,name:'mixed-negative',from:0,to:1e9,options:{idle:14.7,part:14.7,wot:12.5,auto:false,step:1,limit:10}}).then(()=>'',e=>e.message),mixed)
+  assert.match(denied,/Калибровки менялись во время записи/)
+  assert.equal(await p.evaluate(()=>state.source),'none');assert.deepEqual(errors,[])
+  ok('mixed calibration fixture stays viewable as recording but is rejected for one-map projection and AutoTune')
+ }finally{await b.close();srv.kill()}
+})().catch(e=>{console.error('FAIL',e);process.exit(1)})

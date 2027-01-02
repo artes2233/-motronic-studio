@@ -20,7 +20,10 @@ public sealed partial class Session : IDisposable
     private bool _recording, _paused, _diagOpen;
     private string _diagOwner = ""; // a diagnostic reply belongs to this exact attached source
     private string _error = "";
-    private bool _logCar, _logStock;
+    // A completed recording must retain the acquisition source, layout and
+    // calibration; the open project and current ECU can subsequently change.
+    private sealed record LogOrigin(Block Block, byte[] Cal, string Run, string Owner, bool Car, bool Stock, string StartHash, string EndHash, bool Mixed);
+    private LogOrigin? _logOrigin;
     private readonly List<double> _marks = new(); // moments the user marked while recording
     private long _seq;
     // Bench hardware survives engine stop: it is what is "bolted on".
@@ -191,7 +194,7 @@ public sealed partial class Session : IDisposable
         int at = (_fw.Block.Id == "400" ? 0x6BF8 : 0x6BFC) - Firmware.CalStart, lo = -1, hi = -1; for (int i = 0; i < 256; i++) if ((cal[at + 2 * i] | cal[at + 2 * i + 1] << 8) == air) { if (lo < 0) lo = i; hi = i; }
         return lo < 0 ? -1 : (lo + hi) / 2 * 4;
     }
-    private void Heard(Frame f) { while (!Monitor.TryEnter(_gate, 10)) if (_car is { Busy: true }) return; try { if (_car == null) return; f = Held(Weigh(f)); if (f.AirNow >= 0 && f.Adc.Length > 0) f.Adc[0] = MafCode(f.AirNow, _car.Window ?? _fw.Cal()); _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= (_car.Fast || _car.Streams ? MaxFastLog : MaxLog)) { StopLog(); _log.Clear(); _marks.Clear(); _recording = true; } } // a long drive goes on in the next file: nobody at the wheel sees a recording end by itself
+    private void Heard(Frame f) { while (!Monitor.TryEnter(_gate, 10)) if (_car is { Busy: true }) return; try { if (_car == null) return; f = Held(Weigh(f)); if (f.AirNow >= 0 && f.Adc.Length > 0) f.Adc[0] = MafCode(f.AirNow, _car.Window ?? _fw.Cal()); _last = f; _seq++; if (_recording) { _log.Add(f); if (_log.Count >= (_car.Fast || _car.Streams ? MaxFastLog : MaxLog)) { StopLog(); StartLog(); } } // a long drive goes on in the next file: nobody at the wheel sees a recording end by itself
         } finally { Monitor.Exit(_gate); } }
     /// <summary>The connection that is being closed. It may still be taking its corrections back out of the ECU, which takes half a second; a new one that spoke in between left the ECU repeating one byte until the ignition went off.</summary>
     private volatile CarEcu? _parting;
@@ -690,7 +693,7 @@ public sealed partial class Session : IDisposable
         else if (_car is { Armed: true, Fast: false } c)
             try { foreach (var e in edits) Sober(c, e); foreach (var e in edits) { c.Write(e.Addr, e.Before, e.After); done++; } }
             catch { while (done-- > 0) try { c.Write(edits[done].Addr, edits[done].After, edits[done].Before); } catch (IOException) { } throw; }
-        commit(); _projects.Touch(_fw, kind); _seq++;
+        commit(); LogCalibrationChanged(); _projects.Touch(_fw, kind); _seq++;
         if (_ecu != null && OpeningMap(_fw.Block) is { } om && om.Addr is var nine && edits.Any(e => e.Addr < nine + 8 && e.Addr + e.After.Length > nine)) FitOpening(_ecu);
         if (_fw.Block.Tunes && _projects.Tunes() is { Count: > 0 } l && TuneNotes.Follow(l, AutoTune.Key(_fw.Block, _fw.Cal()))) _projects.SaveTunes();
         if (_check != null && (_check.Undone || _tuneLog == null && _check.After != AutoTune.Key(_fw.Block, _fw.Cal()))) _check = null;
@@ -710,6 +713,7 @@ public sealed partial class Session : IDisposable
             if (_ecu != null) throw new InvalidOperationException("Сначала остановите ЭБУ, затем откройте файл.");
             file = Block.ResolveCalibrationInput(file, Remembered);
             if (_car != null && Block.Detect(file).Block != _fw.Block) throw new InvalidOperationException("Это прошивка другого блока. Сначала отключитесь от машины.");
+            if (_recording) throw new InvalidOperationException("Сначала остановите запись, затем откройте файл.");
             _fw.Load(file, name); if (_fw.Block.Part.Length > 0) Remember(_fw.Block.Id, file); _projects.Opened(_fw); _tune = null; if (!_fw.Block.Ms41 && _litres > 2.5) _litres = 0; _tuneLog = null; _auto = _check = null; _seq++;
             return Cal();
         }
@@ -776,7 +780,33 @@ public sealed partial class Session : IDisposable
         }
     }
 
-    public void Record(bool on) { lock (_gate) { if (on) { if (_car == null) Ecu(); _log.Clear(); _marks.Clear(); _logCar = _car != null; _logStock = _car is { Factory: true } or { Fast: true }; _recording = true; } else StopLog(); _seq++; } }
+    private void StartLog()
+    {
+        var cal = _fw.Cal(); string hash = LogTune.Hash(cal);
+        _log.Clear(); _marks.Clear();
+        _logOrigin = new LogOrigin(_fw.Block, cal, _run, _diagOwner, _car != null, _car is { Factory: true } or { Fast: true }, hash, hash, false);
+        _recording = true;
+    }
+    private void LogCalibrationChanged()
+    {
+        if (!_recording || _logOrigin is not { } log) return;
+        var cal = _fw.Cal();
+        if (!log.Mixed && cal.AsSpan().SequenceEqual(log.Cal)) return;
+        string hash = LogTune.Hash(cal);
+        // A new map before the first sample is the actual baseline. Once
+        // samples exist, even edit-and-undo is a mixed recording.
+        _logOrigin = _log.Count == 0 ? log with { Cal = cal, StartHash = hash, EndHash = hash, Mixed = false }
+                                     : log with { EndHash = hash, Mixed = true };
+    }
+    public void Record(bool on)
+    {
+        lock (_gate)
+        {
+            if (on) { if (_car == null) Ecu(); if (!_recording) StartLog(); }
+            else StopLog();
+            _seq++;
+        }
+    }
     /// <summary>The end of a recording: the log goes into the project by itself.</summary>
     private void StopLog() { if (!_recording) return; _recording = false; if (_log.Count > 3) _projects.SaveLog(_fw, Csv()); }
     public object Logs() { lock (_gate) return _projects.Logs(); }
@@ -787,20 +817,26 @@ public sealed partial class Session : IDisposable
     {
         lock (_gate)
         {
-            return Text(_log, _marks, $"source={(_logCar ? _logStock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ")}_{_fw.Block.Id} cal={LogTune.Hash(_fw.Cal())}{(_logCar ? "" : " run=" + _run)}\n", _fw.Block, _fw.Cal(), _logCar);
+            var log = _logOrigin ?? throw new InvalidOperationException("Запись ещё не начиналась.");
+            string source = log.Car ? log.Stock ? "CAR_FACTORY_KLINE" : "CAR_ZERO_CAL_KLINE" : "VIRTUAL_12MHZ";
+            string cal = log.Mixed ? $"MIXED cal_start={log.StartHash} cal_end={log.EndHash}" : log.StartHash;
+            // For a car the calibration is the project reference, not proof
+            // of an exact byte-for-byte image read from the physical ECU.
+            string head = $"source={source}_{log.Block.Id} cal={cal}{(log.Car ? " cal_basis=project owner=" + log.Owner : " run=" + log.Run)}\n";
+            return Text(_log, _marks, head, log.Block, log.Cal, log.Car, log.Stock, log.Mixed);
         }
     }
     // Model_* is supplementary plant evidence, not vehicle telemetry. Keep the legacy AFR_model (Wide)
     // and all existing column positions; model-only values are blank for vehicle recordings.
-    private string Text(List<Frame> log, List<double> marks, string head, Block block, byte[] cal, bool fromCar)
+    private string Text(List<Frame> log, List<double> marks, string head, Block block, byte[] cal, bool fromCar, bool stock = false, bool mixed = false)
     {
         {
             var b = new StringBuilder(head); b.Append("Time_s,RPM," + (block.Mass ? "Load_mg" : block.M17 != null ? "Load_raw" : "Load_ms") + ",AFR_model,Spark_deg,TPS_pct,Coolant_C,Torque_model_Nm,Battery_V,ECU_RPM,FuelWord,FuelCut,ECU_restarts,Air_kgh,MAF_adc,Lambda_V,Lambda_trim_pct,Mark,ECU_flags,Knock_deg,Knock_cyl,VANOS,Fuel_corr_pct,Fuel_net_us,ECU_mode,Air_temp_C,Idle_valve_pct,Speed_kmh,Loop_closed,Learnt_add_ms,Live_spark_deg,Live_fuel_pct,Gear,Tank_vent_pct,Model_AFR_instant,Model_Air_gs,Model_Pedal_pct,Model_Brake_Nm\n"); int mark = 0;
             foreach (var f in log)
             {
                 int k = 0; while (mark < marks.Count && marks[mark] <= f.T) { mark++; k = mark; }
-                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord > 0 || !fromCar ? f.FuelWord : double.NaN, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, Math.Round(TuneSet.LoopPercent(block, f, cal), 1), k > 0 ? k : double.NaN, TuneSet.Flags(block, f) is >= 0 and var fl ? fl : double.NaN,
-                    f.Knock?.Max() ?? double.NaN, f.Knock is { } kn && kn.Max() > 0 && !(fromCar && _logStock) ? int.Parse(block.Proto!.Knock!.Names[Array.IndexOf(kn, kn.Max())], CultureInfo.InvariantCulture) : double.NaN, f.Vanos ?? double.NaN, Math.Round(f.Corr, 2), f.NetUs, TuneSet.Mode(block, f, cal) is >= 0 and var md ? md : double.NaN,
+                b.Append(string.Join(',', new[] { f.T, f.Rpm, f.LoadMs, f.Wide, f.Ign, f.Tps, f.Ect, f.Net, f.Vbat, f.EcuRpm, f.FuelWord > 0 || !fromCar ? f.FuelWord : double.NaN, f.Cut ? 1 : 0, f.Resets, Math.Round(f.AirGs * 3.6, 1), f.Adc.Length > 0 && f.Adc[0] >= 0 ? f.Adc[0] : double.NaN, f.LambdaVolt, mixed ? double.NaN : Math.Round(TuneSet.LoopPercent(block, f, cal), 1), k > 0 ? k : double.NaN, TuneSet.Flags(block, f) is >= 0 and var fl ? fl : double.NaN,
+                    f.Knock?.Max() ?? double.NaN, f.Knock is { } kn && kn.Max() > 0 && !(fromCar && stock) ? int.Parse(block.Proto!.Knock!.Names[Array.IndexOf(kn, kn.Max())], CultureInfo.InvariantCulture) : double.NaN, f.Vanos ?? double.NaN, Math.Round(f.Corr, 2), f.NetUs, !mixed && TuneSet.Mode(block, f, cal) is >= 0 and var md ? md : double.NaN,
                     Math.Round(f.Iat, 1), Math.Round(!fromCar && block.Full && f.Ram(0x465B) is >= 0 and var drive ? CarEcu.Valve31(drive) : f.IdleValve, 1), Math.Round(f.Speed, 1), f.Listens is { } li ? li ? 1 : 0 : double.NaN, Math.Round(TuneSet.PlusMs(block, f), 3), Math.Round(f.LiveSpark, 2), Math.Round(f.LiveFuel, 1), f.Gear > 0 ? f.Gear : double.NaN, Math.Round(f.Vent, 1),
                     fromCar ? double.NaN : f.Afr, fromCar ? double.NaN : f.AirGs, fromCar ? double.NaN : f.Pedal, fromCar ? double.NaN : f.Brake }
                     .Select(x => double.IsFinite(x) ? x.ToString("0.###", CultureInfo.InvariantCulture) : ""))).Append('\n');

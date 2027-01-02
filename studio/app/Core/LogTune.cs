@@ -24,6 +24,7 @@ public static class LogTune
         var l = csv.TrimStart('\uFEFF').Trim().Split('\n').Select(x => x.TrimEnd('\r')).ToArray();
         if (l.Length < 3 || !l[0].StartsWith("source=", StringComparison.Ordinal) || !l[1].StartsWith("Time_s,RPM,Load_ms,AFR_model", StringComparison.Ordinal) && !l[1].StartsWith("Time_s,RPM,Load_mg,AFR_model", StringComparison.Ordinal)) throw new InvalidOperationException("Это не журнал Motronic Studio.");
         var head = l[0].Split(' '); string source = head[0][7..], cal = head.FirstOrDefault(x => x.StartsWith("cal=", StringComparison.Ordinal))?[4..] ?? "";
+        if (cal == "MIXED") throw new InvalidOperationException("Калибровки менялись во время записи. Для автонастройки нужна запись с одной калибровкой.");
         string block = new[] { "CAR_ZERO_CAL_KLINE_", "CAR_FACTORY_KLINE_", "VIRTUAL_12MHZ_" }.Where(p => source.StartsWith(p, StringComparison.Ordinal)).Select(p => source[p.Length..]).FirstOrDefault() ?? "";
         var h = l[1].Split(','); int At(string n) => Array.IndexOf(h, n); int cut = At("FuelCut"), trim = At("Lambda_trim_pct"), flags = At("ECU_flags"), corr = At("Fuel_corr_pct"), vanos = At("VANOS"), net = At("Fuel_net_us"), mode = At("ECU_mode"), live = At("Live_fuel_pct");
         var rows = new List<Row>(); bool turns = flags >= 0 && source.StartsWith("CAR_FACTORY_KLINE_", StringComparison.Ordinal) && Block.All.FirstOrDefault(b => b.Id == block) is { Proto: null }; // there the flags come in turns, and a row without them does not tell whether the loop was closed

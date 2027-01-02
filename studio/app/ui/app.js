@@ -414,12 +414,13 @@ function track(s){
   const key=live?[...live].sort((a,b)=>a-b).join():'';if(key!==liveKey){liveKey=key;list()}
   const map=mainMap();if(!map)return
   if(live&&($('follow').checked||replay.playing())&&!pane&&!using(map)&&seen('editor')){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
-  const bar=[key,!!live,map.id,s.source].join('|');if(bar===barKey)return;barKey=bar
+  const bar=[key,!!live,map.id,s.source,!!s.paused,!!s.frame].join('|');if(bar===barKey)return;barKey=bar
   if(m173AddrTool.applies()){$('liveNow').className='muted';$('liveNow').textContent='Нет подтверждённых чтений ячеек 660/661 от ЭБУ в этом сеансе. Цвет таблицы показывает значения BIN, не трекинг.';$('liveUse').replaceChildren();return}
   if(siemensViewOnly()||s.source==='none'||is402()||block.calibrationOnly){$('liveNow').className='muted';$('liveNow').textContent=siemensViewOnly()?'Справочный файл: только просмотр. Подтверждённого источника рабочей точки нет.':block.calibrationOnly?`Только просмотр ${block.size/1024} КБ калибровок; программа ЭБУ отсутствует, стенд недоступен.`:fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
+  if(s.paused){$('liveNow').className='muted';$('liveNow').textContent='Пауза: последняя подтверждённая рабочая точка, новых кадров нет.';return}
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
-  n.replaceChildren(...(!live?[old17()&&s.source==='replay'?'В записи нет того, какие карты читал ЭБУ. Это видно на работающем стенде.':s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
+  n.replaceChildren(...(!live?[old17()&&s.source==='replay'?'В записи нет того, какие карты читал ЭБУ. Это видно на работающем стенде.':!s.frame?'Нет свежих данных от ЭБУ.':s.frame.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
   const main=live?MAINS.map(r=>maps.find(m=>r.includes(m.id)&&using(m))).filter(m=>m&&m!==map&&m!==alt):[]
   $('liveUse').replaceChildren(...(main.length?[el('span',{textContent:'Также в работе'}),...main.map(go)]:[]))
 }
@@ -493,12 +494,22 @@ const BENCH_ONLY=[2,6] // mixture and torque: the ECU does not know them, only t
 $('gauges').replaceChildren(...G.map(([n,u])=>el('div',{className:'g'},el('span',{textContent:n}),el('b',{textContent:'—'}),el('small',{textContent:u}))));document.querySelectorAll('.g').forEach((g,i)=>{const[n,,,,[lo,hi],red]=G[i];g.style.setProperty('--hue',`var(${hueName(n)},var(--ink))`);g.style.setProperty('--r',red?(red-lo)/(hi-lo):1)}) // --v: where the reading stands on its scale, --r: where the red begins
 function gaugeShow(){document.querySelectorAll('.g').forEach((g,i)=>g.hidden=!gaugeOn.has(i)||state.source==='car'&&BENCH_ONLY.includes(i))}
 const roll=[]
-let lastSeq=-1,prevSource='none',prevRun='',prevBlock=''
+let lastSeq=-1,prevSource='none',prevRun='',prevBlock='',prevOwner='',prevCarLive=false,lastFrameTime=null
 function apply(s){
   if(!s?.file)return // an answer without the file: the program was restarting (seen once on Windows 7)
   if(s.source&&replay.on())s=replay.over(s)
   if(s.seq<lastSeq)return // an answer that was overtaken by a newer one
-  const fresh=s.seq!==lastSeq;lastSeq=s.seq;state=s;m173Archive.sync();track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
+  const car=s.source==='car',carLive=car&&s.car?.stage==='live',on=s.source!=='none'
+  const boundary=s.source!==prevSource||s.run!==prevRun||s.file.block.id!==prevBlock||(s.diagOwner||'')!==prevOwner||carLive!==prevCarLive
+  // The displayed catalogue may still be loading after the backend switches
+  // file. Do not decode the new ECU's bytes with the previous block's axes.
+  if(s.source!=='replay'&&(!on||car&&!carLive||s.error||s.file.block.id!==block.id))s={...s,frame:null}
+  const f=s.frame,clockReset=f&&Number.isFinite(f.t)&&lastFrameTime!==null&&f.t<lastFrameTime
+  if(s.source!=='replay'&&(boundary||clockReset)){trail=[];roll.length=0;tape=[];lastFrameTime=null;cutAt=-1e9;whyAt=0;liveKey='reset';barKey='';journal.sourceChanged()}
+  if(s.source==='replay')lastFrameTime=null // replay owns its own rolling window
+  const fresh=s.seq!==lastSeq,frameNew=!!f&&s.source!=='replay'&&Number.isFinite(f.t)&&(lastFrameTime===null||f.t>lastFrameTime)
+  if(frameNew)lastFrameTime=f.t
+  lastSeq=s.seq;state=s;m173Archive.sync();track(s)
   document.querySelectorAll('.g b').forEach((b,i)=>{const v=f?G[i][2](f):null;const ok=typeof v==='number'&&Number.isFinite(v),g=b.parentElement,[lo,hi]=G[i][4];b.textContent=ok?v.toFixed(G[i][3]).replace(/^-(?=[0.]*$)/,''):'—';g.style.setProperty('--v',ok?Math.max(0,Math.min(1,(v-lo)/(hi-lo))).toFixed(4):0);g.classList.toggle('off',!ok)})
   $('gauges').hidden=!on||page==='road'||seen('dials');gaugeShow()
   const files=!s.file.block.bench,ran=prevSource!=='none',mode=s.source==='virtual'?'bench':car?'car':''
@@ -509,19 +520,19 @@ function apply(s){
   $('srcSwitch').hidden=seen('home');$('follow').parentElement.hidden=!on
   $('blockTag').textContent=blockShort(s.file.block)+(car?', машина':s.source==='replay'?', запись':on?', стенд':'');$('fileOn').textContent=`Сейчас открыт «${s.file.name}», ${/^(ms4|file)/.test(s.file.block.family)?"":"Motronic "}${s.file.block.title}, ${s.file.block.engine}.`+(files?' Стенда для этого блока ещё нет.':'')
   carTick(s)
-  const st=$('ecuState');st.className=on&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.source==='replay'?'Повтор записи':s.error?'Остановился':!on?({file:siemensViewOnly()?'Просмотр файла':'Правим файл',bench:'Стенд, мотор выключен',car:'Машина не подключена'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut||performance.now()-cutAt<400&&f.tps>4?(f.cut&&(cutAt=performance.now()),f.tps>4?'Отсечка':'Сброс газа'):'Работает'
+  const st=$('ecuState');st.className=on&&!s.paused&&f?.rpm>300?'on':s.error?'bad':'';st.textContent=s.source==='replay'?'Повтор записи':s.error?'Остановился':!on?({file:siemensViewOnly()?'Просмотр файла':'Правим файл',bench:'Стенд, мотор выключен',car:'Машина не подключена'})[source]:car&&s.car.stage!=='live'?'Подключаюсь':!f?'Включается':s.paused?'Пауза · последний кадр':f.cranking?'Крутит стартер':f.rpm<1?'Мотор стоит':f.start?'Пуск':f.cut||performance.now()-cutAt<400&&f.tps>4?(f.cut&&(cutAt=performance.now()),f.tps>4?'Отсечка':'Сброс газа'):'Работает'
   $('linkInfo').textContent=s.link?.live?`${s.link.baud} бод, ${s.link.rate.toFixed(0)} раз/с, правок ${s.link.writes}`:s.link?`${s.link.baud} бод, ${s.link.rate.toFixed(1).replace('.',',')} раз/с`:source==='bench'&&!on?`модель ${{m31:'M50',413:'M50 с VANOS',404:'M60 V8',ms41:'M52 с VANOS',ms40:s.file.block.id==='ms40_1'?'M50 с VANOS':'M50'}[s.file.block.family]||s.file.block.engine.split(' ')[0]}, ${s.file.engine.toFixed(1).replace('.',',')} л`:'';$('linkInfo').title=s.link?`Сколько раз в секунду обновляются данные по K-Line. Пропущено ответов: ${s.link.lost}`:''
   $('ecuNote').textContent=!on||!f||car?'':[(/^(413|ms41)$/.test(s.file.block.family)||s.file.block.id==='ms40_1')&&f.rpm>300?`VANOS ${vanos()?'включён':'выключен'}.`:'',f.pedal<1&&f.rpm>300&&!f.cut&&f.idleTarget?`ЭБУ держит холостой ход ${f.idleTarget} об/мин, клапан открыт на ${f.idleValve.toFixed(0)}%.`:'',f.resets?`ЭБУ перезапускался: ${f.resets}. При остановке мотора и после диагностики это обычно.`:''].filter(Boolean).join(' ')
   $('crank').hidden=!on||!f||f.rpm>400||f.cranking||s.source==='replay'
   $('undo').disabled=!s.file.undo;$('redo').disabled=!s.file.redo;$('open').disabled=on&&!car&&s.source!=='replay';saveTick(s.file)
   $('open').title=on&&!car?'Сначала выключите двигатель':'Ctrl+O'
-  if(on!==(prevSource!=='none')||m43Block(s.file.block)&&(s.source==='virtual'&&s.run!==prevRun||s.file.block.id!==prevBlock)){trail=[];roll.length=0;if(on)knobs(0,0);hint()}prevSource=s.source;prevRun=s.run;prevBlock=s.file.block.id
+  if(boundary){if(on&&s.source!=='replay')knobs(f?.pedal||0,f?.brake||0);hint()}prevSource=s.source;prevRun=s.run;prevBlock=s.file.block.id;prevOwner=s.diagOwner||'';prevCarLive=carLive
   pageGate()
   const dr=s.bench.drive;if(dr&&f)knobs(f.pedal,f.brake);else if(wasDrive&&on)knobs(f?.pedal||0,f?.brake||0);wasDrive=!!dr;$('drive').textContent=dr?`Остановить прогон (${Math.round(dr.progress*100)}%)`:tuneState.on&&tuneState.options.goal!=='tables'?'Проехать для настройки':'Проехать';$('drive').disabled=!on||!(f?.rpm>300)&&!dr
   roadTick();hardware(s.bench);if(document.activeElement!==$('speed'))$('speed').value=String(s.bench.speed);$('speedOut').textContent=(on&&s.bench.speed!==1&&!s.paused?s.bench.reached.toFixed(1).replace('.',','):s.bench.speed||'макс')+'×'
   if(s.error&&fresh)toast(s.error)
-  if(s.recording&&!wasRec)tape=[];if(f&&fresh&&s.recording)tape.push(f)
-  if(f&&fresh&&s.source!=='replay'){f.trim=s.car?.trim;roll.push(f);if(roll.length>900)roll.shift();if(map){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[];ride()}};why(s)
+  if(s.recording&&!wasRec)tape=[];if(frameNew&&s.recording)tape.push(f)
+  if(frameNew){f.trim=s.car?.trim;roll.push(f);if(roll.length>900)roll.shift();if(map){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}else trail=[];ride()}};why(s)
   $('rec').textContent=s.recording?'Остановить запись':'Начать запись';$('rec').disabled=!on||s.source==='replay'||m43Block(s.file.block)&&s.source==='virtual'&&!s.recording&&!m43Frame(s)
   if(wasRec&&!s.recording)logNew=logPick?'keep':true;if(wasRec!==s.recording)logPick=false;wasRec=s.recording // logPick: another recording was chosen before the window heard of the end
   $('logInfo').textContent=s.recording?`Идёт запись, кадров: ${s.logCount}`+(s.marks?`, меток: ${s.marks}`:''):on?'Запись после остановки сама сохраняется в проекте.':''
