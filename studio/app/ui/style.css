@@ -224,3 +224,10 @@ button.file{border:0;background:none;padding:5px 8px;text-align:left;overflow:hi
 
 /* RAW metadata and unbroken hashes must not enlarge the File panel grid track. */
 #rawPanel{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}#rawPanel>*{min-width:0;max-width:100%}#rawProfile{display:block;width:100%;max-width:100%;min-width:0}#rawInfo{table-layout:fixed}#rawInfo td{overflow-wrap:anywhere;word-break:break-word}#rawInfo td:first-child{width:38%}#rawHex{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Offline archive highlights: separate from live cursor and value heatmap. */
+.archive173{outline:2px dashed #b880ff;outline-offset:-3px}
+#m173ArcPanel{margin:.45em 0}
+#m173ArcPanel label{display:block;margin:.3em 0}
+#m173ArcPanel select{max-width:100%}
+#m173ArcDetail{overflow-wrap:anywhere}

@@ -148,7 +148,7 @@ const m173AddrTool=(()=>{
   const applies=()=>block.id==='m17_660', hex4=v=>'0x'+v.toString(16).toUpperCase().padStart(4,'0')
   let epoch=0,expectedSha=null,revision=null
   const clearCoverage=()=>{const c=$('m173Coverage');c.replaceChildren();delete c.dataset.run;delete c.dataset.sha;$('m173Probe').disabled=false}
-  const reset=c=>{epoch++;expectedSha=c.m173Sha256??null;revision=c.revision;const box=$('m173Addr');box.hidden=!applies();box.open=false;$('m173Hex').value='';$('m173Result').replaceChildren();clearCoverage()}
+  const reset=c=>{epoch++;expectedSha=c.m173Sha256??null;revision=c.revision;const box=$('m173Addr');box.hidden=!applies();box.open=false;$('m173Hex').value='';$('m173Result').replaceChildren();clearCoverage();m173Archive.reset(c,applies()&&extra())}
   const byte=a=>a>=calStart&&a<calStart+orig.length?orig[a-calStart]:null
   // Two submitted XDFs agree on this byte span. Prove it again in the open
   // image: directory slots 95/96, 38/05 axis header, and end before next header.
@@ -216,7 +216,7 @@ function drawMain(){
   const hp=helpOf(map);$('mapHelp').replaceChildren(...hp?[el('p',{},el('b',{textContent:'Прибавить: '}),hp.more+'.'),el('p',{},el('b',{textContent:'Убавить: '}),hp.less+'.')]:[])
   const p=PROOF[map.proof];$('proof').textContent=p[0];$('proof').title=p[1];$('proof').className='proof '+map.proof
   const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('axisOn').replaceChildren(...[['diff','разница ×'],['raw','сырые числа ×']].filter(([id])=>$(id).checked).map(([id,t])=>el('button',{textContent:t,title:'Показать обычные значения',onclick:()=>$(id).click()})));$('mafView').hidden=!folded(map);for(const b of $('mafView').children)b.setAttribute('aria-pressed',(b.dataset.long==='1')===long);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
-  fill($('grid'));$('raw').parentElement.hidden=!map.scale;const cn=$('grid').querySelector('.corner');if(cn)cn.title=$('axisX').textContent;fitRows();trace();guardPaint()
+  fill($('grid'));m173Archive.paint($('grid'),map,V);$('raw').parentElement.hidden=!map.scale;const cn=$('grid').querySelector('.corner');if(cn)cn.title=$('axisX').textContent;fitRows();trace();guardPaint()
 }
 const difference=B=>diffMode&&B?i=>+show(map,rd(cal,map,i),i)-+show(map,rd(B,map,i),i):null
 /** The cells of the current pane. */
@@ -469,7 +469,7 @@ function apply(s){
   if(!s?.file)return // an answer without the file: the program was restarting (seen once on Windows 7)
   if(s.source&&replay.on())s=replay.over(s)
   if(s.seq<lastSeq)return // an answer that was overtaken by a newer one
-  const fresh=s.seq!==lastSeq;lastSeq=s.seq;state=s;track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
+  const fresh=s.seq!==lastSeq;lastSeq=s.seq;state=s;m173Archive.sync();track(s);const f=s.frame,on=s.source!=='none',car=s.source==='car'
   document.querySelectorAll('.g b').forEach((b,i)=>{const v=f?G[i][2](f):null;const ok=typeof v==='number'&&Number.isFinite(v),g=b.parentElement,[lo,hi]=G[i][4];b.textContent=ok?v.toFixed(G[i][3]).replace(/^-(?=[0.]*$)/,''):'—';g.style.setProperty('--v',ok?Math.max(0,Math.min(1,(v-lo)/(hi-lo))).toFixed(4):0);g.classList.toggle('off',!ok)})
   $('gauges').hidden=!on||page==='road'||seen('dials');gaugeShow()
   const files=!s.file.block.bench,ran=prevSource!=='none',mode=s.source==='virtual'?'bench':car?'car':''
@@ -737,4 +737,5 @@ const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))
 theme(store.get('theme','dark'),store.get('paint','look'),store.get('dense',''))
+m173Archive.bind();
 act(async()=>{const c=await api('cal');if(document.readyState==='loading')await new Promise(o=>addEventListener('DOMContentLoaded',o,{once:true}));await openCal(c);hint();await loop();for(const id of seenNow)dock.wake(id)})() // the program may answer before the scripts below this one are there; a panel that stood on the desk before that answer is filled now
