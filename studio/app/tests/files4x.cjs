@@ -28,8 +28,9 @@ async function one(id){
   // the settings alone go into the full file opened before and come out as they were
   const whole=Buffer.from(toy);whole.writeUInt16LE(whole.readUInt16LE(k.maps[0].addr)+7,k.maps[0].addr);fix(whole,k);const cut=whole.subarray(k.part.at[0][0],k.part.at[0][0]+k.part.at[0][1]);await open('part.bin',cut);assert((await save()).equals(whole));await p.click('[data-page=file]');assert((await save('#partGo')).equals(cut))
   assert.equal((await p.evaluate(()=>api('passport'))).sumsBad,0);await p.setInputFiles('#cmpFile',bin('was.bin',part));await until(()=>/таблиц 1, констант 0/.test(cmpSum.textContent));await p.click('[data-page=tune]');ok('settings alone: refused without a full file, then opened, compared and saved')
-  // files only: no bench, no link, no diagnostics
-  assert.deepEqual(await p.evaluate(async()=>{const b=state.file.block,no=async f=>{try{await f();return'works'}catch(e){return e.message}};return[b.bench,b.diag,b.carBauds.length,b.benchBauds.length,await no(()=>api('ecu/start?coolant=80&baud=0',{})),(await no(()=>api('car/start?port=COM1&baud=0',{})))!=='works']}),[false,false,0,0,`Для ${k.title} стенда ещё нет.`,true]);ok('no bench and no way to a real ECU')
+  // files only: no bench, no link, no diagnostics; MS42 and MS43 with the whole file run on the table, without an engine, for the workshop functions (tests/table43.cjs)
+  const table=k.size===524288&&/^ms4[23]/.test(k.id)
+  assert.deepEqual(await p.evaluate(async t=>{const b=state.file.block,no=async f=>{try{await f();return'works'}catch(e){return e.message}};const r=[b.bench,b.diag,b.carBauds.length,b.benchBauds.length,t?'works':await no(()=>api('ecu/start?coolant=80&baud=0',{})),(await no(()=>api('car/start?port=COM1&baud=0',{})))!=='works'];return r},table),[table,table,0,0,table?'works':`Для ${k.title} стенда ещё нет.`,true]);ok(table?'on the table only, no way to a real ECU':'no bench and no way to a real ECU')
   for(const f of(process.env.FILES4X||'').split(';').filter(Boolean)){const d=fs.readFileSync(f);if(!k.sign.every(s=>d.subarray(s.at,s.at+s.hex.length/2).equals(Buffer.from(s.hex,'hex'))))continue;await edit(d,path.basename(f));assert.equal((await p.evaluate(()=>api('passport'))).code||0,0);ok('own file '+path.basename(f))}
   assert.deepEqual(errors,[])
  }finally{await b.close();srv.kill()}

@@ -46,7 +46,7 @@ public sealed partial class Session : IDisposable
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, opening = _opening, volt = _volt, sensor = _sensorName, litres = _litres, own = Own is { } own ? new { from = own.From, say = own.Say } : null, ride = _ride is { } rd ? new { running = rd.Running, done = Math.Round(rd.Done, 3), name = rd.Name, error = rd.Error, from = rd.From, say = rd.Say } : null, pull = PullState(), fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
                 diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = (_trim?.Values ?? _car?.Trims)?.Select(v => (int)v).ToArray(), trimLimits = _car != null ? LiveTrim.CarLimits.Select(q => new[] { q.Low, q.High }).ToArray() : null, trimZero = (LiveTrim.Fits(_fw) ? LiveTrim.Neutral(_fw) : Array.Empty<byte>()).Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _ecu?.Live?.View ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
-                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Family, carBauds = _fw.Block.CarWays, benchBauds = _fw.Block.Full ? new[] { 31250, 14400, 2400 } : _fw.Block.Siemens || _fw.Block.Ms41 || FrameBench.Windowed(_fw.Block) ? ZeroCal.Bauds(_fw.Block).Reverse().ToArray() : Array.Empty<int>() } }
+                file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, table = _fw.Block.OnTable, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Family, carBauds = _fw.Block.CarWays, benchBauds = _fw.Block.Full ? new[] { 31250, 14400, 2400 } : _fw.Block.Siemens || _fw.Block.Ms41 || FrameBench.Windowed(_fw.Block) ? ZeroCal.Bauds(_fw.Block).Reverse().ToArray() : Array.Empty<int>() } }
             };
     }
 
@@ -115,6 +115,7 @@ public sealed partial class Session : IDisposable
             var ecu = new VirtualEcu(baud == 0 ? _fw.ExportFactory() : _fw.ExportZeroCal(baud), _fw.Block, _fw.Original()) { OnFrame = Lived };
             try
             {
+                if (_fw.Block.OnTable) { _run = Guid.NewGuid().ToString("N")[..8]; ecu.Run(1); goto started; } // on the table: nothing to fit, no engine to crank
                 ecu.Command(FormattableString.Invariant($"SET_COOLANT {Math.Clamp(coolant, -30, 110):F1}"));
                 ecu.Watch(_fw.Block); FitOwn(ecu); Fit(ecu); FitSensor(ecu); FitOpening(ecu); if (_volt > 0 || Own != null) FitVolt(ecu);
                 foreach (var x in _broken) ecu.Command($"SET_FAULT {x} 1");
@@ -124,6 +125,7 @@ public sealed partial class Session : IDisposable
                 ecu.Run(10); // power up before cranking
                 if (baud != 0) ecu.GoOnline(_fw.Block, baud); // ignition on, engine still off, as on the car
                 if (crank) ecu.Command("START_ENGINE");
+                started:;
             }
             catch { ecu.Dispose(); throw; }
             _ecu = ecu; _stop = false;
@@ -812,6 +814,13 @@ public sealed partial class Session : IDisposable
         if (id < 1 || id > Workshop.Last(_fw.Block)) throw new InvalidOperationException("Нет такой функции.");
         if (!_fw.Block.Diag) throw new InvalidOperationException($"Диагностика для {_fw.Block.Title} ещё не сделана.");
         if (_fw.Block.Ms41) return Job41(id, a, n);
+        if (_fw.Block.OnTable) lock (_gate)
+        {
+            if (Array.IndexOf(Workshop43.Has, id) < 0) throw new InvalidOperationException($"Для {_fw.Block.Title} на столе есть только опознание, память ошибок и её стирание.");
+            var e = Ecu(); string raw = Workshop43.Run(id, body => e.Ds2(body)); string status = raw.Split(' ')[0][7..];
+            if (id is 1 or 6 && status == "OK") _ident = Workshop41.Names(raw[(raw.IndexOf("raw=", StringComparison.Ordinal) + 4)..]);
+            return new { id, status, raw, ident = _ident };
+        }
         bool old = _fw.Block.M17 != null, frame = old || Workshop.Fits(_fw.Block); int last = _fw.Block.Siemens ? 3 : frame ? 7 : 14;
         string arg = "";
         if (id is 3 or 4)

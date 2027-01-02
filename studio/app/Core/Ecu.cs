@@ -81,7 +81,7 @@ public sealed class VirtualEcu : IEcu
         else if (!block.Ms41 && block.Proto?.Knock is { } k) foreach (var a in new[] { "--knock", k.Zone.ToString("X"), k.Jump.ToString("X") }) i.ArgumentList.Add(a);
         if (block.M17 is { } m) { i.ArgumentList.Add("--m17"); i.ArgumentList.Add(FormattableString.Invariant($"{m.Of(car ?? image)},{block.Start:X},{block.End:X},{m.Meter:X},{m.Dead:X},{m.Kind}")); }
         if ((block.Ms41 || block.M17 != null) && car != null) { string own = Path.Combine(_dir, "car.bin"); File.WriteAllBytes(own, car); i.ArgumentList.Add("--car"); i.ArgumentList.Add(own); }
-        _ds2 = block.Ms41; _p = Process.Start(i) ?? throw new InvalidOperationException("Виртуальный ЭБУ не запустился.");
+        _ds2 = block.Ms41 || block.OnTable; _p = Process.Start(i) ?? throw new InvalidOperationException("Виртуальный ЭБУ не запустился.");
     }
 
     /// <summary>MS41, Motronic 1.3 and 1.7: the bench is told where the tables lie and answers in every frame which of them the program has read in the last second.</summary>

@@ -48,7 +48,7 @@ const ENV41={r:v=>['обороты',v*32+' об/мин'],l:v=>['нагрузка
 // The P-numbers the program itself gives for an OBD scanner.
 const P41={5:'0202',6:'0201',8:'0101',10:'0116',11:'0451',12:'0121',14:'0111',20:'1690',21:'1525',22:'0203',23:'0206',24:'0204',25:'0135',27:'1550',33:'0205',35:'1453',50:'1145',51:'1403',53:'1509',55:'0155',57:'0325',59:'0330',61:'0161',62:'0412',65:'0340',68:'0443',75:'0130',76:'0150',77:'0136',78:'0156',79:'0141',83:'0335',100:'0601',200:'0134',201:'0154',202:'0170',203:'0173',204:'0505',212:'1519',214:'0500',217:'0600',222:'0125',227:'1188',228:'1189',229:'0133',230:'0153',231:'1178',232:'1179',233:'0420',234:'0430',235:'1186',236:'1187',238:'0301',239:'0302',240:'0303',241:'0304',242:'0305',243:'0306',245:'1423',246:'1421',247:'1432',250:'0440',251:'0442',252:'0441',253:'0446',254:'0455',255:'0440'}
 const KIND41={1:'напряжение выше допустимого или обрыв',2:'нет соединения',4:'напряжение ниже допустимого или замыкание на массу',8:'сигнал неправдоподобен'}
-const m41=()=>state.file?.block.family==='ms41'
+const m41=()=>state.file?.block.family==='ms41',t43=()=>!!state.file?.block.table // Siemens MS42 and MS43 on the table: DS2 as MS41, but what their fault bytes mean is not read yet
 // Motronic 1.3 and 1.7 of the four-cylinders. Which numbers a program can store stands in a list of its own after the calibration header; the names follow from the sensors broken on the bench, the outputs that move and BMW's lists of codes.
 // The first stored value is the speed, what the second is was read beside each number: 17 coolant, 18 air, 19 load. Where it was not made out only the speed is shown.
 const FAULT13={1:['Блок управления DME',[1]],3:['Реле бензонасоса',[1]],4:['Клапан холостого хода',[1]],5:['Клапан вентиляции бака',[1]],7:['Расходомер воздуха',[1,18]],10:['Лямбда-регулирование на пределе',[1,19]],15:['Лампа неисправности',[1]],16:['Форсунки 1 и 3 цилиндров',[1]],17:['Форсунки 2 и 4 цилиндров',[1]],23:['Реле подогрева лямбда-зонда',[1]],28:['Лямбда-зонд',[1,19]],
@@ -60,7 +60,7 @@ const old13=()=>old17()&&block.bench17.kind.startsWith('13')
 const sie=()=>state.file?.block.family==='ms40',own=()=>frame()||sie()||m41()||old17()
 const fault=c=>old17()?(old13()?FAULT13:FAULT17)[c]:m41()?FAULT41[c]:sie()?FAULT40[c]:frame()?(v8()?EIGHT:SIX)[c]||FAULT33[c]:FAULT[c]
 /** The functions this program has: no burning of CO outside M3.1, no road speed on the V8 yet, two injectors more there. */
-const JOBS=()=>old17()?[1,2,3,4,5,6,7,8,...TESTS(),...READINGS17(),27,33].sort((a,b)=>a-b):m41()?[1,2,3,4,5,6,7,8,...TESTS(),...READINGS,27,33].sort((a,b)=>a-b):sie()?[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,19,20,21,22,23,24,25,26,27,33,34,37,38,...late()?[39]:[],40]:[...Array(frame()&&v8()?36:34).keys()].map(i=>i+1).filter(n=>!frame()||![28,29,32,...v8()?[26]:[]].includes(n))
+const JOBS=()=>t43()?[1,2,6,7,8]:old17()?[1,2,3,4,5,6,7,8,...TESTS(),...READINGS17(),27,33].sort((a,b)=>a-b):m41()?[1,2,3,4,5,6,7,8,...TESTS(),...READINGS,27,33].sort((a,b)=>a-b):sie()?[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,19,20,21,22,23,24,25,26,27,33,34,37,38,...late()?[39]:[],40]:[...Array(frame()&&v8()?36:34).keys()].map(i=>i+1).filter(n=>!frame()||![28,29,32,...v8()?[26]:[]].includes(n))
 /** 1.3 has contacts at the throttle instead of a potentiometer; with the CO screw there is no oxygen sensor. */
 const READINGS17=()=>[22,34,20,23,24,25,18,...old13()?[]:[19],...block.bench17.kind.includes('c')?[]:[21]]
 const late=()=>state.file?.block.id==='ms40_1'
@@ -102,7 +102,7 @@ function say(n,r){
   if(n===2)return 'DME M3.1, мотор M50 без VANOS. Файл v1.1, автор Diolum, собран по DIS'
   if(n===3||n===4)return 'Адрес '+(n===3?phys(field(r.raw,'addr')):field(r.raw,'addr').slice(2).toUpperCase())+': '+(field(r.raw,'data').match(/../g)||[]).join(' ').toUpperCase()
   if(n===5)return `Канал ${field(r.raw,'ch')}: ${old17()?field(r.raw,'raw8')+' из 255':field(r.raw,'raw10')+' из 1023'}`
-  if(n===6)return(m41()?ident:sie()?[ident[5],ident[2]]:ident.slice(0,3)).join(', ')
+  if(n===6)return(m41()||t43()?ident:sie()?[ident[5],ident[2]]:ident.slice(0,3)).join(', ')
   if(n===7){const c=faults(r)?.length;return c?'Ошибок: '+c:c===0?'Ошибок нет':'Ответ ЭБУ не разобран, это не «ошибок нет»'}
   if(n===8)return 'Память ошибок стёрта'
   if(CLICK(n))return old17()?'Форсунки щёлкают, пока идёт проверка':'Форсунка щёлкнула один раз'
@@ -127,7 +127,7 @@ const coAnswer=r=>{const b=bytesOf(r);return b[2]===0xEB?{value:b[4],free:b[5]}:
 const coBurnt=r=>{const b=bytesOf(r);return b[2]===0xF9&&b[6]===1}
 const coLocked=()=>!!(cal[coByte()-calStart]&CO_BIT)
 /** The stored faults, or null when the answer is not a whole list. An empty memory is a list without records: nothing at all or one zero after a finished reading. */
-const faults=r=>{const x=r.raw.match(/(?:^| )payload=([0-9a-f]*)(?= |$)/i)?.[1];return r.status!=='READ'||x===undefined?null:x===''||x==='00'?[]:m41()?(/^(?:.{20})+$/.test(x)?x.match(/.{20}/g).map(y=>y.match(/../g).map(z=>parseInt(z,16))):null):/^(?:.{10})+$/.test(x)?x.match(/.{10}/g).map(y=>y.match(/../g).map(z=>parseInt(z,16))):null}
+const faults=r=>{const x=r.raw.match(/(?:^| )payload=([0-9a-f]*)(?= |$)/i)?.[1];return r.status!=='READ'||x===undefined?null:x===''||x==='00'?[]:m41()||t43()?(/^(?:.{20})+$/.test(x)?x.match(/.{20}/g).map(y=>y.match(/../g).map(z=>parseInt(z,16))):null):/^(?:.{10})+$/.test(x)?x.match(/.{10}/g).map(y=>y.match(/../g).map(z=>parseInt(z,16))):null}
 const onCar=()=>state.source==='car'
 const running=()=>state.source!=='none'&&state.frame?.rpm>50
 
@@ -179,7 +179,7 @@ const PANELS={
     w.replaceChildren(...l?[p('Сейчас ЭБУ отказывает: в прошивке выбран вариант с лямбда-зондом (константа EAF8). Вариант без зонда выключает лямбда-регулирование и разрешает регулировку CO.','warnText'),btn('Включить вариант без лямбда-зонда',act(()=>coVersion(false)),'primary')]:[p('В прошивке включён вариант без лямбда-зонда: регулировка CO разрешена, лямбда-регулирование выключено.','good'),btn('Вернуть вариант с зондом',act(()=>coVersion(true)))])
   }],
   ident:['Опознать ЭБУ',box=>{
-    const t=el('table',{id:'identTable'}),show=()=>t.replaceChildren(...(m41()?[['Номер программы BMW',ident[0]],['Остальные номера одной строкой',ident[1]]]:sie()?[['Номер BMW',ident[5]],['Программа',ident[2]],['Номер Siemens 1',ident[0]],['Номер Siemens 2',ident[1]],['Код',ident[3]],['Код в конце ответа',ident[4]]]:[['Номер блока Bosch',ident[0]],['Номер программы Bosch',ident[1]],['Номер BMW',ident[2]],['Код в конце ответа',ident[3]]]).map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b||'—'}))))
+    const t=el('table',{id:'identTable'}),show=()=>t.replaceChildren(...(m41()||t43()?[['Номер программы BMW',ident[0]],['Остальные номера одной строкой',ident[1]]]:sie()?[['Номер BMW',ident[5]],['Программа',ident[2]],['Номер Siemens 1',ident[0]],['Номер Siemens 2',ident[1]],['Код',ident[3]],['Код в конце ответа',ident[4]]]:[['Номер блока Bosch',ident[0]],['Номер программы Bosch',ident[1]],['Номер BMW',ident[2]],['Код в конце ответа',ident[3]]]).map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b||'—'}))))
     if(onCar()&&state.car?.ident?.length)ident=state.car.ident;show();box.append(el('div',{className:'tools'},btn('Опознать',diag(async()=>{await job(1);await job(6);show()}),'primary')),t,p('Эти номера передаёт сам ЭБУ.'+(own()?'':' 0261200405 и 1267357951 означают Motronic M3.1 с программой 7951.'),'muted'))
   }],
   memory:['Чтение памяти',box=>{
@@ -200,6 +200,7 @@ const PANELS={
 // 7951, B63E: after the ignition is off the program adds up three pieces of memory and leaves the name of the wrong one in the first value.
 const SUMS={0xEA:'Не сходится контрольная сумма карт: файл правили и сумму не пересчитали. На работу мотора не влияет. Сохраните файл этой программой, она пересчитает сумму, и запишите его в чип.',0x80:'Не сходится контрольная сумма программы в чипе: изменён код или чип читается с ошибками.',0x20:'Не сходится контрольная сумма ПЗУ процессора.'}
 function faultCard(b){
+  if(t43())return faultCard43(b)
   if(m41())return faultCard41(b)
   const[c,s,u1,u2,n]=b,f=fault(c),env=f?.[1]||(old17()?[1]:[1,2]),old=s&0x80&&!(s&0x40),val=[u1,u2].map((v,i)=>ENV[env[i]]?.(v)).filter(Boolean)
   return el('div',{className:'fault'},el('b',{textContent:f?.[0]||'Неизвестная ошибка'}),...old||s&0x40?[el('span',{className:'badge '+(old?'old':'now'),textContent:old?'была раньше':'есть сейчас'})]:[],
@@ -208,6 +209,8 @@ function faultCard(b){
     ...c===200&&!own()&&SUMS[u1]?[p(SUMS[u1])]:[],
     ...c===26&&state.source==='virtual'?[p('На виртуальном ЭБУ эта запись появляется при каждом включении.','muted')]:[])
 }
+/** MS42 and MS43: ten bytes as the program gives them, the first is the number of the fault. */
+function faultCard43(b){return el('div',{className:'fault'},el('b',{textContent:`Код ${b[0]}: что он значит, в программе ЭБУ не разобрано`}),el('div',{className:'muted',textContent:'Байты записи: '+b.map(x=>x.toString(16).toUpperCase().padStart(2,'0')).join(' ')}))}
 /** Ten bytes: code, state, how often, warm-ups until it is forgotten, four values of that moment, hours of the engine. */
 function faultCard41(b){
   const[c,s,n,left]=b,f=FAULT41[c],old=!(s&0x40),val=[...f?.[1]||''].map((k,i)=>ENV41[k]?.(b[4+i])).filter(Boolean)

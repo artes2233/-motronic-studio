@@ -76,13 +76,15 @@ public sealed class Block
     private (int At, int Len)[] _same = Array.Empty<(int, int)>();
     private (string Name, int At, int Len)[] _axes = Array.Empty<(string, int, int)>(); // step-coded axes
     /// <summary>The virtual ECU with an engine exists for these programs.</summary>
-    public bool Bench => Full || Proto != null || M17 != null;
+    public bool Bench => Full || Proto != null || M17 != null || OnTable;
+    /// <summary>Siemens MS42 and MS43 with the whole file: the program runs on the table, ignition on, no engine yet (tools/worker12/ms43.inc), and answers the workshop tester.</summary>
+    public bool OnTable => FileOnly && Size == 524288 && (Id.StartsWith("ms42", StringComparison.Ordinal) || Id.StartsWith("ms43", StringComparison.Ordinal));
     /// <summary>And for these also AutoTune, the workshop functions and Full Online on the bench.</summary>
     public bool Full => Id is "7951" or "400" or "403";
     /// <summary>AutoTune works for these: every program with a bench. Motronic 1.3 and 1.7 only there, by a wideband sensor with the stock one unplugged. What can be tuned is told by TuneSet.</summary>
     public bool Tunes => Full || Proto != null || M17 != null;
     /// <summary>The factory diagnostics of the program are understood: faults, readings, output tests.</summary>
-    public bool Diag => Full || Ms41 || M17 != null || Workshop.Fits(this);
+    public bool Diag => Full || Ms41 || M17 != null || OnTable || Workshop.Fits(this);
     /// <summary>Siemens: three processors, loads in milligrams of air a stroke.</summary>
     public bool Siemens => Proto is { Tele: "ms40" };
     /// <summary>Siemens MS41: one program of 256 KB, loads in milligrams of air a stroke, no protocol for a car here yet.</summary>

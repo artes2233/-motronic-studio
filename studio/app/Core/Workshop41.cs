@@ -82,7 +82,7 @@ public static class Workshop41
     /// The faults one by one: 04 00 tells how many, 04 n gives them from the n-th on, ten bytes each: code, state, how often, how many warm-ups until it is forgotten, four values of the
     /// moment it was stored, the hours of the engine. State: bits 0-3 what is wrong, 20 stored, 40 present, 80 it went away.
     /// </summary>
-    private static string Stored(Func<byte[], byte[]?> ask)
+    internal static string Stored(Func<byte[], byte[]?> ask)
     {
         string Hex(IEnumerable<byte> x) => Convert.ToHexString(x.ToArray()).ToLowerInvariant();
         var g = ask(new byte[] { 4, 0 }); if (g == null) return "status=UNAVAILABLE reason=NO_ANSWER"; if (g[0] != 0xA0 || g.Length < 2) return "status=NAK_0x0A raw=" + Hex(g);
