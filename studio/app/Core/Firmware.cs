@@ -21,6 +21,18 @@ public sealed class Firmware
     public int Revision { get; private set; }
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
+    public sealed record LateProfile(string Hw, string Sw, string Title, bool Pair, bool Checksum, bool KnownCode);
+    public LateProfile? Late { get; private set; }
+    private LateProfile? LateProfileOf(byte[] source)
+    {
+        if (Block.Id != "m17_660" || source.Length != 65536) return null;
+        string Label(int at) => new string(source.Skip(at).Take(10).Reverse().Select(b =>
+            b >= '0' && b <= '9' ? (char)b : '?').ToArray());
+        string hw = Label(0xFF02), sw = Label(0xFF0C);
+        bool pair = (hw, sw) is ("0261203660", "1267355934" or "1267358700") or ("0261203661", "1267358788");
+        string title = hw is "0261203660" or "0261203661" ? $"Motronic 1.7.3 · {hw[7..]} · {sw[6..]}" : Block.Title;
+        return new(hw, sw, title, pair, Block.Sums.All(s => Block.Total(source, s) == Block.Stored(source, s)), CodeIsStock);
+    }
     public bool CodeIsStock { get; private set; } = true;
 
     public byte[] Cal() => _data[Block.Start..Block.End];
@@ -89,6 +101,7 @@ public sealed class Firmware
         _data = (byte[])file.Clone(); cal?.CopyTo(_data, k.Start);
         _original = (byte[])file.Clone();
         CodeIsStock = Block.Factory(Block.Ms41 ? ZeroCal.Without(Block, file) : file);
+        Late = LateProfileOf(file);
         Name = name;
         _undo.Clear(); _redo.Clear(); _merge = null; Revision++;
     }

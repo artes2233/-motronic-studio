@@ -22,7 +22,9 @@ public static class Res
     {
         byte[] data = Bytes(name);
         string sha = Convert.ToHexString(SHA256.HashData(data))[..16].ToLowerInvariant();
-        string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MotronicStudio", "bench", sha);
+        string bench = Environment.GetEnvironmentVariable("MOTRONIC_BENCH_CACHE") ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MotronicStudio", "bench");
+        string dir = Path.Combine(bench, sha);
         string file = Path.Combine(dir, fileName);
         // Multiple application/test-host processes can unpack the same embedded file.
         // Serialize validation and publication per cache path, not just within a process.

@@ -75,6 +75,8 @@ static string to_hex(const vector<u8>& v) {
 #undef BIT
 #include "ms40.inc"
 #include "m17.inc"
+#include "m173_reads.inc"
+#include "m173_bench.inc"
 #if __cplusplus >= 202002L // the tools that look into the 8051 programs include this file on their own, as C++17 and without the processor of MS41
 #include "openc166/sim/peripherals.hpp" // MIT, see openc166/LICENSE
 #include "ms41.inc"
@@ -766,6 +768,8 @@ struct CoupledOwner {
 };
 
 int main(int argc, char** argv) {
+    if (argc==2 && string(argv[1])=="--m173-reads") return m173_reads::run(cin,cout);
+    if (argc>=3 && string(argv[1])=="--m173-bench") return m173_bench::run(argv[2], argc>=4 ? argv[3] : "");
     string rom_path = "7951.bin";
     string mask_path = "mask.bin", car_path, m17;
     bool selftest = false;

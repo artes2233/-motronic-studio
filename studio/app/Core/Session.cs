@@ -56,6 +56,7 @@ public sealed partial class Session : IDisposable
             return new
             {
                 block = _fw.Block.Id, layout = _fw.Block.DirAt, start = _fw.Block.Start, revision = _fw.Revision, name = _projects.Cur?.Name ?? _fw.Name,
+                late = _fw.Late is { } l ? new { hw = l.Hw, sw = l.Sw, title = l.Title, pair = l.Pair, checksum = l.Checksum, knownCode = l.KnownCode } : null,
                 data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal()), air40 = Ms40Air.View(_fw)
             };
     }

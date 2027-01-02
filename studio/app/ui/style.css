@@ -224,3 +224,14 @@ button.file{border:0;background:none;padding:5px 8px;text-align:left;overflow:hi
 
 /* RAW metadata and unbroken hashes must not enlarge the File panel grid track. */
 #rawPanel{min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}#rawPanel>*{min-width:0;max-width:100%}#rawProfile{display:block;width:100%;max-width:100%;min-width:0}#rawInfo{table-layout:fixed}#rawInfo td{overflow-wrap:anywhere;word-break:break-word}#rawInfo td:first-child{width:38%}#rawHex{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+
+#rom173{font-size:13px;color:var(--soft);max-height:35%;overflow:auto;flex:none}
+#rom173 .tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#rom173 summary{cursor:pointer}
+#inputs173 input{width:5em}
+#maps173{max-width:min(100%,340px)}
+#slot173{width:110px}
+#grid td.read173{outline:3px solid var(--ok);outline-offset:-3px;box-shadow:inset 0 0 0 1px var(--bg)}
+@container panel (max-height:580px){
+  .editor:has(>#rom173:not([hidden])){display:flex;flex-direction:column}
+}
