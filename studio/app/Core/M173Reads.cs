@@ -4,7 +4,7 @@ namespace MotronicApp;
 
 public sealed partial class Session
 {
-    public sealed record ReadInputs(int Revision, int[] Adc);
+    public sealed record ReadInputs(int Revision, int[] Adc, int Rpm = 0);
     private int _observing173;
     public object Read173(ReadInputs x)
     {
@@ -21,6 +21,7 @@ public sealed partial class Session
                 if (x.Adc is not { Length: 6 } || x.Adc.Any(v => v < 0 || v > 255))
                     throw new InvalidOperationException("Требуются шесть кодов АЦП от 0 до 255.");
                 image = _fw.Export(); // checksummed project copy only
+                if (x.Rpm < 0 || x.Rpm > 7000) throw new InvalidOperationException("Диапазон ДПКВ 0–7000 об/мин.");
             }
             if (!Res.Has("worker")) throw new InvalidOperationException("В этой сборке нет процессора стенда.");
             using var proc = Process.Start(new ProcessStartInfo(Res.Unpack("worker", "worker.exe"), "--m173-reads")
@@ -31,7 +32,7 @@ public sealed partial class Session
             var input = Task.Run(async () =>
             {
                 using var stream = proc.StandardInput;
-                await stream.WriteLineAsync(Convert.ToHexString(image) + " " + string.Join(" ", x.Adc));
+                await stream.WriteLineAsync(Convert.ToHexString(image) + " " + string.Join(" ", x.Adc) + " " + x.Rpm);
             });
             if (!proc.WaitForExit(10000))
             {

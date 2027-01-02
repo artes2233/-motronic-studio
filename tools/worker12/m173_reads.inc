@@ -23,6 +23,20 @@ static int run(istream& input, ostream& out) {
         if (!(input>>v) || v<0 || v>255) return 2;
         cpu.adc[channel]=static_cast<u8>(v);
     }
+    // Optional shaft input, 60-2 wheel. Keep the old recording format when omitted.
+    unsigned rpm=0;
+    input >> ws;
+    const bool shaftRequest=!input.eof();
+    if (shaftRequest && (!(input>>rpm) || rpm>7000)) return 2;
+    unsigned edges=0, tooth=0;
+    u64 edgePhase=0;
+    bool high=true;
+    array<unsigned,8> pulses{};
+    array<bool,8> opened{};
+    cpu.onPin=[&](int pin,bool next){
+        if(next && opened[pin]) ++pulses[pin];
+        opened[pin]=!next;
+    };
     bool overflow=false;
     cpu.observedMovc=[&](u16 addr){
         if (addr<0x42a0 || addr>=0x6560) return;
@@ -30,12 +44,20 @@ static int run(istream& input, ostream& out) {
         events.push_back({static_cast<u16>(cpu.pc-1),addr,static_cast<unsigned>(cpu.now)});
     };
     while (cpu.now<slot*frames) {
+        if(rpm && cpu.now*rpm*2>=edgePhase){
+            high=!high;
+            cpu.crank(high);
+            ++edges;
+            if(high) tooth=(tooth+1)%58;
+            edgePhase+=high && tooth==0 ? 5000000 : 1000000;
+        }
         cpu.step();
         if (overflow) return 3;
         if (cpu.bad) return 4;
     }
     out << "MOVC1 " << cpu.now << " " << events.size() << "\n";
     for (auto& e:events) out << e.tick << " " << e.pc << " " << e.addr << "\n";
+    if(shaftRequest) out<<"SHAFT "<<rpm<<" "<<edges<<" "<<pulses[2]<<" "<<pulses[3]<<" "<<pulses[5]<<"\n";
     return 0;
 }
 }

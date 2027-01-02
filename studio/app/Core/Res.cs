@@ -20,7 +20,9 @@ public static class Res
     {
         byte[] data = Bytes(name);
         string sha = Convert.ToHexString(SHA256.HashData(data))[..16].ToLowerInvariant();
-        string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MotronicStudio", "bench", sha);
+        string bench = Environment.GetEnvironmentVariable("MOTRONIC_BENCH_CACHE") ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MotronicStudio", "bench");
+        string dir = Path.Combine(bench, sha);
         string file = Path.Combine(dir, fileName);
         if (File.Exists(file) && File.ReadAllBytes(file).AsSpan().SequenceEqual(data)) return file;
         Directory.CreateDirectory(dir);

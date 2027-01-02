@@ -4,6 +4,12 @@ const m173=(()=>{
   function decode(text,maps){
     const [header,...lines]=text.trim().split(/\r?\n/),h=/^MOVC1 (\d+) (\d+)$/.exec(header)
     const fail=()=>{throw Error('Неполная или неверная трасса MOVC.')}
+    let shaft=null
+    if(lines.at(-1)?.startsWith('SHAFT ')){
+      const tail=/^SHAFT (\d+) (\d+) (\d+) (\d+) (\d+)$/.exec(lines.pop())
+      if(!tail)fail()
+      shaft=tail.slice(1).map(Number)
+    }
     if(!h||+h[1]<2000000||+h[1]>2000010||+h[2]!==lines.length||lines.length>100000)fail()
     const byAddress=new Map,used=new Map,rows=[],sites=new Map
     for(const m of maps){
@@ -39,7 +45,7 @@ const m173=(()=>{
       if(!used.has(e.m))used.set(e.m,[])
       used.get(e.m).push(e)
     }
-    return {rows,used}
+    return {rows,used,shaft}
   }
   const addr=(m,v,r,c)=>m.addr+v.idx(r,c)
   if(typeof document==='undefined')return {decode,addr}
@@ -66,6 +72,7 @@ const m173=(()=>{
       inputs.push(box);id('inputs').append(el('label',{},'АЦП '+i+' ',box))
     }
     id('run').onclick=act(start);id('clear').onclick=clear
+    id('rpm').oninput=clear
     id('maps').onchange=()=>{stop();choose()}
     id('slot').oninput=()=>{stop();paint()}
     id('csv').onclick=csv
@@ -91,9 +98,12 @@ const m173=(()=>{
     clear();const ticket=epoch;pending=true
     id('status').textContent='Исполнение с момента сброса…'
     try{
-      const d=await api('m173/reads',{revision:rev,adc})
+      const rpm=id('rpm').valueAsNumber
+      if(!Number.isInteger(rpm)||rpm<0||rpm>7000)throw Error('Введите обороты ДПКВ от 0 до 7000.')
+      const d=await api('m173/reads',{revision:rev,adc,rpm})
       if(ticket!==epoch||d.revision!==rev)return
       data={...decode(d.trace,maps),run:d.run,adc}
+      if(data.shaft?.[0]!==rpm)throw Error('Нет подтверждения входа ДПКВ в этом прогоне.')
       id('clear').hidden=id('watch').hidden=false
       for(const [m,events] of data.used)id('maps').append(el('option',{textContent:m.title+' · '+events.length,value:m.id}))
       if(data.used.size)choose()
@@ -114,14 +124,15 @@ const m173=(()=>{
         t.classList.toggle('read173',!!n)
         t.title=n?num(a)+' · чтений '+n:t.dataset.wasTitle
       }
-      id('status').textContent='Виртуальный процессор · запись после сброса · карт '+data.used.size+
-        ' · '+(hits.size?[...hits.keys()].map(num).join(', '):read.length?'В этом окне чтений нет':'Карта не читалась')
+      id('status').textContent='Модель CPU при заданных входах · карт '+data.used.size+
+        ' · '+(hits.size?[...hits.keys()].map(num).join(', '):read.length?'В этом окне чтений нет':'Карта не читалась')+
+        (data.shaft?' · фронтов ДПКВ '+data.shaft[1]+' · полных импульсов P1.2 / P1.3 / P1.5 за прогон '+data.shaft.slice(2).join(' / '):'')
     })
   }
   function csv(){
     if(!data)return
-    const lines=['run,cycle,pc,address,map_id,index,scan,adc0,adc1,adc2,adc3,adc4,adc5']
-    for(const e of data.rows)lines.push([data.run,e.tick,e.pc,e.addr,e.m?.id??'',e.m?e.addr-e.m.addr:'',+!!e.scan,...data.adc].join(','))
+    const lines=['run,cycle,pc,address,map_id,index,scan,adc0,adc1,adc2,adc3,adc4,adc5,shaft_rpm_input,shaft_edges_total,p12_low_pulses_total,p13_low_pulses_total,p15_low_pulses_total']
+    for(const e of data.rows)lines.push([data.run,e.tick,e.pc,e.addr,e.m?.id??'',e.m?e.addr-e.m.addr:'',+!!e.scan,...data.adc,...(data.shaft||[])].join(','))
     const href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}))
     el('a',{href,download:'MOVC_'+data.run+'.csv'}).click()
     setTimeout(()=>URL.revokeObjectURL(href),2000)
