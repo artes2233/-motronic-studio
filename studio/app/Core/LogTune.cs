@@ -69,6 +69,7 @@ public static class LogTune
     public static Result Play(AutoTune t, Input x, byte[] cal, string name, string note, double from, double to)
     {
         double first = x.Rows[0].T, used = 0, total = 0; var block = Block.All.First(b => b.Id == x.Block); var why = new Dictionary<string, double>();
+        if (block.M17 != null) throw new InvalidOperationException("Motronic 1.3 и 1.7 настраиваются только на стенде: по записи не видно, какой из наборов карт читает программа.");
         var rows = x.Rows.Where(r => r.T - first >= from && r.T - first <= to).ToList(); if (rows.Count < 5) throw new InvalidOperationException("В выделенном участке слишком мало точек.");
         rows = Thin(rows);
         var steps = rows.Zip(rows.Skip(1), (a, b) => b.T - a.T).Where(d => d > 0).OrderBy(d => d).ToArray(); double usual = steps.Length > 0 ? steps[steps.Length / 2] : 1;

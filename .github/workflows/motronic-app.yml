@@ -58,6 +58,7 @@ jobs:
           $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"; $env:BROWSER_CHANNEL = 'msedge'
           node studio/app/tests/diag_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/diag17.cjs; if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/tune17.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/warm_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/open_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/open40.cjs; if ($LASTEXITCODE) { exit 1 }

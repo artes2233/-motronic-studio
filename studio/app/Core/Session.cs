@@ -404,7 +404,7 @@ public sealed partial class Session : IDisposable
             {
                 case "pedal": _drive = null; e.Command("SET_PEDAL " + v); break;
                 case "load": _drive = null; e.Command("SET_LOAD " + v); break;
-                case "drive": if (value == 2) _drive = Drive.Pulls(Strong, _fw.Block.Siemens || _fw.Block.Ms41); else if (value != 0) _drive = _tune is { On: true } t ? new Drive(t.Opt.Goal, t.Opt.Sensor == "narrow", Strong, _fw.Block.Siemens || _fw.Block.Ms41) : new Drive(brake: Strong, gentle: _fw.Block.Siemens || _fw.Block.Ms41); else { _drive = null; e.Command("SET_PEDAL 0"); e.Command("SET_LOAD 0"); } _seq++; break;
+                case "drive": if (value == 2) _drive = Drive.Pulls(Strong, _fw.Block.Siemens || _fw.Block.Ms41 || _fw.Block.M17 != null); else if (value != 0) _drive = _tune is { On: true } t ? new Drive(t.Opt.Goal, t.Opt.Sensor == "narrow", Strong, _fw.Block.Siemens || _fw.Block.Ms41 || _fw.Block.M17 != null) : new Drive(brake: Strong, gentle: _fw.Block.Siemens || _fw.Block.Ms41 || _fw.Block.M17 != null); else { _drive = null; e.Command("SET_PEDAL 0"); e.Command("SET_LOAD 0"); } _seq++; break;
                 case "start": e.Command("START_ENGINE"); break;
                 case "kill": e.Command("STOP_ENGINE"); break;
                 case "pause": _paused = value != 0; _seq++; break;

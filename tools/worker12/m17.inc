@@ -173,13 +173,14 @@ struct Owner {
     }
     string hexs(const u8* p, size_t n) const { return to_hex(vector<u8>(p, p + n)); }
     /// One bit a table in the order of the app: read in the last second.
+    // listens: the oxygen sensor gives the program a signal it may follow. Where the program follows it, and by how much, stands in its outer RAM and is not reported.
     string uses() const { string h; for (size_t i = 0; i < tables.size(); i += 4) { int v = 0; for (size_t k = 0; k < 4; ++k) v = v * 2 + (i + k < tables.size() && tables[i + k].used && slots - tables[i + k].used < 25); h += "0123456789abcdef"[v]; } return h; }
     void frame() {
         auto& p = plant; bool ran = c.ram[0x3B] > 0;
         cout << fixed << setprecision(2) << "FRAME idx=" << slots << " t=" << c.now * 12 << " rpm=" << p.rpm << " tps=" << p.tpsPct << " air_gs=" << p.airGs << " fuel_gs=" << p.fuelGs << " afr=" << p.afr << " ign=" << p.ignDeg << " nm=" << p.torqueNm
              << " ect=" << p.ectC << " vbatt=" << p.vbatt << " ecu_fuel_word=" << (ran && p.ecu.frames ? static_cast<int>(ti()) : 0) << " ecu_load_ms=" << static_cast<double>(c.ram[0x40]) << " ecu_rpm=" << c.ram[0x3B] * 40 << " ecu_cut=" << int(p.ecu.fuelCut()) << " ecu_start=" << int(p.ecu.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100 << " starter=" << int(p.crankSeconds > 0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm << " adc=" << int(c.adc[0]) << "," << int(c.adc[1]) << "," << int(c.adc[4]) << "," << int(c.adc[5])
-             << " iat=" << p.iatC << " idle_target=" << (ran && (c.ram[0x28]&0x20) ? idleTarget.rpm : 0) << " purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line= kw=" << int(talking) << " out=" << outputs() << " uses=" << uses() << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
+             << " iat=" << p.iatC << " idle_target=" << (ran && (c.ram[0x28]&0x20) ? idleTarget.rpm : 0) << " purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line= kw=" << int(talking) << " out=" << outputs() << " uses=" << uses() << " listens=" << int(!pot && !p.noLambda && p.ectC >= 25) << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
     }
 };
 static int run(const string& path, const string& car, const string& mask, const string& what, bool timed_adc=false) {
@@ -194,11 +195,11 @@ static int run(const string& path, const string& car, const string& mask, const 
         if (cmd == "SLOT" || cmd == "RUN_SLOTS") { int n = 1; s >> n; for (int i = max(1, min(n, 500)); i--;) o.run_slot(); o.frame(); }
         else if (cmd == "READ_CAL") {
             string a; unsigned long n = 0; s >> a >> n; unsigned long from = strtoul(a.c_str(), nullptr, 16);
-            if (from < o.start || n < 1 || n > 512 || from + n > o.end) cout << "ERR read_range\n"; else cout << "CAL " << o.hexs(&o.c.code[from], n) << "\n";
+            if (from < o.start || n < 1 || n > 8192 || from + n > o.end) cout << "ERR read_range\n"; else cout << "CAL " << o.hexs(&o.c.code[from], n) << "\n";
         }
         else if (cmd == "WRITE_CAL") {
             string a, was, now; s >> a >> was >> now; unsigned long from = strtoul(a.c_str(), nullptr, 16), n = now.size() / 2;
-            if (now.empty() || now.size() % 2 || was.size() != now.size() || (was + now).find_first_not_of("0123456789abcdef") != string::npos || from < o.start || n > 512 || from + n > o.end) cout << "ERR write_format\n";
+            if (now.empty() || now.size() % 2 || was.size() != now.size() || (was + now).find_first_not_of("0123456789abcdef") != string::npos || from < o.start || n > 8192 || from + n > o.end) cout << "ERR write_format\n";
             else if (string is = o.hexs(&o.c.code[from], n); is != was) cout << "ERR stale_expected current=" << is << "\n";
             else { o.idleTarget.invalidate(); for (size_t i = 0; i < n; ++i) o.c.code[from + i] = static_cast<u8>(stoul(now.substr(2 * i, 2), nullptr, 16)); cout << "WROTE " << o.hexs(&o.c.code[from], n) << "\n"; }
         }

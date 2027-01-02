@@ -23,7 +23,7 @@ public sealed class AutoTune
     private int Start => Set.Range.Addr;
     private int Length => Set.Range.Len;
     /// <summary>How long a correction by the stock sensor must stand still. M3.3.1 moves it at idle by half a percent a second, for half a minute: a short look takes that for settled.</summary>
-    private readonly int _still; private readonly double _creep; private readonly bool _m31, _ms, _m41; // _ms: a table gives the injection itself, MS40 and MS41
+    private readonly int _still; private readonly double _creep; private readonly bool _m31, _ms, _m41, _m17; // _ms: a table gives the injection itself, MS40 and MS41
 
     private readonly Queue<Frame> _recent = new();
     private readonly List<Frame> _past = new(); // about two seconds, to look up where the engine was when the gas now at the sensor was burnt
@@ -46,8 +46,8 @@ public sealed class AutoTune
     {
         Set = TuneSet.For(block); Areas = new[] { Set.Range, Maf, Fuel }.Where(a => a.Len > 0).ToArray(); _is = new bool[Length];
         Tables = Set.Tables.Select(t => { var a = Set.Axes(cal, t); return new Table(t, a[0], a.Length > 1 ? a[1] : new[] { 0 }) { From = Set.Number(t, 0) }; }).ToArray();
-        _m31 = block.Proto == null; _m41 = block.Ms41; _ms = block.Siemens || _m41; (_still, _creep) = _m31 || o.Sensor != "narrow" ? (Settle, .012) : (28, .005);
-        _baseCal = (byte[])cal.Clone(); _seen = Watch(cal); Opt = Check(o); if (!Set.Goals.Contains(Opt.Goal)) throw new InvalidOperationException(Refused);
+        _m17 = block.M17 != null; _m31 = block.Proto == null && !_m17; _m41 = block.Ms41; _ms = block.Siemens || _m41; (_still, _creep) = _m31 || o.Sensor != "narrow" ? (Settle, .012) : (28, .005);
+        _baseCal = (byte[])cal.Clone(); _seen = Watch(cal); Opt = Check(o); if (!Set.Goals.Contains(Opt.Goal)) throw new InvalidOperationException(Refused); if (_m17 && Opt.Sensor != "wide") throw new InvalidOperationException(Narrow17);
         _cell = Enumerable.Range(0, Length).Select(_ => new Stat(Math.Max(40, 1.3 * Enough))).ToArray(); _node = Enumerable.Range(0, Nodes).Select(_ => new Stat(60)).ToArray();
         foreach (var t in Tables) for (int i = 0; i < t.Cells; i++) _is[t.From + i] = true;
     }
@@ -65,7 +65,8 @@ public sealed class AutoTune
     }
     /// <summary>The samples answer all three questions at once, so the goal may change without collecting again.</summary>
     public void SetGoal(string goal) { if (!Set.Goals.Contains(goal)) throw new InvalidOperationException(Refused); Opt = Check(Opt with { Goal = goal }); }
-    private const string Refused = "У MS40 правятся только карты топлива: кривая ДМРВ лежит в другом процессоре блока, а константа форсунок читается при включении зажигания.";
+    private string Refused => _m17 ? "У Motronic 1.3 и 1.7 правятся только карты топлива: кривая расходомера и время форсунок здесь ещё не разобраны." : "У MS40 правятся только карты топлива: кривая ДМРВ лежит в другом процессоре блока, а константа форсунок читается при включении зажигания.";
+    private const string Narrow17 = "Motronic 1.3 и 1.7 настраиваются только по широкополосному датчику: сколько ЭБУ сам добавляет по штатному зонду, у этих блоков не видно.";
     /// <summary>Cells the user does not want to be touched, offsets from the first fuel table.</summary>
     public void SetLock(int[] cells) => Opt = Opt with { Lock = cells.Where(i => i >= 0 && i < Length).Distinct().ToArray() };
 
@@ -123,6 +124,7 @@ public sealed class AutoTune
             if (!double.IsFinite(f.Wide) || f.Wide < 9 || f.Wide > 20) return "Смесь вне рабочего диапазона датчика";
             if (loop && !wot && Opt.Goal == "tables" && Math.Abs((idle ? Opt.Idle : Opt.Part) - Stoich) > .25) return "ЭБУ сам держит 14,7 по лямбда-зонду. Для другой цели отключите зонд";
         }
+        if (_m17 && loop) return "Штатный лямбда-зонд даёт сигнал, и ЭБУ сам правит смесь, а на сколько, у 1.3 и 1.7 не видно. Отключите зонд, тогда карты проверяются по широкополосному";
         if (!double.IsFinite(trim)) return loop || _m31 ? "Жду лямбда-поправку от ЭБУ" : "Неизвестно, сколько топлива ЭБУ сам добавил по лямбде: без этого карту не проверить";
         if (loop && (_trims.Count < 2 * _still || Math.Abs(_trims.Take(_still).Average() - _trims.Skip(_still).Average()) > _creep)) return "Жду, пока ЭБУ подберёт поправку по лямбде";
         if (_recent.Count < Settle) return "Жду ровный режим";
@@ -170,7 +172,7 @@ public sealed class AutoTune
             at = p; here = Set.See(p, cal)!;
         }
 
-        if (Set.At(here) is not { } place) { Status = "Не видно, включён ли VANOS: какая из двух карт работает, неизвестно"; Skipped++; return null; }
+        if (Set.At(here) is not { } place) { Status = _m17 ? "Не видно, какую из карт топлива программа читает сейчас: подержите режим ровно" : "Не видно, включён ли VANOS: какая из двух карт работает, неизвестно"; Skipped++; return null; }
         // The camshaft needs a moment to turn, and the mixture burnt before it did belongs to the other table.
         if (place.Vanos != null && _past.Any(x => x.T > at.T - .6 && x.T <= f.T && Set.See(x, cal)?.Vanos != here.Vanos)) { Status = "VANOS переключился, жду"; Skipped++; return null; }
         var t = Tables.First(x => x.Id == place.Id);
@@ -192,7 +194,7 @@ public sealed class AutoTune
             int i = t.From + (r + a) * t.Cols + c + b;
             _cell[i].Add(f.T, byTable, w); if (_ms && wot && b == 0) { _air[r + a] = _air[r + a] > 0 ? _air[r + a] * .9 + here.Load * .1 : here.Load; _early[r + a] = here.Vanos == true; }
         }
-        if (!_ms || _m41) // what mixture the table of MS40 was written for is not known, so nothing can be said about meter and injectors there
+        if ((!_ms || _m41) && !_m17) // what mixture the table of MS40 was written for is not known, so nothing can be said about meter and injectors there
         {
         double x = MafIndex(here, at.EcuRpm, cal) / 16; int n = Math.Clamp((int)x, 0, Nodes - 2); double fx = Math.Clamp(x - n, 0, 1);
         foreach (var (k, w) in new[] { (n, 1 - fx), (n + 1, fx) })
