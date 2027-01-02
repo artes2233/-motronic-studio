@@ -1,0 +1,53 @@
+// Exact archive EML is an auxiliary module in the File/RAW panel, never a DME.
+const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),fs=require('fs'),assert=require('assert/strict'),crypto=require('crypto')
+const sha=d=>crypto.createHash('sha256').update(d).digest('hex')
+;(async()=>{
+ const eml=fs.readFileSync(process.argv[2]),dme=fs.readFileSync(process.argv[3])
+ assert.equal(sha(eml),'b83c1ac95daab21272f8cfdf8b0133c75ec2471c72b9c47c90eff5a5ac1120d0')
+ assert.equal(sha(dme),'e439262406b3764b6643ce2406c563f9edc75fe97098dbf89c9ada8309a0b2b1')
+ const srv=require('./server.cjs')(),url=await new Promise((resolve,reject)=>{srv.stdout.once('data',d=>resolve(String(d).trim()));srv.once('error',reject);srv.once('exit',c=>reject(Error('server '+c)))})
+ const b=await chromium.launch(),p=await b.newPage({viewport:{width:1440,height:900},acceptDownloads:true}),errors=[]
+ p.on('pageerror',e=>errors.push(e.message))
+ const openRaw=async(name,d)=>{await p.setInputFiles('#rawFile',{name,mimeType:'application/octet-stream',buffer:d});await p.waitForFunction(s=>document.getElementById('rawInfo').textContent.includes(s),sha(d))}
+ const raw=async(d,profile='')=>p.evaluate(({d,profile})=>api('raw/inspect'+(profile?'?profile='+profile:''),new Uint8Array(d),true),{d:[...d],profile})
+ const openDme=async(d,name)=>p.evaluate(({d,name})=>api('open?name='+encodeURIComponent(name),new Uint8Array(d),true),{d:[...d],name})
+ try{
+  await p.goto(url);await p.waitForSelector('#grid td');await p.click('[data-page=file]');await p.waitForSelector('#passport tr')
+  assert.equal((await p.evaluate(()=>api('passport'))).v12,null)
+  const baseline=await p.evaluate(()=>api('state')),unknown=Buffer.alloc(32768,0x6b),sameSize=await raw(unknown)
+  assert.equal(sameSize.recognition,'UNKNOWN');assert.equal(sameSize.auxiliary,null)
+  await openRaw('1403274.bin',eml);const text=await p.locator('#rawInfo').innerText()
+  for(const part of ['EXACT_AUXILIARY_ARCHIVE','Bosch EML (не DME)','0205000023','1403274','020500002325373553861403274M06','MCS-51 / 8052-compatible','EXACT_ARCHIVE_MATCH_NOT_OEM_CERTIFIED','NOT_AVAILABLE — RAW только чтение'])assert(text.includes(part),part)
+  const exact=await raw(eml)
+  assert.equal(exact.detected,null);assert.equal(exact.auxiliary.kind,'EML');assert.equal(exact.auxiliary.nativeStatus,'UNAVAILABLE')
+  assert.equal(exact.integrity,'UNAVAILABLE');assert.equal(exact.validSums,null);assert.equal(exact.totalSums,null)
+  assert.equal(exact.readOnly,true);assert.equal(exact.canExecute,false);assert.equal(exact.canWrite,false);assert.equal(exact.canTransport,false)
+  assert.deepEqual(exact.candidates,sameSize.candidates,'auxiliary image must not change same-sized runtime catalogue')
+  const chosen=await raw(eml,'7951');assert.equal(chosen.selection,'HYPOTHESIS_ONLY');assert.equal(chosen.detected,null);assert.equal(chosen.auxiliary.kind,'EML')
+  const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#rawExport')]);assert.deepEqual(fs.readFileSync(await dl.path()),eml)
+  console.log('PASS exact EML archive: auxiliary identity, provenance, no runtime, exact export')
+  // A plausible identifier or filename alone is not identity.
+  const altered=Buffer.from(eml);altered[0x321]^=1
+  await openRaw('1403274.bin',altered);const suspect=await raw(altered)
+  assert.equal(suspect.recognition,'UNKNOWN');assert.equal(suspect.auxiliary,null);assert.equal(suspect.canExecute,false)
+  const wrongLength=await raw(eml.subarray(0,32767));assert.equal(wrongLength.auxiliary,null)
+  await assert.rejects(openDme(eml,'1403274.bin'))
+  const unchanged=await p.evaluate(()=>api('state'))
+  for(const field of ['id','revision'])assert.equal(unchanged.file.block[field]??unchanged.file[field],baseline.file.block[field]??baseline.file[field])
+  assert.equal(unchanged.file.name,baseline.file.name);assert.equal(unchanged.source,baseline.source)
+  console.log('PASS altered archive and normal DME open refused; project/session unchanged')
+  // Existing 352 DME remains a single file, not an EML or evidence of two physically connected banks.
+  await p.setInputFiles('#openFile',{name:'352.bin',mimeType:'application/octet-stream',buffer:dme})
+  await p.waitForFunction(()=>state?.file?.block?.id==='m17_352')
+  await p.click('[data-page=file]');await p.waitForFunction(()=>document.getElementById('passport').textContent.includes('Архитектура V12'))
+  const pass=await p.evaluate(()=>api('passport')),stateNow=await p.evaluate(()=>api('state'))
+  assert.deepEqual(pass.v12.banks,[[1,2,3,4,5,6],[7,8,9,10,11,12]])
+  assert.equal(pass.v12.imageRole,'SINGLE_DME_IMAGE');assert.equal(pass.v12.bankAssociation,'UNKNOWN')
+  assert.equal(pass.v12.nativeEngine,'NOT_RUN');assert.equal(pass.v12.eml,'SEPARATE_MODULE_UNAVAILABLE')
+  assert.equal(pass.sumsBad,0)
+  assert.equal(stateNow.source,'none');assert.equal(stateNow.file.block.bench,false);assert.equal(stateNow.file.block.diag,false)
+  assert((await p.locator('#passport').innerText()).includes('Один образ DME; принадлежность банку неизвестна'))
+  const rawDme=await raw(dme);assert.equal(rawDme.detected.id,'m17_352');assert.equal(rawDme.auxiliary,null)
+  assert.deepEqual(errors,[]);console.log('PASS exact 352 passport: independent banks, unknown association, EML/native unavailable')
+ }finally{await b.close();srv.kill()}
+})().catch(e=>{console.error(e);process.exit(1)})

@@ -8,9 +8,22 @@ public static class RawInspector
 {
     public const int MaxBytes = 16 * 1024 * 1024;
     public sealed record Profile(string Id, string Title, int Size, string Family, string Cpu, string Board);
+    /// <summary>A separate module found by exact archive identity, never an ECU catalogue profile.</summary>
+    public sealed record AuxiliaryModule(string Kind, string Manufacturer, string Hardware, string Bmw,
+        string RawIdentifier, string Architecture, string Board, string Provenance, string NativeStatus);
+    private const string EmlHash = "b83c1ac95daab21272f8cfdf8b0133c75ec2471c72b9c47c90eff5a5ac1120d0";
+    private const string EmlIdentifier = "020500002325373553861403274M06";
+
+    private static AuxiliaryModule? IdentifyAuxiliary(byte[] input, string hash) =>
+        input.Length == 32768 && hash == EmlHash &&
+        input.AsSpan(0x4b7a, EmlIdentifier.Length).SequenceEqual(System.Text.Encoding.ASCII.GetBytes(EmlIdentifier))
+            ? new AuxiliaryModule("EML", "Bosch", "0205000023", "1403274", EmlIdentifier,
+                "MCS-51 / 8052-compatible (ISA evidence; exact MCU unknown)", "UNKNOWN",
+                "EXACT_ARCHIVE_MATCH_NOT_OEM_CERTIFIED", "UNAVAILABLE")
+            : null;
     public sealed record Report(int Size, string Sha256, string Format, string Recognition, Profile? Detected,
         Profile? Selected, string Selection, Profile[] Candidates, string Integrity, int? ValidSums,
-        int? TotalSums, string Reference, string? HeaderHardware, string? HeaderSoftware, string? HeaderBmw, bool ReadOnly, bool CanExecute, bool CanWrite, bool CanTransport);
+        int? TotalSums, string Reference, string? HeaderHardware, string? HeaderSoftware, string? HeaderBmw, bool ReadOnly, bool CanExecute, bool CanWrite, bool CanTransport, AuxiliaryModule? Auxiliary);
     private static Profile Describe(Block b)
     {
         // Only architecture candidates supported by existing repository evidence.
@@ -28,12 +41,21 @@ public static class RawInspector
         var choices = Block.All.Where(x => x.Size == input.Length).OrderBy(x => x.Id, StringComparer.Ordinal).ToArray();
         var chosen = string.IsNullOrEmpty(profile) ? null : Block.All.FirstOrDefault(x => x.Id == profile);
         if(!string.IsNullOrEmpty(profile) && chosen == null) throw new InvalidOperationException("Неизвестный профиль RAW.");
+        var auxiliary = IdentifyAuxiliary(input, hash);
         Block? detected = null;
         string recognition = "UNKNOWN", integrity = "UNAVAILABLE", reference = "UNAVAILABLE";
         int? valid = null, total = null;
         // Never feed a large arbitrary file to the normal loader. It is deliberately
         // left untouched; Detect receives only a private copy with a known size.
-        if(choices.Length > 0)
+        // An exact stand-alone EML is not a DME at any point in this path.
+        // Keep candidate inventory for same-sized DME layouts unchanged; the
+        // identified module is deliberately separate from the runtime catalogue.
+        if(auxiliary != null)
+        {
+            recognition = "EXACT_AUXILIARY_ARCHIVE";
+            reference = auxiliary.Provenance;
+        }
+        else if(choices.Length > 0)
         {
             try
             {
@@ -66,6 +88,6 @@ public static class RawInspector
         var header = Block.M17Header(input);
         return new Report(input.Length,hash,"RAW",recognition,detected == null ? null : Describe(detected),
             chosen == null ? null : Describe(chosen),selection,choices.Select(Describe).ToArray(),integrity,valid,total,
-            reference,header?.Hw,header?.Sw,header?.Bmw,true,false,false,false);
+            reference,header?.Hw,header?.Sw,header?.Bmw,true,false,false,false,auxiliary);
     }
 }

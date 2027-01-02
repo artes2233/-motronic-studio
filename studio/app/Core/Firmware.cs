@@ -201,6 +201,15 @@ public sealed class Firmware
         return new
         {
             block = k.Title, engine = k.Engine, program, hw, sw, bmw, vin, full = m31,
+            // The catalogue identifies an image for a DME family, not a physical bank.
+            // The V12 topology does not imply that both independent modules or EML are present.
+            v12 = k.Id is "m17_352" or "m171_069" ? new
+            {
+                imageRole = "SINGLE_DME_IMAGE", bankAssociation = "UNKNOWN",
+                banks = new[] { new[] { 1, 2, 3, 4, 5, 6 }, new[] { 7, 8, 9, 10, 11, 12 } },
+                eml = "SEPARATE_MODULE_UNAVAILABLE", nativeEngine = "NOT_RUN",
+                provenance = "DOCUMENTED_ENGINE_TOPOLOGY_ONLY"
+            } : null,
             zb = m31 ? Num(0x7ED5) : "", typ = m31 ? Num(0x7ED1) : "", swNr = m31 ? Num(0x7ECB) : "",
             co = !m31 || d[co] == 0xFF ? (int?)null : d[co] - 128, dealer = m31 ? d[0x7DE2] << 8 | d[0x7DE3] : 0,
             am = k.Id != "7951" || d.Skip(0x7996).Take(5).All(x => x == 0xFF) ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],

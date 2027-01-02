@@ -1,0 +1,46 @@
+name: V12 separate EML archive and DME topology
+on:
+  push:
+    branches: ['dot/global-app-repair-20270102']
+    paths: ['studio/app/Core/**','studio/app/ui/file.js','studio/app/tests/v12_eml_file.cjs','.github/workflows/v12-eml-file.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  v12_file:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      EML: archive-input/firmware/archive/Остальное/BMW Motronic/M70B50 850csi M1.7/1403274.bin
+      DME: archive-input/firmware/archive/0261200352/Bmw 850i 5.0i 300HP 0261200352 356566.bin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/0261200352/Bmw 850i 5.0i 300HP 0261200352 356566.bin
+            /firmware/archive/Остальное/BMW Motronic/M70B50 850csi M1.7/1403274.bin
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Offline file-only Browser and real Headless entry point
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Headless -c Release
+          npm install --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/v12_eml_file.cjs "$EML" "$DME"
