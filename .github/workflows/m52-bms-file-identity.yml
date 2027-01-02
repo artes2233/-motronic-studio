@@ -1,0 +1,56 @@
+name: M44 M5.2 and BMS46 exact file identity
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  file-only:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Rustle333/M5.2
+          ref: 771d3a02f169a09d5be160cbc56563faf6f9aeec
+          path: m44-input
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Bartek0x00/BMS46-Wiki
+          ref: a23f6f4d5e61ed571b5565bbd89c7487cbf93f81
+          path: bms-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /full/01119700F000Q28G.bin
+      - uses: actions/checkout@v4
+        with:
+          repository: ady-zaporojanu/BMS46-Q28G-Research
+          ref: 9fefaad37049026ca52b1a2981c27744af5f9984
+          path: d100-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /materials/library/firmware/59dcde4f3278_59dcde4f32786248_1455922094142652582__VEHICLE_BMS46_1430633_partial.bin
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Real exact-source file-open and Edge UI, no virtual/native ECU
+        shell: pwsh
+        run: |
+          $inputs = Join-Path $env:RUNNER_TEMP 'm52-bms-files'
+          New-Item -ItemType Directory -Path $inputs | Out-Null
+          Copy-Item -LiteralPath 'm44-input/1430342 - USA z3 1.9L - fullread.bin' -Destination (Join-Path $inputs 'm52_23.bin')
+          Copy-Item -LiteralPath 'm44-input/1429924 - EU 318ti Compact - fullread.bin' -Destination (Join-Path $inputs 'm52_34.bin')
+          Copy-Item -LiteralPath 'm44-input/1439322 - EU m5.2 - fullread.bin' -Destination (Join-Path $inputs 'm52_40.bin')
+          Copy-Item -LiteralPath 'bms-input/full/01119700F000Q28G.bin' -Destination (Join-Path $inputs 'bms46_f000.bin')
+          Copy-Item -LiteralPath 'd100-input/materials/library/firmware/59dcde4f3278_59dcde4f32786248_1455922094142652582__VEHICLE_BMS46_1430633_partial.bin' -Destination (Join-Path $inputs 'bms46_d100_8000.bin')
+          dotnet build studio/app/Headless -c Release
+          if ($LASTEXITCODE) { exit 1 }
+          npm install --no-save --prefix "$env:RUNNER_TEMP/pw" playwright-core@1.55.0
+          if ($LASTEXITCODE) { exit 1 }
+          $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
+          $env:BROWSER_CHANNEL = 'msedge'
+          $env:MOTRONIC_PORTS = 'none'
+          node studio/app/tests/files_m52_bms_identity.cjs $inputs
+          if ($LASTEXITCODE) { exit 1 }

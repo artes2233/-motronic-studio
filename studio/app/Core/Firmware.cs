@@ -88,7 +88,10 @@ public sealed class Firmware
         Block = k;
         _data = (byte[])file.Clone(); cal?.CopyTo(_data, k.Start);
         _original = (byte[])file.Clone();
-        CodeIsStock = Block.Factory(Block.Ms41 ? ZeroCal.Without(Block, file) : file);
+        // These file-only layout descriptors have no independently verified program
+        // image. Their shape match is not proof of stock executable code.
+        CodeIsStock = !(Block.FileOnly && M52OrBms(Block) && !Block.KnowsProgram)
+            && Block.Factory(Block.Ms41 ? ZeroCal.Without(Block, file) : file);
         Name = name;
         _undo.Clear(); _redo.Clear(); _merge = null; Revision++;
     }
@@ -140,6 +143,46 @@ public sealed class Firmware
             return x;
         }).ToArray();
     }
+    private static bool M52OrBms(Block b) => b.Id.StartsWith("m52_", StringComparison.Ordinal)
+        || b.Id.StartsWith("m521_", StringComparison.Ordinal) || b.Id.StartsWith("bms46_", StringComparison.Ordinal) || b.Id == "bms43";
+
+    /// <summary>Embedded identification only, not the physical ECU label. Verified on three
+    /// independent M44 fullread files. Do not infer these offsets on the M62/5.2.1 layouts.</summary>
+    private static (string Hw, string Sw, string Bmw, string Program) M44FileIdentity(Block k, byte[] d)
+    {
+        const string unknown = "Идентификатор калибровки в файле не подтверждён";
+        string prefix = k.Id switch { "m52_23" => "011186002300", "m52_34" => "011166003400", "m52_40" => "011166004000", _ => "" };
+        if (d.Length != 131072 || prefix.Length == 0) return ("", "", "", unknown);
+        string Field(int at, int n) => System.Text.Encoding.ASCII.GetString(d, at, n);
+        bool Repeated(int at, int n, int count, string value) =>
+            Enumerable.Range(0, count).All(i => Field(at + i*n, n) == value);
+        bool Digits(string x) => x.All(c => c >= '0' && c <= '9');
+
+        // The hardware field is also the existing catalogue's recognition signature.
+        // The title of a layout is not a claim about the particular physical ECU.
+        string hw = Field(0xBFF0, 10) == "0261203667" ? "0261203667" : "";
+        string cal = Field(0x8004, 16);
+        bool valid = hw.Length != 0 && cal.StartsWith(prefix, StringComparison.Ordinal)
+            && cal.All(c => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'))
+            && Repeated(0x8004, 16, 3, cal) && Repeated(0x401C, 12, 3, prefix)
+            && Field(0x401B, 1) == "@";
+        if (!valid) return (hw, "", "", unknown);
+
+        string bmw = Field(0x4040, 7);
+        if (!Digits(bmw) || bmw[0] != '1' || !Repeated(0x4040, 7, 6, bmw)) bmw = "";
+        // Do not infer software from an arbitrary ten-digit string; these are the only
+        // complete calibration-ID / software-field pairs verified on our exact inputs.
+        string expectedSw = cal switch
+        {
+            "011186002300814D" => "1037357037",
+            "0111660034008134" => "1267356972",
+            "0111660040008106" => "1037356261",
+            _ => ""
+        };
+        string sw = expectedSw.Length != 0 && Field(0x4758, 10) == expectedSw ? expectedSw : "";
+        return (hw, sw, bmw, cal);
+    }
+
     public object Passport() => Passport(Block, _data);
     /// <summary>Identification fields; the 32 KB layout is read the way DME Analyzer does.</summary>
     public static object Passport(Block k, byte[] d)
@@ -170,6 +213,10 @@ public sealed class Firmware
                 string Identity(int at, string prefix) { var v = System.Text.Encoding.ASCII.GetString(d, at, 10); return v.StartsWith(prefix, StringComparison.Ordinal) && v.All(c => c >= '0' && c <= '9') ? v : ""; }
                 hw = Identity(0xFCD8, "0261"); sw = Identity(0x830E, "1037");
             }
+        }
+        else if (k.Id is "m52_23" or "m52_34" or "m52_40")
+        {
+            (hw, sw, bmw, program) = M44FileIdentity(k, d);
         }
         else if (k.Id.StartsWith("bms46_", StringComparison.Ordinal) || k.Id == "bms43")
         {
