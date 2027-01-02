@@ -727,6 +727,7 @@ const go=p=>{page=p;$('road').hidden=p!=='road';$('dock').hidden=p==='road';gate
 /** Why a panel cannot work now: title, text, button and what it does. */
 function gateOf(page){
   if(!['engine','auto','diag'].includes(page)||!state.file)return page==='trim'?trimGate():null
+  if(page==='diag'&&(state.source==='replay'||replay.on()))return['Диагностика недоступна при воспроизведении','Запись показывает сохранённые параметры, но не отвечает на запросы ЭБУ. Сначала вернитесь к текущему сеансу.']
   const b=state.file.block,what={engine:'Рисунок двигателя показывает датчики живьём.',auto:'Автонастройка ездит на разных режимах, измеряет смесь и предлагает правки карт.',diag:'Диагностика читает ошибки и показания, проверяет узлы.'}[page]
   if(b.family==='404'&&page==='engine')return['Рисунок есть только для рядной шестёрки',`У ${b.title} мотор V8. Работают карты, стенд, журнал, приборы и чтение из машины.`]
   // A functional four-cylinder session card or a clear unavailable state;

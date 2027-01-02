@@ -121,7 +121,7 @@ public sealed class Server : IAsyncDisposable
         _app.MapGet("/api/logs/get", (string name) => Results.File(_session.SavedLog(name), "text/csv", "motronic_" + name));
         _app.MapPost("/api/mark", () => Ok(_session.Mark()));
         _app.MapPost("/api/record", (bool on) => { _session.Record(on); return Ok(_session.State()); });
-        _app.MapPost("/api/job/{id:int}", (int id, int? a, int? n) => Ok(_session.Job(id, a, n)));
+        _app.MapPost("/api/job/{id:int}", (int id, int? a, int? n, string? owner) => Ok(_session.Job(id, a, n, owner)));
         _app.MapPost("/api/diag/start", () => Ok(_session.DiagStart()));
         _app.MapPost("/api/open", async (HttpRequest r, string name) =>
         {

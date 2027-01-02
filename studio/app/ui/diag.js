@@ -71,10 +71,17 @@ const INPUTS=[['S_LL','Педаль отпущена (холостой ход)']
 const CO_BIT=4,coByte=()=>maps.find(m=>m.title==='Лямбда-зонд: есть или нет')?.addr??0x6AF8 // bit 2 of this byte, 6AF8 in 7951: set = oxygen sensor version, CO adjustment refused
 const CLICK=n=>n>=9&&n<=14||n===35||n===36,NEED=n=>n===39?'idle':n>=9&&n<=17||n>=35&&n<=38||n>=45&&n<=49||n===28?'off':n===31?'idle':n===32?'off':''
 const field=(raw,k)=>raw.match(new RegExp('(?:^| )'+k+'=(\\S+)'))?.[1]
-let busy=false,panel='ident',ident=[],wire=[],dpoll=0,lastJob=null
+let busy=false,panel='ident',ident=[],wire=[],dpoll=0,lastJob=null,actionScope=null
+// Recording playback never owns a diagnostic session. A same-block reconnect
+// is a new source, so discard old numbers, DTCs, wire and output descriptions.
+const diagKey=()=>JSON.stringify([state.source,state.diagOwner,state.file?.block.id,state.file?.project,!!state.link,state.car?.stage])
+const diagReady=()=>!replay.on()&&!!state.diagOwner&&(state.source==='virtual'&&(!state.link||m41())||state.source==='car'&&state.car?.stage==='live'&&(state.car.stock||state.car.fast))
+class StaleDiag extends Error{}
 async function job(n,a,len){
-  const q=new URLSearchParams();if(a!==undefined)q.set('a',a);if(len!==undefined)q.set('n',len)
-  const r=await api('job/'+n+(String(q)?'?'+q:''),{});if(r.ident?.length)ident=r.ident
+  if(!diagReady())throw new StaleDiag('Нет текущего сеанса диагностики.')
+  const scope=diagKey(),owner=state.diagOwner,q=new URLSearchParams({owner});if(actionScope!==null&&actionScope!==scope)throw new StaleDiag('Сеанс диагностики сменился.');if(a!==undefined)q.set('a',a);if(len!==undefined)q.set('n',len)
+  const r=await api('job/'+n+'?'+q,{});if(!diagReady()||scope!==diagKey()||r.owner!==owner||r.id!==n)throw new StaleDiag('Ответ другого сеанса.')
+  if(r.status==='UNAVAILABLE')ident=[];else if(r.ident?.length)ident=r.ident
   wire.unshift(`${String(n).padStart(2,'0')} ${J[n][1]}: ${r.raw.replace(/^KW71_\w+ /,'')}`);wire.length=Math.min(wire.length,60);if($('wireBox').open)$('wire').textContent=wire.join('\n')
   return r
 }
@@ -117,9 +124,9 @@ const coLocked=()=>!!(cal[coByte()-calStart]&CO_BIT)
 /** The stored faults, or null when the answer is not a whole list. An empty memory is a list without records: nothing at all or one zero after a finished reading. */
 const faults=r=>{const x=r.raw.match(/(?:^| )payload=([0-9a-f]*)(?= |$)/i)?.[1];return r.status!=='READ'||x===undefined?null:x===''||x==='00'?[]:m41()?(/^(?:.{20})+$/.test(x)?x.match(/.{20}/g).map(y=>y.match(/../g).map(z=>parseInt(z,16))):null):/^(?:.{10})+$/.test(x)?x.match(/.{10}/g).map(y=>y.match(/../g).map(z=>parseInt(z,16))):null}
 const onCar=()=>state.source==='car'
-const running=()=>state.source!=='none'&&state.frame?.rpm>50
+const running=()=>diagReady()&&state.frame?.rpm>50
 
-const diag=fn=>act(async()=>{if(busy)return;busy=true;$('diagInfo').textContent='Опрашиваю ЭБУ…';try{await fn();$('diagInfo').textContent='Готово.'}catch(e){$('diagInfo').textContent='';throw e}finally{busy=false;diagState()}})
+const diag=fn=>act(async()=>{if(busy||!diagReady())return;const scope=diagKey();busy=true;actionScope=scope;$('diagInfo').textContent='Опрашиваю ЭБУ…';try{await fn();if(scope===diagKey()&&diagReady())$('diagInfo').textContent='Готово.'}catch(e){if(!(e instanceof StaleDiag)&&scope===diagKey()){ $('diagInfo').textContent='';throw e }}finally{actionScope=null;busy=false;diagState()}})
 const btn=(text,fn,cls='')=>el('button',{textContent:text,className:cls,onclick:fn})
 const p=(text,cls='')=>el('p',{textContent:text,className:cls})
 /** Buttons that destroy something ask once more in place. */
@@ -136,8 +143,8 @@ const PANELS={
     const t=el('table',{id:'live'}),on=el('input',{type:'checkbox',id:'livePoll',checked:true}),rows=READINGS.filter(n=>JOBS().includes(n)).map(n=>{const v=el('td',{textContent:'—'}),old=el('td',{className:'muted'});t.append(el('tr',{},el('td',{textContent:J[n][0]}),v,old));return[n,v,old,0]})
     const ages=()=>{for(const r of rows){const s=Math.round((Date.now()-r[3])/1000),late=r[3]&&s>20;r[2].textContent=late?s<120?s+' с назад':'больше '+Math.floor(s/60)+' мин назад':'';if(late)r[1].className='muted'}} // a value nobody has read again is no longer the present one
     box.append(el('div',{className:'tools'},el('label',{className:'check'},on,' Обновлять постоянно')),t)
-    const my=++dpoll;(async()=>{let i=0,sleep=ms=>new Promise(r=>setTimeout(r,ms));while(my===dpoll){ages();if($('diag').hidden||!on.checked||busy||state.source==='none'||state.link&&!onCar()||onCar()&&state.car.stage!=='live'||state.paused){await sleep(300);continue}
-      const row=rows[i++%rows.length],[n,v]=row;busy=true;try{const r=await job(n);v.textContent=r.status==='READ'?say(n,r):'нет ответа';v.className='';row[3]=Date.now()}catch(e){v.textContent='нет ответа';$('diagInfo').textContent=e.message;await sleep(1200)}finally{busy=false}await sleep(onCar()?500:30)}})()
+    const my=++dpoll;(async()=>{let i=0,sleep=ms=>new Promise(r=>setTimeout(r,ms));while(my===dpoll){ages();if($('diag').hidden||!on.checked||busy||!diagReady()||state.paused){await sleep(300);continue}
+      const row=rows[i++%rows.length],[n,v]=row;busy=true;try{const r=await job(n);v.textContent=r.status==='READ'?say(n,r):'нет ответа';v.className='';row[3]=Date.now()}catch(e){if(!(e instanceof StaleDiag)&&my===dpoll){v.textContent='нет ответа';$('diagInfo').textContent=e.message;await sleep(1200)}}finally{busy=false}await sleep(onCar()?500:30)}})()
   }],
   inputs:['Входы и состояния',box=>{
     const t=el('table',{id:'inputs'}),read=diag(async()=>{const r=await job(27);t.replaceChildren(...INPUTS.filter(([k])=>field(r.raw,k)!==undefined||!own()).filter(([k])=>k!=='S_VANOS'||own()).map(([k,n])=>{const v=field(r.raw,k);return el('tr',{},el('td',{textContent:n}),el('td',{className:v==='1'?'good':'muted',textContent:r.status!=='READ'?'нет ответа':v==='1'?'да':v==='0'?'нет':'ЭБУ не сообщил'}))}))})
@@ -206,30 +213,33 @@ function faultCard41(b){
 async function coVersion(lambda){const was=cal[coByte()-calStart],now=lambda?was|CO_BIT:was&~CO_BIT;takeCal(await api('write',{addr:coByte(),expected:hex([was]),next:hex([now])}));diagState()}
 function click(){try{const v=volume();if(!v)return;const c=sound?.ctx||(click.ctx??=new AudioContext()),g=c.createGain(),b=c.createBuffer(1,900,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<900;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/110);const s=c.createBufferSource();s.buffer=b;g.gain.value=v*.5;s.connect(g).connect(c.destination);s.start()}catch{}}
 /** Ignition on, engine stopped, stock code: what a workshop tester needs for actuator tests. */
-const ignition=act(async()=>{if(state.source==='none'||state.link)apply(await api('diag/start',{}));else await api('control',{what:'kill',value:0});await loadState();diagState()})
+const ignition=act(async()=>{if(replay.on()||state.source==='replay')return;if(state.source==='none'||state.link)apply(await api('diag/start',{}));else await api('control',{what:'kill',value:0});await loadState();diagState()})
 const loadState=async()=>apply(await api('state'))
 let shownFor='';
 function openPanel(id){
-  shownFor=state.file?.block.id;panel=id;dpoll++;const old=$('breaks');if(old&&id!=='breaks')$('breaksHome').append(old)
+  shownFor=diagKey();panel=id;dpoll++;const old=$('breaks');if(old&&id!=='breaks')$('breaksHome').append(old)
   for(const b of $('diagMenu').children)if(b.dataset.panel)b.toggleAttribute('aria-current',b.dataset.panel===id)
   $('diagPanel').replaceChildren(el('h2',{textContent:PANELS[id][0]}));PANELS[id][1]($('diagPanel'));diagState()
 }
 const FAST=['faults','ident','memory'] // what plain reading of memory can answer
 function diagState(){
-  if($('diagPanel').childElementCount&&shownFor!==state.file?.block.id){ident=[];return openPanel(panel)} // another block has other functions
-  const s=state,car=onCar(),off=s.source==='none'||car&&s.car.stage!=='live',zc=!car&&!!s.link&&!m41(),rot=running(),fast=car&&!!s.car.fast,shut=car&&!s.car.trusted;$('diag').classList.toggle('shut',shut)
-  $('dgLink').textContent=car?off?'Жду ЭБУ':'Машина на связи':off?'Зажигание выключено':zc?'Линию держит Full Online':s.diag?'Связь с ЭБУ есть':'Связь откроется сама';$('dgLink').className='badge '+(s.diag?'on':'')
+  if($('diagPanel').childElementCount&&shownFor!==diagKey()){
+    ident=[];wire=[];lastJob=null;$('wire').textContent='Пока ничего не передавали.';$('diagInfo').textContent=''
+    return openPanel(panel)
+  }
+  const s=state,car=onCar(),recorded=s.source==='replay'||replay.on(),off=recorded||s.source==='none'||car&&s.car.stage!=='live',zc=!car&&!!s.link&&!m41(),rot=running(),fast=car&&!!s.car.fast,shut=car&&!s.car.trusted;$('diag').classList.toggle('shut',shut)
+  $('dgLink').textContent=recorded?'Запись · диагностика недоступна':car?off?'Жду ЭБУ':'Машина на связи':off?'Зажигание выключено':zc?'Линию держит Full Online':s.diag?'Связь с ЭБУ есть':'Связь откроется сама';$('dgLink').className='badge '+(!recorded&&s.diag?'on':'')
   $('dgEngine').textContent=off?'':rot?`Мотор работает, ${Math.round(s.frame.rpm)} об/мин`:'Зажигание включено, мотор заглушен'
-  $('dgIgn').hidden=car||!(off||zc);$('dgIgn').textContent=zc?'Перейти к диагностике':'Включить зажигание';$('dgCrank').hidden=car||off||zc||rot;$('dgKill').hidden=car||off||zc||!rot
-  $('dgWhy').textContent=car?s.car.stage!=='live'?s.car.text:fast?'Быстрый режим: линия L не нужна, номера, ошибки и память читаются прямо из ЭБУ. Стирание ошибок и проверка узлов работают только при обычном подключении, «заводская», с линией L.':shut?`Идёт прогон только на чтение, осталось ${s.car.clean} с. Читать можно всё, стирание ошибок и проверка узлов откроются после него.`:'Прогон на чтение пройден. Стирание ошибок и проверка узлов открыты, программирование ПЗУ закрыто.':zc?'Full Online и диагностика не работают одновременно: после входа в онлайн ЭБУ не отвечает тестеру до выключения зажигания. Кнопка выключит и включит зажигание на стоковой программе, правки карт останутся.':off?'Здесь диагностика виртуального ЭБУ. Для машины выберите вверху «Машина».':''
-  $('diagPanel').inert=off||zc;for(const b of $('diagPanel').querySelectorAll('[data-job]')){const n=+b.dataset.job,never=car&&([28,29,32].includes(n)||fast&&n>7);b.disabled=never||shut&&(n===8||n>=9&&n<=17||n>=35&&n<=39||n===31);b.title=never&&fast?'Нужно обычное подключение, «заводская», с линией L':never?'На машине закрыто: обычный адаптер не даёт напряжения программирования, а ячейки ПЗУ не стереть':b.disabled?'Откроется после прогона только на чтение':''}
+  $('dgIgn').hidden=recorded||car||!(off||zc);$('dgIgn').textContent=zc?'Перейти к диагностике':'Включить зажигание';$('dgCrank').hidden=car||off||zc||rot;$('dgKill').hidden=car||off||zc||!rot
+  $('dgWhy').textContent=recorded?'Запись не является сеансом ЭБУ. Диагностические запросы недоступны.':car?s.car.stage!=='live'?s.car.text:fast?'Быстрый режим: линия L не нужна, номера, ошибки и память читаются прямо из ЭБУ. Стирание ошибок и проверка узлов работают только при обычном подключении, «заводская», с линией L.':shut?`Идёт прогон только на чтение, осталось ${s.car.clean} с. Читать можно всё, стирание ошибок и проверка узлов откроются после него.`:'Прогон на чтение пройден. Стирание ошибок и проверка узлов открыты, программирование ПЗУ закрыто.':zc?'Full Online и диагностика не работают одновременно: после входа в онлайн ЭБУ не отвечает тестеру до выключения зажигания. Кнопка выключит и включит зажигание на стоковой программе, правки карт останутся.':off?'Здесь диагностика виртуального ЭБУ. Для машины выберите вверху «Машина».':''
+  $('diagPanel').inert=!diagReady();for(const b of $('diagPanel').querySelectorAll('[data-job]')){const n=+b.dataset.job,never=car&&([28,29,32].includes(n)||fast&&n>7);b.disabled=never||shut&&(n===8||n>=9&&n<=17||n>=35&&n<=39||n===31);b.title=never&&fast?'Нужно обычное подключение, «заводская», с линией L':never?'На машине закрыто: обычный адаптер не даёт напряжения программирования, а ячейки ПЗУ не стереть':b.disabled?'Откроется после прогона только на чтение':''}
   for(const b of $('diagMenu').children)if(b.dataset.panel)b.hidden=(sie()||m41())&&b.dataset.panel==='co'||car&&(b.dataset.panel==='breaks'||fast&&!FAST.includes(b.dataset.panel));if((sie()||m41())&&panel==='co'||car&&(panel==='breaks'||fast&&!FAST.includes(panel)))openPanel('faults')
   let no=0;for(const b of $('diagMenu').children)if(b.dataset.panel&&!b.hidden)b.firstChild.textContent=++no
-  $('dgEnd').disabled=!s.diag;$('dgEnd').hidden=fast;PANELS[panel][2]?.()
+  $('dgEnd').disabled=!diagReady()||!s.diag;$('dgEnd').hidden=fast||recorded;PANELS[panel][2]?.()
 }
 $('diagMenu').prepend(...Object.entries(PANELS).map(([id,x],i)=>{const b=btn('',()=>openPanel(id));b.dataset.panel=id;b.append(el('i',{textContent:i+1}),x[0]);return b}))
-$('dgIgn').onclick=ignition;$('dgKill').onclick=act(async()=>{await api('control',{what:'kill',value:0})});$('dgCrank').onclick=act(async()=>{hear();await api('control',{what:'start',value:0})})
+$('dgIgn').onclick=ignition;$('dgKill').onclick=act(async()=>{if(!diagReady())return;await api('control',{what:'kill',value:0})});$('dgCrank').onclick=act(async()=>{if(!diagReady())return;hear();await api('control',{what:'start',value:0})})
 $('dgEnd').onclick=diag(async()=>{await job(33);lastJob=null})
 $('wireBox').ontoggle=()=>$('wire').textContent=wire.join('\n')||'Пока ничего не передавали.'
-diagTick=()=>{if(!$('diag').hidden)diagState()};diagFaults=()=>{go('diag');openPanel('faults');$('check').click()};diagShown=()=>{if(!$('diagPanel').childElementCount)openPanel('faults');diagState()}
+diagTick=()=>{if(!$('diag').hidden||$('diagPanel').childElementCount&&shownFor!==diagKey())diagState()};diagFaults=()=>{go('diag');openPanel('faults');$('check').click()};diagShown=()=>{if(!$('diagPanel').childElementCount)openPanel('faults');diagState()}
 })()

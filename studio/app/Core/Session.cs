@@ -18,6 +18,7 @@ public sealed partial class Session : IDisposable
     private volatile bool _stop;
     private Frame? _last;
     private bool _recording, _paused, _diagOpen;
+    private string _diagOwner = ""; // a diagnostic reply belongs to this exact attached source
     private string _error = "";
     private bool _logCar, _logStock;
     private readonly List<double> _marks = new(); // moments the user marked while recording
@@ -44,7 +45,7 @@ public sealed partial class Session : IDisposable
             {
                 seq = _seq, run = _run, source = _ecu?.Kind ?? (_car != null ? CarEcu.Kind : "none"), wide = _wide?.View(), car = _car?.View(_fw.Cal()), paused = _paused, error = _error, frame = _last,
                 bench = new { speed = _speed, reached = Math.Round(_reached, 1), injectors = _injectors, maf = _maf, shape = _shape, opening = _opening, volt = _volt, sensor = _sensorName, litres = _litres, own = Own is { } own ? new { from = own.From, say = own.Say } : null, ride = _ride is { } rd ? new { running = rd.Running, done = Math.Round(rd.Done, 3), name = rd.Name, error = rd.Error, from = rd.From, say = rd.Say } : null, pull = PullState(), fuel = _fuel, broken = _broken, drive = _drive == null ? null : new { progress = _drive.Progress, rpm = _drive.Point.Rpm, pedal = _drive.Point.Pedal } },
-                diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = (_trim?.Values ?? _car?.Trims)?.Select(v => (int)v).ToArray(), trimLimits = _car != null ? LiveTrim.CarLimits.Select(q => new[] { q.Low, q.High }).ToArray() : null, trimZero = (LiveTrim.Fits(_fw) ? LiveTrim.Neutral(_fw) : Array.Empty<byte>()).Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _ecu?.Live?.View ?? _car?.Link,
+                diagOwner = _diagOwner, diag = _diagOpen || _car is { Factory: true } or { Fast: true }, trim = (_trim?.Values ?? _car?.Trims)?.Select(v => (int)v).ToArray(), trimLimits = _car != null ? LiveTrim.CarLimits.Select(q => new[] { q.Low, q.High }).ToArray() : null, trimZero = (LiveTrim.Fits(_fw) ? LiveTrim.Neutral(_fw) : Array.Empty<byte>()).Select(v => (int)v).ToArray(), tuning = _tune?.On ?? false, link = _ecu?.Link?.View(_last?.T ?? 0) ?? _ecu?.Live?.View ?? _car?.Link,
                 recording = _recording, logCount = _log.Count, marks = _marks.Count,
                 file = new { name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name, project = _projects.Cur?.Id, saved = _projects.Saved, saveError = _projects.Error, revision = _fw.Revision, undo = _fw.CanUndo, redo = _fw.CanRedo, codeIsStock = _fw.CodeIsStock, engine = _fw.Block.Bench ? Motor().Litres : 0, block = new { id = _fw.Block.Id, title = _fw.Block.Title, engine = _fw.Block.Engine, bench = _fw.Block.Bench, full = _fw.Block.Full, diag = _fw.Block.Diag, tune = _fw.Block.Tunes ? TuneSet.For(_fw.Block).View : null, goals = _fw.Block.Tunes ? TuneSet.For(_fw.Block).Goals : null, family = _fw.Block.Family, carBauds = _fw.Block.CarWays, benchBauds = _fw.Block.Full ? new[] { 31250, 14400, 2400 } : _fw.Block.Siemens || _fw.Block.Ms41 || FrameBench.Windowed(_fw.Block) ? ZeroCal.Bauds(_fw.Block).Reverse().ToArray() : Array.Empty<int>() } }
             };
@@ -131,7 +132,7 @@ public sealed partial class Session : IDisposable
                 if (crank) ecu.Command("START_ENGINE");
             }
             catch { ecu.Dispose(); throw; }
-            _ecu = ecu; _stop = false;
+            _ecu = ecu; _diagOwner = Guid.NewGuid().ToString("N"); _ident = Array.Empty<string>(); _stop = false;
             _thread = new Thread(Pump) { IsBackground = true, Name = "ECU" };
             _thread.Start();
         }
@@ -158,7 +159,7 @@ public sealed partial class Session : IDisposable
             if (!string.IsNullOrEmpty(wide) && wide == port) throw new InvalidOperationException("Зонд и K-Line не могут быть на одном порту.");
             _wide = string.IsNullOrEmpty(wide) ? null : new Wideband(wide);
             try { _car = new CarEcu(port, _fw.Block, baud, Heard, Path.Combine(Path.GetDirectoryName(_projects.Root)!, _projects.Root.EndsWith("projects", StringComparison.Ordinal) ? "car_ok.txt" : Path.GetFileName(_projects.Root) + "_car_ok.txt"), knock, hold, final is > 1.5 and < 6 ? final : Gears.Final); } catch { _wide?.Dispose(); _wide = null; throw; }
-            _seq++;
+            _diagOwner = Guid.NewGuid().ToString("N"); _ident = Array.Empty<string>(); _seq++;
         }
         return State();
     }
@@ -213,7 +214,7 @@ public sealed partial class Session : IDisposable
         }
     }
 
-    private void Idle() { StopLog(); _trim = null; _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
+    private void Idle() { StopLog(); _diagOwner = ""; _diagOpen = false; _ident = Array.Empty<string>(); _trim = null; _drive = null; if (_tune is { On: true }) { _tune.On = false; _tune.Status = "Двигатель выключен, настройка остановлена"; } }
     /// <summary>The engine on the bench: chosen by hand, or guessed by the injector constant of the opened file. Files for the 2.5 made from a 2.0 calibration need the first.</summary>
     private double _litres;
     /// <summary>The fuel on the bench: 0 stands any spark, otherwise so many degrees before the best spark the engine begins to knock.</summary>
@@ -823,13 +824,22 @@ public sealed partial class Session : IDisposable
         return State();
     }
 
+    private void NeedDiagnosticOwner(string? owner)
+    {
+        // Existing non-UI clients may omit the optional token; the application
+        // always supplies it, so a delayed operation cannot target a new source.
+        if (owner != null && (owner.Length == 0 || owner != _diagOwner))
+            throw new InvalidOperationException("Сеанс диагностики сменился. Повторите запрос.");
+    }
+
     /// <summary>One DME31 job over the emulated K-line. The engine keeps running in ECU time while it answers.</summary>
     /// <param name="a">RAM or ROM address, ADC channel, or CO value.</param><param name="n">Bytes to read.</param>
-    public object Job(int id, int? a = null, int? n = null)
+    public object Job(int id, int? a = null, int? n = null, string? owner = null)
     {
+        lock (_gate) NeedDiagnosticOwner(owner);
         if (id < 1 || id > Workshop.Last(_fw.Block)) throw new InvalidOperationException("Нет такой функции.");
         if (!_fw.Block.Diag) throw new InvalidOperationException($"Диагностика для {_fw.Block.Title} ещё не сделана.");
-        if (_fw.Block.Ms41) return Job41(id, a, n);
+        if (_fw.Block.Ms41) return Job41(id, a, n, owner);
         bool frame = Workshop.Fits(_fw.Block); int last = _fw.Block.Siemens ? 3 : frame ? 7 : 14;
         string arg = "";
         if (id is 3 or 4)
@@ -845,40 +855,43 @@ public sealed partial class Session : IDisposable
         }
         else if (id == 5) arg = a is null || a >= 0 && a <= last ? " " + (a ?? 0) : throw new InvalidOperationException($"Каналы АЦП: от 0 до {last}.");
         else if (id == 31) arg = a is >= 0 and <= 254 ? " " + a : throw new InvalidOperationException("Поправка CO: от 0 до 254, 128 = без поправки.");
-        CarEcu? car; lock (_gate) car = _car;
+        CarEcu? car; string carOwner; string? project;
+        lock (_gate) { NeedDiagnosticOwner(owner); car = _car; carOwner = _diagOwner; project = _projects.Cur?.Id; }
         if (car != null)
         {
             if (id is 28 or 29 or 32) throw new InvalidOperationException("На машине программирование закрыто: обычный адаптер не даёт для него напряжения, а ячейки ПЗУ не стереть.");
             int addr = a ?? (id == 3 ? 0xCD : id == 4 ? 0x8068 : id == 31 ? 128 : 0); if (id == 3 && addr >= 0x4000) addr -= 0x3E00;
             string said = car.Job(id, addr, n ?? (id == 3 ? 2 : 4)); // the line thread takes the lock for every frame, so no lock here
-            if (id == 7 && said.StartsWith("status=READ", StringComparison.Ordinal)) lock (_gate) _projects.SaveFaults(_fw, said);
-            return new { id, status = said.Split(' ')[0][7..], raw = said, ident = car.Ident };
+            if (id == 7 && said.StartsWith("status=READ", StringComparison.Ordinal))
+                lock (_gate) { if (_car == car && _diagOwner == carOwner && _projects.Cur?.Id == project) _projects.SaveFaults(_fw, said); }
+            return new { id, status = said.Split(' ')[0][7..], raw = said, ident = car.Ident, owner = carOwner };
         }
         lock (_gate)
         {
+            NeedDiagnosticOwner(owner);
             var e = Ecu();
             if (e.Link != null) throw new InvalidOperationException("Full Online сейчас в онлайне, и штатная диагностика молчит до выключения зажигания.");
             if (!_diagOpen && _last is { Rpm: > 1900 }) throw new InvalidOperationException("Штатная прошивка начинает диагностику только ниже 2000 об/мин. Отпустите педаль.");
-            if (id == 33 && !_diagOpen) return new { id, status = "OK", raw = "status=OK reply=NOT_OPEN", ident = _ident };
+            if (id == 33 && !_diagOpen) return new { id, status = "OK", raw = "status=OK reply=NOT_OPEN", ident = _ident, owner = _diagOwner };
             if (!_diagOpen || id == 1)
             {
                 bool live = _trim != null; if (live) { Unlive(); e.Run(50); } // one line for both; the ECU listens for a slow address again only some time after the stop byte
                 if (_diagOpen) { e.Command(frame ? "KW71_RAW 06" : "KW71_JOB 33"); e.Run(25); } // the ECU hears a new wake-up only after it has hung up
                 string open = e.Command("KW71_OPEN"); for (int k = 0; live && k < 4 && !open.Contains("status=OK", StringComparison.Ordinal); k++) { e.Run(50); open = e.Command("KW71_OPEN"); }
                 _diagOpen = open.Contains("status=OK", StringComparison.Ordinal);
-                if (!_diagOpen) return new { id, status = "UNAVAILABLE", raw = open, ident = _ident };
+                if (!_diagOpen) { _ident = Array.Empty<string>(); return new { id, status = "UNAVAILABLE", raw = open, ident = _ident, owner = _diagOwner }; }
                 _ident = Ident(open);
-                if (id == 1) return new { id, status = "OK", raw = open, ident = _ident };
+                if (id == 1) return new { id, status = "OK", raw = open, ident = _ident, owner = _diagOwner };
             }
             string raw = frame ? Framed(e, id, a ?? (id == 31 ? 128 : 0), n ?? 0) : e.Command("KW71_JOB " + id.ToString("D2", CultureInfo.InvariantCulture) + arg);
             if (id == 33) _diagOpen = false;
             string status = raw.Split(' ').FirstOrDefault(x => x.StartsWith("status=", StringComparison.Ordinal))?[7..] ?? "UNKNOWN";
-            if (status == "UNAVAILABLE") _diagOpen = false; // reopen next time; silence is not "no faults"
-            return new { id, status, raw, ident = _ident };
+            if (status == "UNAVAILABLE") { _diagOpen = false; _ident = Array.Empty<string>(); } // silence is not "no faults"
+            return new { id, status, raw, ident = _ident, owner = _diagOwner };
         }
     }
     /// <summary>MS41: another protocol, DS2, and nothing to open or to close: every question stands alone. The program lets a tester in below 2000 rpm.</summary>
-    private object Job41(int id, int? a, int? n)
+    private object Job41(int id, int? a, int? n, string? owner)
     {
         int addr = a ?? (id == 3 ? 0xDA2A : id == 4 ? 0x5F28 : 0), len = n ?? (id == 3 ? 2 : 4);
         if (id is 3 or 4 && (len is < 1 or > 24 || (id == 3 ? addr < 0xD800 || addr + len > 0xF800 : addr < 0 || addr + len > 0x40000 || addr + len > 0xD000 && addr < 0x10000)))
@@ -886,12 +899,14 @@ public sealed partial class Session : IDisposable
         if (id == 5 && addr is < 0 or > 27) throw new InvalidOperationException("Входы: от 0 до 7 и от 23 до 27.");
         lock (_gate)
         {
+            NeedDiagnosticOwner(owner);
             if (_car != null) throw new InvalidOperationException("Связи с MS41 на машине в программе пока нет, диагностика работает на стенде.");
             var e = Ecu(); if (!_diagOpen && _last is { Rpm: > 1900 }) throw new InvalidOperationException("Программа MS41 начинает диагностику только ниже 2000 об/мин. Отпустите педаль.");
             string raw = Workshop41.Run(_fw.Block, id, addr, len, body => e.Ds2(body)); string status = raw.Split(' ')[0][7..];
             if (id is 1 or 6 && status == "OK") _ident = Workshop41.Names(raw[(raw.IndexOf("raw=", StringComparison.Ordinal) + 4)..]);
             _diagOpen = status != "UNAVAILABLE" && id != 33;
-            return new { id, status, raw, ident = _ident };
+            if (status == "UNAVAILABLE") _ident = Array.Empty<string>();
+            return new { id, status, raw, ident = _ident, owner = _diagOwner };
         }
     }
     /// <summary>The blocks of 413, the M3 and the V8: the bench only carries the bytes, what they mean is told by Workshop, the same for a car.</summary>

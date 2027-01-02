@@ -32,22 +32,22 @@ function modes(rules,late){
   const r=row(),o=late?0:-2,base={[0xB8+o]:(r[5]>70?4:0)|(r[5]<1.5?8:0),[0xB9+o]:0,[0xBB+o]:0,[late?0xC4:0xC0]:0,0xC9:r[12]?4:0,0xB1:0},of=f=>activeSiemens(a=>f[a]??null,rules,late),first=of(base),ids=Object.keys(rules).map(Number),all=[first]
   for(const[a,bits]of[[0xB8+o,r[1]>600?[6,5]:[7,6,5]],[0xB9+o,[7,6,5,4,3,2,1]],[0xBB+o,[5,3]],[late?0xC4:0xC0,[6]],[0xB1,[4,2]],...ok(r[12])||!late?[]:[[0xC9,[2]]]])for(const b of bits)all.push(of({...base,[a]:base[a]^1<<b}))
   const sure=new Set([...first].filter(i=>all.every(q=>q.has(i))));sure.only=new Set(ids.filter(i=>all.every(q=>q.has(i)===first.has(i))));return sure}
-const plain=r=>({t:r[0],rpm:r[1]??0,ecuRpm:r[1]??0,loadMs:r[2],wide:r[3]??99,ign:r[4],tps:r[5],ect:r[6],net:r[7],vbat:r[8],airGs:ok(r[10])?r[10]/3.6:null,knock:ok(r[11])?[r[11]]:null,vanos:r[12],fuelWord:ok(r[13])?r[13]*(mass()||old17()?1000:500):0,cut:r[13]===0,adc:[ok(r[14])?r[14]:-1],trim:r[15],lambdaVolt:r[17],pedal:0,brake:0,start:ok(r[16])&&!!(r[16]&4),cranking:false})
+const plain=r=>({t:r[0],rpm:r[1]??0,ecuRpm:ok(r[20])?r[20]:null,loadMs:r[2],wide:r[3]??99,ign:r[4],tps:r[5],ect:r[6],net:r[7],vbat:r[8],airGs:ok(r[10])?r[10]/3.6:null,knock:ok(r[11])?[r[11]]:null,vanos:r[12],fuelWord:ok(r[13])?r[13]*(mass()||old17()?1000:500):0,cut:r[13]===0,adc:[ok(r[14])?r[14]:-1],trim:r[15],lambdaVolt:r[17],pedal:0,brake:0,start:ok(r[16])&&!!(r[16]&4),cranking:false})
 /** The state of the program with the moment of the recording in it. */
 function step(){const w=performance.now();if(play){t+=(w-wall)/1000*+$('rpSpeed').value;moved=true;if(t>=len()){t=len();play=false;face_()}}wall=w}
 function over(s){
-  if(id!==journal.get().id||journal.mapMismatch()){stop();return s}
+  if(record!==journal.get()||journal.mapMismatch()){stop();return s}
   step();const{r,gap}=at(),f={...plain(r),track:track(r)},was=moved;moved=false;broken=gap
   if(was){journal.mark(t);if(Math.abs(t-trailAt)>1.5)trail=[];trailAt=t;if(seen('chart')){const d=rows.slice(idx(t-70)+(rows[0]?.[0]>t-70?0:1),idx(t)+1),k=Math.max(1,Math.floor(d.length/500));roll.length=0;roll.push(...d.filter((_,i)=>i%k===0).map(plain))}
     queueMicrotask(()=>{if(map&&on){const p=inPane(0,livePoint);if(p){trail.push(p);if(trail.length>45)trail.shift()}ride()}})}
-  return{...s,source:'replay',frame:f,link:null,car:null,error:'',recording:false,seq:lastSeq+(was?1:0)}}
+  return{...s,source:'replay',run:record.run||'',diagOwner:'',diag:false,frame:f,link:null,car:null,error:'',recording:false,seq:lastSeq+(was?1:0)}}
 /** While it plays, the point on the table moves with every picture of the screen, not only with each turn of the loop (every 80 ms and more): the rest of the window follows the loop. */
 let raf=0,broken=false
-function anim(){raf=0;if(!on||!play)return;if(id!==journal.get().id||journal.mapMismatch()){stop();return}step();if(state.source==='replay'){const{r,gap}=at();broken=gap;state.frame={...plain(r),track:track(r)};const k=block.proto.kind==='frame';ram=(!k?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(state.frame.track);if(map&&seen('editor'))inPane(0,trace)}
+function anim(){raf=0;if(!on||!play)return;if(record!==journal.get()||journal.mapMismatch()){stop();return}step();if(state.source==='replay'){const{r,gap}=at();broken=gap;state.frame={...plain(r),track:track(r)};const k=block.proto.kind==='frame';ram=(!k?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(state.frame.track);if(map&&seen('editor'))inPane(0,trace)}
   draw();if(play)raf=requestAnimationFrame(anim)}
-function start(){if(id!==journal.get().id||journal.mapMismatch())return false;if(on)return true;if(!rows.length)return false;on=true;roll.length=0;trail=[];document.body.classList.add('replaying');face_();return true}
+function start(){syncRecord();if(record!==journal.get()||journal.mapMismatch())return false;if(on)return true;if(!rows.length)return false;on=true;roll.length=0;trail=[];document.body.classList.add('replaying');face_();return true}
 function stop(){if(!on){return}on=play=false;lastSeq=-1;prevSource='none';roll.length=0;trail=[];document.body.classList.remove('replaying');journal.mark(null);face_()}
-function seek(x){if(!rows.length)return;t=Math.max(0,Math.min(len(),x));if(!start()){stop();journal.mark(t);return}moved=true;wall=performance.now();draw()}
+function seek(x){syncRecord();if(!rows.length)return;t=Math.max(0,Math.min(len(),x));if(!start()){stop();journal.mark(t);return}moved=true;wall=performance.now();draw()}
 const clock=x=>`${Math.floor(x/60)}:${(x%60).toFixed(1).replace('.',',').padStart(4,'0')}`
 const face_=()=>{$('rpPlay').textContent=play?'Пауза':'Проиграть';$('rpLive').hidden=!on}
 let drawn=''
@@ -70,7 +70,8 @@ $('rpLive').onclick=()=>{stop();journal.toLive()}
 const cv=$('rpBar'),to=e=>{const r=cv.getBoundingClientRect(),w=cv.clientWidth;if(r.width>0&&w>2)seek(((e.clientX-r.left)*w/r.width-1)/(w-2)*len())};cv.onpointerdown=e=>{if(e.button!==0)return;to(e);cv.setPointerCapture(e.pointerId);cv.onpointermove=to};cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=()=>cv.onpointermove=null
 cv.onkeydown=e=>{const d={ArrowLeft:-.2,ArrowRight:.2,PageDown:-5,PageUp:5}[e.key];if(d){e.preventDefault();seek(t+d)}else if(e.key===' '){e.preventDefault();$('rpPlay').click()}}
 /** Every turn of the loop: another recording may have been chosen in the journal. */
-let id='';function tick(){const a=journal.get(),none=journal.live();if(id!==a.id){id=a.id;stop();rows=none?[]:a.d;prep();t=0;face_()}const mismatch=journal.mapMismatch();if(mismatch&&on)stop();$('replay').hidden=none||!!mismatch||page==='road'&&!on;if(!none&&!mismatch)draw()}
+let record=null;function syncRecord(){const a=journal.get();if(record!==a){record=a;stop();rows=journal.live()?[]:a.d;prep();t=0;drawn='';face_()}}
+function tick(){syncRecord();const none=journal.live(),mismatch=journal.mapMismatch();if(mismatch&&on)stop();$('replay').hidden=none||!!mismatch||page==='road'&&!on;if(!none&&!mismatch)draw()}
 face_()
 return{on:()=>on,modes,main41,playing:()=>on&&play,over,seek,stop,tick,time:()=>t}
 })()
