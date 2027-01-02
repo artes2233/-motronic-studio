@@ -1,7 +1,7 @@
 name: Bosch ME7.2 exact archived original file acceptance
 on:
   push:
-    branches: ['dot/me72-stock-acceptance-20270101', 'dot/ecu-integration-next-20270102']
+    branches: ['dot/me72-stock-acceptance-20270101', 'dot/ecu-integration-next-20270102', 'dot/motronic-complete-work-20270102']
   workflow_dispatch:
 permissions:
   contents: read
@@ -143,3 +143,15 @@ jobs:
 
       - name: Compile exact passport code for Windows 7 target framework (.NET 6)
         run: dotnet build studio/app/Core/MotronicApp.Core.csproj -c Release -p:Win7=true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify exact 6901 MAF curve in normal Headless and browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Headless -c Release
+          npm install --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/me72_maf_curve.cjs "$GITHUB_WORKSPACE/archive-input/firmware/archive/ME7.x" "$GITHUB_WORKSPACE/public-me72/02_CARS/BMW/BMW_ME72_M62TU_V8/6901.6902.ME72.xdf"

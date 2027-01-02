@@ -65,8 +65,14 @@ let swapped=store.get('swap','')==='1'
 const shortUnit=a=>{const t=ax(a).t;return a.var==='CD'?'об/мин':t.includes(', ')?t.split(', ').pop():t}
 /** The air meter curve is one row of 256 points. It is shown folded, 32 lines of 8 as in the file descriptions, or as one column of 256. */
 const folded=m=>/^MAF5?$/.test(m.axes[0].var)
-let long=store.get('maf256','')==='1'
+// Only the independently verified 6901 calibration layout (including its exact-size
+// derived window). The 512 XDF voltage labels are index*5/512. Other SW remain unchanged.
+const me72MafCurve=m=>!!m&&((block.id==='me72_6901'&&m.addr===0x132B2)||(block.id==='me72_6901_10000'&&m.addr===0x32B2))&&m.std==='MLHFM'&&m.rows===32&&m.cols===16&&m.bits===16&&!m.be&&m.scale?.k===.1&&m.scale?.b===0
+const foldable=m=>folded(m)||me72MafCurve(m)
+let long=store.get('maf256','')==='1',me72Long=store.get('me72maf512','1')==='1'
+const curveLong=m=>me72MafCurve(m)?me72Long:long
 function view(m){
+  if(me72MafCurve(m)&&me72Long){const raw=[...Array(512).keys()];return{R:512,C:1,col:{var:'=',raw:[0]},row:{var:'N',t:'Сигнал ДМРВ, В',k:5/512,b:0,dec:4,raw},up:false,long:true,idx:r=>r,rowRaw:r=>r}}
   if(long&&folded(m)){const raw=[...Array(256).keys()];return{R:256,C:1,col:{var:'=',raw:[0]},row:{...m.axes[0],raw},up:false,long:true,idx:r=>r,rowRaw:r=>r}}
   const two=m.cols>1,flip=two&&swapped,col=two?m.axes[flip?0:1]:m.axes[0],row=two?m.axes[flip?1:0]:null
   const R=row?row.raw.length:1,C=col.raw.length,up=row&&!is402()&&row.var==='D2'
@@ -243,7 +249,7 @@ function drawMain(){
   $('partsGo').hidden=!(m31()?[9,100,102,204]:block.proto.kind==='frame'?[1000,1001]:[]).includes(map.id)
   const hp=helpOf(map);$('mapHelp').replaceChildren(...hp?[el('p',{},el('b',{textContent:'Прибавить: '}),hp.more+'.'),el('p',{},el('b',{textContent:'Убавить: '}),hp.less+'.')]:[])
   const p=PROOF[map.proof];$('proof').textContent=p[0];$('proof').title=p[1];$('proof').className='proof '+map.proof
-  const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('axisOn').replaceChildren(...[['diff','разница ×'],['raw','сырые числа ×']].filter(([id])=>$(id).checked).map(([id,t])=>el('button',{textContent:t,title:'Показать обычные значения',onclick:()=>$(id).click()})));$('mafView').hidden=!folded(map);for(const b of $('mafView').children)b.setAttribute('aria-pressed',(b.dataset.long==='1')===long);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)].filter(Boolean).join('   ·   ')
+  const s=scaleOf(map),[baseName,B]=base(),D=difference(B);$('swap').hidden=!V.row||!!V.long;$('axisOn').replaceChildren(...[['diff','разница ×'],['raw','сырые числа ×']].filter(([id])=>$(id).checked).map(([id,t])=>el('button',{textContent:t,title:'Показать обычные значения',onclick:()=>$(id).click()})));$('mafView').hidden=!foldable(map);$('mafView').title=me72MafCurve(map)?'512 точек MLHFM, напряжение index×5/512, до отдельного MLOFS':'Та же кривая: таблицей по 8 точек в строке или одним столбцом';for(const b of $('mafView').children){b.setAttribute('aria-pressed',(b.dataset.long==='1')===curveLong(map));b.textContent=me72MafCurve(map)?b.dataset.long==='1'?'512×1':'32×16':b.dataset.long==='1'?'256×1':'32×8'}me72MafCsv.hidden=!me72MafCurve(map);$('axisX').textContent=[V.row&&(V.up?'↑ ':'↓ ')+ax(V.row).t,ax(V.col).t+(V.row&&ax(V.col).t?' →':''),D?`разница с ${baseName}, ${s.unit}`:'ячейки: '+(UNIT[s.unit]||s.unit)+(me72MafCurve(map)?' (MLHFM до MLOFS)':'')].filter(Boolean).join('   ·   ')
   fill($('grid'));m173Archive.paint($('grid'),map,V);$('raw').parentElement.hidden=!map.scale&&!reference0659();const cn=$('grid').querySelector('.corner');if(cn)cn.title=$('axisX').textContent;fitRows();trace();guardPaint()
 }
 const difference=B=>diffMode&&B?i=>+show(map,rd(cal,map,i),i)-+show(map,rd(B,map,i),i):null
@@ -334,8 +340,18 @@ $('redo').onclick=()=>{chain=chain.then(act(async()=>takeCal(await api('redo',{}
 $('setValue').onkeydown=e=>{if(e.key==='Enter'){OPS.set();panes[pane].wrap.focus()}}
 $('swap').onclick=()=>{swapped=!swapped;store.set('swap',swapped?'1':'');panes.forEach((p,k)=>inPane(k,()=>{if(map){V=view(map);sel={r0:0,c0:0,r1:0,c1:0}}}));trail=[];table();surface()}
 const spotOf=(v,i)=>{for(let r=0;r<v.R;r++)for(let c=0;c<v.C;c++)if(v.idx(r,c)===i)return{r,c};return{r:0,c:0}}
+const me72MafCsv=el('button',{id:'me72MafCsv',textContent:'Исходная кривая CSV',title:'512 точек V, RAW и kg/h кривой MLHFM до отдельного MLOFS; только исходные байты файла',hidden:true})
+$('mafView').after(me72MafCsv)
+me72MafCsv.onclick=()=>{
+  if(!me72MafCurve(map))return
+  const lines=['index,voltage_V,raw_LE16,MLHFM_kg_h_before_MLOFS']
+  for(let i=0;i<512;i++){const v=rd(orig,map,i);lines.push([i,(i*5/512).toFixed(8),v,(v*.1).toFixed(1)].join(','))}
+  const url=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv'}))
+  el('a',{href:url,download:'ME72_6901_MLHFM_original.csv'}).click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
 for(const b of $('mafView').children)b.onclick=()=>{ // the same cell stays selected
-  long=b.dataset.long==='1';store.set('maf256',long?'1':'');panes.forEach((p,k)=>inPane(k,()=>{if(map&&folded(map)){const i=V.idx(sel.r1,sel.c1);V=view(map);const{r,c}=spotOf(V,i);sel={r0:r,c0:c,r1:r,c1:c}}}))
+  if(me72MafCurve(map)){me72Long=b.dataset.long==='1';store.set('me72maf512',me72Long?'1':'')}else{long=b.dataset.long==='1';store.set('maf256',long?'1':'')}
+  panes.forEach((p,k)=>inPane(k,()=>{if(map&&foldable(map)){const i=V.idx(sel.r1,sel.c1);V=view(map);const{r,c}=spotOf(V,i);sel={r0:r,c0:c,r1:r,c1:c}}}))
   trail=[];table();surface();$('grid').querySelector('td.sel')?.scrollIntoView({block:'nearest'})}
 $('raw').onchange=e=>{rawMode=e.target.checked;table()}
 let diffMode=false
@@ -475,6 +491,18 @@ function surface(){
   let lo=1/0,hi=-1/0;for(let i=0;i<cells(map);i++){const v=signed(map,rd(cal,map,i));lo=Math.min(lo,v);hi=Math.max(hi,v)}
   const R=V.R,C=V.C,z=(r,c)=>hi>lo?(at(r,c)-lo)/(hi-lo):.5,css=getComputedStyle(document.documentElement),line=css.getPropertyValue('--ink')
   if(C<2&&R<2)return
+  if(me72MafCurve(map)&&V.long&&R===512&&C===1){
+    const left=62,right=w-15,top=26,bottom=h-27
+    if(right<=left||bottom<=top)return
+    const val=i=>rawMode?at(i,0):at(i,0)*.1
+    const mn=Math.min(...Array.from({length:512},(_,i)=>val(i))),mx=Math.max(...Array.from({length:512},(_,i)=>val(i)))
+    const yy=v=>bottom-(mx===mn?.5:(v-mn)/(mx-mn))*(bottom-top),xx=i=>left+i/511*(right-left)
+    g.strokeStyle=line;g.lineWidth=1;g.beginPath();g.moveTo(left,top);g.lineTo(left,bottom);g.lineTo(right,bottom);g.stroke()
+    g.fillStyle=line;g.font='11px sans-serif';g.textAlign='left';g.fillText(rawMode?'MLHFM RAW':'MLHFM, кг/ч до MLOFS',left,14)
+    g.textAlign='right';g.fillText(mn.toFixed(rawMode?0:1),left-4,bottom);g.fillText(mx.toFixed(rawMode?0:1),left-4,top+4)
+    g.textAlign='left';g.fillText('0 В',left,bottom+15);g.textAlign='right';g.fillText('4.9902 В',right,bottom+15)
+    g.strokeStyle=css.getPropertyValue('--acc');g.lineWidth=2;g.beginPath();for(let i=0;i<512;i++)g[i?'lineTo':'moveTo'](xx(i),yy(val(i)));g.stroke();return
+  }
   if(R<2||C<2){const n=Math.max(R,C),zz=i=>R<2?z(0,i):z(i,0),m=14;g.strokeStyle=css.getPropertyValue('--acc');g.lineWidth=2;g.beginPath();for(let c=0;c<n;c++)g[c?'lineTo':'moveTo'](m+c/(n-1)*(w-2*m),h-m-zz(c)*(h-2*m));g.stroke();const p=livePoint();if(p){const x=R<2?p.c:p.r,a=Math.floor(x),b=Math.min(n-1,a+1),v=zz(a)+(zz(b)-zz(a))*(x-a);g.beginPath();g.arc(m+x/(n-1)*(w-2*m),h-m-v*(h-2*m),5,0,7);g.fillStyle=line;g.fill()}return}
   const cy=Math.cos(yaw),sy=Math.sin(yaw),ct=Math.cos(tilt),st=Math.sin(tilt),k=Math.min(w/1.55,h/1.25)
   const pr=(r,c,v)=>{const x=c/(C-1)-.5,y=r/(R-1)-.5,X=x*cy-y*sy,Y=x*sy+y*cy;return[w/2+X*k,h/2+8+(Y*ct-(v-.5)*.62*st)*k,Y]}
