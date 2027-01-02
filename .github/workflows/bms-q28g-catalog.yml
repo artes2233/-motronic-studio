@@ -1,0 +1,55 @@
+name: BMS46 Q28G exact file catalog UI
+on:
+  push:
+    branches: ['dot/motronic-complete-work-20270102']
+    paths: ['.github/workflows/bms-q28g-catalog.yml','studio/app/Core/**','studio/app/ui/**','studio/app/tests/bms46_q28g_catalog.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  q28g-file:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/checkout@v4
+        with:
+          repository: ady-zaporojanu/BMS46-Q28G-Research
+          ref: 9fefaad37049026ca52b1a2981c27744af5f9984
+          path: q28g
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /materials/library/firmware/d3c3abb52362_01119700F000Q28G_CANONICAL.bin
+            /materials/library/firmware/cf291dd1b497_q28g_calibration_8000.bin
+            /materials/library/firmware/709a4c3e15ea_PARTIAL_01119700F000Q28G.bin
+            /materials/library/firmware/a7b193f322a4_01119700F000Q2AG.bin
+            /materials/library/firmware/59dcde4f3278_59dcde4f32786248_1455922094142652582__VEHICLE_BMS46_1430633_partial.bin
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: File-only build, exact 5 input hashes and actual browser transitions
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$GITHUB_WORKSPACE/q28g/materials/library/firmware"
+          inputs="$RUNNER_TEMP/q28g-inputs"
+          mkdir -p "$inputs"
+          cp "$src/d3c3abb52362_01119700F000Q28G_CANONICAL.bin" "$inputs/q28g-full.bin"
+          cp "$src/cf291dd1b497_q28g_calibration_8000.bin" "$inputs/q28g-8000.bin"
+          cp "$src/709a4c3e15ea_PARTIAL_01119700F000Q28G.bin" "$inputs/q28g-8010.bin"
+          cp "$src/a7b193f322a4_01119700F000Q2AG.bin" "$inputs/q2ag-full.bin"
+          cp "$src/59dcde4f3278_59dcde4f32786248_1455922094142652582__VEHICLE_BMS46_1430633_partial.bin" "$inputs/d100-8000.bin"
+          dotnet build studio/app/Headless -c Release -p:WorkerPath=/nonexistent/q28g-file-test
+          npm install --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/bms46_q28g_catalog.cjs "$inputs"

@@ -1,15 +1,15 @@
 name: Qualify exact MS41 ID59 calibration structures
 on:
   push:
-    branches: ['dot/siemens-missing-stock-research-20270101', 'dot/ecu-integration-20270102', 'dot/ecu-integration-next-20270102']
-    paths: ['.github/workflows/ms41-0659-qualification.yml','studio/app/data/gen_ms41_0659_reference.py','studio/app/data/ms41_0659_reference.json','studio/app/Core/**']
+    branches: ['dot/siemens-missing-stock-research-20270101', 'dot/ecu-integration-20270102', 'dot/ecu-integration-next-20270102','dot/motronic-complete-work-20270102']
+    paths: ['.github/workflows/ms41-0659-qualification.yml','studio/app/data/gen_ms41_0659_reference.py','studio/app/data/ms41_0659_reference.json','studio/app/Core/**','studio/app/ui/**','studio/app/tests/ms41_0659_scaled.cjs']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   qualify:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +29,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
       - name: Reproduce profile and verify actual full firmware open
         shell: bash
         run: |
@@ -75,3 +78,11 @@ jobs:
           Console.WriteLine($"PASS MS41.0 0659 exact reference: {k.Maps.Length} maps, {k.Sums.Length} checksum matches, unchanged export, no writes/bench/diag/transport, partial rejected");
           EOF
           dotnet run --project "$testdir/Check.csproj" -- "$RUNNER_TEMP/ms410659.bin" "$RUNNER_TEMP/ms410659_part.bin"
+      - name: Exact file/API and engineering-RAW browser presentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build studio/app/Headless -c Release -p:WorkerPath=/nonexistent/ms41-file-test
+          npm install --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/ms41_0659_scaled.cjs "$RUNNER_TEMP/ms410659.bin"
