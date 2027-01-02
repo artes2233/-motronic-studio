@@ -76,7 +76,7 @@ const images={
   await hold('/api/passport');await p.click('[data-page=tune]');await p.click('[data-page=file]');await delivered()
   await open('413','file-b-passport.bin')
   await until(()=>document.querySelector('#passport').textContent.includes('0261200413'))
-  await release();assert((await p.locator('#passport').innerText()).includes('0261200413'))
+  await release();assert((await p.locator('#passport').innerText()).includes('0261200413'));assert((await p.locator('#passport').innerText()).includes('file-b-passport.bin'))
   console.log('PASS delayed passport cannot overwrite new profile')
 
   // Actual wall-clock duration, multiple successful open/compare/export cycles with no native source.

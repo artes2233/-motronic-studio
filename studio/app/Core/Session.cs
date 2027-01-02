@@ -56,7 +56,7 @@ public sealed partial class Session : IDisposable
         lock (_gate)
             return new
             {
-                block = _fw.Block.Id, layout = _fw.Block.DirAt, catalogVariant = _fw.CatalogVariant, start = _fw.Block.Start, revision = _fw.Revision, name = _projects.Cur?.Name ?? _fw.Name,
+                block = _fw.Block.Id, layout = _fw.Block.DirAt, catalogVariant = _fw.CatalogVariant, start = _fw.Block.Start, revision = _fw.Revision, name = _projects.Cur?.Name ?? _fw.Name, source = _fw.Name,
                 data = Convert.ToHexString(_fw.Cal()), original = Convert.ToHexString(_fw.OriginalCal()), stock = Convert.ToHexString(_fw.RefCal()), air40 = Ms40Air.View(_fw), m173Sha256 = _fw.Block.Id=="m17_660" ? _fw.Sha : null
             };
     }

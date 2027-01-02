@@ -107,10 +107,10 @@ const named=(m,t)=>m.title===t||m.title===t+` (${m.std})`,titled=m=>m.std&&m.tit
 /** The curve of an air meter only rises. Where it falls again the file was damaged, as by a division byte by byte: the engine is measured wrong there and stalls. */
 function meterFalls(d){const m=maps.find(m=>named(m,'Характеристика ДМРВ'));if(!m||cells(m)<64)return 0;let n=0;for(let i=1;i<cells(m);i++){const a=rd(d,m,i-1),b=rd(d,m,i);if(b<a*.98-1)n++}return n}
 // A new opened project has its own comparison/history context, even for identical layouts.
-let fileOpenEpoch=0,compareFileReset=()=>{}
+let fileOpenEpoch=0,compareFileReset=()=>{},fileSource=''
 async function openCal(c){fileOpenEpoch++;compareFileReset();await useBlock(c.block,c.layout,c.catalogVariant);takeCal(c);if(block.moved?.length&&!openCal.told){openCal.told=true;toast(`В чипе есть заводское обновление BMW: ${block.moved.length} таблиц перенесены. Показаны те, с которыми ЭБУ работает.`)}if(!map)pick(maps.find(m=>String(m.id)===store.get('map-'+block.id,''))||maps[0])}
 let guardFor=''
-function takeCal(c){calStart=c.start;air40=c.air40??null;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();m173AddrTool.reset(c);$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
+function takeCal(c){fileSource=c.source??c.name;calStart=c.start;air40=c.air40??null;cal=bytes(c.data);orig=bytes(c.original);stockCal=bytes(c.stock);readAxes();m173AddrTool.reset(c);$('fileName').textContent=c.name;let n=0;for(let i=0;i<cal.length;i++)n+=cal[i]!==orig[i];$('fileEdits').textContent=n?`изменено: ${n}`:'';$('save').classList.toggle('primary',n>0);$('fileName').title=c.name;guardCal(c.block+c.original.length+c.original!==guardFor);guardFor=c.block+c.original.length+c.original;if(map){list();table();surface()}if(!$('file').hidden)fileShown()}
 
 // ---- list
 const openGroups=new Set
