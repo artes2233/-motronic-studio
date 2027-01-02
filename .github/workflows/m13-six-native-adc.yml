@@ -1,0 +1,45 @@
+name: Bosch M1.3/M1.1 native RAW ADC component
+on:
+  push:
+    branches: ['dot/global-app-repair-20270102','dot/m13-six-native-adc-local-20270102']
+    paths: ['tools/m13_6c_adc_probe/**','tools/worker12/core51.inc','studio/app/tests/m13_six_adc_file.cjs','.github/workflows/m13-six-native-adc.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  raw-adc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 9cee425ca9fd3545d6541188ad90ba318b3b203e
+          path: archive-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /firmware/archive/0261200172/
+            /firmware/archive/0261200179/
+            /firmware/archive/0261200150/
+            /firmware/archive/0261200152/
+            /firmware/archive/0261200153/
+            /firmware/archive/0261200164/
+            /firmware/archive/Остальное/BMW Motronic/M20B20 M1.3/
+            /firmware/archive/Остальное/BMW Motronic/M20B25/M1.3/
+            /firmware/archive/Остальное/BMW Motronic/M30B30/M1.3/
+            /firmware/archive/Остальное/BMW Motronic/M30B35/M1.3/
+            /firmware/archive/Остальное/BMW Motronic/M20B25/M1.1/
+            /firmware/archive/Остальное/BMW Motronic/M30B30/M1.1/
+            /firmware/archive/Остальное/BMW Motronic/M30B35/M1.1/
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Exact external EPROM component on existing Cpu51
+        run: |
+          g++ -O2 -std=c++17 -fsanitize=undefined -fno-sanitize-recover=all tools/m13_6c_adc_probe/six_adc_probe.cpp -o "$RUNNER_TEMP/six_adc_probe"
+          python3 tools/m13_6c_adc_probe/check.py "$RUNNER_TEMP/six_adc_probe" archive-input/firmware/archive
+      - name: Normal read-only file-open API (no worker)
+        run: |
+          dotnet build studio/app/Headless -c Release
+          node studio/app/tests/m13_six_adc_file.cjs archive-input/firmware/archive
+
