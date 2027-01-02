@@ -9,11 +9,13 @@ const files=process.argv.slice(2),shas=['92307b09c3573b0b95fc925ecdabf13f4f28b5b
   browser=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{})
   const p=await browser.newPage({viewport:{width:1440,height:940}}),errs=[];p.on('pageerror',e=>errs.push(e.message));await p.goto(url);await p.waitForSelector('#grid td')
   assert.equal(await p.locator('#m173Addr').isVisible(),false)
+  // Poll via the browser's evaluation API, which needs no page-side eval under strict CSP.
+  const until=async(fn,arg)=>{const end=Date.now()+60000;do{if(await p.evaluate(fn,arg))return;await new Promise(r=>setTimeout(r,40))}while(Date.now()<end);throw Error('Browser condition timed out: '+String(fn))}
   const put=async(file,alias=null)=>{
    const name=alias??path.basename(file),opened=p.waitForResponse(r=>new URL(r.url()).pathname==='/api/open');
    await p.setInputFiles('#openFile',alias?{name,mimeType:'application/octet-stream',buffer:fs.readFileSync(file)}:file);
    const http=await opened;assert.equal(http.status(),200);const result=await http.json();
-   await p.waitForFunction(([title,source])=>fileName.textContent===title&&state.file?.source===source,[result.name,name]);
+   await until(([title,source])=>fileName.textContent===title&&state.file?.source===source,[result.name,name]);
   }
   const search=async(a)=>{await p.fill('#m173Hex',a);await p.click('#m173Find');return p.locator('#m173Result').innerText()}
   const runs=new Set()
@@ -21,7 +23,7 @@ const files=process.argv.slice(2),shas=['92307b09c3573b0b95fc925ecdabf13f4f28b5b
    const d=fs.readFileSync(file);assert(shas.includes(crypto.createHash('sha256').update(d).digest('hex')))
    await put(file);await p.click('[data-page=tune]');assert(!(await p.locator('#m173Addr').evaluate(e=>e.open)));assert.equal(await p.locator('#m173Result').innerText(),'')
    await p.click('#m173Addr summary');assert.equal(await p.locator('#m173Coverage').innerText(),'')
-   await p.click('#m173Probe');await p.waitForFunction(()=>!!document.querySelector('#m173Coverage').dataset.run)
+   await p.click('#m173Probe');await until(()=>!!document.querySelector('#m173Coverage').dataset.run)
    const summary=await p.locator('#m173Coverage').innerText(),tag=await p.locator('#m173Coverage').evaluate(e=>({...e.dataset}))
    assert.match(summary,/Прочитано ячеек: 0/);assert.match(summary,/12 инструкций, 18 циклов/);assert.match(summary,/Двигатель не запускался/)
    assert.match(summary,/P1.2 — 0, P1.3 — 0, P1.5 — 0 полных LOW/);assert.match(summary,/S500 \/ физическая искра: нет наблюдения/);
@@ -52,10 +54,10 @@ const files=process.argv.slice(2),shas=['92307b09c3573b0b95fc925ecdabf13f4f28b5b
    const response=await net(...args);if(!String(args[0]).endsWith('/api/m173/cpu'))return response
    await response.clone().arrayBuffer();await new Promise(ok=>{window.releaseM173Test=ok});return response
   }})
-  await p.click('#m173Probe');await p.waitForFunction(()=>typeof window.releaseM173Test==='function')
+  await p.click('#m173Probe');await until(()=>typeof window.releaseM173Test==='function')
   await put(files[0],'reopened-A.bin');await put(files[2],'reopened-B.bin')
   await p.evaluate(async()=>{window.releaseM173Test();await new Promise(a=>requestAnimationFrame(()=>requestAnimationFrame(a)))})
-  await p.waitForFunction(()=>!document.querySelector('#m173Probe').disabled)
+  await until(()=>!document.querySelector('#m173Probe').disabled)
   await p.click('#m173Addr summary');assert.equal(await p.locator('#m173Coverage').innerText(),'')
   assert.equal(await p.locator('#m173Coverage').getAttribute('data-run'),null)
   console.log('PASS 3 distinct CPU-only run IDs; 3 measured zeros, 0 engine frames; delayed foreign response discarded')

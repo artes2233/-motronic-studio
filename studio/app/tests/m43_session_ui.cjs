@@ -4,7 +4,8 @@ const [early,...late]=process.argv.slice(2)
 ;(async()=>{
  const srv=require('./server.cjs')({MOTRONIC_FAST:'1'}),url=await new Promise((o,j)=>{srv.stdout.once('data',d=>o(String(d).trim()));srv.once('exit',c=>j(Error('server '+c)));srv.once('error',j)})
  const browser=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message))
- const until=(f,a)=>p.waitForFunction(f,a,{timeout:60000})
+ // Poll without page-side eval; keep the application's strict CSP enabled.
+ const until=async(fn,arg)=>{const end=Date.now()+60000;do{if(await p.evaluate(fn,arg))return;await new Promise(r=>setTimeout(r,40))}while(Date.now()<end);throw Error('Browser condition timed out: '+String(fn))}
  const open=async(path,name,id)=>{await p.setInputFiles('#openFile',{name,mimeType:'application/octet-stream',buffer:fs.readFileSync(path)});await until(([n,i])=>state.file?.source===n&&block.id===i&&state.file.block.id===i,[name,id])}
  const engine=()=>p.evaluate(()=>go('engine'))
  const noFrame=()=>until(()=>document.querySelector('#m43Session')?.dataset.status==='UNAVAILABLE'&&!document.querySelector('#m43Session').hidden&&document.querySelector('#m43Session').dataset.run===''&&document.querySelector('#m43-ecuRpm').textContent==='—'&&document.querySelector('#m43-rpm').textContent==='—')
