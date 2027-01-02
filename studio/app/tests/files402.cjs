@@ -1,5 +1,5 @@
 // Exact archived 402 containers, not generated toy images. No bench or transport.
-const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('assert/strict'),fs=require('fs'),path=require('path'),crypto=require('crypto')
+const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),assert=require('assert/strict'),fs=require('fs'),path=require('path'),crypto=require('crypto'),os=require('os')
 const root=process.argv[2]
 if(!root)throw Error('Usage: node files402.cjs <archive root>')
 const records=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/402_manifest.json')))
@@ -12,10 +12,62 @@ const rawAt=(src,a)=>{let v=0,out=[];for(let i=a.raw.length-1;i>=0;i--){v+=src[a
 const scaledAt=(src,a)=>{const v=src[a.at-2].toString(16).toUpperCase().padStart(2,'0'),[label,k,b,dec]=defs[v]||['Дескриптор '+v+', RAW',1,0,0];return{v,label,raw:rawAt(src,a),values:rawAt(src,a).map(x=>+(x*k+b).toFixed(dec))}}
 const sum=(d,s)=>d.subarray(s.a,s.b).reduce((a,b)=>a+b,0)&65535
 ;(async()=>{
- const srv=require('./server.cjs')(),url=await new Promise(o=>srv.stdout.once('data',d=>o(String(d).trim())))
+ // The UI filename/state publication precedes Projects' asynchronous
+ // 400 ms disk flush. Use a test-owned project directory, and check the
+ // exact project+file bytes instead of relying on a timer or an old saved timestamp.
+ const projectRoot=fs.mkdtempSync(path.join(os.tmpdir(),'m402-file-test-'))
+ const srv=require('./server.cjs')({MOTRONIC_PROJECTS:projectRoot}),url=await new Promise((o,reject)=>{srv.stdout.once('data',d=>o(String(d).trim()));srv.once('exit',n=>reject(Error('Headless exited '+n)))})
  const b=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),p=await b.newPage({viewport:{width:1440,height:860},acceptDownloads:true}),errors=[];p.on('pageerror',e=>errors.push(e.message))
- const open=async(n,d,k)=>{await p.setInputFiles('#openFile',bin(n,d));await p.waitForFunction(n=>fileName.textContent===n&&state.file?.source===n,n,{timeout:30000});assert.equal(await p.evaluate(()=>block.id),k.id)}
- const save=async()=>{const[d]=await Promise.all([p.waitForEvent('download'),p.click('#save')]);return fs.readFileSync(await d.path())}
+ let active=null
+ // Observe the detached anchor's call without changing its behavior. Chromium
+ // does not reliably expose navigation downloads as Playwright request events.
+ await p.addInitScript(()=>{window.__m402Exports=0;const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(...args){if(new URL(this.href,location.href).pathname==='/api/save')window.__m402Exports++;return click.apply(this,args)}})
+ const fileReady=async({chip=false,exported=null}={})=>{
+  const deadline=Date.now()+15000
+  while(Date.now()<deadline){
+   const view=await p.evaluate(()=>({id:state.file?.project,source:state.file?.source,block:state.file?.block?.id,sourceMode:state.source,saveError:state.file?.saveError,start:calStart,bytes:Array.from(cal??[])}))
+   assert.equal(view.id,active.id);assert.equal(view.source,active.name);assert.equal(view.block,active.block);assert.equal(view.sourceMode,'none');assert(!view.saveError,view.saveError)
+   assert(Number.isInteger(view.start)&&view.bytes.length>0)
+   const dir=path.join(projectRoot,active.id)
+   try{
+    const card=JSON.parse(fs.readFileSync(path.join(dir,'project.json'),'utf8'))
+    assert.equal(card.id,active.id);assert.equal(card.file,active.name);assert.equal(card.block,active.block)
+    const original=fs.readFileSync(path.join(dir,'original.bin')),current=fs.readFileSync(path.join(dir,'current.bin'))
+    assert(original.equals(active.original),'persisted project original differs')
+    if(current.subarray(view.start,view.start+view.bytes.length).equals(Buffer.from(view.bytes))
+      &&(!chip||card.points.at(-1)?.kind==='chip')&&(!exported||current.equals(exported)))return
+   }catch(e){if(e.code!=='ENOENT')throw e}
+   await new Promise(r=>setTimeout(r,40))
+  }
+  throw Error('Active project did not persist exact '+(chip?'chip history and export':'calibration')+': '+active.name)
+ }
+ const open=async(n,d,k)=>{
+  await p.setInputFiles('#openFile',bin(n,d));await p.waitForFunction(n=>fileName.textContent===n&&state.file?.source===n,n,{timeout:30000})
+  assert.equal(await p.evaluate(()=>block.id),k.id)
+  const id=await p.evaluate(()=>state.file?.project)
+  assert(/^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/.test(id),'active project identity required')
+  active={id,name:n,block:k.id,original:d.length===65536?d.subarray(0,32768):d}
+  await fileReady()
+ }
+ const save=async()=>{
+  await fileReady()
+  const before=await p.evaluate(()=>window.__m402Exports)
+  let d
+  // Still require an actual guarded browser click and download event.
+  // There is deliberately no fetch/HTTP fallback or bypass of safety dialogs.
+  try{[d]=await Promise.all([p.waitForEvent('download'),p.click('#save')])}
+  catch(e){
+   const view=await p.evaluate(()=>({anchorCalls:window.__m402Exports,source:state.source,file:state.file?.source,project:state.file?.project,block:state.file?.block?.id,saveError:state.file?.saveError,riskBox:document.getElementById('riskBox')?.open})).catch(()=>null)
+   let point;try{point=JSON.parse(fs.readFileSync(path.join(projectRoot,active.id,'project.json'),'utf8')).points.at(-1)?.kind}catch{}
+   console.error('Download diagnostics',active.name,{before,view,lastPersistedPoint:point})
+   throw e
+  }
+  assert.equal(await p.evaluate(()=>window.__m402Exports),before+1,'one guarded browser export anchor')
+  assert(d.suggestedFilename().endsWith('_edit.bin'),'ordinary browser export filename')
+  const data=fs.readFileSync(await d.path())
+  await fileReady({chip:true,exported:data})
+  return data
+ }
  const toast=t=>p.waitForFunction(t=>document.getElementById('toast').textContent.includes(t),t,{timeout:10000})
  try{
   await p.goto(url);await p.waitForSelector('#grid td');await p.waitForFunction(()=>state.source)
@@ -102,7 +154,7 @@ const sum=(d,s)=>d.subarray(s.a,s.b).reduce((a,b)=>a+b,0)&65535
   assert.deepEqual(await p.evaluate(()=>{track({...state,source:'replay',frame:{rpm:2000,track:'00'.repeat(1024)}});return[livePoint(),live===null,liveNow.textContent.includes('стенда нет')||liveNow.textContent.includes('его здесь пока нет')]}),[null,true,true])
   await p.evaluate(()=>track(state))
   assert(await p.evaluate(async()=>api('ecu/start?coolant=80&baud=0',{}).then(()=>false,()=>true)))
-  assert.deepEqual(errors,[]);console.log('PASS all 23 qualified archive containers / 6 profiles: D5 load reference axes, five lambda RAW tables with exact shape and bytes, read-only tables, A/B, no track or engine; remaining 7027 B25 rejected')
+  assert.deepEqual(errors,[]);console.log('PASS all 23 qualified archive containers / 6 profiles: same-project disk readiness and guarded real downloads, D5 load reference axes, five lambda RAW tables with exact shape and bytes, read-only tables, A/B, no track or engine; remaining 7027 B25 rejected')
  }catch(e){console.error('FAIL',e);process.exitCode=1}finally{await b.close();srv.kill()}
  process.exit(process.exitCode||0)
 })()
