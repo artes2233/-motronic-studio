@@ -34,6 +34,10 @@ public sealed class Block
     public bool FileOnly { get; private init; }
     /// <summary>Exact reference image only. No editing or bench claim.</summary>
     public bool ReferenceOnly { get; private init; }
+    /// <summary>A verified calibration image, not an executable ECU program.</summary>
+    public bool CalibrationOnly { get; private init; }
+    private string _referenceSha = "";
+    public bool MatchesCalibrationReference(byte[] f) => CalibrationOnly && f.Length == Size && _referenceSha.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f)).ToLowerInvariant());
     /// <summary>Only checked table values may change; all other bytes form an immutable file fingerprint.</summary>
     public bool MapEditOnly { get; private init; }
     public (int At, int Len)[] EditRanges { get; private init; } = Array.Empty<(int, int)>();
@@ -71,7 +75,7 @@ public sealed class Block
     /// <summary>The factory program byte for byte, told by its fingerprint: MS41 has no reference image here.</summary>
     /// <summary>The factory program of this block was at hand, so a file can be compared with it.</summary>
     public bool KnowsProgram => HasRef || _program.Length > 0;
-    public bool Factory(byte[] f) => _program.Length == 0 && !HasRef || (_program.Length == 0 ? f.AsSpan(0, Start).SequenceEqual(Ref.AsSpan(0, Start)) : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(_program.SelectMany(p => f.Skip(p.At).Take(p.Len)).ToArray())).ToLowerInvariant() is var sha && _programSha.Split(' ').Contains(sha));
+    public bool Factory(byte[] f) => !CalibrationOnly && (_program.Length == 0 && !HasRef || (_program.Length == 0 ? f.AsSpan(0, Start).SequenceEqual(Ref.AsSpan(0, Start)) : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(_program.SelectMany(p => f.Skip(p.At).Take(p.Len)).ToArray())).ToLowerInvariant() is var sha && _programSha.Split(' ').Contains(sha)));
     public bool HasRef => Ref.Length > 0;
     private (int At, int Len)[] _same = Array.Empty<(int, int)>();
     private (string Name, int At, int Len)[] _axes = Array.Empty<(string, int, int)>(); // step-coded axes
@@ -97,6 +101,9 @@ public sealed class Block
     public (int At, int Len)[] Part { get; private init; } = Array.Empty<(int, int)>();
     private (int At, byte[] Bytes) _partSign = (0, Array.Empty<byte>());
     public byte[] PartOf(byte[] full) => Part.SelectMany(p => full[p.At..(p.At + p.Len)]).ToArray();
+    /// <summary>Exact standalone calibration references take priority over cached full images.</summary>
+    public static bool IsStandaloneCalibration(byte[] f) => All.Any(x => x.CalibrationOnly && x.Known(f));
+    public static byte[] ResolveCalibrationInput(byte[] f, Func<Block, byte[]?> full) => Parted(f) == null || IsStandaloneCalibration(f) ? f : Join(f, full);
     /// <summary>The block whose calibration alone this is, or null: a whole program or something else.</summary>
     public static Block? Parted(byte[] f) => All.Where(b => b.Part.Length > 0 && b.Part.Sum(p => p.Len) == f.Length && f.AsSpan(b._partSign.At, b._partSign.Bytes.Length).SequenceEqual(b._partSign.Bytes)).OrderByDescending(b => b._partSign.Bytes.Length).FirstOrDefault();
     /// <summary>The program is not in such a file, so it comes out of a full file of the same program that was opened before. The result has to pass every check a full file has.</summary>
@@ -127,7 +134,8 @@ public sealed class Block
         using var m41ref = JsonDocument.Parse(Res.Bytes("ms41_0659_reference.json"));
         var templates = d.RootElement.EnumerateArray().ToArray();
         var early277 = Early277(templates.Single(x => x.GetProperty("id").GetString() == "m17_276"));
-        return templates.Select(x=>x.GetProperty("id").GetString()=="m17_276" ? Narrow276Label(x) : x).Append(early277).Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).Concat(m41ref.RootElement.EnumerateArray()).Concat(m11six.RootElement.EnumerateArray()).Concat(m1xarc.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
+        var part430064 = Standalone430064(templates.Single(x => x.GetProperty("id").GetString() == "ms43_430064"));
+        return templates.Select(x=>x.GetProperty("id").GetString()=="m17_276" ? Narrow276Label(x) : x).Append(early277).Append(part430064).Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).Concat(m41ref.RootElement.EnumerateArray()).Concat(m11six.RootElement.EnumerateArray()).Concat(m1xarc.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
         {
             int I(JsonElement e, string k) => e.GetProperty(k).GetInt32();
             string S(string k) => b.GetProperty(k).GetString()!;
@@ -142,7 +150,7 @@ public sealed class Block
                 Areas = b.GetProperty("maps").EnumerateArray().Select(m => (I(m, "addr"), I(m, "rows") * I(m, "cols") * I(m, "bits") / 8)).ToArray(),
                 _sign = b.GetProperty("sign").EnumerateArray().Select(s => (I(s, "at"), Convert.FromHexString(s.GetProperty("hex").GetString()!))).ToArray(),
                 _same = b.GetProperty("same").EnumerateArray().Select(s => (s[0].GetInt32(), s[1].GetInt32())).ToArray(),
-                Proto = Pr(b.GetProperty("proto")), FileOnly = b.GetProperty("proto").GetProperty("kind").GetString() == "file", ReferenceOnly = b.TryGetProperty("referenceOnly", out var ro) && ro.GetBoolean(), MapEditOnly = b.TryGetProperty("mapEditOnly", out var me) && me.GetBoolean(),
+                Proto = Pr(b.GetProperty("proto")), FileOnly = b.GetProperty("proto").GetProperty("kind").GetString() == "file", ReferenceOnly = b.TryGetProperty("referenceOnly", out var ro) && ro.GetBoolean(), CalibrationOnly = b.TryGetProperty("calibrationOnly", out var co) && co.GetBoolean(), _referenceSha = b.TryGetProperty("referenceSha", out var rs) ? rs.GetString()! : "", MapEditOnly = b.TryGetProperty("mapEditOnly", out var me) && me.GetBoolean(),
                 EditRanges = b.TryGetProperty("editRanges", out var er) ? er.EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToArray() : Array.Empty<(int, int)>(), _mass = b.GetProperty("proto").TryGetProperty("mass", out _),
                 M17 = b.TryGetProperty("bench17", out var b17) ? new M17Bench(b17.GetProperty("engine").GetString()!, b17.GetProperty("kind").GetString()!, I(b17, "meter"), I(b17, "dead"), b17.TryGetProperty("by", out var by) ? by.EnumerateObject().Select(p => (p.Name, p.Value.GetString()!)).ToArray() : Array.Empty<(string, string)>()) : null,
                 Part = b.TryGetProperty("part", out var part) ? part.GetProperty("at").EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToArray() : Array.Empty<(int, int)>(), _partSign = b.TryGetProperty("part", out part) ? (part.GetProperty("sign").GetInt32(), Convert.FromHexString(part.GetProperty("hex").GetString()!)) : (0, Array.Empty<byte>()), DirAt = I(b, "dir"), Record = I(b, "desc"), PlainSize = I(b, "end") - I(b, "start"),
@@ -235,6 +243,40 @@ public sealed class Block
         return JsonDocument.Parse(o.ToJsonString()).RootElement;
     }
 
+    // Exact archive calibration windows of MS43 SW430064: all 594 structural records and both
+    // calibration sums agree. No full 512 KiB ECU program for this SW was qualified.
+    // Keep the same maps, translate offsets into the 64 KiB file and never infer program bytes.
+    private static JsonElement Standalone430064(JsonElement prototype)
+    {
+        const int at = 0x70000;
+        var o = JsonNode.Parse(prototype.GetRawText())!.AsObject();
+        o["id"] = "ms43_430064_cal64";
+        o["title"] = "Siemens MS43, 430064 — только калибровки 64 КБ (чтение)";
+        o["size"] = 65536;
+        o["base"] = at;
+        o["start"] = (int)o["start"]! - at;
+        o["end"] = (int)o["end"]! - at;
+        o["referenceOnly"] = true;
+        o["calibrationOnly"] = true;
+        o["referenceSha"] = "fe0c55e36d3bea3547df84a6c6346384ffa532aa70abfb5be0daf15fdacf5541 1809b75c5d580e0397b66c383c7a63900e76c4ee0f05586af2ff8a7f5a3fc6fd 415a26a18cd7e18bb7fdaff4176681aa982aab3bf5e57ef75bc3badbebc70102";
+        o["ref"] = "Точный архивный файл калибровок; заводское происхождение не доказано";
+        o["caution"] = "64 КБ калибровок, не полная прошивка 512 КБ. Проверены лишь две суммы настроек; исполняемого кода нет, запись и стенд недоступны.";
+        o.Remove("part"); o.Remove("program");
+        void Rel(JsonNode n, string key) => n[key] = (int)n[key]! - at;
+        foreach (var k in new[] { "sign", "shape" }) foreach (var n in o[k]!.AsArray()) Rel(n!, "at");
+        foreach (var sum in o["sums"]!.AsArray())
+        {
+            foreach (var k in new[] { "a", "b", "at" }) Rel(sum!, k);
+            foreach (var part in sum!["parts"]!.AsArray()) { part![0] = (int)part[0]! - at; part[1] = (int)part[1]! - at; }
+        }
+        foreach (var map in o["maps"]!.AsArray())
+        {
+            Rel(map!, "addr");
+            foreach (var axis in map!["axes"]!.AsArray()) if (axis!["at"] != null) Rel(axis, "at");
+        }
+        return JsonDocument.Parse(o.ToJsonString()).RootElement;
+    }
+
     // Header data, not proof of originality or of runtime capability.
     internal static (string Hw, string Sw, string Bmw)? M17Header(byte[] f)
     {
@@ -246,7 +288,7 @@ public sealed class Block
         return (hw,sw,bmw.All(c=>c>='0' && c<='9')?bmw:"");
     }
 
-    private bool Known(byte[] f) => f.Length == Size && _sign.All(s => f.AsSpan(s.At, s.Bytes.Length).SequenceEqual(s.Bytes)) && (!(ReferenceOnly || MapEditOnly) || KnowsProgram && Factory(f));
+    private bool Known(byte[] f) => f.Length == Size && _sign.All(s => f.AsSpan(s.At, s.Bytes.Length).SequenceEqual(s.Bytes)) && (!(ReferenceOnly || MapEditOnly) || (CalibrationOnly ? MatchesCalibrationReference(f) : KnowsProgram && Factory(f)));
 
     // A legacy signature may also match a different HW/SW (for example
     // 174/5575). Exact archive reference identities must be resolved before
@@ -255,6 +297,12 @@ public sealed class Block
     // ordering and the BMS46 window check remain unchanged.
     private static Block? Recognize(byte[] file)
     {
+        if (file.Length == 65536 && file.AsSpan(0x42, 10).SequenceEqual("430064.DAT"u8))
+        {
+            var calibration = All.Single(x => x.Id == "ms43_430064_cal64");
+            if (!calibration.Known(file)) throw new InvalidOperationException("430064: точный архивный файл калибровок не подтверждён. Откройте в RAW или предоставьте полный файл 512 КБ.");
+            return calibration;
+        }
         // Exact early 277 has its own read-only behavioral profile; never use generic 276 identity.
         // Even a modified file with a known 277 header may not escape through
         // the broader m17_276 signature. RAW inspection remains available.
@@ -393,6 +441,7 @@ public sealed class Block
 
     private void Check(byte[] f)
     {
+        if (CalibrationOnly && (Sums.Length != 2 || Sums.Any(s => Total(f,s) != Stored(f,s)))) throw new InvalidOperationException("Контрольные суммы отдельного файла калибровок не совпадают.");
         if (MapEditOnly && Sums.Any(s => Total(f,s) != Stored(f,s))) throw new InvalidOperationException("Контрольная сумма 402 не совпадает. Неизвестная или повреждённая прошивка.");
         foreach (var (at, bytes) in _shape)
             if (!f.AsSpan(at, bytes.Length).SequenceEqual(bytes)) throw new InvalidOperationException($"Похоже на {Title}, но карты лежат по другим адресам или другого размера. Программа показала бы их неверно, поэтому файл не открыт.");

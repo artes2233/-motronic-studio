@@ -175,7 +175,7 @@ function setSel(r,c){picked=map;sel={r0:r,c0:c,r1:r,c1:c};paintSel();panes[pane]
 function paintSel(){const q=range();for(const td of panes[pane].grid.querySelectorAll('td'))edge(td,q);info()}
 /** The tools for cells come with a selection the user has made. A map that was only opened says in their place what can be done. */
 let picked=null
-function cellBar(){const on=!!map&&picked===map&&!protected402(map),q=range(),n=(q.b-q.a+1)*(q.d-q.c+1);$('cellBar').hidden=!on;$('hint').hidden=on;if(!on){$('cellMore').open=false;hint();return}
+function cellBar(){hint();const on=!block.calibrationOnly&&!!map&&picked===map&&!protected402(map),q=range(),n=(q.b-q.a+1)*(q.d-q.c+1);$('cellBar').hidden=!on;$('hint').hidden=on;if(!on){$('cellMore').open=false;return}
   $('cellCount').textContent=n%10===1&&n%100!==11?`${n} ячейка`:n%10>1&&n%10<5&&(n%100<12||n%100>14)?`${n} ячейки`:`${n} ячеек`;for(const b of document.querySelectorAll('#cellBar [data-op=smooth],#cellBar [data-op=lerp]'))b.hidden=n<2}
 const take_=()=>{picked=map;cellBar()}
 $('setValue').oninput=()=>$('cellSet').hidden=!$('setValue').value.trim()
@@ -183,7 +183,7 @@ $('setValue').oninput=()=>$('cellSet').hidden=!$('setValue').value.trim()
 const cellMenu=el('div',{id:'cellMenu',hidden:true});cellMenu.setAttribute('role','menu');document.body.append(cellMenu)
 function cellMenuAt(x,y){
   const q=range(),many=(q.b-q.a+1)*(q.d-q.c+1)>1,item=(t,f,k='')=>{const b=el('button',{onclick:()=>{cellMenu.hidden=true;f();panes[pane].wrap.focus({preventScroll:true})}},el('span',{textContent:t}),el('small',{textContent:k}));b.setAttribute('role','menuitem');return b}
-  cellMenu.replaceChildren(...protected402(map)?[]:[item('Прибавить',OPS.inc,'+'),item('Убавить',OPS.dec,'−'),item('Увеличить на 2%',OPS['pct+']),item('Уменьшить на 2%',OPS['pct-']),...many?[item('Сгладить',OPS.smooth,'S'),item('Выровнять между краями',OPS.lerp,'I')]:[]],item('Скопировать',()=>{panes[pane].wrap.focus({preventScroll:true});document.execCommand('copy')},'Ctrl+C'),...protected402(map)?[]:[item('Вернуть как в файле',OPS.revert)])
+  cellMenu.replaceChildren(...(block.calibrationOnly||protected402(map))?[]:[item('Прибавить',OPS.inc,'+'),item('Убавить',OPS.dec,'−'),item('Увеличить на 2%',OPS['pct+']),item('Уменьшить на 2%',OPS['pct-']),...many?[item('Сгладить',OPS.smooth,'S'),item('Выровнять между краями',OPS.lerp,'I')]:[]],item('Скопировать',()=>{panes[pane].wrap.focus({preventScroll:true});document.execCommand('copy')},'Ctrl+C'),...(block.calibrationOnly||protected402(map))?[]:[item('Вернуть как в файле',OPS.revert)])
   cellMenu.hidden=false;cellMenu.style.left=Math.min(x,innerWidth-cellMenu.offsetWidth-8)+'px';cellMenu.style.top=Math.max(8,Math.min(y,innerHeight-cellMenu.offsetHeight-8))+'px';cellMenu.firstChild.focus()}
 cellMenu.onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(e.key==='Escape'){cellMenu.hidden=true;panes[pane].wrap.focus({preventScroll:true})}else if(d){e.preventDefault();const l=[...cellMenu.children];l[(l.indexOf(document.activeElement)+d+l.length)%l.length].focus()}}
 addEventListener('pointerdown',e=>{if(!cellMenu.contains(e.target))cellMenu.hidden=true},true)
@@ -198,6 +198,7 @@ function info(){
 // ---- edit
 let chain=Promise.resolve()
 function write(fn){ // edits are serialized; each one compares the bytes it was computed from, on the map and cells that were chosen when it was asked for
+  if(block.calibrationOnly)return toast('Этот файл калибровок открыт только для просмотра.')
   const mine={map,V,sel:{...sel}}
   chain=chain.then(async()=>{const now={map,V,sel};let job;({map,V,sel}=mine);try{job=work(fn)}finally{({map,V,sel}=now)}if(job)takeCal(await api('write',job))}).catch(async e=>{toast(e.message);try{takeCal(await api('cal'))}catch{}})
 }
@@ -253,7 +254,7 @@ wrap.addEventListener('paste',e=>{e.preventDefault();const rows=e.clipboardData.
 grid.oncontextmenu=e=>{const t=cellOf(e);if(!t)return;e.preventDefault();toPane(k);const q=range(),r=+t.dataset.r,c=+t.dataset.c;if(r<q.a||r>q.b||c<q.c||c>q.d||picked!==map)setSel(r,c);cellMenuAt(e.clientX,e.clientY)}
 grid.onpointerdown=e=>{const t=cellOf(e);if(!t||e.button===2)return;toPane(k);picked=map;drag=k+1;sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;if(!e.shiftKey){sel.r0=sel.r1;sel.c0=sel.c1}paintSel();wrap.focus({preventScroll:true});e.preventDefault()}
 grid.onpointerover=e=>{const t=cellOf(e);if(drag===k+1&&t){sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;paintSel()}}
-grid.ondblclick=e=>{if(cellOf(e)&&!protected402(map)){$('setValue').value=show(map,at(sel.r1,sel.c1),V.idx(sel.r1,sel.c1));$('setValue').select()}}
+grid.ondblclick=e=>{if(!block.calibrationOnly&&cellOf(e)&&!protected402(map)){$('setValue').value=show(map,at(sel.r1,sel.c1),V.idx(sel.r1,sel.c1));$('setValue').select()}}
 wrap.onkeydown=e=>{
   const mv={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key]
   if(mv||e.key.length===1&&!e.altKey&&!e.metaKey&&(!e.ctrlKey||/^Key[AV]$/.test(e.code)))take_()
@@ -262,7 +263,7 @@ wrap.onkeydown=e=>{
   else if(e.ctrlKey||e.altKey||e.metaKey)return
   else if(e.key==='+'||e.key==='=')OPS.inc();else if(e.key==='-')OPS.dec();else if(e.code==='KeyS')OPS.smooth();else if(e.code==='KeyI')OPS.lerp();else if(e.code==='KeyH')OPS.lineH();else if(e.code==='KeyV')OPS.lineV()
   else if(e.code==='Space')toLive();else if(e.code==='KeyF')$('follow').click();else if(e.code==='KeyD')$('diff').click()
-  else if(/^[0-9]$/.test(e.key)&&!protected402(map)){$('setValue').value=e.key;$('setValue').focus()}
+  else if(!block.calibrationOnly&&/^[0-9]$/.test(e.key)&&!protected402(map)){$('setValue').value=e.key;$('setValue').focus()}
   else return
   e.preventDefault()
 }}
@@ -314,7 +315,7 @@ function track(s){
   const map=mainMap();if(!map)return
   if(live&&($('follow').checked||replay.playing())&&!pane&&!using(map)&&seen('editor')){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
   const bar=[key,!!live,map.id,s.source].join('|');if(bar===barKey)return;barKey=bar
-  if(s.source==='none'||is402()){$('liveNow').className='muted';$('liveNow').textContent=fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
+  if(s.source==='none'||is402()||block.calibrationOnly){$('liveNow').className='muted';$('liveNow').textContent=block.calibrationOnly?'Только просмотр 64 КБ калибровок; программа ЭБУ отсутствует, стенд недоступен.':fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
   n.replaceChildren(...(!live?[old17()&&s.source==='replay'?'В записи нет того, какие карты читал ЭБУ. Это видно на работающем стенде.':s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
@@ -439,7 +440,7 @@ function noRec(box,on,quiet){box.hidden=!on;box.parentElement.classList.toggle('
   const b=(t,f,c='')=>el('button',{textContent:t,className:c,onclick:f})
   box.replaceChildren(el('h1',{textContent:'Записи пока нет'}),el('p',{className:'muted',textContent:'Откройте журнал из файла или запустите мотор на стенде. С машины запись идёт после подключения.'}),
     el('div',{className:'srcRow'},b('Открыть запись…',()=>$('logFile').click(),'primary'),...state.file.block.bench?[b('Запустить стенд',()=>{setSource('bench');$('start').click()})]:[],b('Подключить машину',()=>{setSource('car');go('home')})))}
-function hint(){$('hint').textContent=protected402(map)?'402: только просмотр. Назначение и шкала этой таблицы не подтверждены для правки; значения можно выделить и скопировать.':state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
+function hint(){$('hint').textContent=block.calibrationOnly?'Только просмотр. Выделите ячейки и скопируйте значения; изменение недоступно.':protected402(map)?'402: только просмотр. Назначение и шкала этой таблицы не подтверждены для правки; значения можно выделить и скопировать.':state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
 let frames=0,sound=null,wasDrive=false,source=store.get('src','file'),switched=0
 function knobs(p,l){$('pedal').value=p;$('load').value=l;$('pedalOut').textContent=Math.round(p)+'%';$('loadOut').textContent=Math.round(l)+' Н·м'}
 const volume=()=>+$('vol').value/100
@@ -653,7 +654,7 @@ $('open').onclick=$('homeOpen').onclick=()=>$('openFile').click();$('homeSave').
 $('quick').onclick=()=>source==='bench'?$('start').click():go('home')
 $('openFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await load(f)})
 async function load(f){if(f.size>1048576)throw Error('Файл больше 1 МБ, это не прошивка такого блока.');await openCal(await api('open?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true));list();table();surface();if(seen('ref'))reference();if(seen('file'))fileShown();if(!['editor','ref','file','home'].some(seen))go('tune');{const n=meterFalls(orig);toast(n>2?`Открыто: ${f.name}. Кривая ДМРВ в нём проваливается в ${n} местах. Похоже, файл испорчен: не записывайте его в блок, пока не исправите кривую.`:`Открыто: ${f.name}. Блок ${block.title}, ${block.engine}. Прежняя работа сохранена в проектах.`)}}
-const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Full Online на ${zc} бод`:''} сохранён в «Загрузки».`)}
+const save=zc=>{el('a',{href:'/api/save?k='+KEY+(zc?'&zc='+zc:''),download:''}).click();toast(block.calibrationOnly?'Исходные калибровки 64 КБ сохранены без изменения байтов и контрольных сумм.':`Файл ${block.size/1024} КБ с пересчитанной контрольной суммой ${zc?` и Full Online на ${zc} бод`:''} сохранён в «Загрузки».`)}
 $('save').onclick=()=>guard(()=>save(0))
 addEventListener('resize',()=>{if(map)surface()});new ResizeObserver(()=>{if(map)inPane(0,()=>{fitRows();trace()})}).observe($('gridWrap'))
 theme(store.get('theme','dark'),store.get('paint','look'),store.get('dense',''))

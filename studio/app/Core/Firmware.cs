@@ -205,7 +205,7 @@ public sealed class Firmware
             co = !m31 || d[co] == 0xFF ? (int?)null : d[co] - 128, dealer = m31 ? d[0x7DE2] << 8 | d[0x7DE3] : 0,
             am = k.Id != "7951" || d.Skip(0x7996).Take(5).All(x => x == 0xFF) ? "" : Convert.ToHexString(d, 0x7996, 5) + (char)d[0x799B],
             update = k.Moved.Length, sums = k.Sums.Length, sumsBad = bad.Length, sumStored = one is null ? "" : Block.Stored(d, one).ToString("X" + 2 * one.Width), sumReal = one is null ? "" : Block.Total(d, one).ToString("X" + 2 * one.Width),
-            file = k.FileOnly, part = k.Part.Sum(p => p.Len) / 1024, zc = k.FileOnly ? "" : ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
+            file = k.FileOnly, calibrationOnly = k.CalibrationOnly, imageBytes = d.Length, part = k.Part.Sum(p => p.Len) / 1024, zc = k.FileOnly ? "" : ZeroCal.Mark(d), zcBaud = ZeroCal.Inside(k, d)?.Baud ?? 0, zcBauds = ZeroCal.Bauds(k),
             codeKnown = k.KnowsProgram, code = k.RefCode ? Changed(k, ZeroCal.Without(k, d)) : !k.HasRef && k.KnowsProgram && k.Factory(k.Ms41 ? ZeroCal.Without(k, d) : d) ? 0 : (int?)null // Full Online itself is named above, not counted as a foreign change
         };
     }

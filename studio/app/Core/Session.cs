@@ -89,7 +89,7 @@ public sealed partial class Session : IDisposable
     }
     public object Other(byte[] file, string name)
     {
-        if (Block.Parted(file) != null) lock (_gate) file = Block.Join(file, Remembered);
+        if (Block.Parted(file) != null) lock (_gate) file = Block.ResolveCalibrationInput(file, Remembered);
         var (k, d) = Block.Detect(file);
         lock (_gate)
             if (k.Id != _fw.Block.Id) throw new InvalidOperationException($"Это {k.Title}, а открыт {_fw.Block.Title}. У них разные карты, сравнивать их ячейка к ячейке нельзя.");
@@ -702,7 +702,7 @@ public sealed partial class Session : IDisposable
         lock (_gate)
         {
             if (_ecu != null) throw new InvalidOperationException("Сначала остановите ЭБУ, затем откройте файл.");
-            if (Block.Parted(file) != null) file = Block.Join(file, Remembered);
+            file = Block.ResolveCalibrationInput(file, Remembered);
             if (_car != null && Block.Detect(file).Block != _fw.Block) throw new InvalidOperationException("Это прошивка другого блока. Сначала отключитесь от машины.");
             _fw.Load(file, name); if (_fw.Block.Part.Length > 0) Remember(_fw.Block.Id, file); _projects.Opened(_fw); _tune = null; if (!_fw.Block.Ms41 && _litres > 2.5) _litres = 0; _tuneLog = null; _auto = _check = null; _seq++;
             return Cal();
