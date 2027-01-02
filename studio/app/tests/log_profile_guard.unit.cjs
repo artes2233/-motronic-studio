@@ -28,6 +28,8 @@ const file=(id,unit,name=id+'.csv')=>({name,size:100,text:async()=>['source=VIRT
  block.id='ms43_430064_cal64';block.calibrationOnly=true;await j.open(file(block.id,'ms'))
  assert.equal(j.usable().length,0);assert.ok(j.mapMismatch().includes('калибровки'));assert.equal(j.data().length,2)
  console.log('PASS calibration-only profile cannot create tracking from imported rows')
+ block.id='ms45_4570lg23_ref';block.calibrationOnly=false;await j.open(file(block.id,'mg'));assert.equal(j.usable().length,0);assert.ok(j.mapMismatch().includes('LG23'))
+ console.log('PASS exact reference LG23 has no inferred tracking')
 
 
 })().catch(e=>{console.error('FAIL',e);process.exit(1)})

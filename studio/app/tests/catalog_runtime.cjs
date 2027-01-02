@@ -3,7 +3,7 @@
 const fs=require('fs'),path=require('path'),assert=require('assert/strict')
 ;(async()=>{
   const data=path.join(__dirname,'../data'),read=n=>JSON.parse(fs.readFileSync(path.join(data,n),'utf-8'))
-  const rows=['blocks.json','m17_277b_block.json','m31_402_blocks.json','m13_6c_profiles.json','m1x_archive_profiles.json','m11_6c_profiles.json','ms41_0659_reference.json'].flatMap(read)
+  const rows=['blocks.json','m17_277b_block.json','m31_402_blocks.json','m13_6c_profiles.json','m1x_archive_profiles.json','m11_6c_profiles.json','ms41_0659_reference.json','ms45_lg23_reference.json'].flatMap(read)
   const source=read('catalog_union_ids.json')
   const expected=new Set(source),sizes=new Set(rows.map(r=>r.size))
   for(const row of rows)for(const [offset,size] of row.windows??[]){
