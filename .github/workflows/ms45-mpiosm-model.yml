@@ -1,0 +1,45 @@
+name: MS45 independent MPC555 MPIOSM component
+on:
+  push:
+    branches: [dot/motronic-complete-work-20270102]
+    paths:
+      - tools/ms45_ppc_probe/**
+      - .github/workflows/ms45-mpiosm-model.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gpio-and-prefix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: pazi88/Siemens_ms45_RR-definitions
+          ref: d7efaf0920e610880975b96247ef4c4d0ca449e2
+          path: ms45-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Stock ROMs/MS45.1 325i manual.bin
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned independent PPC engine
+        run: |
+          set -euo pipefail
+          python -m pip download --only-binary=:all: --no-deps unicorn==2.1.4 -d "$RUNNER_TEMP/wheels"
+          echo "9d6e6dea140560de4ebd8446661f7ef84a357d428c14a3ef09dacd306ec8c239  $RUNNER_TEMP/wheels/unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" | sha256sum -c -
+          python -m pip install --no-index --find-links "$RUNNER_TEMP/wheels" unicorn==2.1.4
+      - name: Independent documented GPIO and synthetic CPU bus tests
+        run: python tools/ms45_ppc_probe/test_mpiosm.py
+      - name: Original MS45 CPU stops before any unqualified GPIO response
+        run: |
+          set -euo pipefail
+          rom='ms45-input/Stock ROMs/MS45.1 325i manual.bin'
+          echo "dbb3b51dc8a01868cf811fcfddbf9f447a49f91bb52add88e05c5ed8c9a81d4b  $rom" | sha256sum -c -
+          python tools/ms45_ppc_probe/strict_ppc_probe.py "$rom" --rsr-candidates
+          echo "dbb3b51dc8a01868cf811fcfddbf9f447a49f91bb52add88e05c5ed8c9a81d4b  $rom" | sha256sum -c -
