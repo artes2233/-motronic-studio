@@ -208,3 +208,7 @@ MODEL_ONLY* означает лишь отдельный механически�
 ## Exact late M1.7.3 dispatch, ранний двигатель сохранён (02.01.2027)
 
 Продолжение от `a1322f4a`: [ECU_M17_WORKER_NEXT_RU.md](ECU_M17_WORKER_NEXT_RU.md). 99 исходных ID / 120 runtime неизменны. Поздние stock 660/661 получают exact CPU-only route в штатном executable, не двигатель; ранняя read-only 277/7982 virtual engine повторяется с объединённым worker. S702 CE1 неизвестен; late ENGINE_NOT_RUN.
+
+## Единая текущая ветка (02.01.2027)
+
+[Motronic complete work](MOTRONIC_COMPLETE_WORK_RU.md) объединяет подтверждённые этапы и последние отдельные обычные модели/тесты. 99 исходных ID / 120 runtime неизменны. Early exact 277/7982 и ранние 276 — виртуальный engine; late 8592/660/661 — NOT_RUN. Документ содержит источник каждого результата и ограничения.

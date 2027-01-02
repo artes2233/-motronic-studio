@@ -1,7 +1,7 @@
 name: Bounded late M173 ordinary reset diagnostic
 on:
   push:
-    branches: ['dot/m43-bounded-reset-prefix-20270102']
+    branches: ['dot/m43-bounded-reset-prefix-20270102', 'dot/motronic-complete-work-20270102']
 permissions:
   contents: read
 jobs:
