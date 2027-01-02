@@ -1,7 +1,7 @@
 'use strict'
 // The study of a recording: any reading against any other as dots, or the mean in the cells of a map; the colour is a third reading or the difference of two; conditions leave out what does not belong.
 ;(()=>{
-const VARS=()=>[...CH.map(([n,u,k,d])=>({n,u,k,d})),{n:'Зонд, вольты',u:'В',k:17,d:2},{n:'Время',u:'с',k:0,d:1}],by=k=>VARS().find(v=>v.k===k)
+const VARS=()=>[...journal.channels().map(([n,u,k,d])=>({n,u,k,d})),{n:'Зонд, вольты',u:'В',k:17,d:2},{n:'Время',u:'с',k:0,d:1}],by=k=>VARS().find(v=>v.k===k)
 const QUICK=[['warm','Прогретый мотор',r=>r[6]===null||r[6]>=70],['cut','Без сброса газа',r=>r[13]!==0&&!(r[5]<1.5&&r[1]>1600)],['calm','Педаль не двигается',(r,i,d)=>{for(let j=i;j>=0&&r[0]-d[j][0]<.4;j--)if(Math.abs((d[j][5]??0)-(r[5]??0))>2)return false;return true}],['wot','Полный газ',r=>r[5]>75]]
 let S={mode:'dots',x:1,y:2,z:3,m:'',grid:'',on:['cut'],f:[]};try{const s=JSON.parse(store.get('study','null'));if(s&&Array.isArray(s.f)&&Array.isArray(s.on))S={...S,...s}}catch{}
 const keep=()=>{store.set('study',JSON.stringify(S));key=''};let key='',pts=[],hover=null
@@ -50,7 +50,7 @@ function dots(R){
 /** Dots are small and need clearer colours than cells with a number inside. */
 const vivid=t=>{const s=lightLook()?[[30,90,190],[20,140,150],[60,150,60],[200,140,0],[200,40,30]]:[[80,140,255],[60,205,215],[110,215,110],[250,205,60],[255,95,75]];return`rgb(${blend(s,t)})`}
 function table(R){
-  const m=S.grid?maps.find(m=>String(m.id)===String(S.grid)):null,say=[];let C,Rw,cap,cellAt,xs,ys
+  const m=S.grid?journal.usable().find(m=>String(m.id)===String(S.grid)):null,say=[];let C,Rw,cap,cellAt,xs,ys
   if(m){const v=view(m),ax_=journal.axisOf(m);C=v.C;Rw=v.R;xs=[...Array(C).keys()].map(c=>ax(v.col).f(v.col.raw[c]));ys=[...Array(Rw).keys()].map(r=>v.row?ax(v.row).f(v.rowRaw(r)):'');const at=new Map;for(let r=0;r<Rw;r++)for(let c=0;c<C;c++)at.set(v.idx(r,c),[r,c]);cellAt=p=>{if(p[1][1]<400||!journal.fits(m,p[1]))return null;const i=journal.cellOf(m,ax_,p[1]);return i<0?null:[...at.get(i),i]};cap=v.row?shortUnit(v.row):''}
   else{const X=by(S.x),Y=by(S.y),good=R.out.filter(p=>typeof val(p,S.x)==='number'&&typeof val(p,S.y)==='number'),a=range(good.map(p=>val(p,S.x))),b=range(good.map(p=>val(p,S.y))),cut=(l,h,n)=>{const t=nice(l,h,n),s=t[1]-t[0]||1;return t.length>1?t:[l-s/2,l+s/2]};if(!good.length)return[];const tx=cut(...a,11),ty=cut(...b,13),near=(t,v)=>{let k=0;for(let i=1;i<t.length;i++)if(Math.abs(t[i]-v)<Math.abs(t[k]-v))k=i;return k};C=tx.length;Rw=ty.length;xs=tx.map(v=>+v.toFixed(3));ys=ty.map(v=>+v.toFixed(3));cellAt=p=>{const x=val(p,S.x),y=val(p,S.y);return typeof x==='number'&&typeof y==='number'?[near(ty,y),near(tx,x)]:null};cap=Y.n+' ↓'}
   const n=new Array(C*Rw).fill(0),sum=n.slice(),one=[],id=[];for(const p of R.out){const z=S.z===''||S.z==='n'?1:zOf(p);if(z===null)continue;const c=cellAt(p);if(!c)continue;const i=c[0]*C+c[1];n[i]++;sum[i]+=z;id[i]=c[2];one.push([0,0,z,p[0]])}
@@ -61,15 +61,15 @@ function say(R,l){
   const z=S.z!==''&&S.z!=='n'?l.map(p=>p[2]):[],mean=a=>a.reduce((s,x)=>s+x,0)/a.length,parts=[`Точек ${l.length} из ${R.all}.`]
   if(z.length){const m=mean(z),d=by(S.z).d,sd=Math.sqrt(mean(z.map(x=>(x-m)**2)));parts.push(`${zName()}: в среднем ${m.toFixed(d)}, разброс ±${sd.toFixed(d)}.`)}
   if(S.mode==='dots'&&l.length>20){const a=l.map(p=>p[0]),b=l.map(p=>p[1]),ma=mean(a),mb=mean(b),c=mean(a.map((x,i)=>(x-ma)*(b[i]-mb)))/Math.sqrt(mean(a.map(x=>(x-ma)**2))*mean(b.map(x=>(x-mb)**2)));if(Number.isFinite(c))parts.push(`Связь осей ${c.toFixed(2)} (1 или −1: одна прямо зависит от другой, 0: не зависит).`)}
-  if(R.late)parts.push('Задержка лямбды учтена.');if(journal.sel())parts.push('Взят выделенный участок журнала.');if(S.mode==='cells'&&S.grid)parts.push('Щелчок открывает ячейку карты.');else if(S.mode==='dots')parts.push('Щелчок по точке ставит повтор на этот момент.');$('stSay').textContent=parts.join(' ')}
+  if(journal.mapMismatch())parts.push(journal.mapMismatch());if(R.late)parts.push('Задержка лямбды учтена.');if(journal.sel())parts.push('Взят выделенный участок журнала.');if(S.mode==='cells'&&S.grid)parts.push('Щелчок открывает ячейку карты.');else if(S.mode==='dots')parts.push('Щелчок по точке ставит повтор на этот момент.');$('stSay').textContent=parts.join(' ')}
 /** Readings this recording does not have are grey, and a colour that is not there gives way to one that is. */
 function present(){const d=journal.data(),s=Math.max(1,Math.floor(d.length/200)),has=k=>{for(let i=0;i<d.length;i+=s)if(typeof d[i][k]==='number')return true;return false},ok=new Set(VARS().filter(v=>has(v.k)).map(v=>v.k));for(const id of['stX','stY','stZ','stMinus'])for(const o of $(id).options)if(o.value!==''&&o.value!=='n')o.disabled=d.length>0&&!ok.has(+o.value)
   if(!d.length)return;const one=(p,l)=>{if(typeof S[p]==='number'&&!ok.has(S[p])){S[p]=l.find(k=>ok.has(k))??'';return true}};if([one('x',[1]),one('y',[2,10,5]),one('z',[4,5,10]),one('m',[])].some(Boolean)){key='';options();present()}}
 let opts='',seenLog=''
 studyTick=()=>{
-  if(!seen('study'))return;const o=block.id+'|'+maps.length+CH[1][1];if(o!==opts){opts=o;options();seenLog=''}
+  if(!seen('study'))return;const a=journal.get(),o=[block.id,maps.length,a.id,a.block,a.unit,journal.mapMismatch()].join('|');if(o!==opts){opts=o;options();seenLog='';key=''}
   noRec($('stNone'),journal.live()&&!state.recording&&state.source==='none'&&journal.data().length<2,seen('log'));if($('study').classList.contains('empty')){key='';return}
-  const a=journal.get(),l=a.id+(journal.live()?Math.floor(state.seq/40):'');if(l!==seenLog){seenLog=l;present()}
+  const l=a.id+(journal.live()?Math.floor(state.seq/40):'');if(l!==seenLog){seenLog=l;present()}
   const b=$('stDots').parentElement,k=[a.id,journal.live()?Math.floor(state.seq/6):'',journal.sel(),JSON.stringify(S),b.clientWidth,b.clientHeight,look,paint,replay.on()?replay.time().toFixed(1):'',swapped,block.id].join('|');if(k===key)return;key=k
   const R=rows();say(R,(S.mode==='dots'?dots(R):table(R))||[])}
 $('stDots').onclick=e=>{const q=pts.reduce((m,p)=>{const d=Math.hypot(p[0]-e.offsetX,p[1]-e.offsetY);return d<(m?.d??14)?{d,p}:m},null);if(q&&!journal.live())replay.seek(q.p[2][3][0])}
