@@ -118,5 +118,83 @@
     "engine": "M50B25",
     "zb": "1744819",
     "sw": "1267357949"
+  },
+  {
+    "i": 15,
+    "path": "M3.1 402/M50B20_NOKAT_MT_0261200402_1744743_E34_4.bin",
+    "sha": "e10361f9a6322afc61db2ed6ed4664fed4396b79540c210daba3d3fb1dc31690",
+    "engine": "M50B20",
+    "zb": "1740354",
+    "sw": "1267357949",
+    "containerBytes": 65536,
+    "imageSha": "4dcca60ab2c687a55f99603b4155c6515d353c7d538788402f3957dd47485787"
+  },
+  {
+    "i": 16,
+    "path": "M3.1 402/M50B20_NOKAT_MT_0261200402_1744743_E34_5.bin",
+    "sha": "3dfc64654b6b941df026dead75a0c4437023ee0eb788970b0d699480509917c9",
+    "engine": "M50B20",
+    "zb": "1740354",
+    "sw": "1267357949",
+    "containerBytes": 65536,
+    "imageSha": "8c2e3c55db321ca01ef09097a3b710b2ce51a1aa5522858e667b38fd6d6b2187"
+  },
+  {
+    "i": 17,
+    "path": "M3.1 402/M50B25_KAT_MT_0261200402_1748236_E34.BIN",
+    "sha": "722023ee48ca7ab5b2df399e8041b240cddf0103df1bb8ad543e538c973122d7",
+    "engine": "M50B25",
+    "zb": "1748401",
+    "sw": "1267357098",
+    "containerBytes": 65536,
+    "imageSha": "e4f3de3c83ae4a1af798e064fa7efffad6b85732afe1ffb13ccf67e7d13b6123"
+  },
+  {
+    "i": 18,
+    "path": "M3.1 402/M50B25_NOKAT_AT_0261200402_1744834_E34_3.bin",
+    "sha": "f8337909a61592c7c9fd82878d01511c4f14034dc5c6b89b0873de30e323a975",
+    "engine": "M50B25",
+    "zb": "1740354",
+    "sw": "1267357949",
+    "containerBytes": 65536,
+    "imageSha": "374a2a3bd1e4b9d69c43a5f61d19b38bfb79803a4db64691998a2acce544f3f9"
+  },
+  {
+    "i": 19,
+    "path": "M3.1 402/M50B25_NOKAT_MT_0261200402_1744817_E34_4.bin",
+    "sha": "9bb8a401dc8e5c1647bb3edd68a06b9912a8fcb87dd875e87b4056d5ca069e36",
+    "engine": "M50B25",
+    "zb": "1740354",
+    "sw": "1267357949",
+    "containerBytes": 65536,
+    "imageSha": "bc4af6118670730a63452049ada110e34f8ad9032282b93f40b319a5b4e9c73e"
+  },
+  {
+    "i": 20,
+    "path": "M3.1 402/M50B25_NOKAT_MT_0261200402_1744819_E34_3.bin",
+    "sha": "ab042af30b5cb91da5f506ed9307cd56b385713582750991456914fb1995ea99",
+    "engine": "M50B25",
+    "zb": "1740354",
+    "sw": "1267357949",
+    "containerBytes": 65536,
+    "imageSha": "73fdff71c4a43a41eda27bab7154c8aa39630054f3ad3d1ff1e8983c64ce3c7e"
+  },
+  {
+    "i": 21,
+    "path": "M3.1 402/M50B25_NOKAT_MT_0261200402_1744819_E34_4.bin",
+    "sha": "f28209c356c14aa136112909619f7e218990d1cce31397ef58a344a34775fee7",
+    "engine": "M50B25",
+    "zb": "1740354",
+    "sw": "1267357949",
+    "containerBytes": 65536,
+    "imageSha": "6f9bd205675d52e0be62f166540c6464fe43e5435d34771dfc96ef55b8f31231"
+  },
+  {
+    "i": 22,
+    "path": "M3.1 402/M50B25_NOKAT_MT_0261200402_1744819_E34_5.bin",
+    "sha": "73fdff71c4a43a41eda27bab7154c8aa39630054f3ad3d1ff1e8983c64ce3c7e",
+    "engine": "M50B25",
+    "zb": "1740354",
+    "sw": "1267357949"
   }
 ]

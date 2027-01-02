@@ -48,7 +48,7 @@ header{position:relative;z-index:6}#viewMenu{grid-template-columns:minmax(0,1fr)
 #liveBar{gap:7px}#liveNow.yes{color:var(--ok)}#liveNow.no{color:var(--warn)}#liveUse{display:grid;gap:4px;justify-items:start;color:var(--soft)}#liveUse:empty{display:none}
 .editor{display:flex;flex-direction:column;min-width:0;min-height:0;padding:12px 16px 8px;gap:8px}
 .mapHead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.proof{font-size:12px;border:1px solid currentColor;border-radius:10px;padding:1px 9px}.proof.bench{color:var(--ok)}.proof.xdf{color:var(--soft)}.proof.code{color:var(--warn)}.proof.vm{color:var(--ok)}.proof.twin{color:var(--acc)}.proof.none{color:var(--warn)}
+.proof{font-size:12px;border:1px solid currentColor;border-radius:10px;padding:1px 9px}.proof.bench{color:var(--ok)}.proof.xdf,.proof.m402{color:var(--soft)}.proof.code{color:var(--warn)}.proof.vm{color:var(--ok)}.proof.twin{color:var(--acc)}.proof.none{color:var(--warn)}
 #mapNote{color:var(--soft);min-height:20px;max-width:90ch}
 .tools{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.sep{width:10px}#setValue{width:84px}
 .axisRow{display:flex;align-items:center;gap:12px;color:var(--soft);font-size:13.5px}.axisRow label{white-space:nowrap}header>b,header>strong{white-space:nowrap}

@@ -47,7 +47,12 @@ const NTC=[[26114,-30],[15462,-20],[9397,-10],[5896,0],[3792,10],[2500,20],[1707
 function ntcAt(x){const r=1000*x/(256-Math.min(255,x));if(!(r>0))return 130;let i=1;while(i<NTC.length-1&&r<NTC[i][0])i++;const[a,t]=NTC[i-1],[b,u]=NTC[i];return Math.max(-40,Math.min(130,t+(u-t)*Math.log(r/a)/Math.log(b/a)))}
 const ntc=x=>Math.round(ntcAt(x))
 const siemens=()=>block.proto.tele==='ms40',ms41=()=>block.proto.tele==='ms41',fileOnly=()=>block.proto.kind==='file',m31=()=>block.proto.kind==='r',old17=()=>!!block.bench17/* Motronic 1.3 and 1.7 with a bench */,mass=()=>siemens()||ms41()||!!block.proto.mass // mass: the load is milligrams of air a stroke, the injection comes in microseconds
-const ax=a=>AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
+// The 402 uses different descriptor meanings than 403/405. Its validated
+// catalogue carries the axis metadata; unknown descriptors stay RAW even
+// when the same register number has a physical meaning on another ECU.
+const is402=()=>block.id.startsWith('402_')
+const protected402=m=>!!m&&is402()&&!block.editRanges?.some(([a,n])=>m.addr>=a&&m.addr+cells(m)*step(m)<=a+n)
+const ax=a=>is402()?{t:a.t||('Дескриптор '+a.var+', RAW'),f:x=>+(x*(a.k??1)+(a.b??0)).toFixed(a.dec??0)}:AX[a.var]||(a.var==='N'?{t:a.t,f:x=>+(x*(a.k||1)+(a.b||0)).toFixed(a.dec||0)}:0)||{t:a.var==='M'?(a.t||'Ось '+a.no)+', числа ЭБУ':'Ячейка ЭБУ '+a.var.replace('?','')+', числа ЭБУ',f:x=>x}
 // Rows and columns as in the firmware and in TunerPro: speed downwards, load to the right. One button swaps them.
 let swapped=store.get('swap','')==='1'
 const shortUnit=a=>{const t=ax(a).t;return a.var==='CD'?'об/мин':t.includes(', ')?t.split(', ').pop():t}
@@ -57,7 +62,7 @@ let long=store.get('maf256','')==='1'
 function view(m){
   if(long&&folded(m)){const raw=[...Array(256).keys()];return{R:256,C:1,col:{var:'=',raw:[0]},row:{...m.axes[0],raw},up:false,long:true,idx:r=>r,rowRaw:r=>r}}
   const two=m.cols>1,flip=two&&swapped,col=two?m.axes[flip?0:1]:m.axes[0],row=two?m.axes[flip?1:0]:null
-  const R=row?row.raw.length:1,C=col.raw.length,up=row&&row.var==='D2'
+  const R=row?row.raw.length:1,C=col.raw.length,up=row&&!is402()&&row.var==='D2'
   const idx=(r,c)=>{const rr=up?R-1-r:r;return !two?c:flip?c*m.cols+rr:rr*m.cols+c}
   return{R,C,col,row,up,flip,idx,rowRaw:r=>row.raw[up?R-1-r:r]}
 }
@@ -133,7 +138,7 @@ function pick(m){toPane(0);const kept=tabPick(m,map,sel);if(map&&map!==m){past.p
 
 // ---- table
 const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t))
-const PROOF={bench:['проверено на стенде','Значение проверено на работающей прошивке 7951 на виртуальном стенде.'],sister:['по описанию M3.3.1','Название и формула взяты из опубликованных описаний Motronic M3.3.1. На стенде не проверено.'],twin:['по аналогии с 7951','В списке этого блока на том же месте стоит таблица с теми же осями, что в 7951, часто с теми же числами. Название и единицы взяты оттуда, на этом блоке отдельно не проверялись.'],vm:['проверено на виртуальном ЭБУ блока','Таблицу изменили на виртуальном ЭБУ этого самого блока, и изменилось именно то, что говорит название.'],none:['назначение неизвестно','Известны только адрес, размер и оси. Числа показаны как есть.'],xdf:['по чужому описанию','Название и шкала взяты из описаний и разборов прошивки, которые сделали другие люди. На стенде пока не проверены.'],code:['выведено из кода','Роль и единицы восстановлены по коду прошивки, на стенде не проверены. Меняйте с осторожностью.']}
+const PROOF={bench:['проверено на стенде','Значение проверено на работающей прошивке 7951 на виртуальном стенде.'],sister:['по описанию M3.3.1','Название и формула взяты из опубликованных описаний Motronic M3.3.1. На стенде не проверено.'],twin:['по аналогии с 7951','В списке этого блока на том же месте стоит таблица с теми же осями, что в 7951, часто с теми же числами. Название и единицы взяты оттуда, на этом блоке отдельно не проверялись.'],m402:['по описанию 402/7098','Назначение и шкала взяты из описания 402/7098. Адрес, оси и размеры сверены в этой версии; физически не проверено.'],vm:['проверено на виртуальном ЭБУ блока','Таблицу изменили на виртуальном ЭБУ этого самого блока, и изменилось именно то, что говорит название.'],none:['назначение неизвестно','Известны только адрес, размер и оси. Числа показаны как есть.'],xdf:['по чужому описанию','Название и шкала взяты из описаний и разборов прошивки, которые сделали другие люди. На стенде пока не проверены.'],code:['выведено из кода','Роль и единицы восстановлены по коду прошивки, на стенде не проверены. Меняйте с осторожностью.']}
 const UNIT={'×':'множитель, 1.00 = как есть','°':'градусы, больше = искра раньше','° позже':'на сколько градусов позже искра','%':'проценты','% топлива':'сколько топлива добавить, %','мс':'миллисекунды','об/мин':'обороты в минуту','с':'секунды','° цикла':'градусы рабочего цикла, 720° = полный'}
 function table(){inPane(0,drawMain);deskCal();info()}
 function drawMain(){
@@ -170,7 +175,7 @@ function setSel(r,c){picked=map;sel={r0:r,c0:c,r1:r,c1:c};paintSel();panes[pane]
 function paintSel(){const q=range();for(const td of panes[pane].grid.querySelectorAll('td'))edge(td,q);info()}
 /** The tools for cells come with a selection the user has made. A map that was only opened says in their place what can be done. */
 let picked=null
-function cellBar(){const on=!!map&&picked===map,q=range(),n=(q.b-q.a+1)*(q.d-q.c+1);$('cellBar').hidden=!on;$('hint').hidden=on;if(!on){$('cellMore').open=false;return}
+function cellBar(){const on=!!map&&picked===map&&!protected402(map),q=range(),n=(q.b-q.a+1)*(q.d-q.c+1);$('cellBar').hidden=!on;$('hint').hidden=on;if(!on){$('cellMore').open=false;hint();return}
   $('cellCount').textContent=n%10===1&&n%100!==11?`${n} ячейка`:n%10>1&&n%10<5&&(n%100<12||n%100>14)?`${n} ячейки`:`${n} ячеек`;for(const b of document.querySelectorAll('#cellBar [data-op=smooth],#cellBar [data-op=lerp]'))b.hidden=n<2}
 const take_=()=>{picked=map;cellBar()}
 $('setValue').oninput=()=>$('cellSet').hidden=!$('setValue').value.trim()
@@ -178,7 +183,7 @@ $('setValue').oninput=()=>$('cellSet').hidden=!$('setValue').value.trim()
 const cellMenu=el('div',{id:'cellMenu',hidden:true});cellMenu.setAttribute('role','menu');document.body.append(cellMenu)
 function cellMenuAt(x,y){
   const q=range(),many=(q.b-q.a+1)*(q.d-q.c+1)>1,item=(t,f,k='')=>{const b=el('button',{onclick:()=>{cellMenu.hidden=true;f();panes[pane].wrap.focus({preventScroll:true})}},el('span',{textContent:t}),el('small',{textContent:k}));b.setAttribute('role','menuitem');return b}
-  cellMenu.replaceChildren(item('Прибавить',OPS.inc,'+'),item('Убавить',OPS.dec,'−'),item('Увеличить на 2%',OPS['pct+']),item('Уменьшить на 2%',OPS['pct-']),...many?[item('Сгладить',OPS.smooth,'S'),item('Выровнять между краями',OPS.lerp,'I')]:[],item('Скопировать',()=>{panes[pane].wrap.focus({preventScroll:true});document.execCommand('copy')},'Ctrl+C'),item('Вернуть как в файле',OPS.revert))
+  cellMenu.replaceChildren(...protected402(map)?[]:[item('Прибавить',OPS.inc,'+'),item('Убавить',OPS.dec,'−'),item('Увеличить на 2%',OPS['pct+']),item('Уменьшить на 2%',OPS['pct-']),...many?[item('Сгладить',OPS.smooth,'S'),item('Выровнять между краями',OPS.lerp,'I')]:[]],item('Скопировать',()=>{panes[pane].wrap.focus({preventScroll:true});document.execCommand('copy')},'Ctrl+C'),...protected402(map)?[]:[item('Вернуть как в файле',OPS.revert)])
   cellMenu.hidden=false;cellMenu.style.left=Math.min(x,innerWidth-cellMenu.offsetWidth-8)+'px';cellMenu.style.top=Math.max(8,Math.min(y,innerHeight-cellMenu.offsetHeight-8))+'px';cellMenu.firstChild.focus()}
 cellMenu.onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(e.key==='Escape'){cellMenu.hidden=true;panes[pane].wrap.focus({preventScroll:true})}else if(d){e.preventDefault();const l=[...cellMenu.children];l[(l.indexOf(document.activeElement)+d+l.length)%l.length].focus()}}
 addEventListener('pointerdown',e=>{if(!cellMenu.contains(e.target))cellMenu.hidden=true},true)
@@ -199,6 +204,7 @@ function write(fn){ // edits are serialized; each one compares the bytes it was 
 /** Addresses of tables, lists of codes, marks: the program of the ECU finds its data by them, a changed one stops the engine. */
 const locked=m=>m.group==='Служебные'&&/Не менять|не читает/.test(m.note)
 function work(fn){
+  if(protected402(map))throw Error('402: карта только для просмотра; правка этой таблицы не квалифицирована.')
   if(locked(map))throw Error('Это служебная запись блока, её не меняют.')
     const m=map,q=range(),n=step(m),half=scaleOf(m).sgn?(limit(m)+1)/2:0,o=m.addr-calStart,next=cal.slice(o,o+cells(m)*n);let a=1/0,b=-1
     for(let r=q.a;r<=q.b;r++)for(let c=q.c;c<=q.d;c++){const i=V.idx(r,c);let v=Math.max(-half,Math.min(limit(m)-half,Math.round(fn(signed(m,rd(cal,m,i)),r,c,i))));if(!Number.isFinite(v))throw Error('Введите число.')
@@ -247,7 +253,7 @@ wrap.addEventListener('paste',e=>{e.preventDefault();const rows=e.clipboardData.
 grid.oncontextmenu=e=>{const t=cellOf(e);if(!t)return;e.preventDefault();toPane(k);const q=range(),r=+t.dataset.r,c=+t.dataset.c;if(r<q.a||r>q.b||c<q.c||c>q.d||picked!==map)setSel(r,c);cellMenuAt(e.clientX,e.clientY)}
 grid.onpointerdown=e=>{const t=cellOf(e);if(!t||e.button===2)return;toPane(k);picked=map;drag=k+1;sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;if(!e.shiftKey){sel.r0=sel.r1;sel.c0=sel.c1}paintSel();wrap.focus({preventScroll:true});e.preventDefault()}
 grid.onpointerover=e=>{const t=cellOf(e);if(drag===k+1&&t){sel.r1=+t.dataset.r;sel.c1=+t.dataset.c;paintSel()}}
-grid.ondblclick=e=>{if(cellOf(e)){$('setValue').value=show(map,at(sel.r1,sel.c1),V.idx(sel.r1,sel.c1));$('setValue').select()}}
+grid.ondblclick=e=>{if(cellOf(e)&&!protected402(map)){$('setValue').value=show(map,at(sel.r1,sel.c1),V.idx(sel.r1,sel.c1));$('setValue').select()}}
 wrap.onkeydown=e=>{
   const mv={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key]
   if(mv||e.key.length===1&&!e.altKey&&!e.metaKey&&(!e.ctrlKey||/^Key[AV]$/.test(e.code)))take_()
@@ -256,7 +262,7 @@ wrap.onkeydown=e=>{
   else if(e.ctrlKey||e.altKey||e.metaKey)return
   else if(e.key==='+'||e.key==='=')OPS.inc();else if(e.key==='-')OPS.dec();else if(e.code==='KeyS')OPS.smooth();else if(e.code==='KeyI')OPS.lerp();else if(e.code==='KeyH')OPS.lineH();else if(e.code==='KeyV')OPS.lineV()
   else if(e.code==='Space')toLive();else if(e.code==='KeyF')$('follow').click();else if(e.code==='KeyD')$('diff').click()
-  else if(/^[0-9]$/.test(e.key)){$('setValue').value=e.key;$('setValue').focus()}
+  else if(/^[0-9]$/.test(e.key)&&!protected402(map)){$('setValue').value=e.key;$('setValue').focus()}
   else return
   e.preventDefault()
 }}
@@ -303,12 +309,12 @@ let liveKey='',barKey=''
 /** MS41: the bench itself says which tables the program has read in the last second, one bit each in the order of the list. */
 const usesOf=h=>{const on=new Set;for(let i=0;i<maps.length;i++)if(parseInt(h?.[i>>2]||'0',16)>>3-(i&3)&1)on.add(maps[i].id);return on}
 function track(s){
-  const t=s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(t):()=>null;live=old17()?s.frame?.uses&&s.frame.rpm>0?usesOf(s.frame.uses):null:!(t&&s.frame.rpm>0)?null:ms41()?s.source==='replay'?replay.main41():usesOf(s.frame.uses):!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):siemens()?s.source==='replay'?replay.modes(rules,block.id==='ms40_1'):activeSiemens(ram,rules,block.id==='ms40_1'):activeFrame(ram,rules)
+  const t=is402()?null:s.frame?.track;const frame=block.proto.kind==='frame';ram=t?(!frame?trackRam:trackOwn||(siemens()?trackMs40:trackFrame)).reader(t):()=>null;live=old17()?s.frame?.uses&&s.frame.rpm>0?usesOf(s.frame.uses):null:!(t&&s.frame.rpm>0)?null:ms41()?s.source==='replay'?replay.main41():usesOf(s.frame.uses):!frame?activeMaps(ram,a=>cal[a-block.base-calStart]):siemens()?s.source==='replay'?replay.modes(rules,block.id==='ms40_1'):activeSiemens(ram,rules,block.id==='ms40_1'):activeFrame(ram,rules)
   const key=live?[...live].sort((a,b)=>a-b).join():'';if(key!==liveKey){liveKey=key;list()}
   const map=mainMap();if(!map)return
   if(live&&($('follow').checked||replay.playing())&&!pane&&!using(map)&&seen('editor')){const n=instead(map);if(n){tabSame=true;try{pick(n)}finally{tabSame=false}return}}
   const bar=[key,!!live,map.id,s.source].join('|');if(bar===barKey)return;barKey=bar
-  if(s.source==='none'){$('liveNow').className='muted';$('liveNow').textContent=fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
+  if(s.source==='none'||is402()){$('liveNow').className='muted';$('liveNow').textContent=fileOnly()&&!old17()?'Для этого блока есть только правка файла: какие карты читает ЭБУ, показывает стенд, а его здесь пока нет.':'Запустите стенд или подключитесь к машине: здесь видно, читает ли ЭБУ эту карту и какие карты в работе.';$('liveUse').replaceChildren();return}
   const one=map.const||map.rows*map.cols===1,unsure=rules&&!rules[map.id]||live?.only&&!live.only.has(map.id),n=$('liveNow'),alt=live&&!one?instead(map):null,go=m=>el('button',{className:'link',textContent:m.title,onclick:()=>pick(m)})
   n.className=!live||one||unsure?'':using(map)?'yes':'no'
   n.replaceChildren(...(!live?[old17()&&s.source==='replay'?'В записи нет того, какие карты читал ЭБУ. Это видно на работающем стенде.':s.frame?.rpm>0?'Жду данные от ЭБУ.':'Двигатель не крутится.']:one?['Константа, рабочей точки у неё нет.']:using(map)?['ЭБУ читает эту карту.']:unsure?['По данным K-Line не видно, работает ли эта карта сейчас.']:!rules&&NOT_TRACKED[map.id]?[NOT_TRACKED[map.id]]:['ЭБУ сейчас не читает эту карту.',...(alt?[' Вместо неё: ',go(alt)]:[])]))
@@ -338,7 +344,7 @@ function why(s){
 $('follow').onchange=()=>{store.set('follow',$('follow').checked?'1':'');barKey=''}
 $('follow').checked=store.get('follow','')==='1'
 function pos(a){const x=liveVar(a);if(x===null)return null;const r=a.raw;if(x<=r[0])return 0;for(let i=1;i<r.length;i++)if(x<=r[i])return i-1+(x-r[i-1])/(r[i]-r[i-1]);return r.length-1}
-function livePoint(){if(!using(map))return null
+function livePoint(){if(is402()||!using(map))return null
   if(folded(map)){ // neighbours in the curve may be on different lines of the table
     const x=liveVar(map.axes[0]);if(x===null)return null;const a=Math.floor(x),f=x-a,at=i=>V.long?[i,0]:V.flip?[i&7,i>>3]:[i>>3,i&7],mix=[[...at(a),1-f],...f?[[...at(a+1),f]]:[]]
     if(V.long)return{r:x,c:0,mix};const near=at((a&7)===7&&f>.5?a+1:a),k=(a&7)===7?0:f;return V.flip?{r:near[0]+k,c:near[1],mix,line:near[1]}:{r:near[0],c:near[1]+k,mix,line:near[0]}}
@@ -433,7 +439,7 @@ function noRec(box,on,quiet){box.hidden=!on;box.parentElement.classList.toggle('
   const b=(t,f,c='')=>el('button',{textContent:t,className:c,onclick:f})
   box.replaceChildren(el('h1',{textContent:'Записи пока нет'}),el('p',{className:'muted',textContent:'Откройте журнал из файла или запустите мотор на стенде. С машины запись идёт после подключения.'}),
     el('div',{className:'srcRow'},b('Открыть запись…',()=>$('logFile').click(),'primary'),...state.file.block.bench?[b('Запустить стенд',()=>{setSource('bench');$('start').click()})]:[],b('Подключить машину',()=>{setSource('car');go('home')})))}
-function hint(){$('hint').textContent=state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
+function hint(){$('hint').textContent=protected402(map)?'402: только просмотр. Назначение и шкала этой таблицы не подтверждены для правки; значения можно выделить и скопировать.':state.source==='car'?'Правки остаются в проекте, в ЭБУ машины они не отправляются. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение.':state.source==='virtual'?'Каждая правка сразу записывается в ЭБУ и проверяется чтением. Зелёные рамки: ячейки, из которых ЭБУ сейчас берёт значение. Кольцо: точная рабочая точка.':'Выделите ячейки мышью. Клавиши + и − меняют значение, цифра задаёт новое.'}
 let frames=0,sound=null,wasDrive=false,source=store.get('src','file'),switched=0
 function knobs(p,l){$('pedal').value=p;$('load').value=l;$('pedalOut').textContent=Math.round(p)+'%';$('loadOut').textContent=Math.round(l)+' Н·м'}
 const volume=()=>+$('vol').value/100

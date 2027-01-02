@@ -48,7 +48,7 @@ def named():
     }
 
 def parse(d, rec):
-    assert len(d)==32768 and hashlib.sha256(d).hexdigest()==rec['sha']
+    assert len(d)==32768 and hashlib.sha256(d).hexdigest()==rec.get('imageSha',rec['sha'])
     assert d[0x7e16:0x7e20][::-1]==b'0261200402'
     assert d[0x7e20:0x7e2a][::-1].decode()==rec['sw']
     assert le(d,0x6b1e)==(46176 if rec['engine']=='M50B20' else 43478)
@@ -73,7 +73,7 @@ def parse(d, rec):
         info=known.get(u)
         if info:
             title,group,r,c,scale=info;assert (r,c)==(rows,cols)
-            proof='xdf' if rec['sw']=='1267357098' else 'twin'
+            proof='xdf' if rec['sw']=='1267357098' else 'm402'
             note='Назначение и формула по опубликованному описанию 402/7098; адрес, оси и размеры сверены в этом файле, физически не проверено. Редактирование только в документированных числовых шкалах.'
         else:
             title=f'Таблица {j+1:03d} ({u:04X})';group='Назначение неизвестно';scale=None;proof='none'
@@ -116,7 +116,14 @@ if __name__=='__main__':
     groups=defaultdict(list)
     records=json.loads(manifest.read_text())
     for rec in records:
-        p=parse((root/rec['path']).read_bytes(),rec)
+        source=(root/rec['path']).read_bytes()
+        assert len(source)==rec.get('containerBytes',32768) and hashlib.sha256(source).hexdigest()==rec['sha']
+        # Only a byte-identical mirrored 27C512 container is normalized. The
+        # archive hash identifies the original container, imageSha the 32 KiB EPROM.
+        if len(source)==65536:
+            assert rec.get('imageSha') and source[:32768]==source[32768:]
+            source=source[:32768]
+        p=parse(source,rec)
         groups[p['id']].append(p)
     profiles=[]
     for key,ps in sorted(groups.items()):
@@ -125,5 +132,5 @@ if __name__=='__main__':
         p['program']['sha']=' '.join(sorted(set(q['program']['sha'] for q in ps)))
         profiles.append(p)
         print(key,len(ps),'images',len(p['maps']),'maps',sum(m['main'] for m in p['maps']),'named')
-    assert len(profiles)==6 and len(records)==15
+    assert len(profiles)==6 and len(records)==23
     out.write_text(json.dumps(profiles,ensure_ascii=False,separators=(',',':'))+'\n')
