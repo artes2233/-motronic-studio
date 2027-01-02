@@ -29,7 +29,7 @@ public sealed class Firmware
         string Label(int at) => new string(source.Skip(at).Take(10).Reverse().Select(b =>
             b >= '0' && b <= '9' ? (char)b : '?').ToArray());
         string hw = Label(0xFF02), sw = Label(0xFF0C);
-        bool pair = (hw, sw) is ("0261203660", "1267355934" or "1267358700") or ("0261203661", "1267358788");
+        bool pair = (hw, sw) is ("0261203660", "1267355934" or "1267358700") or ("0261203661", "1267358788" or "1267355935");
         string title = hw is "0261203660" or "0261203661" ? $"Motronic 1.7.3 · {hw[7..]} · {sw[6..]}" : Block.Title;
         return new(hw, sw, title, pair, Block.Sums.All(s => Block.Total(source, s) == Block.Stored(source, s)), CodeIsStock);
     }
