@@ -7,6 +7,9 @@ on:
       - 'tools/m43_phase_bench/m43_model_shaft_trace.hpp'
       - 'tools/m43_phase_bench/test_model_shaft_trace.cpp'
       - 'tools/m43_phase_bench/test_sensor_edges.cpp'
+      - 'tools/m43_phase_bench/export_model_shaft_trace.cpp'
+      - 'tools/m43_phase_bench/compare_shaft_capture.py'
+      - 'tools/m43_phase_bench/test_compare_shaft_capture.py'
       - '.github/workflows/m43-model-shaft.yml'
   workflow_dispatch:
 permissions:
@@ -24,3 +27,7 @@ jobs:
             g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -fno-sanitize-recover=all "tools/m43_phase_bench/$t.cpp" -o "$RUNNER_TEMP/$t"
             "$RUNNER_TEMP/$t"
           done
+      - name: Offline model reference and logical capture comparison CLI
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -fno-sanitize-recover=all tools/m43_phase_bench/export_model_shaft_trace.cpp -o "$RUNNER_TEMP/shaft_reference"
+          python3 -B tools/m43_phase_bench/test_compare_shaft_capture.py "$RUNNER_TEMP/shaft_reference"

@@ -42,3 +42,12 @@ representation, actual observed cam and cylinder events, and normal paired
 authorization must be available before declaring a live source. No firmware
 or existing runner code is altered. Do not route this synthetic component
 into a live ECU or label it a successful stock start.
+
+## Offline shaft trace comparison
+
+For a recording with a declared shared run/clock and separately recorded CKP/CMP
+logical transitions, the existing RPM model can now be exported to a reference
+file and compared to the offline recording. See
+[usage, schema, and test results (Russian)](../../docs/blocks/M43_OFFLINE_SHAFT_CAPTURE_RU.md).
+The comparison is not an ECU runner, does not produce captured data, and cannot
+verify physical wiring, voltage, or engine start.
