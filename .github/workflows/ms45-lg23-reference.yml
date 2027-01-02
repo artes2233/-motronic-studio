@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   exact-reference:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.55 Chromium is supported on this LTS runner
     steps:
       - uses: actions/checkout@v4
         with:
