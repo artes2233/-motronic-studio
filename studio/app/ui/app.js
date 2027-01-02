@@ -195,19 +195,34 @@ const m173AddrTool=(()=>{
     const e=epoch,out=$('m173Coverage'),btn=$('m173Probe');clearCoverage();btn.disabled=true;out.textContent='Ожидание ответа CPU…'
     try{
       const report=await api('m173/cpu',{});if(e!==epoch||!applies())return
-      const cov=report.mapReads
+      // The reset-prefix status is one observation; MOVC and pin-latch
+      // records are independent children of that same exact run.
+      const n=v=>Number.isSafeInteger(v)&&v>=0
+      const stops={READY:'Достигнут лимит наблюдения',EXTERNAL_OUTPUT_UNMODELED:'Неподтверждённый внешний выход',EXTERNAL_INPUT_UNAVAILABLE:'Нет наблюдения внешнего входа',RAM_UNAVAILABLE:'Нет подтверждённого доступа к RAM',ADC_UNAVAILABLE:'Нет подтверждённого отсчёта ADC',SERIAL_UNAVAILABLE:'Нет подтверждённого последовательного обмена',SFR_UNAVAILABLE:'Неподдерживаемый регистр',WATCHDOG_RESET:'Сброс watchdog',CPU_UNAVAILABLE:'Исполнение CPU недоступно'}
       if(report.status!=='OBSERVED'||report.source!=='CPU_ONLY'||report.engine!=='NOT_RUN'||!expectedSha||report.sha256!==expectedSha||report.revision!==revision||
-        !/^[0-9a-f]{32}$/.test(report.runId||'')||cov?.runId!==report.runId||cov?.source!=='CPU_MOVC_COVERAGE'||cov?.scope!=='RESET_TO_STATUS'||!Array.isArray(cov.cells)){
-        out.textContent='Нет измерения чтения ячеек'+(report.reason?' ('+report.reason+')':'')+'.';return
+        !/^[0-9a-f]{32}$/.test(report.runId||'')||!n(report.instructions)||report.instructions>64||!n(report.cycles)||!Object.prototype.hasOwnProperty.call(stops,report.stop)){
+        out.textContent='Нет измерения CPU'+(report.reason?' ('+report.reason+')':'')+'. Ни чтения ячеек, ни логические выходы не подтверждены.';return
       }
       out.dataset.sha=report.sha256;out.dataset.run=report.runId
-      out.replaceChildren(el('b',{textContent:'Прочитано ячеек: '+cov.cells.length}),el('div',{textContent:'От сброса до остановки CPU: '+report.instructions+' инструкций, '+report.cycles+' циклов. Двигатель не запускался. Это не текущая рабочая точка.'}))
-      const ports=report.portReads, pinValid=p=>p&&Number.isSafeInteger(p.edges)&&p.edges>=0&&Number.isSafeInteger(p.completeLow)&&p.completeLow>=0&&Number.isSafeInteger(p.zeroWidth)&&p.zeroWidth>=0&&typeof p.openLow==='boolean'&&p.edges===2*(p.completeLow+p.zeroWidth)+Number(p.openLow)
-      if(ports?.runId===report.runId&&ports?.source==='CPU_PIN_LATCH'&&ports?.scope==='RESET_TO_STATUS'&&ports?.s500==='UNAVAILABLE'&&ports?.physicalSpark==='UNAVAILABLE'&&['p12','p13','p15'].every(k=>pinValid(ports[k]))){
+      out.replaceChildren(el('div',{textContent:'От сброса до остановки CPU: '+report.instructions+' инструкций, '+report.cycles+' циклов. Двигатель не запускался. Это не текущая рабочая точка.'}),
+        el('div',{textContent:'Причина остановки: '+stops[report.stop]+' ('+report.stop+').'}))
+      const same=(record,source)=>record?.runId===report.runId&&record.source===source&&record.scope==='RESET_TO_STATUS'
+      const cov=report.mapReads,seen=new Set
+      const cellValid=c=>{
+        if(!c||!n(c.body)||!n(c.index)||c.body>65535||c.index>65535)return false
+        const k=c.body+':'+c.index;if(seen.has(k))return false;seen.add(k)
+        return (extra()&&c.body===0x5324&&c.index<5)||maps.some(m=>m.bits===8&&m.addr===c.body&&c.index<m.rows*m.cols)
+      }
+      const cellsOk=same(cov,'CPU_MOVC_COVERAGE')&&Array.isArray(cov.cells)&&cov.cells.length<=5067&&cov.cells.every(cellValid)
+      if(cellsOk)out.append(el('b',{textContent:'Прочитано ячеек: '+cov.cells.length}))
+      else out.append(el('div',{textContent:'Чтения ячеек CPU: нет измерения.'}))
+      const ports=report.portReads,pinValid=p=>p&&[p.edges,p.completeLow,p.zeroWidth].every(v=>n(v)&&v<=1000000)&&typeof p.openLow==='boolean'&&p.edges===2*(p.completeLow+p.zeroWidth)+Number(p.openLow)
+      if(same(ports,'CPU_PIN_LATCH')&&ports.s500==='UNAVAILABLE'&&ports.physicalSpark==='UNAVAILABLE'&&['p12','p13','p15'].every(k=>pinValid(ports[k]))){
         out.append(el('div',{textContent:'Логические выходы CPU (не силовые): P1.2 — '+ports.p12.completeLow+', P1.3 — '+ports.p13.completeLow+', P1.5 — '+ports.p15.completeLow+' полных LOW. S500 / физическая искра: нет наблюдения.'}))
       }else out.append(el('div',{textContent:'Логические выходы CPU: нет измерения.'}))
-      for(const cell of cov.cells)out.append(el('button',{textContent:hex4(cell.body)+' ['+cell.index+']',onclick:()=>{if(e!==epoch)return;$('m173Hex').value=(cell.body+cell.index).toString(16);find()}}))
-    }catch(err){if(e===epoch)out.textContent='Нет измерения чтения ячеек: '+err.message}
+      if(cellsOk)for(const cell of cov.cells)out.append(el('button',{textContent:hex4(cell.body)+' ['+cell.index+']',onclick:()=>{if(e!==epoch)return;$('m173Hex').value=(cell.body+cell.index).toString(16);find()}}))
+
+    }catch(err){if(e===epoch)out.textContent='Нет измерения CPU: '+err.message}
     finally{if(e===epoch)btn.disabled=false}
   }
   $('m173Find').onclick=find;$('m173Extra').onclick=()=>{$('m173Hex').value='5324';find()}

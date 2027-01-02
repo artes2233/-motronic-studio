@@ -1,0 +1,37 @@
+name: M173 independent observation UI
+on:
+  push:
+    branches: ['dot/motronic-complete-work-20270102', 'dot/m173-passive-errors-20270102']
+    paths:
+      - 'studio/app/**'
+      - '.github/workflows/m173-partial-observations.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  partial-observations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            studio/app
+            firmware/blocks
+            firmware/7951
+            firmware/m17
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build ordinary Headless with no worker
+        run: dotnet build studio/app/Headless -c Release -p:WorkerPath=/nonexistent/m173-test-worker
+      - name: Browser regression, exact archived input and explicit response fixtures
+        run: |
+          curl -fLsS --retry 3 'https://raw.githubusercontent.com/artes2233/-motronic-studio/9cee425ca9fd3545d6541188ad90ba318b3b203e/firmware/archive/M5.2%20661/M43.BIN' -o "$RUNNER_TEMP/M43.BIN"
+          echo "50e30e78bf4af8ec78658d3a1c46cc979d68e56ee9a05e4c622abf59d5f0f530  $RUNNER_TEMP/M43.BIN" | sha256sum -c -
+          npm install --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node studio/app/tests/m173_partial_observations.cjs "$RUNNER_TEMP/M43.BIN"
