@@ -1,7 +1,7 @@
 name: M1.7.3 application profile and CPU observation
 on:
   push:
-    branches: ['dot/m43-profiles-support-20270102', 'dot/m43-support-integrated-20270102']
+    branches: ['dot/m43-profiles-support-20270102', 'dot/m43-support-integrated-20270102', 'dot/m43-reuse-bench-20270102']
   workflow_dispatch:
 permissions:
   contents: read

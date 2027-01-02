@@ -70,10 +70,38 @@ internal static class M173Image
         return cells.Count==count ? new Coverage("CPU_MOVC_COVERAGE","RESET_TO_STATUS",run,cells.ToArray()) : null;
     }
 
+    internal sealed record PinLatch(long Edges,long CompleteLow,long ZeroWidth,bool OpenLow);
+    internal sealed record PortObservation(string Source,string Scope,string RunId,PinLatch P12,PinLatch P13,PinLatch P15,
+        string S500,string PhysicalSpark);
+    static PortObservation? ReadPortObservation(string line,string sha,Info info,long? steps,long? cycles,string? stop,string run)
+    {
+        var p=line.Split(' ',StringSplitOptions.RemoveEmptyEntries);
+        if(p.Length!=15||p[0]!="M173_PORT_OBS")return null;
+        var f=new Dictionary<string,string>(StringComparer.Ordinal);
+        foreach(var s in p.Skip(1)){var a=s.Split('=',2);if(a.Length!=2||!f.TryAdd(a[0],a[1]))return null;}
+        string? V(string key)=>f.GetValueOrDefault(key);
+        if(V("source")!="CPU_PIN_LATCH"||V("scope")!="RESET_TO_STATUS"||V("sha256")!=sha||
+            V("board")!=info.Hardware[^3..]||V("sw")!=info.Software||V("stop")!=stop||
+            V("instructions")!=steps?.ToString(CultureInfo.InvariantCulture)||V("cycles")!=cycles?.ToString(CultureInfo.InvariantCulture)||
+            V("engine")!="NOT_RUN"||V("s500")!="UNAVAILABLE"||V("physical_spark")!="UNAVAILABLE")return null;
+        PinLatch? Parse(string key)
+        {
+            var a=V(key)?.Split('/');
+            if(a is not {Length:4})return null;
+            var n=new long[4];
+            for(int i=0;i<4;i++)if(!long.TryParse(a[i],NumberStyles.None,CultureInfo.InvariantCulture,out n[i])||n[i]<0||n[i]>1_000_000)return null;
+            if(n[3]>1||n[0]!=2*(n[1]+n[2])+n[3])return null;
+            return new PinLatch(n[0],n[1],n[2],n[3]==1);
+        }
+        var p12=Parse("p12");var p13=Parse("p13");var p15=Parse("p15");
+        if(p12==null||p13==null||p15==null)return null;
+        return new("CPU_PIN_LATCH","RESET_TO_STATUS",run,p12,p13,p15,"UNAVAILABLE","UNAVAILABLE");
+    }
+
     internal sealed record Report(string Status, string Source, string Engine, string? Reason,
         string? Sha256, string? Hardware, string? Software, int Revision,
         long? Instructions=null, long? Cycles=null, string? Stop=null,
-        long? AdcSamples=null, string? Rom=null, string? ClockoutHz=null, string? RunId=null, Coverage? MapReads=null);
+        long? AdcSamples=null, string? Rom=null, string? ClockoutHz=null, string? RunId=null, Coverage? MapReads=null, PortObservation? PortReads=null);
 
     internal static Report Missing(string reason, int revision, string? sha=null, Info? info=null) =>
         new("UNAVAILABLE","NONE","NOT_RUN",reason,sha,info?.Hardware,info?.Software,revision);
@@ -106,14 +134,14 @@ internal static class M173Image
                 var error=p.StandardError.ReadToEndAsync();
                 using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(8));
                 // Fixed diagnostic only. No mutable CPU input, start, map, or transport command.
-                await p.StandardInput.WriteAsync("RUN_CPU_STEPS 64\nM173_MAP_READS\nBYE\n");
+                await p.StandardInput.WriteAsync("RUN_CPU_STEPS 64\nM173_MAP_READS\nM173_PORT_OBS\nBYE\n");
                 p.StandardInput.Close();
                 await p.WaitForExitAsync(timeout.Token);
                 string stdout=await output; _=await error;
                 if(p.ExitCode!=0 || !File.ReadAllBytes(rom).AsSpan().SequenceEqual(image))
                     return Missing("WORKER_REJECTED",revision,sha,info);
                 var lines=stdout.Split('\n').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
-                if(lines.Length!=4 || lines[3]!="BYE" || !lines[0].StartsWith("M173_CPU_STATUS ",StringComparison.Ordinal)
+                if(lines.Length!=5 || lines[4]!="BYE" || !lines[0].StartsWith("M173_CPU_STATUS ",StringComparison.Ordinal)
                    || !lines[1].StartsWith("M173_CPU_STATUS ",StringComparison.Ordinal))
                     return Missing("UNQUALIFIED_STATUS",revision,sha,info);
                 var fields=lines[1].Split(' ',StringSplitOptions.RemoveEmptyEntries).Skip(1)
@@ -132,7 +160,7 @@ internal static class M173Image
                         or "WATCHDOG_RESET" or "CPU_UNAVAILABLE"))
                     return Missing("UNQUALIFIED_STATUS",revision,sha,info);
                 return new Report("OBSERVED","CPU_ONLY","NOT_RUN",null,sha,info.Hardware,info.Software,revision,
-                    steps,cycles,stop,adc,V("ROM"),V("clockout_hz"),run,ReadCoverage(lines[2],sha,info,steps,cycles,stop,run));
+                    steps,cycles,stop,adc,V("ROM"),V("clockout_hz"),run,ReadCoverage(lines[2],sha,info,steps,cycles,stop,run),ReadPortObservation(lines[3],sha,info,steps,cycles,stop,run));
             }
             catch(OperationCanceledException) { return Missing("WORKER_TIMEOUT",revision,sha,info); }
             finally { if(!p.HasExited) try { p.Kill(entireProcessTree:true); } catch(InvalidOperationException) {} }

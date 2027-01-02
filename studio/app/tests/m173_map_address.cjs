@@ -24,6 +24,7 @@ const files=process.argv.slice(2),shas=['92307b09c3573b0b95fc925ecdabf13f4f28b5b
    await p.click('#m173Probe');await p.waitForFunction(()=>!!document.querySelector('#m173Coverage').dataset.run)
    const summary=await p.locator('#m173Coverage').innerText(),tag=await p.locator('#m173Coverage').evaluate(e=>({...e.dataset}))
    assert.match(summary,/Прочитано ячеек: 0/);assert.match(summary,/12 инструкций, 18 циклов/);assert.match(summary,/Двигатель не запускался/)
+   assert.match(summary,/P1.2 — 0, P1.3 — 0, P1.5 — 0 полных LOW/);assert.match(summary,/S500 \/ физическая искра: нет наблюдения/);
    assert.equal(tag.sha,crypto.createHash('sha256').update(d).digest('hex'));assert.match(tag.run,/^[0-9a-f]{32}$/);assert(!runs.has(tag.run));runs.add(tag.run)
    assert.deepEqual(await p.evaluate(()=>[state.source,state.frame,livePoint()]),['none',null,null])
    await p.click('#m173Extra')

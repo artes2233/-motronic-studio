@@ -1,7 +1,7 @@
 name: M43 late ROM address navigator
 on:
   push:
-    branches: ['dot/m43-map-support-20270102', 'dot/m43-support-integrated-20270102']
+    branches: ['dot/m43-map-support-20270102', 'dot/m43-support-integrated-20270102', 'dot/m43-reuse-bench-20270102']
   workflow_dispatch:
 permissions:
   contents: read

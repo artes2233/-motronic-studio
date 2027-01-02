@@ -54,6 +54,11 @@ with tempfile.TemporaryDirectory(prefix="m173profile-") as td:
             assert (probe["instructions"],probe["cycles"],probe["stop"],probe["adcSamples"],probe["rom"])==(12,18,"EXTERNAL_OUTPUT_UNMODELED",0,"UNCHANGED"),probe
             assert re.fullmatch("[0-9a-f]{32}",probe["runId"]),probe
             assert probe["mapReads"]=={"source":"CPU_MOVC_COVERAGE","scope":"RESET_TO_STATUS","runId":probe["runId"],"cells":[]},probe
+            port=probe["portReads"]
+            assert port["source"]=="CPU_PIN_LATCH" and port["scope"]=="RESET_TO_STATUS" and port["runId"]==probe["runId"],port
+            assert port["s500"]==port["physicalSpark"]=="UNAVAILABLE",port
+            for pin in ["p12","p13","p15"]:
+                assert port[pin]=={"edges":0,"completeLow":0,"zeroWidth":0,"openLow":False},port
             assert api("cal")["m173Sha256"]==sha
             after=api("state")
             assert after["file"]["revision"]==state["file"]["revision"] and after["source"]=="none" and after["frame"] is None,after
@@ -75,7 +80,7 @@ with tempfile.TemporaryDirectory(prefix="m173profile-") as td:
         changed=api("passport")
         assert changed["m173"]["identity"]=="HEADER_ONLY" and not changed["m173"]["cpuProbeEligible"],changed
         deny=api("m173/cpu",b"");assert deny["reason"]=="IMAGE_CHANGED" and deny["status"]=="UNAVAILABLE" and deny["engine"]=="NOT_RUN",deny
-        assert deny.get("mapReads") is None and deny.get("runId") is None
+        assert deny.get("mapReads") is None and deny.get("portReads") is None and deny.get("runId") is None
         assert api("state")["frame"] is None
         api("open?name=7951.bin",stock.read_bytes())
         assert api("passport")["m173"] is None
