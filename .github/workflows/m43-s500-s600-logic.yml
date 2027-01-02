@@ -1,0 +1,22 @@
+name: M43 661 ordinary ignition drive component
+on:
+  push:
+    branches: ['dot/m43-peripheral-external-20270102']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  component:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify conditional driver gate
+        shell: bash
+        run: |
+          set -eu
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror tools/m43_phase_bench/test_m173_661_s500_s600_logic.cpp -o "$RUNNER_TEMP/s500-test"
+          "$RUNNER_TEMP/s500-test"
