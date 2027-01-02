@@ -18,6 +18,18 @@ jobs:
           ref: 771d3a02f169a09d5be160cbc56563faf6f9aeec
           path: m44-source
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: GT-Drones/ECUuntoucher
+          ref: b30599eba0cfa93a9f8df2c44b9e4b59fef3000c
+          path: m44-xdf-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/build_m52_xdf.py
+            /xdf/M5.2_hw23_0261203668_USA.xdf.gz
+            /xdf/M5.2_hw34_0261203667_EURO.xdf.gz
+            /xdf/M5.2_hw40_0261203667_EURO.xdf.gz
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 8.0.x }
       - name: Normal file-open and Edge, no ECU
@@ -38,6 +50,8 @@ jobs:
           $env:BROWSER_CHANNEL = 'msedge'
           $env:MOTRONIC_PORTS = 'none'
           node studio/app/tests/m44_cal16_reference.cjs $inputs
+          if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/m44_maf_reference.cjs $inputs "$env:GITHUB_WORKSPACE/m44-xdf-source"
           if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/catalog_runtime.cjs
           if ($LASTEXITCODE) { exit 1 }

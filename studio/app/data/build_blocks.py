@@ -629,13 +629,27 @@ def m52():
             for a in x['ax']:
                 if isinstance(a, dict):
                     t = {'Volts': 'Сигнал расходомера, В', 'Volts, added to the row': 'Прибавить к строке, В', 'Engine speed, rpm': 'Обороты, об/мин', 'Cylinder': 'Цилиндр'}.get(a['t'], 'Номер')
-                    q = [float(v) if v.replace('.', '').isdigit() else i + 1 for i, v in enumerate(a['lab'])]; k = (q[-1] - q[0])/(len(q) - 1); k = round(k, 6 if 'В' in t else 0); axes.append(dict(var='N', t=t, k=k, b=q[0], dec=2 if t.endswith(' В') else 0, raw=list(range(len(q))))); continue
+                    q = [float(v) if v.replace('.', '').isdigit() else i + 1 for i, v in enumerate(a['lab'])]
+                    # Exact M44 XDF generator uses i*80/256 and i*5/256, not a slope inferred from rounded labels.
+                    # The M62 maps are transferred by shape, so do not extend this qualification to them.
+                    if L['id'] in ('m52_23', 'm52_34', 'm52_40') and x['t'] == 'MAF Scaling':
+                        k = {'Volts': 80/256, 'Volts, added to the row': 5/256}[a['t']]
+                        assert len(q) == 16 and all(abs(v - i*k) <= .005000001 for i, v in enumerate(q))
+                        axes.append(dict(var='N', t=t, k=k, b=0, dec=4, raw=list(range(16))))
+                    else:
+                        k = round((q[-1] - q[0])/(len(q) - 1), 6 if 'В' in t else 0)
+                        axes.append(dict(var='N', t=t, k=k, b=q[0], dec=2 if t.endswith(' В') else 0, raw=list(range(len(q)))))
+                    continue
                 at, cell, cnt, nm = a; t, k, b, dec = N52.axis(nm, cell); h = '%02x%02x' % (cell, cnt); assert shp.get(at - 2, h) == h, (L['id'], a); shp[at - 2] = h
                 axes.append(dict(var='N', t=t, k=k, b=b, dec=dec, at=at, raw=[0]*cnt, no='%02X' % cell))
             rows, cols = x['rows'], x['cols']
             if rows == 1 and cols > 1: rows, cols = cols, 1
             if ru is None: ru = f"Не разобрано, таблица {int(x['t'][4:7])}: " + ' и '.join(N52.WORD.get(a[3], 'ячейка %02X' % a[1]) for a in x['ax'])
             k, b = x['s']; du, ddec = N52.UNIT.get(x['u'], ('число ЭБУ', 0)); scale = S(k, du, ddec, b) if x['u'] not in ('raw', 'decimal') and not x['u'].startswith('raw') else None
+            if L['id'] in ('m52_23', 'm52_34', 'm52_40') and x['t'] == 'MAF Scaling':
+                assert (rows, cols, x['bits'], k, b, x['u']) == (16, 16, 16, .212, 0.0, 'kg/h')
+                scale = S(k, du, 2, b)
+                note += ' M44: по закреплённому XDF b30599e напряжение (16×строка+столбец)×5/256 В, расход RAW_LE16×0,212 кг/ч. Это шкала описания, не физически измеренная характеристика датчика.'
             i = 100000 + x['at']; order[i] = n
             maps.append(entry(i, x['at'], rows, cols, x['bits'], ONE() if one else axes, ru if n == 9999 else f"{ru} ({x['t']})", g, main, 'none' if n == 9999 else 'xdf', scale, note, no='', std=x['t'], **(dict(const=True) if one and not main else {})))
         assert len({m['title'] for m in maps}) == len(maps), L['id']; rank = {grp: k for k, grp in enumerate(N52.LEAD)}
