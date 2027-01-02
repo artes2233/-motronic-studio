@@ -4,6 +4,8 @@ on:
     branches: ['dot/m17-277-7982-stock-runtime-20270102', 'dot/ecu-m17-early277-next-20270102', 'dot/ecu-m17-worker-next-20270102', 'dot/motronic-complete-work-20270102']
     paths:
       - 'studio/app/**'
+      - 'tools/worker12/**'
+      - 'tools/m43_phase_bench/**'
       - '.github/workflows/m17-277-stock-runtime.yml'
 permissions:
   contents: read
