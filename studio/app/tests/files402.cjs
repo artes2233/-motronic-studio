@@ -7,7 +7,7 @@ const profiles=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/m31_402_b
 const sha=d=>crypto.createHash('sha256').update(d).digest('hex')
 const sources=records.map(r=>{const full=fs.readFileSync(path.join(root,r.path));assert.equal(sha(full),r.sha);let d=full;if(r.imageSha){assert.equal(full.length,65536);d=full.subarray(0,32768);assert(d.equals(full.subarray(32768)));assert.equal(sha(d),r.imageSha)}return{r,full,d,k:profiles.find(k=>k.id==='402_'+r.sw.slice(-4)+'_'+r.engine.slice(3).toLowerCase())}})
 const bin=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer})
-const defs={CF:['Обороты, об/мин',40,0,0],D4:['Температура воздуха, °C',.75,-48,1],D7:['Температура ОЖ, °C',.75,-48,1],D8:['Напряжение, В',.068,0,2],'21':['Дроссель, °',.5625,0,1]}
+const defs={CF:['Обороты, об/мин',40,0,0],D4:['Температура воздуха, °C',.75,-48,1],D5:['Нагрузка D5, усл. ед. (шкала 7098)',.715,0,3],D7:['Температура ОЖ, °C',.75,-48,1],D8:['Напряжение, В',.068,0,2],'21':['Дроссель, °',.5625,0,1]}
 const rawAt=(src,a)=>{let v=0,out=[];for(let i=a.raw.length-1;i>=0;i--){v+=src[a.at+i];out.unshift(256-v)}return out}
 const scaledAt=(src,a)=>{const v=src[a.at-2].toString(16).toUpperCase().padStart(2,'0'),[label,k,b,dec]=defs[v]||['Дескриптор '+v+', RAW',1,0,0];return{v,label,raw:rawAt(src,a),values:rawAt(src,a).map(x=>+(x*k+b).toFixed(dec))}}
 const sum=(d,s)=>d.subarray(s.a,s.b).reduce((a,b)=>a+b,0)&65535
@@ -37,8 +37,37 @@ const sum=(d,s)=>d.subarray(s.a,s.b).reduce((a,b)=>a+b,0)&65535
      const ax=m.axes.map(a=>scaledAt(d,a));assert.equal(q.cells,m.rows*m.cols);assert(q.axis.includes(ax[0].label),m.title+' label '+q.axis);assert.deepEqual(q.headers,ax.at(-1).values);if(m.cols>1){assert(q.axis.includes(ax[1].label));assert.deepEqual(q.row,ax[0].values)}
      if(m.main)assert(!q.proof.includes('7951'),q.proof)
     }
+    // Five lambda records are known as a group, not individually calibrated.
+    // Early and late addresses are different; the extra sixth RAW table
+    // must not be accidentally identified with a documented table.
+    const shift=['1267357027','1267357098'].includes(r.sw)?0:0x18
+    const slots=[[0x7870,6],[0x787e,6],[0x788a,4],[0x7894,4],[0x789e,4]]
+    const expectedLambda=slots.map(([a,n],i)=>({addr:a+shift,rows:n,cols:1,title:'Лямбда-регулирование: таблица '+(i+1)+'/5'}))
+    assert.deepEqual(await p.evaluate(()=>maps.filter(m=>m.group==='Лямбда-зонд').map(m=>({addr:m.addr,rows:m.rows,cols:m.cols,title:m.title}))),expectedLambda)
+    assert(await p.evaluate(()=>maps.find(m=>m.addr===0x78a8+(block.id.includes('_7949_')||block.id.includes('_8599_')?0x18:0))?.group==='Назначение неизвестно'))
+    for(const [j,s] of expectedLambda.entries()){
+     const m=k.maps.find(m=>m.addr===s.addr)
+     assert.equal(m.scale,null);assert.equal(m.axes.length,1);assert.equal(m.axes[0].var,'CF')
+     const q=await p.evaluate(id=>{pick(maps.find(m=>m.id===id));setSel(0,0);return{rows:[...grid.querySelectorAll('td')].map(v=>+v.textContent),note:map.note,locked:document.getElementById('cellBar').hidden}},m.id)
+     assert.deepEqual(q.rows,[...d.subarray(m.addr,m.addr+m.rows)],m.title+' RAW')
+     assert(q.locked);assert(q.note.includes('физические единицы')&&q.note.includes('только просмотр'))
+     assert.equal(q.note.includes('+0x18'),shift!==0)
+    }
+    // Check actual D5 values, not an inherited D5 voltage definition.
+    const d5=k.maps.flatMap(m=>m.axes.filter(a=>a.var==='D5'))
+    assert.equal(d5.length,14)
+    for(const a of d5){const s=scaledAt(d,a);assert(s.label.includes('усл. ед.'));assert(s.values.every((x,i)=>x===+(s.raw[i]*.715).toFixed(3)))}
+    const loadMap=k.maps.find(m=>m.addr===0x7264)
+    // The user's RAW toggle must expose the original knots and bytes,
+    // including D5, rather than only changing the body scale.
+    const raw=await p.evaluate(id=>{pick(maps.find(m=>m.id===id));document.getElementById('raw').click();return{label:axisX.textContent,cols:[...grid.tHead.rows[0].cells].slice(1).map(x=>+x.textContent),rows:[...grid.tBodies[0].rows].map(r=>+r.cells[0].textContent),cells:[...grid.querySelectorAll('td')].map(x=>+x.textContent)}},loadMap.id)
+    assert(raw.label.includes('Ось D5, RAW')&&raw.label.includes('Ось CF, RAW'))
+    assert.deepEqual(raw.cols,rawAt(d,loadMap.axes[1]));assert.deepEqual(raw.rows,rawAt(d,loadMap.axes[0]))
+    assert.deepEqual(raw.cells,[...d.subarray(loadMap.addr,loadMap.addr+loadMap.rows*loadMap.cols)])
+    const restored=await p.evaluate(()=>{document.getElementById('raw').click();return{label:axisX.textContent,cols:[...grid.tHead.rows[0].cells].slice(1).map(x=>+x.textContent)}})
+    assert(restored.label.includes('Нагрузка D5, усл. ед. (шкала 7098)'));assert.deepEqual(restored.cols,scaledAt(d,loadMap.axes[1]).values)
     // A protected, unscaled table cannot be edited from the editor, even by a keyboard shortcut.
-    await p.evaluate(()=>{pick(maps.find(m=>!m.scale));setSel(0,0)})
+    await p.evaluate(()=>{pick(maps.find(m=>m.group==='Лямбда-зонд'));setSel(0,0)})
     assert(await p.evaluate(()=>document.getElementById('cellBar').hidden&&document.getElementById('hint').textContent.includes('только просмотр')))
     await p.keyboard.press('Equal');await p.evaluate(()=>chain);assert.equal(await p.evaluate(()=>fileEdits.textContent),'')
     const blocked=await p.evaluate(async()=>{const a=map.addr,i=a-calStart,v=cal[i],h=x=>x.toString(16).padStart(2,'0');return api('write',{addr:a,expected:h(v),next:h(v^1)}).then(()=>false,()=>true)})
@@ -73,7 +102,7 @@ const sum=(d,s)=>d.subarray(s.a,s.b).reduce((a,b)=>a+b,0)&65535
   assert.deepEqual(await p.evaluate(()=>{track({...state,source:'replay',frame:{rpm:2000,track:'00'.repeat(1024)}});return[livePoint(),live===null,liveNow.textContent.includes('стенда нет')||liveNow.textContent.includes('его здесь пока нет')]}),[null,true,true])
   await p.evaluate(()=>track(state))
   assert(await p.evaluate(async()=>api('ecu/start?coolant=80&baud=0',{}).then(()=>false,()=>true)))
-  assert.deepEqual(errors,[]);console.log('PASS all 23 qualified archive containers / 6 profiles: real-file UI scales, read-only tables, A/B, no track or engine; remaining 7027 B25 rejected')
+  assert.deepEqual(errors,[]);console.log('PASS all 23 qualified archive containers / 6 profiles: D5 load reference axes, five lambda RAW tables with exact shape and bytes, read-only tables, A/B, no track or engine; remaining 7027 B25 rejected')
  }catch(e){console.error('FAIL',e);process.exitCode=1}finally{await b.close();srv.kill()}
  process.exit(process.exitCode||0)
 })()

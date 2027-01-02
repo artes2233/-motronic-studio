@@ -23,13 +23,24 @@ def axis(d,a,z):
     # Physical axis scales reported in the 7098 reference; other axes remain RAW.
     known={0xcf:('Обороты, об/мин',40,0,0),
            0xd4:('Температура воздуха, °C',.75,-48,1),
+           # D5 is described as load × 0.715 in the 7098 reference,
+           # but neither a physical unit nor a measured transfer is given.
+           0xd5:('Нагрузка D5, усл. ед. (шкала 7098)',.715,0,3),
            0xd7:('Температура ОЖ, °C',.75,-48,1),
            0xd8:('Напряжение, В',.068,0,2),
            0x21:('Дроссель, °',.5625,0,1)}
     t,k,b,dec=known.get(v,(f'Дескриптор {v:02X}, RAW',1,0,0))
     return dict(var=f'{v:02X}',at=a+2,raw=values,t=t,k=k,b=b,dec=dec),a+2+n
 
-def named():
+# Midas, Motronic 3.1 rev.1.1, March 2010, §§10/18, 7098.
+# The late layout inserts 24 bytes before this sequence; verify the
+# corresponding directory entries and independent matching table contents.
+LAMBDA_SLOTS=((0x7870,6),(0x787e,6),(0x788a,4),(0x7894,4),(0x789e,4))
+
+def lambda_slots(early):
+    return [(at+(0 if early else 0x18),n) for at,n in LAMBDA_SLOTS]
+
+def named(early):
     def sc(k,b,unit,dec):return dict(k=k,b=b,unit=unit,dec=dec)
     fuel=sc(100/128,0,'% базового',1)
     ign=sc(.75,-22.5,'° до ВМТ',2)
@@ -45,6 +56,8 @@ def named():
        0x7525:('Зажигание: полный газ','Зажигание',16,6,ign),
        0x75a5:('Зажигание: частичная нагрузка','Зажигание',16,12,ign),
        0x7706:('Время накопления катушек','Зажигание',12,7,None),
+       **{at:(f'Лямбда-регулирование: таблица {i+1}/5','Лямбда-зонд',n,1,None)
+          for i,(at,n) in enumerate(lambda_slots(early))},
     }
 
 def parse(d, rec):
@@ -62,7 +75,7 @@ def parse(d, rec):
     # A final word immediately before the directory points to itself. It
     # is not part of the last map.
     assert le(d,directory-2)==directory-2+0x8000
-    maps=[]; shape=[]; ranges=[]; known=named()
+    maps=[]; shape=[]; ranges=[]; known=named(early); lambdas=dict(lambda_slots(early))
     for j,(a,z) in enumerate(zip(p,p[1:]+[directory-2])):
         ax,u=axis(d,a,z); axs=[ax]; rows=len(ax['raw']);cols=1
         if u+rows!=z:
@@ -75,13 +88,21 @@ def parse(d, rec):
             title,group,r,c,scale=info;assert (r,c)==(rows,cols)
             proof='xdf' if rec['sw']=='1267357098' else 'm402'
             note='Назначение и формула по опубликованному описанию 402/7098; адрес, оси и размеры сверены в этом файле, физически не проверено. Редактирование только в документированных числовых шкалах.'
+            if u in lambdas:
+                assert len(axs)==1 and ax['var']=='CF'
+                proof='m402'
+                note=('Группа из пяти таблиц обратной связи по лямбда-зонду по описанию 402/7098. '
+                      + ('Адрес и форма совпадают.' if early else 'Перенос группы на +0x18 подтверждён каталогом и сравнением байтов с 7098 того же двигателя; во второй таблице возможны иные значения.')
+                      + ' Индивидуальная функция, физические единицы и активность на двигателе не установлены; RAW, только просмотр.')
         else:
             title=f'Таблица {j+1:03d} ({u:04X})';group='Назначение неизвестно';scale=None;proof='none'
             note='Штатный указатель, заголовки осей и точная длина таблицы проверены. Назначение и единицы значений не установлены. Только просмотр.'
         # The application keeps first axis = rows, second = columns, matching m31.
         maps.append(dict(id=100000+u,addr=u,rows=rows,cols=cols,bits=8,axes=axs,
                          title=title,group=group,main=bool(info),proof=proof,scale=scale,note=note,no=''))
-    assert len(maps)==n and len([m for m in maps if m['main']])==len(known)
+    assert len(maps)==n and len([m for m in maps if m['main']])==len(known)==16
+    assert sum(a['var']=='D5' for m in maps for a in m['axes'])==14
+    assert {m['addr'] for m in maps if m['group']=='Лямбда-зонд'}==set(lambdas)
     assert all(z<=a for (_,z),(a,_) in zip(ranges,ranges[1:]))
     assert Counter(m['cols']>1 for m in maps)==Counter({False:74 if early else 76,True:27})
     maps.sort(key=lambda m:(not m['main'],m['group'],m['addr']))
@@ -114,6 +135,7 @@ def signature(p):
 if __name__=='__main__':
     root, manifest, out=map(pathlib.Path,sys.argv[1:])
     groups=defaultdict(list)
+    captures=[]
     records=json.loads(manifest.read_text())
     for rec in records:
         source=(root/rec['path']).read_bytes()
@@ -125,6 +147,20 @@ if __name__=='__main__':
             source=source[:32768]
         p=parse(source,rec)
         groups[p['id']].append(p)
+        early=rec['sw'] in ['1267357027','1267357098']
+        # Include exact descriptor/header, encoded axis and body. No byte
+        # matching across different engine sizes or unrelated image families.
+        captured=tuple(source[at-n-2:at+n] for at,n in lambda_slots(early))
+        captures.append((rec['sw'],rec['engine'],captured))
+    # Four of five complete table records match the independent 7098
+    # images of each engine. Slot 2 differs with calibration/variant; only
+    # its descriptor, shape and position are established there.
+    for sw,engine,captured in captures:
+        refs=[b for other,kind,b in captures if other=='1267357098' and kind==engine]
+        assert refs and any(all(captured[i]==b[i] for i in (0,2,3,4)) for b in refs)
+        if sw not in ['1267357027','1267357098'] and engine=='M50B20':
+            assert captured in refs
+    print('PASS all 23 originals: 5 x lambda group structure, 4 x exact table records within engine; 14 D5 axes/profile')
     profiles=[]
     for key,ps in sorted(groups.items()):
         p=ps[0]
