@@ -60,6 +60,7 @@ jobs:
           node studio/app/tests/diag_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/diag17.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/tune17.cjs; if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/why17.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/warm_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/open_frame.cjs; if ($LASTEXITCODE) { exit 1 }
           node studio/app/tests/open40.cjs; if ($LASTEXITCODE) { exit 1 }

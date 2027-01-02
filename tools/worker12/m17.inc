@@ -11,6 +11,7 @@
 namespace f17 {
 #include "core51.inc"
 #include "m17_idle_observation.inc"
+#include "why17.inc"
 
 /// One engine. BMW gives torque and power at one speed each; the filling between them is this bench's own illustration.
 /// load: the reading of RAM 40 at a filling of 1. msPerLoad: net injection for lambda 1, both measured on the factory maps of the block.
@@ -25,7 +26,7 @@ static const vector<Engine> Engines{
 static constexpr double Air = 1.25; // grams a litre of the cylinder takes in at a filling of 1: fitted so that the factory maps give the torque BMW names
 
 struct Owner {
-    Cpu51 c; M50B25CoupledPlant plant; QualifiedIdleTarget520 idleTarget;
+    Cpu51 c; M50B25CoupledPlant plant; QualifiedIdleTarget520 idleTarget; Why17 why;
 #ifdef MOTRONIC_M17_BENCH_OBSERVE
     // Passive local test-only hook; not compiled into the worker.
     function<void(const Cpu51&)> observeBeforeInstruction;
@@ -110,7 +111,7 @@ struct Owner {
 #ifdef MOTRONIC_M17_BENCH_OBSERVE
             if (observeBeforeInstruction) observeBeforeInstruction(c);
 #endif
-            idleTarget.observe(c);
+            idleTarget.observe(c); if (why.on) why.look(c, c.now / Ms);
             c.step(); if (c.bad) { idleTarget.beginSlot(); ++resets; c.bad = false; c.reset(); }
         }
     }
@@ -182,7 +183,7 @@ struct Owner {
         cout << fixed << setprecision(2) << "FRAME idx=" << slots << " t=" << c.now * 12 << " rpm=" << p.rpm << " tps=" << p.tpsPct << " air_gs=" << p.airGs << " fuel_gs=" << p.fuelGs << " afr=" << p.afr << " ign=" << p.ignDeg << " nm=" << p.torqueNm
              << " ect=" << p.ectC << " vbatt=" << p.vbatt << " ecu_fuel_word=" << (ran && p.ecu.frames ? static_cast<int>(ti()) : 0) << " ecu_load_ms=" << static_cast<double>(c.ram[0x40]) << " ecu_rpm=" << c.ram[0x3B] * 40 << " ecu_cut=" << int(p.ecu.fuelCut()) << " ecu_start=" << int(p.ecu.startMode())
              << " lambda_afr=" << p.lambdaAfr << " iac=" << open * 100 << " starter=" << int(p.crankSeconds > 0) << " pedal=" << p.pedalPct << " brake=" << p.brakeNm << " net=" << p.netNm << " adc=" << int(c.adc[0]) << "," << int(c.adc[1]) << "," << int(c.adc[4]) << "," << int(c.adc[5])
-             << " iat=" << p.iatC << " idle_target=" << (ran && (c.ram[0x28]&0x20) ? idleTarget.rpm : 0) << " purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line=" << line_out() << " kw=" << int(talking) << " out=" << outputs() << " uses=" << uses() << " listens=" << int(!pot && !p.noLambda && p.ectC >= 25) << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << "\n";
+             << " iat=" << p.iatC << " idle_target=" << (ran && (c.ram[0x28]&0x20) ? idleTarget.rpm : 0) << " purge_raw=0 dwell_raw=" << int(c.ram[0x55]) << " trk= line=" << line_out() << " kw=" << int(talking) << " out=" << outputs() << " uses=" << uses() << " listens=" << int(!pot && !p.noLambda && p.ectC >= 25) << " cells=" << hexs(c.ram.data(), 256) << " resets=" << resets << (why.on ? " why=" + why.take(ran && p.ecu.fuelCut()) : string()) << "\n";
     }
 };
 static int run(const string& path, const string& car, const string& mask, const string& what, bool timed_adc=false) {
@@ -204,6 +205,10 @@ static int run(const string& path, const string& car, const string& mask, const 
             if (now.empty() || now.size() % 2 || was.size() != now.size() || (was + now).find_first_not_of("0123456789abcdef") != string::npos || from < o.start || n > 8192 || from + n > o.end) cout << "ERR write_format\n";
             else if (string is = o.hexs(&o.c.code[from], n); is != was) cout << "ERR stale_expected current=" << is << "\n";
             else { o.idleTarget.invalidate(); for (size_t i = 0; i < n; ++i) o.c.code[from + i] = static_cast<u8>(stoul(now.substr(2 * i, 2), nullptr, 16)); cout << "WROTE " << o.hexs(&o.c.code[from], n) << "\n"; }
+        }
+        else if (cmd == "WHY") { // WHY 1: the steps of the calculation come in the "why" field of every frame
+            int v = 0; s >> v; bool known = o.why.find(o.c.code, o.start, o.end); o.why.on = v && known; o.why.told.clear(); o.why.now.clear(); o.why.notes.clear(); o.why.open.clear();
+            cout << (known ? "SET_OK why=" : "ERR why_program=") << v << "\n";
         }
         else if (cmd == "MAPS") { // the tables of the app, address and length in bytes: FRAME then tells which of them the program reads
             o.tables.clear(); string a; unsigned n = 0; while (s >> a >> n) { unsigned long from = strtoul(a.c_str(), nullptr, 16); if (n < 1 || from < o.start || from + n > o.end) { o.tables.clear(); break; } o.tables.push_back({static_cast<unsigned>(from), n, 0}); }
