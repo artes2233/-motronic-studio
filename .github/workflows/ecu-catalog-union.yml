@@ -1,7 +1,7 @@
 name: ECU catalog union, original offline files
 on:
   push:
-    branches: ['dot/ecu-integration-next-20270102','dot/m11-stock-reference-20270102', 'dot/ecu-integration-repair-20270102', 'dot/m1x-archive-extra-20270102', 'dot/ecu-m43-next-20270102', 'dot/ecu-m17-early277-next-20270102','dot/global-app-repair-20270102']
+    branches: ['dot/ecu-integration-next-20270102','dot/m11-stock-reference-20270102', 'dot/ecu-integration-repair-20270102', 'dot/m1x-archive-extra-20270102', 'dot/ecu-m43-next-20270102', 'dot/ecu-m17-early277-next-20270102','dot/global-app-repair-20270102', 'dot/motronic-complete-work-20270102']
     paths: ['.github/workflows/ecu-catalog-union.yml','studio/app/Core/**','studio/app/data/**','studio/app/ui/file.js','firmware/blocks/**']
   workflow_dispatch:
 permissions:

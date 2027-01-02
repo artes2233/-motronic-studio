@@ -1,7 +1,7 @@
 name: Bosch 402 validated file profiles
 on:
   push:
-    branches: ['dot/motronic-402-catalog-20270101','dot/global-app-repair-20270102']
+    branches: ['dot/motronic-402-catalog-20270101','dot/global-app-repair-20270102', 'dot/motronic-complete-work-20270102']
   workflow_dispatch:
 permissions:
   contents: read

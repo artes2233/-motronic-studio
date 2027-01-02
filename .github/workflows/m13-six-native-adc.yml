@@ -1,7 +1,7 @@
 name: Bosch M1.3/M1.1 native RAW ADC component
 on:
   push:
-    branches: ['dot/global-app-repair-20270102','dot/m13-six-native-adc-local-20270102']
+    branches: ['dot/global-app-repair-20270102','dot/m13-six-native-adc-local-20270102', 'dot/motronic-complete-work-20270102']
     paths: ['tools/m13_6c_adc_probe/**','tools/worker12/core51.inc','studio/app/tests/m13_six_adc_file.cjs','.github/workflows/m13-six-native-adc.yml']
   workflow_dispatch:
 permissions:

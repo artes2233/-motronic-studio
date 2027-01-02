@@ -1,6 +1,9 @@
 name: M44 M5.2 and BMS46 exact file identity
 on:
   workflow_dispatch:
+  push:
+    branches: [dot/motronic-complete-work-20270102]
+    paths: ['studio/app/Core/Firmware.cs', 'studio/app/tests/files_m52_bms_identity.cjs', '.github/workflows/m52-bms-file-identity.yml']
 permissions:
   contents: read
 jobs:

@@ -1,7 +1,7 @@
 name: Injector opening plan – offline interpolation
 on:
   push:
-    branches: [dot/404-opening-interpolation-20270102, dot/ecu-integration-repair-20270102]
+    branches: [dot/404-opening-interpolation-20270102, dot/ecu-integration-repair-20270102, dot/motronic-complete-work-20270102]
     paths:
       - studio/app/ui/analyze.js
       - studio/app/Core/Res.cs

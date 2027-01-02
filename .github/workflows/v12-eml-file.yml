@@ -1,7 +1,7 @@
 name: V12 separate EML archive and DME topology
 on:
   push:
-    branches: ['dot/global-app-repair-20270102']
+    branches: ['dot/global-app-repair-20270102', 'dot/motronic-complete-work-20270102']
     paths: ['studio/app/Core/**','studio/app/ui/file.js','studio/app/tests/v12_eml_file.cjs','.github/workflows/v12-eml-file.yml']
   workflow_dispatch:
 permissions:

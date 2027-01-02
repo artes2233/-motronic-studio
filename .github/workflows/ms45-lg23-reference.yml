@@ -2,7 +2,7 @@ name: MS45 LG23 exact offline reference
 on:
   workflow_dispatch:
   push:
-    branches: [dot/me72-ms45-offline-next-20270102, dot/global-app-repair-20270102]
+    branches: [dot/me72-ms45-offline-next-20270102, dot/global-app-repair-20270102, dot/motronic-complete-work-20270102]
     paths: ['studio/app/**', '.github/workflows/ms45-lg23-reference.yml']
 permissions:
   contents: read

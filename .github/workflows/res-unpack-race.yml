@@ -1,7 +1,7 @@
 name: Resource cache publication race
 on:
   push:
-    branches: [dot/res-unpack-race-20270102, dot/ecu-integration-repair-20270102]
+    branches: [dot/res-unpack-race-20270102, dot/ecu-integration-repair-20270102, dot/motronic-complete-work-20270102]
     paths:
       - studio/app/Core/Res.cs
       - studio/app/tests/ResUnpackRace/**
