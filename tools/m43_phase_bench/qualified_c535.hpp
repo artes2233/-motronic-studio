@@ -79,7 +79,7 @@ private:
         return counts;
     }
     void bind(){
-        c_.standard_timer01=true;c_.timed_adc=true;
+        c_.standard_timer01=true;c_.timed_adc=true;c_.qualified_timer2=true;
         c_.filterSfrWrite=[this](auto a,auto v){return filter(a,v);};
         if(board_==Board::M173_661){
             c_.filterBitRead=[this](auto b,auto v){return readShaftBit(b,v);};

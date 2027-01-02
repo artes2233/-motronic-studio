@@ -25,6 +25,7 @@ struct Cpu51 {
     u64 adc_completed=0;
     function<u8(unsigned,u8)> onAdcSource; // channel, DAPR; returns a qualified RAW result
     bool standard_timer01 = false; // opt-in, do not alter established virtual benches
+    bool qualified_timer2 = false; // opt-in C515/535 internal Timer2; preserve old engine benches
     vector<bool>* seen = nullptr;                 // the bytes of the image that the program read as data
     enum : u8 { P0 = 0x80, SP = 0x81, DPL = 0x82, DPH = 0x83, TCON = 0x88, P1 = 0x90, SCON = 0x98, SBUF = 0x99, P2 = 0xA0, IEN0 = 0xA8, IP0 = 0xA9, IEN1 = 0xB8, IP1 = 0xB9, IRCON = 0xC0, CCEN = 0xC1, T2CON = 0xC8, CRCL = 0xCA, TL2 = 0xCC, TH2 = 0xCD, PSW = 0xD0, ADCON = 0xD8, ADDAT = 0xD9, ACC = 0xE0, B = 0xF0 };
     static constexpr u8 CapLow[4] = {0xCA, 0xC2, 0xC4, 0xC6}, Hit[4] = {0x04, 0x08, 0x10, 0x20};
@@ -36,15 +37,30 @@ struct Cpu51 {
     u8 parity() const { return static_cast<u8>(__builtin_popcount(sfr[ACC]) & 1); }
     u8 latch(u8 a) const { return a < 0x80 ? ram[a] : a == PSW ? static_cast<u8>((sfr[PSW] & 0xFE) | parity()) : sfr[a]; }
     u8 pull4 = 0xFF, pull5 = 0xFF;                // what stands outside on ports 4 and 5: a zero bit holds the pin low when the program reads it
-    u8 rd(u8 a) const { return a == SBUF ? (onSerialRead ? onSerialRead() : serialIn) : a == 0xE8 ? sfr[a] & pull4 : a == 0xF8 ? sfr[a] & pull5 : latch(a); }
+    u8 compareMask() const {
+        u8 mask=0;for(int i=1;i<4;++i)if(mode(i)==2)mask|=static_cast<u8>(1<<i);
+        return mask;
+    }
+    u16 timer2Value()const{return static_cast<u16>(sfr[TH2]<<8|sfr[TL2]);}
+    u16 compareValue(int i)const{return static_cast<u16>(sfr[CapLow[i]+1]<<8|sfr[CapLow[i]]);}
+    u8 rd(u8 a) const {
+        if(qualified_timer2&&a==P1){const auto m=compareMask();return static_cast<u8>((latch(a)&~m)|(pins1&m));}
+        return a == SBUF ? (onSerialRead ? onSerialRead() : serialIn) : a == 0xE8 ? sfr[a] & pull4 : a == 0xF8 ? sfr[a] & pull5 : latch(a);
+    }
     void wr(u8 a, u8 v) {
         if (a < 0x80) { ram[a] = v; return; }
         if(filterSfrWrite) v=filterSfrWrite(a,v);
         if(timed_adc && a==ADCON) v=static_cast<u8>((v&~0x10)|(sfr[ADCON]&0x10)); // BSY is read-only
+        if(qualified_timer2&&a==P1&&!(sfr[T2CON]&4)){
+            const auto m=compareMask();v=static_cast<u8>((v&~m)|(sfr[P1]&m)); // compare mode 0 ignores software latch writes
+        }
         sfr[a] = v;
         switch (a) {
         case ADDAT + 1: if(timed_adc){adc_pending=true;adc_remaining=0;}else{sfr[ADDAT] = adc[sfr[ADCON] & 7]; sfr[IRCON] |= 1;} break; // DAPR starts conversion
-        case P1: { u8 keep = 0; for (int i = 1; i < 4; ++i) if (mode(i) == 2) keep |= static_cast<u8>(1 << i); set_pins(static_cast<u8>((v & ~keep) | (pins1 & keep))); break; }
+        case P1: { u8 keep = compareMask();
+            if(qualified_timer2&&(sfr[T2CON]&4))for(int i=1;i<4;++i)
+                if(mode(i)==2&&timer2Value()==compareValue(i))keep&=static_cast<u8>(~(1<<i)); // transparent shadow at match
+            set_pins(static_cast<u8>((v & ~keep) | (pins1 & keep))); break; }
         case SBUF: if (onSerial) onSerial(v); break;
         case 0xCA: case 0xC2: case 0xC4: case 0xC6: if (int i = a == 0xCA ? 0 : (a - 0xC0) / 2; mode(i) == 3) { sfr[a] = sfr[TL2]; sfr[a + 1] = sfr[TH2]; } break;
         default: break;
@@ -99,6 +115,47 @@ struct Cpu51 {
             }
         }
     }
+    // C515/535 user manual §§7.5.1-7.5.2: internal clock and reload mode 0.
+    // Advance one timer clock at a time, so reload overwrites the would-be
+    // zero immediately and does not discard the remainder of a CPU instruction.
+    // Compare signals use the actual visited count, never numeric intervals
+    // skipped by reload. Only CC1..3 cycle-boundary outputs are qualified;
+    // no sub-cycle PWM spikes or unknown external Timer2 pins are synthesized.
+    void tickQualifiedTimer2(int c) {
+        const u8 con=sfr[T2CON];
+        if((con&3)==0)return;
+        if((con&3)!=1||(con&0x18)==0x18||mode(0)==2)
+            throw std::runtime_error("C535 Timer2 external input/reload or CC0 output unmodeled");
+        for(int j=0;j<c;++j){
+            if(con&0x80){half=!half;if(half)continue;}
+            const auto previous=timer2Value();
+            const bool overflow=previous==0xffff;
+            const u16 value=overflow&&(con&0x18)==0x10?compareValue(0):static_cast<u16>(previous+1);
+            sfr[TL2]=static_cast<u8>(value);sfr[TH2]=static_cast<u8>(value>>8);
+            if(overflow)sfr[IRCON]|=0x40;
+            u8 nextPins=pins1;
+            for(int i=1;i<4;++i)if(mode(i)==2){
+                const auto m=static_cast<u8>(1<<i);
+                const auto at=compareValue(i);
+                const bool match=value==at, rise=match&&previous!=at;
+                if(rise)sfr[IRCON]|=Hit[i];
+                if(con&4){
+                    if(match)nextPins=static_cast<u8>((nextPins&~m)|(sfr[P1]&m));
+                }else{
+                    if(overflow){sfr[P1]&=static_cast<u8>(~m);nextPins&=static_cast<u8>(~m);}
+                    if(match){sfr[P1]|=m;nextPins|=m;}
+                }
+            }
+            // One settled state per clock. In particular, simultaneous
+            // overflow/match must not create two artificial same-time edges.
+            if(nextPins!=pins1){
+                const auto finish=now;
+                now=finish-static_cast<unsigned>(c-1-j); // tick is called after step advances `now`
+                try{set_pins(nextPins);}catch(...){now=finish;throw;}
+                now=finish;
+            }
+        }
+    }
     void tick(int c) {
         tickAdc(c);
         const unsigned cfg0=sfr[0x89]&15;
@@ -128,6 +185,7 @@ struct Cpu51 {
             }
             if(overflow) sfr[TCON] |= static_cast<u8>(0x20 << 2*t);
         }
+        if(qualified_timer2){tickQualifiedTimer2(c);return;}
         u8 con = sfr[T2CON]; if ((con & 3) != 1) return;
         int by = c; if (con & 0x80) { int all = c + half; by = all >> 1; half = all & 1; } if (!by) return;
         unsigned was = sfr[TH2] << 8 | sfr[TL2], v = was + static_cast<unsigned>(by); bool over = v > 0xFFFF;
