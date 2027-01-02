@@ -51,6 +51,7 @@ base=()=>{const[n,c]=target();return[{orig:'открытым файлом',stock
 $('cmpShow').onclick=()=>{const{rows}=compare(cal,target()[1]);const m=rows.find(r=>r.m===mainMap())?.m||rows.find(r=>cells(r.m)>1)?.m||rows[0]?.m;$('diff').checked=true;$('diff').onchange({target:$('diff')});if(m)pick(m);go('tune')}
 compareCar=async()=>{const r=await api('car/cal');go('file');compareWith(r,'ЭБУ в машине','ЭБУ в машине')}
 $('zcGo').onclick=act(async()=>{await api('zerocal?baud='+$('zcBaud').value);guard(()=>save(+$('zcBaud').value))})
+$('originalGo').onclick=()=>{el('a',{href:'/api/save/original?k='+KEY,download:''}).click();toast('Исходный образ проекта сохранён без пересчёта контрольных сумм.')}
 $('partGo').onclick=()=>guard(()=>{el('a',{href:'/api/save/part?k='+KEY,download:''}).click();toast('Настройки с пересчитанными суммами сохранены в «Загрузки».')})
 $('cmpWith').onchange=compared;$('cmpOpen').onclick=()=>$('cmpFile').click()
 $('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>1048576)throw Error('Файл больше 1 МБ, это не прошивка такого блока.');compareWith(await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true),'файла '+f.name,'файлом '+f.name)})
