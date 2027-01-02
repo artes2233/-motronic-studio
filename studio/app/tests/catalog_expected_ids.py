@@ -14,12 +14,12 @@ rows = sum((read(name) for name in (
     "ms45_lg23_reference.json",
 )), [])
 source = read("catalog_union_ids.json")
-named = [row["id"] for row in rows] + ["m17_277_7982", "ms43_430064_cal64"]
-if len(named) != 101 or sorted(named) != source or len(set(source)) != 101:
+named = [row["id"] for row in rows] + ["m17_277_7982", "ms43_430064_cal64", "m52_34_cal16", "m52_40_cal16"]
+if len(named) != 103 or sorted(named) != source or len(set(source)) != 103:
     raise ValueError("Unexpected source catalog union")
 derived = [f'{row["id"]}_{offset:04X}' for row in rows
            for offset, size in row.get("windows", [])]
-if len(derived) != 21 or len(set(source + derived)) != 122:
+if len(derived) != 21 or len(set(source + derived)) != 124:
     raise ValueError("Unexpected derived catalog windows")
 json.dump(sorted(source + derived), sys.stdout)
 sys.stdout.write("\n")

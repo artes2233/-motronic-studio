@@ -226,6 +226,20 @@ public sealed class Firmware
                 hw = Identity(0xFCD8, "0261"); sw = Identity(0x830E, "1037");
             }
         }
+        else if (k.Id is "m52_34_cal16" or "m52_40_cal16")
+        {
+            // Only fields actually present in this independently verified 16 KiB read.
+            // SW/BMW fullread fields live at 0x4758/0x4040 and are unavailable here.
+            program="Идентификатор калибровки в файле не подтверждён";
+            if(k.MatchesCalibrationReference(d))
+            {
+                string cal=System.Text.Encoding.ASCII.GetString(d,4,16);
+                string expected=k.Id=="m52_34_cal16"?"0111660034008134":"0111660040008106";
+                if(cal==expected && Enumerable.Range(0,3).All(i=>System.Text.Encoding.ASCII.GetString(d,4+i*16,16)==cal)
+                    && System.Text.Encoding.ASCII.GetString(d,0x3FF0,10)=="0261203667")
+                { hw="0261203667";program=cal; }
+            }
+        }
         else if (k.Id is "m52_23" or "m52_34" or "m52_40")
         {
             (hw, sw, bmw, program) = M44FileIdentity(k, d);

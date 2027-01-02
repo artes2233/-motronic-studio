@@ -136,7 +136,14 @@ public sealed class Block
         var templates = d.RootElement.EnumerateArray().ToArray();
         var early277 = Early277(templates.Single(x => x.GetProperty("id").GetString() == "m17_276"));
         var part430064 = Standalone430064(templates.Single(x => x.GetProperty("id").GetString() == "ms43_430064"));
-        return templates.Select(x=>x.GetProperty("id").GetString()=="m17_276" ? Narrow276Label(x) : x).Append(early277).Append(part430064).Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).Concat(m41ref.RootElement.EnumerateArray()).Concat(lg23ref.RootElement.EnumerateArray()).Concat(m11six.RootElement.EnumerateArray()).Concat(m1xarc.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
+        var m44Cal16 = new[]
+        {
+            StandaloneM44(templates.Single(x => x.GetProperty("id").GetString() == "m52_34"),
+                "08773f8b02de440e06a3cb911855eb1faa1350176bc847f40ca81119bec2bfb2"),
+            StandaloneM44(templates.Single(x => x.GetProperty("id").GetString() == "m52_40"),
+                "54dd5a1da947a9850155beadc05b864024f8ec84ef5eb63afa572766bef2a82b")
+        };
+        return templates.Select(x=>x.GetProperty("id").GetString()=="m17_276" ? Narrow276Label(x) : x).Append(early277).Append(part430064).Concat(m44Cal16).Concat(extra.RootElement.EnumerateArray()).Concat(m402.RootElement.EnumerateArray()).Concat(m13six.RootElement.EnumerateArray()).Concat(m41ref.RootElement.EnumerateArray()).Concat(lg23ref.RootElement.EnumerateArray()).Concat(m11six.RootElement.EnumerateArray()).Concat(m1xarc.RootElement.EnumerateArray()).SelectMany(Windows).Select(b =>
         {
             int I(JsonElement e, string k) => e.GetProperty(k).GetInt32();
             string S(string k) => b.GetProperty(k).GetString()!;
@@ -278,6 +285,43 @@ public sealed class Block
         return JsonDocument.Parse(o.ToJsonString()).RootElement;
     }
 
+    // Actual published standalone 16 KiB M44 calibration reads, each byte-identical
+    // to the calibration window of its independent fullread. Never join/cache full
+    // code, or accept another file by mere signature. See BMS_M44_CAL16_RU.md.
+    private static JsonElement StandaloneM44(JsonElement prototype, string sha)
+    {
+        const int at=0x8000, size=0x4000;
+        var o=JsonNode.Parse(prototype.GetRawText())!.AsObject();
+        string id=(string)o["id"]!;
+        if ((int)o["start"]! != at || (int)o["end"]! != at+size)
+            throw new InvalidOperationException("M44 calibration window changed.");
+        o["id"]=id+"_cal16";o["title"]=(string)o["title"]!+" — калибровки 16 КБ (чтение)";
+        o["size"]=size;o["base"]=at;o["start"]=0;o["end"]=size;
+        o["referenceOnly"]=true;o["calibrationOnly"]=true;o["referenceSha"]=sha;
+        o["ref"]="Точное публичное чтение калибровок; заводское происхождение не доказано";
+        o["caution"]="16 КБ калибровок, не полная прошивка 128 КБ. Обе суммы настроек проверены; исполняемого кода нет, запись и стенд недоступны.";
+        o.Remove("part");o.Remove("program");o.Remove("windows");
+        void Rel(JsonNode n,string key,int width)
+        {
+            int local=(int)n[key]!-at;
+            if(local<0||width<0||(long)local+width>size)throw new InvalidOperationException("M44 descriptor outside calibration window.");
+            n[key]=local;
+        }
+        foreach(var k in new[]{"sign","shape"})
+            foreach(var n in o[k]!.AsArray()) Rel(n!,"at",((string)n!["hex"]!).Length/2);
+        foreach(var sum in o["sums"]!.AsArray())
+        {
+            Rel(sum!,"a",0);Rel(sum!,"b",0);Rel(sum!,"at",2);
+        }
+        foreach(var m in o["maps"]!.AsArray())
+        {
+            Rel(m!,"addr",(int)m!["rows"]!*(int)m["cols"]!*(int)m["bits"]!/8);
+            foreach(var a in m["axes"]!.AsArray())
+                if(a!["at"]!=null) Rel(a,"at",a["raw"]!.AsArray().Count);
+        }
+        return JsonDocument.Parse(o.ToJsonString()).RootElement;
+    }
+
     // Header data, not proof of originality or of runtime capability.
     internal static (string Hw, string Sw, string Bmw)? M17Header(byte[] f)
     {
@@ -349,7 +393,7 @@ public sealed class Block
             var turned = new byte[file.Length]; for (int i = 0; i < file.Length; i++) turned[i] = file[i ^ 1];
             if (All.FirstOrDefault(x => x.Known(turned)) is { } t) throw new InvalidOperationException($"Это {t.Title}, но в файле переставлены соседние байты: так сохраняют некоторые программаторы. Включите в программаторе перестановку байтов (byte swap) и сохраните файл заново.");
         }
-        if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 128, 256 или 512 КБ, для Siemens MS45 1 МБ. Настройки отдельно: MS41 24 КБ, MS42 32 КБ, MS43 и ME7.2 64 КБ, MS45 116 КБ.");
+        if (b == null && !All.Any(x => x.Size == file.Length)) throw new InvalidOperationException("Нужен файл прошивки 32, 64, 128, 256 или 512 КБ, для Siemens MS45 1 МБ. Настройки отдельно: точные M44 16 КБ, MS41 24 КБ, MS42 32 КБ, MS43 и ME7.2 64 КБ, MS45 116 КБ.");
         if (b == null) throw new InvalidOperationException($"Эту прошивку программа пока не знает.{Named(file)} Из блоков на {(file.Length == 1048576 ? "1 МБ" : file.Length / 1024 + " КБ")} поддерживаются: {string.Join("; ", All.Where(x => x.Size == file.Length).Select(x => x.Title).Distinct())}. В других программах карты лежат по другим адресам.");
         // BMS46 may repeat the calibration identifier: a real 0x8010
         // Galletto window can match both the 0x8000 and 0x8010 signatures.

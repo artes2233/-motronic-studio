@@ -105,7 +105,7 @@ jobs:
           var ids=JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[2]))!;
           var exactIds=JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[3]))!;
           var actual=Block.All.Select(k=>k.Id).ToArray();
-          if(count!=7||seen.Count!=7||ids.Length!=101||ids.Distinct().Count()!=101||exactIds.Length!=122||exactIds.Distinct().Count()!=122||actual.Length!=122||actual.Distinct().Count()!=122||!new HashSet<string>(exactIds).SetEquals(actual)||ids.Any(x=>actual.Count(y=>y==x)!=1)||actual.Except(ids).Count()!=21)throw new Exception("Catalogue exact union");
+          if(count!=7||seen.Count!=7||ids.Length!=103||ids.Distinct().Count()!=103||exactIds.Length!=124||exactIds.Distinct().Count()!=124||actual.Length!=124||actual.Distinct().Count()!=124||!new HashSet<string>(exactIds).SetEquals(actual)||ids.Any(x=>actual.Count(y=>y==x)!=1)||actual.Except(ids).Count()!=21)throw new Exception("Catalogue exact union");
           Console.WriteLine("PASS 7 exact archive inputs / 7 distinct new read-only profiles; 101 original IDs and 21 derived windows");
           EOF
           python studio/app/tests/catalog_expected_ids.py > "$RUNNER_TEMP/catalog_expected_ids.json"

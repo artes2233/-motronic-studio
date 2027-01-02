@@ -1,0 +1,40 @@
+name: Exact M44 standalone calibration files
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  standalone:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Rustle333/M5.2
+          ref: 771d3a02f169a09d5be160cbc56563faf6f9aeec
+          path: m44-source
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Normal file-open and Edge, no ECU
+        shell: pwsh
+        run: |
+          $inputs = Join-Path $env:RUNNER_TEMP 'm44-cal16-files'
+          New-Item -ItemType Directory -Path $inputs | Out-Null
+          Copy-Item -LiteralPath 'm44-source/1430342 - USA z3 1.9L - fullread.bin' -Destination (Join-Path $inputs 'm52_23.bin')
+          Copy-Item -LiteralPath 'm44-source/1429924 - EU 318ti Compact - fullread.bin' -Destination (Join-Path $inputs 'm52_34.bin')
+          Copy-Item -LiteralPath 'm44-source/1429924 - EU 318ti Compact -partial.bin' -Destination (Join-Path $inputs 'm52_34_partial.bin')
+          Copy-Item -LiteralPath 'm44-source/1439322 - EU m5.2 - fullread.bin' -Destination (Join-Path $inputs 'm52_40.bin')
+          Copy-Item -LiteralPath 'm44-source/1439322 - partial - 1996 Z3 roadster - Manual CAT prep.bin' -Destination (Join-Path $inputs 'm52_40_partial.bin')
+          dotnet build studio/app/Headless -c Release
+          if ($LASTEXITCODE) { exit 1 }
+          npm install --no-save --prefix "$env:RUNNER_TEMP/pw" playwright-core@1.55.0
+          if ($LASTEXITCODE) { exit 1 }
+          $env:PLAYWRIGHT = "$env:RUNNER_TEMP/pw/node_modules/playwright-core"
+          $env:BROWSER_CHANNEL = 'msedge'
+          $env:MOTRONIC_PORTS = 'none'
+          node studio/app/tests/m44_cal16_reference.cjs $inputs
+          if ($LASTEXITCODE) { exit 1 }
+          node studio/app/tests/catalog_runtime.cjs
+          if ($LASTEXITCODE) { exit 1 }
