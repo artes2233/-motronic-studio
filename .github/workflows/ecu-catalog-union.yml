@@ -65,14 +65,14 @@ jobs:
           load=lambda p: json.loads(pathlib.Path(p).read_text(encoding='utf-8'))
           old=load(sys.argv[1]); main=load(root/'blocks.json')
           extras=[load(root/f) for f in ('m17_277b_block.json','m31_402_blocks.json','m13_6c_profiles.json','ms41_0659_reference.json','m11_6c_profiles.json','m1x_archive_profiles.json','ms45_lg23_reference.json')]
-          assert len(main)==68 and list(map(len,extras))==[1,6,7,1,8,7,1]
+          assert len(main)==68 and list(map(len,extras))==[1,6,7,2,8,7,1]
           allrows=main+sum(extras,[])
           got=[x['id'] for x in allrows]; expected=load(root/'catalog_union_ids.json')
           # Four exact named descriptors are constructed by Block.cs, not the JSON generator.
           # Independent 16 KiB M44 reads are not derived windows of runnable full images.
           code_ids=['m17_277_7982','ms43_430064_cal64','m52_34_cal16','m52_40_cal16']
-          assert len(got)==99 and len(set(got))==99 and not set(code_ids).intersection(got)
-          assert len(expected)==103 and len(set(expected))==103 and sorted(got+code_ids)==expected
+          assert len(got)==100 and len(set(got))==100 and not set(code_ids).intersection(got)
+          assert len(expected)==104 and len(set(expected))==104 and sorted(got+code_ids)==expected
           new={x['id']:x for x in main}
           for previously in old:
               assert previously['id'] in new
@@ -84,7 +84,7 @@ jobs:
           assert all(x['mapEditOnly'] and not x.get('referenceOnly') and x['proto']['kind']=='file' and not x.get('bench17') for x in extras[1])
           for name in ('ms43_430064','ms43_430066','ms45_4570lm00'):
               assert new[name]['proto']['kind']=='file' and not new[name].get('bench17')
-          print('PASS 99 JSON source rows plus four exact code-created named reference IDs; unchanged previous profiles; preserved restrictions')
+          print('PASS 100 JSON source rows plus four exact code-created named reference IDs; unchanged previous profiles; preserved restrictions')
           PY
       - name: Regenerate reference catalogs
         shell: bash
@@ -350,10 +350,10 @@ jobs:
           var wanted=JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[0]))!;
           var exact=JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[3]))!;
           var all=Block.All;
-          if(wanted.Length!=103||wanted.Distinct().Count()!=103||exact.Length!=124||exact.Distinct().Count()!=124||all.Length!=124||all.Select(k=>k.Id).Distinct().Count()!=all.Length||!new HashSet<string>(exact).SetEquals(all.Select(b=>b.Id))||wanted.Any(id=>all.Count(b=>b.Id==id)!=1)) throw new Exception("Duplicate, count or missing runtime ID");
+          if(wanted.Length!=104||wanted.Distinct().Count()!=104||exact.Length!=125||exact.Distinct().Count()!=125||all.Length!=125||all.Select(k=>k.Id).Distinct().Count()!=all.Length||!new HashSet<string>(exact).SetEquals(all.Select(b=>b.Id))||wanted.Any(id=>all.Count(b=>b.Id==id)!=1)) throw new Exception("Duplicate, count or missing runtime ID");
           var early=all.Single(k=>k.Id=="m17_277_7982");
           if(!early.ReferenceOnly||!early.FileOnly||!early.Bench||early.M17==null||early.Diag||early.Tunes||early.CarWays.Length!=0||early.Maps.Any(m=>early.CanEditRange(m.Addr,1))) throw new Exception("Wrong early277 exact read-only bench gate");
-          foreach (var id in wanted.Where(x=>x.StartsWith("402_")||x.StartsWith("m13_6c_")||x.StartsWith("m11_6c_")||x.StartsWith("m1x_arc_")||x is "m17_277b" or "ms43_430064" or "ms43_430064_cal64" or "m52_34_cal16" or "m52_40_cal16" or "ms43_430066" or "ms45_4570lm00" or "ms45_4570lg23_ref" or "ms41_1429373_0659")){
+          foreach (var id in wanted.Where(x=>x.StartsWith("402_")||x.StartsWith("m13_6c_")||x.StartsWith("m11_6c_")||x.StartsWith("m1x_arc_")||x is "m17_277b" or "ms43_430064" or "ms43_430064_cal64" or "m52_34_cal16" or "m52_40_cal16" or "ms43_430066" or "ms45_4570lm00" or "ms45_4570lg23_ref" or "ms41_1429373_0659" or "ms41_1429373_0659_cal24")){
             var k=all.Single(b=>b.Id==id);
             if(!k.FileOnly||k.Bench||k.Diag||k.CarWays.Length!=0)throw new Exception("Live capability: "+id);
           }
@@ -368,6 +368,14 @@ jobs:
               throw new Exception("Wrong standalone M44 shape or address range: "+id);
             Console.WriteLine("PASS independent 16 KiB read-only M44 descriptor: "+id);
           }
+          var ms41cal24=all.Single(b=>b.Id=="ms41_1429373_0659_cal24");
+          if(!ms41cal24.CalibrationOnly||!ms41cal24.ReferenceOnly||!ms41cal24.FileOnly||ms41cal24.KnowsProgram||ms41cal24.MapEditOnly||ms41cal24.Tunes||ms41cal24.Size!=24576||ms41cal24.Start!=0||ms41cal24.End!=10900||ms41cal24.Maps.Length!=10||ms41cal24.Sums.Length!=15||ms41cal24.Part.Length!=0||ms41cal24.Maps.Any(m=>ms41cal24.CanEditRange(m.Addr,1)))
+            throw new Exception("Wrong standalone MS41 ID59 24 KiB reference gate");
+          using(var descriptor=JsonDocument.Parse(ms41cal24.Json)){
+            if(descriptor.RootElement.GetProperty("shape").GetArrayLength()!=20||ms41cal24.Areas.Any(x=>x.At<0||(long)x.At+x.Len>ms41cal24.Size))
+              throw new Exception("Wrong standalone MS41 ID59 24 KiB shape or address range");
+          }
+          Console.WriteLine("PASS independent 24 KiB read-only MS41 ID59 descriptor");
           Console.WriteLine($"PASS compiled catalog: all {wanted.Length} source IDs and {all.Length-wanted.Length} derived windows");
           string archive=args[1];
           static bool Reject(Action a){try{a();return false;}catch(InvalidOperationException){return true;}}
