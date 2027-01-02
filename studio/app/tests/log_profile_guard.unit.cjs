@@ -22,4 +22,8 @@ const file=(id,unit,name=id+'.csv')=>({name,size:100,text:async()=>['source=VIRT
  await $('logFile').onchange(e);assert.equal(j.get().block,'7951');assert.ok(messages.some(x=>x.includes('разные единицы нагрузки')));assert.equal($('logB').value,'')
  assert.equal(j.channels().find(x=>x[2]===2)[1],'мс')
  console.log('PASS wrong units are refused for map and overlay; compatible profile restored')
+ block.id='402_7098_b25';await j.open(file(block.id,'ms'));assert.equal(j.usable().length,0);assert.ok(j.mapMismatch().includes('402'))
+ assert.equal(j.data().length,2);j.showCell(maps[0],3);assert.equal(calls.length,3)
+ console.log('PASS 402 matching log remains viewable but unqualified tracking stays disabled')
+
 })().catch(e=>{console.error('FAIL',e);process.exit(1)})
