@@ -1,6 +1,11 @@
 'use strict';(()=>{
 // Passport of the opened image and a comparison table by table, as in DME Analyzer and DME Toolbox.
-let other=null
+let other=null,compareSeq=0,passportSeq=0
+// Token is scoped to the selected file/project as well as the most recent request.
+const captureComparison=()=>({owner:fileOpenEpoch,seq:++compareSeq})
+const currentComparison=t=>!!t&&t.owner===fileOpenEpoch&&t.seq===compareSeq
+compareFileReset=()=>{compareSeq++;passportSeq++;other=null;const select=$('cmpWith'),wasOther=select.value==='other';select.querySelector('[value=other]')?.remove();if(wasOther)select.value='orig'}
+
 const target=()=>({orig:['открытого файла',orig],stock:['образца',stockCal],other:[other?.name,other?.cal]})[$('cmpWith').value]
 const sumLen=s=>({w:4,z:4,q:4,m:8,o:8})[s.kind]||2 // bytes of a stored checksum
 const cellsOf=(d,m)=>[...Array(cells(m)).keys()].map(i=>rd(d,m,i))
@@ -30,31 +35,38 @@ async function take(m,from){ // limited profiles only copy documented table valu
   toast('Взято из '+target()[0]+': '+m.title)
 }
 function compared(){
-  const[name,b]=target(),{rows,rest}=compare(cal,b),kinds=rows.filter(r=>r.m.rows*r.m.cols>1).length
+  const owner=fileOpenEpoch,[name,b]=target(),{rows,rest}=compare(cal,b),kinds=rows.filter(r=>r.m.rows*r.m.cols>1).length
   $('cmpSum').textContent=rows.length||rest?`Отличий от ${name}: таблиц ${kinds}, констант ${rows.length-kinds}${rest?`, байт с неизвестным назначением ${rest}`:''}${other&&$('cmpWith').value==='other'&&other.passport.code?`. Код программы там не стоковый: ${other.passport.code} байт`:''}.`:`Калибровки такие же, как у ${name}.`
   $('cmpTable').replaceChildren(...rows.length?[el('tr',{},...['Карта','Ячеек','В среднем','Сильнее всего: там → здесь',''].map((t,i)=>el('th',{textContent:t,className:i>0&&i<4?'n':''}))),...rows.map(({m,n,axes,mean,top,A,B})=>{
     const s=scaleOf(m,top[1]),one=cells(m)===1,d=Math.max(s.dec,1)
-    return el('tr',{},el('td',{},el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}}),...axes?[el('div',{className:'warnText',textContent:n?'Отличаются и точки осей':'Отличаются только точки осей'})]:[]),el('td',{className:'n',textContent:one||!n?'':n}),el('td',{className:'n',textContent:one||!n?'':sign(mean,d)+' '+s.unit}),el('td',{className:'n',textContent:n?`${show(m,B[top[1]],top[1])} → ${show(m,A[top[1]],top[1])} ${s.unit}`:''}),el('td',{},el('button',{textContent:'Взять оттуда',disabled:!takeAllowed(m),title:takeAllowed(m)?'Заменить эту карту значениями из '+name:'Только просмотр',onclick:act(()=>take(m,b))})))})]:[])
+    return el('tr',{},el('td',{},el('button',{className:'link',textContent:m.title,onclick:()=>{pick(m);go('tune')}}),...axes?[el('div',{className:'warnText',textContent:n?'Отличаются и точки осей':'Отличаются только точки осей'})]:[]),el('td',{className:'n',textContent:one||!n?'':n}),el('td',{className:'n',textContent:one||!n?'':sign(mean,d)+' '+s.unit}),el('td',{className:'n',textContent:n?`${show(m,B[top[1]],top[1])} → ${show(m,A[top[1]],top[1])} ${s.unit}`:''}),el('td',{},el('button',{textContent:'Взять оттуда',disabled:!takeAllowed(m),title:takeAllowed(m)?'Заменить эту карту значениями из '+name:'Только просмотр',onclick:act(()=>{if(owner!==fileOpenEpoch||target()[1]!==b)throw Error('Сравнение уже изменилось.');return take(m,b)})})))})]:[])
 }
 async function passport(){
-  const x=await api('passport'),ok=x.sums>0&&!x.sumsBad,sum=!x.sums?'не квалифицирована; экспорт без пересчёта':!ok?x.sums>1?`не сходится: ${x.sumsBad} из ${x.sums}. При сохранении программа исправит`:`в файле ${x.sumStored}, по содержимому ${x.sumReal}. При сохранении программа её исправит`:x.sums>1?`все ${x.sums} сходятся`:x.sumReal+', сходится'
+  const owner=fileOpenEpoch,ticket=++passportSeq,x=await api('passport')
+  if(owner!==fileOpenEpoch||ticket!==passportSeq)return
+  const ok=x.sums>0&&!x.sumsBad,sum=!x.sums?'не квалифицирована; экспорт без пересчёта':!ok?x.sums>1?`не сходится: ${x.sumsBad} из ${x.sums}. При сохранении программа исправит`:`в файле ${x.sumStored}, по содержимому ${x.sumReal}. При сохранении программа её исправит`:x.sums>1?`все ${x.sums} сходятся`:x.sumReal+', сходится'
   const code=x.referenceExact?'точное архивное совпадение; заводское происхождение не доказано':x.calibrationOnly?'Отсутствует: это только 64 КБ калибровок, не полный файл':block.id.startsWith('402_')?'неизменяемые области совпали с проверенным архивным профилем; заводское происхождение не доказано':(block.id.startsWith('m11_6c_')||block.id.startsWith('m1x_arc_')||block.id==='m17_277_7982'||block.id==='m17_277b')?'точное архивное совпадение; заводское происхождение не доказано':x.code===null?x.codeKnown&&x.file?'отличается от заводского':'не сравнивается: заводского образца этой программы нет':!x.code?`стоковый ${block.id==='7951'?'7951':x.program}`:`отличается от образца: ${x.code} байт`+(x.zcBaud?', не считая Full Online':'')
   $('passport').replaceChildren(...[['Файл',state.file.source],['Блок',x.block+', '+x.engine],['Программа',x.program],...x.v12?[['Архитектура V12','Два независимых DME: цилиндры '+x.v12.banks.map(b=>b[0]+'–'+b.at(-1)).join(' / ')+', отдельный EML'],['Открытый файл','Один образ DME; принадлежность банку неизвестна'],['Нативный стенд V12','NOT_RUN; второй DME и EML не подключены']]:[],...x.hw?[['Номер Bosch',x.hw],['Программа Bosch',x.sw],['База BMW',x.bmw]]:[],...x.full?[['Номер ZB',x.zb||'—'],['Номер TYP',x.typ||'—'],['Номер программы BMW',x.swNr||'—'],['AM-код',x.am||'—']]:[],
     ...x.full||x.vin?[['VIN',x.vin&&x.vin!=='WBA0000000AA00000'?x.vin:'не вписан']]:[],...x.full?[['Номер дилера',x.dealer||'—'],['Поправка CO',x.co===null?'нет':String(x.co)]]:[],
     ...x.update?[['Обновление BMW',`есть, таблиц перенесено: ${x.update}. Программа показывает и правит те, с которыми ЭБУ работает`]]:[],...x.file?[]:[['Full Online',!x.zc?'нет':x.zc+(x.zcBaud?`, ${x.zcBaud} бод`:', скорость неизвестна')]],['Контрольная сумма',x.checksumEvidence==='PARTIAL_CHECKSUM_EVIDENCE'?sum+' (только CRC-32/MPEG-2 калибровки; MO3/RSA не квалифицированы)':x.calibrationOnly?sum+' (только калибровки)':sum],...meterFalls(orig)>2?[['Кривая ДМРВ',`испорчена: проваливается в ${meterFalls(orig)} местах. Не записывайте файл в блок`]]:[],['Код программы',code],...block.caution?[['Подпись',block.caution]]:[]].map(([a,b])=>el('tr',{},el('td',{textContent:a}),el('td',{textContent:b,className:a==='Контрольная сумма'?ok&&x.checksumEvidence!=='PARTIAL_CHECKSUM_EVIDENCE'?'good':'warnText':''}))))
   $('partSave').hidden=!x.part;$('partGo').textContent=`Сохранить только настройки, ${x.part} КБ`;$('partGo').title={24:'Как их читают и пишут MS41 Quickflash и похожие программы: 14000–17FFF, затем 10000–11FFF полного файла',32:'48000–4FFFF полного файла, так их передают программы для MS42',64:'70000–7FFFF полного файла, так их передают программы для MS43'}[x.part]||'';$('zcSave').hidden=$('zcNote').hidden=!x.zcBauds.length;$('zcSpeed').hidden=x.zcBauds.length<2;$('zcBaud').replaceChildren(...x.zcBauds.map(b=>el('option',{value:b,textContent:b})))
 }
-fileShown=()=>{if(other&&other.block!==block.id){other=null;$('cmpWith').querySelector('[value=other]').remove();$('cmpWith').value='orig'}compared();act(passport)()}
-function compareWith(r,name,label){other={name,block:block.id,cal:bytes(r.data),passport:r.passport||{}};let o=$('cmpWith').querySelector('[value=other]');if(!o)$('cmpWith').append(o=el('option',{value:'other'}));o.textContent=label;$('cmpWith').value='other';compared()}
-window.compareWith=(...a)=>{compareWith(...a);$('cmpSum').scrollIntoView({block:'nearest'})}
+fileShown=()=>{compared();act(passport)()}
+function compareWith(r,name,label,t){
+  if(!currentComparison(t))return false
+  if((r.block!==undefined&&(r.block!==block.id||r.layout!==block.dir))||typeof r.data!=='string'||r.data.length!==cal.length*2||!/^[0-9a-f]+$/i.test(r.data))throw Error('Раскладка сравниваемого файла не совпадает.')
+  other={name,block:block.id,cal:bytes(r.data),passport:r.passport||{}};let o=$('cmpWith').querySelector('[value=other]');if(!o)$('cmpWith').append(o=el('option',{value:'other'}));o.textContent=label;$('cmpWith').value='other';compared();return true
+}
+window.compareWith=(...a)=>{if(compareWith(...a))$('cmpSum').scrollIntoView({block:'nearest'})}
+window.compareWith.capture=captureComparison
 base=()=>{const[n,c]=target();return[{orig:'открытым файлом',stock:'образцом'}[$('cmpWith').value]||$('cmpWith').selectedOptions[0].textContent,c&&c.length===cal.length?c:null]}
 $('cmpShow').onclick=()=>{const{rows}=compare(cal,target()[1]);const m=rows.find(r=>r.m===mainMap())?.m||rows.find(r=>cells(r.m)>1)?.m||rows[0]?.m;$('diff').checked=true;$('diff').onchange({target:$('diff')});if(m)pick(m);go('tune')}
-compareCar=async()=>{const r=await api('car/cal');go('file');compareWith(r,'ЭБУ в машине','ЭБУ в машине')}
+compareCar=async()=>{const t=captureComparison(),r=await api('car/cal');if(!currentComparison(t))return;go('file');compareWith(r,'ЭБУ в машине','ЭБУ в машине',t)}
 $('zcGo').onclick=act(async()=>{await api('zerocal?baud='+$('zcBaud').value);guard(()=>save(+$('zcBaud').value))})
 $('originalGo').onclick=()=>{el('a',{href:'/api/save/original?k='+KEY,download:''}).click();toast('Исходный образ проекта сохранён без пересчёта контрольных сумм.')}
 $('partGo').onclick=()=>guard(()=>{el('a',{href:'/api/save/part?k='+KEY,download:''}).click();toast('Настройки с пересчитанными суммами сохранены в «Загрузки».')})
-$('cmpWith').onchange=compared;$('cmpOpen').onclick=()=>$('cmpFile').click()
-$('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>1048576)throw Error('Файл больше 1 МБ, это не прошивка такого блока.');compareWith(await api('other?name='+encodeURIComponent(f.name),await f.arrayBuffer(),true),'файла '+f.name,'файлом '+f.name)})
+$('cmpWith').onchange=()=>{compareSeq++;compared()};$('cmpOpen').onclick=()=>$('cmpFile').click()
+$('cmpFile').onchange=act(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>1048576)throw Error('Файл больше 1 МБ, это не прошивка такого блока.');const t=captureComparison(),d=await f.arrayBuffer();if(!currentComparison(t))return;compareWith(await api('other?name='+encodeURIComponent(f.name),d,true),'файла '+f.name,'файлом '+f.name,t)})
 })()
 
 // Independent raw image viewer; neither current project nor regular import is touched.

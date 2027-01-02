@@ -6,9 +6,9 @@ function names(runs){
   const o=[];let rest=0;for(const[a,n]of runs)for(let i=a;i<a+n;){const m=maps.find(m=>{const l=cells(m)*step(m);return i>=m.addr&&i<m.addr+l});if(m){if(!o.includes(m))o.push(m);i=m.addr+cells(m)*step(m);continue}
     const x=maps.find(m=>axisBytes(m).some(([b,l])=>i>=b&&i<b+l));if(x){if(!o.includes(x))o.push(x)}else rest++;i++}
   return{maps:o,rest}}
-let hist={points:[]},shown=''
+let hist={points:[]},shown='',showSeq=0,listSeq=0
 async function show(){
-  hist=await api('history');const here=hist.points[0];if(document.activeElement!==$('prName'))$('prName').value=$('fileName').textContent
+  const owner=fileOpenEpoch,ticket=++showSeq,next=await api('history');if(owner!==fileOpenEpoch||ticket!==showSeq)return;hist=next;const here=hist.points[0];if(document.activeElement!==$('prName'))$('prName').value=$('fileName').textContent
   $('prPath').textContent=hist.dir?'Папка: '+hist.dir:'Проект появится сам после первой правки.';$('prPath').title=hist.dir||''
   $('history').replaceChildren(...hist.points.map((p,k)=>{
     const{maps:l,rest}=names(p.changed),li=el('li',{className:p===here?'here':''}),t=p.kind==='open'?'':l.length||rest?[l.slice(0,4).map(m=>m.title).join(', '),l.length>4?`и ещё ${l.length-4}`:'',rest&&!l.length?'байты с неизвестным назначением':''].filter(Boolean).join(' '):p.kind==='chip'?'':'без изменений'
@@ -16,13 +16,13 @@ async function show(){
     note.onclick=()=>{const i=el('input',{value:p.note,maxLength:200});i.setAttribute('aria-label','Заметка');let done=false;const save=act(async()=>{if(done)return;done=true;if(i.value.trim()!==p.note)await api(`history/note?n=${p.n}&text=${encodeURIComponent(i.value)}`,{});await show()});i.onkeydown=e=>{if(e.key==='Enter')save();else if(e.key==='Escape'){done=true;show()}};i.onblur=save;note.replaceWith(i);i.focus()}
     li.append(el('div',{className:'row'},el('b',{textContent:KIND[p.kind]||p.kind}),el('span',{className:'muted',textContent:when(p.time)})),...t?[el('div',{textContent:t})]:[],note)
     if(p.bad)li.append(el('p',{className:'warnText',textContent:'Файл этой точки повреждён, вернуться к ней нельзя.'}))
-    else li.append(el('div',{className:'tools'},...p===here?[el('span',{className:'good',textContent:'сейчас'})]:[btnOf('Вернуть это','Карты станут такими, как в этой точке. Отмена: Ctrl+Z',async()=>{takeCal(await api('history/restore?n='+p.n,{}));toast('Карты возвращены. Отменить: Ctrl+Z.');await show()}),btnOf('Сравнить','Что отличается от того, что сейчас',async()=>{const c=await api('history/cal?n='+p.n);compareWith({data:c.data,passport:{}},`точки «${p.note||when(p.time)}»`,'точкой истории: '+(p.note||when(p.time)))})]))
+    else li.append(el('div',{className:'tools'},...p===here?[el('span',{className:'good',textContent:'сейчас'})]:[btnOf('Вернуть это','Карты станут такими, как в этой точке. Отмена: Ctrl+Z',async()=>{takeCal(await api('history/restore?n='+p.n,{}));toast('Карты возвращены. Отменить: Ctrl+Z.');await show()}),btnOf('Сравнить','Что отличается от того, что сейчас',async()=>{if(owner!==fileOpenEpoch)return;const t=compareWith.capture(),c=await api('history/cal?n='+p.n);compareWith({data:c.data,passport:{}},`точки «${p.note||when(p.time)}»`,'точкой истории: '+(p.note||when(p.time)),t)})]))
     return li}))
   await list()
 }
 const btnOf=(t,title,fn)=>el('button',{textContent:t,title,onclick:act(fn)})
 async function list(){
-  const v=await api('projects');$('projects').replaceChildren(...v.list.filter(p=>p.id!==v.current).map(p=>{
+  const owner=fileOpenEpoch,ticket=++listSeq,v=await api('projects');if(owner!==fileOpenEpoch||ticket!==listSeq)return;$('projects').replaceChildren(...v.list.filter(p=>p.id!==v.current).map(p=>{
     const rm=el('button',{textContent:'Удалить'});let t=0;rm.onclick=act(async()=>{if(Date.now()-t>4000){t=Date.now();rm.textContent='Точно?';setTimeout(()=>rm.textContent='Удалить',4000);return}await api('projects/remove?id='+p.id,{});toast('Проект убран в папку deleted.');await list()})
     const open=el('button',{className:'link',textContent:p.name,onclick:act(async()=>{await opened(await api('projects/open?id='+p.id,{}));toast('Открыт проект «'+p.name+'».')})})
     return el('li',{},el('div',{},open,el('div',{className:'muted',textContent:`${p.block}, ${when(p.changed)}, точек: ${p.points}`})),rm)}))

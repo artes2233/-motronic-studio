@@ -91,10 +91,15 @@ public sealed partial class Session : IDisposable
     {
         if (Block.Parted(file) != null) lock (_gate) file = Block.ResolveCalibrationInput(file, Remembered);
         var (k, d) = Block.Detect(file);
+        // Validate and capture one immutable layout together: a file switch must not
+        // replace the layout between the identity check and calculation.
+        Block mine;
         lock (_gate)
-            if (k.Id != _fw.Block.Id) throw new InvalidOperationException($"Это {k.Title}, а открыт {_fw.Block.Title}. У них разные карты, сравнивать их ячейка к ячейке нельзя.");
-        Block mine; lock (_gate) mine = _fw.Block;
-        return new { name, data = Convert.ToHexString(k.As(mine, d)), passport = Firmware.Passport(k, d) };
+        {
+            mine = _fw.Block;
+            if (k.Id != mine.Id) throw new InvalidOperationException($"Это {k.Title}, а открыт {mine.Title}. У них разные карты, сравнивать их ячейка к ячейке нельзя.");
+        }
+        return new { name, block = mine.Id, layout = mine.DirAt, data = Convert.ToHexString(k.As(mine, d)), passport = Firmware.Passport(k, d) };
     }
     public byte[] Catalog() { lock (_gate) return _fw.Catalog; }
 
